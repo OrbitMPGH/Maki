@@ -20,7 +20,7 @@ public static class LocalSeriesMetadata
 
     private const long MaxCoverBytes = 30 * 1024 * 1024;
 
-    private static readonly string[] CoverNames = ["cover", "folder", "poster"];
+    internal static readonly string[] CoverNames = ["cover", "folder", "poster"];
 
     public static SeriesMetadata From(string title, ComicInfo.ComicInfo? info) => new()
     {

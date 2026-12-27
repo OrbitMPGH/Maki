@@ -348,10 +348,12 @@ public class LibraryImportService(
     /// </summary>
     internal static bool IsGroupingFolder(string dir)
     {
+        static bool IsPage(string file) => CbzReader.IsImage(file) && !ComicSourceScanner.IsCover(file);
+
         try
         {
             if (Directory.EnumerateFiles(dir).Any(f =>
-                    ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f) || CbzReader.IsImage(f)))
+                    ComicSourceScanner.IsArchive(f) || ComicFile.IsPdf(f) || IsPage(f)))
             {
                 return false;
             }
@@ -360,7 +362,7 @@ public class LibraryImportService(
                 .Where(d => !Path.GetFileName(d).StartsWith('.') && !LibraryPaths.IsSystemFolder(d) && !LibraryPaths.IsLink(d))
                 .ToList();
             if (children.Count == 0 ||
-                children.Any(d => Directory.EnumerateFiles(d).Any(CbzReader.IsImage)))
+                children.Any(d => Directory.EnumerateFiles(d).Any(IsPage)))
             {
                 return false;
             }

@@ -68,6 +68,18 @@ public class LibraryImportHintsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cover_beside_volume_folders_does_not_make_the_series_a_volume()
+    {
+        WriteComic("Akira/Akira v01", "001.cbz");
+        WriteComic("Akira/Akira v02", "001.cbz");
+        File.WriteAllText(Path.Combine(_root, "Akira", "cover.jpg"), "cover");
+
+        var found = await ScanAsync();
+
+        Assert.Equal("Akira", Assert.Single(found).FolderName);
+    }
+
+    [Fact]
     public async Task A_web_link_in_ComicInfo_is_the_first_match_whatever_the_folder_is_called()
     {
         _store.AniList[30013] = 501;

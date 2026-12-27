@@ -163,6 +163,26 @@ public class TorrentImportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_different_comic_under_a_name_the_library_has_is_imported_beside_it()
+    {
+        var (series, item) = SeedLibrary(withFiles: false);
+        var taken = Path.Combine(_root, "Berserk", "001.cbz");
+        WriteCbz(taken, ["a.png", "b.png"]);
+        var before = File.ReadAllBytes(taken);
+        WriteCbz(Path.Combine(_downloads, "001.cbz"), ["a.png", "b.png", "c.png"]);
+
+        var result = await Service().ImportAsync(
+            item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None);
+
+        Assert.True(result.Applied);
+        Assert.Equal(before, File.ReadAllBytes(taken));
+        using var db = _db.NewContext();
+        var file = Assert.Single(db.ChapterFiles);
+        using var zip = ZipFile.OpenRead(Path.Combine(_root, file.RelativePath));
+        Assert.Equal(3, zip.Entries.Count(e => e.Name.EndsWith(".png")));
+    }
+
+    [Fact]
     public async Task Plan_reports_the_files_a_volume_download_would_displace()
     {
         var (series, item) = SeedLibrary();

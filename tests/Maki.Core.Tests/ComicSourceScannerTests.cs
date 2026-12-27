@@ -1,3 +1,4 @@
+using Maki.Core.Parsing;
 using System.IO.Compression;
 using System.Text;
 using Maki.Core.Import;
@@ -77,6 +78,31 @@ public class ComicSourceScannerTests : IDisposable
         }
 
         return dir;
+    }
+
+    [Fact]
+    public void Chapters_restarting_in_every_volume_folder_take_the_folder_in_their_name()
+    {
+        WriteZip("Akira/Vol 1/001.cbz", "001.jpg");
+        WriteZip("Akira/Vol 1/002.cbz", "001.jpg");
+        WriteZip("Akira/Vol 2/001.cbz", "001.jpg");
+        WriteZip("Akira/Vol 2/003.cbz", "001.jpg");
+
+        var names = ComicSourceScanner.Scan(_root).Select(s => s.Name).Order();
+
+        Assert.Equal(["002.cbz", "003.cbz", "Vol 1 Ch.001.cbz", "Vol 2 Ch.001.cbz"], names);
+        var parsed = ReleaseNameParser.ParseFileName("Vol 2 Ch.001.cbz");
+        Assert.Equal((2, 1m), (parsed.Volume, parsed.Number));
+    }
+
+    [Fact]
+    public void A_folder_whose_only_picture_is_its_cover_is_not_a_comic()
+    {
+        WriteLooseFiles("Akira", "cover.jpg");
+        WriteLooseFiles("Akira/Akira v01", "Akira v01.epub", "001.jpg");
+        WriteZip("Akira/Akira v02.cbz", "001.jpg");
+
+        Assert.Equal("Akira v02.cbz", Assert.Single(ComicSourceScanner.Scan(_root)).Name);
     }
 
     [Fact]
