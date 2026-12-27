@@ -89,7 +89,7 @@ public sealed class NameParsingProfile
         // ("ワンピース12巻"), and 第 is a letter itself. "全12巻" is a complete set, volumes 1 to 12.
         if (Alternation(MarkerKind.VolumeSuffix) is { } vs)
         {
-            volumeSuffix = new Regex($@"(?<!\p{{N}})(?<all>全)?(?:第|제)?\s*{SuffixInteger}(?:\s*[-~〜]\s*{SuffixEnd})?\s*(?:{vs})", Options);
+            volumeSuffix = new Regex($@"(?<!\p{{N}}\.?)(?<all>全)?(?:第|제)?\s*{SuffixInteger}(?:\s*[-~〜]\s*{SuffixEnd})?\s*(?:{vs})", Options);
         }
 
         if (Alternation(MarkerKind.ChapterSuffix) is { } cs)

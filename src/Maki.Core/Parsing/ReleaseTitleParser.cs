@@ -192,6 +192,10 @@ public static partial class ReleaseTitleParser
                 ReleaseNameParser.ChapterRange(m) is var (start, end)
                     ? new Token(m.Index, m.Index + m.Length, TokenKind.Chapter, new NumberRange(start, end ?? start))
                     : null))
+            .Concat(ReleaseNameParser.DecimalVolume().Matches(half).Select(m =>
+                ReleaseNameParser.TryDecimal(m.Groups[1].Value) is { } number
+                    ? new Token(m.Index, m.Index + m.Length, TokenKind.Volume, new NumberRange(number, number))
+                    : null))
             .OfType<Token>()
             .OrderBy(t => t.Start);
 

@@ -202,7 +202,7 @@ public static class ComicSourceConverter
                 using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
                 foreach (var file in Directory
                              .GetFiles(source.Path)
-                             .Where(CbzReader.IsImage)
+                             .Where(IsKept)
                              .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
                     ct.ThrowIfCancellationRequested();
@@ -281,7 +281,7 @@ public static class ComicSourceConverter
             {
                 ct.ThrowIfCancellationRequested();
                 if (reader.Entry.IsDirectory || reader.Entry.Key is not { Length: > 0 } solidKey ||
-                    !CbzReader.IsImage(solidKey) || !InSlice(solidKey, slice))
+                    !IsKept(solidKey) || !InSlice(solidKey, slice))
                 {
                     continue;
                 }
@@ -295,7 +295,7 @@ public static class ComicSourceConverter
         }
 
         foreach (var entry in source.Entries
-                     .Where(e => !e.IsDirectory && e.Key is { Length: > 0 } key && CbzReader.IsImage(key)
+                     .Where(e => !e.IsDirectory && e.Key is { Length: > 0 } key && IsKept(key)
                                  && InSlice(key, slice))
                      .OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
         {
@@ -335,6 +335,11 @@ public static class ComicSourceConverter
             System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
         }
     }
+
+    /// <summary>What a repack carries over: the pages, and the ComicInfo.xml someone wrote for them.</summary>
+    internal static bool IsKept(string key) =>
+        CbzReader.IsImage(key) ||
+        string.Equals(Path.GetFileName(key.Replace(Backslash, '/')), "ComicInfo.xml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a page belongs to the volume folder <paramref name="slice"/> names; any page when null.</summary>
     private static bool InSlice(string key, string? slice) =>

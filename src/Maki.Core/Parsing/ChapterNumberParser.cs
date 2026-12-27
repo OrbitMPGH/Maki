@@ -83,6 +83,9 @@ public static partial class ChapterNumberParser
     [GeneratedRegex(@"^\s*#?([0-9]+(?:\.[0-9]+|,[0-9]{1,2}(?![0-9]))?)\s*(?:[-:–].*)?$")]
     private static partial Regex BareNumberPattern();
 
+    [GeneratedRegex(@"^\s*#?([0-9]+)([a-e]|bis)\s*(?:[-:–].*)?$")]
+    private static partial Regex LetteredNumberPattern();
+
     [GeneratedRegex(@"^([0-9]+),([0-9]{1,2})$")]
     private static partial Regex CommaDecimal();
 
@@ -109,7 +112,8 @@ public static partial class ChapterNumberParser
         // fullwidth number reads as a titled one-shot.
         var circled = CircledPartPattern().Match(chapterRaw);
         int? circledPart = circled.Success ? CircledValue(circled.Value[0]) : null;
-        var text = (circled.Success ? chapterRaw.Remove(circled.Index, circled.Length) : chapterRaw)
+        var text = ReleaseNameParser
+            .DecimalFractions(circled.Success ? chapterRaw.Remove(circled.Index, circled.Length) : chapterRaw)
             .Normalize(NormalizationForm.FormKC).Trim();
 
         if (OneShotPattern().IsMatch(text))
@@ -173,6 +177,12 @@ public static partial class ChapterNumberParser
             }
         }
 
+        // "12a" on its own, the first half of a chapter posted in two.
+        if (LetteredNumberPattern().Match(text) is { Success: true } split && TryParseNumber(split.Groups[1].Value) is { } whole)
+        {
+            return new ParsedChapter(whole + ReleaseNameParser.LetteredPart(split.Groups[2].Value)!.Value, volume, false);
+        }
+
         // Unparseable: treat as a one-shot/special so it is not lost. A volume-only row keeps its volume.
         return new ParsedChapter(null, volume, IsOneShot: volume is null);
     }
@@ -184,6 +194,11 @@ public static partial class ChapterNumberParser
     private static ParsedChapter WithParts(decimal number, int? volume, string text, Match marker, int? circledPart)
     {
         var rest = text[(marker.Index + marker.Length)..];
+        if (number == decimal.Truncate(number) && ReleaseNameParser.LetteredPart(rest) is { } lettered)
+        {
+            return new ParsedChapter(number + lettered, volume, false);
+        }
+
         var numbered = circledPart ?? NumberedPart(rest);
         var word = PartWordPattern().Match(text);
         return word.Success

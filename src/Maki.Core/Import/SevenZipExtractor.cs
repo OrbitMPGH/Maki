@@ -422,7 +422,7 @@ public static class SevenZipExtractor
 
             var selected = entries
                 .Where(e => !e.IsDirectory && e.NormalizedPath.Length > 0 &&
-                            CbzReader.IsImage(e.NormalizedPath) && InSlice(e.NormalizedPath, slice))
+                            ComicSourceConverter.IsKept(e.NormalizedPath) && InSlice(e.NormalizedPath, slice))
                 .OrderBy(e => e.NormalizedPath, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
