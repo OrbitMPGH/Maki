@@ -80,14 +80,16 @@ internal static class FolderMover
             throw;
         }
 
+        // Asked once more at the last moment: nothing brings the original back after this. It is still whole here, so
+        // it goes back as it is, and what is left of the copy stays for somebody to look at.
+        if (FirstMissing(aside, destination) is { } missing)
+        {
+            Directory.Move(aside, source);
+            throw new IOException($"{missing} is not whole in {destination}; kept the original");
+        }
+
         try
         {
-            // Asked once more at the last moment: nothing brings the original back after this.
-            if (FirstMissing(aside, destination) is { } missing)
-            {
-                throw new IOException($"{missing} is not whole in {destination}; kept the original");
-            }
-
             delete(aside);
         }
         catch

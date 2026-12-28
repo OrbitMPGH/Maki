@@ -434,10 +434,12 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     if (!recovered)
                     {
                         recovered = true;
-                        // A move cut off while this share was away is put back before anybody rescans or scans it.
+                        // A move or a swap cut off while this share was away is settled before anybody rescans or scans it.
                         var logger = services.GetService<ILogger<MoveJournal>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<MoveJournal>.Instance;
                         try { await MoveJournal.RecoverAsync(db, paths, logger, ct); }
                         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not recover interrupted file moves"); }
+                        try { await SwapJournal.RecoverAsync(db, paths, logger, ct); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not recover interrupted file swaps"); }
                     }
 
                     var rootId = int.Parse(check.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture);

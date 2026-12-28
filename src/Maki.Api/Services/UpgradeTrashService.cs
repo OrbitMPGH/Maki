@@ -589,6 +589,16 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             var trash = Path.Combine(rootPath, UpgradeTrash.FolderName);
             if (!Directory.Exists(trash))
             {
+                // A share that is away: its files go on ageing from the day they were first seen.
+                if (!LibraryPaths.RootListable(rootPath))
+                {
+                    var under = Path.GetFullPath(trash) + Path.DirectorySeparatorChar;
+                    foreach (var (path, since) in unnamed.Where(u => u.Key.StartsWith(under, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        unnamedNow[path] = since;
+                    }
+                }
+
                 continue;
             }
 

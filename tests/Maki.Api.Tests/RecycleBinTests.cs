@@ -739,7 +739,15 @@ public class RecycleBinTests : IDisposable
         await PurgeAsync();
         Assert.True(File.Exists(binFile));
 
+        // Seen away for one run, which must not start the count again.
         await SeenAsync(Math.Max(retention, 7) + 1);
+        Directory.Move(_root, _root + "-away");
+        Directory.CreateDirectory(_root);
+        await PurgeAsync();
+        Directory.Delete(_root);
+        Directory.Move(_root + "-away", _root);
+        Assert.True(File.Exists(binFile));
+
         await PurgeAsync();
         Assert.False(File.Exists(binFile));
         Assert.Equal("{}", await _settings.GetAsync(UpgradeTrashService.UnnamedInBinKey));
