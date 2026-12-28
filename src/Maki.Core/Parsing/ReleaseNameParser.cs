@@ -150,7 +150,7 @@ public static partial class ReleaseNameParser
 
     // "My #1 Fan v05", "My #1 Fan - v05": words on both sides and no other dash, so the number belongs to the
     // title in front of the volume or the padded chapter number.
-    [GeneratedRegex(@"^[^#]*[\p{L}\p{N}][\s_]+#[0-9]+[\s_]+\p{L}[^-]*(?:-[\s_]*)?$")]
+    [GeneratedRegex(@"^[^#]*[\p{L}\p{N}][\s_]+#[1-9][0-9]*[\s_]+\p{L}[^-]*(?:-[\s_]*)?$")]
     private static partial Regex TitleIssue();
 
     // "My #1 Fan 012". Padded only: "Batman #7 Part 2" is issue 7.
@@ -517,6 +517,9 @@ public static partial class ReleaseNameParser
     [GeneratedRegex(@"^[\s_]+-[\s_]")]
     private static partial Regex DashNext();
 
+    [GeneratedRegex(@"^[\s_]*v[2-9][\s_]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex BareVersion();
+
     [GeneratedRegex(@"^(?:chapter|(episode))", RegexOptions.IgnoreCase)]
     private static partial Regex SpelledOut();
 
@@ -529,6 +532,7 @@ public static partial class ReleaseNameParser
     /// spelled out, then at least three words, then another marker. With a dash behind the number the words
     /// are the chapter's own title: "Berserk Chapter 12 - The Black Swordsman v2". An episode with any
     /// words between it and a volume belongs to the title, dash or not: "Umineko Episode 1 - Legend of the Golden Witch v01".
+    /// Only an unpadded "v2" behind an episode's own title is a corrected scan of it.
     /// </summary>
     /// <param name="titleOnly">The name's only chapter marker belongs to the title.</param>
     private static Match? ChapterMarker(string text, NameParsingProfile profile, out bool titleOnly)
@@ -545,7 +549,9 @@ public static partial class ReleaseNameParser
         var ownTitle = DashNext().IsMatch(text[after..]);
         if (chapters.Skip(1).FirstOrDefault(m => InTitle(m) && !(ownTitle && SpelledOut().IsMatch(m.Value))) is { } own) return own;
         titleOnly = chapters.Count == 1 && profile.VolumeMatches(text) is [.., var volume] &&
-                    (spelled.Groups[1].Success ? InTitle(volume, words: 1) : !ownTitle && InTitle(volume));
+                    (spelled.Groups[1].Success
+                        ? !(ownTitle && BareVersion().IsMatch(volume.Value)) && InTitle(volume, words: 1)
+                        : !ownTitle && InTitle(volume));
         return titleOnly ? null : first;
     }
 

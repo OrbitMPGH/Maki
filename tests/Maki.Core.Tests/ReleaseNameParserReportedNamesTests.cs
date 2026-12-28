@@ -26,6 +26,7 @@ public class ReleaseNameParserReportedNamesTests
     [InlineData("Umineko When They Cry Episode 1 - Legend of the Golden Witch v02.cbz", null, 2)]
     [InlineData("Umineko When They Cry Episode 1 - Legend of the Golden Witch c012.cbz", 12, null)]
     [InlineData("Title Episode 1 - Arc v02.cbz", null, 2)]
+    [InlineData("Berserk Episode 12 - The Black Swordsman v2.cbz", 12, 2)]
     [InlineData("Series Episode 12 v02.cbz", 12, 2)]
     [InlineData("Series Episode 12 Vol. 2.cbz", 12, 2)]
     [InlineData("Series Episode 12 - The Long Night.cbz", 12, null)]
@@ -34,6 +35,7 @@ public class ReleaseNameParserReportedNamesTests
     [InlineData("My #1 Fan 012.cbz", 12, null)]
     [InlineData("My #1 Fan 012a.cbz", 12.1, null)]
     [InlineData("Batman #7 Part 2.cbz", 7, null)]
+    [InlineData("Batman #012 Part 02.cbz", 12, null)]
     [InlineData("Batgirls #7 v2.cbz", 7, 2)]
     [InlineData("DC vs Vampires World War V 001 (2024).cbr", 1, null)]
     // Letters behind the number
