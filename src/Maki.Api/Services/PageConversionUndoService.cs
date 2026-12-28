@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maki.Api.Configuration;
 using Maki.Api.Localization;
 using Maki.Core.Entities;
 using Maki.Core.Images;
@@ -30,7 +31,8 @@ public sealed record UndoResultDto(int Restored, int Skipped, IReadOnlyList<stri
 /// </summary>
 public class PageConversionUndoService(
     MakiDbContext db, ReaderArchiveCache archives, KavitaScanService kavitaScans, PageConversionWorker worker,
-    PageConversionPlanService plans, ILocalizer localizer, ILogger<PageConversionUndoService> logger)
+    PageConversionPlanService plans, ILocalizer localizer, ILogger<PageConversionUndoService> logger,
+    AppPaths? paths = null)
 {
     public const string AsidePrefix = "conv-undo-";
 
@@ -68,10 +70,12 @@ public class PageConversionUndoService(
     /// </summary>
     public async Task<UndoResultDto?> UndoAsync(int seriesId, bool setNever, bool convertAgain, CancellationToken ct)
     {
-        if (await RootAsync(seriesId, ct) is not { } root)
+        if (await RootAsync(seriesId, ct) is not { } rootFolder)
         {
             return null;
         }
+
+        var root = rootFolder.Path;
 
         var reasons = new List<string>();
         var restored = new List<ChapterFile>();
@@ -97,7 +101,7 @@ public class PageConversionUndoService(
             foreach (var row in rows)
             {
                 // Once a file has moved, the rest are done too rather than cancelled halfway.
-                if (await RestoreAsync(root, seriesId, row, convertAgain, restored.Count == 0 ? ct : CancellationToken.None)
+                if (await RestoreAsync(rootFolder, seriesId, row, convertAgain, restored.Count == 0 ? ct : CancellationToken.None)
                     is { } reason)
                 {
                     skipped++;
@@ -150,9 +154,10 @@ public class PageConversionUndoService(
     }
 
     /// <summary>Null when the file was restored, else the reason key it was passed over for.</summary>
-    private async Task<string?> RestoreAsync(string root, int seriesId, PageConversionHistory row, bool convertAgain,
+    private async Task<string?> RestoreAsync(RootFolder rootFolder, int seriesId, PageConversionHistory row, bool convertAgain,
         CancellationToken ct)
     {
+        var root = rootFolder.Path;
         var file = await db.ChapterFiles.IgnoreQueryFilters()
             .FirstOrDefaultAsync(f => f.Id == row.ChapterFileId && f.SeriesId == seriesId, ct);
         if (file is null)
@@ -200,52 +205,81 @@ public class PageConversionUndoService(
             }
         }
 
-        if (!Swap(root, file.Id, library, trash))
+        using var journal = MoveJournal.Begin(paths, MoveCommit.ConversionUndone, seriesId, [rootFolder], logger, row.Id);
+        if (!Swap(root, library, aside, trash, journal))
         {
+            // Settles it when both files are where they were. A share that stopped answering keeps the note.
+            await journal.PutBackAsync();
             return "pageConversion.undo.moveFailed";
         }
 
-        // The bytes have changed: from here the rows have to be saved whatever happens.
         archives.Invalidate(file.Id);
-        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
-        if (splitPages is not null)
+        try
         {
-            await PageSplitRemap.ApplyAsync(db, file.Id, splitPages, split!, undo: true, CancellationToken.None);
+            await SaveAsync();
+            journal.Settled();
+        }
+        catch
+        {
+            await journal.SettleAsync(db);
+            throw;
         }
 
-        var now = DateTime.UtcNow;
-        file.ImageFormat = file.OriginalImageFormat ?? file.ImageFormat;
-        file.ResetConversion();
-        file.ForgetUpscaleCheck();
-        file.Size = new FileInfo(library).Length;
-        if (!convertAgain)
+        try
         {
-            file.ConversionCheckedAtUtc = now;
-            file.CheckedWith = PlanAction.UndoneName;
+            File.Delete(aside);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Could not delete {Aside}; the tmp sweep takes it", aside);
         }
 
-        db.PageConversionHistory.Attach(row);
-        row.UndoneAtUtc = now;
-        row.TrashPath = null;
-        row.TrashBytes = null;
-        await db.SaveChangesAsync(CancellationToken.None);
-        await transaction.CommitAsync(CancellationToken.None);
         return null;
+
+        // Nothing here may be cancelled: the files have changed.
+        async Task SaveAsync()
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+            if (splitPages is not null)
+            {
+                await PageSplitRemap.ApplyAsync(db, file.Id, splitPages, split!, undo: true, CancellationToken.None);
+            }
+
+            var now = DateTime.UtcNow;
+            file.ImageFormat = file.OriginalImageFormat ?? file.ImageFormat;
+            file.ResetConversion();
+            file.ForgetUpscaleCheck();
+            file.Size = new FileInfo(library).Length;
+            if (!convertAgain)
+            {
+                file.ConversionCheckedAtUtc = now;
+                file.CheckedWith = PlanAction.UndoneName;
+            }
+
+            db.PageConversionHistory.Attach(row);
+            row.UndoneAtUtc = now;
+            row.TrashPath = null;
+            row.TrashBytes = null;
+            await db.SaveChangesAsync(CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
     }
 
     /// <summary>
-    /// The converted copy aside, the original back over its path, then the aside copy deleted. When
-    /// the original cannot come back the converted copy returns to its path.
+    /// The converted copy aside and the original back over its path. When the original cannot come back
+    /// the converted copy returns to its path. The caller deletes the aside copy once the rows are saved.
     /// </summary>
-    private bool Swap(string root, int fileId, string library, string trash)
+    private bool Swap(string root, string library, string aside, string trash, MoveJournal journal)
     {
-        var aside = AsidePath(root, fileId);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
             // A leftover from an undo that died between its renames: the library path holds the file the
             // checks just measured, so this copy is stale.
             File.Delete(aside);
+            // Both ahead of either move, so none has happened when a note cannot be written.
+            journal.Moving(library, aside);
+            journal.Moving(trash, library);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -280,15 +314,6 @@ public class PageConversionUndoService(
             return false;
         }
 
-        try
-        {
-            File.Delete(aside);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogDebug(ex, "Could not delete {Aside}; the tmp sweep takes it", aside);
-        }
-
         return true;
     }
 
@@ -316,8 +341,8 @@ public class PageConversionUndoService(
         return false;
     }
 
-    private Task<string?> RootAsync(int seriesId, CancellationToken ct) =>
-        db.Series.Where(s => s.Id == seriesId).Select(s => s.RootFolder!.Path).FirstOrDefaultAsync(ct);
+    private async Task<RootFolder?> RootAsync(int seriesId, CancellationToken ct) =>
+        await db.Series.Where(s => s.Id == seriesId).Select(s => s.RootFolder!).AsNoTracking().FirstOrDefaultAsync(ct);
 
     /// <summary>
     /// The rows an undo can act on: the newest row of its file, still naming a trash copy and not undone,

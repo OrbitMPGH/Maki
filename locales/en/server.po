@@ -1746,6 +1746,11 @@ msgstr "This series is archived. Restore it to the library first."
 msgid "error.series.archivedExists"
 msgstr "This series is archived. Restore it instead."
 
+#. {folder} is the path of the root folder the series would move to, and is never translated.
+#: src/Maki.Api/Services/SeriesMoveService.cs
+msgid "error.series.destinationUnavailable"
+msgstr "Maki could not read {folder}, so nothing was moved. Check that it is mounted."
+
 #. {folder} is an absolute filesystem path and is never translated.
 #: src/Maki.Api/Controllers/SeriesController.cs
 msgid "error.series.destinationExists"

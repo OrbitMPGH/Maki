@@ -7,6 +7,7 @@ using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Metadata;
 using Maki.Core.Sources;
+using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -198,6 +199,26 @@ public class LibraryFolderSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task RescanDeletesOnlyOldHalfWrittenArchivesMakiLeft()
+    {
+        var (_, seriesId) = Seed("Chainsaw Man", files: [Path.Combine("Chainsaw Man", "Chainsaw Man c001.cbz")]);
+        var folder = Path.Combine(_root, "Chainsaw Man");
+        WriteComic(Path.Combine(folder, "Chainsaw Man c001.cbz"));
+        string[] names = ["a.cbz.partial", ".b.cbz.maki-replace", "new.cbz.partial", "notes.txt.partial"];
+        foreach (var name in names)
+        {
+            File.WriteAllText(Path.Combine(folder, name), "half");
+            File.SetLastWriteTimeUtc(Path.Combine(folder, name), DateTime.UtcNow.AddDays(name.StartsWith("new", StringComparison.Ordinal) ? 0 : -8));
+        }
+
+        await using var db = _db.NewContext();
+        await LinkService(db).RescanSeriesAsync(await db.Series.Include(s => s.RootFolder).SingleAsync(s => s.Id == seriesId));
+
+        Assert.Equal([false, false, true, true], names.Select(n => File.Exists(Path.Combine(folder, n))));
+        Assert.True(File.Exists(Path.Combine(folder, "Chainsaw Man c001.cbz")));
+    }
+
+    [Fact]
     public async Task RescanReadsTheFolderAMoveLeftBeforeItTookTheLock()
     {
         var (_, seriesId) = Seed("Chainsaw Man", files: [Path.Combine("Chainsaw Man", "Chainsaw Man c001.cbz")]);
@@ -362,5 +383,42 @@ public class LibraryFolderSafetyTests : IDisposable
                 ProviderId = providerId, Title = "Chainsaw Man", MangaBakaId = mangaBakaId,
                 ContentRating = contentRating,
             });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_reimport_that_registers_nothing_gives_the_folder_back(bool merge)
+    {
+        var (rootId, seriesId) = Seed("Old Name", mangaBakaId: 42);
+        WriteComic(Path.Combine(_root, "scans", "Chainsaw Man c001.cbz"));
+        WriteComic(Path.Combine(_root, "scans", "extra", "Chainsaw Man c002.cbz"));
+        if (merge)
+        {
+            Directory.CreateDirectory(Path.Combine(_root, "Chainsaw Man"));
+        }
+
+        using var cut = new CutOff(_paths, db => db.ChangeTracker.Entries<ChapterFile>().Any(e => e.State == EntityState.Added), _root);
+        LibraryImportService Import(MakiDbContext db) => new(
+            db, [new FixedProvider(42)], null!, LinkService(db), new SourceMatchQueue(),
+            new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()),
+            _settings, new NamingService(_settings), null!, null!, new TestLocalizer(),
+            new TestCurrentUser(1), null!, NullLogger<LibraryImportService>.Instance, paths: _paths);
+
+        await cut.AssertUndoneAsync(_db, async db =>
+        {
+            var failed = await Import(db).ImportAsync(rootId, new ImportRequestItem("scans", "42"));
+            Assert.Equal((false, null), (failed.Success, failed.SeriesId));
+        });
+
+        await using (var check = _db.NewContext())
+        {
+            Assert.Equal("Old Name", (await check.Series.SingleAsync(s => s.Id == seriesId)).FolderName);
+        }
+
+        await using var again = _db.NewContext();
+        var result = await Import(again).ImportAsync(rootId, new ImportRequestItem("scans", "42"));
+        Assert.True(result.Success, result.Error);
+        Assert.Empty(cut.Notes);
     }
 }

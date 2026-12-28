@@ -309,6 +309,31 @@ public class CbzLinkService(
         return (existing, created);
     }
 
+    private static readonly TimeSpan LeftoverAge = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Deletes the half-written archives a killed Maki left beside the files it was building
+    /// (<see cref="FileNameSanitizer.PartialPath"/>, <see cref="UpgradeTrash.ReplaceFile(string, string)"/>).
+    /// </summary>
+    private void DeleteLeftovers(IEnumerable<string> files)
+    {
+        foreach (var file in files.Where(f => f.EndsWith(".cbz.partial", StringComparison.OrdinalIgnoreCase) ||
+                                              f.EndsWith(".maki-replace", StringComparison.Ordinal)))
+        {
+            try
+            {
+                if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow - LeftoverAge)
+                {
+                    File.Delete(file);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not delete {File}", file);
+            }
+        }
+    }
+
     /// <summary>
     /// Reconciles a series' ChapterFile records with the folder on disk:
     /// removes records for deleted files, adopts files that appeared outside
@@ -385,15 +410,17 @@ public class CbzLinkService(
 
             try
             {
-                onDisk.AddRange(LibraryPaths.EnumerateFilesNoLinks(
+                var found = LibraryPaths.EnumerateFilesNoLinks(
                         seriesDir, child => !LibraryPaths.IsSystemFolder(child), (child, ex) =>
                         {
                             logger.LogWarning(ex, "Rescan of '{Title}' could not read {Folder}", series.Title, child);
                             unlisted.Add(child + Path.DirectorySeparatorChar);
                         })
+                    .ToList();
+                DeleteLeftovers(found);
+                onDisk.AddRange(found
                     .Where(ComicFile.IsComic)
-                    .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f))))
-                    .ToList());
+                    .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f)))));
                 readableFolders.Add(folder);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

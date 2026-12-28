@@ -452,19 +452,20 @@ public class BackupService(
     private void SwapIntoPending(string tempDir, string parent)
     {
         string? previous = null;
-        if (Directory.Exists(paths.RestorePendingDir))
-        {
-            previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
-            Directory.Move(paths.RestorePendingDir, previous);
-        }
-
         try
         {
+            if (Directory.Exists(paths.RestorePendingDir))
+            {
+                previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
+                Directory.Move(paths.RestorePendingDir, previous);
+            }
+
             Directory.Move(tempDir, paths.RestorePendingDir);
         }
         catch
         {
-            if (previous is not null)
+            // The first move can fail after it happened too (an NFS retransmit).
+            if (previous is not null && Directory.Exists(previous) && !Directory.Exists(paths.RestorePendingDir))
                 Directory.Move(previous, paths.RestorePendingDir);
             throw;
         }
