@@ -18,8 +18,8 @@ export function createNeedsYouWatch(queryClient: QueryClient) {
       return true
     }
 
-    if (item.status === 'Downloading') return false
-    return troubled.delete(item.id) || somethingWaits(queryClient)
+    if (troubled.delete(item.id)) return true
+    return item.status !== 'Downloading' && somethingWaits(queryClient)
   }
 }
 

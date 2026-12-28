@@ -114,15 +114,28 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
         await db.ReadingSessions.IgnoreQueryFilters()
             .Where(r => r.SeriesId == series.Id && r.SeriesKey == oldKey)
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.SeriesKey, key), ct);
-        await DropStaleMappingsAsync(db, series, ct);
+        await DropStaleMappingsAsync(db, series, IsAnotherWork(oldKey, key), ct);
+    }
+
+    /// <summary>
+    /// Whether both keys are ids of the same provider, which then name two works. A series that only gained
+    /// an id, or was renamed without one, is still the same work.
+    /// </summary>
+    private static bool IsAnotherWork(string oldKey, string key)
+    {
+        var provider = key[..(key.IndexOf(':') + 1)];
+        return provider != "t:" && oldKey.StartsWith(provider, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// Forgets every reader's automatic tracker match that names another entry than the series does now,
     /// so the next pass takes the series' own id. A saved match wins over the series, and one guessed for
-    /// the old identity would stay in use. What somebody matched or ignored by hand stays.
+    /// the old identity would stay in use. Where the series has no id for a tracker there is nothing to
+    /// compare, so that match goes only when the series became <paramref name="anotherWork"/>, and the next
+    /// pass searches again. What somebody matched or ignored by hand stays.
     /// </summary>
-    private static async Task DropStaleMappingsAsync(MakiDbContext db, Series series, CancellationToken ct)
+    private static async Task DropStaleMappingsAsync(
+        MakiDbContext db, Series series, bool anotherWork, CancellationToken ct)
     {
         var ids = new Dictionary<string, string?>
         {
@@ -139,8 +152,10 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
             .ToListAsync(ct);
         foreach (var mapping in mappings)
         {
-            if (ids.GetValueOrDefault(mapping.Service) is not { Length: > 0 } id ||
-                string.Equals(id, mapping.RemoteId, StringComparison.OrdinalIgnoreCase))
+            var stale = ids.GetValueOrDefault(mapping.Service) is { Length: > 0 } id
+                ? !string.Equals(id, mapping.RemoteId, StringComparison.OrdinalIgnoreCase)
+                : anotherWork;
+            if (!stale)
             {
                 continue;
             }

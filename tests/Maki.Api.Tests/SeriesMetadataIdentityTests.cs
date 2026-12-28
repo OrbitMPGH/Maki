@@ -196,6 +196,38 @@ public class SeriesMetadataIdentityTests : IDisposable
         Assert.Equal(bob, (await read.ScrobbleSyncStates.IgnoreQueryFilters().SingleAsync()).UserId);
     }
 
+    // The new entry often has no id for a tracker, and the old match was then kept and used.
+    [Fact]
+    public async Task A_series_matched_to_another_work_drops_automatic_matches_it_has_no_id_for()
+    {
+        var id = _db.SeedSeries("Harbour", configure: s => (s.MangaBakaId, s.AniListId) = (1, 100));
+        var alice = _db.SeedUser("alice");
+        await using (var db = _db.NewContext())
+        {
+            db.ReadingStates.Add(new ReadingState { UserId = alice, SeriesId = id, KavitaSeriesId = 7, Title = "Harbour" });
+            db.ScrobbleMappings.AddRange(
+                Match(alice, 7, "anilist", "100", "library"), Match(alice, 7, "kitsu", "300", "manual"),
+                Match(alice, 7, "mal", "", "ignored"));
+            db.ScrobbleSyncStates.Add(
+                new ScrobbleSyncState { UserId = alice, KavitaSeriesId = 7, Service = "anilist", Chapter = 9 });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = _db.NewContext())
+        {
+            var series = await db.Series.SingleAsync(s => s.Id == id);
+            var key = SeriesIdentity.For(series);
+            (series.MangaBakaId, series.AniListId) = (2, null);
+            await SeriesIdentityService.SettleRefreshAsync(db, series, 1, key, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _db.NewContext();
+        Assert.Equal(["kitsu", "mal"],
+            (await read.ScrobbleMappings.IgnoreQueryFilters().ToListAsync()).Select(m => m.Service).Order());
+        Assert.Empty(await read.ScrobbleSyncStates.IgnoreQueryFilters().ToListAsync());
+    }
+
     private static ScrobbleMapping Match(int userId, int kavitaSeriesId, string service, string remoteId, string method) => new()
     {
         UserId = userId, KavitaSeriesId = kavitaSeriesId, Service = service, RemoteId = remoteId, Method = method,
