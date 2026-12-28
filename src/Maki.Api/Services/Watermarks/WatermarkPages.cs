@@ -103,6 +103,21 @@ public sealed class WatermarkPages(
             _late = [];
         }
 
+        try
+        {
+            await ReadAllAsync(ct);
+        }
+        finally
+        {
+            lock (_fileSync)
+            {
+                _late = null;
+            }
+        }
+    }
+
+    private async Task ReadAllAsync(CancellationToken ct)
+    {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var rows = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
@@ -121,7 +136,7 @@ public sealed class WatermarkPages(
         lock (_fileSync)
         {
             _late?.ForEach(row => Put(files, row));
-            (_files, _late, _loaded) = (files, null, true);
+            (_files, _loaded) = (files, true);
         }
     }
 
