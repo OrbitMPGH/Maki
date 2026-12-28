@@ -21,6 +21,7 @@ public class NaverWebtoonSourceTests
         Assert.Equal("화산귀환", hit.Title);
         Assert.Equal("https://comic.naver.com/webtoon/list?titleId=769209", hit.Url);
         Assert.Contains("thumbnail_IMAG21", hit.CoverUrl);
+        Assert.Equal("ARCHE, LICO / 비가", hit.Author);
     }
 
     [Fact]

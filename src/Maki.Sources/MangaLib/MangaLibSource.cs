@@ -95,6 +95,7 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
         }
 
         var chapters = new List<SourceChapter>();
+        var groups = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in rows.EnumerateArray())
         {
             var number = row.TryGetProperty("number", out var numEl) ? JsonRead.Text(numEl) : null;
@@ -141,10 +142,16 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
                 title = string.IsNullOrEmpty(volume) ? "Extra" : $"Vol. {volume} extra";
             }
 
+            var chapterId = $"{volume}|{number}|{branchId}";
+            if (TeamNames(chosen.Value) is { Length: > 0 } group)
+            {
+                groups.TryAdd(chapterId, group);
+            }
+
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
-                $"{volume}|{number}|{branchId}",
+                chapterId,
                 number,
                 parsed.Number,
                 parsed.Volume,
@@ -154,7 +161,10 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
                 Url: $"{BaseUrl}/ru/{sourceSeriesId}/read/v{volume}/c{number}"));
         }
 
-        return SourceChapterList.Normalize(chapters);
+        // Set after Normalize, which takes same-titled extras of two groups for one chapter's uploads.
+        return SourceChapterList.Normalize(chapters)
+            .Select(c => c with { Group = groups.GetValueOrDefault(c.SourceChapterId) })
+            .ToList();
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
@@ -210,6 +220,14 @@ public partial class MangaLibSource(IHttpClientFactory httpClientFactory) : ISou
 
         return new ChapterPages(requests);
     }
+
+    /// <summary>The branch's teams, without the site's own "Неизвестный" (unknown) placeholder team.</summary>
+    private static string TeamNames(JsonElement branch) =>
+        branch.TryGetArray("teams", out var teams)
+            ? string.Join(", ", teams.EnumerateArray()
+                .Select(team => JsonRead.Property(team, "name")?.Trim())
+                .Where(name => !string.IsNullOrEmpty(name) && name != "Неизвестный"))
+            : string.Empty;
 
     private async Task<string> GetDownloadServerUrlAsync(CancellationToken ct)
     {

@@ -101,4 +101,47 @@ public class AsuraSourceTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(ChapterOf("7")));
     }
+
+    [Fact]
+    public async Task ListChapters_dates_chapters_and_locks_only_those_inside_their_early_access_window()
+    {
+        // The site clears is_premium when a window ends but keeps the date.
+        var source = new AsuraSource(new FakeHttpClientFactory(new()
+        {
+            ["chapters"] = """
+                {"data":[
+                    {"number":5,"is_premium":true,"early_access_until":"2026-12-28T09:10:05Z","published_at":"2026-12-28T03:10:05Z"},
+                    {"number":4,"is_premium":true,"early_access_until":"2026-12-28T04:00:00Z","published_at":"2026-12-27T22:00:00Z"},
+                    {"number":3,"is_premium":true},
+                    {"number":2,"is_premium":false,"early_access_until":"2026-12-28T09:10:05Z","created_at":"2026-12-01T00:00:00Z"}
+                ]}
+                """
+        }), new FixedClock(new DateTimeOffset(2026, 12, 28, 5, 0, 0, TimeSpan.Zero)));
+
+        var chapters = await source.ListChaptersAsync("nano-machine-1a2b");
+
+        Assert.Equal([5m], chapters.Where(c => c.Locked).Select(c => c.Number!.Value));
+        Assert.Equal(new DateTimeOffset(2026, 12, 28, 9, 10, 5, TimeSpan.Zero), chapters[^1].UnlockAt);
+        Assert.All(chapters.SkipLast(1), c => Assert.Null(c.UnlockAt));
+        Assert.Equal(new DateTime(2026, 12, 28, 3, 10, 5, DateTimeKind.Utc), chapters[^1].ReleaseDate);
+        Assert.Equal(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), chapters[0].ReleaseDate);
+    }
+
+    [Fact]
+    public async Task GetSeries_reads_the_series_object()
+    {
+        var source = SourceFor(new()
+        {
+            ["api/series/nano-machine-1a2b"] = """
+                {"linked_novel":null,"recommended_series":[],"series":{"title":"Nano Machine","cover":"https://cdn.asurascans.com/c.webp","description":"<p>Nanotechnology meets martial arts.</p>","status":"ongoing"}}
+                """
+        });
+
+        var detail = await source.GetSeriesAsync("nano-machine-1a2b");
+
+        Assert.Equal("Nano Machine", detail.Title);
+        Assert.Equal("https://cdn.asurascans.com/c.webp", detail.CoverUrl);
+        Assert.Equal("Nanotechnology meets martial arts.", detail.Description);
+        Assert.Equal("ongoing", detail.Status);
+    }
 }

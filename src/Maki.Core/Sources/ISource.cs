@@ -283,8 +283,9 @@ public record SourceSeriesDetail(
 /// publishes one. Null for sources that don't (most of them) or a chapter with none attached.
 /// </param>
 /// <param name="Locked">
-/// The listing says the chapter is still behind early access or a paywall. Only sources declaring
-/// <see cref="SourceCapabilities.ListsLockedChapters"/> set it.
+/// The listing says the chapter is still behind early access or a paywall, so a download that
+/// fails over does not pick it. <see cref="SourceCapabilities.ListsLockedChapters"/> is for a source whose
+/// pages do not show the lock: with it every download asks the listing first.
 /// </param>
 /// <param name="PageCount">
 /// Pages the listing itself reports for the chapter (MangaDex, Atsumaru), so nothing is fetched to

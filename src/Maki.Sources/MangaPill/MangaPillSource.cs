@@ -34,7 +34,8 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
         {
             var href = link.GetAttribute("href")!;
             var seriesId = href["/manga/".Length..];
-            var name = link.TextContent.Trim();
+            // The card's second line holds an alternative title.
+            var name = link.TextOf("div.line-clamp-2") ?? link.TextContent.Trim();
             if (string.IsNullOrEmpty(name))
             {
                 continue;
@@ -55,7 +56,8 @@ public class MangaPillSource(IHttpClientFactory httpClientFactory) : ISource
 
         var title = doc.TextOf("h1") ?? sourceSeriesId;
         var description = doc.TextOf("p.text-sm, p.text-secondary");
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manga/{sourceSeriesId}", null, description);
+        var cover = doc.AttrOf("div.container img[data-src]", "data-src");
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manga/{sourceSeriesId}", cover, description);
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

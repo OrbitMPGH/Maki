@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using AngleSharp.Html.Dom;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -21,6 +22,43 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua;
 
     private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
+
+    internal TimeSpan EmptyPageDelay { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The site now and then answers 200 with an empty body, which would read as no results or as a series
+    /// with no chapters. Such an answer is asked for again twice, then it is an error. The document is null
+    /// for a 404.
+    /// </summary>
+    private async Task<(IHtmlDocument? Doc, Uri? Url)> GetPageAsync(string path, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            using var response = await Client.GetAsync(path, ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return (null, null);
+            }
+
+            response.EnsureSuccessStatusCode();
+            var doc = await HtmlRead.ParseAsync(await response.Content.ReadAsStringAsync(ct), ct);
+            if (doc.Body?.ChildElementCount > 0)
+            {
+                return (doc, response.RequestMessage?.RequestUri);
+            }
+
+            if (attempt == 3)
+            {
+                throw new InvalidOperationException($"MangaKatana answered {path} with an empty page {attempt} times");
+            }
+
+            await Task.Delay(EmptyPageDelay * attempt, ct);
+        }
+    }
+
+    private async Task<IHtmlDocument> GetDocumentAsync(string path, CancellationToken ct) =>
+        (await GetPageAsync(path, ct)).Doc
+        ?? throw new HttpRequestException($"MangaKatana has no page {path}", null, HttpStatusCode.NotFound);
 
     /// <summary>
     /// Normalizes a series ID that may be a full URL (from older/broken search results)
@@ -54,22 +92,16 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var encodedTitle = Uri.EscapeDataString(title);
-        using var response = await Client.GetAsync($"page/1?search={encodedTitle}&search_by=book_name", ct);
+        var (doc, finalUrl) = await GetPageAsync($"page/1?search={encodedTitle}&search_by=book_name", ct);
 
         // A search that matches nothing 404s instead of serving an empty result page.
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (doc is null)
         {
             return [];
         }
 
-        response.EnsureSuccessStatusCode();
-
-        var html = await response.Content.ReadAsStringAsync(ct);
-        var doc = await HtmlRead.ParseAsync(html, ct);
-
         // A search that matches exactly one title redirects to that series page, so there
         // is no result list to read — build the single hit out of the detail page instead.
-        var finalUrl = response.RequestMessage?.RequestUri;
         if (finalUrl is not null && ResolveSeriesIdFromUrl(finalUrl) is { } redirectedId)
         {
             var redirectedTitle = doc.TextOf("h1.heading") ?? title;
@@ -117,7 +149,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         sourceSeriesId = NormalizeSeriesId(sourceSeriesId);
-        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}", ct);
+        var doc = await GetDocumentAsync($"manga/{sourceSeriesId}", ct);
 
         var title = doc.TextOf("h1.heading") ?? sourceSeriesId;
         var description = doc.TextOf(".summary > p");
@@ -140,7 +172,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
         sourceSeriesId = NormalizeSeriesId(sourceSeriesId);
-        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}", ct);
+        var doc = await GetDocumentAsync($"manga/{sourceSeriesId}", ct);
 
         var chapters = new List<SourceChapter>();
         foreach (var row in doc.QuerySelectorAll("tr:has(.chapter)"))
@@ -189,7 +221,7 @@ public partial class MangaKatanaSource(IHttpClientFactory httpClientFactory) : I
     {
         var seriesId = NormalizeSeriesId(chapter.SourceSeriesId);
         var pageUrl = $"manga/{seriesId}/{chapter.SourceChapterId}";
-        var doc = await Client.GetDocumentAsync(pageUrl, ct);
+        var doc = await GetDocumentAsync(pageUrl, ct);
 
         var imageScript = doc.QuerySelectorAll("script")
             .FirstOrDefault(s => s.TextContent.Contains("data-src"))

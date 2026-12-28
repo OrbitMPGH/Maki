@@ -174,7 +174,7 @@ public partial class ChapterSyncService(
             }
 
             (string Id, string Url)? movedFrom = null;
-            Dictionary<int, string>? fileGroups = null;
+            Dictionary<int, FileUpload>? fileGroups = null;
             var addedHere = new List<Chapter>();
             try
             {
@@ -320,7 +320,7 @@ public partial class ChapterSyncService(
                                 ?? (sc.Number is null ? null : index.FirstMatch(sc, existing, skip: held))
                                 ?? MovedVolume(sc, mapping, snapshotLinks)
                                 ?? UntitledOneShot(index.Unnumbered, sc, mapping);
-                    if (claim is null && PromotableOneShot(index.Unnumbered, sc, mapping, listedIds) is { } unnumbered &&
+                    if (claim is null && (PromotableOneShot(index.Unnumbered, sc, mapping, listedIds) ?? OwnOneShot(index.Unnumbered, sc, mapping)) is { } unnumbered &&
                         (match is null || await reads.CanMergeAsync(match, unnumbered, ct)))
                     {
                         // Stored as a one-shot titled by its label back when the parser could not
@@ -345,7 +345,8 @@ public partial class ChapterSyncService(
                         {
                             match.Volume ??= sc.Volume;
                             var incomingTitle = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title);
-                            if (ChapterTitles.IsJunk(match.Number, match.IsOneShot, match.Title))
+                            if (ChapterTitles.IsJunk(match.Number, match.IsOneShot, match.Title) ||
+                                IsDecoded(match.Title, incomingTitle))
                             {
                                 match.Title = incomingTitle;
                             }
@@ -946,7 +947,7 @@ public partial class ChapterSyncService(
     /// Set for a source that <see cref="ISource.ReplacesUploadsInPlace"/>: collects the links that name
     /// another upload now, by a new id or by a new upload time under the old one.
     /// </param>
-    private Dictionary<int, string> ReplaceSnapshot(
+    private Dictionary<int, FileUpload> ReplaceSnapshot(
         SourceMapping mapping,
         IReadOnlyDictionary<Chapter, SourceChapter> snapshot,
         string? groupFallback,
@@ -956,7 +957,7 @@ public partial class ChapterSyncService(
         List<(int ChapterId, int MappingId)>? replacedUploads = null)
     {
         var arrivals = new List<ChapterSourceLink>();
-        var fileGroups = new Dictionary<int, string>();
+        var fileGroups = new Dictionary<int, FileUpload>();
         var current = mapping.ChapterLinks.ToDictionary(l => l.ChapterId);
         var retainedChapterIds = snapshot.Keys.Where(c => c.Id != 0).Select(c => c.Id).ToHashSet();
 
@@ -981,6 +982,7 @@ public partial class ChapterSyncService(
             }
 
             var sameUpload = link.SourceChapterId == sourceChapter.SourceChapterId;
+            var otherUpload = !sameUpload && !string.IsNullOrEmpty(link.SourceChapterId);
             if (replacedUploads is not null)
             {
                 sameUpload = sameUpload && (link.ReleaseDate is not { } uploaded ||
@@ -1005,7 +1007,7 @@ public partial class ChapterSyncService(
             link.Parts = foldedParts?.GetValueOrDefault(sourceChapter.SourceChapterId);
             if (chapter.ChapterFileId is { } fileId && link.Group is { } group)
             {
-                fileGroups.TryAdd(fileId, group);
+                fileGroups.TryAdd(fileId, new FileUpload(group, link.SourceChapterId, otherUpload));
             }
         }
 
@@ -1023,10 +1025,11 @@ public partial class ChapterSyncService(
 
     /// <summary>
     /// A file downloaded before its link recorded a group has none of its own. Fills it in from
-    /// the link, for files that came from this same source only.
+    /// the link, for files that came from this same source only, and not from another upload than
+    /// the one the link names now.
     /// </summary>
     private async Task BackfillFileGroupsAsync(
-        string sourceName, Dictionary<int, string> fileGroups, CancellationToken ct)
+        string sourceName, Dictionary<int, FileUpload> fileGroups, CancellationToken ct)
     {
         if (fileGroups.Count == 0)
         {
@@ -1037,11 +1040,35 @@ public partial class ChapterSyncService(
         var files = await db.ChapterFiles
             .Where(f => ids.Contains(f.Id) && f.SourceName == sourceName && f.Group == null)
             .ToListAsync(ct);
-        foreach (var file in files.Where(f => f.Group is null))
+        foreach (var file in files)
         {
-            file.Group = fileGroups[file.Id];
+            var upload = fileGroups[file.Id];
+            if (file.SourceChapterId is { } from ? from == upload.SourceChapterId : !upload.Replaced)
+            {
+                file.Group = upload.Group;
+            }
         }
     }
+
+    /// <summary>What a chapter's link names after a sync. <c>Replaced</c>: it named another upload before.</summary>
+    private sealed record FileUpload(string Group, string SourceChapterId, bool Replaced);
+
+    /// <summary>
+    /// The one-shot this same upload made under the title it still has, for a source whose titles hold more
+    /// than the label ("第6章 - The Crossing"), which <see cref="PromotableOneShot"/> compares.
+    /// </summary>
+    private static Chapter? OwnOneShot(IReadOnlyList<Chapter> unnumbered, SourceChapter sc, SourceMapping mapping) =>
+        sc.Number is null || sc.SourceChapterId.Length == 0 || string.IsNullOrWhiteSpace(sc.Title)
+            ? null
+            : unnumbered.FirstOrDefault(c =>
+                c.Number is null && c.IsOneShot && c.EditedAt is null &&
+                SourceLanguages.Same(c.Language, sc.Language) &&
+                string.Equals(c.Title?.Trim(), sc.Title.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                c.SourceLinks.Any(l => l.SourceMappingId == mapping.Id && l.SourceChapterId == sc.SourceChapterId));
+
+    /// <summary>The stored title is the listed one with its HTML entities still in it.</summary>
+    private static bool IsDecoded(string? stored, string? listed) =>
+        stored is not null && listed is not null && stored != listed && WebUtility.HtmlDecode(stored).Trim() == listed;
 
     /// <summary>
     /// A one-shot stored under this listing's label as its title, now that the label parses to a
@@ -1108,7 +1135,8 @@ public partial class ChapterSyncService(
     {
         sc = ChapterIdentity.Labelled(sc);
         string? LinkedId(Chapter c) => c.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mapping.Id)?.SourceChapterId;
-        static string Base(string? title) => RepeatSuffix().Replace(title?.Trim() ?? "", "");
+        // Decoded, for rows stored before their source decoded its titles.
+        static string Base(string? title) => RepeatSuffix().Replace(WebUtility.HtmlDecode(title)?.Trim() ?? "", "");
 
         var open = unnumbered
             .Where(c => !taken.ContainsKey(c) && !held.Contains(c) && c.IsOneShot && SourceLanguages.Same(c.Language, sc.Language))

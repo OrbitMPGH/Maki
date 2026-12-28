@@ -656,6 +656,71 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task One_shot_titled_with_more_than_its_label_is_promoted_by_its_upload()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        SourceChapter Listed(decimal? number) =>
+            fake.Chapter(number) with { SourceChapterId = "e6", NumberRaw = "第6章", Title = "第6章 - The Crossing" };
+        var listed = new List<SourceChapter> { Listed(null) };
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => listed };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        listed[0] = Listed(6);
+        var newIds = await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Empty(newIds);
+        Assert.Equal(6m, Assert.Single(ChaptersOf(seriesId)).Number);
+    }
+
+    [Fact]
+    public async Task One_shot_keeps_its_row_when_the_source_starts_to_decode_its_title()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        var listed = new List<SourceChapter> { fake.Chapter(null) with { SourceChapterId = "u1", Title = "Q &amp; A" } };
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => listed };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        listed[0] = listed[0] with { Title = "Q & A" };
+        var newIds = await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Empty(newIds);
+        Assert.Equal("Q & A", Assert.Single(ChaptersOf(seriesId)).Title);
+    }
+
+    [Theory]
+    [InlineData("b", "a", false)]
+    [InlineData("b", null, false)]
+    [InlineData("a", "a", true)]
+    [InlineData("a", null, true)]
+    public async Task A_file_takes_the_links_group_only_from_the_upload_it_came_from(string listedNow, string? fileUpload, bool filled)
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        var listed = new List<SourceChapter> { fake.Chapter(1) with { SourceChapterId = "a", Group = null } };
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => listed };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+        using (var db = _db.NewContext())
+        {
+            var file = new ChapterFile
+            {
+                SeriesId = seriesId, RelativePath = "1.cbz", SourceName = "fake", SourceChapterId = fileUpload, DateAdded = DateTime.UtcNow
+            };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            db.Chapters.Single(c => c.SeriesId == seriesId).ChapterFileId = file.Id;
+            db.SaveChanges();
+        }
+
+        listed[0] = listed[0] with { SourceChapterId = listedNow, Group = "Night Scans" };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        using var check = _db.NewContext();
+        Assert.Equal(filled ? "Night Scans" : null, check.ChapterFiles.Single(f => f.SeriesId == seriesId).Group);
+    }
+
+    [Fact]
     public async Task Labelled_one_shot_is_promoted_once_its_label_parses()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake"));

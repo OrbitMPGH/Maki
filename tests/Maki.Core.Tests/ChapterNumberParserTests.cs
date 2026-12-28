@@ -98,6 +98,39 @@ public class ChapterNumberParserTests
         Assert.Equal(result.Number, result.NumberWithPart);
     }
 
+    [Theory]
+    [InlineData("第一章　最初の村", 1)]
+    [InlineData("第６章", 6)]
+    [InlineData("第十話", 10)]
+    [InlineData("第二十九章　フィッシュフライ④", 29.4)]
+    [InlineData("第二十八章　ミリア⑨", 28.9)]
+    [InlineData("第二十八章　ミリア⑩", 28.91)]
+    [InlineData("第二十八章　ミリア⑬", 28.94)]
+    [InlineData("第二十八章　ミリア⑱", 28.99)]
+    [InlineData("第二十八章　ミリア⑲", 28.991)]
+    [InlineData("第二十八章　ミリア⑳", 28.992)]
+    [InlineData("第百二十三章 前編", 123.1)]
+    public void Reads_a_section_label(string input, double withPart)
+    {
+        Assert.Equal((decimal)withPart, ChapterNumberParser.ParseSection(input).NumberWithPart);
+    }
+
+    [Theory]
+    [InlineData("第二三章")]
+    [InlineData("最終章")]
+    [InlineData("特別編 第二章の思い出")]
+    [InlineData(null)]
+    public void A_label_without_one_section_number_is_not_read_as_a_section(string? input)
+    {
+        Assert.Null(ChapterNumberParser.ParseSection(input).NumberWithPart);
+    }
+
+    [Fact]
+    public void A_section_label_stays_unnumbered_for_the_sources_that_do_not_ask()
+    {
+        Assert.Null(ChapterNumberParser.Parse("第二十九章　フィッシュフライ④").Number);
+    }
+
     [Fact]
     public void A_numbered_part_under_a_part_word_is_the_hundredths()
     {

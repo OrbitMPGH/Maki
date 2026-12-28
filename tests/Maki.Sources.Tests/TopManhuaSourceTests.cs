@@ -27,6 +27,7 @@ public class TopManhuaSourceTests
         Assert.Equal("Anjou Anna Will Not Take the Easy Way Anymore", titled.Title);
         Assert.Equal("chapter-225", titled.SourceChapterId);
         Assert.Null(chapters.Single(c => c.Number == 222m).Title);
+        Assert.Equal("Seto-kun Can't Help but Make Her Study", chapters.Single(c => c.Number == 226m).Title);
     }
 
     [Fact]
@@ -257,5 +258,19 @@ public class TopManhuaSourceTests
         }
 
         Assert.False(Directory.Exists(dir));
+    }
+
+    [Fact]
+    public async Task A_chapter_slug_without_the_chapter_word_is_its_id_rather_than_the_whole_url()
+    {
+        const string page = """
+            <div class="chapter-list">
+              <div><a href="https://www.topmanhua.fan/manhua/anjo/epilogue/">Epilogue</a></div>
+              <div><a href="https://www.topmanhua.fan/manhua/anjo/chapter-2">Chapter 2</a></div>
+            </div>
+            """;
+        var source = new TopManhuaSource(new FakeHttpClientFactory(new() { ["manhua/anjo"] = page }), null!);
+
+        Assert.Equal(["epilogue", "chapter-2"], (await source.ListChaptersAsync("anjo")).Select(c => c.SourceChapterId));
     }
 }

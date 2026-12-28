@@ -246,4 +246,21 @@ public class ToonilySourceTests
     {
         Assert.Equal(expected, ToonilySource.MapStatus(raw));
     }
+
+    [Fact]
+    public async Task ListChapters_keeps_what_follows_the_number_as_the_title()
+    {
+        const string html = """
+            <ul class="main version-chap no-volumn">
+              <li class="wp-manga-chapter"><a href="https://toonily.com/serie/x/side-story-21/">Side Story 21 - The End</a></li>
+              <li class="wp-manga-chapter"><a href="https://toonily.com/serie/x/chapter-21/">Chapter 21 - The End</a></li>
+              <li class="wp-manga-chapter"><a href="https://toonily.com/serie/x/chapter-20/">Chapter 20</a></li>
+            </ul>
+            """;
+
+        var chapters = await new ToonilySource(new FakeHtmlFetcher(new() { ["/serie/x"] = html })).ListChaptersAsync("x");
+
+        Assert.Equal([null, 20m, 21m], chapters.Select(c => c.Number));
+        Assert.Equal(["Side Story 21 - The End", null, "The End"], chapters.Select(c => c.Title));
+    }
 }
