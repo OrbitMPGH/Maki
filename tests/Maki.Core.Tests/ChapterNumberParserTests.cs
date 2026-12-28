@@ -106,6 +106,9 @@ public class ChapterNumberParserTests
     [InlineData("第二十八章　ミリア⑨", 28.9)]
     [InlineData("第二十八章　ミリア⑩", 28.91)]
     [InlineData("第二十八章　ミリア⑬", 28.94)]
+    [InlineData("第二十八章　ミリア⑱", 28.99)]
+    [InlineData("第二十八章　ミリア⑲", 28.991)]
+    [InlineData("第二十八章　ミリア⑳", 28.992)]
     [InlineData("第百二十三章 前編", 123.1)]
     public void Reads_a_section_label(string input, double withPart)
     {

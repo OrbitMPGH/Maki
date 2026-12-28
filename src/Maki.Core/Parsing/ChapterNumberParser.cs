@@ -28,8 +28,9 @@ public record ParsedChapter(decimal? Number, int? Volume, bool IsOneShot, int? P
             place /= 10;
         }
 
-        // Parts past nine go on behind the ninth (.91, .92): a tenth part at .10 would be the first one again.
-        return trimmed + (d <= 9 ? d : 9 + (d - 9) / 10m) * place;
+        // Parts past nine go on behind the ninth (.91 to .99, then .991): a tenth part at .10 would be the
+        // first one again, and a nineteenth at 1.0 the next chapter.
+        return trimmed + (d <= 9 ? d : d <= 18 ? 9 + (d - 9) / 10m : 9.9m + (d - 18) / 100m) * place;
     }
 }
 

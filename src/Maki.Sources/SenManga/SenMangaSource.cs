@@ -83,7 +83,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
         var chapters = new List<SourceChapter>();
         foreach (var entry in detail.ChapterList)
         {
-            var chapterId = entry.Url ?? JsonRead.Text(entry.Slug);
+            var chapterId = string.IsNullOrEmpty(entry.Url) ? JsonRead.Text(entry.Slug) : entry.Url;
             if (string.IsNullOrEmpty(chapterId))
             {
                 continue;

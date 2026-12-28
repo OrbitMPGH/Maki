@@ -97,8 +97,10 @@ public sealed class OpenRequestLimitHandler(SemaphoreSlim slots) : DelegatingHan
             {
                 try
                 {
-                    inner.Dispose();
-                    body.Dispose();
+                    using (body)
+                    {
+                        inner.Dispose();
+                    }
                 }
                 finally
                 {
