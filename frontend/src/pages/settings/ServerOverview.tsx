@@ -6,11 +6,11 @@ import { useHealthData, type HealthOptions, type ScheduledJob } from '../../api/
 import {
   useBackups,
   useCompleteSetup,
-  useHealth,
   useRootFolders,
   useSystemStatus,
   useUpdateStatus,
 } from '../../api/hooks'
+import { useNeedsYouSummary } from '../../api/needsYou'
 import type { RootFolder } from '../../api/types'
 import { isLow } from '../../components/settings/rootFolderSpace'
 import { SettingRow } from '../../components/settings/SettingRow'
@@ -69,7 +69,7 @@ export function ServerFigures() {
   const foldersQuery = useRootFolders()
   const backupsQuery = useBackups()
   const { data: health } = useHealthData<HealthOptions>('/options')
-  const problems = useHealth()
+  const problems = useNeedsYouSummary()
 
   /** A bar until there is an answer, and "Not known" when there is none. */
   const waiting = (query: ListQuery): Pick<Figure, 'value' | 'zero'> | null =>
@@ -100,8 +100,8 @@ export function ServerFigures() {
     backup !== undefined &&
     health !== undefined &&
     Date.now() - new Date(backup.manifest.createdUtc).getTime() > health.backupDays * DAY_MS
-  const count = problems.data?.length ?? 0
-  const broken = problems.data?.some((p) => p.severity === 'error') ?? false
+  const count = problems.data?.health ?? 0
+  const broken = problems.data?.healthBlocked ?? false
 
   return (
     <FigureStrip
@@ -135,12 +135,16 @@ export function ServerFigures() {
           hint: backup && t`${kind}, ${size}`,
         },
         {
-          // Health's own word: problems with files are another number there.
-          label: t`Server issues`,
+          // The number Health opens on.
+          label: t`Health`,
           ...(waiting(problems) ??
             (count > 0
-              ? { value: count, tone: broken ? ('danger' as const) : ('warn' as const) }
-              : { value: t`None`, zero: false, tone: 'ok' as const })),
+              ? {
+                  value: count,
+                  tone: broken ? ('danger' as const) : ('warn' as const),
+                  hint: <Plural value={count} one="thing needs you" other="things need you" />,
+                }
+              : { value: t`Fine`, zero: false, tone: 'ok' as const })),
           action: t`Show health`,
           to: '/health',
         },

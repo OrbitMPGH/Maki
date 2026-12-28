@@ -1,0 +1,233 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Skeleton, Title } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { useHealthData, type HealthArea, type HealthAreaId, type HealthAreas, type HealthCheck } from '../../api/health'
+import { NEEDS_YOU_KEY, type NeedsYouEntry } from '../../api/needsYou'
+import { IconBrandMark } from '../../components/IconBrandMark'
+import { describeNeedsYou } from '../../components/needsYou/describe'
+import { useNeedsYouWords } from '../../components/needsYou/useNeedsYouWords'
+import { FigureStrip, type Figure } from '../../components/ui/FigureStrip'
+import { ListError } from '../../components/ui/ListState'
+import { MetaList } from '../../components/ui/MetaList'
+import { Panel } from '../../components/ui/Panel'
+import { TimeAgo } from '../../components/ui/TimeAgo'
+import { formatBytes, formatNumber } from '../../format'
+import { useLabel } from '../../i18n-context'
+import { areasKey, pageKey, verdictOf, worstState, type Verdict } from '../../lib/healthAreas'
+import { IconRefresh } from '../../lib/icons'
+import { AREA_STATES, AREAS } from './areaWords'
+import { NextRun } from './ScheduledPanel'
+
+const AREA_IDS = Object.keys(AREAS) as HealthAreaId[]
+
+/**
+ * The areas of the same moment as the lists under them. The three come from calls of their own, and Needs you
+ * holds a new entry back while someone reads further down, so an answer that knows of other problems than the
+ * page shows waits until the page shows them too.
+ */
+function useAreas(active: boolean, needs: NeedsYouEntry[] | undefined, checks: HealthCheck[] | undefined) {
+  const queryClient = useQueryClient()
+  const query = useHealthData<HealthAreas>('/areas', active, (data) => (data && (data.checking || !data.checkedAt) ? 3000 : 30_000))
+  const { data, refetch } = query
+  const page = needs && checks ? pageKey(needs, checks) : null
+  const theirs = data ? areasKey(data) : null
+  const [shown, setShown] = useState<{ areas: HealthAreas; needs: number }>()
+  if (data && needs && page === theirs && (shown?.areas !== data || shown.needs !== needs.length)) {
+    setShown({ areas: data, needs: needs.length })
+  }
+
+  // The page moved on: someone settled or hid something, and the counts of the group say so first.
+  const counts = page && needs ? page + needs.map((entry) => entry.count).join() : null
+  const asked = useRef(counts)
+  useEffect(() => {
+    if (counts === null || asked.current === counts) return
+    const first = asked.current === null
+    asked.current = counts
+    if (!first) void refetch()
+  }, [counts, refetch])
+
+  // The areas moved on: a check has run since the page asked.
+  const behind = theirs !== null && page !== null && page !== theirs
+  useEffect(() => {
+    if (!behind) return
+    void queryClient.invalidateQueries({ queryKey: ['health-workspace', ''], exact: true })
+    void queryClient.invalidateQueries({ queryKey: [...NEEDS_YOU_KEY, 'list', 'health'] })
+  }, [behind, theirs, queryClient])
+
+  return { query, shown }
+}
+
+/** What a cell counts, in words for under its number. */
+function useFigureWords() {
+  const { t } = useLingui()
+  return (area: HealthArea): { value: number | string; hint: ReactNode } => {
+    const value = area.value ?? 0
+    switch (area.figure) {
+      case 'noSource':
+        return { value, hint: <Plural value={value} one="series without a source" other="series without a source" /> }
+      case 'series':
+        return { value, hint: <Plural value={value} one="series" other="series" /> }
+      case 'openFiles':
+        return { value, hint: <Plural value={value} one="file with a problem" other="files with a problem" /> }
+      case 'onHold':
+        return { value, hint: <Plural value={value} one="file waits for its folder" other="files wait for their folder" /> }
+      case 'copies':
+        return { value, hint: <Plural value={value} one="file with a second copy" other="files with a second copy" /> }
+      case 'files':
+        return { value, hint: <Plural value={value} one="file checked" other="files checked" /> }
+      case 'free': {
+        const drive = area.name ?? ''
+        return { value: formatBytes(value), hint: <Trans>free on {drive}</Trans> }
+      }
+      case 'unknown':
+        return { value: '-', hint: <Trans>free space unknown</Trans> }
+      case 'answered': {
+        const total = area.total ?? 0
+        if (total === 0) return { value: 0, hint: <Trans>services set up</Trans> }
+        const answered = formatNumber(value)
+        const all = formatNumber(total)
+        return { value: t`${answered} of ${all}`, hint: <Trans>answered</Trans> }
+      }
+      case 'failed':
+        return { value, hint: <Trans>failed</Trans> }
+      case 'finished':
+        return { value, hint: <Trans>finished in 30 days</Trans> }
+      case 'failedJobs':
+        return { value, hint: <Trans>failed on their last run</Trans> }
+      case 'ranJobs':
+        return { value, hint: <Trans>ran without an error</Trans> }
+    }
+  }
+}
+
+/** Where pressing a cell leads, and the verb it shows. */
+export type AreaTarget = { action: string } & ({ to: string } | { onPress: () => void })
+
+const MOOD = { broken: 'asking', look: 'asking', hold: 'asleep', unchecked: 'asleep', fine: 'pleased' } as const
+
+/** The one sentence Health opens on, and under it what was looked at, one cell per area. */
+export function HealthVerdict({
+  active,
+  overview,
+  needsYou,
+  drawn,
+  refresh,
+  target,
+}: {
+  active: boolean
+  overview: { data: { checks: HealthCheck[] } | undefined; isError: boolean; error: unknown; refetch: () => unknown }
+  needsYou: { data: unknown; isError: boolean; error: unknown; refetch: () => unknown; isFetching: boolean }
+  /** What the Needs you group shows right now. */
+  drawn: NeedsYouEntry[] | undefined
+  refresh: { run: () => void; pending: boolean }
+  target: (area: HealthArea) => AreaTarget
+}) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  const words = useNeedsYouWords()
+  const figureWords = useFigureWords()
+  const { query, shown } = useAreas(active, drawn, overview.data?.checks)
+
+  const broken = [query, overview, needsYou].find((q) => q.isError && !q.data)
+  if (!shown && broken) {
+    return (
+      <div className="health-verdict-error">
+        <ListError
+          title={t`Couldn't load the state of the server`}
+          error={broken.error}
+          onRetry={broken.refetch}
+          retrying={query.isFetching || needsYou.isFetching}
+        />
+      </div>
+    )
+  }
+
+  const areas = shown?.areas
+  const checking = refresh.pending || (areas?.checking ?? false)
+  // Without a new answer about the areas the group is what is known.
+  const needs = query.isError ? (drawn?.length ?? 0) : (shown?.needs ?? 0)
+  const verdict = areas && verdictOf(areas, needs, checking)
+  const first = verdict === 'needs' ? drawn?.[0] : undefined
+  const start = first && describeNeedsYou(first, words).short
+  const headline: Record<Verdict, ReactNode> = {
+    needs: <Plural value={needs} one="# thing needs you" other="# things need you" />,
+    open: <Trans>Nothing needs you</Trans>,
+    fine: <Trans>Everything works</Trans>,
+    checking: <Trans>Checking</Trans>,
+    unchecked: <Trans>Not checked yet</Trans>,
+  }
+
+  return (
+    <Panel p={0} className="health-verdict" aria-busy={!areas || undefined}>
+      <div className="health-verdict-head">
+        <span className="brand-mark empty-state-mark">
+          <IconBrandMark mood={!areas || verdict === 'checking' ? 'awake' : MOOD[worstState(areas.areas)]} size={40} />
+        </span>
+        <div className="health-verdict-words">
+          {verdict ? (
+            <Title order={2} className="health-verdict-title">
+              {headline[verdict]}
+            </Title>
+          ) : (
+            <Skeleton h={22} w={208} my={3} />
+          )}
+          {areas ? (
+            <MetaList
+              className="health-verdict-line"
+              items={[
+                start && <span key="start">{t`Start with: ${start}`}</span>,
+                verdict === 'open' && worstState(areas.areas) !== 'hold' && (
+                  <span key="open">
+                    <Trans>Some checks are worth a look</Trans>
+                  </span>
+                ),
+                checking && verdict !== 'checking' ? (
+                  <span key="now">
+                    <Trans>Checking now</Trans>
+                  </span>
+                ) : (
+                  areas.checkedAt && (
+                    <span key="last">
+                      <Trans>
+                        Checked <TimeAgo value={areas.checkedAt} />
+                      </Trans>
+                    </span>
+                  )
+                ),
+                !checking && areas.nextCheckAt && (
+                  <span key="next">
+                    <Trans>
+                      Next check <NextRun at={areas.nextCheckAt} />
+                    </Trans>
+                  </span>
+                ),
+              ]}
+            />
+          ) : (
+            <Skeleton h={12} w={288} maw="100%" mt={7} mb={3} />
+          )}
+        </div>
+        {verdict === 'unchecked' && (
+          <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={refresh.run}>
+            <Trans>Check now</Trans>
+          </Button>
+        )}
+      </div>
+      <FigureStrip
+        flush
+        className="health-figures"
+        loading={!areas}
+        figures={AREA_IDS.map((id): Figure => {
+          const area = areas?.areas.find((a) => a.id === id)
+          const label = renderLabel(AREAS[id].label)
+          const { icon, ...state } = AREA_STATES[area?.state ?? 'unchecked']
+          const status = { icon: AREAS[id].icon, signal: { icon, color: state.color, label: renderLabel(state.label) } }
+          if (!area) return { label, status, value: 0, hint: '\u00a0' }
+          // A zero says something here too, and what it is about is a press away.
+          return { label, status, zero: false, ...figureWords(area), ...target(area) }
+        })}
+      />
+    </Panel>
+  )
+}
