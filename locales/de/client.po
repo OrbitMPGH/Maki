@@ -23286,10 +23286,6 @@ msgstr "Nacht"
 msgid "No"
 msgstr "Nein"
 
-#: src/components/needsYou/describe.ts
-msgid "No account for Kavita"
-msgstr ""
-
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "No activity in {windowLabel}."
@@ -23640,6 +23636,10 @@ msgstr "Keine Intel-GPU gefunden. Falls dieser Server eine hat, gib /dev/dri an 
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "no jump left out"
+msgstr ""
+
+#: src/components/needsYou/describe.ts
+msgid "No Kavita account"
 msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx

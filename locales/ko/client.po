@@ -23286,10 +23286,6 @@ msgstr "나이트"
 msgid "No"
 msgstr "아니요"
 
-#: src/components/needsYou/describe.ts
-msgid "No account for Kavita"
-msgstr ""
-
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "No activity in {windowLabel}."
@@ -23640,6 +23636,10 @@ msgstr "Intel GPU를 찾지 못했습니다. 이 서버에 있다면 /dev/dri를
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "no jump left out"
+msgstr ""
+
+#: src/components/needsYou/describe.ts
+msgid "No Kavita account"
 msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
