@@ -78,7 +78,8 @@ public record HealthScanProblems(List<SkippedRoot> Roots, Dictionary<int, int>? 
             foreach (var (root, count) in problems?.Unread ?? [])
                 if (!covered.Contains(root)) unread[root] = Math.Max(unread.GetValueOrDefault(root), count);
             roots.AddRange((problems?.Roots ?? []).Where(r => !covered.Contains(r.Id) && seen.Add((r.Id, r.Path))));
-            if (scan.SeriesId != null || scan.FileIdsJson != "[]") continue;
+            // One that failed covered nothing for sure.
+            if (scan.SeriesId != null || scan.FileIdsJson != "[]" || scan.Status == "failed") continue;
             if (scan.RootFolderId is not { } id) break;
             covered.Add(id);
         }

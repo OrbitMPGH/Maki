@@ -188,4 +188,67 @@ public sealed class HealthScanBatchingTests : IDisposable
             Directory.Delete(other.Path, true);
         }
     }
+
+    /// <summary>SQLite takes 32,766 values in one statement, and a library folder that was removed can leave more rows.</summary>
+    [Fact]
+    public async Task More_rows_than_one_statement_takes_do_not_stop_a_scan()
+    {
+        const int many = 33_000;
+        int rootId;
+        using (var db = fixture.NewContext())
+        {
+            var folder = new RootFolder { Path = root };
+            db.RootFolders.Add(folder);
+            await db.SaveChangesAsync();
+            rootId = folder.Id;
+            await db.Database.ExecuteSqlAsync($"""
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {many})
+                INSERT INTO HealthFiles (RootFolderId, RelativePath, Version, Size, ModifiedAt, ContentHash, AnalyzerVersion, VerifiedVersion, Status, Removed, AnalysisJson)
+                SELECT {folder.Id}, 's/' || i || '.cbz', '', 1, '2026-01-01', 'h' || i, 0, 0, 'complete', 0, {"{}"} FROM n
+                """);
+        }
+
+        Archive("s/there.cbz");
+        async Task<HealthScan> ScanAsync(HealthScan scan)
+        {
+            using var db = fixture.NewContext();
+            db.HealthScans.Add(scan);
+            await db.SaveChangesAsync();
+            await new HealthScanService(db).RunAsync(scan, default);
+            return scan;
+        }
+
+        // Every row of the folder is gone from disk: one retire of all of them.
+        Assert.Equal("completed", (await ScanAsync(new HealthScan { RootFolderId = rootId })).Status);
+        using (var db = fixture.NewContext())
+        {
+            Assert.Equal(1, await db.HealthFiles.CountAsync(f => !f.Removed));
+            await db.HealthFiles.ExecuteUpdateAsync(u => u.SetProperty(f => f.Removed, false));
+            Assert.Equal(many + 1, (await HealthInventory.RetireAsync(db, db.HealthFiles, default)).Count);
+        }
+
+        // And a scan of that many chosen files, none of them left.
+        var ids = System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(1_000_000, many));
+        Assert.Equal("completed", (await ScanAsync(new HealthScan { FileIdsJson = ids })).Status);
+    }
+
+    [Fact]
+    public async Task A_scan_that_is_given_up_is_out_of_the_way_and_covers_nothing()
+    {
+        using var db = fixture.NewContext();
+        var older = new HealthScan { Status = "partial", FinishedAt = DateTime.UtcNow.AddDays(-1),
+            Error = HealthScanProblems.WithRoot(null, new RootFolder { Id = 7, Path = Path.Combine(root, "gone") }, new IOException()) };
+        var stuck = new HealthScan { Status = "running" };
+        db.HealthScans.AddRange(older, stuck);
+        await db.SaveChangesAsync();
+
+        await HealthWorker.FailAsync(db, stuck.Id, "too many SQL variables", default);
+
+        var scans = await db.HealthScans.AsNoTracking().OrderByDescending(s => s.Id).ToListAsync();
+        Assert.Equal("failed", scans[0].Status);
+        Assert.NotNull(scans[0].FinishedAt);
+        var (roots, _, stored) = HealthScanProblems.Outstanding(scans);
+        Assert.Equal(7, Assert.Single(roots).Id);
+        Assert.Equal("too many SQL variables", stored);
+    }
 }

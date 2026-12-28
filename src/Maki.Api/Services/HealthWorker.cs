@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using Maki.Core.Paths;
 using Maki.Api.Localization;
 using System.Text.Json;
 using Maki.Core.Configuration;
@@ -37,6 +38,27 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
             // A wake is already pending.
         }
     }
+
+    /// <summary>
+    /// How often a scan may fail before it is given up. The oldest scan runs first, so one that can never finish held
+    /// back every later one for good, and a busy database is worth another try.
+    /// </summary>
+    internal const int ScanTries = 3;
+
+    private readonly Dictionary<int, int> _failedScans = [];
+
+    private bool ScanGivenUp(int id)
+    {
+        var tries = _failedScans[id] = _failedScans.GetValueOrDefault(id) + 1;
+        return tries >= ScanTries && _failedScans.Remove(id);
+    }
+
+    internal static Task FailAsync(MakiDbContext db, int scanId, string error, CancellationToken ct) =>
+        db.HealthScans.Where(s => s.Id == scanId && (s.Status == "pending" || s.Status == "running"))
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.Status, "failed")
+                .SetProperty(s => s.Error, error)
+                .SetProperty(s => s.FinishedAt, DateTime.UtcNow), ct);
 
     private bool _zoneWarned;
 
@@ -144,8 +166,9 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                     // queued again on every pass. The roots are only touched when something is waiting.
                     var unanalysed = UnanalysedSince(db, baseline);
                     arrivals = await unanalysed.AnyAsync(stoppingToken);
-                    var onlineRoots = !arrivals ? [] : (await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(stoppingToken))
-                        .Where(r => Directory.Exists(r.Path)).Select(r => r.Id).ToList();
+                    var onlineRoots = new List<int>();
+                    foreach (var root in !arrivals ? [] : await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(stoppingToken))
+                        if (await RootAvailability.IsOnlineAsync(root.Path, holdsFiles: true, stoppingToken)) onlineRoots.Add(root.Id);
                     var series = !arrivals ? [] : await unanalysed
                         .Where(f => db.Series.Any(s => s.Id == f.SeriesId && onlineRoots.Contains(s.RootFolderId)))
                         .Where(f => !db.DownloadQueue.Any(q => q.SeriesId == f.SeriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting))
@@ -177,6 +200,12 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                     HealthScanService.Running[scan.Id] = scanCancellation;
                     try { await scope.ServiceProvider.GetRequiredService<HealthScanService>().RunAsync(scan, scanCancellation.Token, options.ScanWorkers); }
                     catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested) { db.ChangeTracker.Clear(); }
+                    catch (Exception ex) when (ex is not OperationCanceledException && ScanGivenUp(scan.Id))
+                    {
+                        logger.LogError(ex, "Health scan {Scan} failed {Tries} times in a row; giving up on it", scan.Id, ScanTries);
+                        db.ChangeTracker.Clear();
+                        await FailAsync(db, scan.Id, ex.Message, stoppingToken);
+                    }
                     finally { HealthScanService.Running.TryRemove(scan.Id, out _); }
                     // Before the count below, so the files it relinks are not reported as missing.
                     if (scan.Status is "completed" or "partial" && scan.FileIdsJson == "[]")

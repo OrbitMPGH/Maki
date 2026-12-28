@@ -57,7 +57,7 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
         scan.Completed = 0;
         scan.Error = null;
         await db.SaveChangesAsync(ct);
-        var selected = JsonSerializer.Deserialize<int[]>(scan.FileIdsJson) ?? [];
+        var selected = (JsonSerializer.Deserialize<int[]>(scan.FileIdsJson) ?? []).ToHashSet();
         var roots = await db.RootFolders.OrderBy(r => r.Id).ToListAsync(ct);
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var rootPathById = roots.ToDictionary(r => r.Id, r => r.Path);
@@ -72,7 +72,7 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
         var files = new List<HealthFile>();
         var retired = new List<int>();
         // Rows of a deleted root are never enumerated below, and left live their hashes read as duplicates.
-        if (scan.RootFolderId == null && scan.SeriesId == null && selected.Length == 0)
+        if (scan.RootFolderId == null && scan.SeriesId == null && selected.Count == 0)
             retired.AddRange(await HealthInventory.RetireAsync(db, db.HealthFiles.Where(f => !db.RootFolders.Any(r => r.Id == f.RootFolderId)), ct));
         foreach (var root in roots)
         {
@@ -128,7 +128,7 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
                 // Series and selected-file scans do not enumerate unrelated unlinked archives.
                 var enumerated = new HashSet<string>(StringComparer.Ordinal);
                 var unlisted = new List<string>();
-                if (scan.SeriesId == null && selected.Length == 0)
+                if (scan.SeriesId == null && selected.Count == 0)
                     foreach (var path in HealthPaths.ArchivesOutside(appPaths?.ConfigDir, root.Path,
                                  (folder, ex) =>
                                  {
@@ -192,7 +192,7 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
                     // path read as a duplicate of its old row.
                     if (trackedFile == null && file != null && !File.Exists(absolute)
                         && (scan.SeriesId == null || file.SeriesId == scan.SeriesId)
-                        && (selected.Length == 0 || selected.Contains(file.Id)))
+                        && (selected.Count == 0 || selected.Contains(file.Id)))
                     {
                         file.Removed = true;
                         retired.Add(file.Id);
@@ -202,7 +202,7 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
                     // A row stored with the other host's separator is one this host cannot open.
                     if (sameFile is [var only] && !OperatingSystem.IsWindows() && only.RelativePath.Contains('\\'))
                         only.RelativePath = relative;
-                    if (selected.Length > 0 && (file == null || !selected.Contains(file.Id))) continue;
+                    if (selected.Count > 0 && (file == null || !selected.Contains(file.Id))) continue;
                     if (file == null)
                     {
                         file = new HealthFile { RootFolderId = root.Id, RelativePath = relative };
@@ -220,7 +220,7 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
                 // a stamp, so an unstamped file behind a link was scanned again on every pass.
                 void StampUnchecked(string key, string relative, TrackedFile? trackedFile)
                 {
-                    if (trackedFile == null || selected.Length > 0) return;
+                    if (trackedFile == null || selected.Count > 0) return;
                     if (scan.SeriesId != null && trackedFile.SeriesId != scan.SeriesId) return;
                     var row = knownByKey.GetValueOrDefault(key)?[0];
                     if (row == null)
@@ -240,12 +240,13 @@ public class HealthScanService(MakiDbContext db, AppPaths? appPaths = null)
             }
         }
         // Explicit selections include unlinked inventory records even when disk enumeration is skipped.
-        foreach (var file in await db.HealthFiles.Where(f => selected.Contains(f.Id) && !f.Removed).ToListAsync(ct))
-            if (!file.Removed && !files.Contains(file)) files.Add(file);
+        var added = files.ToHashSet();
+        foreach (var file in await db.HealthFiles.Where(f => EF.Parameter(selected.ToList()).Contains(f.Id) && !f.Removed).ToListAsync(ct))
+            if (!file.Removed && added.Add(file)) files.Add(file);
         scan.Total = files.Count;
         await db.SaveChangesAsync(ct);
         if (retired.Count > 0)
-            await db.HealthFindings.Where(f => retired.Contains(f.FileId) && f.State != "resolved")
+            await db.HealthFindings.Where(f => EF.Parameter(retired).Contains(f.FileId) && f.State != "resolved")
                 .ExecuteUpdateAsync(u => u.SetProperty(f => f.State, "resolved"), ct);
         // Clears duplicates left open by deletes from before deletion resolved them itself.
         await HealthDuplicates.ResolveLonelyAsync(db, null, ct);

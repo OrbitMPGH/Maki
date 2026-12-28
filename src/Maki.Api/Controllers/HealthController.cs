@@ -202,7 +202,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     {
         var scans = await db.HealthScans.AsNoTracking().OrderByDescending(s => s.Id).Take(10).ToListAsync(ct);
         var lastFull = await db.HealthScans.AsNoTracking()
-            .Where(s => s.RootFolderId == null && s.SeriesId == null && s.FileIdsJson == "[]" && s.FinishedAt != null)
+            .Where(s => s.RootFolderId == null && s.SeriesId == null && s.FileIdsJson == "[]" && s.FinishedAt != null && s.Status != "failed")
             .OrderByDescending(s => s.Id).Select(s => new { s.Id, s.FinishedAt, s.Status }).FirstOrDefaultAsync(ct);
         var roots = await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(ct);
         var offline = await HealthMonitor.OfflineRootsAsync(db, ct);
