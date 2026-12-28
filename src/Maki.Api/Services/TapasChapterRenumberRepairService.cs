@@ -235,10 +235,11 @@ public class TapasChapterRenumberRepairService(
             .Select(p => (p.UserId, p.ChapterId)).ToHashSet();
         foreach (var reader in finished.Where(r => moved.Contains(r.Key)))
         {
-            var oldNumbers = reader.Select(id => before[id]).ToHashSet();
+            // Up to the highest: a tracker's count also covers an extra they skipped, whose number another chapter has now.
+            var highest = reader.Max(id => before[id]);
             var now = DateTime.UtcNow;
             db.ChapterProgress.AddRange(chapters
-                .Where(c => c.Number is not null && c.Number != before[c.Id] && oldNumbers.Contains(c.Number) &&
+                .Where(c => c.Number is not null && c.Number != before[c.Id] && c.Number <= highest &&
                             !touched.Contains((reader.Key, c.Id)))
                 .Select(c => new ChapterProgress
                 {

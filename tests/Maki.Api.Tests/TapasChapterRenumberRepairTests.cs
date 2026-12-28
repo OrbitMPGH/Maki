@@ -284,6 +284,21 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
             reader.Where(p => p.Completed).Max(p => p.UpdatedAt), reader.Max(p => p.UpdatedAt)));
     }
 
+    [Fact]
+    public async Task A_chapter_that_got_the_number_of_a_skipped_extra_is_kept_unread()
+    {
+        _db.SeedUser("reader");
+        var series = SeedOld(["Notice", "1. A", "Notice", "2. B", "3. C", "4. D", "5. E"]);
+        Read(series, userId: 1, chapters: 4, mark: 4);
+        Change(db => db.ChapterProgress.RemoveRange(db.ChapterProgress.Where(p => db.Chapters.Any(c => c.Id == p.ChapterId && c.Title == "Notice"))));
+
+        await Service().RepairAsync();
+
+        using var db = _db.NewContext();
+        Assert.Equal(["3. C", "4. D"], db.ChapterProgress.Where(p => p.UnreadAt != null)
+            .Join(db.Chapters, p => p.ChapterId, c => c.Id, (_, c) => c.Title).AsEnumerable().Order());
+    }
+
     [Theory]
     [InlineData(true, true, true)]
     [InlineData(false, true, false)]
