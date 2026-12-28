@@ -19470,6 +19470,10 @@ msgstr ""
 msgid "Kavita's reading belongs to another Maki account."
 msgstr "Kavita 的阅读记录属于另一个 Maki 账户。"
 
+#: src/components/needsYou/describe.ts
+msgid "Kavita's reading counts for nobody"
+msgstr ""
+
 #: src/components/ui/ConfirmDialog.tsx
 #: src/pages/health/shared.ts
 #, fuzzy
@@ -23273,6 +23277,10 @@ msgstr "夜色"
 #, fuzzy
 msgid "No"
 msgstr "否"
+
+#: src/components/needsYou/describe.ts
+msgid "No account for Kavita"
+msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -35260,6 +35268,10 @@ msgstr "{engineLabel} 预设会读取网站的这一部分。此处无需设置�
 msgid "The 12288 MB default is about 50 digital volumes."
 msgstr ""
 
+#: src/components/needsYou/describe.ts
+msgid "The account chosen for it was deleted or disabled."
+msgstr ""
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "The anime covers through ch. {covered}."
@@ -35418,6 +35430,10 @@ msgstr "从 {sourceName} 抽取的章节明显短于其他来源的版本，看�
 #, fuzzy
 msgid "The Chinese characters used in written Japanese."
 msgstr "日文书写中使用的汉字。"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy

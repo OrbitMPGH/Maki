@@ -589,6 +589,11 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
                 var ok = false;
                 try { ok = await ping(url, secret, timeout.Token).WaitAsync(timeout.Token); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { }
+                if (ok && name == "Kavita" && await services.GetRequiredService<KavitaUserResolver>().ChosenAccountGoneAsync(ct))
+                {
+                    Add(name, "connections", "warning", "health.check.kavitaAccountGone", null, link);
+                    return;
+                }
                 Add(name, "connections", ok ? "healthy" : "error",
                     ok ? "health.check.connected" : "health.check.connectionFailed",
                     new { service }, link, true);

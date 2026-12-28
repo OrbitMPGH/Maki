@@ -340,6 +340,13 @@ function check(entry: NeedsYouEntry): Words {
       }
     case 'health.check.incompleteConfig':
       return { icon: IconPlugConnected, title: t`${service} is only half set up`, reason: started, short: msg`Service half set up` }
+    case 'health.check.kavitaAccountGone':
+      return {
+        icon: IconPlugConnected,
+        title: t`Kavita's reading counts for nobody`,
+        reason: t`The account chosen for it was deleted or disabled.`,
+        short: msg`No account for Kavita`,
+      }
     case 'health.check.notificationFailing':
       return { icon: IconBell, title: t`Notifications to ${service} don't arrive`, reason: started, short: msg`Notifications don't arrive` }
     case 'health.check.suwayomiSourceMissing':

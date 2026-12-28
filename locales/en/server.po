@@ -5035,6 +5035,10 @@ msgid "health.check.incompleteConfig"
 msgstr "{service}: configuration is incomplete"
 
 #: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.kavitaAccountGone"
+msgstr "Kavita: the Maki account its reading counts for was deleted or disabled. No reading progress is exchanged until you choose another one in Settings."
+
+#: src/Maki.Api/Services/HealthMonitor.cs
 msgid "health.check.connected"
 msgstr "{service}: connected"
 

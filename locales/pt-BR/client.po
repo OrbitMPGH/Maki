@@ -19470,6 +19470,10 @@ msgstr ""
 msgid "Kavita's reading belongs to another Maki account."
 msgstr "A leitura do Kavita pertence a outra conta do Maki."
 
+#: src/components/needsYou/describe.ts
+msgid "Kavita's reading counts for nobody"
+msgstr ""
+
 #: src/components/ui/ConfirmDialog.tsx
 #: src/pages/health/shared.ts
 #, fuzzy
@@ -23273,6 +23277,10 @@ msgstr "Noite"
 #, fuzzy
 msgid "No"
 msgstr "Não"
+
+#: src/components/needsYou/describe.ts
+msgid "No account for Kavita"
+msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -35260,6 +35268,10 @@ msgstr "A predefinição {engineLabel} lê esta parte do site. Não há nada par
 msgid "The 12288 MB default is about 50 digital volumes."
 msgstr ""
 
+#: src/components/needsYou/describe.ts
+msgid "The account chosen for it was deleted or disabled."
+msgstr ""
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "The anime covers through ch. {covered}."
@@ -35418,6 +35430,10 @@ msgstr "Os capítulos amostrados de {sourceName} são bem mais curtos que as có
 #, fuzzy
 msgid "The Chinese characters used in written Japanese."
 msgstr "Os caracteres chineses usados na escrita do japonês."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy

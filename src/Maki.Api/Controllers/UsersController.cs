@@ -45,6 +45,7 @@ public class UsersController(
     IHubContext<EventsHub> hub,
     IUserSnapshotCache snapshots,
     SignInManager<MakiUser> signInManager,
+    KavitaUserResolver kavitaUser,
     AccountSecurityAlerts? alerts = null) : ControllerBase
 {
     [HttpGet]
@@ -239,6 +240,7 @@ public class UsersController(
         await transaction.CommitAsync(ct);
         snapshots.Evict(user.Id);
         OpdsAccessService.EvictUser(user.Id);
+        kavitaUser.Invalidate();
 
         if (user.Id == currentUser.UserId && user.SecurityStamp != stampBefore)
         {
@@ -312,6 +314,7 @@ public class UsersController(
         await db.SaveChangesAsync(ct);
         snapshots.Evict(id);
         OpdsAccessService.EvictUser(id);
+        kavitaUser.Invalidate();
         await EventsHub.DisconnectUserAsync(hub, id);
 
         await auditLog.LogAsync(AuthEventType.UserDeleted, currentUser.UserName, currentUser.UserId,

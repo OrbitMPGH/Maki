@@ -716,12 +716,15 @@ function KavitaOwnerField({
   const options = (users ?? [])
     .filter((u) => !u.disabled && !u.pendingSetup)
     .map((u) => ({ value: String(u.id), label: u.displayName || u.userName }))
+  const gone =
+    value === undefined && users != null && bound?.userId != null && !options.some((o) => o.value === String(bound.userId))
 
   return (
     <Select
       mt="md"
       maw={420}
       label={t`Attribute Kavita's reading to`}
+      error={gone && t`The chosen account was deleted or disabled. Choose another one to exchange reading progress again.`}
       description={t`Only this account can import from Kavita or push reads back.`}
       placeholder={t`Lowest-numbered admin`}
       clearable

@@ -16465,6 +16465,10 @@ msgstr "kavita read sync, mark read in kavita, push to kavita, import read statu
 msgid "Kavita's reading belongs to another Maki account."
 msgstr "Kavita's reading belongs to another Maki account."
 
+#: src/components/needsYou/describe.ts
+msgid "Kavita's reading counts for nobody"
+msgstr "Kavita's reading counts for nobody"
+
 #: src/components/ui/ConfirmDialog.tsx
 #: src/pages/health/shared.ts
 msgid "Keep"
@@ -19637,6 +19641,10 @@ msgstr "Night"
 #: src/pages/discover/ShortlistTab.tsx
 msgid "No"
 msgstr "No"
+
+#: src/components/needsYou/describe.ts
+msgid "No account for Kavita"
+msgstr "No account for Kavita"
 
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "No activity in {windowLabel}."
@@ -29669,6 +29677,10 @@ msgstr "The {engineLabel} preset reads this part of the site. Nothing to set up 
 msgid "The 12288 MB default is about 50 digital volumes."
 msgstr "The 12288 MB default is about 50 digital volumes."
 
+#: src/components/needsYou/describe.ts
+msgid "The account chosen for it was deleted or disabled."
+msgstr "The account chosen for it was deleted or disabled."
+
 #: src/components/AnimeCoverageBar.tsx
 msgid "The anime covers through ch. {covered}."
 msgstr "The anime covers through ch. {covered}."
@@ -29799,6 +29811,10 @@ msgstr "The chapters sampled from {sourceName} are much shorter than other sourc
 #: src/lib/glossary/terms.ts
 msgid "The Chinese characters used in written Japanese."
 msgstr "The Chinese characters used in written Japanese."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
+msgstr "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
 
 #: src/pages/settings/UpscalingSection.tsx
 msgid "The chosen GPU was not found, so pages run on the CPU."

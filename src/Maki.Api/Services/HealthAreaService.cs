@@ -63,7 +63,7 @@ public sealed class HealthAreaService(
 
     /// <summary>What a service's check says once its address is filled in.</summary>
     private static readonly HashSet<string?> SetUp =
-        ["health.check.connected", "health.check.connectionFailed", "health.check.incompleteConfig"];
+        ["health.check.connected", "health.check.connectionFailed", "health.check.incompleteConfig", "health.check.kavitaAccountGone"];
 
     private static readonly Func<HealthCheckRecord, bool> Unattended = HealthTransitions.Unattended.Compile();
 

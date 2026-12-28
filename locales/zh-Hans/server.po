@@ -7108,6 +7108,11 @@ msgstr "{service}：未配置"
 msgid "health.check.incompleteConfig"
 msgstr "{service}：配置不完整"
 
+#. English: Kavita: the Maki account its reading counts for was deleted or disabled. No reading progress is exchanged until you choose another one in Settings.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.kavitaAccountGone"
+msgstr ""
+
 #. English: {service}: connected
 #: src/Maki.Api/Services/HealthMonitor.cs
 #, fuzzy

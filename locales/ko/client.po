@@ -19470,6 +19470,10 @@ msgstr ""
 msgid "Kavita's reading belongs to another Maki account."
 msgstr "Kavita의 읽기 기록은 다른 Maki 계정에 속합니다."
 
+#: src/components/needsYou/describe.ts
+msgid "Kavita's reading counts for nobody"
+msgstr ""
+
 #: src/components/ui/ConfirmDialog.tsx
 #: src/pages/health/shared.ts
 #, fuzzy
@@ -23273,6 +23277,10 @@ msgstr "나이트"
 #, fuzzy
 msgid "No"
 msgstr "아니요"
+
+#: src/components/needsYou/describe.ts
+msgid "No account for Kavita"
+msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -35260,6 +35268,10 @@ msgstr "{engineLabel} 프리셋이 사이트의 이 부분을 읽습니다. 여�
 msgid "The 12288 MB default is about 50 digital volumes."
 msgstr ""
 
+#: src/components/needsYou/describe.ts
+msgid "The account chosen for it was deleted or disabled."
+msgstr ""
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "The anime covers through ch. {covered}."
@@ -35418,6 +35430,10 @@ msgstr "{sourceName}에서 가져온 챕터는 다른 소스보다 훨씬 짧아
 #, fuzzy
 msgid "The Chinese characters used in written Japanese."
 msgstr "일본어 글쓰기에 쓰는 한자."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
