@@ -120,6 +120,79 @@ public class VolumePackSplitterTests : IDisposable
         Assert.True(File.Exists(pack), "the pack itself is never touched");
     }
 
+    private string OldZip(int codePage, params (string Name, byte[] Bytes)[] entries)
+    {
+        var pack = Path.Combine(_root, "Pack.zip");
+        using var archive = ZipFile.Open(pack, ZipArchiveMode.Create,
+            System.Text.CodePagesEncodingProvider.Instance.GetEncoding(codePage)!);
+        foreach (var (name, bytes) in entries)
+        {
+            using var stream = archive.CreateEntry(name).Open();
+            stream.Write(bytes);
+        }
+
+        return pack;
+    }
+
+    [Theory]
+    [InlineData(437, "Vol 01 café", "Vol 02 café")]
+    [InlineData(932, "日本語 v01", "日本語 v02")]
+    public void Volume_folders_named_in_an_old_code_page_keep_their_pages(int codePage, string first, string second)
+    {
+        var pack = OldZip(codePage, ($"{first}/001.jpg", [1]), ($"{first}/002.jpg", [2]), ($"{second}/001.jpg", [3]));
+
+        var parts = ComicSourceScanner.Scan(pack).SelectMany(VolumePackSplitter.Split).ToList();
+        Assert.Equal([$"{first}/", $"{second}/"], parts.Select(p => p.Slice));
+
+        var pages = parts.Select((part, i) =>
+        {
+            var target = Path.Combine(_root, "out", $"{i}.cbz");
+            ComicSourceConverter.Materialize(part, target, useHardlinks: false);
+            using var written = ZipFile.OpenRead(target);
+            return written.Entries.Select(e =>
+            {
+                using var stream = e.Open();
+                return (e.FullName, stream.ReadByte());
+            }).ToList();
+        }).ToList();
+        Assert.Equal([("001.jpg", 1), ("002.jpg", 2)], pages[0]);
+        Assert.Equal([("001.jpg", 3)], pages[1]);
+    }
+
+    [Theory]
+    [InlineData(437, "Vol 01 café/ch01.cbz")]
+    [InlineData(932, "第一話/ch01.cbz")]
+    public void A_comic_inside_a_pack_named_in_an_old_code_page_is_found(int codePage, string name)
+    {
+        using var inner = new MemoryStream();
+        using (var comic = new ZipArchive(inner, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var page = comic.CreateEntry("001.jpg").Open();
+            page.WriteByte(1);
+        }
+
+        var source = Assert.Single(ComicSourceScanner.Scan(OldZip(codePage, (name, inner.ToArray()))));
+        var target = Path.Combine(_root, "out", "ch01.cbz");
+        ComicSourceConverter.Materialize(source, target, useHardlinks: false);
+
+        using var written = ZipFile.OpenRead(target);
+        Assert.Equal("001.jpg", Assert.Single(written.Entries).FullName);
+    }
+
+    [Fact]
+    public void A_volume_without_pages_fails_and_leaves_what_is_there()
+    {
+        var pack = OldZip(437, ("Vol 01/001.jpg", [1]), ("Vol 02/001.jpg", [2]));
+        var target = Path.Combine(_root, "v03.cbz");
+        File.WriteAllText(target, "the volume in the library");
+
+        Assert.Throws<InvalidDataException>(() => ComicSourceConverter.Materialize(
+            Assert.Single(ComicSourceScanner.Scan(pack)) with { Slice = "Vol 03/" }, target, useHardlinks: false));
+
+        Assert.Equal("the volume in the library", File.ReadAllText(target));
+        Assert.Equal(2, Directory.GetFiles(_root).Length);
+    }
+
     [Fact]
     public void A_pack_that_needs_repacking_splits_the_same_way()
     {

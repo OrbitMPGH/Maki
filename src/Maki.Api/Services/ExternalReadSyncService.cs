@@ -55,6 +55,10 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        if (await KavitaNumberHold.HoldsAsync(db, seriesId, ct))
+        {
+            return 0;
+        }
 
         var chapters = await db.Chapters
             .Where(c => c.SeriesId == seriesId)

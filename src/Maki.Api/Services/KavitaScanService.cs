@@ -122,6 +122,9 @@ public class KavitaScanService(
 
                 logger.LogInformation("Asked Kavita to scan {Folder}", mapped);
                 Queue(scan.SeriesId, new PushWork(folder, now + PushDelay, MaxPushAttempts));
+                using var scope = scopeFactory.CreateScope();
+                await KavitaNumberHold.ScanAskedAsync(
+                    scope.ServiceProvider.GetRequiredService<MakiDbContext>(), scan.SeriesId, now, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {

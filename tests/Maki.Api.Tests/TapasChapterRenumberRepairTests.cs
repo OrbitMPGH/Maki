@@ -1,4 +1,5 @@
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Sources;
 using Maki.Sources.Tapas;
@@ -17,11 +18,12 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
     private static readonly decimal?[] Fixed = [1, 2, null, 3, null, 4];
 
     private readonly TestDb _db = new();
+    private readonly RecordingInbox _inbox = new();
 
     public void Dispose() => _db.Dispose();
 
     private TapasChapterRenumberRepairService Service() =>
-        new(_db.NewContext(), NullLogger<TapasChapterRenumberRepairService>.Instance);
+        new(_db.NewContext(), NullLogger<TapasChapterRenumberRepairService>.Instance, _inbox);
 
     private static SourceMapping Mapping(string source) => new()
     {
@@ -226,6 +228,84 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
         Assert.Equal((null, "3. Gone", "4.cbz"), Rows(series)[^1]);
     }
 
+    [Fact]
+    public async Task Nor_does_one_without_a_file()
+    {
+        var series = SeedOld(["1. A", "Notice", "2. B", "3. Gone"]);
+        Change(db =>
+        {
+            db.ChapterSourceLinks.Remove(db.ChapterSourceLinks.Single(l => l.Title == "3. Gone"));
+            var gone = db.Chapters.Single(c => c.Title == "3. Gone");
+            db.ChapterFiles.Remove(db.ChapterFiles.Single(f => f.Id == gone.ChapterFileId));
+            gone.ChapterFileId = null;
+        });
+
+        await Service().RepairAsync();
+
+        Assert.Equal((null, "3. Gone", ""), Rows(series)[^1]);
+    }
+
+    /// <summary>Reads the first chapters of the list for a user, and stores a mark.</summary>
+    private void Read(int series, int userId, int chapters, double mark) => Change(db =>
+    {
+        foreach (var chapter in db.Chapters.Where(c => c.SeriesId == series).OrderBy(c => c.Id).Take(chapters))
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = userId, SeriesId = series, ChapterId = chapter.Id, Completed = true, PageCount = 10,
+                StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            });
+        }
+
+        db.ReadingStates.Add(new ReadingState { UserId = userId, SeriesId = series, Title = "Test", MaxChapter = mark, UpdatedAt = DateTime.UtcNow });
+    });
+
+    [Fact]
+    public async Task Each_readers_mark_moves_with_the_chapter_it_stood_on()
+    {
+        for (var i = 0; i < 4; i++) _db.SeedUser($"reader{i}");
+        var series = SeedOld();
+        Read(series, userId: 1, chapters: 4, mark: 4);
+        Read(series, userId: 2, chapters: 5, mark: 5);
+        Read(series, userId: 3, chapters: 4, mark: 40);
+        Read(series, userId: 4, chapters: 0, mark: 6);
+
+        await Service().RepairAsync();
+
+        // User 3 and 4 have marks from somewhere else: a tracker, or Kavita.
+        using var db = _db.NewContext();
+        Assert.Equal([3d, 3d, 40d, 6d], db.ReadingStates.OrderBy(r => r.UserId).Select(r => r.MaxChapter));
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public async Task With_kavita_a_renumbered_series_is_held_until_its_files_are_rewritten(bool kavita, bool files, bool held)
+    {
+        if (kavita)
+        {
+            _db.SetConfig((SettingKeys.KavitaUrl, "http://kavita.test"), (SettingKeys.KavitaApiKey, "key"));
+        }
+
+        var series = SeedOld();
+        if (!files)
+        {
+            Change(db =>
+            {
+                foreach (var chapter in db.Chapters) chapter.ChapterFileId = null;
+                db.ChapterFiles.RemoveRange(db.ChapterFiles);
+            });
+        }
+
+        await Service().RepairAsync();
+
+        using var after = _db.NewContext();
+        Assert.Equal(held, await KavitaNumberHold.HoldsAsync(after, series, default));
+        Assert.Equal(held ? [("inbox.tapas.kavitaPaused", (int?)series)] : [],
+            _inbox.Raised.Select(r => (r.Message.Key, r.Message.SeriesId)));
+    }
+
     [Theory]
     [InlineData("edited")]
     [InlineData("file")]
@@ -257,6 +337,8 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
 
         Assert.Equal((0, 0, 1), await Service().RepairAsync());
         Assert.Equal(Enumerable.Range(1, 6).Select(i => (decimal?)i), Rows(series).Select(r => r.Number));
+        var told = Assert.Single(_inbox.Raised);
+        Assert.Equal(("inbox.tapas.notRenumbered", (int?)series), (told.Message.Key, told.Message.SeriesId));
     }
 
     [Fact]

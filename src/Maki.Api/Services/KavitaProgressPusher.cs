@@ -111,6 +111,7 @@ public class KavitaProgressPusher(
         using (var scope = scopeFactory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            if (await KavitaNumberHold.HoldsAsync(db, seriesId, ct)) return;
             // Ordered by MaxChapter for the same reason every other reader of this table is:
             // duplicates per SeriesId are legal, and an unordered First would push into a
             // different Kavita series between calls — see ReadingProgressService.PickAsync.

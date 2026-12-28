@@ -135,6 +135,20 @@ public class DescriptiveSearchTests : IDisposable
         Assert.Equal([expected], DescriptiveSearcher.ParseQuery(query).NegatedTerms);
     }
 
+    // One long hyphenated "word" beside many short ones is padded into gigabytes of tensors.
+    [Theory]
+    [InlineData("no {0}")]
+    [InlineData("not someone who just gets handed {0}")]
+    public void ParseQuery_LimitsHowManyExclusionsThereAreAndHowLong(string first)
+    {
+        var parsed = DescriptiveSearcher.ParseQuery(
+            string.Format(first, string.Join('-', Enumerable.Repeat("a", 280))) +
+            string.Concat(Enumerable.Range(0, 170).Select(i => $", no q{i:000}")));
+
+        Assert.Equal(12, parsed.NegatedTerms.Count);
+        Assert.All(parsed.NegatedTerms, t => Assert.InRange(t.Length, 3, 60));
+    }
+
     [Fact]
     public void ParseQuery_KeepsEveryExclusionInAList() =>
         Assert.Equal(

@@ -3381,6 +3381,38 @@ msgstr ""
 msgid "inbox.chapters.delisted.news"
 msgstr "{count, plural, one {# downloaded chapter is} other {# downloaded chapters are}} no longer listed by any source. Check the files on the series page."
 
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.notRenumbered.title"
+msgstr "Tapas chapters could not be renumbered"
+
+#. Tapas episodes are now numbered by their titles. This series was left as it was.
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.notRenumbered.body"
+msgstr ""
+"{series}: Maki now takes episode numbers from their titles, but could not change the chapters "
+"you already have, because some were edited, joined or do not come from Tapas. After the next "
+"refresh, files can be under the wrong episode. Check them on the series page."
+
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.notRenumbered.news"
+msgstr "Maki now takes episode numbers from their titles, but could not change the chapters you already have, because some were edited, joined or do not come from Tapas. After the next refresh, files can be under the wrong episode. Check them on the series page."
+
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.kavitaPaused.title"
+msgstr "Kavita progress paused for a series"
+
+#. "Rename files" and "Update ComicInfo" are actions in the series menu.
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.kavitaPaused.body"
+msgstr ""
+"{series}: its Tapas chapters were renumbered, but the files still carry the old numbers. Run "
+"Rename files, then Update ComicInfo. Until then Maki exchanges no reading progress with Kavita "
+"for this series."
+
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.kavitaPaused.news"
+msgstr "Its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo. Until then Maki exchanges no reading progress with Kavita for this series."
+
 #: src/Maki.Api/Services/CustomRepositoryService.cs
 msgid "inbox.customSource.updated.title"
 msgstr "Custom source updated"
