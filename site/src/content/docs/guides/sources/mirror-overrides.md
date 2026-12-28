@@ -13,10 +13,10 @@ the server, not in the web UI.
 |---|---|---|
 | `MAKI_SOURCE_TCBSCANS_BASEURL` | TCB Scans | `https://tcbonepiecechapters.com` |
 | `MAKI_SOURCE_RAWKUMA_BASEURL` | Rawkuma | `https://rawkuma.net` |
-| `MAKI_SOURCE_MANHWAWEB_APIURL` | ManhwaWeb | The API host only. The site address has no override. |
+| `MAKI_SOURCE_MANHWAWEB_APIURL` | ManhwaWeb | `https://api.manhwaweb.com`, the API host. The site address has no override. |
 | `MAKI_SOURCE_ANIMESAMA_BASEURL` | Anime-Sama | `https://anime-sama.tv` |
-| `MAKI_SOURCE_SHINIGAMI_BASEURL` | Shinigami | `https://11.shinigami.asia`, used for links and URL resolution |
-| `MAKI_SOURCE_SHINIGAMI_APIURL` | Shinigami | `https://api.shngm.io`, the API host |
+| `MAKI_SOURCE_SHINIGAMI_BASEURL` | Shinigami | `https://s2.shinigami.mx`, used for links and URL resolution |
+| `MAKI_SOURCE_SHINIGAMI_APIURL` | Shinigami | `https://api.shinigami.io`, the API host |
 | `MAKI_SOURCE_MANHUAGUI_BASEURL` | Manhuagui | `https://www.manhuagui.com` |
 | `MAKI_SOURCE_OLYMPUS_BASEURL` | Olympus Scanlation | `https://olympusxyz.com` |
 | `MAKI_SOURCE_CUUTRUYEN_BASEURL` | Cứu Truyện | `https://cuutruyen.net` |

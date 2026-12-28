@@ -558,11 +558,11 @@ try
     }
 
     // Shinigami: the website (numbered subdomain) is Cloudflare-challenged, but its JSON API
-    // (api.shngm.io) answers plain HTTP with no challenge, so this client's base address is the
+    // (api.shinigami.io) answers plain HTTP with no challenge, so this client's base address is the
     // API host, not BaseUrl. Both are separately env-overridable since the site's leading number
     // rotates independently of the API host.
     var shinigamiApiUrl = Environment.GetEnvironmentVariable("MAKI_SOURCE_SHINIGAMI_APIURL")?.TrimEnd('/')
-        ?? "https://api.shngm.io";
+        ?? "https://api.shinigami.io";
     builder.Services.AddSourceClient(ShinigamiSource.HttpClientName, "shinigami", shinigamiApiUrl + "/",
         RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2),
         configure: client =>
@@ -766,8 +766,7 @@ try
     builder.Services.AddSourceImageClient(CuuTruyenSource.HttpClientName, "cuutruyen",
         RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 4), timeoutSeconds: 60);
 
-    // Taiyo: no BaseAddress, since the source calls three hosts with absolute URLs
-    // (taiyo.moe for tRPC, meilisearch.taiyo.moe for search, cdn.taiyo.moe for images).
+    // Taiyo: only its JSON API at api.taiyo.moe, called with absolute URLs.
     builder.Services.AddSourceImageClient(TaiyoSource.HttpClientName, "taiyo",
         RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
 
@@ -1132,11 +1131,13 @@ try
     builder.Services.AddScoped<ImportPathRepairService>();
     builder.Services.AddScoped<ChapterFileDuplicateRepairService>();
     builder.Services.AddScoped<BaoziChapterRenumberRepairService>();
+    builder.Services.AddScoped<TapasChapterRenumberRepairService>();
     builder.Services.AddScoped<ActivityStatsService>();
     builder.Services.AddScoped<UserViewResolver>();
     builder.Services.AddScoped<LibraryCompositionService>();
     builder.Services.AddScoped<StatsInsightsService>();
     builder.Services.AddScoped<StatsStandingService>();
+    builder.Services.AddScoped<RewindService>();
     builder.Services.AddScoped<ReadingSessionService>();
     builder.Services.AddScoped<ReadingSessionBackfillService>();
     builder.Services.AddScoped<SeriesCompletionBackfillService>();
@@ -1902,6 +1903,10 @@ try
         // database, a bad row), so an interrupted health operation never stops the start.
         try { scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult(); }
         catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted health operations failed; continuing startup"); }
+
+        // Before the download and conversion workers start: they would take a half-finished replacement for the original.
+        try { SwapJournal.RecoverAsync(db, paths, startupLog, CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted file replacements failed; continuing startup"); }
         SqliteStartup.KeepAttached(paths);
 
         VersionHistory.RecordAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), VersionInfo.Version, freshDatabase)
@@ -1981,6 +1986,10 @@ try
         // Renumbers Baozi Manhua chapters synced before chapter numbers came from the site's label
         // instead of the zero-based chapter_slot. Same ordering reason as the duplicate repair above.
         scope.ServiceProvider.GetRequiredService<BaoziChapterRenumberRepairService>()
+            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        // The same for Tapas series whose episodes are titled "118. Homecoming".
+        scope.ServiceProvider.GetRequiredService<TapasChapterRenumberRepairService>()
             .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         // The auth.* settings configure things built exactly once — the cookie's Secure policy, HSTS,

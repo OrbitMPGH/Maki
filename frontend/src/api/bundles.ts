@@ -61,6 +61,7 @@ import { HOME_FROM_ANIME_KEY, seriesAnimeResumeKey } from './animeResume'
 import { RATING_SETTINGS_KEY } from './ratings'
 import { UPGRADE_PROFILES_KEY, sourceOrderKey, upgradeScanStatusKey } from './upgrades'
 import { seriesOutlookKey } from './releases'
+import { REWIND_CARD_KEY, type RewindCardDto } from './rewind'
 import { seriesReadingStatsKey } from './seriesReadingStats'
 import { seriesConversionKey } from './pageConversion'
 import type { SeriesDto } from './types'
@@ -122,6 +123,7 @@ interface HomeBundlePayload {
   following?: FollowedCreators | null
   followingFeed?: unknown
   shortlistIds?: ShortlistIdsResponse | null
+  rewindCard?: RewindCardDto | null
 }
 
 interface LibraryBundlePayload {
@@ -343,6 +345,7 @@ function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: nu
     if (req) seedDirect(qc, discoverFeedKey(req), data.followingFeed, now, startedAt)
   }
   seedIfPresent(qc, SHORTLIST_IDS_KEY, data.shortlistIds, now, startedAt)
+  seedIfPresent(qc, REWIND_CARD_KEY, data.rewindCard, now, startedAt)
   qc.setQueryData(['home-bundle'], true, { updatedAt: now })
   const leadCover = (data.reading as { continueReading?: Array<{ coverUrl?: string | null }> } | undefined)
     ?.continueReading?.[0]?.coverUrl

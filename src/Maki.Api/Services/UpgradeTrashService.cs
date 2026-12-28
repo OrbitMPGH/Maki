@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Naming;
 using Maki.Core.Paths;
@@ -210,6 +211,11 @@ public static class UpgradeTrash
         return new SwapHandle(key);
     }
 
+    /// <summary>Whether <paramref name="path"/> is <paramref name="relative"/> under some root, in either Unicode form.</summary>
+    public static bool EndsWithPath(string path, string relative) => SwapKey(path).EndsWith(
+        Path.DirectorySeparatorChar + relative.Normalize(System.Text.NormalizationForm.FormC).Replace('/', Path.DirectorySeparatorChar),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     /// <summary>Whether a swap registered this path. Ask before reading the file's write time.</summary>
     public static bool IsSwapping(string path) => !Swapping.IsEmpty && Swapping.ContainsKey(SwapKey(path));
 
@@ -225,6 +231,13 @@ public static class UpgradeTrash
     /// <see cref="IOException"/> when it did not happen.
     /// </summary>
     public static void ReplaceFile(string from, string to) => ReplaceFile(from, to, SameVolumeMove.Replace);
+
+    /// <summary>
+    /// <see cref="ReplaceFile(string, string)"/> for a path nothing should be at: a file that is there after all, which a
+    /// share that did not answer can hide from the check before, stays and the move throws.
+    /// </summary>
+    public static void PlaceFile(string from, string to) =>
+        ReplaceFile(from, to, (source, target) => SameVolumeMove.Move(source, target, allowLinkFallback: false));
 
     internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
     {
@@ -401,7 +414,7 @@ public static class UpgradeHistoryStates
 }
 
 /// <summary>Reports and purges what <see cref="UpgradeTrash"/> holds, the recycle bin included.</summary>
-public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogger<UpgradeTrashService> logger)
+public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogger<UpgradeTrashService> logger, AppPaths? paths = null)
 {
     public Task<(long Bytes, int Files)> SizeAsync(CancellationToken ct) => SizeAsync(db, ct);
 
@@ -445,6 +458,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         var cutoff = DateTime.UtcNow.AddDays(-options.TrashRetentionDays);
         var binCutoff = DateTime.UtcNow.AddDays(-await RecycleBin.RetentionDaysAsync(settings, ct));
         var purged = await PurgeBinAsync(binCutoff, ct);
+        var interrupted = paths is null ? new HashSet<string>() : await SwapJournal.RecoverAsync(db, paths, logger, ct);
 
         var roots = await db.Series.IgnoreQueryFilters()
             .Select(s => new { s.Id, s.RootFolder!.Path })
@@ -561,7 +575,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                         : StringComparison.Ordinal);
                     // A swap registers its path before the file exists and stamps it before letting go, so
                     // asking first leaves no moment where an unstamped trash copy reads as old.
-                    if (keep.Contains(full) || UpgradeTrash.IsSwapping(full) ||
+                    if (keep.Contains(full) || interrupted.Contains(full) || UpgradeTrash.IsSwapping(full) ||
                         File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
                     {
                         continue;
@@ -573,7 +587,8 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     // the whole path, which a filesystem may hand back in another Unicode form.
                     var named = inBin
                         ? await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct)
-                        : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full);
+                        : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full) ||
+                          (paths is not null && SwapJournal.Names(paths, full));
                     if (!named)
                     {
                         File.Delete(file);

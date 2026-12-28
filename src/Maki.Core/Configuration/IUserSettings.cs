@@ -77,6 +77,7 @@ public static class UserSettingKeys
         SettingKeys.UiLanguageAnnouncement,
         SettingKeys.UiAppearanceAnnouncement,
         SettingKeys.UiSourceDiscoveryAnnouncement,
+        SettingKeys.UiRewind,
         SettingKeys.UiShortcuts,
         SettingKeys.RecommendationsDefaults,
         SettingKeys.DiscoverSearchDefaults,

@@ -600,10 +600,12 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
             using var cached = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, cacheDir);
             Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 0.2, default));
 
+            static bool IsWhole(string file) => new FileInfo(file).Length > 100_000;
+
             // A cache write gives up after two seconds of a scanner holding the new file; the next load writes it.
             async Task ReloadUntilCachedAsync()
             {
-                for (var attempt = 0; attempt < 5 && Directory.GetFiles(cacheDir, "*.onnx").Length < 2; attempt++)
+                for (var attempt = 0; attempt < 5 && Directory.GetFiles(cacheDir, "*.onnx").Count(IsWhole) < 2; attempt++)
                 {
                     Assert.True(cached.ReleaseIfIdle(TimeSpan.Zero));
                     Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 0.2, default));
@@ -637,7 +639,7 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
             }
             Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 0.2, default));
             await ReloadUntilCachedAsync();
-            Assert.True(new FileInfo(cachedFiles[0]).Length > 100_000);
+            Assert.True(IsWhole(cachedFiles[0]));
         }
         finally
         {

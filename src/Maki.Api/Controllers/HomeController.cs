@@ -518,6 +518,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         [FromServices] IUserSettings userSettings,
         [FromServices] MangaBakaLocalStore mangaBakaStore,
         [FromServices] IHostApplicationLifetime hostLifetime,
+        [FromServices] RewindService rewind,
         CancellationToken ct)
     {
         var locale = requestLocale.Locale;
@@ -536,6 +537,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 following = (object?)null,
                 followingFeed = (object?)null,
                 shortlistIds = (object?)null,
+                rewindCard = (object?)null,
             });
         }
 
@@ -553,6 +555,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 following = (object?)null,
                 followingFeed = (object?)null,
                 shortlistIds = (object?)null,
+                rewindCard = (object?)null,
             });
         }
 
@@ -626,6 +629,10 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             ? await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct))
             : null;
 
+        // Sent along so the card is there from the first frame and nothing below it moves. Without a
+        // time zone of their own a reader's season starts and ends by UTC here.
+        var rewindCard = await rewind.CardAsync(currentUser.UserId, 0, ct);
+
         var recentlyAdded = await ScopedBundleRunner.OrNullAsync(recentTask, HttpContext, "recentlyAdded", ct);
         var fromAnime = await ScopedBundleRunner.OrNullAsync(fromAnimeTask, HttpContext, "fromAnime", ct);
 
@@ -662,6 +669,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             following = followingSpec,
             followingFeed = CompletedOrNull(followingFeedTask),
             shortlistIds,
+            rewindCard,
         });
     }
 

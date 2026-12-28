@@ -60,6 +60,8 @@
   --ok-bar-on-art: var(--ok-bar);
   --warn-bar-on-art: var(--warn-bar);
   --brand-on-art: var(--brand);
+  /* What is printed on --brand-on-art. */
+  --brand-ink-on-art: var(--brand-on);
   --info: #4c8dff;
   --info-on: #06142b;
   --danger: #f2554c;
@@ -484,6 +486,7 @@ html[dir='rtl'] {
 :root[data-theme='light'][data-accent='blush'] {
   --brand: #c4476e;
   --brand-on-art: #ee7fa4;
+  --brand-ink-on-art: #2a1219;
   --brand-hover: #b8436a;
   --brand-on: #ffffff;
   --brand-fg: #a43d5f;
@@ -543,6 +546,7 @@ html[dir='rtl'] {
 :root[data-theme='light'][data-accent='teal'] {
   --brand: #0b766d;
   --brand-on-art: #17ab9d;
+  --brand-ink-on-art: #04201d;
   --brand-hover: #0a5e58;
   --brand-on: #ffffff;
   --brand-fg: #0a5e58;
@@ -11025,7 +11029,7 @@ button.upscale-device:focus-visible {
     .cpop, .dstrip-wrap .pg, .dstrip-wrap .lp-win, .error-message-detail, .lpe-nav,
     .notes-dropdown-fixed, .notes-strip-add, .reader-end, .reader-end-body, .reader-enhance-line, .reader-enhance-status,
     .reader-next-chapter-hint, .reader-page-badge, .reader-page, .reader-recap-skip, .reader-region, .reader-scrub-preview,
-    .reader-shortcuts, .rewind-overlay, .selection-bar, .series-hero-art-entering, .settings-section-saved, .setup-stage-inner,
+    .reader-shortcuts, .selection-bar, .series-hero-art-entering, .settings-section-saved, .setup-stage-inner,
     .tip-body, .weekly-info > *
   ) {
   animation-duration: var(--dur-medium) !important;

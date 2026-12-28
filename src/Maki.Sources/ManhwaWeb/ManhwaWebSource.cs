@@ -24,13 +24,9 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-manhwaweb";
 
-    /// <summary>
-    /// Confirmed 2026-09-26 in the SPA bundle. The backend is a Railway "production" deployment
-    /// and can rotate without notice; grep the bundle for railway.app if this stops answering.
-    /// </summary>
     public static string ApiUrl =>
         Environment.GetEnvironmentVariable("MAKI_SOURCE_MANHWAWEB_APIURL")?.TrimEnd('/')
-        ?? "https://manhwawebbackend-production.up.railway.app";
+        ?? "https://api.manhwaweb.com";
 
     public string Name => "manhwaweb";
     public string DisplayName => "ManhwaWeb";
@@ -123,8 +119,7 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
                 continue;
             }
 
-            var (link, create) = TranslatedLinkAndTimestamp(row);
-            if (link is null || create is null)
+            if (TranslatedUpload(row) is not { } upload)
             {
                 continue;
             }
@@ -135,7 +130,7 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
                 continue;
             }
 
-            var (chapterId, url) = RebuildOnRealId(link, internalId, realId);
+            var (chapterId, url) = RebuildOnRealId(upload.Link, internalId, realId);
             var parsed = ChapterNumberParser.Parse(rawNumber);
 
             chapters.Add(new SourceChapter(
@@ -150,8 +145,9 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
                 // them all into one row.
                 Title: parsed.Number is null ? rawNumber : null,
                 Language: "es",
-                ReleaseDate: UnixTime.FromMilliseconds(create.Value)?.UtcDateTime,
-                Url: url));
+                ReleaseDate: UnixTime.FromMilliseconds(upload.Create)?.UtcDateTime,
+                Url: url,
+                Group: upload.Group));
         }
 
         return SourceChapterList.Normalize(chapters);
@@ -161,7 +157,7 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
     {
         // The page endpoint only accepts a chapterSlug built on real_id; a slug still carrying the
         // old _id answers the plain-text body "errorrgaarotosi" instead of JSON.
-        var body = await Client.GetStringAsync($"chapters/see/{chapter.SourceChapterId}", ct);
+        var body = await Client.GetStringAsync($"chapters/see_new/{chapter.SourceChapterId}", ct);
         if (!body.TrimStart().StartsWith('{'))
         {
             throw new InvalidOperationException(
@@ -169,8 +165,7 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
         }
 
         using var doc = JsonDocument.Parse(body);
-        List<PageRequest> pages = doc.RootElement.TryGetProperty("chapter", out var chapterEl) &&
-                                  chapterEl.TryGetArray("img", out var imgArray)
+        List<PageRequest> pages = doc.RootElement.TryGetArray("img", out var imgArray)
             ? imgArray.EnumerateArray()
                 .Select(img => img.ValueKind == JsonValueKind.String ? img.GetString() : null)
                 .Where(url => url is not null && url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
@@ -206,29 +201,41 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
     }
 
     /// <summary>
-    /// The translated link/timestamp for a chapters[] row, falling back to its first version.
-    /// A row carrying only link_raw (the untranslated original) has neither and is dropped by
+    /// The first upload of a chapters[] row that has a translated link and a timestamp, with its group.
+    /// Uploads are in versions[]; the row repeats the first one's link and create, and an older row may
+    /// carry only those. A row with nothing but link_raw (the untranslated original) is dropped by
     /// the caller, since the site never says what language that raw text is in.
     /// </summary>
-    private static (string? Link, long? Create) TranslatedLinkAndTimestamp(JsonElement row)
+    private static (string Link, long Create, string? Group)? TranslatedUpload(JsonElement row)
     {
-        var link = row.StringOrNull("link");
-        var create = row.Int64OrNull("create");
-
-        if (link is not null && create is not null)
+        if (row.TryGetArray("versions", out var versions))
         {
-            return (link, create);
+            foreach (var version in versions.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Object))
+            {
+                if (version.NonBlankOrNull("link") is { } link && version.Int64OrNull("create") is { } create)
+                {
+                    return (link, create, GroupOf(version));
+                }
+            }
         }
 
-        if (row.TryGetArray("versions", out var versions) &&
-            versions.GetArrayLength() > 0)
+        return row.NonBlankOrNull("link") is { } rowLink && row.Int64OrNull("create") is { } rowCreate
+            ? (rowLink, rowCreate, null)
+            : null;
+    }
+
+    private static string? GroupOf(JsonElement version)
+    {
+        if (!version.TryGetArray("joint", out var joint))
         {
-            var first = versions[0];
-            link ??= first.StringOrNull("link");
-            create ??= first.Int64OrNull("create");
+            return null;
         }
 
-        return (link, create);
+        var names = joint.EnumerateArray()
+            .Select(member => JsonRead.Property(member, "name")?.Trim())
+            .Where(name => !string.IsNullOrEmpty(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        return string.Join(", ", names) is { Length: > 0 } group ? group : null;
     }
 
     /// <summary>

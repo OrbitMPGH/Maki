@@ -58,6 +58,7 @@ import { OfflineHome } from '../components/home/OfflineHome'
 import { AnimeResumeExpandModal, AnimeResumeRail } from '../components/home/AnimeResumeRail'
 import { ReadingWeeks, ReadingWeeksPlaceholder, rollingWeeks } from '../components/home/ReadingWeeks'
 import { RecentlyAddedRail } from '../components/home/RecentlyAddedRail'
+import { RewindCard } from '../components/home/RewindCard'
 import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../components/ui/DiscoverRail'
 import { ANIME_SOURCE, OTHER_SOURCE, homeSectionSource, type ShortlistSource } from '../api/shortlist'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -538,6 +539,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           <Trans>Couldn't load your Home layout. Showing the default one.</Trans>
         </Note>
       )}
+      {!editing && <RewindCard enabled={!homeBundlePending} />}
       {visible.length === 0 && !editing ? (
         <EmptyState
           title={t`Every section is switched off`}

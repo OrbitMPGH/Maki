@@ -8,8 +8,8 @@ namespace Maki.Sources.MangaLivre;
 /// <summary>
 /// Manga Livre scraper — Brazilian Portuguese, <c>mangalivre.to</c>. The dominant BR manga site
 /// has moved domains repeatedly under DMCA pressure (previously <c>.tv</c>/<c>.one</c>/others);
-/// this is the address live as of writing. Search is the standard WordPress/Madara AJAX endpoint
-/// (<c>admin-ajax.php?action=wp-manga-search-manga</c>), but the rest of the theme is customized
+/// this is the address live as of writing. Search is Madara's "load more" AJAX call, which unlike
+/// <c>wp-manga-search-manga</c> answers with covers, but the rest of the theme is customized
 /// — chapter lists are <c>div.chapter-box</c>, not Madara's usual <c>li.wp-manga-chapter</c>.
 /// <para>
 /// Chapter labels are Portuguese ("Capitulo 1190"), which <c>ChapterNumberParser</c>'s English
@@ -33,8 +33,19 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
 
     private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
 
-    [GeneratedRegex(@"capitulo-(\d+)(?:_(\d+))?", RegexOptions.IgnoreCase)]
+    private const int SearchPageSize = 25;
+
+    /// <summary>
+    /// A series page without this comes from a cache at the site that can be months old and misses every
+    /// chapter since.
+    /// </summary>
+    private const string Uncached = "?nocache=1";
+
+    [GeneratedRegex(@"capitulo-(\d+)(?:_(\d+))?(.*)", RegexOptions.IgnoreCase)]
     private static partial Regex ChapterSlugRegex();
+
+    [GeneratedRegex(@"^\s*cap[ií]tulo\s*\d+(?:[.,_]\d+)?[\s\p{Pd}:]*", RegexOptions.IgnoreCase)]
+    private static partial Regex ChapterLabelPrefixRegex();
 
     private static readonly Dictionary<string, int> PortugueseMonths = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -57,25 +68,28 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
             "wp-admin/admin-ajax.php",
             new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["action"] = "wp-manga-search-manga",
-                ["title"] = title
+                ["action"] = "madara_load_more",
+                ["page"] = "0",
+                ["template"] = "madara-core/content/content-search",
+                ["vars[s]"] = title,
+                ["vars[paged]"] = "1",
+                ["vars[template]"] = "search",
+                ["vars[post_type]"] = "wp-manga",
+                ["vars[post_status]"] = "publish",
+                ["vars[posts_per_page]"] = SearchPageSize.ToString(CultureInfo.InvariantCulture)
             }),
             ct);
         response.EnsureSuccessStatusCode();
 
-        using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        if (!json.RootElement.TryGetProperty("data", out var data) || data.ValueKind != System.Text.Json.JsonValueKind.Array)
-        {
-            return [];
-        }
-
+        var body = await response.Content.ReadAsStringAsync(ct);
+        var doc = await HtmlRead.ParseAsync(body, ct);
         var results = new List<SourceSeriesResult>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in data.EnumerateArray())
+        foreach (var card in doc.QuerySelectorAll(".c-tabs-item__content"))
         {
-            var url = entry.GetString("url");
-            var entryTitle = entry.GetString("title");
-            if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(entryTitle) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            var link = card.QuerySelector(".post-title a[href]");
+            var name = link?.TextContent.Trim();
+            if (string.IsNullOrEmpty(name) || UrlText.ResolveHref(BaseUrl, link!.GetAttribute("href")) is not { } uri)
             {
                 continue;
             }
@@ -86,7 +100,15 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
                 continue;
             }
 
-            results.Add(new SourceSeriesResult(seriesId, entryTitle, url));
+            results.Add(new SourceSeriesResult(
+                seriesId, name, uri.AbsoluteUri, card.AttrOf(".tab-thumb img", "src")?.Trim()));
+        }
+
+        // No match is a blank body. A challenge or error page has text of its own, as has WordPress' bare "0".
+        if (results.Count == 0 && doc.QuerySelector(".c-tabs-item__content") is null &&
+            !string.IsNullOrWhiteSpace(doc.Body?.TextContent))
+        {
+            throw BodyText.Unexpected("admin-ajax.php", body);
         }
 
         return results;
@@ -96,7 +118,7 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}/", ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}/{Uncached}", ct);
 
         var title = doc.TextOf("div.post-title h1") ?? sourceSeriesId;
         var cover = doc.AttrOf("div.summary_image img", "src")?.Trim();
@@ -137,9 +159,9 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}/", ct);
+        var doc = await Client.GetDocumentAsync($"manga/{sourceSeriesId}/{Uncached}", ct);
 
-        var chapters = new List<SourceChapter>();
+        var chapters = new List<(SourceChapter Chapter, bool Suffixed)>();
         foreach (var box in doc.QuerySelectorAll("div.chapter-box"))
         {
             var link = box.QuerySelector("a");
@@ -157,6 +179,7 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
 
             var slugMatch = ChapterSlugRegex().Match(chapterSlug);
             decimal? number = null;
+            var suffixed = slugMatch.Success && slugMatch.Groups[3].Value.Any(char.IsLetter);
             if (slugMatch.Success)
             {
                 number = slugMatch.Groups[2].Success
@@ -168,20 +191,31 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
             var dateText = box.TextOf(".chapter-date");
             var releaseDate = ParsePortugueseDate(dateText);
 
-            chapters.Add(new SourceChapter(
+            // "Capítulo 218 - EXTRA": what follows the number is the chapter's title. A label that adds nothing
+            // ("capitulo-12-v2", "Capitulo 12") is a second upload.
+            var chapterTitle = number is null ? label : suffixed ? ChapterLabelPrefixRegex().Replace(label, "") : "";
+            suffixed = suffixed && chapterTitle.Length > 0;
+
+            chapters.Add((new SourceChapter(
                 Name,
                 sourceSeriesId,
                 chapterSlug,
                 label,
                 number,
                 Volume: null,
-                Title: number is null && label.Length > 0 ? label : null,
+                Title: chapterTitle.Length > 0 ? chapterTitle : null,
                 Language: "pt-BR",
                 releaseDate,
-                Url: href));
+                Url: href), suffixed));
         }
 
-        return SourceChapterList.Normalize(chapters);
+        // "capitulo-218-extra" is usually the only chapter 218. Beside a plain one it is a chapter of its
+        // own, so it is listed by its label instead of being dropped as a copy.
+        var plain = chapters.Where(c => !c.Suffixed).Select(c => c.Chapter.Number).ToHashSet();
+        return SourceChapterList.Normalize(chapters.Select(c =>
+            c.Suffixed && plain.Contains(c.Chapter.Number)
+                ? c.Chapter with { Number = null, Title = c.Chapter.NumberRaw }
+                : c.Chapter));
     }
 
     private static DateTime? ParsePortugueseDate(string? text)

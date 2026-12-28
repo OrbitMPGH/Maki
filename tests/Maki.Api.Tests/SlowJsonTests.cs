@@ -21,9 +21,12 @@ public sealed class SlowJsonTests
         return (http.Response.StatusCode, System.Text.Encoding.UTF8.GetString(body.ToArray()));
     }
 
-    private static async Task<IActionResult> After(int milliseconds, IActionResult result)
+    /// <summary>Work that ends only once its answer counts as slow, so a busy machine cannot make it a quick one.</summary>
+    private static async Task<IActionResult> SlowAsync(Action<TaskCompletionSource<IActionResult>> end)
     {
-        await Task.Delay(milliseconds);
+        var work = new TaskCompletionSource<IActionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var result = await SlowJson.RunAsync(() => work.Task, Soon, Soon, default);
+        end(work);
         return result;
     }
 
@@ -37,35 +40,33 @@ public sealed class SlowJsonTests
     [Fact]
     public async Task A_slow_answer_sends_spaces_first_and_is_still_json()
     {
-        var result = await SlowJson.RunAsync(() => After(250, new OkObjectResult(new[] { new { FolderName = "Berserk" } })), Soon, Soon, default);
+        var result = await SlowAsync(work => work.SetResult(new OkObjectResult(new[] { new { FolderName = "Berserk" } })));
 
         var (status, body) = await ExecuteAsync(result);
 
         Assert.Equal(200, status);
-        Assert.StartsWith("  ", body);
+        Assert.StartsWith(" ", body);
         Assert.Equal("Berserk", JsonDocument.Parse(body).RootElement[0].GetProperty("folderName").GetString());
     }
 
     [Fact]
     public async Task Work_that_blocks_before_its_first_wait_is_slow_too()
     {
+        using var release = new ManualResetEventSlim();
         var result = await SlowJson.RunAsync(() =>
         {
-            Thread.Sleep(250);
+            release.Wait();
             return Task.FromResult<IActionResult>(new OkObjectResult(1));
         }, Soon, Soon, default);
+        release.Set();
 
-        Assert.StartsWith("  ", (await ExecuteAsync(result)).Body);
+        Assert.StartsWith(" ", (await ExecuteAsync(result)).Body);
     }
 
     [Fact]
     public async Task A_late_exception_is_the_usual_error_body()
     {
-        var result = await SlowJson.RunAsync(async () =>
-        {
-            await Task.Delay(150);
-            throw new InvalidDataException("secret detail");
-        }, Soon, Soon, default);
+        var result = await SlowAsync(work => work.SetException(new InvalidDataException("secret detail")));
 
         var (_, body) = await ExecuteAsync(result);
 
@@ -107,8 +108,7 @@ public sealed class SlowJsonTests
     [Fact]
     public async Task A_slow_failure_carries_its_status_in_the_body()
     {
-        var result = await SlowJson.RunAsync(
-            () => After(150, new BadRequestObjectResult(new { code = "error.x", error = "No" })), Soon, Soon, default);
+        var result = await SlowAsync(work => work.SetResult(new BadRequestObjectResult(new { code = "error.x", error = "No" })));
 
         var root = JsonDocument.Parse((await ExecuteAsync(result)).Body).RootElement;
 

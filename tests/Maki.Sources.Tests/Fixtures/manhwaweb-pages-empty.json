@@ -1,1 +1,11 @@
-{"name":"Solo Leveling: Ragnarok","erotico":"no","chapter":{"chapter":"999_01","img":[],"joint":[]},"_id":"solo-leveling-ragnarok_1783909089054","real_id":"solo-leveling-ragnarok_1783909089054","roto":"no"}
+{
+ "name": "Solo Leveling: Ragnarok",
+ "erotico": "no",
+ "chapter": 999,
+ "version": 1,
+ "img": [],
+ "joint": [],
+ "_id": "solo-leveling-ragnarok_1783909089054",
+ "real_id": "solo-leveling-ragnarok_1783909089054",
+ "roto": "no"
+}

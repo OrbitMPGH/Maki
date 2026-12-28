@@ -8,8 +8,8 @@ namespace Maki.Sources.Shinigami;
 
 /// <summary>
 /// Shinigami source, Indonesian translations of manhwa/manhua/manga. The website
-/// (numbered subdomain, e.g. 11.shinigami.asia) is Cloudflare-challenged, but its JSON API at
-/// api.shngm.io answers plain HTTP with no challenge, so this source never touches the website.
+/// (numbered subdomain, e.g. s2.shinigami.mx) is Cloudflare-challenged, but its JSON API at
+/// api.shinigami.io answers plain HTTP with no challenge, so this source never touches the website.
 /// Every response is wrapped in <c>{ retcode, message, meta, data }</c>; a non-zero retcode
 /// is treated as an error. The website's numbered subdomain rotates, so <see cref="BaseUrl"/>
 /// (used only for links and URL resolution) and the API host are separate env-overridable values.
@@ -18,25 +18,29 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-shinigami";
     private const int MaxListPages = 100;
+    private const int ChapterPageSize = 1000;
+
+    /// <summary>The site's own domains, today's first: every numbered subdomain of them is the same site.</summary>
+    private static readonly string[] SiteDomains = ["shinigami.mx", "shinigami.asia"];
 
     public string Name => "shinigami";
     public string DisplayName => "Shinigami";
 
     public string BaseUrl =>
-        Environment.GetEnvironmentVariable("MAKI_SOURCE_SHINIGAMI_BASEURL")?.TrimEnd('/') ?? "https://11.shinigami.asia";
+        Environment.GetEnvironmentVariable("MAKI_SOURCE_SHINIGAMI_BASEURL")?.TrimEnd('/') ?? "https://s2.shinigami.mx";
 
     public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa;
     public IReadOnlyList<string> SupportedLanguages => ["id"];
-    public IReadOnlyList<string> CoverHosts => ["shngm.id"];
+    public IReadOnlyList<string> CoverHosts => ["shinigami.gg"];
 
     private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
 
     public string? ResolveSeriesIdFromUrl(Uri url)
     {
         var host = url.Host;
-        if (!host.Equals("shinigami.asia", StringComparison.OrdinalIgnoreCase) &&
-            !host.EndsWith(".shinigami.asia", StringComparison.OrdinalIgnoreCase) &&
+        if (!SiteDomains.Any(domain => host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
+                                       host.EndsWith($".{domain}", StringComparison.OrdinalIgnoreCase)) &&
             !StripWww(host).Equals(StripWww(new Uri(BaseUrl).Host), StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -48,7 +52,7 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var root = await GetAsync($"v1/manga/list?page=1&page_size=30&q={Uri.EscapeDataString(title)}", ct);
+        var root = await GetAsync($"v1/manga/list?offset=0&limit=30&q={Uri.EscapeDataString(title)}", ct);
         if (!root.TryGetArray("data", out var data))
         {
             return [];
@@ -93,10 +97,18 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
     {
         var chapters = new List<SourceChapter>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var page = 1;
-        while (page <= MaxListPages)
+        string? cursor = null;
+        for (var page = 1; ; page++)
         {
-            var root = await GetAsync($"v1/chapter/{sourceSeriesId}/list?page={page}&page_size=3000", ct);
+            // A listing is taken as complete, so stopping early would drop every later chapter's link.
+            if (page > MaxListPages)
+            {
+                throw new InvalidOperationException(
+                    $"Shinigami v1/chapter/{sourceSeriesId}/list still had more pages after {MaxListPages}");
+            }
+
+            var after = cursor is null ? string.Empty : $"&cursor={Uri.EscapeDataString(cursor)}";
+            var root = await GetAsync($"v1/chapter/{sourceSeriesId}/list?limit={ChapterPageSize}{after}", ct);
             if (!root.TryGetProperty("data", out var rows) ||
                 rows.ValueKind is not (JsonValueKind.Array or JsonValueKind.Null))
             {
@@ -104,39 +116,33 @@ public class ShinigamiSource(IHttpClientFactory httpClientFactory) : ISource
                     $"Shinigami v1/chapter/{sourceSeriesId}/list has a missing or non-array 'data'");
             }
 
-            var parsedOnPage = 0;
             var newOnPage = 0;
             if (rows.ValueKind == JsonValueKind.Array)
             {
                 foreach (var row in rows.EnumerateArray())
                 {
                     var chapter = ParseChapter(row, sourceSeriesId);
-                    if (chapter is not null)
+                    if (chapter is not null && seen.Add(chapter.SourceChapterId))
                     {
                         chapters.Add(chapter);
-                        parsedOnPage++;
-                        if (seen.Add(chapter.SourceChapterId))
-                        {
-                            newOnPage++;
-                        }
+                        newOnPage++;
                     }
                 }
             }
 
-            if (parsedOnPage > 0 && newOnPage == 0)
+            if (!root.TryGetProperty("meta", out var meta) || meta.ValueKind != JsonValueKind.Object ||
+                !meta.IsTrue("has_next"))
             {
                 break;
             }
 
-            if (!root.TryGetProperty("meta", out var meta) ||
-                !meta.TryGetProperty("page", out var pageEl) ||
-                !meta.TryGetProperty("total_page", out var totalPageEl) ||
-                pageEl.GetInt32() >= totalPageEl.GetInt32())
+            if (newOnPage == 0 || JsonRead.Property(meta, "next_cursor") is not { Length: > 0 } next)
             {
-                break;
+                throw new InvalidOperationException(
+                    $"Shinigami v1/chapter/{sourceSeriesId}/list says it has more pages but does not lead to them");
             }
 
-            page++;
+            cursor = next;
         }
 
         return SourceChapterList.Normalize(chapters);

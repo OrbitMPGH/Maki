@@ -15,8 +15,7 @@ namespace Maki.Sources.Olympus;
 /// grow a date/time suffix on rotation and the old one 404s), so <see cref="SourceSeriesId"/> is
 /// the numeric series id and every other call first resolves it to the current slug through a
 /// cached catalog (<see cref="SourceCatalog"/>), rebuilding the id-to-slug map on every fetch.
-/// Chapter lists live on a second host, "panel." + the series host, derived from
-/// <see cref="BaseUrl"/> rather than a second env var.
+/// Pages have no API any more and are read off the reader page.
 /// </summary>
 public class OlympusSource : ISource
 {
@@ -52,18 +51,6 @@ public class OlympusSource : ISource
     public SourceKind Kind => SourceKind.Scanlator;
     public SourceContent Content => SourceContent.Manhwa | SourceContent.Manhua;
     public IReadOnlyList<string> SupportedLanguages => ["es"];
-
-    /// <summary>Covers and pages are on media.imagesolymp.xyz, a suffix of this host.</summary>
-    public IReadOnlyList<string> CoverHosts => ["imagesolymp.xyz"];
-
-    private string PanelBaseUrl
-    {
-        get
-        {
-            var uri = new Uri(BaseUrl);
-            return $"{uri.Scheme}://panel.{uri.Host}";
-        }
-    }
 
     /// <summary>Reads only the id-to-slug map already in memory, so it is null until a catalog
     /// fetch has happened. <see cref="ResolveSeriesIdFromUrlAsync"/> loads it.</summary>
@@ -141,13 +128,17 @@ public class OlympusSource : ISource
 
     private string SeriesUrl(string slug) => $"{BaseUrl}/series/comic-{slug}";
 
+    /// <summary>The site sends its covers as a path ("/img/240/...webp").</summary>
+    private string? CoverUrl(JsonElement series) =>
+        UrlText.ResolveHref(BaseUrl, series.GetString("cover"), requireSiteHost: false)?.AbsoluteUri;
+
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var (data, slug) = await FetchSeriesAsync(sourceSeriesId, ct);
 
         var title = data.TryGetProperty("name", out var n) ? n.GetString() ?? sourceSeriesId : sourceSeriesId;
         var summary = data.GetString("summary");
-        var cover = data.GetString("cover");
+        var cover = CoverUrl(data);
         var status = data.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Object
             ? st.GetString("name")
             : null;
@@ -192,35 +183,30 @@ public class OlympusSource : ISource
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        // Verified live: the slug segment of this endpoint is ignored today (a stale slug returns
-        // the same chapter body), so a cold catalog doesn't block a download. But if the site ever
-        // starts validating it, silently using a placeholder would break downloads without any
-        // error to point at, so the real slug is used whenever the map already has it.
+        // This address redirects to the reader by chapter id. The slug segment is ignored today, so a
+        // cold catalog doesn't block a download, but the real slug is used whenever the map has it.
         var slug = _slugById.TryGetValue(chapter.SourceSeriesId, out var known) ? known : "x";
-        var json = await GetJsonAsync($"{BaseUrl}/api/capitulo/comic-{slug}/{chapter.SourceChapterId}", ct);
-        if (IsError(json))
+        var doc = await _fetcher.GetDocumentAsync($"{BaseUrl}/capitulo/{chapter.SourceChapterId}/comic-{slug}", ct);
+        if (doc.QuerySelector("main.strip") is not { } reader)
         {
-            // Surfaced as a 404 so ChapterDownloadProcessor re-resolves the chapter or tries an
-            // alternate source instead of parking it as early access.
+            // An id the site no longer has redirects to the home page. Surfaced as a 404 so
+            // ChapterDownloadProcessor re-resolves the chapter or tries an alternate source instead
+            // of parking it as early access.
             throw new HttpRequestException(
-                $"Olympus chapter {chapter.SourceChapterId} returned an error", null, HttpStatusCode.NotFound);
+                $"Olympus chapter {chapter.SourceChapterId} has no reader page", null, HttpStatusCode.NotFound);
         }
 
-        if (!json.TryGetProperty("chapter", out var chapterEl) ||
-            !chapterEl.TryGetArray("pages", out var pagesEl))
-        {
-            throw new InvalidOperationException($"Olympus chapter {chapter.SourceChapterId} response has no pages array");
-        }
+        var images = reader.QuerySelectorAll("div.panel > img").Select(img => img.GetAttribute("src")).ToList();
 
-        if (pagesEl.EnumerateArray().Any(p => p.ValueKind != JsonValueKind.String))
+        // A client the site takes for a bot is sent to a copy of the reader with a few stand-in
+        // pictures under relative paths. The real pages are absolute URLs on the image host.
+        if (images.Any(src => src is null || !src.StartsWith("http", StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
-                $"Olympus chapter {chapter.SourceChapterId} has a page entry that is not a URL string");
+                $"Olympus chapter {chapter.SourceChapterId} answered with stand-in pictures instead of its pages");
         }
 
-        var pages = pagesEl.EnumerateArray()
-            .Select(p => p.GetString())
-            .ToPageRequests(BaseUrl);
+        var pages = images.ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
         {
@@ -264,7 +250,7 @@ public class OlympusSource : ISource
     }
 
     private string ChaptersUrl(string slug, int page) =>
-        $"{PanelBaseUrl}/api/series/{slug}/chapters?page={page}&direction=desc&type=comic";
+        $"{BaseUrl}/api/series/{slug}/chapters?page={page}&direction=desc&type=comic";
 
     private async Task<(JsonElement Data, string Slug)> FetchSeriesAsync(string sourceSeriesId, CancellationToken ct)
     {
@@ -340,7 +326,7 @@ public class OlympusSource : ISource
             }
 
             var idString = id.Value.ToString(CultureInfo.InvariantCulture);
-            var cover = row.GetString("cover");
+            var cover = CoverUrl(row);
             slugById[idString] = slug;
             results.Add(new SourceSeriesResult(idString, name, SeriesUrl(slug), cover));
         }
