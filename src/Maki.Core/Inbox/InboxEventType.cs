@@ -115,7 +115,7 @@ public static class InboxEventTypes
     /// </para>
     /// </summary>
     public static bool IsOperational(InboxEventType type) =>
-        type is InboxEventType.DownloadFailed or InboxEventType.UpgradeRestoreFailed;
+        type is InboxEventType.DownloadFailed or InboxEventType.UpgradeRestoreFailed or InboxEventType.HealthIssue;
 
     /// <summary>
     /// Events that are off unless the user turns them on. A finished source match already redraws
