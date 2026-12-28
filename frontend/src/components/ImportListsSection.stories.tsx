@@ -46,10 +46,19 @@ export const ConnectedTrackerControls: Story = {
 
 const sentPrefs: unknown[] = []
 let refusePrefs = false
+/** What the server holds for AniList: the last save it took. */
+let storedPrefs: object = importListsStatus.trackers[0].prefs
 const prefsMsw = settingsMsw(
+  http.get(api('/importlists'), () => {
+    const [anilist, ...others] = importListsStatus.trackers
+    return HttpResponse.json({ ...importListsStatus, trackers: [{ ...anilist, prefs: storedPrefs }, ...others] })
+  }),
   http.put(api('/importlists/prefs'), async ({ request }) => {
-    sentPrefs.push(await request.json())
-    return refusePrefs ? failWith(500, 'The disk is full') : new HttpResponse(null, { status: 204 })
+    const sent = (await request.json()) as object
+    sentPrefs.push(sent)
+    if (refusePrefs) return failWith(500, 'The disk is full')
+    storedPrefs = sent
+    return new HttpResponse(null, { status: 204 })
   }),
 )
 const anilistPrefs = { service: 'anilist', ...importListsStatus.trackers[0].prefs }
@@ -59,6 +68,7 @@ export const TrackerRowsSaveAtOnce: Story = {
   parameters: { msw: prefsMsw },
   beforeEach: () => {
     sentPrefs.length = 0
+    storedPrefs = importListsStatus.trackers[0].prefs
     refusePrefs = false
   },
   play: async ({ canvas, userEvent }) => {
@@ -76,6 +86,7 @@ export const TrackerRowNotSaved: Story = {
   parameters: { msw: prefsMsw },
   beforeEach: () => {
     sentPrefs.length = 0
+    storedPrefs = importListsStatus.trackers[0].prefs
     refusePrefs = true
   },
   play: async ({ canvas, userEvent }) => {
