@@ -300,6 +300,53 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
     }
 
     [Fact]
+    public async Task A_share_that_is_away_costs_no_file_its_answer()
+    {
+        var (seriesId, root, files) = Library(chapters: 2, pagesEach: 3);
+        try
+        {
+            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+            var worker = Worker(archives);
+            await worker.ScanSeriesAsync(seriesId, default);
+            string[] Hits() { using var db = _db.NewContext(); return [.. db.WatermarkScans.OrderBy(r => r.ChapterFileId).Select(r => r.Hits)]; }
+            var before = Hits();
+            Assert.All(before, h => Assert.NotEqual("", h));
+
+            // A third file is due, which is what starts a pass over the series.
+            using (var db = _db.NewContext())
+            {
+                var added = new ChapterFile { SeriesId = seriesId, RelativePath = "S/c3.cbz", SourceName = "test", DateAdded = DateTime.UtcNow, Size = 5 };
+                db.ChapterFiles.Add(added);
+                db.SaveChanges();
+                db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 3, Language = "en", ChapterFileId = added.Id });
+                db.SaveChanges();
+            }
+
+            // Gone from a folder that is there: that file alone has no answer.
+            await worker.ScanSeriesAsync(seriesId, default);
+            Assert.Equal(before, Hits());
+
+            Directory.Move(root, root + "-away");
+            Directory.CreateDirectory(root);
+            archives.Invalidate(files[0].FileId);
+            archives.Invalidate(files[1].FileId);
+            await worker.ScanSeriesAsync(seriesId, default);
+            Assert.Equal(before, Hits());
+            Directory.Delete(root);
+            Directory.Move(root + "-away", root);
+
+            // One that is there and cannot be read is settled, or it would stay due.
+            File.WriteAllText(Path.Combine(root, "S", "c3.cbz"), "junk!");
+            await worker.ScanSeriesAsync(seriesId, default);
+            Assert.Equal([.. before, ""], Hits());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_file_no_chapter_reads_from_is_never_due()
     {
         var seriesId = _db.SeedSeries();

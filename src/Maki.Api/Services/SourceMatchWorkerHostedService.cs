@@ -432,7 +432,7 @@ public class SourceMatchWorkerHostedService(
 
             rootFolderId = series.RootFolderId;
             var rootPath = series.RootFolder?.Path;
-            if (rootPath is null || !Directory.Exists(rootPath))
+            if (rootPath is null || !await RootFolders.IsOnlineAsync(db, series.RootFolder!, ct))
             {
                 // An unmounted share. Not attempted, so the marker stays and the link is tried again
                 // later, waiting longer each time the share is still gone.

@@ -1,3 +1,4 @@
+using Maki.Core.Paths;
 using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -446,6 +447,13 @@ public class CoverService(
             var record = LibraryCoverRecordFor(seriesId);
             if (File.Exists(target) && !SameBytes(source, target) && !WrittenByMaki(target, record))
             {
+                return;
+            }
+
+            // The folder comes back with its share; one made in the empty mount point would hide behind it.
+            if (!Directory.Exists(seriesFolder) && Path.GetDirectoryName(seriesFolder) is { } root && !LibraryPaths.RootListable(root))
+            {
+                logger.LogDebug("Not writing the cover of series {SeriesId}: {Root} is empty or not there", seriesId, root);
                 return;
             }
 

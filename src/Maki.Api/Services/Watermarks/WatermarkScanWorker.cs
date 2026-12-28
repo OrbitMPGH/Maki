@@ -1,3 +1,4 @@
+using Maki.Core.Paths;
 using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -348,33 +349,43 @@ public sealed class WatermarkScanWorker(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
-        var title = await db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId).Select(s => s.Title).FirstOrDefaultAsync(ct);
-        SetCurrent(_ => new Snapshot(title, 0, 0, false, false));
+        var series = await db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId)
+            .Select(s => new { s.Title, Root = s.RootFolder!.Path }).FirstOrDefaultAsync(ct);
+        SetCurrent(_ => new Snapshot(series?.Title, 0, 0, false, false));
+        if (series?.Root is not { } root || !await RootAvailability.IsOnlineAsync(root, holdsFiles: true, ct))
+        {
+            return;
+        }
+
         var rows = await db.Chapters.IgnoreQueryFilters()
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
             .Where(c => c.ChapterFile!.ConversionQueuedAtUtc == null)
-            .Select(c => new { c.Id, FileId = c.ChapterFileId!.Value, c.ChapterFile!.Size, c.ChapterFile.DateAdded })
+            .Select(c => new { c.Id, FileId = c.ChapterFileId!.Value, c.ChapterFile!.Size, c.ChapterFile.DateAdded, c.ChapterFile.RelativePath })
             .ToListAsync(ct);
-        var firsts = rows.GroupBy(r => r.FileId).Select(g => g.OrderBy(r => r.Id).First()).ToList();
-        var slices = await reader.SlicesAsync(firsts.Select(r => r.Id).ToList(), ct);
-        var files = firsts
-            .Where(r => slices.ContainsKey(r.Id))
-            .Select(r => new FileSlice(r.FileId, r.Size, r.DateAdded, slices[r.Id]))
-            .OrderByDescending(f => f.Added)
-            .ToList();
-        var unreadable = firsts.Where(r => !slices.ContainsKey(r.Id)).Select(r => (r.FileId, r.Size)).ToList();
-
-        // Files that cannot be read get an empty answer, or they would keep the series due.
-        foreach (var missing in unreadable)
-        {
-            await SaveAsync(db, seriesId, missing.FileId, missing.Size, [], [], ct);
-        }
-
         var current = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.SeriesId == seriesId && r.Version == Version)
             .Select(r => new { r.ChapterFileId, r.FileSize })
             .ToDictionaryAsync(r => r.ChapterFileId, r => r.FileSize, ct);
-        var due = files.Where(f => !(current.TryGetValue(f.FileId, out var size) && size == f.Size)).ToList();
+        var firsts = rows.GroupBy(r => r.FileId).Select(g => g.OrderBy(r => r.Id).First())
+            .Where(r => !(current.TryGetValue(r.FileId, out var size) && size == r.Size))
+            .ToList();
+        var slices = await reader.SlicesAsync(firsts.Select(r => r.Id).ToList(), ct);
+        var due = firsts
+            .Where(r => slices.ContainsKey(r.Id))
+            .Select(r => new FileSlice(r.FileId, r.Size, r.DateAdded, slices[r.Id]))
+            .OrderByDescending(f => f.Added)
+            .ToList();
+
+        // Files that cannot be read get an empty answer, or they would keep the series due. One that is not there has no
+        // answer: its share may have gone since the check above, and an empty one would stand when it is back.
+        foreach (var unreadable in firsts.Where(r => !slices.ContainsKey(r.Id)))
+        {
+            if (LibraryPaths.Resolve(root, unreadable.RelativePath) is not { } path || File.Exists(path))
+            {
+                await SaveAsync(db, seriesId, unreadable.FileId, unreadable.Size, [], [], ct);
+            }
+        }
+
         for (var n = 0; n < due.Count; n++)
         {
             var file = due[n];
