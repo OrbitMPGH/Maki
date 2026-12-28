@@ -121,12 +121,13 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
 
         // One bounded, index-ordered pass over the newest progress rows, grouped in memory. The list
         // is "most recently read first", so the newest RecentProgressScan rows contain every series
-        // it could show; see the constant for why this is not a GROUP BY. Watched ticks are not
-        // reading, so they neither put a series on the list nor bring back a hidden one.
+        // it could show; see the constant for why this is not a GROUP BY. Watched ticks and chapters
+        // marked unread are not reading, so they neither put a series on the list, nor bring back a
+        // hidden one, nor use up the scan.
         var recent = await db.ChapterProgress
             .AsNoTracking()
             .OwnedByScopeUser(db)
-            .Where(p => !p.Watched)
+            .Where(p => !p.Watched && (p.Completed || p.UnreadAt == null))
             .OrderByDescending(p => p.UpdatedAt)
             .Take(RecentProgressScan)
             .Select(p => new { p.SeriesId, p.ChapterId, p.Completed, p.UnreadAt, p.PageIndex, p.PageCount, p.UpdatedAt })

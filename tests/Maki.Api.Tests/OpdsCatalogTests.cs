@@ -570,6 +570,30 @@ public sealed class OpdsCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task OnDeckIgnoresChaptersMarkedUnreadOrWatched()
+    {
+        var (unread, unreadChapters) = SeedSeriesWithChapters("Unread", "u.cbz", ["001.jpg"], [1m, 2m]);
+        var (watched, watchedChapters) = SeedSeriesWithChapters("Watched", "w.cbz", ["001.jpg"], [1m, 2m]);
+        await using (var db = _db.NewContext())
+        {
+            var now = DateTime.UtcNow;
+            db.ChapterProgress.AddRange(
+                new ChapterProgress
+                {
+                    UserId = 1, SeriesId = unread, ChapterId = unreadChapters[0], StartedAt = now, UpdatedAt = now, UnreadAt = now,
+                },
+                new ChapterProgress
+                {
+                    UserId = 1, SeriesId = watched, ChapterId = watchedChapters[0], StartedAt = now, UpdatedAt = now,
+                    Completed = true, Watched = true,
+                });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Empty((await Catalog().OnDeckFeedAsync(Ctx, CancellationToken.None)).Entries);
+    }
+
+    [Fact]
     public async Task RecentlyAddedListsTheNewestFilesFirst()
     {
         SeedSeriesWithChapters("Old", "old.cbz", ["001.jpg"], [1m], addedAt: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
