@@ -1761,6 +1761,16 @@ msgstr "Este download está sendo importado. Tente de novo quando a importação
 msgid "error.queue.noChapterToResolve"
 msgstr "O item não tem capítulo para resolver"
 
+#. English: This can't be undone any more
+#: src/Maki.Api/Controllers/QueueSeriesController.cs
+msgid "error.queue.nothingToUndo"
+msgstr ""
+
+#. English: Nothing of this series is waiting any more
+#: src/Maki.Api/Controllers/QueueSeriesController.cs
+msgid "error.queue.nothingWaiting"
+msgstr ""
+
 #. English: This download is not waiting for an import decision
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
@@ -7467,6 +7477,60 @@ msgstr "{check} se recuperou"
 #, fuzzy
 msgid "health.history.transition"
 msgstr "{detail}"
+
+#. A problem on the Health page that went away. {drive} is a drive letter or mount point.
+#. English: {drive} has room again
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.drive"
+msgstr ""
+
+#. {service} is a product name, never translated.
+#. English: {service} answers again
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.service"
+msgstr ""
+
+#. The file Maki keeps its own data in, as opposed to the MangaBaka database.
+#. English: Maki's own database works again
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.database"
+msgstr ""
+
+#. {path} is a directory on disk and is never translated.
+#. English: {path} can be used again
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.folder"
+msgstr ""
+
+#. {job} is one of the health.job.* names, already worded.
+#. English: {job} runs again
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.job"
+msgstr ""
+
+#. MangaBaka is a product name, never translated.
+#. English: The MangaBaka database is in order again
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.dump"
+msgstr ""
+
+#. {series} is a series title, never translated.
+#. English: {series} no longer lacks a source
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.series"
+msgstr ""
+
+#. {series} is a series title and {source} a source name, neither is translated.
+#. English: Refreshing {series} from {source} no longer fails
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.mapping"
+msgstr ""
+
+#. {source} is a source name, never translated.
+#. English: {source} is stable again
+#: src/Maki.Api/Services/HealthAreaService.cs
+msgid "health.fixed.source"
+msgstr ""
 
 #. English: PDFs are read in place and can't be repaired by replacement
 #: src/Maki.Api/Controllers/HealthController.cs
