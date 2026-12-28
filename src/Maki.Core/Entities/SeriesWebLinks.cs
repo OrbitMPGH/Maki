@@ -50,6 +50,20 @@ public static class SeriesWebLinks
     public static List<string> For(Series series) =>
         Labeled(series).Select(l => l.Url).ToList();
 
+    private const string MangaBaka = "https://mangabaka.org/";
+
+    private static readonly string[] Prefixes =
+    [
+        MangaBaka, "https://anilist.co/manga/", "https://myanimelist.net/manga/",
+        "https://kitsu.app/manga/", "https://www.mangaupdates.com/series/", "https://mangadex.org/title/",
+    ];
+
+    public static bool IsMangaBaka(string url) => url.StartsWith(MangaBaka, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether <paramref name="url"/> has the form of a link Maki writes, for this series or another.</summary>
+    public static bool IsMakiForm(string url) =>
+        Prefixes.Any(prefix => url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Comma-separated form for ComicInfo Web / Kavita webLinks; null when there are none.</summary>
     public static string? Joined(Series series) =>
         For(series) is { Count: > 0 } links ? string.Join(",", links) : null;
