@@ -23,7 +23,7 @@ public class OlympusSourceTests
         [ChaptersPage5] = FakeHttpClientFactory.Fixture("olympus-chapters-5.json"),
         // Matches whichever slug GetPagesAsync ends up using: the real one once the catalog is
         // warm, "comic-x" while cold. The dedicated real-vs-placeholder tests pin down which is which.
-        ["api/capitulo/"] = FakeHttpClientFactory.Fixture("olympus-pages.json"),
+        ["/capitulo/"] = FakeHttpClientFactory.Fixture("olympus-reader.html"),
     };
 
     [Fact]
@@ -38,7 +38,8 @@ public class OlympusSourceTests
         Assert.Equal("10", first.SourceSeriesId);
         Assert.Equal("Subo de nivel solo", first.Title);
         Assert.Equal("https://olympusxyz.com/series/comic-10-05-2025-nivel-solo5324", first.Url);
-        Assert.StartsWith("https://", first.CoverUrl);
+        Assert.StartsWith("https://olympusxyz.com/img/120/ooG_", first.CoverUrl);
+        Assert.Null(Assert.Single(await source.SearchAsync("Th3 Breaker Fuerza eterna")).CoverUrl);
     }
 
     [Fact]
@@ -65,7 +66,7 @@ public class OlympusSourceTests
         Assert.Equal("Finalizado", detail.Status);
         Assert.Equal("https://olympusxyz.com/series/comic-10-05-2025-nivel-solo5324", detail.Url);
         Assert.Contains("Hanyeol", detail.Description);
-        Assert.EndsWith("-xl.webp", detail.CoverUrl);
+        Assert.StartsWith("https://olympusxyz.com/img/240/ooG_", detail.CoverUrl);
     }
 
     [Fact]
@@ -112,11 +113,11 @@ public class OlympusSourceTests
     }
 
     [Fact]
-    public async Task GetPages_throws_on_a_page_entry_that_is_not_a_string()
+    public async Task GetPages_refuses_the_stand_in_pictures_a_suspected_bot_gets()
     {
         var source = new OlympusSource(new FakeHtmlFetcher(new()
         {
-            ["api/capitulo/"] = """{"chapter":{"pages":["https://img.test/1.jpg",7]}}"""
+            ["/capitulo/"] = FakeHttpClientFactory.Fixture("olympus-reader-stand-in.html")
         }));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(
@@ -126,7 +127,7 @@ public class OlympusSourceTests
     [Fact]
     public async Task GetPages_maps_a_404_status_to_not_found()
     {
-        var fetcher = new StatusFetcher(new(), "api/capitulo/", HttpStatusCode.NotFound);
+        var fetcher = new StatusFetcher(new(), "/capitulo/", HttpStatusCode.NotFound);
         var source = new OlympusSource(fetcher);
 
         var ex = await Assert.ThrowsAsync<HttpRequestException>(() => source.GetPagesAsync(
@@ -242,7 +243,8 @@ public class OlympusSourceTests
 
         await new OlympusSource(fetcher).ListChaptersAsync("10");
 
-        Assert.Equal(5, fetcher.Requested.Count(u => u.Contains("/chapters?page=")));
+        Assert.Equal(5, fetcher.Requested.Count(u => u.StartsWith(
+            "https://olympusxyz.com/api/series/10-05-2025-nivel-solo5324/chapters?page=")));
     }
 
     [Fact]
@@ -253,9 +255,14 @@ public class OlympusSourceTests
         var pages = await source.GetPagesAsync(new SourceChapter(
             "olympus", "10", "114575", "183.05", 183.05m, null, null, "es", null));
 
-        var page = Assert.Single(pages.Pages);
-        Assert.Equal("https://media.imagesolymp.xyz/comics/10/114575/c-10-1.webp", page.Url);
-        Assert.Equal("https://olympusxyz.com/", page.Headers!["Referer"]);
+        Assert.Equal(
+            [
+                "https://img.imolbl1.site/comics/1369/137238/my3324k0-0_1.webp",
+                "https://img.imolbl1.site/comics/1369/137238/my3324k0-0.webp",
+                "https://img.imolbl1.site/comics/1369/137238/my3324k0-01_01.webp"
+            ],
+            pages.Pages.Select(p => p.Url));
+        Assert.Equal("https://olympusxyz.com/", pages.Pages[0].Headers!["Referer"]);
     }
 
     [Fact]
@@ -270,7 +277,7 @@ public class OlympusSourceTests
         await source.GetPagesAsync(new SourceChapter(
             "olympus", "10", "114575", "183.05", 183.05m, null, null, "es", null));
 
-        Assert.Contains(fetcher.Requested, u => u.Contains("api/capitulo/comic-10-05-2025-nivel-solo5324/114575"));
+        Assert.Contains(fetcher.Requested, u => u.Contains("/capitulo/114575/comic-10-05-2025-nivel-solo5324"));
     }
 
     [Fact]
@@ -280,14 +287,14 @@ public class OlympusSourceTests
         // so the id-to-slug map stays empty and this must not depend on it.
         var fetcher = new FakeHtmlFetcher(new()
         {
-            ["api/capitulo/"] = FakeHttpClientFactory.Fixture("olympus-pages.json"),
+            ["/capitulo/"] = FakeHttpClientFactory.Fixture("olympus-reader.html"),
         });
         var source = new OlympusSource(fetcher);
 
         await source.GetPagesAsync(new SourceChapter(
             "olympus", "10", "114575", "183.05", 183.05m, null, null, "es", null));
 
-        Assert.Contains(fetcher.Requested, u => u.Contains("api/capitulo/comic-x/114575"));
+        Assert.Contains(fetcher.Requested, u => u.Contains("/capitulo/114575/comic-x"));
     }
 
     [Fact]
@@ -295,7 +302,7 @@ public class OlympusSourceTests
     {
         var fetcher = new FakeHtmlFetcher(new()
         {
-            ["api/capitulo/"] = """{"chapter":{"id":1,"name":"1","pages":[]},"series_id":10}""",
+            ["/capitulo/"] = """<html><body><main class="strip"></main></body></html>""",
         });
         var source = new OlympusSource(fetcher);
 
@@ -304,13 +311,13 @@ public class OlympusSourceTests
     }
 
     [Fact]
-    public async Task GetPages_throws_not_found_on_an_error_response()
+    public async Task GetPages_throws_not_found_when_the_site_answers_with_its_home_page()
     {
         // Not ChapterLockedException: a 404 lets the download processor re-resolve the chapter or
         // fall back to another source instead of scheduling an early-access recheck.
         var fetcher = new FakeHtmlFetcher(new()
         {
-            ["api/capitulo/"] = FakeHttpClientFactory.Fixture("olympus-series-404.json"),
+            ["/capitulo/"] = "<html><body><main><h1>Olympus Scanlation</h1></main></body></html>",
         });
         var source = new OlympusSource(fetcher);
 

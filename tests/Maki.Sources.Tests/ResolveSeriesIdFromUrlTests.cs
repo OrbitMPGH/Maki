@@ -134,6 +134,9 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://www.mangagoku.com/manga/tower-of-god", "tower-of-god")]
+    [InlineData("https://mangagoku.com/manga/tower-of-god/chapter-652", "tower-of-god")]
+    [InlineData("https://www.mangakakalove.com/manga/tower-of-god", "tower-of-god")]
     [InlineData("https://www.mangakakalot.gg/manga/tower-of-god", "tower-of-god")]
     [InlineData("https://mangakakalot.gg/manga/tower-of-god/", "tower-of-god")]
     // A reader link names the series first, so one copied mid-chapter still resolves.
@@ -335,11 +338,14 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://s2.shinigami.mx/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
+    [InlineData("https://s1.shinigami.mx/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
+    [InlineData("https://notshinigami.mx/series/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
     [InlineData("https://11.shinigami.asia/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
     [InlineData("https://12.shinigami.asia/series/5c612573-fe38-42df-8618-dc3de1c9d04a/", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
     [InlineData("https://shinigami.asia/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
     [InlineData("https://11.shinigami.asia/chapter/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
-    [InlineData("https://api.shngm.io/v1/manga/detail/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
+    [InlineData("https://api.shinigami.io/v1/manga/detail/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
     [InlineData("https://shinigami.example/series/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
     [InlineData("https://11.shinigami.asia/series/not-a-guid", null)]
     public void Shinigami(string url, string? expected)
@@ -477,6 +483,8 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://rawkuma.net/series/one-piece", "one-piece")]
+    [InlineData("https://rawkuma.net/series/one-piece/chapter/1193", null)]
     [InlineData("https://rawkuma.net/manga/one-piece/", "one-piece")]
     [InlineData("https://rawkuma.net/manga/one-piece", "one-piece")]
     // A chapter URL names the series first, but two segments means it isn't a series page.

@@ -160,6 +160,14 @@ const WINDOW_RADIUS = 24
 const WINDOW_STEP = 8
 const EMPTY_IMG = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
 
+/**
+ * Whether a page may still change height. A remounted page the browser has cached is `complete` at once,
+ * but keeps its placeholder height until its load event sets `data-loaded`.
+ */
+function unsettled(element: HTMLImageElement | null | undefined): boolean {
+  return !element?.complete || element.dataset.loaded !== 'true'
+}
+
 interface StripPageProps {
   index: number
   /** The page's index in the chapter, which names its server upscale. */
@@ -620,6 +628,16 @@ export default memo(function ContinuousView({
   const seekSmoothRef = useRef(seekSmooth)
   seekSmoothRef.current = seekSmooth
 
+  // What the last scroll left at the top of the screen. A new fit, width or gap, a turned phone and full
+  // screen all resize the pages above it, and the browser keeps the pixel offset, not the place.
+  const held = useRef<{ urls: string[]; anchor: StripAnchor; top: number } | null>(null)
+  const heldSize = useRef('')
+  const holdHere = useCallback((scroller: HTMLElement) => {
+    const { scrollTop } = scroller
+    const anchor = anchorStripAt(scroller, pages.current, Math.min(pageRef.current, urls.length - 1), urls.length, scrollTop)
+    held.current = anchor ? { urls, anchor, top: scrollTop } : null
+  }, [urls])
+
   const scrollToSeek = useCallback((smooth: boolean) => {
     const element = pages.current[seekTarget.current]
     if (!element) return
@@ -635,12 +653,15 @@ export default memo(function ContinuousView({
     }
     if (seekShare.current <= 0 || !scroller) {
       element.scrollIntoView(smooth ? { block: 'start', behavior: scrollBehavior() } : { block: 'start' })
+      if (!smooth && scroller) holdHere(scroller)
       return
     }
     const box = element.getBoundingClientRect()
     const top = box.top - scroller.getBoundingClientRect().top + scroller.scrollTop + box.height * seekShare.current
     scroller.scrollTo(smooth ? { top, behavior: scrollBehavior() } : { top })
-  }, [])
+    // The scroll event comes a frame later, and a resize before it would put back the place before the seek.
+    if (!smooth) holdHere(scroller)
+  }, [holdHere])
 
   // Scrolls to the target page on every explicit seek, the initial resume included, since that's
   // just the first seek the parent issues once the manifest's saved position lands.
@@ -655,7 +676,7 @@ export default memo(function ContinuousView({
     const last = seekShare.current > 0 ? target + 1 : target
     settling.current = new Set(
       Array.from({ length: last }, (_, index) => index).filter(
-        (index) => !pages.current[index]?.complete,
+        (index) => unsettled(pages.current[index]),
       ),
     )
   }, [seekVersion, urls, scrollToSeek])
@@ -753,7 +774,7 @@ export default memo(function ContinuousView({
       if (end.bottom <= view.top || end.top >= view.bottom) return
       const pending = pages.current
         .slice(0, urls.length)
-        .some((element) => element && !element.complete && element.getBoundingClientRect().bottom >= view.top)
+        .some((element) => element && unsettled(element) && element.getBoundingClientRect().bottom >= view.top)
       if (!pending) onPageChange(urls.length - 1)
     }
     const observer = new IntersectionObserver(
@@ -782,10 +803,6 @@ export default memo(function ContinuousView({
     }
   }, [urls, onPageChange])
 
-  // What the last scroll left at the top of the screen. A new fit, width or gap, a turned phone and full
-  // screen all resize the pages above it, and the browser keeps the pixel offset, not the place.
-  const held = useRef<{ urls: string[]; anchor: StripAnchor; top: number } | null>(null)
-  const heldSize = useRef('')
   const keepPlace = useCallback(() => {
     const scroller = container.current?.parentElement
     if (!scroller) return
@@ -804,12 +821,10 @@ export default memo(function ContinuousView({
     const scroller = container.current?.parentElement
     if (!scroller || urls.length === 0) return
     const hold = () => {
-      const { scrollTop } = scroller
       // A shorter strip pulls the offset back to its new end. That is not the reader scrolling: the resize
       // that did it is about to put the held place back.
       if (held.current?.urls === urls && heldSize.current !== `${scroller.clientWidth}x${scroller.clientHeight}`) return
-      const anchor = anchorStripAt(scroller, pages.current, Math.min(pageRef.current, urls.length - 1), urls.length, scrollTop)
-      held.current = anchor ? { urls, anchor, top: scrollTop } : null
+      holdHere(scroller)
     }
     scroller.addEventListener('scroll', hold, { passive: true })
     const resized = new ResizeObserver(keepPlace)
@@ -818,7 +833,7 @@ export default memo(function ContinuousView({
       scroller.removeEventListener('scroll', hold)
       resized.disconnect()
     }
-  }, [urls, keepPlace])
+  }, [urls, keepPlace, holdHere])
   useLayoutEffect(keepPlace, [keepPlace, fit, scale, maxWidth, gap, drawnWidth])
 
   const remeasure = useRef<() => void>(() => {})
@@ -894,7 +909,7 @@ export default memo(function ContinuousView({
         const element = pages.current[index]
         if (!element) continue
         if (element.getBoundingClientRect().bottom < top) return true
-        if (!element.complete) return false
+        if (unsettled(element)) return false
       }
       return true
     }

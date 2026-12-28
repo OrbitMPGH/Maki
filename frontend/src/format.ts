@@ -35,6 +35,7 @@ const decimal = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 
 const twoDecimals = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 2 }))
 const integer = cached((l) => new Intl.NumberFormat(l))
 const dayAndMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short' }))
+const dayAndLongMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'long' }))
 const shortMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'short' }))
 const monthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'short', year: '2-digit' }))
 const longMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'long' }))
@@ -179,6 +180,16 @@ export function formatWeekRange(monday: string, long = false): string {
   if (Number.isNaN(from.getTime())) return ''
   const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6)
   return (long ? dateOnly() : dayAndMonth()).formatRange(from, to)
+}
+
+/** "14 December", for a day whose year is already on screen. */
+export function formatLongDay(date: Date): string {
+  return dayAndLongMonth().format(date)
+}
+
+/** "19 July to 26 December" as the language writes a range. */
+export function formatLongDayRange(from: Date, to: Date): string {
+  return dayAndLongMonth().formatRange(from, to)
 }
 
 /** "14 Dec 2026" for a yyyy-MM-dd day. */

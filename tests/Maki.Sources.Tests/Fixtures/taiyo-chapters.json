@@ -1,0 +1,107 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": "3e592066-d706-4433-b0e9-28e6d4b98a54",
+   "title": "Blue Bad Boy",
+   "number": 290,
+   "volume": "33",
+   "language": "pt_br",
+   "contentRating": "NORMAL",
+   "flag": "OK",
+   "createdAt": "2026-08-29T01:14:39.000Z",
+   "externalUrl": null,
+   "isExternal": false,
+   "read": false,
+   "groups": [
+    {
+     "id": "65f39a59-01fc-4475-bc90-90cb234e2c16",
+     "name": "Kakusei Project"
+    }
+   ]
+  },
+  {
+   "id": "0e394c74-be5b-488d-8add-e4c149667dc9",
+   "title": "Mais Rápido",
+   "number": 291,
+   "volume": null,
+   "language": "pt_br",
+   "contentRating": "NORMAL",
+   "flag": "OK",
+   "createdAt": "2025-02-05T23:48:27.315Z",
+   "externalUrl": null,
+   "isExternal": false,
+   "read": false,
+   "groups": [
+    {
+     "id": "53e72a11-6b5d-4e2c-b41d-90bc00256534",
+     "name": "Bacana"
+    }
+   ]
+  },
+  {
+   "id": "6acc11bb-21b6-47fb-a374-f43aa2e5cb07",
+   "title": "O mais rápido",
+   "number": 291,
+   "volume": null,
+   "language": "pt_br",
+   "contentRating": "NORMAL",
+   "flag": "OK",
+   "createdAt": "2025-02-05T23:48:31.580Z",
+   "externalUrl": null,
+   "isExternal": false,
+   "read": false,
+   "groups": [
+    {
+     "id": "65f39a59-01fc-4475-bc90-90cb234e2c16",
+     "name": "Kakusei Project"
+    }
+   ]
+  },
+  {
+   "id": "11111111-1111-4111-8111-111111111111",
+   "title": "Blue Bad Boy",
+   "number": 292,
+   "volume": "33",
+   "language": "pt_br",
+   "contentRating": "NORMAL",
+   "flag": "OK",
+   "createdAt": "2026-08-29T01:14:39.000Z",
+   "externalUrl": "https://mangaplus.shueisha.co.jp/viewer/1",
+   "isExternal": true,
+   "read": false,
+   "groups": [
+    {
+     "id": "65f39a59-01fc-4475-bc90-90cb234e2c16",
+     "name": "Kakusei Project"
+    }
+   ]
+  },
+  {
+   "id": "22222222-2222-4222-8222-222222222222",
+   "title": "Blue Bad Boy",
+   "number": 293,
+   "volume": "33",
+   "language": "en",
+   "contentRating": "NORMAL",
+   "flag": "OK",
+   "createdAt": "2026-08-29T01:14:39.000Z",
+   "externalUrl": null,
+   "isExternal": false,
+   "read": false,
+   "groups": [
+    {
+     "id": "65f39a59-01fc-4475-bc90-90cb234e2c16",
+     "name": "Kakusei Project"
+    }
+   ]
+  }
+ ],
+ "meta": {
+  "page": 1,
+  "perPage": 100,
+  "total": 5
+ },
+ "timestamp": "2026-12-27T21:17:17.214Z",
+ "requestId": "855f9f6f-7f0e-48d6-95ae-ea72cab2e81f"
+}

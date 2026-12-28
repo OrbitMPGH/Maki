@@ -208,7 +208,7 @@ public class BackupRestoreTests : IDisposable
     }
 
     [Fact]
-    public void Apply_keeps_pre_restore_copies_when_live_file_is_missing_and_staged_db_fails()
+    public void Apply_puts_the_database_back_when_an_earlier_start_was_cut_off_and_the_staged_db_fails()
     {
         ReleaseLiveDb();
         var original = File.ReadAllBytes(_paths.DatabasePath);
@@ -220,10 +220,171 @@ public class BackupRestoreTests : IDisposable
 
         RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
 
-        Assert.True(File.Exists(preRestore));
-        Assert.Equal(original, File.ReadAllBytes(preRestore));
-        Assert.False(File.Exists(_paths.DatabasePath));
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(preRestore));
         Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_puts_the_database_back_when_the_staged_one_is_gone()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        var preRestore = _paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix;
+        File.Move(_paths.DatabasePath, preRestore, overwrite: true);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(preRestore));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    /// <summary>A start ended right after the staged database took the live one's place.</summary>
+    private byte[] CutOffAfterMoveIn(byte[] restored)
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        File.Move(_paths.DatabasePath, _paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix, overwrite: true);
+        File.Delete(_paths.DatabasePath + "-wal");
+        File.WriteAllText(_paths.DatabasePath + "-wal" + RestoreBootstrap.PreRestoreSuffix, "its wal");
+        File.WriteAllBytes(_paths.DatabasePath, restored);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "moving-in"), "");
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"), "{\"LogLevel\":\"Debug\"}");
+        return original;
+    }
+
+    [Fact]
+    public void Apply_finishes_a_restore_cut_off_after_the_database_was_moved_in()
+    {
+        var restored = ValidDatabase(_configDir, LastKnownMigration);
+        var original = CutOffAfterMoveIn(restored);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(restored, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
+        Assert.Contains("Debug", File.ReadAllText(_paths.ConfigFile));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_puts_the_database_and_its_wal_back_when_the_one_moved_in_does_not_open()
+    {
+        var original = CutOffAfterMoveIn(new byte[1024]);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal("its wal", File.ReadAllText(_paths.DatabasePath + "-wal"));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+        File.Delete(_paths.DatabasePath + "-wal");
+    }
+
+    /// <summary>
+    /// The old database has its name back, but the pending folder is still there: a rollback that was cut off, or
+    /// somebody who took the suffix off by hand.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Apply_leaves_a_database_that_was_already_put_back_alone(bool opens)
+    {
+        ReleaseLiveDb();
+        var original = opens ? ValidDatabase(_configDir, LastKnownMigration) : new byte[1024];
+        File.WriteAllBytes(_paths.DatabasePath, original);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "moving-in"), "");
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"), "{\"LogLevel\":\"Debug\"}");
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(_paths.ConfigFile) && File.ReadAllText(_paths.ConfigFile).Contains("Debug"));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_drops_its_marker_before_the_database_gets_its_name_back()
+    {
+        CutOffAfterMoveIn(new byte[1024]);
+        // A folder in the way of the -wal stops the rollback right after the marker.
+        File.Delete(_paths.DatabasePath);
+        Directory.CreateDirectory(Path.Combine(_paths.DatabasePath + "-wal", "x"));
+
+        Assert.Throws<IOException>(() => RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance));
+
+        Assert.False(File.Exists(Path.Combine(_paths.RestorePendingDir, "moving-in")));
+        Directory.Delete(_paths.DatabasePath + "-wal", recursive: true);
+    }
+
+    [Fact]
+    public void Apply_finishes_a_restore_cut_off_on_an_instance_that_had_no_database()
+    {
+        ReleaseLiveDb();
+        var restored = ValidDatabase(_configDir, LastKnownMigration);
+        File.WriteAllBytes(_paths.DatabasePath, restored);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "moving-in"), "nothing aside");
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"), "{\"LogLevel\":\"Debug\"}");
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(restored, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Contains("Debug", File.ReadAllText(_paths.ConfigFile));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_stops_with_the_database_aside_when_its_wal_cannot_be_put_back()
+    {
+        var original = CutOffAfterMoveIn(new byte[1024]);
+        File.Delete(_paths.DatabasePath);
+        // A folder in the way fails the move on every system.
+        Directory.CreateDirectory(Path.Combine(_paths.DatabasePath + "-wal", "x"));
+
+        Assert.Throws<IOException>(() => RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance));
+
+        Assert.False(File.Exists(_paths.DatabasePath));
+        Assert.True(Directory.Exists(_paths.RestorePendingDir));
+        Directory.Delete(_paths.DatabasePath + "-wal", recursive: true);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal("its wal", File.ReadAllText(_paths.DatabasePath + "-wal"));
+        File.Delete(_paths.DatabasePath + "-wal");
+    }
+
+    [Fact]
+    public void Apply_goes_on_when_the_copy_put_aside_cannot_be_dated()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        var staged = ValidDatabase(_configDir, LastKnownMigration);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), staged);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance, (_, _) => throw new IOException("no space"));
+
+        Assert.Equal(staged, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
+    }
+
+    [Fact]
+    public void Apply_puts_the_database_back_when_anything_else_fails_after_it_was_put_aside()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), ValidDatabase(_configDir, LastKnownMigration));
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance, (_, _) => throw new InvalidOperationException());
+
+        Assert.Equal(original, File.ReadAllBytes(_paths.DatabasePath));
+        Assert.False(File.Exists(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
     }
 
     [Fact]

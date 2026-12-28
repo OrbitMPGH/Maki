@@ -348,6 +348,13 @@ public static class SettingKeys
     public const string UiCardProgress = "ui.cardprogress";
 
     /// <summary>
+    /// How far a reader got with the Rewind Home offers around New Year, as JSON: the year, the page
+    /// they closed it on, whether they reached the end and whether they put the card away. One row for
+    /// the latest year. Not a setting anybody edits. See <c>RewindService</c>.
+    /// </summary>
+    public const string UiRewind = "ui.rewind";
+
+    /// <summary>
     /// Which supplementary rails the series page shows, as a <see cref="SeriesSectionsSpec"/> JSON
     /// blob. Unset = both on.
     /// <para>

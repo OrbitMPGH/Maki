@@ -1,1 +1,35 @@
-{"retcode":0,"message":"success","meta":{"request_id":"f5df870a-bb3f-459e-939e-73d112c89ee2","timestamp":1790387653153,"process_time":"0ms"},"data":{"id":485,"manga_id":"5c612573-fe38-42df-8618-dc3de1c9d04a","title":"Solo Leveling","description":"Manhwa Solo Leveling yang dibuat oleh komikus bernama Chugong  ini bercerita tentang 10 tahun yang lalu\nsetelah Gerbang yang menghubungkan dunia nyata dengan dunia monster terbuka beberapa orang biasa setiap hari menerima kekuatan untuk berburu monster di dalam Gerbang\nMereka dikenal sebagai Pemburu Namun tidak semua Pemburu kuat\nNama saya Sung JinWoo seorang Pemburu peringkatE Saya seseorang yang harus mempertaruhkan nyawanya di ruang bawah tanah paling rendah Terlemah di Dunia\nTidak memiliki keterampilan apa pun untuk ditampilkan saya hampir tidak mendapatkan uang yang dibutuhkan dengan bertarung di ruang bawah tanah berlevel rendah\nSetidaknya sampai saya menemukan ruang bawah tanah tersembunyi dengan kesulitan tersulit dalam ruang bawah tanah peringkatD\nPada akhirnya saat aku menerima kematian tibatiba aku menerima kekuatan aneh log pencarian yang hanya bisa kulihat rahasia untuk naik level yang hanya aku yang tahu\nJika saya berlatih sesuai dengan pencarian saya dan monster yang diburu level saya akan naik Berubah dari Hunter terlemah menjadi Hunter Srank terkuat","alternative_title":"Na Honjaman Level-Up, Only I Level Up, Ore Dake Level Up na Ken, Тільки я візьму новий рівень, تکرو, 俺だけレベルアップな件, 我独自升级, 나 혼자만 레벨업","release_year":"2018","status":1,"cover_image_url":"https://assets.shngm.id/thumbnail/cover/048dbc142b97.png","view_count":24200083,"user_rate":9.9,"cover_portrait_url":"https://assets.shngm.id/thumbnail/image/09919a8b39cb.jpeg","latest_chapter_id":"646a7f28-3d1e-4d59-942d-ab3a31d47ece","latest_chapter_number":179,"latest_chapter_time":"2024-11-26T08:16:00Z","country_id":"KR","bookmark_count":15948,"rank":9999,"is_recommended":false,"taxonomy":{"Artist":[{"taxonomy_id":120,"slug":"redice-studio","name":"Redice Studio"},{"taxonomy_id":802,"slug":"dubu-0","name":"DUBU"}],"Author":[{"taxonomy_id":491,"slug":"h-goon","name":"h-goon"},{"taxonomy_id":800,"slug":"chugong-0","name":"Chugong"},{"taxonomy_id":801,"slug":"ki-soryeong","name":"KI Soryeong"}],"Format":[{"taxonomy_id":10,"slug":"manhwa","name":"Manhwa"}],"Genre":[{"taxonomy_id":25,"slug":"action","name":"Action"},{"taxonomy_id":26,"slug":"adventure","name":"Adventure"},{"taxonomy_id":27,"slug":"fantasy","name":"Fantasy"},{"taxonomy_id":35,"slug":"drama","name":"Drama"}],"Type":[{"taxonomy_id":13,"slug":"mirror","name":"Mirror"}]},"created_at":"2024-11-23T22:30:08Z","updated_at":"2026-09-26T01:35:46Z","deleted_at":null}}
+{
+ "retcode": 0,
+ "message": "success",
+ "meta": {
+  "process_time": "0ms",
+  "request_id": "51b17fab-470a-4cca-9760-f33a83025e24",
+  "timestamp": 1798406187928
+ },
+ "data": {
+  "id": 974,
+  "manga_id": "5cf3bd51-2966-4a61-b604-e04424db7a58",
+  "title": "Hu Tao Becomes a Surgeon",
+  "description": "Hua Tuo, tabib legendaris dari akhir Dinasti Han, tiba-tiba dirasuki oleh seorang dokter magang dari dunia modern! “Sombong banget.” Hua Tuo, yang dikenal",
+  "release_year": "2025",
+  "status": 1,
+  "cover_image_url": "https://cdn.shinigami.gg/assets/image/f7955a3c-00f7-40c3-bd3c-2bb663418c30.jpg",
+  "view_count": 593669,
+  "user_rate": 7.5,
+  "weighted_score": 7.920362545814608,
+  "cover_portrait_url": "",
+  "latest_chapter_id": "0bfd14c3-4a60-4528-b5fa-79acf286cf12",
+  "latest_chapter_number": 70,
+  "latest_chapter_time": "2026-12-27T00:43:15Z",
+  "country_id": "KR",
+  "bookmark_count": 4309,
+  "total_chapters": 70,
+  "rating_count": 23,
+  "rank": 329,
+  "is_recommended": false,
+  "created_at": "2025-09-20T08:03:55Z",
+  "updated_at": "2026-12-27T21:12:22.958347Z",
+  "deleted_at": null,
+  "badge_text": null
+ }
+}
