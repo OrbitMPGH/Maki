@@ -273,7 +273,7 @@ import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScro
 import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
 import { useRowFold } from '../components/series/useRowFold'
 import { offersPermanentDelete } from '../api/recycleBin'
-import { filesLeftBehind } from '../lib/filesLeftBehind'
+import { archivedFilesLeft, filesLeftBehind, filesNotRemoved } from '../lib/filesLeftBehind'
 import { BinNote } from '../components/BinNote'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
@@ -2782,10 +2782,11 @@ function SeriesDetailBody() {
     removeArchivedFiles.mutate(
       { id: series.id, permanent },
       {
-        onSuccess: () => {
+        onSuccess: ({ failed }) => {
           setRemoveFilesModalOpen(false)
           setBinRefused(null)
-          notify.ok(staticT`Files removed`)
+          if (failed > 0) notify.warn(filesNotRemoved(failed))
+          else notify.ok(staticT`Files removed`)
         },
         onError: onBinRefused('archiveFiles'),
       },
@@ -2950,10 +2951,11 @@ function SeriesDetailBody() {
     archiveSeries.mutate(
       { id: series.id, removeFiles: archiveRemoveFiles, permanent },
       {
-        onSuccess: () => {
+        onSuccess: ({ failed }) => {
           setArchiveModalOpen(false)
           setBinRefused(null)
-          showArchivedToast(!archiveRemoveFiles)
+          if (failed > 0) notify.warn(archivedFilesLeft(failed))
+          else showArchivedToast(!archiveRemoveFiles)
           if (leavingRating != null) {
             saveLeavingRating.mutate(
               { seriesId: series.id, rating: leavingRating },

@@ -1829,6 +1829,10 @@ msgstr "{count, plural, one {# deletion} other {# deletions}}"
 msgid "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 msgstr "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {# file could not be removed} other {# files could not be removed}}"
+msgstr "{count, plural, one {# file could not be removed} other {# files could not be removed}}"
+
 #: src/pages/health/FilesTab.tsx
 msgid "{count, plural, one {# file gone, nowhere else in the library} other {# files gone, nowhere else in the library}}"
 msgstr "{count, plural, one {# file gone, nowhere else in the library} other {# files gone, nowhere else in the library}}"
@@ -2035,6 +2039,10 @@ msgstr "{count, plural, one {A chapter is saved on this device, but this tab can
 #: src/pages/health/useFilesTab.ts
 msgid "{count, plural, one {Acknowledged # file} other {Acknowledged # files}}"
 msgstr "{count, plural, one {Acknowledged # file} other {Acknowledged # files}}"
+
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {Archived, but # file could not be removed} other {Archived, but # files could not be removed}}"
+msgstr "{count, plural, one {Archived, but # file could not be removed} other {Archived, but # files could not be removed}}"
 
 #: src/components/NotificationBell.tsx
 msgid "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
@@ -33863,6 +33871,10 @@ msgstr "your {detail} list"
 #: src/components/home/RewindCard.tsx
 msgid "Your {year} is ready"
 msgstr "Your {year} is ready"
+
+#: src/api/client.ts
+msgid "Your account is not allowed to do this."
+msgstr "Your account is not allowed to do this."
 
 #: src/pages/rewind/texts.ts
 msgid "Your card"
