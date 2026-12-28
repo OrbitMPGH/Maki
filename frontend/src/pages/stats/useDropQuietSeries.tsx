@@ -17,13 +17,18 @@ export function quietOrder(items: BehaviourSeries[], dropped: ReadonlySet<number
 
 /**
  * Marks series as dropped at once, with an Undo that puts back the status each one had. `dropped`
- * holds the ones just marked, so they leave the page before the new figures arrive.
+ * holds the ones just marked, so they leave the page before the new figures arrive. `listed` is what
+ * the figures name now: once they leave one out, a later answer that names it again is right.
  */
-export function useDropQuietSeries() {
+export function useDropQuietSeries(listed: BehaviourSeries[] | undefined) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const setStatus = useSetReadingStatus()
   const [dropped, setDropped] = useState<ReadonlySet<number>>(new Set())
+  if (listed && dropped.size > 0) {
+    const open = listed.filter((item) => dropped.has(item.seriesId))
+    if (open.length < dropped.size) setDropped(new Set(open.map((item) => item.seriesId)))
+  }
 
   const mark = (seriesId: number, on: boolean) =>
     setDropped((prev) => {

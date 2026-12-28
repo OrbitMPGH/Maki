@@ -81,7 +81,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
   const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
   const { data: standing } = standingQuery
   const { data: library } = useLibraryComposition(!!activity?.readTrackingAvailable)
-  const { dropped, drop } = useDropQuietSeries()
+  const { dropped, drop } = useDropQuietSeries(standing?.behaviour.abandoned)
 
   const activityPhase = listState(activityQuery)
   if (activityPhase === 'error' || activityPhase === 'offline') {
