@@ -14,7 +14,7 @@ namespace Maki.Api.Services.Watermarks;
 /// found. The archive is never touched: a page with a mark on it is decoded, cleaned and encoded again
 /// as it is served, and the same cleaned bytes feed the upscaler.
 /// <para>
-/// Every chapter file with a mark found is kept in memory (a few bytes a page), so the page URLs'
+/// While the switch is on, every chapter file with a mark found is kept in memory (a few bytes a page), so the page URLs'
 /// version (<see cref="Suffix"/>) is answered without a query. It changes when the switch flips or a file
 /// is scanned again, so a browser never keeps a page from before.
 /// </para>
@@ -45,6 +45,11 @@ public sealed class WatermarkPages(
     private long _inksUsed;
     private volatile bool _enabled;
     private volatile ConcurrentDictionary<int, FileHits> _files = new();
+    private readonly Lock _fileSync = new();
+    private bool _loaded;
+
+    /// <summary>Rows saved while <see cref="ReloadAsync"/> reads, which it may have read too early.</summary>
+    private List<WatermarkScan>? _late;
 
     public bool Enabled => _enabled;
 
@@ -56,7 +61,10 @@ public sealed class WatermarkPages(
         try
         {
             _enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, cancellationToken) == "true";
-            await ReloadAsync(cancellationToken);
+            if (_enabled)
+            {
+                await ReloadAsync(cancellationToken);
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -66,11 +74,35 @@ public sealed class WatermarkPages(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public void SetEnabled(bool enabled) => _enabled = enabled;
+    /// <summary>Switching off lets go of everything held. Before switching on, <see cref="ReloadAsync"/> has to have read it again.</summary>
+    public void SetEnabled(bool enabled)
+    {
+        lock (_fileSync)
+        {
+            _enabled = enabled;
+            if (enabled)
+            {
+                return;
+            }
+
+            _loaded = false;
+            _files = new ConcurrentDictionary<int, FileHits>();
+        }
+
+        lock (_inkSync)
+        {
+            _inks.Clear();
+        }
+    }
 
     /// <summary>Reads every current row with a mark found.</summary>
     public async Task ReloadAsync(CancellationToken ct)
     {
+        lock (_fileSync)
+        {
+            _late = [];
+        }
+
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var rows = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
@@ -86,7 +118,11 @@ public sealed class WatermarkPages(
             }
         }
 
-        _files = files;
+        lock (_fileSync)
+        {
+            _late?.ForEach(row => Put(files, row));
+            (_files, _late, _loaded) = (files, null, true);
+        }
     }
 
     /// <summary>Takes in a row the scan just wrote.</summary>
@@ -97,13 +133,25 @@ public sealed class WatermarkPages(
             _inks.RemoveAll(i => i.File == row.ChapterFileId);
         }
 
+        lock (_fileSync)
+        {
+            _late?.Add(row);
+            if (_enabled || _loaded)
+            {
+                Put(_files, row);
+            }
+        }
+    }
+
+    private static void Put(ConcurrentDictionary<int, FileHits> files, WatermarkScan row)
+    {
         if (row.Version == WatermarkScanWorker.Version && Parse(row) is { } hits)
         {
-            _files[row.ChapterFileId] = hits;
+            files[row.ChapterFileId] = hits;
         }
         else
         {
-            _files.TryRemove(row.ChapterFileId, out _);
+            files.TryRemove(row.ChapterFileId, out _);
         }
     }
 
