@@ -52,6 +52,32 @@ public sealed class KeywordPostingsTests : IDisposable
         }
     }
 
+    /// <summary>Only Windows refuses the move, and then the whole build used to be thrown away.</summary>
+    [Fact]
+    public async Task Build_ReplacesAFileThatIsBeingRead()
+    {
+        using var source = new SqliteConnection($"Data Source={Path.Combine(_dir, "fts.db")};Pooling=False");
+        source.Open();
+        Execute(source, "CREATE VIRTUAL TABLE t USING fts5(id UNINDEXED, a, tokenize='porter unicode61')");
+        Execute(source, "INSERT INTO t (rowid, id, a) VALUES (1, 7, 'jazz')");
+        var path = Path.Combine(_dir, "t.keywords");
+        void Build(string stamp) =>
+            KeywordPostings.Build(source, "t", "SELECT id, c0 FROM t_content ORDER BY id", new Dictionary<string, double> { ["a"] = 1.0 }, path, stamp);
+        Build("old");
+        Execute(source, "DROP TABLE temp.terms; DROP TABLE temp.instances;");
+
+        Task build;
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            build = Task.Run(() => Build("new"));
+            await Task.WhenAny(build, Task.Delay(700));
+        }
+
+        await build;
+        Assert.Equal("new", KeywordPostings.ReadStamp(path));
+        Assert.Equal(7L, Assert.Single(KeywordPostings.Search(path, ["jazz"], 5)).Id);
+    }
+
     [Fact]
     public void Discard_DeletesADamagedFileAndKeepsABusyOne()
     {

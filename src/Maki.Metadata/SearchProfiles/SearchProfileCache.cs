@@ -219,14 +219,26 @@ public class SearchProfileCache(
         }
     }
 
+    /// <summary>What the postings are made from, or null in the moment an install moves the file.</summary>
+    internal string? DatabaseStamp()
+    {
+        var database = new FileInfo(options.DatabasePath);
+        return database.Exists
+            ? string.Create(CultureInfo.InvariantCulture, $"{PostingsLayout}:{database.LastWriteTimeUtc.Ticks}:{database.Length}")
+            : null;
+    }
+
     /// <summary>
     /// The same ranking from <see cref="KeywordPostings"/>, a 15 MB file made from <c>profile_fts</c> in the
     /// background by the first search. Null while there is none for the installed profiles.
     /// </summary>
     private async Task<IReadOnlyList<long>?> SearchPostingsAsync(IReadOnlyList<string> terms, int limit, CancellationToken ct)
     {
-        var database = new FileInfo(options.DatabasePath);
-        var stamp = string.Create(CultureInfo.InvariantCulture, $"{PostingsLayout}:{database.LastWriteTimeUtc.Ticks}:{database.Length}");
+        if (DatabaseStamp() is not { } stamp)
+        {
+            return null;
+        }
+
         try
         {
             if (KeywordPostings.ReadStamp(PostingsPath) == stamp)

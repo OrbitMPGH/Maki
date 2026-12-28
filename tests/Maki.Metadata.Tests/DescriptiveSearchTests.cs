@@ -264,7 +264,7 @@ public class DescriptiveSearchTests : IDisposable
     public void ValidateStaged_AcceptsValidSearchProfilesDatabase()
     {
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version);
-        var count = SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version);
+        var count = SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256);
         Assert.Equal(1050, count);
     }
 
@@ -277,7 +277,7 @@ public class DescriptiveSearchTests : IDisposable
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version,
             extraSql: $"CREATE TABLE {table} (user_id INTEGER)");
         var ex = Assert.Throws<InvalidOperationException>(
-            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version));
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
         Assert.Contains("per-user", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -287,7 +287,7 @@ public class DescriptiveSearchTests : IDisposable
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version,
             extraSql: "CREATE TABLE scratch_notes (x TEXT)");
         var ex = Assert.Throws<InvalidOperationException>(
-            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version));
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
         Assert.Contains("unexpected tables", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -296,8 +296,18 @@ public class DescriptiveSearchTests : IDisposable
     {
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: "other-model-v1");
         var ex = Assert.Throws<InvalidOperationException>(
-            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version));
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
         Assert.Contains("other-model-v1", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Its own header and rows agree, so only the width this install uses can tell it apart.</summary>
+    [Fact]
+    public void ValidateStaged_RefusesAnotherWidth()
+    {
+        var path = CreateSearchProfilesDb(rows: 1050, dims: 16, modelVersion: EmbeddingModelProfile.Base.Version);
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
+        Assert.Contains("256", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

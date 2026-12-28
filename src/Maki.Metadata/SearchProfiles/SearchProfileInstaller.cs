@@ -53,10 +53,6 @@ public class SearchProfileInstaller(
 
     public const long MinItems = 1000;
 
-    public const int MinDimensions = 16;
-
-    public const int MaxDimensions = 2048;
-
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
     public string DefaultManifestUrl =>
@@ -108,6 +104,12 @@ public class SearchProfileInstaller(
             return new SearchProfileResult(false, "install.searchProfiles.modelMismatch");
         }
 
+        // The cache refuses another width, and by then the profiles that worked are gone.
+        if (manifest.Dimensions != 0 && manifest.Dimensions != embeddingOptions.Dimensions)
+        {
+            return new SearchProfileResult(false, "install.searchProfiles.modelMismatch");
+        }
+
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
             return new SearchProfileResult(false, "install.searchProfiles.current");
@@ -124,7 +126,7 @@ public class SearchProfileInstaller(
         try
         {
             await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var items = ValidateStaged(staging, embeddingOptions.ModelVersion);
+            var items = ValidateStaged(staging, embeddingOptions.ModelVersion, embeddingOptions.Dimensions);
             await cache.SwapDatabaseAsync(staging, ct);
 
             await settings.SetAsync(
@@ -194,7 +196,7 @@ public class SearchProfileInstaller(
         }
     }
 
-    internal static long ValidateStaged(string staging, string expectedModelVersion)
+    internal static long ValidateStaged(string staging, string expectedModelVersion, int expectedDimensions)
     {
         using var conn = new SqliteConnection($"Data Source={staging};Mode=ReadOnly;Pooling=False");
         conn.Open();
@@ -245,9 +247,10 @@ public class SearchProfileInstaller(
             meta.CommandText = "SELECT value FROM meta WHERE key = 'dimensions'";
             if (meta.ExecuteScalar()?.ToString() is not { Length: > 0 } value
                 || !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out dimensions)
-                || dimensions is < MinDimensions or > MaxDimensions)
+                || dimensions != expectedDimensions)
             {
-                throw new InvalidOperationException("downloaded file declares no usable dimension");
+                throw new InvalidOperationException(
+                    $"downloaded file does not declare the {expectedDimensions} dimensions this install uses");
             }
         }
 

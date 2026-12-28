@@ -54,11 +54,28 @@ internal static partial class KeywordPostings
                 written.Flush(flushToDisk: true);
             }
 
-            File.Move(temp, path, overwrite: true);
+            MoveWhenFree(temp, path);
         }
         finally
         {
             File.Delete(temp);
+        }
+    }
+
+    /// <summary>Windows refuses to replace a file a search is reading, and a search is done within milliseconds.</summary>
+    private static void MoveWhenFree(string temp, string path)
+    {
+        for (var left = 50; ; left--)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (left > 0 && ex is IOException or UnauthorizedAccessException && File.Exists(temp))
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 
