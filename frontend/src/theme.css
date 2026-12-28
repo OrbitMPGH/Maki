@@ -2337,12 +2337,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .inbox-fold-rows .swipe-row-front > .inbox-row {
   padding-inline-start: calc(44px + var(--mantine-spacing-md));
 }
-.inbox-bell-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 var(--mantine-spacing-sm) 8px;
-}
 /* On a phone the time goes under the text, which needs the width. Past the cover and its gap. */
 @media (max-width: 47.9375em) {
   .series-line.inbox-row {
@@ -2998,13 +2992,14 @@ body.column-resizing * {
 .mantine-Pill-label {
   line-height: calc(var(--pill-height) - 2px);
 }
-/* Mantine puts white on any colour it was handed as a CSS variable; on warn that is 2.3:1. */
+/* Mantine puts white on any colour it was handed as a CSS variable; on warn that is 2.3:1. The pill is
+   painted in a ::before of its own, so a background here would sit under it. */
 .count-indicator[data-tone='warn'] > .mantine-Indicator-indicator {
-  background: var(--warn);
+  --indicator-color: var(--warn);
   color: var(--warn-on);
 }
 .count-indicator[data-tone='danger'] > .mantine-Indicator-indicator {
-  background: var(--danger);
+  --indicator-color: var(--danger);
   color: var(--danger-on);
 }
 
@@ -12208,6 +12203,21 @@ tr:hover .mono-value-copy {
   color: var(--ink-3);
   font-size: var(--type-micro);
 }
+/* A cell with a state: icon and label over the number, the state at the far end or under them. */
+.figure-strip-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-bottom: 6px;
+}
+.figure-strip-status > .figure-strip-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
 /* The change against the previous window, as a chip beside the number rather than a line under it. */
 .figure-strip-value {
   display: flex;
@@ -14964,11 +14974,11 @@ button.import-plan-folder-head:hover {
 .scrobble-recent-panel {
   container: scrobble-recent / inline-size;
 }
-/* The result needs no more than about 50rem. Past that the room goes to the titles, so When stays
+/* The result needs little more than 30rem. Past that the room goes to the titles, so When stays
    close to the trackers it dates. */
-@container scrobble-recent (width >= 80rem) {
+@container scrobble-recent (width >= 64rem) {
   .scrobble-recent-table thead th:nth-child(1) {
-    width: 42%;
+    width: 38%;
   }
 }
 @container scrobble-recent (width < 40rem) {
@@ -15069,6 +15079,14 @@ button.import-plan-folder-head:hover {
   border-radius: 50%;
   background: var(--surface-2);
 }
+/* It didn't go there. The mark keeps its place, so the others stay under each other down the list. */
+.scrobble-mark[data-pale] {
+  background: none;
+}
+.scrobble-mark[data-pale] > .scrobble-tracker-icon {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
 .scrobble-result-detail-collapse {
   grid-column: 1 / -1;
 }
@@ -15083,11 +15101,6 @@ button.import-plan-folder-head:hover {
 .scrobble-tracker-icon {
   display: inline-flex;
   flex: none;
-}
-
-/* A text-only button under a card's text, pulled left by its own padding so the word lines up. */
-.scrobble-disconnect {
-  margin-inline-start: calc(var(--button-padding-x, 10px) * -1);
 }
 
 /* Activity log: one line per event, time then tracker then what happened. A warning or error is

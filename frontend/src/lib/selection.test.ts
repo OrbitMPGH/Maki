@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addPicks, deleteCalls, planDelete, runDeletes, withoutPicks, type HealthPick } from './healthPicks'
+import type { SeriesMapFile } from '../api/health'
+import { addPicks, deleteCalls, mapPick, picksBySeries, planDelete, runDeletes, withoutPicks, type HealthPick } from './healthPicks'
 import { addShown, allShownPicked, dropGone, hiddenPicks, removeShown } from './selection'
 
 describe('selection', () => {
@@ -57,6 +58,20 @@ const pick = (over: Partial<HealthPick> = {}): HealthPick => ({
 const ids = (refs: { id: number }[]) => refs.map((f) => f.id)
 
 describe('Health picks', () => {
+  it('a file picked from a map knows its series, and as a duplicate it keeps its kept copy', () => {
+    const file = (id: number, over: Partial<SeriesMapFile>) =>
+      ({ id, version: 'v1', relativePath: `${id}.cbz`, kinds: [], spare: false, reviewed: false, ...over }) as SeriesMapFile
+    const selected = new Map([
+      mapPick(file(1, { kinds: ['duplicate'] }), 7),
+      mapPick(file(2, { kinds: ['duplicate', 'unlinked'], spare: true }), 7),
+      mapPick(file(3, { kinds: ['missing'] }), 8),
+      [4, pick()] as [number, HealthPick],
+    ])
+    const plan = planDelete(selected)
+    expect([ids(plan.files), ids(plan.spares), plan.kept]).toEqual([[3, 4], [2], 1])
+    expect([...picksBySeries(selected)]).toEqual([[7, 2], [8, 1]])
+  })
+
   it('a kept copy picked under Duplicates is not deletable until it is picked again by itself', () => {
     const underDuplicates = addPicks(new Map(), [
       [1, pick({ fromDuplicates: true })],

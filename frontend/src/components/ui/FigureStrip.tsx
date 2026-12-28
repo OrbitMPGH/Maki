@@ -3,7 +3,8 @@ import { useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { formatNumber, formatSignedPercent } from '../../format'
-import { IconArrowRight, IconInfoCircle, IconX } from '../../lib/icons'
+import { IconArrowRight, IconInfoCircle, IconX, type Icon } from '../../lib/icons'
+import { SignalStatus, type SignalStatusInfo } from '../../pages/discover/SignalStatus'
 import { ProgressBar } from './ProgressBar'
 import { Tooltip } from './Tooltip'
 
@@ -32,6 +33,11 @@ interface FigureBase {
    * any numbers, so the strip keeps the bar's room from the start.
    */
   share?: { value: number; total: number }
+  /**
+   * For a cell about a part of the app that is fine or not: its icon and label stand over the number with
+   * the state at the far end, and `hint` says what the number counts. A loading strip leaves the state out.
+   */
+  status?: { icon: Icon; signal: SignalStatusInfo }
 }
 
 /** What pressing the cell does: go somewhere (`to`, a real link) or act on the page (`onPress`), never both. */
@@ -103,15 +109,25 @@ export function FigureStrip({
         // While loading, a hint keeps its line so the cell is already its loaded height.
         const hint = f.hint && <span className="figure-strip-hint">{loading ? '\u00a0' : f.hint}</span>
         const share = f.share && <ShareBar {...f.share} loading={loading} />
+        const top = f.status && (
+          <span className="figure-strip-status">
+            <span className="figure-strip-l">
+              <f.status.icon size={16} aria-hidden />
+              {f.label}
+            </span>
+            {!loading && <SignalStatus {...f.status.signal} />}
+          </span>
+        )
         if (pressable) {
           return (
             <PressableCell key={f.label} figure={f} zero={zero}>
               {mark}
+              {top}
               <span className="figure-strip-head">
                 {value}
                 <PressCue action={f.action} active={f.active} key={f.active ? 'on' : 'off'} />
               </span>
-              {f.tip ? (
+              {top ? null : f.tip ? (
                 <span className="column-hint figure-strip-l">
                   {f.label}
                   <IconInfoCircle className="column-hint-icon" size={13} aria-hidden="true" />
@@ -133,8 +149,9 @@ export function FigureStrip({
             data-mark={f.mark ? true : undefined}
           >
             {mark}
+            {top}
             {value}
-            {f.tip ? (
+            {top ? null : f.tip ? (
               <HintLabel tip={f.tip} className="figure-strip-l">
                 {f.label}
               </HintLabel>

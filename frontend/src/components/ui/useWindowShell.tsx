@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ModalProps } from '@mantine/core'
-import { Trans } from '@lingui/react/macro'
-import { IconPencil } from '../../lib/icons'
 import { useKeyboardInset } from '../../lib/keyboardInset'
 import { useModalHistory } from '../../lib/useModalHistory'
-import { LazyOverlay } from '../LazyOverlay'
 import { forgetTyping, isTextField, trackTyping, wouldLose, type CloseReason } from './closeGuard'
-import { ConfirmDialog } from './ConfirmDialog'
 import { openConfirm } from './confirmEscape'
+import { DiscardQuestion } from './DiscardQuestion'
 import { attachSheetDrag, resetSheet } from './sheetDrag'
 
 /** Open windows, the last one opened last. Escape goes to that one alone. */
@@ -185,27 +182,17 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
       if (latest.current.opened) field.current?.focus({ preventScroll: true })
     }, 0)
   }
-  const [asked, setAsked] = useState<'typed' | 'changed'>('typed')
-  if (question && question !== asked) setAsked(question)
 
   const dialog: ReactNode = (
-    <LazyOverlay open={question !== null}>
-      {(committed) => (
-        <ConfirmDialog
-          opened={committed && question !== null}
-          onClose={keep}
-          icon={IconPencil}
-          zIndex={zIndex}
-          title={asked === 'typed' ? <Trans>Discard what you typed?</Trans> : <Trans>Discard changes?</Trans>}
-          cancelLabel={<Trans>Keep editing</Trans>}
-          confirmLabel={<Trans>Discard</Trans>}
-          onConfirm={() => {
-            setQuestion(null)
-            latest.current.onClose()
-          }}
-        />
-      )}
-    </LazyOverlay>
+    <DiscardQuestion
+      question={question}
+      zIndex={zIndex}
+      onKeep={keep}
+      onDiscard={() => {
+        setQuestion(null)
+        latest.current.onClose()
+      }}
+    />
   )
 
   return { attach, request, report, dialog }
