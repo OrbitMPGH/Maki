@@ -243,7 +243,7 @@ public static class UpgradeTrash
 
     /// <summary>Where a file from another volume is copied before it is renamed to <paramref name="to"/>.</summary>
     internal static string StagedName(string to) =>
-        Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".maki-replace");
+        FileNameSanitizer.PartialPath(Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to)), ".maki-replace");
 
     internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
     {

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Maki.Core.Io;
+using Maki.Core.Naming;
 using Maki.Core.Paths;
 
 namespace Maki.Api.Services;
@@ -219,7 +220,7 @@ internal static class FolderMover
         var free = to;
         for (var i = 2; File.Exists(free); i++)
         {
-            free = Path.Combine(Path.GetDirectoryName(to)!, $"{Path.GetFileNameWithoutExtension(to)} ({i}){Path.GetExtension(to)}");
+            free = Path.Combine(Path.GetDirectoryName(to)!, FileNameSanitizer.WithMark(Path.GetFileName(to), $" ({i})"));
         }
 
         UpgradeTrash.PlaceFile(file, free);
