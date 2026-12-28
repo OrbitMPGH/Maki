@@ -137,15 +137,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             throw BodyText.Unexpected(url, body);
         }
 
-        // Counted over the paid episodes too, so a number does not come and go with the free window.
-        var shared = episodes.EnumerateArray()
-            .Where(e => e.GetString("type") == "normal")
-            .Select(e => ChapterNumberParser.Parse(e.GetString("title")).NumberWithPart ?? SectionNumber(e.GetString("title")))
-            .OfType<decimal>()
-            .GroupBy(n => n)
-            .Where(g => g.Count() > 1)
-            .Select(g => g.Key)
-            .ToHashSet();
+        var sections = SectionNumbers(episodes);
 
         var chapters = new List<SourceChapter>();
         foreach (var episode in episodes.EnumerateArray())
@@ -175,12 +167,7 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             {
                 // An empty title is a real (if rare) shape, unlike a missing id/code - fall back to
                 // something displayable instead of stopping the whole series sync over it.
-                var episodeNo = episode.TryGetProperty("internal", out var internalEl) &&
-                                 internalEl.TryGetProperty("episodeNo", out var noEl) &&
-                                 noEl.ValueKind == JsonValueKind.Number
-                    ? noEl.GetInt32().ToString(CultureInfo.InvariantCulture)
-                    : null;
-                episodeTitle = episodeNo ?? code;
+                episodeTitle = EpisodeNo(episode)?.ToString(CultureInfo.InvariantCulture) ?? code;
             }
 
             var subTitle = episode.GetString("subTitle");
@@ -188,16 +175,13 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
 
             DateTime? releaseDate = episode.UtcDateOrNull("updateDate");
 
-            // Episodes that share a section stay unnumbered: under one number, all but one would be dropped.
-            var number = ChapterNumberParser.Parse(episodeTitle).NumberWithPart ??
-                         (SectionNumber(episodeTitle) is { } section && !shared.Contains(section) ? section : null);
-
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
                 id,
                 episodeTitle,
-                number,
+                ChapterNumberParser.Parse(episodeTitle).NumberWithPart ??
+                    (sections.TryGetValue(id, out var section) ? section : null),
                 Volume: null,
                 Title: displayTitle,
                 Language: language,
@@ -208,7 +192,38 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
         return SourceChapterList.Normalize(chapters);
     }
 
-    private static decimal? SectionNumber(string? title) => ChapterNumberParser.ParseSection(title).NumberWithPart;
+    private static int? EpisodeNo(JsonElement episode) =>
+        episode.TryGetProperty("internal", out var internalEl) &&
+        internalEl.TryGetProperty("episodeNo", out var no) && no.ValueKind == JsonValueKind.Number
+            ? no.GetInt32()
+            : null;
+
+    /// <summary>
+    /// The numbers of episodes labelled by section, by episode id. The oldest episode of a section has it and
+    /// the others stay unnumbered, since all but one of several under one number would be dropped. Paid
+    /// episodes count, so no number changes when an episode comes out or its free window closes.
+    /// </summary>
+    private static Dictionary<string, decimal> SectionNumbers(JsonElement episodes)
+    {
+        var numbers = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var normal = episodes.EnumerateArray().Where(e => e.GetString("type") == "normal").ToList();
+        var taken = normal
+            .Select(e => ChapterNumberParser.Parse(e.GetString("title")).NumberWithPart)
+            .OfType<decimal>()
+            .ToHashSet();
+
+        // The site lists the newest first.
+        foreach (var episode in Enumerable.Reverse(normal).OrderBy(e => EpisodeNo(e) ?? 0))
+        {
+            if (episode.GetString("id") is { Length: > 0 } id &&
+                ChapterNumberParser.ParseSection(episode.GetString("title")).NumberWithPart is { } section && taken.Add(section))
+            {
+                numbers[id] = section;
+            }
+        }
+
+        return numbers;
+    }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {

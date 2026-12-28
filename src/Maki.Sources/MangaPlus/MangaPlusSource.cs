@@ -103,7 +103,7 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
     /// mapping, and <see cref="ListChaptersAsync"/> reports whichever language the mapped title is
     /// actually in.
     /// </summary>
-    public SourceCapabilities Capabilities => SourceCapabilities.ListsLockedChapters;
+    public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceKind Kind => SourceKind.Official;
     public IReadOnlyList<string> SupportedLanguages => MangaPlusLanguages.Codes;
 
@@ -209,11 +209,9 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
         }
         catch (SourceErrorException ex) when (ex.Message.Contains(SubscriptionRequiredCode, StringComparison.Ordinal))
         {
-            // Listed, but only for subscribers. A 404 is what sends the download on to the next
-            // source rather than failing the chapter on this one.
-            throw new HttpRequestException(
-                $"mangaplus: chapter {chapter.SourceChapterId} needs a MANGA Plus subscription ({ex.Message})",
-                ex, System.Net.HttpStatusCode.NotFound);
+            // Listed, but only for subscribers. The download goes on to the next source, or waits.
+            throw new ChapterLockedException(
+                $"mangaplus: chapter {chapter.SourceChapterId} needs a MANGA Plus subscription ({ex.Message})");
         }
 
         var pages = new List<PageRequest>();

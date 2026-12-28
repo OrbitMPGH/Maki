@@ -120,7 +120,6 @@ public class AsuraSourceTests
 
         var chapters = await source.ListChaptersAsync("nano-machine-1a2b");
 
-        Assert.True(source.Capabilities.HasFlag(SourceCapabilities.ListsLockedChapters));
         Assert.Equal([5m], chapters.Where(c => c.Locked).Select(c => c.Number!.Value));
         Assert.Equal(new DateTimeOffset(2026, 12, 28, 9, 10, 5, TimeSpan.Zero), chapters[^1].UnlockAt);
         Assert.All(chapters.SkipLast(1), c => Assert.Null(c.UnlockAt));

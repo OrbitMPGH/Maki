@@ -25,7 +25,7 @@ public class AsuraSource(IHttpClientFactory httpClientFactory, TimeProvider? clo
     public string Name => "asura";
     public string DisplayName => "Asura Scans";
     public string BaseUrl => "https://asurascans.com";
-    public SourceCapabilities Capabilities => SourceCapabilities.ListsLockedChapters;
+    public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceKind Kind => SourceKind.Scanlator;
     public SourceContent Content => SourceContent.Manhwa | SourceContent.Manhua;
 

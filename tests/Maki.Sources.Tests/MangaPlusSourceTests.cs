@@ -151,17 +151,16 @@ public class MangaPlusSourceTests
     // Recorded off the viewer for Goodbye, Eri, a one-shot MANGA Plus lists only in the paid middle
     // stretch. It used to fail the download as "unexpected" on every retry instead of moving on.
     [Fact]
-    public async Task A_subscriber_only_chapter_reads_as_not_found_so_the_next_source_is_tried()
+    public async Task A_subscriber_only_chapter_reads_as_locked_so_the_next_source_is_tried()
     {
         var source = SourceFor(new()
         {
             ["manga_viewer"] = FakeHttpClientFactory.BinaryFixture("mangaplus-viewer-subscription.pb")
         });
 
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => source.GetPagesAsync(
+        var error = await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(
             new SourceChapter("mangaplus", "100188", "1013145", null, null, null, null, "en", null)));
 
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, error.StatusCode);
         Assert.Contains("Invalid user access(11302)", error.Message);
     }
 
@@ -178,7 +177,6 @@ public class MangaPlusSourceTests
 
         var chapters = await source.ListChaptersAsync("100020");
 
-        Assert.True(source.Capabilities.HasFlag(SourceCapabilities.ListsLockedChapters));
         Assert.Equal([4m, 1188m], chapters.Where(c => c.Locked).Select(c => c.Number!.Value));
         Assert.All(chapters, c => Assert.Null(c.UnlockAt));
     }
