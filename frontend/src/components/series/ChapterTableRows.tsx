@@ -123,7 +123,7 @@ export type ChapterRowActions = {
   saveOffline: (id: number) => void
   removeOffline: (id: number) => void
   openNotes: (id: number) => void
-  /** The chapters "Mark read up to here" would change: up to this number, with a file, not read. */
+  /** The chapters "Mark read up to here" would change: up to this one, with a file, not read. */
   unreadUpTo: (id: number) => number[]
   markRead: (ids: number[]) => void
   toggleSpanFold: (key: string) => void

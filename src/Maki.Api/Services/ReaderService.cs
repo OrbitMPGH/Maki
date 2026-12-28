@@ -1335,7 +1335,15 @@ public class ReaderService(
                 continue;
             }
 
-            kavitaPush.QueuePush(UserId, seriesId, marked);
+            // Only a caller that takes what was there before can undo the mark.
+            if (before is null)
+            {
+                kavitaPush.QueuePush(UserId, seriesId, marked);
+            }
+            else
+            {
+                kavitaPush.QueuePushAfterUndo(UserId, seriesId, marked);
+            }
         }
 
         foreach (var seriesId in changed)
@@ -1426,7 +1434,8 @@ public class ReaderService(
     /// as it was; time read that way stays when the rest is put back.
     /// <para>
     /// Not a read, so no event and no status change. The forward-only mark
-    /// (<see cref="ReadingState"/>) and what trackers and Kavita were told stay, as with mark-unread.
+    /// (<see cref="ReadingState"/>) and what trackers were told stay, as with mark-unread. Kavita is not told of
+    /// a mark until its Undo has gone (<see cref="KavitaProgressPusher.QueuePushAfterUndo"/>).
     /// </para>
     /// </summary>
     /// <returns>How many chapters were put back.</returns>

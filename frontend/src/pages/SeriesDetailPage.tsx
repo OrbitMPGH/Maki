@@ -204,6 +204,7 @@ import {
   type HidableChapterColumn,
   type VolumeGroup,
 } from '../components/series/chapterTable'
+import { chaptersUpTo } from '../components/series/readUpTo'
 import { ArchivedBanner } from '../components/series/ArchivedBanner'
 import { SeriesTorrentDownloads } from '../components/series/SeriesTorrentDownloads'
 import { ArchiveHint } from '../components/series/ArchiveHint'
@@ -2208,13 +2209,10 @@ function SeriesDetailBody() {
       removeOfflineChapter(chapterId, label, series?.displayTitle ?? '')
     },
     openNotes: (chapterId) => setNotesPanel({ chapterId, open: true }),
-    unreadUpTo: (chapterId) => {
-      const upTo = chapters?.find((c) => c.id === chapterId)?.number
-      if (upTo == null) return []
-      return (chapters ?? [])
-        .filter((c) => c.number !== null && c.number <= upTo && c.hasFile && !readStateFor(c).read)
-        .map((c) => c.id)
-    },
+    unreadUpTo: (chapterId) =>
+      chaptersUpTo(chapters ?? [], chapterId)
+        .filter((c) => c.hasFile && !readStateFor(c).read)
+        .map((c) => c.id),
     markRead: (chapterIds) => applyReadState(chapterIds, 'read'),
     toggleSpanFold,
     setMarkerRef,

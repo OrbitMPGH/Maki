@@ -35,6 +35,17 @@ internal sealed class InertKavitaPusher : KavitaProgressPusher
 
     public List<(int SeriesId, int ChapterId)> Pushes { get; } = [];
 
+    /// <summary>What waits for its Undo to go, which here never happens.</summary>
+    public List<(int SeriesId, int ChapterId)> Held { get; } = [];
+
+    public override void QueuePushAfterUndo(int userId, int seriesId, IReadOnlyCollection<int> chapterIds)
+    {
+        lock (Held)
+        {
+            Held.AddRange(chapterIds.Select(id => (seriesId, id)));
+        }
+    }
+
     public override void QueuePush(int userId, int seriesId, IReadOnlyCollection<int> chapterIds)
     {
         lock (Pushes)

@@ -60,11 +60,20 @@ export class InstantSaver<T> {
   private settleTimer: number | undefined
   private slowTimer: number | undefined
   private lingerTimer: number | undefined
-  options: InstantSaverOptions<T>
+  private latest: InstantSaverOptions<T>
 
   constructor(options: InstantSaverOptions<T>) {
-    this.options = options
+    this.latest = options
     this.confirmed = this.before = this.attempted = options.value
+  }
+
+  get options() {
+    return this.latest
+  }
+
+  set options(options: InstantSaverOptions<T>) {
+    this.latest = options
+    if (this.outdated(this.state.shown)) this.set({})
   }
 
   subscribe = (listener: () => void) => {
@@ -78,7 +87,11 @@ export class InstantSaver<T> {
 
   change = (next: T) => this.request(next, true)
 
-  undo = () => this.request(this.before, false)
+  undo = () => {
+    // Something else on the page already put the old value back.
+    if (same(this.before, shownValue(this.state, this.options.value))) this.set({ phase: 'idle', canUndo: false })
+    else this.request(this.before, false)
+  }
 
   retry = () => this.request(this.attempted, true)
 
@@ -99,8 +112,17 @@ export class InstantSaver<T> {
     if (this.settleTimer !== undefined) this.send()
   }
 
+  /**
+   * The stored value has moved since the save, so it speaks for itself from then on. Kept any longer,
+   * the old choice would show again once another control or the server puts the first value back.
+   */
+  private outdated(shown: InstantSaverState<T>['shown']) {
+    return shown !== null && shown.settled && !same(this.options.value, shown.base)
+  }
+
   private set(patch: Partial<InstantSaverState<T>>) {
     this.state = { ...this.state, ...patch }
+    if (this.outdated(this.state.shown)) this.state.shown = null
     for (const listener of this.listeners) listener()
   }
 
