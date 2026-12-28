@@ -47,13 +47,15 @@ function useAreas(active: boolean, needs: NeedsYouEntry[] | undefined, checks: H
     if (!first) void refetch()
   }, [counts, refetch])
 
-  // The areas moved on: a check has run since the page asked.
+  // Not of the same moment, and the first answers can't say which is the older: a check may have run since the
+  // page asked, or since the areas did.
   const behind = theirs !== null && page !== null && page !== theirs
   useEffect(() => {
     if (!behind) return
+    void refetch({ cancelRefetch: false })
     void queryClient.invalidateQueries({ queryKey: ['health-workspace', ''], exact: true })
     void queryClient.invalidateQueries({ queryKey: [...NEEDS_YOU_KEY, 'list', 'health'] })
-  }, [behind, theirs, queryClient])
+  }, [behind, theirs, queryClient, refetch])
 
   return { query, shown }
 }

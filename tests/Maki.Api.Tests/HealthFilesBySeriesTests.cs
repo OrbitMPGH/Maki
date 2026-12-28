@@ -347,6 +347,32 @@ public sealed class HealthFilesBySeriesTests : IDisposable
     }
 
     [Fact]
+    public async Task What_already_downloads_is_not_asked_for_a_second_time()
+    {
+        var files = await AllMissing(2);
+        using var db = world.Db.NewContext();
+        var record = files[0].ChapterFileId;
+        var own = new DownloadQueueItem { SeriesId = world.SeriesId, ChapterId = db.Chapters.Single(c => c.ChapterFileId == record).Id, Status = QueueStatus.Queued };
+        db.DownloadQueue.Add(own);
+        await db.SaveChangesAsync();
+
+        // The other chapter's file has nothing on its way.
+        var first = await Service(db).RepairAsync(world.SeriesId, ["missing"], new(State: "open"), 1, default);
+        Assert.Equal(1, first.Requested);
+        Assert.Equal([(files[0].Id, "error.health.downloadsActive")], first.Failures.Select(f => (f.Id, f.Key)));
+
+        // A release can bring any chapter, whichever it names.
+        await db.HealthOperations.ExecuteDeleteAsync();
+        await db.DownloadQueue.ExecuteDeleteAsync();
+        db.ChangeTracker.Clear();
+        db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = world.SeriesId, Protocol = AcquisitionProtocol.Torrent, Status = QueueStatus.Downloading, ReleaseInfoJson = "{}" });
+        await db.SaveChangesAsync();
+        var second = await Service(db).RepairAsync(world.SeriesId, ["missing"], new(State: "open"), 1, default);
+        Assert.Equal(0, second.Requested);
+        Assert.All(second.Failures, f => Assert.Equal("error.health.downloadsActive", f.Key));
+    }
+
+    [Fact]
     public async Task A_series_no_source_is_linked_to_is_refused_as_a_whole()
     {
         await AllMissing(2);

@@ -16,10 +16,14 @@ public sealed class HealthPlaceMissingTests : IDisposable
 {
     private const string Old = "Test/Test 001.cbz";
 
-    private readonly TestDb fixture = new();
+    // The locks of a series are the process's, and tests beside these hold those of their own series.
+    private readonly TestDb fixture = new TestDb().WithDistinctSeriesIds();
     private readonly string root = Directory.CreateTempSubdirectory("maki-health-place-").FullName;
-    private readonly HashSet<int> left = [];
+    private readonly Dictionary<int, DateTime> left = [];
     private int seriesId;
+
+    // What else the library holds, so the root is one that is there.
+    public HealthPlaceMissingTests() => Directory.CreateDirectory(Path.Combine(root, "Another series"));
 
     public void Dispose()
     {
@@ -27,7 +31,8 @@ public sealed class HealthPlaceMissingTests : IDisposable
         Directory.Delete(root, true);
     }
 
-    private HealthOperationService Operations(MakiDbContext db) => new(db, null!, null!,
+    private HealthOperationService Operations(MakiDbContext db) => new(db, new DownloadQueueService(
+            fixture.ScopeFactory(), TimeProvider.System, Sources.SingleChapterResolver(null, "a"), NullLogger<DownloadQueueService>.Instance), null!,
         new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
         new EventBroadcaster(new NoopHubContext(), fixture.ScopeFactory()),
         new KavitaScanService(null!, null!, fixture.ScopeFactory(), NullLogger<KavitaScanService>.Instance),
@@ -89,10 +94,19 @@ public sealed class HealthPlaceMissingTests : IDisposable
         page.Write(damaged ? "not a picture"u8 : new Raster(8, 8).EncodePng());
     }
 
-    private async Task<int> Place()
+    /// <param name="meanwhile">Happens once every check has passed, right before the files move.</param>
+    private async Task<int> Place(Action? meanwhile = null)
     {
         await using var db = fixture.NewContext();
-        return await Operations(db).PlaceMissingAsync(left, default);
+        var operations = Operations(db);
+        operations.TestHookBeforeSwap = meanwhile;
+        return await operations.PlaceMissingAsync(left, default);
+    }
+
+    private async Task<string> Advance(HealthOperation op)
+    {
+        await using (var db = fixture.NewContext()) await Operations(db).AdvanceAsync((await db.HealthOperations.FindAsync(op.Id))!, default);
+        return await StatusOf(op);
     }
 
     private async Task<string> StatusOf(HealthOperation op)
@@ -187,7 +201,7 @@ public sealed class HealthPlaceMissingTests : IDisposable
 
         Assert.Equal(0, await Place());
         Assert.Equal("review", await StatusOf(op));
-        Assert.Equal([op.Id], left);
+        Assert.Equal([op.Id], left.Keys);
 
         // Somebody who looked at it can still put it in.
         await using var asked = fixture.NewContext();
@@ -204,7 +218,101 @@ public sealed class HealthPlaceMissingTests : IDisposable
         Assert.Equal(0, await Place());
 
         Assert.Equal("review", await StatusOf(op));
-        Assert.Equal([op.Id], left);
+        Assert.Equal([op.Id], left.Keys);
+    }
+
+    [Fact]
+    public async Task A_file_that_comes_back_at_the_last_moment_stays()
+    {
+        var op = await Ready();
+
+        Assert.Equal(0, await Place(() =>
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Test"));
+            File.WriteAllText(Path.Combine(root, Old), "restored from a backup");
+        }));
+
+        Assert.Equal("restored from a backup", File.ReadAllText(Path.Combine(root, Old)));
+        Assert.Equal("review", await StatusOf(op));
+        Assert.Empty(left);
+
+        File.Delete(Path.Combine(root, Old));
+        Assert.Equal(1, await Place());
+    }
+
+    [Fact]
+    public async Task A_bookmark_set_at_the_last_moment_is_kept_and_asked_about_again_later()
+    {
+        var op = await Ready();
+
+        Assert.Equal(0, await Place(() =>
+        {
+            using var db = fixture.NewContext();
+            db.ReaderBookmarks.Add(new() { UserId = 1, SeriesId = seriesId, ChapterId = db.Chapters.Single().Id, PageIndex = 4 });
+            db.SaveChanges();
+        }));
+
+        Assert.Equal("review", await StatusOf(op));
+        Assert.False(File.Exists(Path.Combine(root, Old)));
+        await using (var db = fixture.NewContext()) Assert.Equal(1, await db.ReaderBookmarks.IgnoreQueryFilters().ExecuteDeleteAsync());
+        // Not at once: finding out reads the new copy.
+        Assert.Equal(0, await Place());
+        left[op.Id] = DateTime.UtcNow.AddMinutes(-1);
+        Assert.Equal(1, await Place());
+        Assert.Empty(left);
+    }
+
+    [Fact]
+    public async Task A_series_that_is_being_renamed_or_moved_is_left_for_the_next_pass()
+    {
+        var op = await Ready();
+        using (await SeriesLocks.SeriesAsync(seriesId, default))
+        {
+            Assert.Equal(0, await Place());
+            Assert.Equal("review", await StatusOf(op));
+        }
+
+        Assert.Equal(1, await Place());
+        Assert.Equal(0, SeriesLocks.SeriesUsers(seriesId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(QueueStatus.Cancelled)]
+    public async Task A_repair_one_of_whose_downloads_was_taken_off_ends_and_undo_lets_it_go_on(QueueStatus? taken)
+    {
+        var op = await Ready("Test/Test v01.cbz", chapters: 2, status: "downloading");
+        int[] chapters;
+        await using (var db = fixture.NewContext()) chapters = await db.Chapters.OrderBy(c => c.Id).Select(c => c.Id).ToArrayAsync();
+        await Queue(chapters[0], QueueStatus.Completed, op.Id);
+        if (taken is { } status) await Queue(chapters[1], status, op.Id);
+
+        Assert.Equal("cancelled", await Advance(op));
+
+        await using (var db = fixture.NewContext()) Assert.Equal([op.Id], await HealthOperationService.ReviveAsync(db, [op.Id], default));
+        await Queue(chapters[1], QueueStatus.Queued, op.Id);
+        Assert.Equal("downloading", await Advance(op));
+        await using (var db = fixture.NewContext())
+            await db.DownloadQueue.Where(q => q.Status == QueueStatus.Queued).ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Completed));
+        Assert.Equal("review", await Advance(op));
+        Assert.Equal(1, await Place());
+    }
+
+    [Fact]
+    public async Task A_repair_one_of_whose_downloads_failed_stops_the_others()
+    {
+        var op = await Ready("Test/Test v01.cbz", chapters: 3, status: "downloading");
+        int[] chapters;
+        await using (var db = fixture.NewContext()) chapters = await db.Chapters.OrderBy(c => c.Id).Select(c => c.Id).ToArrayAsync();
+        await Queue(chapters[0], QueueStatus.Completed, op.Id);
+        await Queue(chapters[1], QueueStatus.Failed, op.Id);
+        await Queue(chapters[2], QueueStatus.Downloading, op.Id);
+
+        Assert.Equal("failed", await Advance(op));
+
+        await using var read = fixture.NewContext();
+        Assert.Equal([QueueStatus.Completed, QueueStatus.Cancelled, QueueStatus.Cancelled],
+            await read.DownloadQueue.OrderBy(q => q.Id).Select(q => q.Status).ToListAsync());
     }
 
     [Fact]
@@ -249,19 +357,29 @@ public sealed class HealthPlaceMissingTests : IDisposable
         Assert.Equal(1, await Place());
     }
 
-    [Fact]
-    public async Task An_empty_mount_point_is_not_a_library()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_empty_mount_point_is_not_a_library(bool downloadedInto)
     {
         var op = await Ready();
         var aside = root + "-aside";
         Directory.Move(root, aside);
         Directory.CreateDirectory(root);
+        if (downloadedInto)
+        {
+            // The share went away while the new copy was still on its way.
+            var staged = $".maki/health/{op.Id}";
+            Directory.CreateDirectory(Path.Combine(root, staged));
+            foreach (var copy in Directory.GetFiles(Path.Combine(aside, staged)))
+                File.Copy(copy, Path.Combine(root, staged, Path.GetFileName(copy)));
+        }
 
         Assert.Equal(0, await Place());
         Assert.Equal("review", await StatusOf(op));
         Assert.Empty(left);
 
-        Directory.Delete(root);
+        Directory.Delete(root, true);
         Directory.Move(aside, root);
         Assert.Equal(1, await Place());
     }

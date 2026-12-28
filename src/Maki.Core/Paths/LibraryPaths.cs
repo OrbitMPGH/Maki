@@ -344,11 +344,15 @@ public static class LibraryPaths
     /// something. An unmounted share is often still a directory (an empty mount point), where every
     /// file reads as gone.
     /// </summary>
-    public static bool RootListable(string rootPath)
+    public static bool RootListable(string rootPath) => RootListable(rootPath, null);
+
+    /// <param name="except">A name directly in the root that says nothing about the share being there.</param>
+    public static bool RootListable(string rootPath, string? except)
     {
         try
         {
-            return Directory.Exists(rootPath) && Directory.EnumerateFileSystemEntries(rootPath).Any();
+            return Directory.Exists(rootPath) &&
+                   Directory.EnumerateFileSystemEntries(rootPath).Any(e => except is null || Path.GetFileName(e) != except);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

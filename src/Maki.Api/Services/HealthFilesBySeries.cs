@@ -420,7 +420,7 @@ public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService mat
         var byRecord = chapters.Where(c => c.ChapterFileId != null).ToLookup(c => c.ChapterFileId!.Value);
         var bySeries = chapters.ToLookup(c => c.SeriesId);
 
-        var twice = matched.Files.Keys.Where(id => matched.Findings[id].Any(i => i.Kind == "duplicate")).ToArray();
+        var twice = files.Concat(unowned.SelectMany(g => g)).Select(f => f.Id).Where(id => matched.Findings[id].Any(i => i.Kind == "duplicate")).ToArray();
         var spares = twice.Length == 0
             ? []
             : (await HealthDuplicates.GroupsAsync(db, db.HealthFiles.Where(f => EF.Parameter(twice).Contains(f.Id) && f.ContentHash != null).Select(f => f.ContentHash!).Distinct(), ct))
