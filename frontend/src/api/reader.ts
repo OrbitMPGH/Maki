@@ -766,6 +766,7 @@ const readStateKeys = (seriesId: number) => [
   'series',
   'home',
   'progress',
+  READER_USED_KEY,
   // Ticking a season off (or back on) can change whether the anime-resume callout has
   // anything left to offer.
   ['anime-resume', 'series', seriesId],
@@ -870,6 +871,7 @@ export function useSetChapterRead(seriesId: number) {
         ['chapters', seriesId, 'summary'],
         ['series', seriesId],
         'series',
+        READER_USED_KEY,
       ])
       // Both Home rails are derived from ChapterProgress, and marking unread can move a series
       // between them (or drop it from both).

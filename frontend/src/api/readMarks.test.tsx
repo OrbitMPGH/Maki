@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useRestoreChaptersState, useSetChaptersState, type ReadMark } from './reader'
+import { useApplyAnimeResume } from './animeResume'
+import { READER_USED_KEY, useRestoreChaptersState, useSetChapterRead, useSetChaptersState, type ReadMark } from './reader'
 
 /** Like the server: 400 past 2,000 chapters, and every change answered with what was there. */
 const requests: { path: string; count: number }[] = []
@@ -78,4 +79,15 @@ describe('marking more chapters than one request takes', () => {
     expect(requests[2].count).toBe(2000)
     expect(client.getQueryState(['reader-progress', 7])?.isInvalidated).toBe(true)
   })
+})
+
+// The first mark on an install is what makes the pages show read state at all.
+it.each([
+  ['one chapter', () => useSetChapterRead(7), { chapterId: 1, read: true }],
+  ['several chapters', () => useSetChaptersState(7), { chapterIds: [1, 2], state: 'read' }],
+  ['what the anime covered', () => useApplyAnimeResume(7), { markWatched: true }],
+])('asks again whether anything was read after marking %s', async (_name, useMutationHook, vars) => {
+  client.setQueryData(READER_USED_KEY, { used: false })
+  await run(useMutationHook as unknown as () => { mutateAsync: (vars: unknown) => Promise<unknown> }, vars)
+  expect(client.getQueryState(READER_USED_KEY)?.isInvalidated).toBe(true)
 })
