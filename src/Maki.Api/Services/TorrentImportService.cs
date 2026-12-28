@@ -667,9 +667,16 @@ public class TorrentImportService(
             .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value))
             .ToListAsync(ct);
         var noteReplaced = paths is not null && mode == TorrentImportMode.Replace && item.Id > 0 && backedBefore.Count > 0;
-        var (historyGroup, replacedByTry) = noteReplaced
-            ? ReplacedFilesNote.Keep(paths!, item.Id, series.Id, item.QueuedAt, backedBefore.ToDictionary(b => b.ChapterId, b => b.FileId))
-            : (Guid.NewGuid(), []);
+        var (historyGroup, replacedByTry) = noteReplaced ? KeepReplaced(fresh: false) : (Guid.NewGuid(), []);
+        if (noteReplaced && await db.UpgradeHistory.AnyAsync(h => h.GroupId == historyGroup && h.RevertedAtUtc != null, ct))
+        {
+            // The user undid what an earlier try replaced, and a group is reverted only once.
+            (historyGroup, replacedByTry) = KeepReplaced(fresh: true);
+        }
+
+        (Guid, Dictionary<int, int>) KeepReplaced(bool fresh) => ReplacedFilesNote.Keep(
+            paths!, item.Id, series.Id, item.QueuedAt, backedBefore.ToDictionary(b => b.ChapterId, b => b.FileId), fresh);
+
         using var journal = MoveJournal.Begin(paths, MoveCommit.FileRecorded, series.Id, [rootFolder], logger);
         var earlier = direct is null ? null : await EarlierTryAsync(item, series, ct);
         var converted = (await db.ChapterFiles.AsNoTracking()
@@ -1047,12 +1054,6 @@ public class TorrentImportService(
         Series series, RootFolder rootFolder, IReadOnlyList<BackedChapter> backedBefore, DownloadQueueItem item,
         IReadOnlySet<int> importedFileIds, Guid groupId, CancellationToken ct)
     {
-        if (await db.UpgradeHistory.AnyAsync(h => h.GroupId == groupId && h.RevertedAtUtc != null, ct))
-        {
-            // The user undid what an earlier try replaced, and a group is reverted only once.
-            groupId = Guid.NewGuid();
-        }
-
         async Task<Guid?> GroupAsync() => await db.UpgradeHistory.AnyAsync(h => h.GroupId == groupId, ct) ? groupId : null;
         var backedNow = await db.Chapters
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)

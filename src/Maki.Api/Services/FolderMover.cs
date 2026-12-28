@@ -182,19 +182,7 @@ internal static class FolderMover
         Directory.CreateDirectory(target);
         foreach (var file in Directory.GetFiles(source))
         {
-            var to = Path.Combine(target, Path.GetFileName(file));
-            if (File.Exists(to) && FileIdentity.Compare(file, to) == FileSameness.Different && SameBytes(file, to))
-            {
-                File.Delete(file);
-                continue;
-            }
-
-            for (var i = 2; File.Exists(to); i++)
-            {
-                to = Path.Combine(target, $"{Path.GetFileNameWithoutExtension(file)} ({i}){Path.GetExtension(file)}");
-            }
-
-            UpgradeTrash.PlaceFile(file, to);
+            PlaceBeside(file, Path.Combine(target, Path.GetFileName(file)));
         }
 
         foreach (var dir in Directory.GetDirectories(source))
@@ -206,6 +194,27 @@ internal static class FolderMover
         {
             Directory.Delete(source);
         }
+    }
+
+    /// <summary>
+    /// Moves a file to <paramref name="to"/>, or to a free name beside it when a different file is there. Goes when the
+    /// same file is there already.
+    /// </summary>
+    public static void PlaceBeside(string file, string to)
+    {
+        if (File.Exists(to) && FileIdentity.Compare(file, to) == FileSameness.Different && SameBytes(file, to))
+        {
+            File.Delete(file);
+            return;
+        }
+
+        var free = to;
+        for (var i = 2; File.Exists(free); i++)
+        {
+            free = Path.Combine(Path.GetDirectoryName(to)!, $"{Path.GetFileNameWithoutExtension(to)} ({i}){Path.GetExtension(to)}");
+        }
+
+        UpgradeTrash.PlaceFile(file, free);
     }
 
     public static bool SameBytes(string a, string b)
@@ -251,16 +260,25 @@ internal static class FolderMover
         }
     }
 
-    /// <summary>What the original misses comes back out of the copy, and the copy goes once the original has all of it.</summary>
+    /// <summary>
+    /// What the original misses comes back out of the copy, and the copy goes once the original has all of it. The copy
+    /// was whole when it took its place, so a file that differs now was changed there since and is kept beside.
+    /// </summary>
     private static void TakeBack(string copy, string original)
     {
         RestoreMissing(copy, original);
-        foreach (var file in Directory.EnumerateFiles(copy, "*", SearchOption.AllDirectories))
+        foreach (var file in Directory.GetFiles(copy, "*", SearchOption.AllDirectories))
         {
-            var kept = new FileInfo(Path.Combine(original, Path.GetRelativePath(copy, file)));
-            if (!kept.Exists || kept.Length < new FileInfo(file).Length)
+            var kept = Path.Combine(original, Path.GetRelativePath(copy, file));
+            if (UpgradeTrash.StampOf(kept) is not { } there || UpgradeTrash.StampOf(file) is not { } here)
             {
-                throw new IOException($"{kept.FullName} is not whole; kept the copy at {copy}");
+                throw new IOException($"{kept} is not there; kept the copy at {copy}");
+            }
+
+            // A copy keeps the write time, to the two seconds some file systems round it to.
+            if (there.Length != here.Length || (there.Written - here.Written).Duration() > TimeSpan.FromSeconds(2))
+            {
+                PlaceBeside(file, kept);
             }
         }
 

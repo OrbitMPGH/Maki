@@ -495,10 +495,11 @@ public sealed class MoveJournal : IDisposable
             return FolderMover.Undo(from, to, step.State == Landed);
         }
 
-        // A rename that only changes the case goes through the other name.
-        var source = Directory.Exists(to) ? to : to + SeriesRenameService.TempSuffix;
+        // A rename that only changes the case goes through the other name, which nobody else uses.
+        var halfway = to + SeriesRenameService.TempSuffix;
         if (!Directory.Exists(from))
         {
+            var source = Directory.Exists(to) ? to : halfway;
             if (!Directory.Exists(source))
             {
                 return false;
@@ -506,14 +507,21 @@ public sealed class MoveJournal : IDisposable
 
             Directory.CreateDirectory(Path.GetDirectoryName(from)!);
             Directory.Move(source, from);
+            return true;
         }
-        else if (LibraryPaths.IsSameDirectory(from, to))
+
+        if (Directory.Exists(halfway))
+        {
+            FolderMover.Merge(halfway, from);
+        }
+
+        if (LibraryPaths.IsSameDirectory(from, to))
         {
             SeriesRenameService.MovePath(to, from, Directory.Move);
         }
-        else if (step.State == Landed && Directory.Exists(source))
+        else if (step.State == Landed && Directory.Exists(to))
         {
-            FolderMover.Merge(source, from);
+            FolderMover.Merge(to, from);
         }
 
         return true;
@@ -522,8 +530,14 @@ public sealed class MoveJournal : IDisposable
     /// <summary>False when there is nothing at either place.</summary>
     private static bool UndoFile(Step step, string from, string to, ILogger logger)
     {
+        var halfway = to + SeriesRenameService.TempSuffix;
         if (File.Exists(from))
         {
+            if (File.Exists(halfway))
+            {
+                FolderMover.PlaceBeside(halfway, from);
+            }
+
             if (SeriesRenameService.SamePathIgnoringCase(from, to) && File.Exists(to) && LibraryPaths.IsSameFile(from, to))
             {
                 SeriesRenameService.MovePath(to, from, File.Move);
@@ -546,7 +560,7 @@ public sealed class MoveJournal : IDisposable
             return true;
         }
 
-        var source = File.Exists(to) ? to : to + SeriesRenameService.TempSuffix;
+        var source = File.Exists(to) ? to : halfway;
         if (UpgradeTrash.StampOf(source) is not { } stamp)
         {
             return false;
@@ -631,8 +645,14 @@ public sealed class MoveJournal : IDisposable
             return await RootAvailability.IsOnlineAsync(place.Path, holdsFiles: false, ct);
         }
 
-        // The last series may have moved out, and an empty folder is also what an unmounted share leaves.
         var root = roots[place.Root];
+        if (place.Mounted == true && IsMounted(root) == false)
+        {
+            // Whatever is listed now is in the folder the share is mounted over.
+            return false;
+        }
+
+        // The last series may have moved out, and an empty folder is also what an unmounted share leaves.
         return await RootAvailability.IsOnlineAsync(root, holdsFiles: true, ct) ||
                (await RootAvailability.IsOnlineAsync(root, holdsFiles: false, ct) && IsMounted(root) == place.Mounted);
     }

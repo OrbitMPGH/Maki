@@ -1777,17 +1777,34 @@ public class TorrentImportServiceTests : IDisposable
         Assert.All(check.UpgradeHistory.ToList(), h => Assert.True(File.Exists(Path.Combine(_root, h.TrashPath!))));
     }
 
-    [Fact]
-    public async Task One_revert_undoes_an_import_that_took_two_tries()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_revert_undoes_an_import_that_took_several_tries(bool revertedBetween)
     {
         var (series, item) = SeedLibrary();
         SeedVolumeDownload(1, 2, 3, 4, 5, 6);
-        var added = 0;
-        using var cut = new CutOff(Paths, db => db.ChangeTracker.Entries<UpgradeHistory>().Any(e => e.State == EntityState.Added) && ++added == 3, _root);
-        await using (var db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(cut).Options))
+        UpgradeRevertService Reverts(MakiDbContext db) => new(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
+            NullLogger<UpgradeRevertService>.Instance, Paths);
+        async Task CutOffAtTheThirdFileAsync()
         {
+            var added = 0;
+            using var cut = new CutOff(Paths, db => db.ChangeTracker.Entries<UpgradeHistory>().Any(e => e.State == EntityState.Added) && ++added == 3, _root);
+            await using var db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(cut).Options);
             await Assert.ThrowsAsync<DbUpdateException>(() => Service(context: db).ImportAsync(
                 item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None));
+        }
+
+        await CutOffAtTheThirdFileAsync();
+        if (revertedBetween)
+        {
+            await using (var db = _db.NewContext())
+            {
+                var first = db.UpgradeHistory.Select(h => h.GroupId!.Value).Distinct().Single();
+                Assert.Equal(UpgradeRevertError.None, (await Reverts(db).RevertGroupAsync(first, null, CancellationToken.None)).Error);
+            }
+
+            await CutOffAtTheThirdFileAsync();
         }
 
         var outcome = await Service().ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None);
@@ -1795,9 +1812,7 @@ public class TorrentImportServiceTests : IDisposable
         Assert.Equal(4, outcome.Deleted);
         using var context = _db.NewContext();
         Assert.Equal(6, context.UpgradeHistory.Count(h => h.GroupId == outcome.HistoryGroupId));
-        var reverts = new UpgradeRevertService(context, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
-            NullLogger<UpgradeRevertService>.Instance, Paths);
-        Assert.Equal(UpgradeRevertError.None, (await reverts.RevertGroupAsync(outcome.HistoryGroupId!.Value, null, CancellationToken.None)).Error);
+        Assert.Equal(UpgradeRevertError.None, (await Reverts(context).RevertGroupAsync(outcome.HistoryGroupId!.Value, null, CancellationToken.None)).Error);
         using var check = _db.NewContext();
         Assert.Equal(6, check.ChapterFiles.Count());
         Assert.All(check.Chapters.ToList(), c => Assert.NotNull(c.ChapterFileId));

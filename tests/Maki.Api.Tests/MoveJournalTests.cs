@@ -153,6 +153,69 @@ public sealed class MoveJournalTests : IDisposable
         Assert.Equal(2, Directory.GetFiles(_a.Path, "*", SearchOption.AllDirectories).Length);
     }
 
+    [Fact]
+    public async Task A_file_changed_in_the_new_place_before_the_move_goes_back_is_kept()
+    {
+        var aside = FolderMover.AsideName(At(_a, "Berserk"));
+        using (BeginSeriesMove())
+        {
+            Write(_b, "Berserk/1.cbz", "a new file");
+            Write(_b, "Berserk/deep/2.cbz");
+            Directory.Move(At(_a, "Berserk"), aside);
+        }
+
+        await RecoverAsync();
+
+        AssertWholeAt(_a, _b);
+        Assert.Equal("a new file", File.ReadAllText(At(_a, "Berserk/1 (2).cbz")));
+        Assert.Equal(3, Directory.GetFiles(_a.Path, "*", SearchOption.AllDirectories).Length);
+    }
+
+    /// <summary>A rename that only changes the case goes through a third name.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_case_only_rename_cut_off_between_its_two_moves_goes_back(bool madeAgain)
+    {
+        using (var journal = Begin(MoveCommit.SeriesRenamed, value: "berserk"))
+        {
+            journal.Moving(At(_a, "Berserk"), At(_a, "berserk"), folder: true);
+            Directory.Move(At(_a, "Berserk"), At(_a, "berserk.maki-rename"));
+        }
+
+        if (madeAgain)
+        {
+            Write(_a, "Berserk/3.cbz", "new");
+        }
+
+        await RecoverAsync();
+
+        AssertWholeAt(_a, _b);
+        Assert.Equal("Berserk", Path.GetFileName(Assert.Single(Directory.GetDirectories(_a.Path))));
+        Assert.Equal(madeAgain, File.Exists(At(_a, "Berserk/3.cbz")));
+    }
+
+    /// <summary>Only Linux can tell a mount from the folder below it.</summary>
+    [Fact]
+    public async Task A_root_that_lost_its_mount_keeps_the_note_whatever_is_listed_below_it()
+    {
+        using (BeginSeriesMove())
+        {
+            Directory.Move(At(_a, "Berserk"), At(_b, "Berserk"));
+        }
+
+        Write(_a, "below the mount.txt");
+        var note = Assert.Single(Notes());
+        var text = File.ReadAllText(note);
+        Assert.Equal(OperatingSystem.IsLinux(), text.Contains("\"Mounted\":false"));
+        File.WriteAllText(note, text.Replace("\"Mounted\":false", "\"Mounted\":true"));
+
+        await RecoverAsync();
+
+        Assert.Equal(OperatingSystem.IsLinux(), File.Exists(At(_b, "Berserk/1.cbz")));
+        Assert.Equal(OperatingSystem.IsLinux(), Notes().Length == 1);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

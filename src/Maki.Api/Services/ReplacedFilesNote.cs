@@ -22,10 +22,12 @@ internal static class ReplacedFilesNote
         Path.Combine(MoveJournal.Folder(paths), itemId.ToString(CultureInfo.InvariantCulture) + Extension);
 
     /// <summary>The files as an earlier try of the item found them, else <paramref name="now"/>, which is written down.</summary>
-    public static (Guid GroupId, Dictionary<int, int> FileByChapter) Keep(AppPaths paths, int itemId, int seriesId, DateTime queuedAt, Dictionary<int, int> now)
+    /// <param name="fresh">Whether to pass over what an earlier try found.</param>
+    public static (Guid GroupId, Dictionary<int, int> FileByChapter) Keep(
+        AppPaths paths, int itemId, int seriesId, DateTime queuedAt, Dictionary<int, int> now, bool fresh = false)
     {
         var path = PathOf(paths, itemId);
-        if (File.Exists(path))
+        if (!fresh && File.Exists(path))
         {
             try
             {
