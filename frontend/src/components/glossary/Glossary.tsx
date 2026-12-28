@@ -14,6 +14,9 @@ const LANGUAGE: Record<GlossaryLanguage, MessageDescriptor> = {
   zh: msg`Chinese`,
 }
 
+/** Words on a card before no related one is added, so a card stays short enough to be read. */
+const MAX_WITH_RELATED = 3
+
 /** The hover card: each word with its original script, language and meaning, then its counterpart. */
 export function GlossaryCard({ entries, note }: { entries: readonly GlossaryEntry[]; note?: string | null }) {
   const label = useLabel()
@@ -21,7 +24,7 @@ export function GlossaryCard({ entries, note }: { entries: readonly GlossaryEntr
   const pairs: GlossaryEntry[] = []
   for (const entry of entries) {
     const pair = entry.pair ? glossaryEntry(entry.pair) : undefined
-    if (pair && !shown.has(pair.term)) {
+    if (pair && !shown.has(pair.term) && shown.size < MAX_WITH_RELATED) {
       shown.add(pair.term)
       pairs.push(pair)
     }
@@ -32,11 +35,11 @@ export function GlossaryCard({ entries, note }: { entries: readonly GlossaryEntr
       <div className="gloss-head">
         <span className="gloss-term">{entry.term}</span>
         {entry.script && (
-          <span className="gloss-script" lang={entry.lang === 'zh' ? 'zh-Hans' : entry.lang}>
+          <span className="gloss-script" lang={entry.lang === 'zh' ? 'zh-Hans' : (entry.lang ?? undefined)}>
             {entry.script}
           </span>
         )}
-        <span className="gloss-lang">{label(LANGUAGE[entry.lang])}</span>
+        {entry.lang && <span className="gloss-lang">{label(LANGUAGE[entry.lang])}</span>}
       </div>
       <p className="gloss-def">{label(entry.definition)}</p>
     </div>
