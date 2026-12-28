@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { heldQueueRow, heldRowArrived, patchQueuePage, patchSeriesQueueChapters, queueByChapter } from './queuePatch'
+import {
+  heldQueueRow,
+  heldRowArrived,
+  patchQueuePage,
+  patchQueueSeriesPage,
+  patchQueueWaiting,
+  patchSeriesQueueChapters,
+  queueByChapter,
+} from './queuePatch'
+import type { QueueSeriesPageDto } from './queueSeries'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 
 const item = (id: number, status = 'Queued', chapterId: number | null = id): QueueItemDto =>
@@ -121,5 +130,63 @@ describe('a volume in place of chapters', () => {
   it('that nobody asked chapters of stands for none', () => {
     const rows = [{ id: 3, chapterId: 13, status: 'Queued' }]
     expect(patchSeriesQueueChapters(rows, volume('Downloading', null))).toBe(rows)
+  })
+})
+
+describe('patchQueueSeriesPage', () => {
+  const list = (running: QueueItemDto[]): QueueSeriesPageDto => ({
+    running,
+    series: [{ seriesId: 1, waiting: 500 } as QueueSeriesPageDto['series'][number]],
+    total: 1,
+    waiting: 500,
+    queueSeconds: 100,
+  })
+
+  it('takes the page progress of a download without asking for the list again', () => {
+    const onMoved = vi.fn()
+    let page: QueueSeriesPageDto | undefined = list([item(1, 'Downloading')])
+    const { series } = page
+    for (let done = 1; done <= 40; done++) {
+      page = patchQueueSeriesPage(page, { ...item(1, 'Downloading'), pagesTotal: 40, pagesDone: done }, onMoved)
+    }
+    expect(page?.running.map((q) => q.pagesDone)).toEqual([40])
+    // The rows below are drawn by reference, so the same list means that none of them draws again.
+    expect(page?.series).toBe(series)
+    expect(onMoved).not.toHaveBeenCalled()
+  })
+
+  it('gives the next chapter of a series the card of the finished one, and asks once per change', () => {
+    const onMoved = vi.fn()
+    const finished = patchQueueSeriesPage(list([item(1, 'Importing'), item(9, 'Downloading')]), item(1, 'Completed'), onMoved)
+    expect(finished?.running.map((q) => [q.id, q.status])).toEqual([[1, 'Completed'], [9, 'Downloading']])
+    const next = patchQueueSeriesPage(finished, item(2, 'FetchingPages'), onMoved)
+    expect(next?.running.map((q) => q.id)).toEqual([2, 9])
+    expect(onMoved).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops a download that was cancelled or failed', () => {
+    for (const status of ['Cancelled', 'Failed']) {
+      const onMoved = vi.fn()
+      expect(patchQueueSeriesPage(list([item(1, 'Downloading')]), item(1, status), onMoved)?.running).toEqual([])
+      expect(onMoved).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('asks for the list when a waiting row changes, which only the server can count', () => {
+    const onMoved = vi.fn()
+    const old = list([])
+    expect(patchQueueSeriesPage(old, item(3, 'Resolving'), onMoved)).toBe(old)
+    expect(onMoved).toHaveBeenCalledOnce()
+    expect(patchQueueSeriesPage(undefined, item(3), onMoved)).toBeUndefined()
+    expect(onMoved).toHaveBeenCalledOnce()
+  })
+})
+
+describe('patchQueueWaiting', () => {
+  it('drops a row that started or finished and replaces one that changed', () => {
+    const rows = [item(1), item(2)]
+    expect(patchQueueWaiting(rows, item(1, 'Downloading'))?.map((q) => q.id)).toEqual([2])
+    expect(patchQueueWaiting(rows, item(2, 'Failed'))?.map((q) => q.status)).toEqual(['Queued', 'Failed'])
+    expect(patchQueueWaiting(rows, item(7))).toBe(rows)
   })
 })

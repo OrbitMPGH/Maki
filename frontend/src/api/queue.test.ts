@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { queueDownloading } from './queue'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { i18n } from '@lingui/core'
+import { queueDownloading, queueRangesText, queueRunText } from './queue'
 
 const summary = { active: 5, awaitingImport: 0, failed: 0 }
 
@@ -16,5 +17,24 @@ describe('queueDownloading', () => {
 
   it('never goes below zero while a removal is only half counted', () => {
     expect(queueDownloading({ ...summary, active: 2, queued: 3 })).toBe(0)
+  })
+})
+
+describe('queueRunText', () => {
+  beforeAll(() => i18n.loadAndActivate({ locale: 'en', messages: {} }))
+
+  const run = { ranges: [], moreRanges: 0, chapters: 0, chapterTitle: null, releases: 0, releaseTitle: null }
+
+  it('folds ranges into one label and says when some are left out', () => {
+    expect(queueRangesText([{ from: 42, to: 129 }], 0)).toBe('Ch. 42–129')
+    expect(queueRangesText([{ from: 1, to: 4 }, { from: 7, to: 7 }, { from: 9.5, to: 9.5 }], 2)).toBe('Ch. 1–4, 7, 9.5 and more')
+    expect(queueRangesText([], 0)).toBeNull()
+  })
+
+  it('names what has no number', () => {
+    expect(queueRunText({ ...run, chapters: 1, chapterTitle: 'Epilogue' })).toBe('Epilogue')
+    expect(queueRunText({ ...run, chapters: 1 })).toBe('One-shot')
+    expect(queueRunText({ ...run, releases: 1, releaseTitle: 'Vol. 3 [Digital]' })).toBe('Vol. 3 [Digital]')
+    expect(queueRunText({ ...run, releases: 2 })).toBe('2 releases')
   })
 })

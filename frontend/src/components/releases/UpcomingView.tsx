@@ -18,7 +18,7 @@ export const UPCOMING_DAYS = 35
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function startOfDay(value: Date): Date {
+export function startOfDay(value: Date): Date {
   return new Date(value.getFullYear(), value.getMonth(), value.getDate())
 }
 
@@ -27,7 +27,7 @@ function dayIndex(today: Date, value: string | Date): number {
   return Math.round((startOfDay(new Date(value)).getTime() - today.getTime()) / DAY_MS)
 }
 
-interface Placed {
+export interface Placed {
   item: UpcomingSeriesDto
   /** Inclusive day indexes, unclamped. Null when only an announced date places the series. */
   span: [number, number] | null
@@ -35,7 +35,8 @@ interface Placed {
   first: number
 }
 
-function place(items: UpcomingSeriesDto[], today: Date): Placed[] {
+/** The series with a day to stand on, the soonest first. */
+export function place(items: UpcomingSeriesDto[], today: Date): Placed[] {
   return items
     .map((item) => {
       const { windowStart, windowEnd, announcedAt, state } = item.outlook
