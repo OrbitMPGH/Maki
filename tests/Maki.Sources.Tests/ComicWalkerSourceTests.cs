@@ -103,6 +103,32 @@ public class ComicWalkerSourceTests
     }
 
     [Fact]
+    public async Task ListChapters_numbers_sections_unless_two_episodes_share_one()
+    {
+        static string Episode(string id, string title, bool active = true) =>
+            $"{{\"id\":\"{id}\",\"code\":\"{id}\",\"title\":\"{title}\",\"type\":\"normal\",\"isActive\":{(active ? "true" : "false")}}}";
+        var episodes = string.Join(",",
+            Episode("a", "第一章　最初の村"),
+            Episode("b", "第二十八章　ミリア⑩"),
+            Episode("c", "第二十八章　ミリア①"),
+            Episode("d", "第三章　森"),
+            Episode("e", "第三章　川"),
+            Episode("f", "第四章　海"),
+            Episode("g", "第四章　山", active: false));
+        var source = SourceFor(new()
+        {
+            ["details/work"] =
+                $"{{\"work\":{{\"code\":\"KC_001278_S\",\"title\":\"t\",\"language\":\"ja\"}},\"latestEpisodes\":{{\"result\":[{episodes}]}}}}"
+        });
+
+        var chapters = await source.ListChaptersAsync("KC_001278_S");
+
+        Assert.Equal(
+            [("a", 1m), ("b", 28.91m), ("c", 28.1m), ("d", null), ("e", null), ("f", null)],
+            chapters.Select(c => (c.SourceChapterId, c.Number)).OrderBy(c => c.SourceChapterId, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task ListChapters_is_normalized()
     {
         var chapters = await WithWork().ListChaptersAsync("KC_002386_S");

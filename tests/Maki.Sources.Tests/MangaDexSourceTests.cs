@@ -405,6 +405,47 @@ public class MangaDexSourceTests
     }
 
     [Fact]
+    public async Task The_group_that_stands_for_no_group_is_passed_over()
+    {
+        var chapter = FeedChapter("11111111-1111-1111-1111-111111111111", "9", null, 31, official: false)
+            .Replace("\"id\":\"g\"", "\"id\":\"00e03853-1b96-4f41-9542-c71b8692033b\"")
+            .Replace("}}]}", "}},{\"id\":\"u\",\"type\":\"user\",\"attributes\":{\"username\":\"someone\"}}]}")
+            .Replace("\"title\":null", "\"title\":\"Love &amp; War\"");
+        var factory = new FakeHttpClientFactory(new()
+        {
+            ["feed"] = $"{{\"result\":\"ok\",\"response\":\"collection\",\"limit\":500,\"offset\":0,\"total\":1,\"data\":[{chapter}]}}"
+        });
+
+        var listed = Assert.Single(await new MangaDexSource(factory).ListChaptersAsync("2bc33c69"));
+
+        Assert.Equal("someone", listed.Group);
+        Assert.Equal("Love & War", listed.Title);
+        Assert.Contains("includeFuturePublishAt=0", Assert.Single(factory.Requests));
+    }
+
+    [Theory]
+    [InlineData(0, null, null, false)]
+    [InlineData(1, "2026-09-02T00:00:00+00:00", "2026-11-02T00:00:00+00:00", false)]
+    [InlineData(1, "2026-09-02T00:00:00+00:00", "2026-09-02T00:00:00+00:00", true)]
+    [InlineData(24, "2026-09-02T00:00:00+00:00", "2026-11-02T00:00:00+00:00", true)]
+    public async Task A_chapter_that_links_elsewhere_is_listed_when_its_pages_are_here(
+        int pages, string? readableAt, string? updatedAt, bool listed)
+    {
+        var chapter = FeedChapter("11111111-1111-1111-1111-111111111111", "9", "https://fan.example/z", pages, official: false);
+        if (readableAt is not null)
+        {
+            chapter = chapter.Replace("\"publishAt\"", $"\"readableAt\":\"{readableAt}\",\"updatedAt\":\"{updatedAt}\",\"publishAt\"");
+        }
+
+        var source = new MangaDexSource(new FakeHttpClientFactory(new()
+        {
+            ["feed"] = $"{{\"result\":\"ok\",\"response\":\"collection\",\"limit\":500,\"offset\":0,\"total\":1,\"data\":[{chapter}]}}"
+        }));
+
+        Assert.Equal(listed ? 1 : 0, (await source.ListChaptersAsync("2bc33c69")).Count);
+    }
+
+    [Fact]
     public async Task The_listing_carries_page_counts_and_the_publishers_numbering()
     {
         var data = string.Join(",",

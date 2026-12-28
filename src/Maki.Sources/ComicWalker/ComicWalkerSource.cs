@@ -137,6 +137,16 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
             throw BodyText.Unexpected(url, body);
         }
 
+        // Counted over the paid episodes too, so a number does not come and go with the free window.
+        var shared = episodes.EnumerateArray()
+            .Where(e => e.GetString("type") == "normal")
+            .Select(e => ChapterNumberParser.Parse(e.GetString("title")).NumberWithPart ?? SectionNumber(e.GetString("title")))
+            .OfType<decimal>()
+            .GroupBy(n => n)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet();
+
         var chapters = new List<SourceChapter>();
         foreach (var episode in episodes.EnumerateArray())
         {
@@ -178,12 +188,16 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
 
             DateTime? releaseDate = episode.UtcDateOrNull("updateDate");
 
+            // Episodes that share a section stay unnumbered: under one number, all but one would be dropped.
+            var number = ChapterNumberParser.Parse(episodeTitle).NumberWithPart ??
+                         (SectionNumber(episodeTitle) is { } section && !shared.Contains(section) ? section : null);
+
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
                 id,
                 episodeTitle,
-                ChapterNumberParser.Parse(episodeTitle).NumberWithPart,
+                number,
                 Volume: null,
                 Title: displayTitle,
                 Language: language,
@@ -193,6 +207,8 @@ public partial class ComicWalkerSource(IHttpClientFactory httpClientFactory) : I
 
         return SourceChapterList.Normalize(chapters);
     }
+
+    private static decimal? SectionNumber(string? title) => ChapterNumberParser.ParseSection(title).NumberWithPart;
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
