@@ -323,6 +323,11 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         foreach (var key in await scheduler.GetJobKeys(Quartz.Impl.Matchers.GroupMatcher<Quartz.JobKey>.AnyGroup()))
         {
             var job = (await scheduler.GetJobDetail(key))!.JobType;
+            var takes = job.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType).ToList();
+            Assert.True(
+                !takes.Any(t => t.Namespace?.StartsWith("Maki.Metadata") == true && t.Name.EndsWith("Installer"))
+                || takes.Contains(typeof(Maki.Api.Jobs.ArtifactBuildGate)),
+                $"{job.Name} installs an artifact without waiting on the build gate");
             if (job.GetConstructors().Any(c => c.GetParameters().Any(p =>
                     p.ParameterType == typeof(Maki.Api.Jobs.ArtifactBuildGate) && !p.HasDefaultValue)))
             {

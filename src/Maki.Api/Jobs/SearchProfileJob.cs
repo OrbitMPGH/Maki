@@ -12,7 +12,7 @@ namespace Maki.Api.Jobs;
 /// </summary>
 [DisallowConcurrentExecution]
 public class SearchProfileJob(
-    SearchProfileInstaller installer, IMessageCatalog messages, ILogger<SearchProfileJob> logger) : IJob
+    SearchProfileInstaller installer, ArtifactBuildGate gate, IMessageCatalog messages, ILogger<SearchProfileJob> logger) : IJob
 {
     public static readonly JobKey Key = new("search-profiles");
 
@@ -24,9 +24,12 @@ public class SearchProfileJob(
 
         try
         {
+            // One heavy build at a time across every job here; see ArtifactBuildGate.
+            using var build = await gate.EnterAsync(nameof(SearchProfileJob), context.CancellationToken);
             var result = await installer.InstallAsync(force, context.CancellationToken);
             if (result.Installed)
             {
+                build.MarkBuilt();
                 logger.LogInformation("Search profiles: {Outcome}", Outcome(result.Reason, result.ReasonArgs));
             }
             else
