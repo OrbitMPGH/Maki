@@ -150,12 +150,16 @@ public class TapasChapterRenumberRepairService(
                 renumbered++;
             }
 
-            await MoveMarksAsync(mapping.SeriesId, before, chapters, ct);
+            var highest = await MoveMarksAsync(mapping.SeriesId, before, chapters, ct);
             renumberedSeriesIds.Add(mapping.SeriesId);
             if (kavita && chapters.Any(c => c.ChapterFile is not null && c.Number != before[c.Id]))
             {
                 heldSeriesIds.Add(mapping.SeriesId);
                 db.AppConfig.Add(KavitaNumberHold.For(mapping.SeriesId));
+                if (highest is { } old)
+                {
+                    db.AppConfig.Add(KavitaNumberHold.OldReads(mapping.SeriesId, old));
+                }
             }
         }
 
@@ -196,10 +200,12 @@ public class TapasChapterRenumberRepairService(
     /// chapter they finished came from somewhere else and stays.
     /// <para>
     /// Kavita keeps its read marks by number and a tracker its count, so both go on calling a new chapter read
-    /// when the one that had its number was. Marked unread here, neither import touches it.
+    /// when the one that had its number was. Marked unread here, neither import touches it, until the reader is
+    /// past the old numbers in Kavita (<see cref="ExternalReadSyncService"/>).
     /// </para>
     /// </summary>
-    private async Task MoveMarksAsync(
+    /// <returns>The highest old number anyone had finished.</returns>
+    private async Task<decimal?> MoveMarksAsync(
         int seriesId, Dictionary<int, decimal?> before, List<Chapter> chapters, CancellationToken ct)
     {
         var after = chapters.ToDictionary(c => c.Id, c => c.Number);
@@ -209,12 +215,14 @@ public class TapasChapterRenumberRepairService(
                 .ToListAsync(ct))
             .Where(p => before.ContainsKey(p.ChapterId))
             .ToLookup(p => p.UserId, p => p.ChapterId);
+        var moved = new HashSet<int>();
         foreach (var state in await db.ReadingStates.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId).ToListAsync(ct))
         {
             var old = (double)(finished[state.UserId].Max(id => before[id]) ?? 0);
             var now = (double)(finished[state.UserId].Max(id => after[id]) ?? 0);
             if (state.MaxChapter == old || (state.MaxChapter < old && state.MaxChapter > now))
             {
+                moved.Add(state.UserId);
                 state.MaxChapter = now;
                 state.UpdatedAt = DateTime.UtcNow;
             }
@@ -223,7 +231,7 @@ public class TapasChapterRenumberRepairService(
         var touched = (await db.ChapterProgress.IgnoreQueryFilters()
                 .Where(p => p.SeriesId == seriesId).Select(p => new { p.UserId, p.ChapterId }).ToListAsync(ct))
             .Select(p => (p.UserId, p.ChapterId)).ToHashSet();
-        foreach (var reader in finished)
+        foreach (var reader in finished.Where(r => moved.Contains(r.Key)))
         {
             var oldNumbers = reader.Select(id => before[id]).ToHashSet();
             var now = DateTime.UtcNow;
@@ -235,6 +243,8 @@ public class TapasChapterRenumberRepairService(
                     UserId = reader.Key, SeriesId = seriesId, ChapterId = c.Id, UnreadAt = now, StartedAt = now, UpdatedAt = now
                 }));
         }
+
+        return finished.SelectMany(r => r).Max(id => before[id]);
     }
 
     private async Task<string?> ReasonToSkipAsync(

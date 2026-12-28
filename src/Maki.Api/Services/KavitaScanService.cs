@@ -32,6 +32,7 @@ public class KavitaScanService(
     /// <summary>A failed scan request is retried after 1, 2 and 4 minutes, then dropped.</summary>
     internal static readonly TimeSpan ScanRetryBase = TimeSpan.FromMinutes(1);
     internal const int MaxScanAttempts = 4;
+    private static readonly TimeSpan HoldCheckInterval = TimeSpan.FromHours(1);
 
     /// <param name="NewCover">Somebody chose the cover in Maki, so it goes over a locked one.</param>
     private sealed record PushWork(string SeriesFolder, DateTime NotBefore, int AttemptsLeft, bool NewCover = false);
@@ -64,15 +65,22 @@ public class KavitaScanService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(FlushInterval);
+        var nextHoldCheck = DateTime.MinValue;
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            if (_pendingScans.IsEmpty && _pendingPushes.IsEmpty)
-            {
-                continue;
-            }
-
             try
             {
+                if (DateTime.UtcNow >= nextHoldCheck)
+                {
+                    nextHoldCheck = DateTime.UtcNow + HoldCheckInterval;
+                    await QueueHeldAsync(stoppingToken);
+                }
+
+                if (_pendingScans.IsEmpty && _pendingPushes.IsEmpty)
+                {
+                    continue;
+                }
+
                 await FlushAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -83,6 +91,20 @@ public class KavitaScanService(
             {
                 logger.LogWarning(ex, "Kavita notification flush failed");
             }
+        }
+    }
+
+    /// <summary>
+    /// Queues the scans a <see cref="KavitaNumberHold"/> still waits for: a restart forgets a queued one, and one
+    /// Kavita refused too often is dropped, which would leave the series held for good.
+    /// </summary>
+    internal async Task QueueHeldAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        foreach (var (seriesId, folder) in await KavitaNumberHold.UnscannedAsync(
+                     scope.ServiceProvider.GetRequiredService<MakiDbContext>(), ct))
+        {
+            _pendingScans.TryAdd(folder, new ScanWork(seriesId, DateTime.MinValue, 0));
         }
     }
 

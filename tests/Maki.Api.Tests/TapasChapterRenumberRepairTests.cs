@@ -277,7 +277,7 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
         Assert.Equal([3d, 3d, 40d, 6d], db.ReadingStates.OrderBy(r => r.UserId).Select(r => r.MaxChapter));
         // The last episode is chapter 4 now, which Kavita and the trackers still call read.
         var last = db.Chapters.Single(c => c.Number == 4).Id;
-        Assert.Equal([(1, last), (2, last), (3, last)], db.ChapterProgress.Where(p => p.UnreadAt != null && !p.Completed)
+        Assert.Equal([(1, last), (2, last)], db.ChapterProgress.Where(p => p.UnreadAt != null && !p.Completed)
             .OrderBy(p => p.UserId).AsEnumerable().Select(p => (p.UserId, p.ChapterId)));
     }
 
@@ -302,9 +302,13 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
             });
         }
 
+        _db.SeedUser("reader");
+        Read(series, userId: 1, chapters: 4, mark: 4);
         await Service().RepairAsync();
 
         using var after = _db.NewContext();
+        Assert.Equal(held, await KavitaNumberHold.MayBeOldAsync(after, series, 4, default));
+        Assert.False(await KavitaNumberHold.MayBeOldAsync(after, series, 5, default));
         Assert.Equal(held, await KavitaNumberHold.HoldsAsync(after, series, default));
         Assert.Equal(held ? [("inbox.tapas.kavitaPaused", (int?)series)] : [],
             _inbox.Raised.Select(r => (r.Message.Key, r.Message.SeriesId)));

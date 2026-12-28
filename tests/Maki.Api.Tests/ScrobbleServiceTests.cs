@@ -1074,6 +1074,7 @@ public class ScrobbleServiceTests
             seed.SaveChanges();
             if (hold is not (null or "old"))
             {
+                seed.AppConfig.Add(KavitaNumberHold.OldReads(series, 3));
                 seed.ChapterProgress.Add(new ChapterProgress
                 {
                     UserId = user, SeriesId = series, ChapterId = chapter.Id, UnreadAt = DateTime.UtcNow,

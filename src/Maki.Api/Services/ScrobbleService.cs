@@ -693,9 +693,6 @@ public partial class ScrobbleService(
                         logger.LogInformation(
                             "Marked {Count} chapter(s) read from Kavita for '{Title}'", marked, title);
                     }
-
-                    maxChapter = (decimal)await KavitaNumberHold.HighestReadAsync(
-                        scope.ServiceProvider.GetRequiredService<MakiDbContext>(), userId, localSeries.Id, progress.MaxChapter, ct);
                 }
                 catch (Exception e)
                 {
@@ -712,6 +709,12 @@ public partial class ScrobbleService(
             try
             {
                 using var scope = scopeFactory.CreateScope();
+                if (localSeries is not null)
+                {
+                    maxChapter = (decimal)await KavitaNumberHold.HighestReadAsync(
+                        scope.ServiceProvider.GetRequiredService<MakiDbContext>(), userId, localSeries.Id, progress.MaxChapter, ct);
+                }
+
                 var readingProgress = scope.ServiceProvider.GetRequiredService<ReadingProgressService>();
                 merged = await readingProgress.TrackKavitaAsync(
                     userId, series.Id, title, localSeries?.Id, (double)maxChapter, progress.MaxVolume, ct);

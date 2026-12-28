@@ -19,6 +19,7 @@ namespace Maki.Api.Services;
 public static class KavitaNumberHold
 {
     public const string KeyPrefix = "kavita.numberhold.";
+    private const string OldReadsPrefix = "kavita.oldreads.";
     private const string OldNumbers = "old";
     private const string Written = "written";
 
@@ -42,14 +43,30 @@ public static class KavitaNumberHold
         .ToHashSet();
 
     /// <summary>
-    /// The highest chapter Kavita may raise the reader's mark to once its reads are recorded. Kavita keeps its
-    /// read marks by number, so of a series that was held it still reports the old, higher ones.
+    /// The highest number any reader had finished under the old numbering. Kavita keeps its read marks by number,
+    /// so after the hold it still reports chapters up to there as read, whoever they are now.
+    /// </summary>
+    public static AppConfigEntry OldReads(int seriesId, decimal highest) =>
+        new() { Key = OldReadsKey(seriesId), Value = highest.ToString(CultureInfo.InvariantCulture) };
+
+    private static string OldReadsKey(int seriesId) => OldReadsPrefix + seriesId.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Whether what Kavita reports can be marks from before the renumbering: it has nothing read beyond them.</summary>
+    public static async Task<bool> MayBeOldAsync(MakiDbContext db, int seriesId, double reported, CancellationToken ct)
+    {
+        var key = OldReadsKey(seriesId);
+        var old = await db.AppConfig.Where(c => c.Key == key).Select(c => c.Value).FirstOrDefaultAsync(ct);
+        return old is not null && reported <= double.Parse(old, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The highest chapter Kavita may raise the reader's mark to, once its reads are recorded: not past what they
+    /// have read here while its report may be from before the renumbering.
     /// </summary>
     public static async Task<double> HighestReadAsync(
         MakiDbContext db, int userId, int seriesId, double reported, CancellationToken ct)
     {
-        var key = Key(seriesId);
-        if (!await db.AppConfig.AnyAsync(c => c.Key == key, ct))
+        if (!await MayBeOldAsync(db, seriesId, reported, ct))
         {
             return reported;
         }
@@ -59,6 +76,19 @@ public static class KavitaNumberHold
             .Join(db.Chapters.IgnoreQueryFilters(), p => p.ChapterId, c => c.Id, (_, c) => c.Number)
             .ToListAsync(ct);
         return Math.Min(reported, (double)(read.Max() ?? 0));
+    }
+
+    /// <summary>The held series whose files are done but whose scan Kavita never accepted, with their folders.</summary>
+    public static async Task<List<(int SeriesId, string Folder)>> UnscannedAsync(MakiDbContext db, CancellationToken ct)
+    {
+        var ids = (await db.AppConfig.AsNoTracking()
+                .Where(c => c.Key.StartsWith(KeyPrefix) && c.Value == Written).Select(c => c.Key).ToListAsync(ct))
+            .Select(k => int.Parse(k.AsSpan(KeyPrefix.Length), CultureInfo.InvariantCulture)).ToList();
+        return ids.Count == 0
+            ? []
+            : (await db.Series.IgnoreQueryFilters().Where(s => ids.Contains(s.Id))
+                .Select(s => new { s.Id, s.RootFolder!.Path, s.FolderName }).ToListAsync(ct))
+            .ConvertAll(s => (s.Id, Path.Combine(s.Path, s.FolderName)));
     }
 
     private static bool Holds(string? state) =>

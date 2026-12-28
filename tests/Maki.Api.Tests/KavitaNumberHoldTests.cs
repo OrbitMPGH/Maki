@@ -133,6 +133,54 @@ public sealed class KavitaNumberHoldTests : IDisposable
     }
 
     [Fact]
+    public async Task A_scan_a_restart_forgot_is_asked_for_again()
+    {
+        var id = Seed();
+        using var db = _db.NewContext();
+        var series = db.Series.Single(s => s.Id == id);
+        Write("Test Ch.3.cbz", series, db.Chapters.Single(c => c.Number == 2));
+        Write("Test Ch.2.cbz", series, db.Chapters.Single(c => c.IsOneShot));
+        var restarted = Scans();
+        await restarted.QueueHeldAsync(default);
+        Assert.Empty(restarted.PendingScans);
+
+        var before = Scans();
+        await Updated(id, before);
+        await restarted.QueueHeldAsync(default);
+
+        Assert.Equal(before.PendingScans, restarted.PendingScans);
+    }
+
+    /// <summary>Kavita still calls chapter 2 read, as the one that had the number before was.</summary>
+    [Theory]
+    [InlineData(2, 0, 0)]
+    [InlineData(3, 1, 3)]
+    public async Task A_chapter_marked_unread_by_the_renumbering_counts_once_kavita_is_past_the_old_marks(
+        int readTo, int marked, int highest)
+    {
+        var user = _db.SeedUser();
+        var id = Seed();
+        Release();
+        using (var db = _db.NewContext())
+        {
+            var now = DateTime.UtcNow;
+            db.AppConfig.Add(KavitaNumberHold.OldReads(id, 2));
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = user, SeriesId = id, ChapterId = db.Chapters.Single(c => c.Number == 2).Id,
+                UnreadAt = now, StartedAt = now, UpdatedAt = now
+            });
+            db.SaveChanges();
+        }
+
+        var read = KavitaProgress.Compute([new(1, 1, 20, 20, [.. Enumerable.Range(1, readTo).Select(n => new KavitaProgress.KavitaChapterDto(n, n, 20, 20, false))])]);
+
+        Assert.Equal(marked, await new ExternalReadSyncService(_db.ScopeFactory()).MarkAsync(user, id, read, default));
+        using var after = _db.NewContext();
+        Assert.Equal(highest, await KavitaNumberHold.HighestReadAsync(after, user, id, readTo, default));
+    }
+
+    [Fact]
     public async Task A_file_out_of_reach_keeps_the_hold()
     {
         var id = Seed();
