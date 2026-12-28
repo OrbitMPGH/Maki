@@ -257,17 +257,28 @@ public sealed class WatermarkPages(
     private Cleaned? CleanEncoded(byte[] page, List<WatermarkSpot> spots, int height)
     {
         var bands = spots.Select(s => (s.Box.Y - WatermarkNet.Context, s.Box.Bottom + WatermarkNet.Context));
-        return Raster.EditBandsEncoded(page, bands, (rows, top) => Restore(rows, top, height, spots), Quality, WebpEffort) is { } cleaned
+        var whole = true;
+        return Raster.EditBandsEncoded(page, bands, (rows, top) => Restore(rows, top, height, spots, ref whole), Quality, WebpEffort) is { } cleaned && whole
             ? new Cleaned(cleaned.Bytes, cleaned.ContentType)
             : null;
     }
 
-    /// <summary>Takes out the marks that lie wholly in these rows of the page, which start at <paramref name="top"/>.</summary>
-    private bool Restore(NativeRaster rows, int top, int pageHeight, List<WatermarkSpot> spots)
+    /// <summary>
+    /// Takes out the marks that lie wholly in these rows of the page, which start at <paramref name="top"/>.
+    /// <paramref name="whole"/> goes false when they could not all be taken out.
+    /// </summary>
+    private bool Restore(NativeRaster rows, int top, int pageHeight, List<WatermarkSpot> spots, ref bool whole)
     {
         var here = spots.Where(s => s.Box.Y >= top && s.Box.Bottom <= top + rows.Height)
             .Select(s => s with { Box = s.Box with { Y = s.Box.Y - top }, Y = s.Y - top }).ToList();
-        return here.Count > 0 && net.Restore(rows.WritableSpan, rows.Width, rows.Height, here, pageHeight);
+        if (here.Count == 0)
+        {
+            return false;
+        }
+
+        var restored = net.Restore(rows.WritableSpan, rows.Width, rows.Height, here, pageHeight);
+        whole &= restored;
+        return restored;
     }
 
     private NativeRaster? CleanNative(byte[] page, List<WatermarkSpot> spots)
@@ -275,7 +286,8 @@ public sealed class WatermarkPages(
         var raster = Raster.DecodeNative(page, out var orientation);
         try
         {
-            if (!Restore(raster, 0, raster.Height, spots))
+            var whole = true;
+            if (!Restore(raster, 0, raster.Height, spots, ref whole))
             {
                 raster.Dispose();
                 return null;
