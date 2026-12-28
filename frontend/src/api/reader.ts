@@ -12,6 +12,7 @@ import { queueOfflineWrite } from '../pwa/progressQueue'
 import { apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
 import { optimistic } from './optimistic'
+import { markInChunks, restoreInChunks, type MarkAnswer } from './readMarkChunks'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { whenIdle } from '../lib/routePreload'
 
@@ -730,20 +731,32 @@ export interface ReadMark {
  * {@link useSetChapterRead}, read state feeds both Home rails and the series read counts.
  */
 export function useSetChaptersState(seriesId: number) {
+  const queryClient = useQueryClient()
   return useApiMutation(
     ({ chapterIds, state }: { chapterIds: number[]; state: ChapterReadState }) =>
-      apiPost<{ updated: number; before: ReadMark[] }>('/reader/chapters/state', { chapterIds, state }),
-    { invalidates: readStateKeys(seriesId) },
+      markInChunks(
+        chapterIds,
+        (ids) => apiPost<MarkAnswer>('/reader/chapters/state', { chapterIds: ids, state }),
+        postRestore,
+      ),
+    { invalidates: readStateKeys(seriesId), onError: () => invalidateKeys(queryClient, readStateKeys(seriesId)) },
   )
 }
 
 /** Undoes a bulk change with the `before` it answered with. A chapter read since keeps what it has now. */
 export function useRestoreChaptersState(seriesId: number) {
+  const queryClient = useQueryClient()
   return useApiMutation(
-    (marks: ReadMark[]) => apiPost<{ restored: number }>('/reader/chapters/restore', { marks }),
-    { meta: { silent: true }, invalidates: readStateKeys(seriesId) },
+    (marks: ReadMark[]) => restoreInChunks(marks, postRestore),
+    {
+      meta: { silent: true },
+      invalidates: readStateKeys(seriesId),
+      onError: () => invalidateKeys(queryClient, readStateKeys(seriesId)),
+    },
   )
 }
+
+const postRestore = (marks: ReadMark[]) => apiPost<{ restored: number }>('/reader/chapters/restore', { marks })
 
 const readStateKeys = (seriesId: number) => [
   ['reader-progress', seriesId],
