@@ -319,20 +319,20 @@ public sealed class RewindServiceTests : IDisposable
         Read(_db.SeedSeries("A"), Utc(5, 1), 40);
         var service = Service();
 
-        await service.SaveCardAsync(Reader, 2026, new RewindCardUpdate(Page: "dial"), CancellationToken.None);
+        await service.SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Page: "dial"), CancellationToken.None);
         Assert.Equal(new RewindCardDto(true, 2026, false, "dial"), await service.CardAsync(Reader, 0, CancellationToken.None));
 
-        await service.SaveCardAsync(Reader, 2026, new RewindCardUpdate(Hidden: true), CancellationToken.None);
+        await service.SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Hidden: true), CancellationToken.None);
         Assert.False((await service.CardAsync(Reader, 0, CancellationToken.None)).Show);
 
-        await service.SaveCardAsync(Reader, 2026, new RewindCardUpdate(Hidden: false), CancellationToken.None);
+        await service.SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Hidden: false), CancellationToken.None);
         Assert.Equal(new RewindCardDto(true, 2026, false, "dial"), await service.CardAsync(Reader, 0, CancellationToken.None));
 
         // Watching an older year from the Stats page leaves this year's card alone.
-        await service.SaveCardAsync(Reader, 2025, new RewindCardUpdate(Watched: true), CancellationToken.None);
+        await service.SaveCardAsync(Reader, 2025, 0, new RewindCardUpdate(Watched: true), CancellationToken.None);
         Assert.True((await service.CardAsync(Reader, 0, CancellationToken.None)).Show);
 
-        await service.SaveCardAsync(Reader, 2026, new RewindCardUpdate(Watched: true), CancellationToken.None);
+        await service.SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Watched: true), CancellationToken.None);
         Assert.Equal(new RewindCardDto(false, 2026, true, null), await service.CardAsync(Reader, 0, CancellationToken.None));
 
         using var db = _db.NewContext();
@@ -352,14 +352,27 @@ public sealed class RewindServiceTests : IDisposable
         Read(_db.SeedSeries("A"), Utc(5, 1), 40);
 
         // Played from the Stats page in June: the finished year is still offered in December.
-        await Service(Utc(6, 1)).SaveCardAsync(Reader, 2026, new RewindCardUpdate(Watched: true), CancellationToken.None);
+        await Service(Utc(6, 1)).SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Watched: true), CancellationToken.None);
         Assert.True((await Service().CardAsync(Reader, 0, CancellationToken.None)).Show);
 
         // Put away, and in January the new year is looked at from the Stats page: the old one stays away.
         var january = Service(Utc(1, 5, year: 2027));
-        await january.SaveCardAsync(Reader, 2026, new RewindCardUpdate(Hidden: true), CancellationToken.None);
-        await january.SaveCardAsync(Reader, 2027, new RewindCardUpdate(Page: "dial"), CancellationToken.None);
+        await january.SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Hidden: true), CancellationToken.None);
+        await january.SaveCardAsync(Reader, 2027, 0, new RewindCardUpdate(Page: "dial"), CancellationToken.None);
         Assert.Equal(new RewindCardDto(false, 2026, false, null), await january.CardAsync(Reader, 0, CancellationToken.None));
+    }
+
+    // Offsets as the browser sends them: -540 is UTC+9, where the 20th has begun at 16:00 UTC on the 19th.
+    [Fact]
+    public async Task Without_a_stored_zone_the_card_is_put_away_on_the_readers_own_day()
+    {
+        Read(_db.SeedSeries("A"), Utc(5, 1), 40);
+        var evening = Service(new DateTime(2026, 12, 19, 16, 0, 0, DateTimeKind.Utc));
+        Assert.True((await evening.CardAsync(Reader, -540, CancellationToken.None)).Show);
+
+        await evening.SaveCardAsync(Reader, 2026, -540, new RewindCardUpdate(Hidden: true), CancellationToken.None);
+
+        Assert.False((await evening.CardAsync(Reader, -540, CancellationToken.None)).Show);
     }
 
     [Fact]
@@ -369,8 +382,8 @@ public sealed class RewindServiceTests : IDisposable
         _settings.Reading = TimeSpan.FromMilliseconds(30);
 
         await Task.WhenAll(
-            Service().SaveCardAsync(Reader, 2026, new RewindCardUpdate(Page: "dial"), CancellationToken.None),
-            Service().SaveCardAsync(Reader, 2026, new RewindCardUpdate(Hidden: true), CancellationToken.None));
+            Service().SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Page: "dial"), CancellationToken.None),
+            Service().SaveCardAsync(Reader, 2026, 0, new RewindCardUpdate(Hidden: true), CancellationToken.None));
 
         Assert.Equal(new RewindCardDto(false, 2026, false, "dial"), await Service().CardAsync(Reader, 0, CancellationToken.None));
     }
