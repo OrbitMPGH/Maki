@@ -100,6 +100,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const { can } = useAuth()
   const canLink = can('EditMetadata')
   const canDownload = can('DownloadChapters')
+  const canDelete = can('DeleteSeries')
+  const hasRowActions = canLink || canDownload || canDelete
   const [linkFile, setLinkFile] = useState<SeriesFileDto | null>(null)
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
@@ -212,14 +214,15 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
         <Table.Th w={252}><Trans>Mapped to</Trans></Table.Th>
         <Table.Th w={84}><Trans>Size</Trans></Table.Th>
         <Table.Th w={172}><Trans>Quality</Trans></Table.Th>
-        {!selectMode && <Table.Th w={52 + (canLink ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
+        {!selectMode && hasRowActions && <Table.Th w={18 + (canDelete ? 34 : 0) + (canLink ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
       </Table.Tr>
     </Table.Thead>
   )
 
   // While the missing-files banner shows, its button is the one place Relink lives.
   const showRelink = !!files && files.length > 0 && !selectMode && canLink && !mostlyMissing
-  const showSelect = (files ? files.some((f) => f.onDisk) : (filesSummary?.count ?? 0) > 0) && !selectMode
+  // Delete is the one thing a selection can do.
+  const showSelect = canDelete && (files ? files.some((f) => f.onDisk) : (filesSummary?.count ?? 0) > 0) && !selectMode
   const relinkTip = t`Rebuild chapter links from the folder, volumes first`
 
   return (
@@ -511,7 +514,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                         <Table.Td className="files-cell-quality">
                           <FileQualityBadge quality={f.quality} />
                         </Table.Td>
-                        {!selectMode && (
+                        {!selectMode && hasRowActions && (
                           <Table.Td className="files-cell-actions">
                             <Group gap={2} wrap="nowrap" justify="flex-end">
                             {/* An unlinked file has its Link chapters button under Mapped to. */}
@@ -553,23 +556,25 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                 </ActionIcon>
                               </Tooltip>
                             )}
-                            <LazyRowMenu
-                              ariaLabel={t`More actions for ${fileName}`}
-                              sheetTitle={fileName}
-                              renderDropdown={() => (
-                                <Menu.Item
-                                  color="var(--danger)"
-                                  leftSection={<IconTrash size={16} />}
-                                  disabled={!f.onDisk}
-                                  onClick={() => {
-                                    setSelected(new Set([f.relativePath]))
-                                    setConfirmOpen(true)
-                                  }}
-                                >
-                                  <Trans>Delete file</Trans>
-                                </Menu.Item>
-                              )}
-                            />
+                            {canDelete && (
+                              <LazyRowMenu
+                                ariaLabel={t`More actions for ${fileName}`}
+                                sheetTitle={fileName}
+                                renderDropdown={() => (
+                                  <Menu.Item
+                                    color="var(--danger)"
+                                    leftSection={<IconTrash size={16} />}
+                                    disabled={!f.onDisk}
+                                    onClick={() => {
+                                      setSelected(new Set([f.relativePath]))
+                                      setConfirmOpen(true)
+                                    }}
+                                  >
+                                    <Trans>Delete file</Trans>
+                                  </Menu.Item>
+                                )}
+                              />
+                            )}
                             </Group>
                           </Table.Td>
                         )}

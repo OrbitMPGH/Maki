@@ -390,6 +390,7 @@ public class OpdsCatalogService(
         var recent = await db.ChapterProgress
             .AsNoTracking()
             .OwnedByScopeUser(db)
+            .WhereReading()
             .Where(p => db.Series.Active().Any(s => s.Id == p.SeriesId))
             .Where(p => !db.UserSeriesStates.Any(s => s.SeriesId == p.SeriesId &&
                 (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)))

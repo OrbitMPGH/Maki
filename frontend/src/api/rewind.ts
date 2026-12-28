@@ -78,7 +78,8 @@ export interface RewindCardUpdate {
 export function useSaveRewindCard() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ year, ...update }: RewindCardUpdate) => apiPut<void>(`/stats/rewind/card/${year}`, update),
+    mutationFn: ({ year, ...update }: RewindCardUpdate) =>
+      apiPut<void>(`/stats/rewind/card/${year}?utcOffsetMinutes=${new Date().getTimezoneOffset()}`, update),
     // Losing the place in Rewind is not worth a toast over it.
     meta: { silent: true },
     onMutate: ({ year, hidden, watched, page }) => {

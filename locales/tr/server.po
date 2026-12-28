@@ -6145,8 +6145,8 @@ msgid "notify.series.archived.title"
 msgstr "Seri arşivlendi"
 
 #. {files} is "kept" when the files stayed on disk, "binned" when they went to the recycle bin and
-#. "deleted" when they were deleted for good.
-#. English: {series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} other {, files kept on disk}}
+#. "deleted" when they were deleted for good. "partly" is when some of them could not be removed.
+#. English: {series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} partly {, some files could not be removed} other {, files kept on disk}}
 #: src/Maki.Api/Services/SeriesArchiveService.cs
 #, fuzzy
 msgid "notify.series.archived.body"

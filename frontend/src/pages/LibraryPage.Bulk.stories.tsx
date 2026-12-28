@@ -2,9 +2,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent as userEventApi, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { api, failWith } from '../../.storybook/mocks/api'
 import { archivedLibraryHandlers, bulkJobHandlers, libraryHandlers, savedFilters, seedLibraryPrefs } from '../../.storybook/mocks/library'
 import { expectPicked, pressInBar, selectionBar } from '../../.storybook/selectionBar'
+import { markOf } from '../lib/reflow'
 import LibraryPage from './LibraryPage'
 
 const meta = {
@@ -497,8 +498,8 @@ export const ArchiveKeepsTheRefusedPicked: Story = {
         return HttpResponse.json({
           results: seriesIds.map((seriesId) =>
             seriesId === 3
-              ? { seriesId, ok: false, code: 'error.series.busy', error: 'A download is running', permanentDeleteAvailable: false }
-              : { seriesId, ok: true, code: null, error: null, permanentDeleteAvailable: false },
+              ? { seriesId, ok: false, code: 'error.series.busy', error: 'A download is running', permanentDeleteAvailable: false, deleted: 0, failed: 0 }
+              : { seriesId, ok: true, code: null, error: null, permanentDeleteAvailable: false, deleted: 0, failed: 0 },
           ),
         })
       }),
@@ -514,6 +515,74 @@ export const ArchiveKeepsTheRefusedPicked: Story = {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
     await expect(await body(canvasElement).findByText(/Archive: 2\/3 succeeded, first error: A download is running/)).toBeVisible()
     await expect(onArchive).toHaveBeenCalledWith([1, 2, 3])
+    await expectPicked(canvasElement, '1 selected')
+  },
+}
+
+/** The server archives the series and says how many files it could not remove; that is what the toast is about. */
+export const ArchiveSaysWhichFilesStayed: Story = {
+  parameters: {
+    msw: [
+      http.post(api('/series/archive/bulk'), async ({ request }) => {
+        const { seriesIds } = (await request.json()) as { seriesIds: number[] }
+        return HttpResponse.json({
+          results: seriesIds.map((seriesId, i) => ({
+            seriesId, ok: true, code: null, error: null, permanentDeleteAvailable: false, deleted: i, failed: 2,
+          })),
+        })
+      }),
+      ...libraryHandlers,
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await enterSelectMode(canvas, userEvent)
+    await pick(canvas, userEvent, 'Lanterns Over Kasumi', 'The Ninth Kitchen')
+    await pressInBar(canvasElement, userEvent, 'Archive')
+    const dialog = await body(canvasElement).findByRole('dialog', { name: /^Archive 2 series\?$/ })
+    await userEvent.click(await within(dialog).findByRole('radio', { name: 'Remove' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Archive/ }))
+    await expect(await body(canvasElement).findByText('Archived, but 4 files could not be removed')).toBeVisible()
+    await expect(body(canvasElement).queryByText('Archived 2 series')).toBeNull()
+  },
+}
+
+/** Nothing was archived, so no card may still count as on its way out. */
+export const FailedArchiveLeavesNoExitMark: Story = {
+  parameters: {
+    msw: [http.post(api('/series/archive/bulk'), () => failWith(500, 'Could not archive')), ...libraryHandlers],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await enterSelectMode(canvas, userEvent)
+    await pick(canvas, userEvent, 'Lanterns Over Kasumi')
+    await pressInBar(canvasElement, userEvent, 'Archive')
+    const dialog = await body(canvasElement).findByRole('dialog', { name: /^Archive 1 series\?$/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Archive/ }))
+    await expect(await body(canvasElement).findByText(/Could not archive/)).toBeVisible()
+    await expect(markOf('series:1')).toBeUndefined()
+  },
+}
+
+/** A series with files that stayed counts as failed and stays picked. */
+export const RemoveFilesKeepsTheOnesWithFilesLeft: Story = {
+  args: { scope: 'archived' },
+  parameters: {
+    router: { path: '/library/archived', initialEntries: ['/library/archived'] },
+    msw: [
+      http.post(api('/series/:id/archive/removefiles'), ({ params }) =>
+        HttpResponse.json({ archivedAt: '2026-10-01T00:00:00Z', deleted: params.id === '2' ? 0 : 5, failed: params.id === '2' ? 3 : 0 }),
+      ),
+      ...archivedLibraryHandlers,
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await enterSelectMode(canvas, userEvent, /The Ninth Kitchen/)
+    await pick(canvas, userEvent, 'The Ninth Kitchen', 'Paper Moon Detective')
+    await pressInBar(canvasElement, userEvent, 'Remove files')
+    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove the files of 2 series?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Remove/ }))
+    await expect(
+      await body(canvasElement).findByText('Remove files: 1/2 succeeded, first error: 3 files could not be removed'),
+    ).toBeVisible()
     await expectPicked(canvasElement, '1 selected')
   },
 }

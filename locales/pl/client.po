@@ -2076,6 +2076,10 @@ msgstr "{count, plural, one {# usunięcie} few {# usunięcia} many {# usunięć}
 msgid "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 msgstr ""
 
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {# file could not be removed} other {# files could not be removed}}"
+msgstr ""
+
 #: src/pages/health/FilesTab.tsx
 #, fuzzy
 msgid "{count, plural, one {# file gone, nowhere else in the library} other {# files gone, nowhere else in the library}}"
@@ -2306,6 +2310,10 @@ msgstr "{count, plural, one {Rozdział jest zapisany na tym urządzeniu, ale ta 
 
 #: src/pages/health/useFilesTab.ts
 msgid "{count, plural, one {Acknowledged # file} other {Acknowledged # files}}"
+msgstr ""
+
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {Archived, but # file could not be removed} other {Archived, but # files could not be removed}}"
 msgstr ""
 
 #: src/components/NotificationBell.tsx
@@ -40307,6 +40315,10 @@ msgstr "z Twojej listy {detail}"
 
 #: src/components/home/RewindCard.tsx
 msgid "Your {year} is ready"
+msgstr ""
+
+#: src/api/client.ts
+msgid "Your account is not allowed to do this."
 msgstr ""
 
 #: src/pages/rewind/texts.ts

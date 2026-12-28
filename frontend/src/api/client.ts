@@ -349,7 +349,11 @@ async function readResponse<T>(res: Response, generation: number): Promise<T> {
     if (code === OFFLINE_CODE) throw new ApiError(status, t`Not available offline`, code)
     throw new ApiError(
       status,
-      errorMessage(body) ?? t`The server returned an error (${status}).`,
+      // A refused permission has no body at all; a proxy's own 403 page has one.
+      errorMessage(body) ??
+        (status === 403 && !body
+          ? t`Your account is not allowed to do this.`
+          : t`The server returned an error (${status}).`),
       code,
       offersPermanentDelete(body),
       errorSeriesId(body),

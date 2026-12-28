@@ -99,6 +99,7 @@ function cardPicture(sc: Scene): HTMLCanvasElement {
   }
   const picture = sc.eng.still(1080, 1350, shot.a, shot.lay, camOf(), sc.shade)
   sc.wake()
+  if (!sc.eng.drawing) throw new Error('The graphics context is lost')
   return picture
 }
 

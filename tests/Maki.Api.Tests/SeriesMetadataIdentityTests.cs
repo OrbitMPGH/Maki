@@ -150,4 +150,55 @@ public class SeriesMetadataIdentityTests : IDisposable
         public Task<SeriesMetadata?> GetAsync(string providerId, CancellationToken ct = default) =>
             Task.FromResult<SeriesMetadata?>(null);
     }
+
+    // The Kavita pass takes a saved match before the series' own id, so a guess made for the old identity
+    // kept sending progress to the wrong entry.
+    [Fact]
+    public async Task A_new_identity_drops_automatic_tracker_matches_that_name_another_entry()
+    {
+        var id = _db.SeedSeries("Harbour");
+        var other = _db.SeedSeries("Other");
+        var alice = _db.SeedUser("alice");
+        var bob = _db.SeedUser("bob");
+        await using (var db = _db.NewContext())
+        {
+            db.ReadingStates.AddRange(
+                new ReadingState { UserId = alice, SeriesId = id, KavitaSeriesId = 7, Title = "Harbour" },
+                new ReadingState { UserId = bob, SeriesId = id, KavitaSeriesId = 7, Title = "Harbour" },
+                new ReadingState { UserId = alice, SeriesId = other, KavitaSeriesId = 8, Title = "Other" });
+            db.ScrobbleMappings.AddRange(
+                Match(alice, 7, "anilist", "100", "search"), Match(alice, 7, "mal", "5", "derived"),
+                Match(alice, 7, "kitsu", "300", "weblink"), Match(alice, 8, "anilist", "100", "search"),
+                Match(bob, 7, "anilist", "100", "manual"), Match(bob, 7, "mal", "", "ignored"),
+                Match(bob, 7, "mangaupdates", "abc", "search"));
+            db.ScrobbleSyncStates.AddRange(
+                new ScrobbleSyncState { UserId = alice, KavitaSeriesId = 7, Service = "anilist", Chapter = 9 },
+                new ScrobbleSyncState { UserId = bob, KavitaSeriesId = 7, Service = "anilist", Chapter = 9 });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = _db.NewContext())
+        {
+            var series = await db.Series.SingleAsync(s => s.Id == id);
+            var key = SeriesIdentity.For(series);
+            (series.MangaBakaId, series.AniListId, series.MalId, series.MangaUpdatesId) = (1, 200, 5, "ABC");
+            await SeriesIdentityService.SettleRefreshAsync(db, series, null, key, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = _db.NewContext();
+        // MyAnimeList and MangaUpdates name the same entry as before; the series has no Kitsu id to judge by.
+        Assert.Equal(
+            [(alice, 7, "kitsu"), (alice, 7, "mal"), (alice, 8, "anilist"),
+             (bob, 7, "anilist"), (bob, 7, "mal"), (bob, 7, "mangaupdates")],
+            (await read.ScrobbleMappings.IgnoreQueryFilters().ToListAsync())
+                .Select(m => (m.UserId, m.KavitaSeriesId, m.Service)).Order());
+        Assert.Equal(bob, (await read.ScrobbleSyncStates.IgnoreQueryFilters().SingleAsync()).UserId);
+    }
+
+    private static ScrobbleMapping Match(int userId, int kavitaSeriesId, string service, string remoteId, string method) => new()
+    {
+        UserId = userId, KavitaSeriesId = kavitaSeriesId, Service = service, RemoteId = remoteId, Method = method,
+        Title = "Harbour",
+    };
 }

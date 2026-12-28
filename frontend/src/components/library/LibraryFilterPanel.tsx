@@ -588,7 +588,11 @@ export function LibraryFilterPanel({
               />
             }
             match={!v.untaggedOnly && v.tags.length > 1 ? matchField(t`Your tags`, v.tagMatch, set.tagMatch) : null}
-            after={<DrillRow icon={IconSettings} label={t`Manage tags`} chevron={false} onClick={onManageTags} />}
+            after={
+              onManageTags && (
+                <DrillRow icon={IconSettings} label={t`Manage tags`} chevron={false} onClick={onManageTags} />
+              )
+            }
           />
         )
     }

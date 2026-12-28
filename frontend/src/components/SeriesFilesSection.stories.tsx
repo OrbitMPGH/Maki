@@ -232,3 +232,12 @@ export const Offline: Story = {
     await expect(canvas.queryByText('No files in the series folder.')).toBeNull()
   },
 }
+
+export const ReaderCannotDelete: Story = {
+  parameters: { auth: 'reader' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(monoText(/Bonus booklet/))).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Select' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /^More actions for / })).toBeNull()
+  },
+}

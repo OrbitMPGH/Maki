@@ -790,3 +790,14 @@ export const ArchivedWhileSelecting: Story = {
     await expect(await body(canvasElement).findByText('Finish selecting first')).toBeVisible()
   },
 }
+
+/** Tags can be read and filtered by anyone; the window that edits them is for who may. */
+export const ReaderHasNoTagManager: Story = {
+  parameters: { auth: 'reader' },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
+    await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))
+    await expect((await body(canvasElement).findAllByRole('menuitem')).length).toBeGreaterThan(0)
+    await expect(body(canvasElement).queryByRole('menuitem', { name: 'Manage tags' })).toBeNull()
+  },
+}
