@@ -135,14 +135,14 @@ public static class ComicSourceConverter
             throw new IOException($"{Path.GetFileName(aside)} already exists");
         }
 
-        File.Move(source.Path, aside);
         try
         {
-            Pack(source with { Path = aside }, targetPath, ct);
+            // The original keeps its name until the CBZ is built, so a cut-off costs at most two renames.
+            Pack(source, targetPath, ct, beforePlace: () => File.Move(source.Path, aside));
         }
         catch
         {
-            if (!File.Exists(source.Path))
+            if (!File.Exists(source.Path) && File.Exists(aside))
             {
                 File.Move(aside, source.Path);
             }
@@ -200,13 +200,15 @@ public static class ComicSourceConverter
     /// record of which chapters the file holds. Images are stored uncompressed, as Maki's own
     /// downloads are — they are already compressed formats.
     /// </summary>
-    private static void Pack(ComicSource source, string targetPath, CancellationToken ct)
+    private static void Pack(ComicSource source, string targetPath, CancellationToken ct, Action? beforePlace = null)
     {
         var partialPath = FileNameSanitizer.PartialPath(targetPath);
         IDisposable? scratchWorkspace = null;
 
         try
         {
+            // One a killed run left: creating the archive refuses a name that is taken.
+            File.Delete(partialPath);
             if (source.Kind == ComicSourceKind.LooseImages)
             {
                 using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
@@ -272,6 +274,7 @@ public static class ComicSourceConverter
                 }
             }
 
+            beforePlace?.Invoke();
             File.Move(partialPath, targetPath, overwrite: true);
         }
         catch

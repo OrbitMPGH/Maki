@@ -395,7 +395,11 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 // series folder went with it, leaving chapters pointing at a file that is gone.
                 if (file.Size >= 0)
                 {
-                    try { File.Delete(HealthPaths.Resolve(root.Path, file.RelativePath)); }
+                    var path = HealthPaths.Resolve(root.Path, file.RelativePath);
+                    try { File.Delete(path); }
+                    // A share can report a failure for a delete that happened (an NFS retransmit).
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !File.Exists(path) &&
+                                               Directory.Exists(Path.GetDirectoryName(path)) && LibraryPaths.RootListable(root.Path)) { }
                     catch
                     {
                         op.Status = "failed"; op.ErrorKey = "health.operation.error.deleteFailed";

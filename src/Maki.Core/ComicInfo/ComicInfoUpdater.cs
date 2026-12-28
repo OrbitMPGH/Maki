@@ -191,6 +191,8 @@ public static class ComicInfoUpdater
         var partialPath = FileNameSanitizer.PartialPath(cbzPath);
         try
         {
+            // One a killed run left: creating the archive refuses a name that is taken.
+            File.Delete(partialPath);
             using (var source = LegacyText.OpenZip(cbzPath))
             using (var target = ZipFile.Open(partialPath, ZipArchiveMode.Create))
             {

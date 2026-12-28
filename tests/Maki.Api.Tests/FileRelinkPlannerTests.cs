@@ -571,6 +571,20 @@ public class FileRelinkPlannerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_superseded_file_the_recycle_bin_cannot_take_keeps_its_row()
+    {
+        var (seriesId, _, singlePath) = SeedSupersededSingle();
+        File.WriteAllText(Path.Combine(_root, UpgradeTrash.FolderName), "in the way");
+
+        var result = await ApplyAsync(seriesId, deleteSuperseded: true, confirmedSuperseded: [singlePath]);
+
+        Assert.Equal((0, 1), (result.Deleted, result.Failed));
+        Assert.True(File.Exists(Path.Combine(_root, singlePath)));
+        using var check = _db.NewContext();
+        Assert.Single(check.ChapterFiles, f => f.RelativePath == singlePath);
+    }
+
+    [Fact]
     public async Task Apply_keeps_a_superseded_file_another_series_records()
     {
         var (seriesId, _, singlePath) = SeedSupersededSingle();

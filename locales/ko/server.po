@@ -2520,6 +2520,12 @@ msgstr "이 시리즈는 보관되어 있습니다. 먼저 라이브러리로 �
 msgid "error.series.archivedExists"
 msgstr "이 시리즈는 보관되어 있습니다. 대신 복원하세요."
 
+#. {folder} is the path of the root folder the series would move to, and is never translated.
+#. English: Maki could not read {folder}, so nothing was moved. Check that it is mounted.
+#: src/Maki.Api/Services/SeriesMoveService.cs
+msgid "error.series.destinationUnavailable"
+msgstr ""
+
 #. {folder} is an absolute filesystem path and is never translated.
 #. English: Destination folder already exists: {folder}
 #: src/Maki.Api/Controllers/SeriesController.cs

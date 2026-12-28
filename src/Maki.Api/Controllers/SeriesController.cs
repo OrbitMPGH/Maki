@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
+using Maki.Api.Configuration;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
@@ -59,7 +60,8 @@ public class SeriesController(
     IUserLocaleResolver locales,
     ILogger<SeriesController> logger,
     CoverAccentCache? coverAccents = null,
-    ReaderArchiveCache? archives = null) : ControllerBase
+    ReaderArchiveCache? archives = null,
+    AppPaths? paths = null) : ControllerBase
 {
     private string? _titleLanguage;
     private bool _titleLanguageRead;
@@ -1577,7 +1579,7 @@ public class SeriesController(
     [HttpPost("{id:int}/move")]
     public async Task<IActionResult> Move(int id, [FromBody] MoveSeriesRequest request, CancellationToken ct)
     {
-        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger, archives)
+        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger, archives, paths)
             .MoveAsync(id, request.RootFolderId, request.MoveFiles, ct);
         switch (result.Failure)
         {
