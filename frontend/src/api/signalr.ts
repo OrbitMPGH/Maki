@@ -10,6 +10,7 @@ import { api } from './client'
 import { inboxPrefsQuery, invalidateInbox, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
+import { createNeedsYouWatch } from './needsYouWatch'
 import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
@@ -227,6 +228,7 @@ export function useLiveEvents() {
     let historyTimer: ReturnType<typeof setTimeout> | null = null
     let queueTimer: ReturnType<typeof setTimeout> | null = null
     let needsYouTimer: ReturnType<typeof setTimeout> | null = null
+    const mayChangeNeedsYou = createNeedsYouWatch(queryClient)
     const scheduleQueueRefetch = () => {
       if (queueTimer !== null) return
       queueTimer = setTimeout(() => {
@@ -425,8 +427,7 @@ export function useLiveEvents() {
             void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
           }, 1000)
         }
-        // Progress never makes or settles something that needs a person; every other change may.
-        if (item.status !== 'Downloading' && needsYouTimer === null) {
+        if (mayChangeNeedsYou(item) && needsYouTimer === null) {
           needsYouTimer = setTimeout(() => {
             needsYouTimer = null
             void queryClient.invalidateQueries({ queryKey: ['needs-you'] })
