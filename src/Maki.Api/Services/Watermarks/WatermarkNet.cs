@@ -543,7 +543,11 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 AddFlat(rgb, width, region, touched, hidden);
                 foreach (var spot in region.Spots)
                 {
-                    Fill(rgb, width, height, region, spot, hidden);
+                    if (!Fill(rgb, width, height, region, spot, hidden))
+                    {
+                        // Half a cleaning is no cleaning: the caller serves the page as it is.
+                        return false;
+                    }
                 }
 
                 changed = true;
@@ -1033,19 +1037,19 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
     /// <summary>
     /// Paints the hidden pixels of one mark from what surrounds them. They are cleared from
-    /// <paramref name="hidden"/>, so marks that overlap are painted once.
+    /// <paramref name="hidden"/>, so marks that overlap are painted once. False when there was something to paint and no filler.
     /// </summary>
-    private void Fill(Span<byte> rgb, int width, int height, Region region, WatermarkSpot spot, bool[] hidden)
+    private bool Fill(Span<byte> rgb, int width, int height, Region region, WatermarkSpot spot, bool[] hidden)
     {
         if (Hole(width, height, region, spot, hidden) is not { } hole)
         {
-            return;
+            return true;
         }
 
         using var use = _filler.Use();
         if (use is null)
         {
-            return;
+            return false;
         }
 
         // A mark too large for the filler is shown to it smaller: this many page pixels as FillerSide of its own.
@@ -1114,6 +1118,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 rgb[((y0Page + i / 3 / w) * width + x0Page + i / 3 % w) * 3 + i % 3] = Level(paint[i] / 255);
             }
         }
+
+        return true;
 
         int Seen(int length) => Math.Min(FillerSide, RoundUp((int)Math.Ceiling((length + 2 * Context) * (double)FillerSide / side), FillerStep));
 

@@ -128,7 +128,7 @@ public sealed class WatermarkCutouts
     public WatermarkCutouts(WatermarkRepeat repeat)
     {
         _repeat = repeat;
-        (_pastX, _pastY) = (_aroundX, _aroundY) = (24 + repeat.Width * 3 / 10, 24 + repeat.Height * 4 / 10);
+        (_pastX, _pastY) = (_aroundX, _aroundY) = Past(repeat.Width, repeat.Height);
         (Width, Height) = (repeat.Width + 2 * _aroundX, repeat.Height + 2 * _aroundY);
     }
 
@@ -147,7 +147,7 @@ public sealed class WatermarkCutouts
         // Twice as much round it as is looked at, for a mark that turns out to go on (Grow).
         var copy = _repeat.Copies[at];
         var (left, top) = (copy.X - 2 * _pastX - Reach, copy.Y - 2 * _pastY - Reach);
-        var wide = new byte[3 * WideStride * (_repeat.Height + 4 * _pastY + 2 * Reach)];
+        var wide = new byte[CopyBytes(_repeat.Width, _repeat.Height)];
         for (var y = 0; y < wide.Length / (3 * WideStride); y++)
         {
             var row = page.Row(Math.Clamp(top + y, 0, page.Height - 1));
@@ -163,6 +163,15 @@ public sealed class WatermarkCutouts
     }
 
     private int WideStride => _repeat.Width + 4 * _pastX + 2 * Reach;
+
+    private static (int X, int Y) Past(int width, int height) => (24 + width * 3 / 10, 24 + height * 4 / 10);
+
+    /// <summary>What one copy of a mark with a box of this size takes while the mark is learned.</summary>
+    internal static long CopyBytes(int width, int height)
+    {
+        var (x, y) = Past(width, height);
+        return 3L * (width + 4 * x + 2 * Reach) * (height + 4 * y + 2 * Reach);
+    }
 
     private byte[] Narrow(byte[] wide)
     {

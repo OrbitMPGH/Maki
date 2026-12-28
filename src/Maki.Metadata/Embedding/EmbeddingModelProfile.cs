@@ -135,6 +135,12 @@ public sealed record EmbeddingModelProfile(
     public string? MergesUrl { get; init; }
 
     /// <summary>
+    /// SHA-256 of the file at <c>VocabUrl</c>, or null to go by its size. Another vocabulary than the one the
+    /// published vectors were made with is of no use, so a file that differs is not installed.
+    /// </summary>
+    public string? VocabSha256 { get; init; }
+
+    /// <summary>
     /// Companion weights file for an ONNX graph stored in external-data form. Models above the 2 GB
     /// protobuf limit split into a small .onnx plus a large .onnx_data that ONNX Runtime resolves by
     /// name next to it, so both have to be downloaded and both have to land in the same folder.
@@ -201,6 +207,7 @@ public sealed record EmbeddingModelProfile(
         PrebuiltTag: "embeddings-base-v15-256-latest")
     {
         Pooling = EmbeddingPooling.Pooled,
+        VocabSha256 = "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
     };
 
     /// <summary>

@@ -511,9 +511,10 @@ public class ReaderController(
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
         var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
         var cleaned = !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
-        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
+        var order = ReaderPageOrder.Tag(slice.Pages);
+        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{representation}\"");
         var etag = cleaned
-            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\"")
+            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{marks!.Suffix}\"")
             : asStored;
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
@@ -869,7 +870,7 @@ public class ReaderController(
 
         var webp = MediaCoverController.AcceptsWebp(Request);
         var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue(
-            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
+            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}{ReaderPageOrder.Tag(slice.Pages)}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
         Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
         if (Request.GetTypedHeaders().IfNoneMatch.Any(t => t.Equals(etag)))
         {

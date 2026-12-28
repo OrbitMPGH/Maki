@@ -329,7 +329,13 @@ try
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
         client.Timeout = TimeSpan.FromMinutes(30);
     });
-    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SearchProfileCache>();
+    builder.Services.AddSingleton(sp => new Maki.Metadata.SearchProfiles.SearchProfileCache(
+        sp.GetRequiredService<Maki.Metadata.SearchProfiles.SearchProfileOptions>(),
+        sp.GetRequiredService<EmbeddingOptions>(),
+        sp.GetRequiredService<ILogger<Maki.Metadata.SearchProfiles.SearchProfileCache>>())
+    {
+        EnterBuild = sp.GetRequiredService<Maki.Api.Jobs.ArtifactBuildGate>().TryEnter,
+    });
     builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SearchProfileInstaller>();
 
     // ~16 MB compressed against the vote graph's ~1 MB, so the same generous timeout matters more
@@ -459,7 +465,12 @@ try
         client.Timeout = TimeSpan.FromMinutes(15);
     });
     builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.CrossEncoderReranker>();
-    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SynopsisIndex>();
+    builder.Services.AddSingleton(sp => new Maki.Metadata.SearchProfiles.SynopsisIndex(
+        sp.GetRequiredService<MangaBakaDumpOptions>(),
+        sp.GetRequiredService<ILogger<Maki.Metadata.SearchProfiles.SynopsisIndex>>())
+    {
+        EnterBuild = sp.GetRequiredService<Maki.Api.Jobs.ArtifactBuildGate>().TryEnter,
+    });
     builder.Services.AddSingleton<ISimilarSeries>(sp => sp.GetRequiredService<SimilarSeriesService>());
     builder.Services.AddSingleton<DescriptiveSearcher>();
 

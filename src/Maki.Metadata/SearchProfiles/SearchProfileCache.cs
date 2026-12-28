@@ -198,6 +198,12 @@ public class SearchProfileCache(
     private static readonly Dictionary<string, double> ColumnWeights =
         new() { ["premise"] = 2.0, ["tone"] = 1.5, ["dynamics"] = 1.5, ["appeal"] = 1.5 };
 
+    /// <summary>
+    /// Asked for a turn before the postings are built, or null when another heavy build has it: then a later
+    /// search asks again. Never waited for, since an install waits here for the postings while it has the turn.
+    /// </summary>
+    public Func<IDisposable?> EnterBuild { get; init; } = static () => BuildTurn.Free;
+
     private readonly object _postingsGate = new();
     private Task _postingsBuild = Task.CompletedTask;
     private static readonly TimeSpan PostingsRetry = TimeSpan.FromMinutes(30);
@@ -219,14 +225,26 @@ public class SearchProfileCache(
         }
     }
 
+    /// <summary>What the postings are made from, or null in the moment an install moves the file.</summary>
+    internal string? DatabaseStamp()
+    {
+        var database = new FileInfo(options.DatabasePath);
+        return database.Exists
+            ? string.Create(CultureInfo.InvariantCulture, $"{PostingsLayout}:{database.LastWriteTimeUtc.Ticks}:{database.Length}")
+            : null;
+    }
+
     /// <summary>
     /// The same ranking from <see cref="KeywordPostings"/>, a 15 MB file made from <c>profile_fts</c> in the
     /// background by the first search. Null while there is none for the installed profiles.
     /// </summary>
     private async Task<IReadOnlyList<long>?> SearchPostingsAsync(IReadOnlyList<string> terms, int limit, CancellationToken ct)
     {
-        var database = new FileInfo(options.DatabasePath);
-        var stamp = string.Create(CultureInfo.InvariantCulture, $"{PostingsLayout}:{database.LastWriteTimeUtc.Ticks}:{database.Length}");
+        if (DatabaseStamp() is not { } stamp)
+        {
+            return null;
+        }
+
         try
         {
             if (KeywordPostings.ReadStamp(PostingsPath) == stamp)
@@ -244,9 +262,18 @@ public class SearchProfileCache(
         lock (_postingsGate)
         {
             if (_postingsBuild.IsCompleted && !_swapping
-                && (_postingsFailed.Stamp != stamp || DateTime.UtcNow >= _postingsFailed.RetryAtUtc))
+                && (_postingsFailed.Stamp != stamp || DateTime.UtcNow >= _postingsFailed.RetryAtUtc)
+                && EnterBuild() is { } turn)
             {
-                _postingsBuild = Task.Run(() => BuildPostings(stamp), CancellationToken.None);
+                _postingsBuild = Task.Run(
+                    () =>
+                    {
+                        using (turn)
+                        {
+                            BuildPostings(stamp);
+                        }
+                    },
+                    CancellationToken.None);
             }
         }
 

@@ -355,6 +355,15 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal(2L, Assert.Single(await Catalogued().GetNearTitleIdsAsync("bersek")).Key);
     }
 
+    [Fact]
+    public async Task Exact_titles_a_caller_looked_up_are_not_looked_up_again()
+    {
+        _db.AddSeries(1, "Berserk").BuildSearchIndex();
+
+        Assert.Equal([1L], (await Store.GetLexicalContextAsync("berserk", "safe")).ExactTitles);
+        Assert.Equal([5L], (await Store.GetLexicalContextAsync("berserk", "safe", exactTitles: new HashSet<long> { 5 })).ExactTitles);
+    }
+
     [Theory]
     [InlineData("What Was I Meant to Call This Mes", true)]
     [InlineData("mess that wouldn't go aw", true)]
