@@ -6567,7 +6567,7 @@ msgstr ""
 
 #. Glossary: what "Reversible couple" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "A couple, usually two men, who swap the active and receiving roles in sex."
+msgid "A couple, usually two men, who take turns in the active and receiving roles."
 msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
@@ -6880,7 +6880,7 @@ msgstr "温泉、またはそれを中心に作られた温泉宿。"
 
 #. Glossary: what "Love hotel" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "A hotel that rents rooms by the hour, mainly to couples who want to have sex."
+msgid "A hotel that rents rooms by the hour, mainly to couples who want privacy."
 msgstr ""
 
 #. Glossary: what the manga term "Chaebol" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -7165,7 +7165,7 @@ msgstr ""
 
 #. Glossary: what "King's game" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "A party game where the chosen king gives orders the others must obey."
+msgid "A party game where a chosen king gives orders. In horror stories, disobeying can mean death."
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -7242,12 +7242,12 @@ msgstr "RAR、7z、tarのアーカイブ"
 
 #. Glossary: what "Dominant alpha" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "A rare, stronger kind of alpha."
+msgid "A rare kind of alpha with stronger pheromones than most."
 msgstr ""
 
 #. Glossary: what "Dominant omega" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "A rare, stronger kind of omega."
+msgid "A rare kind of omega with stronger pheromones than most."
 msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -7473,6 +7473,11 @@ msgstr "夢や悪夢を食べる霊。"
 msgid "A spirit that looks human but can stretch its neck to great lengths."
 msgstr "普段は人の姿をしているが、首を長く伸ばせる霊。"
 
+#. Glossary: what "Constellation" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
+#: src/lib/glossary/tagWords.ts
+msgid "A star pattern. In Korean fantasy, a godlike being who watches people and lends powers to favourites."
+msgstr ""
+
 #. Glossary: what "Drama CD" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
 msgid "A story performed by voice actors as an audio play."
@@ -7689,16 +7694,6 @@ msgstr "視聴済みのアニメは、自分で評価した漫画と同じ重み
 msgid "A water creature with a shell and a water-filled dish on its head."
 msgstr "甲羅を持ち、頭に水の入った皿がある水辺の妖怪。"
 
-#. Glossary: what "Recessive alpha" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
-#: src/lib/glossary/tagWords.ts
-msgid "A weaker alpha, often looked down on."
-msgstr ""
-
-#. Glossary: what "Recessive omega" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
-#: src/lib/glossary/tagWords.ts
-msgid "A weaker omega, often less fertile."
-msgstr ""
-
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
 msgid "A week keeps its picks and their order."
@@ -7793,7 +7788,7 @@ msgstr ""
 
 #. Glossary: what "Versatile" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "Able to take different roles. In a couple, both the active and the receiving role in sex."
+msgid "Able to take different roles. In a couple, both the active and the receiving role."
 msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
@@ -8847,6 +8842,11 @@ msgstr ""
 msgid "An age rating: for readers 15 and over."
 msgstr ""
 
+#. Glossary: what "Recessive alpha" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
+#: src/lib/glossary/tagWords.ts
+msgid "An alpha with weaker pheromones than most, often looked down on."
+msgstr ""
+
 #. Glossary: what the manga term "Kemono" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -8948,6 +8948,11 @@ msgstr "このサーバーにIntelのGPUがありますが、Makiはそれを開
 #, fuzzy
 msgid "An old household object that has come to life as a spirit."
 msgstr "長く使われた古い道具が霊になったもの。"
+
+#. Glossary: what "Recessive omega" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
+#: src/lib/glossary/tagWords.ts
+msgid "An omega with weaker pheromones than most, often less fertile."
+msgstr ""
 
 #. Glossary: what "VRMMORPG" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
@@ -13527,6 +13532,11 @@ msgstr "シリーズごとのリンクとグローバルソース切り替えの
 msgid "counts toward your taste"
 msgstr "好みに反映される"
 
+#. Glossary: what "Swapping" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
+#: src/lib/glossary/tagWords.ts
+msgid "Couples trading partners with each other."
+msgstr ""
+
 #. Glossary: what "Swinging" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
 msgid "Couples who agree to have sex with other people."
@@ -17432,7 +17442,7 @@ msgstr "さらに先"
 
 #. Glossary: what "System" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "Game-like rules in a story's world, with levels, skills and quests."
+msgid "Game-like rules in a story's world, often a voice that gives a character levels, skills and quests."
 msgstr ""
 
 #: src/api/queue.ts
@@ -17744,7 +17754,7 @@ msgstr ""
 
 #. Glossary: what "Compensated dating" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "Going on dates for money or gifts, sometimes including sex."
+msgid "Going on dates for money or gifts, sometimes including intimacy."
 msgstr ""
 
 #. Glossary: what the manga term "Nopan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -19034,11 +19044,6 @@ msgstr "連続表示で、右端のバーをドラッグします。"
 #. Glossary: what "Tower" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
 msgid "In fantasy, often a magical tower that people climb floor by floor through fights and trials."
-msgstr ""
-
-#. Glossary: what "Constellation" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
-#: src/lib/glossary/tagWords.ts
-msgid "In Korean fantasy, a godlike being who watches people and lends powers to favourites."
 msgstr ""
 
 #: src/components/discover/DiscoverWeekly.tsx
@@ -26669,7 +26674,7 @@ msgstr "順番を保存しました。"
 
 #. Glossary: what "Vanilla" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "Ordinary, affectionate sex that both partners want."
+msgid "Ordinary sex without kinks, usually loving."
 msgstr ""
 
 #: src/components/pageconversion/CompareView.tsx
@@ -27291,7 +27296,7 @@ msgstr "一時停止中：次のファイルを変換すると、ライブラリ
 
 #. Glossary: what "Sponsorship" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
-msgid "Paying to support someone. In Korean stories, often in return for sex."
+msgid "Paying to support someone. In Korean stories, the rich sponsor often expects intimacy in return."
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -34278,11 +34283,6 @@ msgstr ""
 msgid "Someone who comes back after a long time away, in fantasy often from another world."
 msgstr ""
 
-#. Glossary: what "Switch" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
-#: src/lib/glossary/tagWords.ts
-msgid "Someone who enjoys both roles in sex, such as leading and following."
-msgstr ""
-
 #. Glossary: what "Hunter" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
 msgid "Someone who hunts animals or monsters. In modern fantasy, often a licensed monster fighter."
@@ -34293,6 +34293,11 @@ msgstr ""
 #, fuzzy
 msgid "Someone who is emotionally unstable and clingy, usually a young woman."
 msgstr "感情が不安定で、依存しがちな人。多くは若い女性です。"
+
+#. Glossary: what "Switch" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
+#: src/lib/glossary/tagWords.ts
+msgid "Someone who is happy in either role in a couple, leading or following."
+msgstr ""
 
 #. Glossary: what "NEET" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
 #: src/lib/glossary/tagWords.ts
@@ -35371,6 +35376,11 @@ msgstr "各シリーズの次回の章の更新時に反映されます。"
 #, fuzzy
 msgid "Takes the colour of the page's edge."
 msgstr "ページの端の色を使います。"
+
+#. Glossary: what "Manager and talent" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
+#: src/lib/glossary/tagWords.ts
+msgid "Talent here means a performer, such as an idol, actor or TV personality."
+msgstr ""
 
 #: src/components/pageconversion/PlanOptions.tsx
 #, fuzzy
@@ -36916,6 +36926,11 @@ msgstr "アップグレードのスキャンが停止されました。"
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "計測中に拡大処理の設定が保存されました。その設定で計測するには、もう一度試してください。"
 
+#. Glossary: what "System administrator" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
+#: src/lib/glossary/tagWords.ts
+msgid "The voice or being behind a story's System, which hands a character missions and rewards."
+msgstr ""
+
 #: src/api/queue.ts
 #, fuzzy
 msgid "The volume holds different chapters than the source showed, so they are downloaded one by one."
@@ -38004,11 +38019,6 @@ msgstr "整数しか受け付けないトラッカーには、四捨五入した
 #, fuzzy
 msgid "Trackers you have connected are updated too."
 msgstr "接続済みのトラッカーも更新されます。"
-
-#. Glossary: what "Swapping" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
-#: src/lib/glossary/tagWords.ts
-msgid "Trading places or bodies. In adult stories, trading sexual partners."
-msgstr ""
 
 #. Glossary: what the manga term "Hanfu" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -40190,11 +40200,6 @@ msgstr "白"
 #, fuzzy
 msgid "Who can see this note"
 msgstr "このノートを見られる人"
-
-#. Glossary: what "System administrator" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.
-#: src/lib/glossary/tagWords.ts
-msgid "Whoever runs a computer system, or the game-like rules of a story's world."
-msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx

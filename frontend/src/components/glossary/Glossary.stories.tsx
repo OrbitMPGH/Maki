@@ -3,7 +3,8 @@ import { Text } from '@mantine/core'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { MangaBakaTag } from '../../api/hooks'
 import { TagBuckets } from '../TagBuckets'
-import { GlossaryText } from './Glossary'
+import { LOANWORDS } from '../../lib/glossary/terms'
+import { GlossaryText, GlossaryTip } from './Glossary'
 
 const raw = [
   'After his senpai vanishes during the Sengoku period, a shy kouhai named Shota Aikawa joins a wandering ronin.',
@@ -196,5 +197,30 @@ export const PairingCard: StoryObj<typeof TagWordsDemo> = {
       const terms = [...document.body.querySelectorAll('.gloss-pop .gloss-term')].map((el) => el.textContent)
       expect(terms).toEqual(['Alpha', 'Omega', 'Omegaverse'])
     })
+  },
+}
+
+/** Focus stays on the word, so the arrow keys scroll a card that is too long for the window. */
+export const LongCardKeyboard: Story = {
+  render: () => (
+    <GlossaryTip entries={LOANWORDS.slice(0, 40)}>
+      <span className="gloss-word">many words</span>
+    </GlossaryTip>
+  ),
+  play: async ({ canvasElement }) => {
+    const word = await within(canvasElement).findByRole('button', { name: 'many words' })
+    await userEvent.tab()
+    await expect(word).toHaveFocus()
+    const card = await waitFor(() => {
+      const el = document.body.querySelector('.gloss-pop .gloss-card')
+      if (!el) throw new Error('the card is not open')
+      return el
+    })
+    await expect(card.scrollTop).toBe(0)
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}')
+    await waitFor(() => expect(card.scrollTop).toBeGreaterThan(40))
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}')
+    await waitFor(() => expect(card.scrollTop).toBe(0))
+    await expect(word).toHaveAttribute('aria-expanded', 'true')
   },
 }

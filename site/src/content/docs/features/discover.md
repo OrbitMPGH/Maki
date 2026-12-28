@@ -61,7 +61,7 @@ Japanese, Korean and Chinese words in tags, genres and synopses, such as uke, se
 murim, have a dotted underline. Hover, tap or focus one to see what it means, with the original
 script and its counterpart where it has one (seme and uke, senpai and kouhai). A tag like "Older Uke
 Younger Seme" explains both words at once. Tags also explain English words that mean something of
-their own here, such as Omega, Regression or Villainess. Nothing is underlined when Maki is in
+their own here, such as Omega, Transmigration or Villainess. Nothing is underlined when Maki is in
 Japanese, Korean or Chinese.
 
 ![Detail card with the pointer on the Shoujo genre chip, showing what Shoujo and Shounen mean with their Japanese script](../../../assets/ui/discover/glossary.webp)

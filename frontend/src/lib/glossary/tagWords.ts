@@ -59,7 +59,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['dominant alpha'],
     definition: msg({
-      message: `A rare, stronger kind of alpha.`,
+      message: `A rare kind of alpha with stronger pheromones than most.`,
       comment: `Glossary: what "Dominant alpha" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     pair: 'Omegaverse',
@@ -70,7 +70,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['dominant omega'],
     definition: msg({
-      message: `A rare, stronger kind of omega.`,
+      message: `A rare kind of omega with stronger pheromones than most.`,
       comment: `Glossary: what "Dominant omega" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     pair: 'Omegaverse',
@@ -81,7 +81,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['recessive alpha'],
     definition: msg({
-      message: `A weaker alpha, often looked down on.`,
+      message: `An alpha with weaker pheromones than most, often looked down on.`,
       comment: `Glossary: what "Recessive alpha" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     pair: 'Omegaverse',
@@ -92,7 +92,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['recessive omega'],
     definition: msg({
-      message: `A weaker omega, often less fertile.`,
+      message: `An omega with weaker pheromones than most, often less fertile.`,
       comment: `Glossary: what "Recessive omega" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     pair: 'Omegaverse',
@@ -604,7 +604,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['system'],
     definition: msg({
-      message: `Game-like rules in a story's world, with levels, skills and quests.`,
+      message: `Game-like rules in a story's world, often a voice that gives a character levels, skills and quests.`,
       comment: `Glossary: what "System" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     onlyIn: ['Level System', 'Stat System', 'System', 'System Sidekick'],
@@ -615,7 +615,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['system administrator'],
     definition: msg({
-      message: `Whoever runs a computer system, or the game-like rules of a story's world.`,
+      message: `The voice or being behind a story's System, which hands a character missions and rewards.`,
       comment: `Glossary: what "System administrator" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -686,7 +686,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['constellation', 'constellations'],
     definition: msg({
-      message: `In Korean fantasy, a godlike being who watches people and lends powers to favourites.`,
+      message: `A star pattern. In Korean fantasy, a godlike being who watches people and lends powers to favourites.`,
       comment: `Glossary: what "Constellation" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -929,7 +929,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['reversible couple', 'reversible'],
     definition: msg({
-      message: `A couple, usually two men, who swap the active and receiving roles in sex.`,
+      message: `A couple, usually two men, who take turns in the active and receiving roles.`,
       comment: `Glossary: what "Reversible couple" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -939,7 +939,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['versatile'],
     definition: msg({
-      message: `Able to take different roles. In a couple, both the active and the receiving role in sex.`,
+      message: `Able to take different roles. In a couple, both the active and the receiving role.`,
       comment: `Glossary: what "Versatile" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -949,7 +949,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['switch'],
     definition: msg({
-      message: `Someone who enjoys both roles in sex, such as leading and following.`,
+      message: `Someone who is happy in either role in a couple, leading or following.`,
       comment: `Glossary: what "Switch" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     onlyIn: ['Switch x Switch'],
@@ -1010,7 +1010,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['sponsorship'],
     definition: msg({
-      message: `Paying to support someone. In Korean stories, often in return for sex.`,
+      message: `Paying to support someone. In Korean stories, the rich sponsor often expects intimacy in return.`,
       comment: `Glossary: what "Sponsorship" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1263,6 +1263,16 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     onlyIn: ['Talents'],
   },
   {
+    term: 'Manager and talent',
+    script: null,
+    lang: null,
+    aliases: ['manager-talent'],
+    definition: msg({
+      message: `Talent here means a performer, such as an idol, actor or TV personality.`,
+      comment: `Glossary: what "Manager and talent" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
     term: 'School club',
     script: null,
     lang: null,
@@ -1318,7 +1328,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['love hotel'],
     definition: msg({
-      message: `A hotel that rents rooms by the hour, mainly to couples who want to have sex.`,
+      message: `A hotel that rents rooms by the hour, mainly to couples who want privacy.`,
       comment: `Glossary: what "Love hotel" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1338,7 +1348,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['compensated dating'],
     definition: msg({
-      message: `Going on dates for money or gifts, sometimes including sex.`,
+      message: `Going on dates for money or gifts, sometimes including intimacy.`,
       comment: `Glossary: what "Compensated dating" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1348,7 +1358,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ["king's game"],
     definition: msg({
-      message: `A party game where the chosen king gives orders the others must obey.`,
+      message: `A party game where a chosen king gives orders. In horror stories, disobeying can mean death.`,
       comment: `Glossary: what "King's game" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -2173,7 +2183,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['vanilla'],
     definition: msg({
-      message: `Ordinary, affectionate sex that both partners want.`,
+      message: `Ordinary sex without kinks, usually loving.`,
       comment: `Glossary: what "Vanilla" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     explicit: true,
@@ -2187,7 +2197,6 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
       message: `From Japanese 'but I loved them first': your secret crush ends up with someone else.`,
       comment: `Glossary: what "BSS" (Japanese) means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
-    explicit: true,
   },
   {
     term: 'Mind break',
@@ -2198,7 +2207,6 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
       message: `A character's mind or will breaking under extreme pressure.`,
       comment: `Glossary: what "Mind break" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
-    explicit: true,
   },
   {
     term: 'Femdom',
@@ -2309,10 +2317,9 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['swapping', 'partner swap'],
     definition: msg({
-      message: `Trading places or bodies. In adult stories, trading sexual partners.`,
+      message: `Couples trading partners with each other.`,
       comment: `Glossary: what "Swapping" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
-    explicit: true,
     onlyIn: ['Partner Swap', 'Swapping'],
   },
   {
