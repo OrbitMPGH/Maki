@@ -8,7 +8,7 @@ namespace Maki.Sources.Common;
 /// Chapter numbers read from webcomic episode titles ("Episode 12", "S2 Episode 3", "Episode 12 (2)"),
 /// for sites whose listings carry no number of their own (Tapas, Voyce.me).
 /// </summary>
-internal static partial class EpisodeTitles
+public static partial class EpisodeTitles
 {
     /// <summary>A season marker: "Season 2" or "S2", not the s of a word ("Episodes 12").</summary>
     [GeneratedRegex(@"(?<![a-z])(?:season\s*|s)(\d{1,2})(?![0-9])", RegexOptions.IgnoreCase)]

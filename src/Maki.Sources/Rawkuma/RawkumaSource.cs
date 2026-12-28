@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Net;
-using System.Text.Json;
 using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
@@ -9,11 +7,10 @@ using Maki.Sources.Common;
 namespace Maki.Sources.Rawkuma;
 
 /// <summary>
-/// Rawkuma scraper. Japanese raw aggregator on the NatsuId WordPress theme: search and series
-/// detail come from the WP REST API (<c>/wp-json/wp/v2/manga</c>), the chapter list is an htmx
-/// fragment from <c>admin-ajax.php</c>, and pages are read off the chapter page's markup. Series id
-/// is the WordPress slug; <see cref="ListChaptersAsync"/> re-fetches the series detail to recover the
-/// numeric post id the chapter-list endpoint needs, since the slug alone does not carry it.
+/// Rawkuma scraper, a Japanese raw aggregator. The site is a Nuxt app: search, series, chapter list and
+/// pages are all read from the state its pages ship (<see cref="NuxtPayload"/>). Series id is the slug and
+/// chapter id the chapter number. Before December 2026 the site ran on WordPress and a chapter id was
+/// "chapter-1193.407873"; its old addresses redirect to the new ones, which keeps those ids readable.
 /// Domain-rotating: <see cref="BaseUrl"/> honours <c>MAKI_SOURCE_RAWKUMA_BASEURL</c>.
 /// </summary>
 public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = null) : ISource
@@ -36,52 +33,32 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
     public string BaseUrl => _baseUrl;
     public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
     public IReadOnlyList<string> SupportedLanguages => ["ja"];
+    public IReadOnlyList<string> CoverHosts => ["cdn.rawkuma.com"];
 
-    public string? ResolveSeriesIdFromUrl(Uri url)
-    {
-        var tail = SourceUrl.PathTail(url, BaseUrl, "/manga/");
-        if (tail is null)
-        {
-            return null;
-        }
-
-        // A chapter URL names the series first too ("one-piece/chapter-1193.407873"), so only a
-        // bare one-segment tail is a series page; anything longer is a chapter and must not resolve.
-        var segments = tail.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return segments.Length == 1 ? segments[0] : null;
-    }
+    /// <summary>
+    /// "/series/{slug}", or "/manga/{slug}" from before the rebuild. A chapter URL names the series first
+    /// too, so only a bare one-segment tail is a series page.
+    /// </summary>
+    public string? ResolveSeriesIdFromUrl(Uri url) =>
+        UrlText.OnlySegmentAfter(url, BaseUrl, "/series/") ?? UrlText.OnlySegmentAfter(url, BaseUrl, "/manga/");
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        var url = $"{BaseUrl}/wp-json/wp/v2/manga?search={Uri.EscapeDataString(title)}" +
-                  "&orderby=relevance&per_page=20&_fields=id,slug,title,link,meta,content";
-        var body = await _fetcher.GetHtmlAsync(url, ct);
-        var root = ParseJson(body, url);
-        if (root.ValueKind != JsonValueKind.Array)
-        {
-            throw BodyText.Unexpected(url, body);
-        }
+        var url = $"{BaseUrl}/library?q={Uri.EscapeDataString(title.Trim())}";
+        var library = Find(await FetchesAsync(url, ct), url, "library",
+            f => f.Key.StartsWith("library:", StringComparison.Ordinal) && f.Data.IsArray);
 
         var results = new List<SourceSeriesResult>();
-        foreach (var item in root.EnumerateArray())
+        foreach (var item in library.Items)
         {
-            // Novels share the same manga post type; they are not readable here.
-            if (TaxName(item, "type") == "Novel")
+            // Novels are in the same list and are not readable here.
+            if (string.Equals(item["type"].Text, "novel", StringComparison.OrdinalIgnoreCase) ||
+                item["slug"].Text is not { Length: > 0 } slug)
             {
                 continue;
             }
 
-            var slug = item.StringOrNull("slug");
-            if (string.IsNullOrEmpty(slug))
-            {
-                continue;
-            }
-
-            var name = WebUtility.HtmlDecode(TitleRendered(item) ?? slug);
-            var link = Rebase(item.StringOrNull("link")) ?? $"{BaseUrl}/manga/{slug}/";
-            var cover = Rebase(MetaValue(item, "thumbnail"));
-
-            results.Add(new SourceSeriesResult(slug, name, link, cover, ExternalIds: SearchExternalIds(item)));
+            results.Add(new SourceSeriesResult(slug, item["title"].Text ?? slug, SeriesUrl(slug), Rebase(item["coverUrl"].Text)));
         }
 
         return results;
@@ -89,57 +66,54 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var item = await GetSeriesItemAsync(sourceSeriesId, ct);
+        var series = await GetSeriesItemAsync(sourceSeriesId, ct);
+        return new SourceSeriesDetail(
+            sourceSeriesId,
+            series["title"].Text ?? sourceSeriesId,
+            SeriesUrl(sourceSeriesId),
+            Rebase(series["coverUrl"].Text),
+            BodyText.Plain(series["synopsis"].Text),
+            MapStatus(series["status"].Text));
+    }
 
-        var name = WebUtility.HtmlDecode(TitleRendered(item) ?? sourceSeriesId);
-        var link = Rebase(item.StringOrNull("link")) ?? $"{BaseUrl}/manga/{sourceSeriesId}/";
-        var cover = Rebase(MetaValue(item, "thumbnail"));
-        var description = item.TryGetProperty("content", out var content) &&
-                           content.TryGetProperty("rendered", out var rendered) &&
-                           rendered.ValueKind == JsonValueKind.String
-            ? HtmlRead.Parse(rendered.GetString() ?? string.Empty).Body?.TextContent.Trim()
+    /// <summary>The site knows each series' MangaUpdates id, on the series page only.</summary>
+    public async Task<IReadOnlyDictionary<string, string>?> GetExternalIdsAsync(
+        string sourceSeriesId, CancellationToken ct = default)
+    {
+        var series = await GetSeriesItemAsync(sourceSeriesId, ct);
+        return long.TryParse(series["muId"].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? SourceExternalIds.From((ExternalIdService.MangaUpdates, ToBase36(id)))
             : null;
-
-        return new SourceSeriesDetail(sourceSeriesId, name, link, cover, description, MapStatus(TaxName(item, "status")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        var item = await GetSeriesItemAsync(sourceSeriesId, ct);
-        var mangaId = item.GetProperty("id").GetInt64();
-
-        var doc = await _fetcher.GetDocumentAsync(
-            $"{BaseUrl}/wp-admin/admin-ajax.php?manga_id={mangaId}&page=99&action=chapter_list", ct);
+        // Told apart from the page's other lists by its rows, or by its message when it has none.
+        var url = SeriesUrl(sourceSeriesId);
+        var list = Find(await FetchesAsync(url, ct), url, "chapter list",
+            f => f.Data.IsArray && (f.Message == "Chapter list" ||
+                                    f.Data.Items.Take(1).Any(row => row["number"].Text is not null && row["publishedAt"].Text is not null)));
 
         var chapters = new List<SourceChapter>();
-        foreach (var row in doc.QuerySelectorAll("div[data-chapter-number]"))
+        foreach (var row in list.Items)
         {
-            var href = Rebase(row.AttrOf("a[href]", "href"));
-            var chapterId = LastPathSegment(href);
-            if (chapterId is null)
+            if (row["number"].Text is not { Length: > 0 } number)
             {
                 continue;
             }
 
-            var numberRaw = row.GetAttribute("data-chapter-number")?.Trim();
-            var number = decimal.TryParse(numberRaw, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var direct)
-                ? direct
-                : ChapterNumberParser.Parse(row.TextOf("span")).Number;
-
-            var releaseDate = UtcDate.Parse(row.AttrOf("time[datetime]", "datetime"));
-
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
-                chapterId,
-                numberRaw,
                 number,
+                number,
+                ChapterNumberParser.Parse(number).Number,
                 Volume: null,
                 Title: null,
                 Language: "ja",
-                releaseDate,
-                Url: href));
+                UtcDate.Parse(row["publishedAt"].Text),
+                Url: $"{url}/chapter/{number}"));
         }
 
         return SourceChapterList.Normalize(chapters);
@@ -147,12 +121,16 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        var url = Rebase(chapter.Url) ?? $"{BaseUrl}/manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}/";
-        var doc = await _fetcher.GetDocumentAsync(url, ct);
+        var url = chapter.SourceChapterId.StartsWith("chapter-", StringComparison.Ordinal)
+            ? $"{BaseUrl}/manga/{chapter.SourceSeriesId}/{chapter.SourceChapterId}/"
+            : $"{SeriesUrl(chapter.SourceSeriesId)}/chapter/{chapter.SourceChapterId}";
+        var reader = Find(await FetchesAsync(url, ct), url, "chapter", f => f.Data["images"].IsArray);
 
-        // Page images live on kuma.kyut.dev, never on the rotating BaseUrl; leave their host alone.
-        var pages = doc.QuerySelectorAll("section[data-image-data] > img[src]")
-            .Select(img => img.GetAttribute("src"))
+        var pages = reader["images"].Items
+            .OrderBy(image => int.TryParse(image["imageIndex"].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var at)
+                ? at
+                : int.MaxValue)
+            .Select(image => image["url"].Text)
             .ToPageRequests(BaseUrl);
 
         if (pages.Count == 0)
@@ -165,31 +143,27 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         return new ChapterPages(pages);
     }
 
-    private async Task<JsonElement> GetSeriesItemAsync(string slug, CancellationToken ct)
+    private string SeriesUrl(string slug) => $"{BaseUrl}/series/{slug}";
+
+    private async Task<NuxtPayload.Value> GetSeriesItemAsync(string slug, CancellationToken ct)
     {
-        var url = $"{BaseUrl}/wp-json/wp/v2/manga?slug={Uri.EscapeDataString(slug)}&_fields=id,slug,title,link,meta,content";
-        var body = await _fetcher.GetHtmlAsync(url, ct);
-        var root = ParseJson(body, url);
-        if (root.ValueKind != JsonValueKind.Array)
-        {
-            throw BodyText.Unexpected(url, body);
-        }
-
-        foreach (var item in root.EnumerateArray())
-        {
-            return item;
-        }
-
-        throw new KeyNotFoundException($"No Rawkuma manga found for slug '{slug}'");
+        var url = SeriesUrl(slug);
+        return Find(await FetchesAsync(url, ct), url, "series",
+            f => f.Data["slug"].Text is not null && f.Data["title"].Text is not null && f.Data["status"].Text is not null);
     }
 
-    private static IReadOnlyDictionary<string, string>? SearchExternalIds(JsonElement item)
+    private sealed record Fetch(string Key, string? Message, NuxtPayload.Value Data);
+
+    private async Task<List<Fetch>> FetchesAsync(string url, CancellationToken ct)
     {
-        var raw = MetaValue(item, "mangaupdates_id");
-        return long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && id > 0
-            ? SourceExternalIds.From((ExternalIdService.MangaUpdates, ToBase36(id)))
-            : null;
+        var html = await _fetcher.GetHtmlAsync(url, ct);
+        var payload = NuxtPayload.Of(await HtmlRead.ParseAsync(html, ct)) ?? throw BodyText.Unexpected(url, html);
+        return [.. payload.Fetches.Select(f => new Fetch(f.Key, f.Value["message"].Text, f.Value["data"]))];
     }
+
+    private static NuxtPayload.Value Find(List<Fetch> fetches, string url, string what, Func<Fetch, bool> matches) =>
+        (fetches.FirstOrDefault(matches) ??
+         throw new InvalidOperationException($"Rawkuma's page at {url} has no {what} in its data")).Data;
 
     /// <summary>MangaBaka stores MangaUpdates ids as a lowercase base36 slug (e.g. "pb8uwds" for One Piece).</summary>
     internal static string ToBase36(long value)
@@ -210,50 +184,18 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
         return new string(chars.ToArray());
     }
 
-    private static string? MapStatus(string? raw) => raw switch
+    private static string? MapStatus(string? raw) => raw?.ToLowerInvariant() switch
     {
-        "Ongoing" => "Ongoing",
-        "Completed" => "Completed",
-        "Cancelled" => "Cancelled",
-        "On Hiatus" => "Hiatus",
+        "ongoing" => "Ongoing",
+        "completed" => "Completed",
+        "cancelled" => "Cancelled",
+        "hiatus" or "on hiatus" => "Hiatus",
         _ => null
     };
 
-    private static string? TitleRendered(JsonElement item) =>
-        item.TryGetProperty("title", out var title) ? title.StringOrNull("rendered") : null;
-
-    private static string? MetaValue(JsonElement item, string key) =>
-        item.TryGetProperty("meta", out var meta) &&
-        meta.TryGetProperty("meta", out var metaMeta)
-            ? metaMeta.StringOrNull(key)
-            : null;
-
-    /// <summary>The first tax entry's name for a taxonomy ("type" -> "Manga"/"Novel", "status" -> "Ongoing", ...).</summary>
-    private static string? TaxName(JsonElement item, string taxonomy)
-    {
-        if (!item.TryGetProperty("meta", out var meta) ||
-            !meta.TryGetArray("tax", out var tax))
-        {
-            return null;
-        }
-
-        foreach (var entry in tax.EnumerateArray())
-        {
-            if (entry.TryGetProperty("taxonomy", out var t) && t.GetString() == taxonomy &&
-                entry.TryGetProperty("name", out var name))
-            {
-                return name.GetString();
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>
-    /// WordPress always serialises the site's canonical host in <c>link</c>, cover thumbnails and
-    /// chapter hrefs, even when the configured <see cref="BaseUrl"/> points at a mirror. Rewrite a
-    /// canonical-host URL onto the configured host so a mirror override actually takes effect; a URL
-    /// on any other host (page images on kuma.kyut.dev) passes through untouched.
+    /// A cover on the site's own host moves to the configured <see cref="BaseUrl"/>, so a mirror override
+    /// takes effect; one on any other host (cdn.rawkuma.com) passes through untouched.
     /// </summary>
     private string? Rebase(string? url)
     {
@@ -275,23 +217,4 @@ public class RawkumaSource(IHtmlFetcher htmlFetcher, string? baseUrlOverride = n
     private static bool IsDefaultHost(string host) =>
         host.Equals("rawkuma.net", StringComparison.OrdinalIgnoreCase) ||
         host.Equals("www.rawkuma.net", StringComparison.OrdinalIgnoreCase);
-
-    private string? LastPathSegment(string? href)
-    {
-        if (UrlText.ResolveHref(BaseUrl, href, requireSiteHost: false) is not { } uri)
-        {
-            return null;
-        }
-
-        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return segments.Length > 0 ? segments[^1] : null;
-    }
-
-    /// <summary>
-    /// JSON fetched through FlareSolverr comes back wrapped in an HTML shell
-    /// (&lt;html&gt;&lt;body&gt;&lt;pre&gt;...&lt;/pre&gt;&lt;/body&gt;&lt;/html&gt;); the direct path
-    /// answers plain JSON. Detect which one we got and parse either way.
-    /// </summary>
-    private static JsonElement ParseJson(string body, string url) =>
-        JsonRead.ParseOrThrow(PreUnwrap.Unwrap(body, url), url, received: body);
 }

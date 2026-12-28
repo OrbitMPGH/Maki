@@ -5,59 +5,49 @@ namespace Maki.Sources.Tests;
 
 public class RawkumaSourceTests
 {
-    [Fact]
-    public async Task Search_parses_slug_title_cover_and_mangaupdates_id()
+    private static RawkumaSource SourceFor(Dictionary<string, string> pages, out FakeHtmlFetcher fetcher, string? baseUrl = null)
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?search="] = FakeHttpClientFactory.Fixture("rawkuma-search.json")
-        }));
+        fetcher = new FakeHtmlFetcher(pages);
+        return new RawkumaSource(fetcher, baseUrl);
+    }
 
-        var results = await source.SearchAsync("One Piece");
+    private static Dictionary<string, string> LibraryPage() =>
+        new() { ["/library?q="] = FakeHttpClientFactory.Fixture("rawkuma-library.html") };
 
-        var first = Assert.Single(results, r => r.SourceSeriesId == "one-piece");
-        Assert.Equal("One Piece", first.Title);
-        Assert.Equal("https://rawkuma.net/manga/one-piece/", first.Url);
-        Assert.Equal("https://rawkuma.net/wp-content/uploads/2025/09/i491609.jpg", first.CoverUrl);
-        Assert.NotNull(first.ExternalIds);
-        Assert.Equal("pb8uwds", first.ExternalIds![ExternalIdService.MangaUpdates]);
+    private static Dictionary<string, string> SeriesPage() =>
+        new() { ["/series/one-piece"] = FakeHttpClientFactory.Fixture("rawkuma-series.html") };
 
-        // Entity-encoded titles ("&#8211;") decode to their real characters.
-        var decoded = Assert.Single(results, r => r.SourceSeriesId == "asagiro-asagi-ookami");
-        Assert.Equal("Asagiro – Asagi Ookami", decoded.Title);
+    private static SourceChapter ChapterOf(string id, string? url = null) =>
+        new("rawkuma", "one-piece", id, "1193", 1193m, null, null, "ja", null, url);
+
+    /// <summary>A page whose state holds one fetch, written the way Nuxt writes it.</summary>
+    private static string NuxtPage(string fetch, string entries) =>
+        "<html><body><script type=\"application/json\" id=\"__NUXT_DATA__\">[{\"data\":1},[\"ShallowReactive\",2],{\"k\":3}," +
+        fetch + "," + entries + "]</script></body></html>";
+
+    [Fact]
+    public async Task Search_parses_slug_title_and_cover_and_skips_novels()
+    {
+        var source = SourceFor(LibraryPage(), out var fetcher);
+
+        var result = Assert.Single(await source.SearchAsync("One Piece"));
+
+        Assert.Equal("https://rawkuma.net/library?q=One%20Piece", Assert.Single(fetcher.Requested));
+        Assert.Equal("one-piece", result.SourceSeriesId);
+        Assert.Equal("One Piece", result.Title);
+        Assert.Equal("https://rawkuma.net/series/one-piece", result.Url);
+        Assert.Equal("https://cdn.rawkuma.com/cover/01a2ae0b-07d0-7f26-8d2b-550774f55930.jpg", result.CoverUrl);
     }
 
     [Fact]
-    public async Task Search_skips_novels()
+    public async Task Search_covers_are_on_an_allowed_host_and_the_unrelated_rawkuma_com_is_not()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?search="] = FakeHttpClientFactory.Fixture("rawkuma-search.json")
-        }));
+        var source = SourceFor(LibraryPage(), out _);
 
-        var results = await source.SearchAsync("One Piece");
+        var result = Assert.Single(await source.SearchAsync("One Piece"));
 
-        Assert.DoesNotContain(results, r => r.SourceSeriesId.EndsWith("-novel", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task Search_through_a_pre_wrapped_response_parses_identically()
-    {
-        var raw = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?search="] = FakeHttpClientFactory.Fixture("rawkuma-search.json")
-        }));
-        var wrapped = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?search="] = FakeHttpClientFactory.Fixture("rawkuma-search-pre.html")
-        }));
-
-        var rawResults = await raw.SearchAsync("One Piece");
-        var wrappedResults = await wrapped.SearchAsync("One Piece");
-
-        Assert.Equal(
-            rawResults.Select(r => (r.SourceSeriesId, r.Title, r.Url, r.CoverUrl)),
-            wrappedResults.Select(r => (r.SourceSeriesId, r.Title, r.Url, r.CoverUrl)));
+        Assert.True(CoverHostPolicy.Allows(source, new Uri(result.CoverUrl!)));
+        Assert.False(CoverHostPolicy.Allows(source, new Uri("https://rawkuma.com/cover.jpg")));
     }
 
     [Theory]
@@ -70,158 +60,128 @@ public class RawkumaSourceTests
     [Fact]
     public async Task GetSeries_parses_detail()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?slug="] = FakeHttpClientFactory.Fixture("rawkuma-manga.json")
-        }));
+        var source = SourceFor(SeriesPage(), out _);
 
         var detail = await source.GetSeriesAsync("one-piece");
 
         Assert.Equal("one-piece", detail.SourceSeriesId);
         Assert.Equal("One Piece", detail.Title);
-        Assert.Equal("https://rawkuma.net/manga/one-piece/", detail.Url);
-        Assert.Equal("https://rawkuma.net/wp-content/uploads/2025/09/i491609.jpg", detail.CoverUrl);
+        Assert.Equal("https://rawkuma.net/series/one-piece", detail.Url);
+        Assert.StartsWith("https://cdn.rawkuma.com/cover/", detail.CoverUrl);
         Assert.Equal("Ongoing", detail.Status);
         Assert.Contains("Monkey D. Luffy", detail.Description);
     }
 
     [Fact]
-    public async Task GetSeries_throws_for_an_unknown_slug()
+    public async Task GetExternalIds_turns_the_mangaupdates_number_into_its_slug()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?slug="] = "[]"
-        }));
+        var ids = await SourceFor(SeriesPage(), out _).GetExternalIdsAsync("one-piece");
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => source.GetSeriesAsync("no-such-series"));
+        Assert.Equal("pb8uwds", Assert.Single(ids!).Value);
+        Assert.Equal(ExternalIdService.MangaUpdates, ids!.Single().Key);
     }
 
     [Fact]
     public async Task ListChapters_parses_numbers_dates_and_language_normalized_ascending()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?slug="] = FakeHttpClientFactory.Fixture("rawkuma-manga.json"),
-            ["action=chapter_list"] = FakeHttpClientFactory.Fixture("rawkuma-chapters.html")
-        }));
+        var source = SourceFor(SeriesPage(), out var fetcher);
 
         var chapters = await source.ListChaptersAsync("one-piece");
 
-        Assert.Equal(15, chapters.Count);
+        Assert.Single(fetcher.Requested);
+        Assert.Equal([1m, 2m, 1200m, 1201m, 1202m], chapters.Select(c => c.Number!.Value));
         Assert.All(chapters, c => Assert.Equal("ja", c.Language));
-
-        // The site lists newest first (1193 down to 1179); Normalize must flip it ascending.
-        Assert.Equal(1179m, chapters[0].Number);
-        Assert.Equal(1193m, chapters[^1].Number);
-        Assert.True(chapters.Zip(chapters.Skip(1)).All(pair => pair.First.Number <= pair.Second.Number));
-
         var newest = chapters[^1];
-        Assert.Equal("chapter-1193.407873", newest.SourceChapterId);
-        Assert.Equal("https://rawkuma.net/manga/one-piece/chapter-1193.407873/", newest.Url);
-        Assert.NotNull(newest.ReleaseDate);
-        Assert.Equal(DateTimeKind.Utc, newest.ReleaseDate!.Value.Kind);
+        Assert.Equal("1202", newest.SourceChapterId);
+        Assert.Equal("https://rawkuma.net/series/one-piece/chapter/1202", newest.Url);
+        Assert.Equal(new DateTime(2026, 12, 20, 15, 38, 40, DateTimeKind.Utc), newest.ReleaseDate);
     }
 
     [Fact]
-    public async Task ListChapters_reads_a_chapter_number_padded_with_whitespace()
+    public async Task ListChapters_keeps_a_decimal_number_in_the_address()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
+        var source = SourceFor(new()
         {
-            ["/wp-json/wp/v2/manga?slug="] = FakeHttpClientFactory.Fixture("rawkuma-manga.json"),
-            ["action=chapter_list"] =
-                """<div data-chapter-number=" 12.5 "><a href="https://rawkuma.net/manga/one-piece/chapter-12.5.1/"></a></div>"""
-        }));
+            ["/series/s"] = NuxtPage("""{"data":4,"message":9}""",
+                """[5],{"id":6,"number":7,"publishedAt":8},447949,7.1,"2026-12-27T09:20:01.000Z","Chapter list" """)
+        }, out _);
 
-        var chapter = Assert.Single(await source.ListChaptersAsync("one-piece"));
+        var chapter = Assert.Single(await source.ListChaptersAsync("s"));
 
-        Assert.Equal(12.5m, chapter.Number);
-        Assert.Equal("12.5", chapter.NumberRaw);
+        Assert.Equal((7.1m, "7.1"), (chapter.Number, chapter.SourceChapterId));
+        Assert.Equal("https://rawkuma.net/series/s/chapter/7.1", chapter.Url);
     }
 
     [Fact]
-    public async Task ListChapters_requests_the_numeric_manga_id_from_the_series_lookup()
+    public async Task ListChapters_reads_an_empty_chapter_list_as_empty()
     {
-        var fetcher = new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?slug="] = FakeHttpClientFactory.Fixture("rawkuma-manga.json"),
-            ["action=chapter_list"] = FakeHttpClientFactory.Fixture("rawkuma-chapters.html")
-        });
+        var source = SourceFor(new() { ["/series/s"] = NuxtPage("""{"data":4,"message":5}""", """[],"Chapter list" """) }, out _);
 
-        await new RawkumaSource(fetcher).ListChaptersAsync("one-piece");
-
-        Assert.Contains(fetcher.Requested, url => url.Contains("manga_id=7", StringComparison.Ordinal));
+        Assert.Empty(await source.ListChaptersAsync("s"));
     }
 
     [Fact]
-    public async Task GetPages_returns_every_image_with_the_referer()
+    public async Task A_page_without_the_expected_data_throws_instead_of_reading_as_empty()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/manga/one-piece/chapter-1193.407873/"] = FakeHttpClientFactory.Fixture("rawkuma-chapter.html")
-        }));
+        var other = SourceFor(new() { ["/series/s"] = NuxtPage("""{"data":4,"message":5}""", """[],"OK" """) }, out _);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.ListChaptersAsync("s"));
 
-        var chapter = new SourceChapter(
-            "rawkuma", "one-piece", "chapter-1193.407873", "1193", 1193m, null, null, "ja", null,
-            "https://rawkuma.net/manga/one-piece/chapter-1193.407873/");
+        var plain = SourceFor(new() { ["rawkuma.net"] = "<html><body>Maintenance</body></html>" }, out _);
+        await Assert.ThrowsAsync<SourceErrorException>(() => plain.SearchAsync("s"));
+        await Assert.ThrowsAsync<SourceErrorException>(() => plain.ListChaptersAsync("s"));
+    }
 
-        var pages = await source.GetPagesAsync(chapter);
+    [Fact]
+    public async Task A_payload_that_points_at_itself_ends()
+    {
+        const string page = """<html><body><script id="__NUXT_DATA__">[["Reactive",0]]</script></body></html>""";
 
-        Assert.Equal(17, pages.Pages.Count);
-        Assert.All(pages.Pages, p =>
-        {
-            Assert.StartsWith("https://kuma.kyut.dev/", p.Url);
-            Assert.Equal("https://rawkuma.net/", p.Headers!["Referer"]);
-        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SourceFor(new() { ["/series/s"] = page }, out _).ListChaptersAsync("s"));
     }
 
     [Theory]
-    [InlineData("https://mirror.example", "https://mirror.example")]
-    public async Task Search_rebases_canonical_urls_onto_the_configured_base_url(string? baseUrlOverride, string expectedHost)
+    [InlineData("1193", null, "https://rawkuma.net/series/one-piece/chapter/1193")]
+    // Stored before the site was rebuilt; the old address redirects to the chapter.
+    [InlineData("chapter-1193.407873", "https://rawkuma.net/manga/one-piece/chapter-1193.407873/",
+        "https://rawkuma.net/manga/one-piece/chapter-1193.407873/")]
+    public async Task GetPages_returns_every_image_in_order_for_new_and_old_chapter_ids(string id, string? url, string requested)
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?search="] = FakeHttpClientFactory.Fixture("rawkuma-search.json")
-        }), baseUrlOverride);
+        var source = SourceFor(new() { ["one-piece/chapter"] = FakeHttpClientFactory.Fixture("rawkuma-chapter.html") }, out var fetcher);
 
-        var results = await source.SearchAsync("One Piece");
+        var pages = await source.GetPagesAsync(ChapterOf(id, url));
 
-        var first = Assert.Single(results, r => r.SourceSeriesId == "one-piece");
-        Assert.StartsWith($"{expectedHost}/", first.Url);
-        Assert.StartsWith($"{expectedHost}/", first.CoverUrl);
+        Assert.Equal(requested, Assert.Single(fetcher.Requested));
+        Assert.Equal(
+            Enumerable.Range(1, 3).Select(i => $"https://cdn.rawkuma.com/kuma/scr/o/one-piece-raw/1193/{i}.jpg"),
+            pages.Pages.Select(p => p.Url));
+        Assert.All(pages.Pages, p => Assert.Equal("https://rawkuma.net/", p.Headers!["Referer"]));
     }
 
     [Fact]
-    public async Task ListChapters_rebases_the_chapter_url_but_GetPages_leaves_the_image_host_alone()
+    public async Task A_configured_mirror_is_used_for_every_address()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
-        {
-            ["/wp-json/wp/v2/manga?slug="] = FakeHttpClientFactory.Fixture("rawkuma-manga.json"),
-            ["action=chapter_list"] = FakeHttpClientFactory.Fixture("rawkuma-chapters.html"),
-            ["/manga/one-piece/chapter-1193.407873/"] = FakeHttpClientFactory.Fixture("rawkuma-chapter.html")
-        }), "https://mirror.example");
+        var pages = SeriesPage();
+        pages["/library?q="] = LibraryPage().Values.Single();
+        pages["one-piece/chapter"] = FakeHttpClientFactory.Fixture("rawkuma-chapter.html");
+        var source = SourceFor(pages, out var fetcher, "https://mirror.example");
 
-        var chapters = await source.ListChaptersAsync("one-piece");
-        var newest = chapters[^1];
+        Assert.StartsWith("https://mirror.example/", Assert.Single(await source.SearchAsync("One Piece")).Url);
+        var newest = (await source.ListChaptersAsync("one-piece"))[^1];
         Assert.StartsWith("https://mirror.example/", newest.Url);
+        await source.GetPagesAsync(ChapterOf("chapter-1193.407873", "https://rawkuma.net/manga/one-piece/chapter-1193.407873/"));
 
-        var pages = await source.GetPagesAsync(newest);
-
-        Assert.Equal(17, pages.Pages.Count);
-        Assert.All(pages.Pages, p => Assert.StartsWith("https://kuma.kyut.dev/", p.Url));
+        Assert.All(fetcher.Requested, url => Assert.StartsWith("https://mirror.example/", url));
     }
 
     [Fact]
     public async Task GetPages_throws_locked_when_no_images_are_present()
     {
-        var source = new RawkumaSource(new FakeHtmlFetcher(new()
+        var source = SourceFor(new()
         {
-            ["/manga/one-piece/chapter-9999.0/"] = "<html><body><main></main></body></html>"
-        }));
+            ["/chapter/1193"] = NuxtPage("""{"data":4}""", """{"images":5},[]""")
+        }, out _);
 
-        var chapter = new SourceChapter(
-            "rawkuma", "one-piece", "chapter-9999.0", "9999", 9999m, null, null, "ja", null,
-            "https://rawkuma.net/manga/one-piece/chapter-9999.0/");
-
-        await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(chapter));
+        await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(ChapterOf("1193")));
     }
 }

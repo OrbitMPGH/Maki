@@ -58,7 +58,7 @@ public class CustomSourceGuessTests
     [Theory]
     [InlineData("silentquill-chapter.html", "https://silentquill.net/thus-the-seasons-learn-of-blue-chapter-2/", "silentquill-series.html", 40)]
     [InlineData("toonily-chapter.html", "https://toonily.com/serie/secret-class-38c3e37a/chapter-242/", "toonily-series.html", 35)]
-    [InlineData("rawkuma-chapter.html", "https://rawkuma.net/manga/one-piece/chapter-1193.407873/", null, 17)]
+    [InlineData("rawkuma-chapter-before-2026-12.html", "https://rawkuma.net/manga/one-piece/chapter-1193.407873/", null, 17)]
     [InlineData("teamx-chapter.html", "https://fareeqx.com/series/SL/1", "teamx-series.html", 13)]
     [InlineData("mangaworld-chapter.html", "https://www.mangaworld.me/manga/1708/one-piece/read/x", "mangaworld-series.html", 20)]
     [InlineData("manhwa18net-chapter.html", "https://manhwa18.net/manga/secret-class/chapter-318", "manhwa18net-series.html", 6)]

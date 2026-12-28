@@ -122,20 +122,55 @@ public class ManhwaWebSourceTests
     }
 
     [Fact]
+    public async Task ListChapters_names_the_group_of_each_upload()
+    {
+        var source = SourceFor(new()
+        {
+            ["manhwa/see/goblinslayer"] = FakeHttpClientFactory.Fixture("manhwaweb-series-groups.json")
+        });
+
+        var chapters = await source.ListChaptersAsync("goblinslayer_1720121016532");
+
+        Assert.Equal([1m, 2m, 3m, 4m], chapters.Select(c => c.Number!.Value));
+        Assert.Equal("Hitsuzen", chapters[0].Group);
+        Assert.Null(chapters[2].Group);
+    }
+
+    [Fact]
+    public async Task ListChapters_takes_the_first_translated_upload_of_a_chapter()
+    {
+        var source = SourceFor(new()
+        {
+            ["manhwa/see/s_1"] = """
+                {"_id":"s_1","real_id":"s_1","chapters":[
+                  {"chapter":1,"versions":[
+                    {"link_raw":"https://manhwaweb.com/leer/raw/s_1-1_01","create":1},
+                    {"link":"https://manhwaweb.com/leer/s_1-1_02","create":1700000000000,"joint":[{"name":" Uno "},{"name":"Dos"}]},
+                    {"link":"https://manhwaweb.com/leer/s_1-1_03","create":1700000001000,"joint":[{"name":"Tres"}]}]},
+                  {"chapter":2,"versions":[{"link_raw":"https://manhwaweb.com/leer/raw/s_1-2_01","create":1}]}]}
+                """
+        });
+
+        var chapter = Assert.Single(await source.ListChaptersAsync("s_1"));
+
+        Assert.Equal(("s_1-1_02", "Uno, Dos"), (chapter.SourceChapterId, chapter.Group));
+    }
+
+    [Fact]
     public async Task GetPages_orders_pages_and_carries_the_referer()
     {
         var source = SourceFor(new()
         {
-            ["chapters/see/"] = FakeHttpClientFactory.Fixture("manhwaweb-pages.json")
+            ["chapters/see_new/"] = FakeHttpClientFactory.Fixture("manhwaweb-pages.json")
         });
 
         var pages = await source.GetPagesAsync(new SourceChapter(
             "manhwaweb", "solo-leveling-ragnarok_1783909089054",
             "solo-leveling-ragnarok_1783909089054-1_01", "1", 1m, null, null, "es", null));
 
-        Assert.Equal(25, pages.Pages.Count);
+        Assert.Equal(3, pages.Pages.Count);
         Assert.Equal(
-            "https://img2mw.xyz/manhwas/solo-leveling-ragnarok_1783909089054/chapter_1/ver_01/001.webp",
+            "https://img2mw.xyz/manhwas/solo-leveling-ragnarok_1783909089054/chapter_78/ver_01/001.webp",
             pages.Pages[0].Url);
         Assert.All(pages.Pages, p => Assert.Equal("https://manhwaweb.com/", p.Headers!["Referer"]));
     }
@@ -143,7 +178,7 @@ public class ManhwaWebSourceTests
     [Fact]
     public async Task GetPages_throws_on_the_plain_text_error_body_a_wrong_id_returns()
     {
-        var source = SourceFor(new() { ["chapters/see/"] = "errorrgaarotosi" });
+        var source = SourceFor(new() { ["chapters/see_new/"] = "errorrgaarotosi" });
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(new SourceChapter(
             "manhwaweb", "comic-el-chetado_1691379040764",
@@ -158,7 +193,7 @@ public class ManhwaWebSourceTests
         // the download pipeline writes an empty CBZ instead of retrying.
         var source = SourceFor(new()
         {
-            ["chapters/see/"] = FakeHttpClientFactory.Fixture("manhwaweb-pages-empty.json")
+            ["chapters/see_new/"] = FakeHttpClientFactory.Fixture("manhwaweb-pages-empty.json")
         });
 
         await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(new SourceChapter(
@@ -171,7 +206,7 @@ public class ManhwaWebSourceTests
     {
         var source = SourceFor(new()
         {
-            ["chapters/see/"] = FakeHttpClientFactory.Fixture("manhwaweb-pages-broken.json")
+            ["chapters/see_new/"] = FakeHttpClientFactory.Fixture("manhwaweb-pages-broken.json")
         });
 
         var ex = await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(new SourceChapter(
