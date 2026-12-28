@@ -31,7 +31,7 @@ public class TapasChapterRenumberRepairService(
     public const string MarkerKey = "library.tapasChapterRenumberRepairDone";
 
     /// <summary><see cref="TapasSource.Name"/>.</summary>
-    private const string TapasSourceName = "tapas";
+    internal const string TapasSourceName = "tapas";
 
     public async Task RunOnceAsync(CancellationToken ct = default)
     {

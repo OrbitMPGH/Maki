@@ -599,6 +599,7 @@ public partial class ScrobbleService(
         var boundarySource = await volumeBoundaries.LoadAsync(userId, allRootFolders, matchedIds, ct);
         var coverage = liveCoverage?.Begin();
         var heldStatuses = await HeldStatusesAsync(userId, ct);
+        var (oldNumbers, adopted) = await OldNumbersAsync(userId, ct);
 
         int updates = 0, errors = 0, skipped = 0, noProgress = 0;
         var batcher = new WriteBatcher(userId, MaxBatchWait, logger, ct);
@@ -662,6 +663,18 @@ public partial class ScrobbleService(
             var localSeries = MatchLocal(libraryIndex, series);
             var progress = KavitaProgress.Compute(volumesRaw,
                 localSeries is null ? null : volumeBoundaries.For(boundarySource, localSeries.Id));
+            if (localSeries is not null && oldNumbers.Contains(localSeries.Id))
+            {
+                unread.Add(localSeries.Id);
+                if (!adopted.Contains(series.Id))
+                {
+                    continue;
+                }
+
+                // Only what Maki has recorded itself goes on to the trackers.
+                progress = KavitaProgress.Compute([]);
+            }
+
             var maxChapter = (decimal)progress.MaxChapter;
 
             if (localSeries is not null)
@@ -1098,6 +1111,22 @@ public partial class ScrobbleService(
                 await Task.Delay(PaceFor(tracker), ct);
             }
         }
+    }
+
+    /// <summary>
+    /// The series <see cref="KavitaNumberHold"/> holds, and which Kavita series already have a reading state for them.
+    /// </summary>
+    private async Task<(HashSet<int> Held, HashSet<int> Adopted)> OldNumbersAsync(int userId, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var held = await KavitaNumberHold.HeldAsync(db, ct);
+        return (held, held.Count == 0
+            ? []
+            : (await db.ReadingStates
+                .Where(r => r.UserId == userId && r.KavitaSeriesId != null && r.SeriesId != null && held.Contains(r.SeriesId.Value))
+                .Select(r => r.KavitaSeriesId!.Value)
+                .ToListAsync(ct)).ToHashSet());
     }
 
     /// <summary>
