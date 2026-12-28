@@ -5,10 +5,11 @@ description: Where downloads show up, what Wanted means for a chapter, and how t
 
 ## Activity
 
-The **Activity** page (`/activity`) has three tabs.
+The **Activity** page (`/activity`) has four tabs.
 
-- **Queue** lists downloads that are waiting, running or need a decision. The counters on top show
-  **In progress**, **Queued**, **Needs review** and **Failed**.
+- **Queue** shows what is downloading and which series wait. The figures on top are **Downloading**,
+  **Waiting**, **Need you** and **Time left**, and lead to their part of the page.
+- **History** lists finished and cancelled downloads.
 - **Upgrades** lists files that fall short of the quality cutoff in their profile. When none do, it
   says **Every file meets its cutoff**. Volume releases waiting for you are listed first. Each
   recent upgrade has a **Revert this upgrade** button while its replaced file is still in the trash.
@@ -17,10 +18,10 @@ The **Activity** page (`/activity`) has three tabs.
 
 ![Upcoming tab with a week grid where each series has a pink bar for its likely release span, a confidence value beside the title, and blue diamonds on days a source announced](../../../../assets/ui/activity/upcoming.webp)
 
-The **Activity** button in the top bar shows how many downloads are in progress, or how many are
-waiting for an import decision, which takes priority. Select it to open a dropdown of up to eight
-downloads with an **Open Activity** button below them. Rows waiting for an import decision come
-first. With nothing in flight, the button opens this page directly.
+The download icon in the top bar shows an arc while something downloads. Its count is what is stuck:
+red for failed downloads, amber for a release that waits for your decision. Press it to see what runs,
+what comes after it, what is stuck and a button to pause. With nothing going on, it opens this page
+directly.
 
 ![Activity dropdown showing the in-progress count with a Kaguya-sama torrent, a Frieren chapter from MangaDex downloading and another chapter queued, with an Open Activity button](../../../../assets/ui/activity/dropdown.webp)
 
@@ -31,21 +32,31 @@ says when Maki tries next. Import, Scrobble, Health and Notifications show the s
 own problems, and the triangle in the top bar leads to the worst one. You only see what you can do
 something about.
 
-The queue updates live. Each row can be moved to the top, moved up or down, retried or
-removed. Removing a chapter that downloads from a source offers **Undo**
-for a few minutes, which puts it back in the same place. Removed releases cannot be put back. Rows in **Needs review** also get a **Review** button. **Clear queue** removes everything
-still pending and cancels downloads in progress.
+**Downloading now** has a card for each running download. **Up next** has one row for each series, in
+the order they will download, with its waiting chapters, source and time left. Open a row to see its
+chapters. Press one to see what it waits for, to retry it or to remove it.
+
+- **Download next** puts all waiting chapters of a series right after what is running. If the series
+  was paused, it resumes. **Undo** puts it back where it was.
+- **Move up** and **Move down**, in the row's menu, move the series past the one beside it. A single
+  chapter can't be moved, and neither can a torrent: the download client decides when it starts.
+- **Remove**, in the same menu, takes the waiting and failed chapters of the series off the queue.
+  **Undo** puts them back in the same place. A release is removed on its own and can't be put back.
+- **Stopped** lists series with nothing left in line, only failed downloads or releases to review.
+- **Clear queue** removes everything still pending and cancels downloads in progress.
+
+**Just finished**, beside the queue, has a **Read** button for each series. When the queue is empty, the
+page says when Maki next checks for chapters and what is expected this week.
 
 ![Queue tab with counters for In progress, Queued, Needs review and Failed above a table of two downloading rows and one queued row with move to top, up, down, pause and remove buttons](../../../../assets/ui/activity/queue-torrent.webp)
 
 New chapters do not wait behind a big backlog. Chapters found by the monitored refresh, Smart
 top-ups and a single chapter you click download first, then everything else, and **Download all**,
 other bulk downloads and upgrades come last. When you read close to the last chapter on disk, that
-series' next three queued chapters move to the front. Moving a row to the top puts it first, and
-moving it past another kind of download makes it that kind.
+series' next three queued chapters move to the front, ahead of a series you put next yourself.
 
-**Time left** gives a rough guess of how long the queue has left, overall and for each series, from
-how fast each source has been downloading lately. It stays hidden until there is enough download
+**Time left** is a rough guess from how fast each source has been downloading lately. In a series' row
+it counts until its last chapter is done. It stays hidden until there is enough download
 history, and paused or held downloads are left out.
 
 Some rows wait instead of downloading:
@@ -57,16 +68,14 @@ Some rows wait instead of downloading:
 - **Waiting for disk space**: the root folder's drive is below the free space it keeps (5 GB by
   default, under **Settings → Library → Folders**). Other folders keep downloading.
 
-Finished and cancelled downloads move to **History** below the queue. A batch of chapters from one
-series folds into one row, such as "Ch. 109–119, 11 chapters". Open the row to see each chapter as a
-chip that opens it in the reader; a dashed chip came from a different source. Filter the history by
+Finished and cancelled downloads move to the **History** tab. A batch of chapters from one
+series folds into one row, such as "Ch. 109–119, 11 chapters". Press a row for its details beside the
+list: when it was queued and finished, its source, and its chapters, which open in the reader. A dashed
+chapter came from a different source. Filter the history by
 **Completed**, **Cancelled** or **Upgrades**, search it by series, or turn off **Grouped** for one
 row per chapter.
 
 ![History with All, Completed, Cancelled and Upgrades filters and the Grouped button on, where one series is open to show its chapter chips, one of them dashed](../../../../assets/ui/activity/history-run.webp)
-
-A long queue shows only the first items. A line under the table gives the total, and the rest
-still download.
 
 ### Pausing downloads
 
@@ -76,7 +85,7 @@ rows are untouched and downloads already in progress finish.
 
 ![Pause downloads panel with What to pause set to All sources, Resume set to Until I resume, and a Pause button](../../../../assets/ui/activity/pause-panel.webp)
 
-To pause one series without pausing anything else, use the pause button on its rows in Activity, or
+To pause one series without pausing anything else, use the menu of its row in Activity, or
 **Pause downloads for this series** in the download menu on its series page. Its chapters stay in
 the queue and pick up where they left off when you resume.
 

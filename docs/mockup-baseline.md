@@ -143,7 +143,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - The series page and the Discover modal are the model for the rest of the app: cover hero, big Bricolage title, poster, progress.
 - Normal left sidebar or top bar. No vertical spine tabs, no vertical side text.
 - Work pages (Activity, Health, Import, Notifications, Requests, Scrobble) and Stats are 100rem wide and centred. Settings and Page conversion are 72rem, centred: wider put a setting too far from its button. Home, Library, Discover and the creator page use the full window.
-- Work pages get a side column that folds under the main one when narrow, and a details panel beside the list instead of a dialog (decided). The series page still has no details panel.
+- Activity, Health's Overview and Scrobble have a side column that folds under the main one when narrow. Activity's history and Health's files open a details panel beside the list instead of a dialog, a sheet on a phone. Import and Requests have neither yet. The series page has no details panel.
 - Large titles are narrower and tighter as they grow: Bricolage's size axis does it, so set a size and never a width.
 - One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "...".
 - On a phone a bottom bar holds Home, Library, Discover, Search and Menu, with a strip for the last chapter above it. The rest stands as tiles in the Menu sheet; there is no drawer. Dialogs and menus open as one kind of sheet with a grip, a title and 48 px rows or buttons.
