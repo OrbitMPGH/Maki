@@ -40,6 +40,9 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
 
     private bool _zoneWarned;
 
+    /// <summary>Repairs with a new copy that waits for somebody, for <see cref="HealthOperationService.PlaceMissingAsync"/>.</summary>
+    private readonly HashSet<int> _repairsLeft = [];
+
     /// <summary>
     /// The configured scan time zone, or the host's own when that id is unknown here. Options can be
     /// saved on one host and restored onto another with a different zone database, and a throw would
@@ -206,6 +209,7 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                                 localizer.GetFor(locale, "notify.scan.findings.body", new { count = found })));
                     }
                 }
+                await HealthOperationService.CancelAbandonedAsync(db, stoppingToken);
                 var downloading = await db.HealthOperations.Where(o => o.Kind == "repair" && o.Status == "downloading").ToListAsync(stoppingToken);
                 busy = scan != null || deferred || arrivals || downloading.Count > 0;
                 foreach (var op in downloading)
@@ -257,6 +261,7 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                     finally { HealthOperationService.MutationGate.Release(); }
                 }
                 await db.SaveChangesAsync(stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<HealthOperationService>().PlaceMissingAsync(_repairsLeft, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { logger.LogError(ex, "Health worker pass failed; retrying"); }

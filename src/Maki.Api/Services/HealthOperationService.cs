@@ -55,8 +55,10 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
     /// <param name="readBytes">False only where nothing acts on the bytes yet (a deletion preview):
     /// the hash is a full read of the archive, and apply checks it again before anything happens.</param>
+    /// <param name="ownChaptersOnly">For a replacement: the series' other chapters may be downloading, since
+    /// asking for one or putting it in place touches only the chapters that read from this file.</param>
     public async Task<(HealthFile File, RootFolder Root, List<Chapter> Chapters)> ValidateAsync(int id, string version, CancellationToken ct,
-        int? operationId = null, bool readBytes = true)
+        int? operationId = null, bool readBytes = true, bool ownChaptersOnly = false)
     {
         var file = await db.HealthFiles.FindAsync([id], ct) ?? throw new HealthRefusedException("error.health.fileGone");
         if (file.Removed || file.Version != version || file.Status == "pending") throw new HealthRefusedException("error.health.reviewStale");
@@ -74,7 +76,11 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         if (await db.HealthOperations.AnyAsync(o => o.FileId == id && o.Id != operationId && o.Status != "completed" && o.Status != "failed" && o.Status != "cancelled", ct))
             throw new HealthRefusedException("error.health.operationActive");
         var seriesIds = chapters.Select(c => c.SeriesId).ToArray();
-        if (await db.DownloadQueue.AnyAsync(q => seriesIds.Contains(q.SeriesId) && q.HealthOperationId != operationId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Waiting, ct))
+        var chapterIds = chapters.Select(c => c.Id).ToArray();
+        var active = db.DownloadQueue.Where(q => seriesIds.Contains(q.SeriesId) && q.HealthOperationId != operationId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Waiting);
+        // A release can bring any chapter of the series, whichever one its row names.
+        if (ownChaptersOnly) active = active.Where(q => q.HealthOperationId == null && (q.ChapterId == null || q.ReleaseInfoJson != null || chapterIds.Contains(q.ChapterId.Value)));
+        if (await active.AnyAsync(ct))
             throw new HealthRefusedException("error.health.downloadsActive");
         return (file, root, chapters);
     }
@@ -94,7 +100,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         await MutationGate.WaitAsync(ct);
         try
         {
-            var (file, _, chapters) = await ValidateAsync(fileId, version, ct);
+            var (file, _, chapters) = await ValidateAsync(fileId, version, ct, ownChaptersOnly: true);
             if (ComicFile.IsPdf(file.RelativePath)) throw new PdfRepairUnsupportedException();
             if (chapters.Count == 0 || chapters.Select(c => c.SeriesId).Distinct().Count() != 1)
                 throw new HealthRefusedException("error.health.needsLinkedSeries");
@@ -361,7 +367,49 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         return next;
     }
 
-    public async Task ApplyAsync(int operationId, string version, bool confirmed, bool resetPositions, CancellationToken ct, bool spare = false)
+    /// <summary>
+    /// Puts checked new copies in place whose old file is gone from disk, without asking: there is nothing left
+    /// to weigh them against (owner, 2026-12-28). One with a problem stays in review, and so does one whose pages
+    /// may not be the old ones while somebody has a bookmark, a page note or an open page in the chapter.
+    /// </summary>
+    /// <param name="left">Operations found to need a person, which later passes skip.</param>
+    public async Task<int> PlaceMissingAsync(ISet<int> left, CancellationToken ct)
+    {
+        var ready = await db.HealthOperations.AsNoTracking()
+            .Where(o => o.Kind == "repair" && o.Status == "review" && o.DismissedAt == null &&
+                        db.HealthFiles.Any(f => f.Id == o.FileId && f.Size < 0 && !f.Removed && f.Version == o.Version))
+            .OrderBy(o => o.Id).Select(o => new { o.Id, o.Version }).ToListAsync(ct);
+        var placed = 0;
+        foreach (var op in ready.Where(o => !left.Contains(o.Id)))
+        {
+            db.ChangeTracker.Clear();
+            try
+            {
+                await ApplyAsync(op.Id, op.Version, true, false, ct, unattended: true);
+                placed++;
+            }
+            // Either passes by itself, so the next pass asks again.
+            catch (HealthRefusedException ex) when (ex.Key is "error.health.downloadsActive" or "error.health.rootUnavailable") { }
+            catch (HealthRefusedException) { left.Add(op.Id); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                left.Add(op.Id);
+                logger?.LogWarning(ex, "Could not put the new copy of repair {OperationId} in place", op.Id);
+            }
+        }
+
+        if (placed > 0) logger?.LogInformation("Put {Count} new copies in place of files that were gone", placed);
+        return placed;
+    }
+
+    /// <summary>Whether other pages would move a bookmark, a page note or an open page of anybody.</summary>
+    private async Task<bool> AnyPlaceKeptAsync(int[] chapterIds, CancellationToken ct) =>
+        await db.ReaderBookmarks.IgnoreQueryFilters().AnyAsync(b => chapterIds.Contains(b.ChapterId), ct) ||
+        await db.ChapterNotes.IgnoreQueryFilters().AnyAsync(n => chapterIds.Contains(n.ChapterId) && n.PageIndex != null, ct) ||
+        await db.ChapterProgress.IgnoreQueryFilters().AnyAsync(p => chapterIds.Contains(p.ChapterId) && !p.Completed && (p.PageIndex > 0 || p.PageOffset > 0), ct);
+
+    /// <param name="unattended">Nobody looked at the new copy (<see cref="PlaceMissingAsync"/>).</param>
+    public async Task ApplyAsync(int operationId, string version, bool confirmed, bool resetPositions, CancellationToken ct, bool spare = false, bool unattended = false)
     {
         if (!confirmed) throw new HealthRefusedException("error.health.confirmationRequired");
         await MutationGate.WaitAsync(ct);
@@ -369,7 +417,10 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         {
             var op = await db.HealthOperations.FindAsync([operationId], ct) ?? throw new HealthRefusedException("error.health.operationNotFound");
             if (op.Status != "review" || op.Version != version) throw new HealthRefusedException("error.health.operationNotReady");
-            var (file, root, chapters) = await ValidateAsync(op.FileId, version, ct, op.Id);
+            var (file, root, chapters) = await ValidateAsync(op.FileId, version, ct, op.Id, ownChaptersOnly: op.Kind == "repair");
+            // An unmounted share can leave its empty mount point behind, where every file looks gone.
+            if (unattended && !LibraryPaths.RootListable(root.Path)) throw new HealthRefusedException("error.health.rootUnavailable");
+            if (unattended && (op.Kind != "repair" || file.Size >= 0)) throw new HealthRefusedException("error.health.confirmationRequired");
             if (op.Kind == "delete")
             {
                 if (spare) await RequireSpareAsync(file, root, chapters, ct);
@@ -435,11 +486,13 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
             }
             var reset = op.Kind == "repair" && RequiresReset(file, candidates, chapters.Count);
-            if (reset && !resetPositions) throw new HealthRefusedException("error.health.resetConfirmationRequired");
+            if (reset && !resetPositions && (!unattended || await AnyPlaceKeptAsync(chapters.Select(c => c.Id).ToArray(), ct)))
+                throw new HealthRefusedException("error.health.resetConfirmationRequired");
             var rollbackRelative = $".maki/health/{op.Id}/original.cbz";
             var rollback = HealthPaths.Resolve(root.Path, rollbackRelative);
             Directory.CreateDirectory(Path.GetDirectoryName(rollback)!);
-            candidates = candidates.Select(c => c with { FinalPath = Path.Combine(Path.GetDirectoryName(file.RelativePath) ?? "", $"health-{op.Id}-chapter-{c.ChapterId}.cbz") }).ToList();
+            var vacant = candidates.Count == 1 ? await VacantPathAsync(file, root, ct) : null;
+            candidates = candidates.Select(c => c with { FinalPath = vacant ?? Path.Combine(Path.GetDirectoryName(file.RelativePath) ?? "", $"health-{op.Id}-chapter-{c.ChapterId}.cbz") }).ToList();
             foreach (var candidate in candidates)
                 if (File.Exists(HealthPaths.Resolve(root.Path, candidate.FinalPath!))) throw new HealthRefusedException("error.health.destinationExists");
             op.JournalJson = JsonSerializer.Serialize(candidates, HealthScanService.Json);
@@ -452,8 +505,15 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 // The rollback name is an operation journal, not user-visible quarantine.
                 if (File.Exists(original)) File.Move(original, rollback);
                 foreach (var candidate in candidates)
-                    File.Move(HealthPaths.Resolve(root.Path, candidate.RelativePath), HealthPaths.Resolve(root.Path, candidate.FinalPath!));
+                {
+                    var final = HealthPaths.Resolve(root.Path, candidate.FinalPath!);
+                    // The folder can have gone together with the old file.
+                    Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+                    File.Move(HealthPaths.Resolve(root.Path, candidate.RelativePath), final);
+                }
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                // Include stale file rows even if no chapter still references them.
+                var oldFiles = await HealthInventory.RecordsAtAsync(db, root.Id, file.RelativePath, ct);
                 foreach (var chapter in chapters)
                 {
                     chapter.ChapterFileId = null;
@@ -466,6 +526,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                         var mapping = mappingId == null ? null : await db.SourceMappings.FindAsync([mappingId], ct);
                         var replacement = new ChapterFile { SeriesId = chapter.SeriesId, RelativePath = candidate.FinalPath!, Size = new FileInfo(HealthPaths.Resolve(root.Path, candidate.FinalPath!)).Length, SourceName = mapping?.SourceName ?? "health", DateAdded = DateTime.UtcNow };
                         replacement.ReplacedAtUtc = replacement.DateAdded;
+                        replacement.NamedByMaki = vacant != null && oldFiles.Any(f => f.NamedByMaki);
                         var link = mapping == null ? null : await db.ChapterSourceLinks
                             .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
                             .Select(l => new { l.Group, l.SourceChapterId })
@@ -488,8 +549,6 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                         }
                     }
                 }
-                // Include stale file rows even if no chapter still references them.
-                var oldFiles = await HealthInventory.RecordsAtAsync(db, root.Id, file.RelativePath, ct);
                 // Same pages in the same places: a copy of the old archive on a KOReader device still reads true.
                 if (op.Kind == "repair" && !reset && chapters.Single().ChapterFileId is { } replacementId)
                     await KoreaderDocumentIndexer.MoveAsync(db, oldFiles.Select(f => f.Id).ToList(), replacementId, ct);
@@ -508,10 +567,16 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                     // frontend already has its own words for. Named, not translated here.
                     ParamsJson = JsonSerializer.Serialize(new { kind = op.Kind, path = file.RelativePath }),
                 });
-                db.HealthScans.Add(new() { RootFolderId = root.Id });
+                // Copies that go in by themselves come by the hundred: one look at the series, after the last.
+                var seriesId = chapters.Count > 0 ? chapters[0].SeriesId : 0;
+                HealthScan? scan = !unattended ? new() { RootFolderId = root.Id }
+                    : await db.DownloadQueue.AnyAsync(q => q.SeriesId == seriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Waiting, ct) ||
+                      await db.HealthScans.AnyAsync(s => s.SeriesId == seriesId && s.Status == "pending", ct) ? null
+                    : new() { SeriesId = seriesId };
+                if (scan != null) db.HealthScans.Add(scan);
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
-                HealthWorker.Wake();
+                if (scan != null) HealthWorker.Wake();
             }
             catch
             {
@@ -523,9 +588,21 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             try { if (File.Exists(rollback)) File.Delete(rollback); } catch (IOException) { }
             foreach (var chapter in chapters)
                 await events.ChapterImported(chapter.SeriesId, chapter.Id, root.Id);
-            if (file.SeriesId is {} seriesId) kavita.QueueScan(Path.GetDirectoryName(original)!, seriesId);
+            if (file.SeriesId is {} ownSeries) kavita.QueueScan(Path.GetDirectoryName(original)!, ownSeries);
         }
         finally { MutationGate.Release(); }
+    }
+
+    /// <summary>
+    /// The name of a file that is gone, for the copy that takes its place, or null while the file is there or
+    /// something else has the name.
+    /// </summary>
+    private async Task<string?> VacantPathAsync(HealthFile file, RootFolder root, CancellationToken ct)
+    {
+        if (file.Size >= 0) return null;
+        var name = Path.ChangeExtension(file.RelativePath, ".cbz");
+        if (File.Exists(HealthPaths.Resolve(root.Path, name))) return null;
+        return name == file.RelativePath || (await HealthInventory.RecordsAtAsync(db, root.Id, name, ct)).Count == 0 ? name : null;
     }
 
     /// <summary>
@@ -543,6 +620,38 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         var old = HealthScanService.Analysis(file).Pages;
         var next = candidates[0].Analysis.Pages;
         return old.Count != next.Count || old.Count == 0 || old.Zip(next).Any(p => p.First.RawHash != p.Second.RawHash);
+    }
+
+    /// <summary>
+    /// Cancels repairs whose downloads were all taken off the queue. Nothing would ever finish them, and until
+    /// they end their files can't be repaired again. One statement, so an Undo that brings the downloads back
+    /// lands before it or after it (<see cref="ReviveAsync"/>).
+    /// </summary>
+    internal static Task<int> CancelAbandonedAsync(MakiDbContext db, CancellationToken ct) =>
+        db.HealthOperations
+            .Where(o => o.Kind == "repair" && o.Status == "downloading" && !db.DownloadQueue.Any(q => q.HealthOperationId == o.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "cancelled"), ct);
+
+    /// <summary>
+    /// Lets repairs go on whose downloads come back to the queue, and answers which can. One whose file another
+    /// operation has taken up since can't. Call inside the transaction that queues the rows.
+    /// </summary>
+    internal static async Task<HashSet<int>> ReviveAsync(MakiDbContext db, IReadOnlyCollection<int> ids, CancellationToken ct)
+    {
+        var going = new HashSet<int>();
+        foreach (var chunk in ids.Chunk(500))
+        {
+            var repairs = db.HealthOperations.Where(o => chunk.Contains(o.Id) &&
+                (o.Status == "downloading" || o.Status == "cancelled") &&
+                !db.HealthOperations.Any(other => other.FileId == o.FileId && other.Id != o.Id &&
+                    other.Status != "completed" && other.Status != "failed" && other.Status != "cancelled"));
+            var found = await repairs.Select(o => o.Id).ToListAsync(ct);
+            await db.HealthOperations.Where(o => found.Contains(o.Id) && o.Status == "cancelled")
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "downloading"), ct);
+            going.UnionWith(found);
+        }
+
+        return going;
     }
 
     /// <summary>
