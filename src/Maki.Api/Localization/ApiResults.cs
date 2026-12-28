@@ -93,10 +93,15 @@ public static class ApiResults
 
     /// <summary>
     /// 400 for a delete that could not use the recycle bin. <c>permanentDeleteAvailable</c> tells the
-    /// client it may offer the same delete again with <c>permanent=true</c>.
+    /// client it may offer the same delete again with <c>permanent=true</c>, which a root folder that is not there would fail too.
     /// </summary>
     public static IActionResult BinRefused(this ControllerBase controller, ILocalizer localizer, string key) =>
-        controller.BadRequest(new { code = key, error = localizer.Get(key, null), permanentDeleteAvailable = true });
+        controller.BadRequest(new
+        {
+            code = key,
+            error = localizer.Get(key, null),
+            permanentDeleteAvailable = key != RecycleBinService.RootUnavailableKey
+        });
 
     /// <summary>A search or grab that was refused: 409 for what the series or the queue is in the way of, else 400.</summary>
     public static IActionResult ReleaseRefused(this ControllerBase controller, ILocalizer localizer, ReleaseRefusedException ex) =>

@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text.Json;
 using Maki.Api.Configuration;
 using Maki.Core.Configuration;
+using Maki.Core.Io;
 using Maki.Core.Naming;
 using Maki.Core.Paths;
 using Maki.Core.Storage;
@@ -251,6 +253,7 @@ public static class UpgradeTrash
             var staged = StagedName(to);
             try
             {
+                ForceDelete.File(staged);
                 File.Copy(from, staged, overwrite: true);
                 FileModes.TryCarry(from, staged);
                 // As a rename would: the landed checks compare the file's write time with the source's. Without it
@@ -264,7 +267,7 @@ public static class UpgradeTrash
                 {
                     try
                     {
-                        File.Delete(staged);
+                        ForceDelete.File(staged);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -276,7 +279,7 @@ public static class UpgradeTrash
             {
                 try
                 {
-                    File.Delete(from);
+                    ForceDelete.File(from);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -508,7 +511,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
 
                     if (File.Exists(path) && !Held(path))
                     {
-                        File.Delete(path);
+                        ForceDelete.File(path);
                         purged++;
                     }
                 }
@@ -540,7 +543,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
 
                     if (File.Exists(path) && !Held(path))
                     {
-                        File.Delete(path);
+                        ForceDelete.File(path);
                         purged++;
                     }
                 }
@@ -576,6 +579,11 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             .Select(Path.GetFullPath)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
+        var unnamed = await UnnamedInBinAsync(ct);
+        var unnamedNow = new Dictionary<string, DateTime>(unnamed.Comparer);
+        // At least a week, however short files are kept: these are the ones nobody can see in Maki.
+        var unnamedCutoff = binCutoff < DateTime.UtcNow - UnnamedKept ? binCutoff : DateTime.UtcNow - UnnamedKept;
+
         foreach (var rootPath in await db.RootFolders.Select(r => r.Path).ToListAsync(ct))
         {
             var trash = Path.Combine(rootPath, UpgradeTrash.FolderName);
@@ -597,7 +605,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     // A swap registers its path before the file exists and stamps it before letting go, so
                     // asking first leaves no moment where an unstamped trash copy reads as old.
                     if (keep.Contains(full) || interrupted.Contains(full) || UpgradeTrash.IsSwapping(full) ||
-                        File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
+                        !inBin && File.GetLastWriteTimeUtc(file) >= cutoff)
                     {
                         continue;
                     }
@@ -610,9 +618,21 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                         ? await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct)
                         : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full) ||
                           Unfinished(full);
+                    if (!named && inBin)
+                    {
+                        // A binned file keeps the write time it had in the library, often years old, so it says nothing
+                        // about when it was deleted. A restored backup leaves every later delete here without an entry.
+                        var since = unnamed.TryGetValue(full, out var first) ? first : DateTime.UtcNow;
+                        if (since >= unnamedCutoff)
+                        {
+                            unnamedNow[full] = since;
+                            continue;
+                        }
+                    }
+
                     if (!named)
                     {
-                        File.Delete(file);
+                        ForceDelete.File(file);
                         purged++;
                     }
                 }
@@ -641,7 +661,31 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             }
         }
 
+        if (unnamed.Count > 0 || unnamedNow.Count > 0)
+        {
+            await settings.SetAsync(UnnamedInBinKey, JsonSerializer.Serialize(unnamedNow), ct);
+        }
+
         return purged;
+    }
+
+    /// <summary>When each bin file without an entry was first seen, as JSON by path. Internal, never shown.</summary>
+    internal const string UnnamedInBinKey = "library.recycleBinUnnamedSince";
+
+    internal static readonly TimeSpan UnnamedKept = TimeSpan.FromDays(7);
+
+    private async Task<Dictionary<string, DateTime>> UnnamedInBinAsync(CancellationToken ct)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        try
+        {
+            var stored = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(await settings.GetAsync(UnnamedInBinKey, ct) ?? "{}");
+            return new Dictionary<string, DateTime>(stored ?? [], comparer);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, DateTime>(comparer);
+        }
     }
 
     /// <summary>
@@ -680,7 +724,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                 {
                     if (SameVolumeMove.Occupied(path))
                     {
-                        File.Delete(path);
+                        ForceDelete.File(path);
                         purged++;
                     }
                 }
