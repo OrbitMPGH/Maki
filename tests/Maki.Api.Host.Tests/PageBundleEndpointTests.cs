@@ -221,7 +221,6 @@ public sealed class PageBundleEndpointTests : IDisposable
             Assert.Equal("bundle-admin", root.GetProperty("me").GetProperty("userName").GetString());
             Assert.NotEqual(JsonValueKind.Null, root.GetProperty("ui").ValueKind);
             Assert.NotEqual(JsonValueKind.Null, root.GetProperty("metadata").ValueKind);
-            Assert.NotEqual(JsonValueKind.Null, root.GetProperty("health").ValueKind);
             Assert.NotEqual(JsonValueKind.Null, root.GetProperty("dumpProgress").ValueKind);
             Assert.Equal(JsonValueKind.Array, root.GetProperty("rootFolders").ValueKind);
             Assert.Equal(JsonValueKind.Array, root.GetProperty("seriesLookup").ValueKind);
@@ -234,7 +233,6 @@ public sealed class PageBundleEndpointTests : IDisposable
         {
             var root = doc.RootElement;
             Assert.Equal("bundle-reader", root.GetProperty("me").GetProperty("userName").GetString());
-            Assert.Equal(JsonValueKind.Null, root.GetProperty("health").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("pendingRequests").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("dumpProgress").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("rootFolders").ValueKind);

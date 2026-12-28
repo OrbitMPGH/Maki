@@ -46,7 +46,9 @@ public record NeedsYouEntry(
     IReadOnlyList<NeedsYouExample> Examples, IReadOnlyDictionary<string, object?> Facts, string? Detail,
     IReadOnlyList<NeedsYouAction> Actions, DateTime? RetryAt = null);
 
-public record NeedsYouSummary(int Count, NeedsYouEntry? Worst);
+/// <param name="Health">How many of them the Health page lists, for the badge on its menu item.</param>
+/// <param name="HealthBlocked">Whether other work waits for one of those.</param>
+public record NeedsYouSummary(int Count, NeedsYouEntry? Worst, int Health = 0, bool HealthBlocked = false);
 
 /// <summary>An action before the caller's permissions are looked at.</summary>
 /// <param name="Permission">Set only when it takes something else than the collector's own permission.</param>

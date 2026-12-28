@@ -64,6 +64,10 @@ public sealed class HotPathQueryTests : IDisposable
     public async Task Queue_summary_counts_the_whole_queue_by_what_the_badge_shows()
     {
         var seriesId = _db.SeedSeries();
+        var other = _db.SeedSeries("Other");
+        SeedQueue(other, QueueStatus.Queued);
+        SeedQueue(other, QueueStatus.Queued);
+        SeedQueue(_db.SeedSeries("Running"), QueueStatus.Downloading);
         foreach (var status in new[]
                  {
                      QueueStatus.Queued, QueueStatus.Downloading, QueueStatus.RateLimited, QueueStatus.Resolving,
@@ -78,7 +82,8 @@ public sealed class HotPathQueryTests : IDisposable
         var summary = Assert.IsType<QueueSummaryDto>(
             Assert.IsType<OkObjectResult>(await Queue(db).Summary(CancellationToken.None)).Value);
 
-        Assert.Equal(new QueueSummaryDto(Active: 4, AwaitingImport: 1, Failed: 2, Waiting: 1, Queued: 1), summary);
+        Assert.Equal(new QueueSummaryDto(
+            Active: 7, AwaitingImport: 1, Failed: 2, Waiting: 1, Queued: 5, WaitingSeries: 2), summary);
     }
 
     // The paged list stops at 200 rows, so a series page could not mark chapters queued past row 200.

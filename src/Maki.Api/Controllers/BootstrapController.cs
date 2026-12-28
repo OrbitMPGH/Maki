@@ -1,4 +1,3 @@
-using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Security;
@@ -12,27 +11,16 @@ namespace Maki.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/bootstrap")]
-public class BootstrapController(
-    IServiceScopeFactory scopeFactory,
-    ICurrentUser currentUser,
-    IRequestLocale requestLocale) : ControllerBase
+public class BootstrapController(ICurrentUser currentUser) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(
         [FromHeader(Name = "X-Maki-TimeZone")] string? timeZone,
         CancellationToken ct)
     {
-        var locale = requestLocale.Locale;
         var isAdmin = currentUser.Has(MakiPermission.Admin);
         var canAddSeries = currentUser.Has(MakiPermission.AddSeries);
         var sp = HttpContext.RequestServices;
-
-        // Health inspects disk/background checks, so run it on a parallel scope while all
-        // lightweight maki.db and in-memory shell reads share the request's single warm DbContext.
-        var healthTask = isAdmin
-            ? ScopedBundleRunner.RunAsync<SystemController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Health(ct), ct)
-            : Task.FromResult<object?>(null);
 
         var auth = ScopedBundleRunner.CreateInline<AuthController>(HttpContext);
         var me = ScopedBundleRunner.UnwrapResult(await auth.Me(
@@ -69,8 +57,6 @@ public class BootstrapController(
             ? await ScopedBundleRunner.RunInlineAsync<SeriesRequestsController>(HttpContext, (c, _) => c.PendingCount(ct))
             : null;
 
-        var health = await healthTask;
-
         return Ok(new
         {
             me,
@@ -89,7 +75,6 @@ public class BootstrapController(
             rootFolders,
             seriesLookup,
             customRails,
-            health,
             pendingRequests,
         });
     }
