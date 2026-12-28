@@ -559,7 +559,7 @@ public class HousekeepingJob(
     }
 
     private static readonly System.Text.RegularExpressions.Regex ReaderCacheName =
-        new(@"^(\d+)-(\d+)-\d+(\.full)?\.(?:jpg|webp)$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"^(\d+)-(\d+)(?:" + ReaderPageOrder.Mark + @")?-\d+(\.full)?\.(?:jpg|webp)$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
     /// Keeps the renders of the file's current version: its size and the newest write-time stamp

@@ -85,4 +85,14 @@ public sealed class ReaderCachePruneTests : IDisposable
 
         Assert.Equal(["500-200-0.jpg", "500-200-0.webp"], Left());
     }
+
+    [Fact]
+    public void Prune_keeps_the_pictures_of_a_file_with_several_folders()
+    {
+        Touch($"500-200{ReaderPageOrder.Mark}-0.jpg", $"500-200{ReaderPageOrder.Mark}-0.webp", $"500-100{ReaderPageOrder.Mark}-0.webp");
+
+        HousekeepingJob.PruneReaderCacheDir(_dir, "500");
+
+        Assert.Equal([$"500-200{ReaderPageOrder.Mark}-0.jpg", $"500-200{ReaderPageOrder.Mark}-0.webp"], Left());
+    }
 }
