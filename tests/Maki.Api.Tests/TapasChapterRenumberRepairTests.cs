@@ -279,6 +279,9 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
         var last = db.Chapters.Single(c => c.Number == 4).Id;
         Assert.Equal([(1, last), (2, last)], db.ChapterProgress.Where(p => p.UnreadAt != null && !p.Completed)
             .OrderBy(p => p.UserId).AsEnumerable().Select(p => (p.UserId, p.ChapterId)));
+        // It does not make the series look just read.
+        Assert.All(db.ChapterProgress.AsEnumerable().GroupBy(p => p.UserId), reader => Assert.Equal(
+            reader.Where(p => p.Completed).Max(p => p.UpdatedAt), reader.Max(p => p.UpdatedAt)));
     }
 
     [Theory]

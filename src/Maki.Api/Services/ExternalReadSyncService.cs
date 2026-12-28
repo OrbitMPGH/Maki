@@ -83,16 +83,17 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
             .ToListAsync(ct);
         var byChapter = existing.ToDictionary(p => p.ChapterId);
 
-        // Only the repair writes a row that starts out unread. Such a chapter counts once Kavita has the reader
-        // past the old numbers.
-        var passed = existing.Any(StartedUnread) && !await KavitaNumberHold.MayBeOldAsync(db, seriesId, read.MaxChapter, ct);
+        // After a renumbering Kavita's marks can belong to the chapters that had the numbers before, so one the reader
+        // has not finished here counts once Kavita has them past the old numbers.
+        var mayBeOld = existing.Any(p => !p.Completed) &&
+                       await KavitaNumberHold.MayBeOldAsync(db, seriesId, read.MaxChapter, ct);
         var now = DateTime.UtcNow;
         var changed = 0;
         foreach (var chapterId in targets)
         {
             if (byChapter.TryGetValue(chapterId, out var row))
             {
-                if (row.Completed || (row.UnreadAt is not null && !(passed && StartedUnread(row))))
+                if (row.Completed || mayBeOld || (row.UnreadAt is not null && !StartedUnread(row)))
                 {
                     continue;
                 }
@@ -134,6 +135,7 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
         return changed;
     }
 
+    /// <summary>Only <see cref="TapasChapterRenumberRepairService"/> writes a row that starts out unread.</summary>
     private static bool StartedUnread(ChapterProgress row) => row.UnreadAt == row.StartedAt;
 
     /// <summary>Whether the file is a volume archive (no chapter number in its name) for a volume Kavita reports as read.</summary>

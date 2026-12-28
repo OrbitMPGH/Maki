@@ -153,10 +153,12 @@ public sealed class KavitaNumberHoldTests : IDisposable
 
     /// <summary>Kavita still calls chapter 2 read, as the one that had the number before was.</summary>
     [Theory]
-    [InlineData(2, 0, 0)]
-    [InlineData(3, 1, 3)]
-    public async Task A_chapter_marked_unread_by_the_renumbering_counts_once_kavita_is_past_the_old_marks(
-        int readTo, int marked, int highest)
+    [InlineData(2, false, 0, 0)]
+    [InlineData(3, false, 1, 3)]
+    [InlineData(2, true, 0, 0)]
+    [InlineData(3, true, 1, 3)]
+    public async Task A_chapter_unread_or_half_read_after_the_renumbering_counts_once_kavita_is_past_the_old_marks(
+        int readTo, bool halfRead, int marked, int highest)
     {
         var user = _db.SeedUser();
         var id = Seed();
@@ -168,7 +170,7 @@ public sealed class KavitaNumberHoldTests : IDisposable
             db.ChapterProgress.Add(new ChapterProgress
             {
                 UserId = user, SeriesId = id, ChapterId = db.Chapters.Single(c => c.Number == 2).Id,
-                UnreadAt = now, StartedAt = now, UpdatedAt = now
+                UnreadAt = halfRead ? null : now, PageIndex = halfRead ? 9 : 0, PageCount = 20, StartedAt = now, UpdatedAt = now
             });
             db.SaveChanges();
         }

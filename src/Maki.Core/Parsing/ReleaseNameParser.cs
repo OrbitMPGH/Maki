@@ -532,7 +532,7 @@ public static partial class ReleaseNameParser
     /// spelled out, then at least three words, then another marker. With a dash behind the number the words
     /// are the chapter's own title: "Berserk Chapter 12 - The Black Swordsman v2". An episode with any
     /// words between it and a volume belongs to the title, dash or not: "Umineko Episode 1 - Legend of the Golden Witch v01".
-    /// Only an unpadded "v2" behind an episode's own title is a corrected scan of it.
+    /// Only an unpadded "v2" is a corrected scan of the episode, under the same rule as for a chapter: "Episode 110 Finale v2".
     /// </summary>
     /// <param name="titleOnly">The name's only chapter marker belongs to the title.</param>
     private static Match? ChapterMarker(string text, NameParsingProfile profile, out bool titleOnly)
@@ -549,8 +549,8 @@ public static partial class ReleaseNameParser
         var ownTitle = DashNext().IsMatch(text[after..]);
         if (chapters.Skip(1).FirstOrDefault(m => InTitle(m) && !(ownTitle && SpelledOut().IsMatch(m.Value))) is { } own) return own;
         titleOnly = chapters.Count == 1 && profile.VolumeMatches(text) is [.., var volume] &&
-                    (spelled.Groups[1].Success
-                        ? !(ownTitle && BareVersion().IsMatch(volume.Value)) && InTitle(volume, words: 1)
+                    (spelled.Groups[1].Success && !BareVersion().IsMatch(volume.Value)
+                        ? InTitle(volume, words: 1)
                         : !ownTitle && InTitle(volume));
         return titleOnly ? null : first;
     }

@@ -209,12 +209,14 @@ public class TapasChapterRenumberRepairService(
         int seriesId, Dictionary<int, decimal?> before, List<Chapter> chapters, CancellationToken ct)
     {
         var after = chapters.ToDictionary(c => c.Id, c => c.Number);
-        var finished = (await db.ChapterProgress.IgnoreQueryFilters()
+        var rows = (await db.ChapterProgress.IgnoreQueryFilters()
                 .Where(p => p.SeriesId == seriesId && p.Completed)
-                .Select(p => new { p.UserId, p.ChapterId })
+                .Select(p => new { p.UserId, p.ChapterId, p.UpdatedAt })
                 .ToListAsync(ct))
             .Where(p => before.ContainsKey(p.ChapterId))
-            .ToLookup(p => p.UserId, p => p.ChapterId);
+            .ToList();
+        var lastRead = rows.GroupBy(p => p.UserId).ToDictionary(g => g.Key, g => g.Max(p => p.UpdatedAt));
+        var finished = rows.ToLookup(p => p.UserId, p => p.ChapterId);
         var moved = new HashSet<int>();
         foreach (var state in await db.ReadingStates.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId).ToListAsync(ct))
         {
@@ -240,7 +242,9 @@ public class TapasChapterRenumberRepairService(
                             !touched.Contains((reader.Key, c.Id)))
                 .Select(c => new ChapterProgress
                 {
-                    UserId = reader.Key, SeriesId = seriesId, ChapterId = c.Id, UnreadAt = now, StartedAt = now, UpdatedAt = now
+                    UserId = reader.Key, SeriesId = seriesId, ChapterId = c.Id, UnreadAt = now, StartedAt = now,
+                    // Not now: Home and the OPDS and Komga lists would take the series for one just read.
+                    UpdatedAt = lastRead[reader.Key]
                 }));
         }
 
