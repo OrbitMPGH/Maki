@@ -127,7 +127,7 @@ public class Chapter
     /// so the two can't disagree about what "next" means.
     /// <para>
     /// Ordering is done in memory because <see cref="Number"/> is stored as REAL and EF Core SQLite
-    /// can't ORDER BY it. One-shots have no number to sort on and go last.
+    /// can't ORDER BY it. Whole volumes come in volume order; one-shots have no number to sort on and go last.
     /// </para>
     /// </summary>
     /// <param name="skip">
@@ -138,6 +138,7 @@ public class Chapter
         chapters
             .Where(c => IsMissing(c) && (skip is null || !skip.Contains(c.Id)))
             .OrderBy(c => c.Number ?? decimal.MaxValue)
+            .ThenBy(c => IsVolumeEntry(c) ? c.Volume : int.MaxValue)
             .ThenBy(c => c.Id)
             .Take(count)
             .Select(c => c.Id)

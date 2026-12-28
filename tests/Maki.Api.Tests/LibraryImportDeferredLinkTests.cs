@@ -246,10 +246,17 @@ public class LibraryImportDeferredLinkTests : IDisposable
         Assert.Equal([1m], linked);
     }
 
-    [Fact]
-    public async Task An_unreachable_root_keeps_the_marker_and_queues_the_link_again_later()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unreachable_root_keeps_the_marker_and_queues_the_link_again_later(bool emptyMountPoint)
     {
         var rootId = SeedRoot(Path.Combine(_root, "unmounted"));
+        if (emptyMountPoint)
+        {
+            Directory.CreateDirectory(Path.Combine(_root, "unmounted"));
+        }
+
         var seriesId = SeedOwedSeries(rootId, PendingImportLink.LinkAndComicInfo,
             Path.Combine("Chainsaw Man", "Chainsaw Man c001.cbz"));
         var retry = SourceMatchWorkerHostedService.UnreachableRetry;

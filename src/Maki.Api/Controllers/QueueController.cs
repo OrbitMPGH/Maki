@@ -682,9 +682,9 @@ public class QueueController(
             return this.Conflict(localizer, outcome.ErrorKey);
         }
 
-        if (outcome.ErrorKey == TorrentImportService.SeriesChangedKey)
+        if (outcome.ErrorKey is TorrentImportService.SeriesChangedKey or ChapterDownloadProcessor.RootFolderUnavailableKey)
         {
-            // Deleted: the row cascaded away with the series. Moved: still the user's to settle.
+            // Deleted: the row cascaded away with the series. Moved, or its folder is not there: still the user's to settle.
             if (await db.DownloadQueue.AnyAsync(q => q.Id == item.Id, ct))
             {
                 item.Status = QueueStatus.AwaitingImport;

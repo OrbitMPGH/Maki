@@ -907,6 +907,56 @@ export const NoReadableFile: Story = {
   },
 }
 
+/** The chapter before can't be opened, and its page leads back into this one, where the page keys still change chapter. */
+export const BackFromAnUnreadableChapter: Story = {
+  parameters: {
+    ...open(7721),
+    msw: [
+      http.get(api('/reader/chapter/:id'), ({ params }) => {
+        if (params.id === '7720') {
+          return HttpResponse.json(
+            {
+              code: 'error.reader.chapterNotReadable',
+              error: 'Not readable',
+              seriesId: 1,
+              seriesTitle: 'Glass Harbour',
+              seriesCoverUrl: null,
+              label: 'Ch.131',
+              hasFile: true,
+              nextChapterId: 7721,
+              nextChapterLabel: 'Ch.132',
+            },
+            { status: 404 },
+          )
+        }
+        const next = params.id === '7722'
+        return HttpResponse.json({
+          ...chapters[1132],
+          chapterId: Number(params.id),
+          label: next ? 'Chapter 133' : 'Chapter 132',
+          number: next ? 133 : 132,
+          resumePage: next ? 0 : 17,
+          previousChapterId: next ? 7721 : 7720,
+          nextChapterId: next ? null : 7722,
+          nextChapterLabel: next ? null : 'Chapter 133',
+          nextChapterNumber: next ? null : 133,
+          prefs: { ...chapters[1132].prefs, autoNextChapter: true },
+        })
+      }),
+      http.put(api('/reader/chapter/:id/progress'), () => new HttpResponse(null, { status: 204 })),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 18' })).toBeVisible()
+    await summonChrome({ canvasElement, userEvent })
+    await userEvent.click(await canvas.findByRole('button', { name: /^Previous chapter/ }))
+    await userEvent.click(await canvas.findByRole('link', { name: 'Read Ch. 132' }))
+    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 18' })).toBeVisible()
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(await canvas.findByRole('img', { name: 'Chapter 133 - page 1' })).toBeVisible()
+  },
+}
+
 /** Try again hands over to the loading page while the chapter reloads, so it can't be pressed twice. */
 export const LoadFailed: Story = {
   parameters: {

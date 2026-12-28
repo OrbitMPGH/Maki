@@ -658,6 +658,12 @@ public class TorrentImportService(
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], SeriesArchivedKey);
         }
 
+        if (!await RootFolders.IsOnlineAsync(db, rootFolder, ct))
+        {
+            logger.LogWarning("Not importing '{Title}': root folder {Path} is not available", item.Title, rootFolder.Path);
+            return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], ChapterDownloadProcessor.RootFolderUnavailableKey);
+        }
+
         Directory.CreateDirectory(seriesDir);
 
         // Which file each chapter reads from before anything is linked, so the files this import

@@ -161,6 +161,7 @@ public class SeriesController(
 
         var (updated, total, skippedHardlinks) = await cbzLinkService.UpdateComicInfoAsync(
             series, request?.ReplaceTitles ?? false, ct);
+        await KavitaNumberHold.ComicInfoUpdatedAsync(db, kavitaScans, series, ct);
         return Ok(new { updated, total, skippedHardlinks });
     }
 
@@ -1333,7 +1334,8 @@ public class SeriesController(
                 notFound = r.Result.Status == SeriesArchiveStatus.NotFound,
                 code = r.Result.ErrorKey,
                 error = r.Result.ErrorKey is { } key ? localizer.Get(key, null) : null,
-                permanentDeleteAvailable = r.Result.Status == SeriesArchiveStatus.BinRefused,
+                permanentDeleteAvailable = r.Result.Status == SeriesArchiveStatus.BinRefused &&
+                                           r.Result.ErrorKey != RecycleBinService.RootUnavailableKey,
                 deleted = r.Result.FilesDeleted,
                 failed = r.Result.FilesFailed,
             }),

@@ -158,7 +158,7 @@ public class ChapterDownloadProcessor(
             // persisted resolution, or its mapping was disabled/removed since it was queued.
             await SetStatusAsync(item, QueueStatus.FetchingPages, ct);
 
-            if (!await RootFolderAvailableAsync(rootFolder, ct))
+            if (!await RootFolders.IsOnlineAsync(db, rootFolder, ct))
             {
                 await RootFolderUnavailableAsync(item, rootFolder, ct);
                 return DownloadOutcome.Settled;
@@ -365,7 +365,7 @@ public class ChapterDownloadProcessor(
 
             // 4–5. ComicInfo + CBZ into a temp dir on the same volume as the library.
             await SetStatusAsync(item, QueueStatus.Packaging, ct);
-            if (!await RootFolderAvailableAsync(rootFolder, ct))
+            if (!await RootFolders.IsOnlineAsync(db, rootFolder, ct))
             {
                 await RootFolderUnavailableAsync(item, rootFolder, ct);
                 return DownloadOutcome.Settled;
@@ -1568,28 +1568,6 @@ public class ChapterDownloadProcessor(
         logger.LogInformation("Upgrade of {Series} {Chapter} from {Source} rejected: {Reason}",
             series.Title, chapter.Number, mapping.SourceName, info.Reason);
         return DownloadOutcome.Settled;
-    }
-
-    /// <summary>
-    /// A share that is not mounted is often still a directory (an empty mount point), and creating
-    /// folders under it writes the download to the local disk instead. So beyond existing, a root
-    /// folder the library already has files in must not be empty. A new, empty root with no files on
-    /// record is fine.
-    /// </summary>
-    private async Task<bool> RootFolderAvailableAsync(RootFolder rootFolder, CancellationToken ct)
-    {
-        if (!Directory.Exists(rootFolder.Path))
-        {
-            return false;
-        }
-
-        if (Directory.EnumerateFileSystemEntries(rootFolder.Path).Any())
-        {
-            return true;
-        }
-
-        return !await db.ChapterFiles.AnyAsync(
-            f => db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == rootFolder.Id), ct);
     }
 
     /// <summary>

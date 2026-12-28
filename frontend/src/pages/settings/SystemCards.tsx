@@ -466,6 +466,11 @@ export function BackupSection() {
           },
           {
             effect: 'note',
+            label: <Trans>Comics deleted since that backup do not come back</Trans>,
+            note: <Trans>What the recycle bin holds stays in .maki-trash in the library folder for at least 7 days.</Trans>,
+          },
+          {
+            effect: 'note',
             label: <Trans>Changed passwords and removed single sign-on links come back</Trans>,
             note: <Trans>Revoked API keys stay revoked.</Trans>,
           },

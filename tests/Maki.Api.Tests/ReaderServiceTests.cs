@@ -1851,6 +1851,22 @@ public sealed class ReaderServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AChapterReadAfterItsMarkWasUndoneIsPushedToKavitaAtOnce()
+    {
+        var (seriesId, chapters) = SeedFromCbz("undone-push.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
+        var pusher = InertKavitaPusher.For(_db.ScopeFactory());
+        var before = new List<ReadMark>();
+        await Reader(pusher: pusher).MarkReadAsync([chapters[1m], chapters[2m]], default, before);
+        Assert.Empty(pusher.Pushes);
+        Assert.Equal([(seriesId, chapters[1m]), (seriesId, chapters[2m])], pusher.Held);
+
+        await Reader(pusher: pusher).RestoreMarksAsync(before, default);
+        await ReadAsync(Reader(pusher: pusher), chapters[1m]);
+
+        Assert.Equal([(seriesId, chapters[1m])], pusher.Pushes);
+    }
+
+    [Fact]
     public async Task AFailingCompletionSideEffectDoesNotFailTheSavedRead()
     {
         var (_, chapters) = SeedFromCbz("sidefx.cbz", ["001.jpg"], [(1m, null)]);

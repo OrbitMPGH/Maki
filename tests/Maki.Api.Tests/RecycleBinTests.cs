@@ -702,6 +702,93 @@ public class RecycleBinTests : IDisposable
         Assert.True(File.Exists(binFile));
     }
 
+    [Theory]
+    [InlineData(14)]
+    [InlineData(0)]
+    public async Task A_bin_file_whose_entry_a_restored_backup_lacks_goes_only_after_its_time_from_then(int retention)
+    {
+        _settings.Set(SettingKeys.RecycleBinRetentionDays, retention.ToString());
+        var s = Seed();
+        File.SetLastWriteTimeUtc(s.Absolute, DateTime.UtcNow.AddYears(-2));
+        using (var db = _db.NewContext())
+        {
+            await Chapters(db).DeleteFiles([s.ChapterId], Deletion(db), default);
+        }
+
+        string binFile;
+        using (var db = _db.NewContext())
+        {
+            binFile = BinFile(db.RecycleBin.Single());
+            db.RecycleBin.ExecuteDelete();
+        }
+
+        async Task PurgeAsync()
+        {
+            using var db = _db.NewContext();
+            await new UpgradeTrashService(db, _settings, NullLogger<UpgradeTrashService>.Instance).PurgeAsync(default);
+        }
+
+        async Task SeenAsync(int days) => await _settings.SetAsync(UpgradeTrashService.UnnamedInBinKey,
+            System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, DateTime> { [Path.GetFullPath(binFile)] = DateTime.UtcNow.AddDays(-days) }));
+
+        await PurgeAsync();
+        Assert.True(File.Exists(binFile));
+        Assert.Equal(DateTime.UtcNow.AddYears(-2), File.GetLastWriteTimeUtc(binFile), TimeSpan.FromHours(1));
+
+        await SeenAsync(Math.Max(retention, 7) - 1);
+        await PurgeAsync();
+        Assert.True(File.Exists(binFile));
+
+        // Seen away for one run, which must not start the count again.
+        await SeenAsync(Math.Max(retention, 7) + 1);
+        Directory.Move(_root, _root + "-away");
+        Directory.CreateDirectory(_root);
+        await PurgeAsync();
+        Directory.Delete(_root);
+        Directory.Move(_root + "-away", _root);
+        Assert.True(File.Exists(binFile));
+
+        await PurgeAsync();
+        Assert.False(File.Exists(binFile));
+        Assert.Equal("{}", await _settings.GetAsync(UpgradeTrashService.UnnamedInBinKey));
+    }
+
+    [Fact]
+    public async Task A_delete_while_the_share_is_away_is_refused_and_leaves_nothing_behind()
+    {
+        var s = Seed();
+        Directory.Delete(_root, recursive: true);
+        Directory.CreateDirectory(_root);
+
+        using (var db = _db.NewContext())
+        {
+            var result = await Chapters(db).DeleteFiles([s.ChapterId], Deletion(db), default);
+            Assert.Equal("error.series.rootUnavailable", Code(result));
+            Assert.False(OffersPermanent(result));
+        }
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+        using var check = _db.NewContext();
+        Assert.Single(check.ChapterFiles);
+        Assert.Empty(check.RecycleBin);
+    }
+
+    [Fact]
+    public async Task A_read_only_file_leaves_the_bin_when_it_is_emptied()
+    {
+        var s = Seed();
+        File.SetAttributes(s.Absolute, FileAttributes.ReadOnly);
+        using (var db = _db.NewContext())
+        {
+            await Chapters(db).DeleteFiles([s.ChapterId], Deletion(db), default);
+        }
+
+        using (var db = _db.NewContext())
+        {
+            Assert.Equal((1, 0), await Bin(db).EmptyAsync(default));
+        }
+    }
+
     [Fact]
     public async Task A_bin_folder_a_purge_removes_before_the_move_is_made_again()
     {

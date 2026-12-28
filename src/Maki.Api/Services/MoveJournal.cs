@@ -264,18 +264,31 @@ public sealed class MoveJournal : IDisposable
     /// Settles every operation the process ended in the middle of. One whose root folder does not answer, or whose files
     /// cannot go back yet, keeps its note for the next run.
     /// </summary>
-    public static async Task RecoverAsync(MakiDbContext db, AppPaths paths, ILogger logger, CancellationToken ct)
+    public static Task RecoverAsync(MakiDbContext db, AppPaths paths, ILogger logger, CancellationToken ct) =>
+        RecoverAsync(db, paths, null, logger, ct);
+
+    /// <summary>
+    /// <see cref="RecoverAsync(MakiDbContext, AppPaths, ILogger, CancellationToken)"/> for one series, whose lock the caller
+    /// holds. Ask before reading its files as missing or moving them: a note that is still waiting says they are somewhere
+    /// else. False when one could not be settled yet.
+    /// </summary>
+    public static Task<bool> RecoverSeriesAsync(MakiDbContext db, AppPaths paths, int seriesId, ILogger logger, CancellationToken ct) =>
+        RecoverAsync(db, paths, seriesId, logger, ct);
+
+    private static async Task<bool> RecoverAsync(MakiDbContext db, AppPaths paths, int? only, ILogger logger, CancellationToken ct)
     {
         if (!Directory.Exists(Folder(paths)))
         {
-            return;
+            return true;
         }
 
         // Newest first, so the places an earlier operation left are what its own steps expect. For the same reason the
         // earlier ones of a series wait for a newer one that could not be settled.
         var waiting = new HashSet<int>();
+        var done = true;
         foreach (var note in Directory.GetFiles(Folder(paths), "*" + Extension).OrderDescending(StringComparer.Ordinal))
         {
+            var known = false;
             try
             {
                 var running = Running.ContainsKey(note);
@@ -290,12 +303,19 @@ public sealed class MoveJournal : IDisposable
                     continue;
                 }
 
-                if (!waiting.Add(header.SeriesId) || running)
+                if (only is not null && header.SeriesId != only)
                 {
                     continue;
                 }
 
-                using var seriesLock = await SeriesLocks.SeriesAsync(header.SeriesId, ct);
+                known = true;
+                if (!waiting.Add(header.SeriesId) || running)
+                {
+                    done &= running;
+                    continue;
+                }
+
+                using var seriesLock = only is null ? await SeriesLocks.SeriesAsync(header.SeriesId, ct) : null;
                 bool settled;
                 using (var stream = new FileStream(note, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0))
                 {
@@ -307,6 +327,8 @@ public sealed class MoveJournal : IDisposable
                     TryDelete(note, logger);
                     waiting.Remove(header.SeriesId);
                 }
+
+                done &= settled;
             }
             catch (FileNotFoundException)
             {
@@ -314,8 +336,11 @@ public sealed class MoveJournal : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 logger.LogError(ex, "Could not finish an interrupted file operation; trying again later");
+                done &= !known;
             }
         }
+
+        return done;
     }
 
     private static async Task<bool> SettleAsync(MakiDbContext db, Header header, IReadOnlyList<Step> steps, FileStream? note,
@@ -354,6 +379,14 @@ public sealed class MoveJournal : IDisposable
                 return await FinishAsync(db, steps, roots, logger, ct);
             case MoveCommit.FileRecorded:
                 steps = [.. steps.Where(s => !recorded.Contains(LibraryPaths.ComparisonKey(s.To.Path)))];
+                break;
+            case MoveCommit.SeriesRenamed when header.Value is null:
+                // A rescan in between gave the file a new row at its new place and dropped the old one.
+                var adopted = steps.Where(s => s.FileId is not null).GroupBy(s => s.FileId)
+                    .Where(g => recorded.Contains(LibraryPaths.ComparisonKey(g.Last().To.Path)) &&
+                                !recorded.Contains(LibraryPaths.ComparisonKey(g.First().From.Path)))
+                    .Select(g => g.Key).ToHashSet();
+                steps = [.. steps.Where(s => s.FileId is null || !adopted.Contains(s.FileId))];
                 break;
         }
 
@@ -547,13 +580,13 @@ public sealed class MoveJournal : IDisposable
                 // What a copy to another volume leaves when it is cut off before the original goes.
                 if (File.Exists(UpgradeTrash.StagedName(to)))
                 {
-                    File.Delete(UpgradeTrash.StagedName(to));
+                    ForceDelete.File(UpgradeTrash.StagedName(to));
                 }
 
                 if (UpgradeTrash.StampOf(to)?.Length == step.Length &&
                     FileIdentity.Compare(from, to) == FileSameness.Different && FolderMover.SameBytes(from, to))
                 {
-                    File.Delete(to);
+                    ForceDelete.File(to);
                 }
             }
 
@@ -645,16 +678,22 @@ public sealed class MoveJournal : IDisposable
             return await RootAvailability.IsOnlineAsync(place.Path, holdsFiles: false, ct);
         }
 
+        // First, since it is the one question with a time limit: asking a share that hangs for its device never returns.
         var root = roots[place.Root];
-        if (place.Mounted == true && IsMounted(root) == false)
+        if (!await RootAvailability.IsOnlineAsync(root, holdsFiles: false, ct))
+        {
+            return false;
+        }
+
+        var mounted = IsMounted(root);
+        if (place.Mounted == true && mounted == false)
         {
             // Whatever is listed now is in the folder the share is mounted over.
             return false;
         }
 
         // The last series may have moved out, and an empty folder is also what an unmounted share leaves.
-        return await RootAvailability.IsOnlineAsync(root, holdsFiles: true, ct) ||
-               (await RootAvailability.IsOnlineAsync(root, holdsFiles: false, ct) && IsMounted(root) == place.Mounted);
+        return mounted == place.Mounted || await RootAvailability.IsOnlineAsync(root, holdsFiles: true, ct);
     }
 
     /// <summary>Null when not even one step is whole.</summary>

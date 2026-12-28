@@ -134,6 +134,9 @@ try
     // knowable yet: a staged restore can replace config.json itself.
     MakiLogging.Bootstrap(paths);
 
+    // Before anything reads or writes the folder, a staged restore included.
+    InstanceLock.Take(paths, MakiLogging.CreateLogger("Startup"));
+
     // Apply a restore staged by a previous run before anything reads config.json or opens the DB.
     RestoreBootstrap.ApplyPendingRestore(paths, MakiLogging.CreateLogger("Restore"));
     ConfigFolderChecks.SetAsideBrokenKeys(paths, MakiLogging.CreateLogger("Startup"));
@@ -1828,7 +1831,11 @@ try
     StartEarly(() => _ = app.Services
         .GetRequiredService<Microsoft.AspNetCore.Mvc.Infrastructure.IActionDescriptorCollectionProvider>().ActionDescriptors);
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
-    app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));
+    app.Lifetime.ApplicationStopped.Register(() =>
+    {
+        SqliteStartup.Release(paths);
+        InstanceLock.Release(paths);
+    });
 
     // Apply migrations + enable WAL on startup. Migrations are forward-only with no down path, so
     // snapshot the current DB *before* applying any pending migration — the recovery net for a bad

@@ -338,6 +338,11 @@ public class SeriesCreationService(
         var seriesFolder = Path.Combine(rootFolder.Path, series.FolderName);
         try
         {
+            if (!await RootFolders.IsOnlineAsync(db, rootFolder, ct))
+            {
+                throw new IOException($"{rootFolder.Path} is not available");
+            }
+
             Directory.CreateDirectory(seriesFolder);
         }
         catch (Exception ex)

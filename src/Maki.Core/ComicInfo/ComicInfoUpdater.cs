@@ -90,6 +90,21 @@ public static class ComicInfoUpdater
         return true;
     }
 
+    /// <summary>The ComicInfo.xml of an archive, or null when it has none or one that cannot be read.</summary>
+    public static ComicInfo? Read(string cbzPath)
+    {
+        using var source = LegacyText.OpenZip(cbzPath);
+        if (FindComicInfoEntry(source) is not { } entry)
+        {
+            return null;
+        }
+
+        using var stream = entry.Open();
+        return PooledStreams.ReadAllBytesCapped(stream, MaxComicInfoBytes, "comicinfo", entry.Length) is { } bytes
+            ? ComicInfoBuilder.Deserialize(new StringReader(LegacyText.Decode(bytes)))
+            : null;
+    }
+
     private static void Standardize(
         ComicInfo info, Series series, ParsedReleaseFile parsed, Chapter? chapter, int pageCount, string? group,
         IEnumerable<string>? userTags, ComicInfoProvenance? provenance,
@@ -117,7 +132,14 @@ public static class ComicInfoUpdater
         // File-level fields: prefer the linked chapter, then the parsed file name,
         // then whatever the file already declared.
         var number = chapter?.Number ?? parsed.Number;
-        if (number is decimal n)
+        if (chapter is { IsOneShot: true, Number: null } && !string.IsNullOrWhiteSpace(provenance?.Source))
+        {
+            // A download of Maki's own never has a number here, so one in the file or its name is from before
+            // the chapter turned out to be an extra.
+            number = null;
+            info.Number = null;
+        }
+        else if (number is decimal n)
         {
             info.Number = n.ToString("0.###", CultureInfo.InvariantCulture);
         }

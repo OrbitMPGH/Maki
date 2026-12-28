@@ -87,6 +87,22 @@ public sealed class ReleaseImportCoordinator(
             return;
         }
 
+        // Asked before the plan, which reads the names in every archive of the release: a torrent comes back here on
+        // each poll until the share does.
+        if (series.RootFolder is { } root)
+        {
+            if (!await RootFolders.IsOnlineAsync(importDb, root, ct))
+            {
+                item.SetError(ChapterDownloadProcessor.RootFolderUnavailableKey);
+                return;
+            }
+
+            if (item.ErrorKey == ChapterDownloadProcessor.RootFolderUnavailableKey)
+            {
+                item.ClearError();
+            }
+        }
+
         var plan = await importer.PlanAsync(item, series, contentPath, ct);
         if (plan.ErrorKey is not null)
         {
@@ -167,11 +183,16 @@ public sealed class ReleaseImportCoordinator(
             return;
         }
 
-        if (outcome.ErrorKey == TorrentImportService.SeriesChangedKey)
+        if (outcome.ErrorKey is TorrentImportService.SeriesChangedKey or ChapterDownloadProcessor.RootFolderUnavailableKey)
         {
             // Deleted: the row went with the series and the write finds nothing. Moved: the next poll loads the
-            // series afresh.
+            // series afresh. The root folder gone: the next poll asks again.
             item.Status = statusBefore;
+            if (outcome.ErrorKey == ChapterDownloadProcessor.RootFolderUnavailableKey)
+            {
+                item.SetError(outcome.ErrorKey);
+            }
+
             await SettleClaimedAsync(item);
             return;
         }

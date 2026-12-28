@@ -58,7 +58,7 @@ internal static class FolderMover
         {
             if (Directory.Exists(staged))
             {
-                Directory.Delete(staged, recursive: true);
+                ForceDelete.Folder(staged);
             }
 
             Copy(source, staged);
@@ -74,10 +74,18 @@ internal static class FolderMover
 
             if (Directory.Exists(source) && Directory.Exists(staged))
             {
-                Directory.Delete(staged, recursive: true);
+                ForceDelete.Folder(staged);
             }
 
             throw;
+        }
+
+        // Asked once more at the last moment: nothing brings the original back after this. It is still whole here, so
+        // it goes back as it is, and what is left of the copy stays for somebody to look at.
+        if (FirstMissing(aside, destination) is { } missing)
+        {
+            Directory.Move(aside, source);
+            throw new IOException($"{missing} is not whole in {destination}; kept the original");
         }
 
         try
@@ -124,7 +132,7 @@ internal static class FolderMover
                 throw new IOException($"{from} is gone; kept the copy at {staged}");
             }
 
-            Directory.Delete(staged, recursive: true);
+            ForceDelete.Folder(staged);
             return true;
         }
 
@@ -204,7 +212,7 @@ internal static class FolderMover
     {
         if (File.Exists(to) && FileIdentity.Compare(file, to) == FileSameness.Different && SameBytes(file, to))
         {
-            File.Delete(file);
+            ForceDelete.File(file);
             return;
         }
 
@@ -282,8 +290,22 @@ internal static class FolderMover
             }
         }
 
-        Directory.Delete(copy, recursive: true);
+        try
+        {
+            ForceDelete.Folder(copy);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The original is whole. Stopping here would leave it under its waiting name, where nothing finds it.
+        }
     }
+
+    /// <summary>The first file of <paramref name="original"/> that <paramref name="copy"/> lacks or holds at another length.</summary>
+    internal static string? FirstMissing(string original, string copy) =>
+        Directory.EnumerateFiles(original, "*", SearchOption.AllDirectories)
+            .Select(file => (Path: Path.GetRelativePath(original, file), Stamp: UpgradeTrash.StampOf(file)))
+            .FirstOrDefault(f => UpgradeTrash.StampOf(Path.Combine(copy, f.Path))?.Length is not { } length || length != f.Stamp?.Length)
+            .Path;
 
     private static bool Landed(string source, string destination) =>
         !Directory.Exists(source) && Directory.Exists(destination);
@@ -304,6 +326,7 @@ internal static class FolderMover
 
             // Under another name until it is whole, or a second cut-off would leave a short file that looks restored.
             var partial = UpgradeTrash.StagedName(target);
+            ForceDelete.File(partial);
             File.Copy(file, partial, overwrite: true);
             File.Move(partial, target);
         }

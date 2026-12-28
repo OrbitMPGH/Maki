@@ -1,6 +1,7 @@
 using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Core.Kavita;
 using Maki.Core.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -527,5 +528,86 @@ public sealed class MoveJournalTests : IDisposable
 
         Assert.Equal("already here", File.ReadAllText(At(_b, "Berserk/1.cbz")));
         Assert.True(File.Exists(At(_a, "Berserk/1.cbz")));
+    }
+
+    private int AddFile(string path)
+    {
+        using var db = _db.NewContext();
+        var file = new ChapterFile { SeriesId = _seriesId, RelativePath = path, DateAdded = DateTime.UtcNow };
+        db.ChapterFiles.Add(file);
+        db.SaveChanges();
+        return file.Id;
+    }
+
+    private async Task<RescanResult> RescanAsync()
+    {
+        await using var db = _db.NewContext();
+        var settings = new FakeAppSettings();
+        var registry = new Maki.Core.Sources.SourceRegistry([]);
+        var linker = new CbzLinkService(db, registry,
+            new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), settings, _db.ScopeFactory(), NullLogger<KavitaScanService>.Instance),
+            new StatsEventService(db), new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
+            new SourceAvailability(settings, registry), TestQuality.Create(registry), settings, NullLogger<CbzLinkService>.Instance, paths: _paths);
+        return await linker.RescanSeriesAsync(db.Series.Include(s => s.RootFolder).Single(s => s.Id == _seriesId));
+    }
+
+    /// <summary>A rename cut off before its save, on a share that was not there when Maki started.</summary>
+    [Fact]
+    public async Task A_rescan_puts_the_files_of_a_cut_off_rename_back_before_it_looks()
+    {
+        var row = AddFile("Berserk/1.cbz");
+        using (var journal = Begin(MoveCommit.SeriesRenamed))
+        {
+            journal.Moving(At(_a, "Berserk/1.cbz"), At(_a, "Berserk/new.cbz"), fileId: row);
+            File.Move(At(_a, "Berserk/1.cbz"), At(_a, "Berserk/new.cbz"));
+        }
+
+        var result = await RescanAsync();
+
+        Assert.Equal(0, result.Removed);
+        Assert.True(File.Exists(At(_a, "Berserk/1.cbz")));
+        Assert.Empty(Notes());
+        using var db = _db.NewContext();
+        Assert.Equal("Berserk/1.cbz", db.ChapterFiles.Single(f => f.Id == row).RelativePath);
+    }
+
+    [Fact]
+    public async Task A_rescan_lets_go_of_no_file_while_a_cut_off_move_waits_for_its_share()
+    {
+        var row = AddFile("Berserk/1.cbz");
+        using (BeginSeriesMove())
+        {
+            Directory.Move(At(_a, "Berserk"), At(_b, "Berserk"));
+        }
+
+        Directory.CreateDirectory(At(_a, "Another"));
+        Directory.Move(_b.Path, _b.Path + "-away");
+        Assert.Equal(0, (await RescanAsync()).Removed);
+        using (var db = _db.NewContext())
+        {
+            Assert.True(db.ChapterFiles.Any(f => f.Id == row));
+        }
+
+        Directory.Move(_b.Path + "-away", _b.Path);
+        Assert.Equal(0, (await RescanAsync()).Removed);
+        AssertWholeAt(_a, _b);
+    }
+
+    /// <summary>An earlier version's rescan adopted the file at its new place, so putting it back would leave that row empty.</summary>
+    [Fact]
+    public async Task A_file_a_rescan_gave_a_new_row_since_stays_where_it_is()
+    {
+        using (var journal = Begin(MoveCommit.SeriesRenamed))
+        {
+            journal.Moving(At(_a, "Berserk/1.cbz"), At(_a, "Berserk/new.cbz"), fileId: 4711);
+            File.Move(At(_a, "Berserk/1.cbz"), At(_a, "Berserk/new.cbz"));
+        }
+
+        AddFile("Berserk/new.cbz");
+
+        await RecoverAsync();
+
+        Assert.True(File.Exists(At(_a, "Berserk/new.cbz")));
+        Assert.Empty(Notes());
     }
 }

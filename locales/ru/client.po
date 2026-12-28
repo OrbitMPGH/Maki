@@ -11891,6 +11891,10 @@ msgstr "ComicInfo: {updatedText}, {skippedText}"
 msgid "ComicInfo.xml changes inside your own CBZs stay."
 msgstr ""
 
+#: src/pages/settings/SystemCards.tsx
+msgid "Comics deleted since that backup do not come back"
+msgstr ""
+
 #. Glossary: what the manga term "Manhua" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -39530,6 +39534,10 @@ msgstr ""
 #, fuzzy
 msgid "What the pass would do"
 msgstr "Что сделает проход"
+
+#: src/pages/settings/SystemCards.tsx
+msgid "What the recycle bin holds stays in .maki-trash in the library folder for at least 7 days."
+msgstr ""
 
 #: src/pages/rewind/scenes/time.tsx
 msgid "What the time was worth"

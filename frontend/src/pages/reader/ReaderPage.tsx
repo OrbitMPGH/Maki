@@ -802,6 +802,15 @@ export default function ReaderPage() {
     changingChapterRef.current = false
   }, [manifest, isFetching, isError, resumedFor, queued, seekToPage, creditsHeld, creditsWanted, creditsFound])
 
+  // The chapter asked for could not be opened, so the resume above never runs. Its page links back into
+  // the chapter this reader still has resumed, where the next page turn has to work again.
+  useEffect(() => {
+    if (!isError || resumedFor === chapterId) return
+    leavingRef.current = false
+    enterAtEndRef.current = false
+    changingChapterRef.current = false
+  }, [isError, resumedFor, chapterId])
+
   // The first render waits for the credit pages only so long.
   useEffect(() => {
     if (!creditsPending || resumedFor === chapterId) return

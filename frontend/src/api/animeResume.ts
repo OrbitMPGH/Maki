@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiPost, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
 import type { RecommendationItem } from './hooks'
+import { READER_USED_KEY } from './reader'
 
 /**
  * What the anime-resume resolver worked out for one manga: which anime covers it, how far, and
@@ -94,6 +95,7 @@ export function useApplyAnimeResume(seriesId: number) {
         ['series', seriesId],
         'series',
         'home',
+        READER_USED_KEY,
         'anime-resume',
       ],
     },

@@ -699,6 +699,43 @@ public sealed partial class DirectReleaseTests : IDisposable
     }
 
     [Fact]
+    public async Task A_share_that_goes_away_during_the_download_gets_the_release_once_it_is_back()
+    {
+        Chapters(3, withFiles: false);
+        Edit(db => db.ChapterFiles.Add(new ChapterFile
+        {
+            SeriesId = _world.SeriesId, RelativePath = "Kaguya/extra.cbz", SourceName = "import", DateAdded = DateTime.UtcNow
+        }));
+        var item = await GrabAsync(Volume(1, [1, 2, 3]));
+        var works = _source.OnDownload;
+        var downloads = 0;
+        var away = _world.Library + "-away";
+        Directory.CreateDirectory(Path.Combine(_world.Library, "Kaguya"));
+        _source.OnDownload = async (path, target, ct) =>
+        {
+            downloads++;
+            await works(path, target, ct);
+            Directory.Move(_world.Library, away);
+            Directory.CreateDirectory(_world.Library);
+        };
+
+        await ProcessAsync(item.Id);
+
+        var parked = Row(item.Id);
+        Assert.Equal((QueueStatus.RateLimited, ChapterDownloadProcessor.RootFolderUnavailableKey, 0), (parked.Status, parked.ErrorKey, parked.RetryCount));
+        Assert.NotNull(parked.NextAttempt);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_world.Library));
+
+        Directory.Delete(_world.Library);
+        Directory.Move(away, _world.Library);
+        await ProcessAsync(item.Id);
+
+        Assert.Equal((QueueStatus.Completed, null), (Row(item.Id).Status, Row(item.Id).ErrorKey));
+        Assert.Equal(1, downloads);
+        Assert.Single(InSeriesFolder());
+    }
+
+    [Fact]
     public async Task A_volume_over_files_the_library_has_waits_for_a_decision_and_keeps_its_download()
     {
         Chapters(3, withFiles: true, onDisk: true);

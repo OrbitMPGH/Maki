@@ -87,6 +87,12 @@ public partial class DescriptiveSearcher(
 
     private const int MaxKeywords = 20;
 
+    /// <summary>
+    /// Exclusions are embedded in one batch, each padded to the longest, so without both limits one query could
+    /// take gigabytes. The word limit alone does not bound a term: "a-a-a-a" counts as one word.
+    /// </summary>
+    private const int MaxNegations = 12, MaxNegationLength = 60;
+
     /// <summary>How many of each signal's best matches are always read by the reranker.</summary>
     private const int LeadersPerChannel = 4;
 
@@ -237,15 +243,22 @@ public partial class DescriptiveSearcher(
         var negTerms = new List<string>();
         var seenNeg = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        void Exclude(string term)
+        {
+            if (term.Length is >= 3 and <= MaxNegationLength && negTerms.Count < MaxNegations && seenNeg.Add(term))
+            {
+                negTerms.Add(term);
+            }
+        }
+
         var wanted = UnwantedClauseRegex().Replace(raw, match =>
         {
             // "not someone who gets handed cheat powers" names what to leave out. "not another one where
             // every guy falls for her" does not, in a form a tag could match.
             var named = CleanExclusion(UnwantedClausePrefixRegex().Replace(match.Value.Trim(), string.Empty));
-            if (named.Length >= 3 && WordRegex().Matches(named).Count <= MaxNegationWords
-                && !NarrativeRegex().IsMatch(named) && seenNeg.Add(named))
+            if (WordRegex().Matches(named).Count <= MaxNegationWords && !NarrativeRegex().IsMatch(named))
             {
-                negTerms.Add(named);
+                Exclude(named);
             }
 
             return " ";
@@ -289,10 +302,7 @@ public partial class DescriptiveSearcher(
 
             foreach (var cleaned in parts)
             {
-                if (cleaned.Length >= 3 && seenNeg.Add(cleaned))
-                {
-                    negTerms.Add(cleaned);
-                }
+                Exclude(cleaned);
             }
 
             return " " + rest;

@@ -74,10 +74,10 @@ public class SmartDownloadJob(
 
         var dueSeries = await SeriesNeedingTopUpAsync(db, limit, ct);
 
-        foreach (var (series, after) in dueSeries)
+        foreach (var (series, after, afterVolume) in dueSeries)
         {
             var chapters = await db.Chapters.AsNoTracking().Where(c => c.SeriesId == series.Id).ToListAsync(ct);
-            var ahead = Ahead(chapters, after).ToList();
+            var ahead = Ahead(chapters, after, afterVolume).ToList();
 
             // Caught up: every batch below is drawn from the missing wanted chapters past the reader,
             // so with none there is nothing to queue. A series with nothing on disk (no chapters listed
@@ -314,13 +314,17 @@ public class SmartDownloadJob(
     /// chapter: a series read up to 40 on a tracker with nothing on disk would otherwise download
     /// 1-10, which nobody is going to read. One-shots have no number and stay in, sorted last.
     /// </summary>
-    internal static IEnumerable<Chapter> Ahead(IEnumerable<Chapter> chapters, decimal? after) =>
-        after is { } position ? chapters.Where(c => c.Number is null || c.Number > position) : chapters;
+    /// <param name="afterVolume">The last volume read, for a series without chapter numbers.</param>
+    internal static IEnumerable<Chapter> Ahead(IEnumerable<Chapter> chapters, decimal? after, double? afterVolume = null) =>
+        afterVolume is { } volume ? chapters.Where(c => !Chapter.IsVolumeEntry(c) || c.Volume > volume)
+        : after is { } position ? chapters.Where(c => c.Number is null || c.Number > position)
+        : chapters;
 
-    /// <summary>The two columns of a Smart series the job reads.</summary>
-    internal sealed record SmartSeries(int Id, string Title);
+    /// <summary>What the job reads of a Smart series.</summary>
+    /// <param name="VolumesOnly">It has whole volumes and no numbered chapter, so reading is measured in volumes.</param>
+    internal sealed record SmartSeries(int Id, string Title, bool VolumesOnly);
 
-    internal sealed record TopUp(SmartSeries Series, decimal? After);
+    internal sealed record TopUp(SmartSeries Series, decimal? After, double? AfterVolume = null);
 
     /// <summary>
     /// Smart-monitored series due for a top-up, with the position the batch starts after.
@@ -328,7 +332,8 @@ public class SmartDownloadJob(
     /// <item>Nobody has read it yet: due only while nothing wanted is on disk, so a new series gets
     /// its first batch on its own and then waits for someone to start reading.</item>
     /// <item>Someone has: due once the downloaded, unread chapters past the furthest reader number
-    /// <paramref name="limit"/> or fewer, including none at all.</item>
+    /// <paramref name="limit"/> or fewer, including none at all. A series without chapter numbers counts
+    /// whole volumes past the last one read instead.</item>
     /// </list>
     /// A library import still owing its link stage is never due: its files are on disk but no
     /// chapter points at them yet, so it reads as an empty series and would download what it has.
@@ -340,7 +345,9 @@ public class SmartDownloadJob(
             .AsNoTracking()
             .Active()
             .Where(s => s.MonitorNewItems == NewChapterMonitorMode.Smart && s.PendingImportLink == PendingImportLink.None)
-            .Select(s => new SmartSeries(s.Id, s.Title))
+            .Select(s => new SmartSeries(s.Id, s.Title,
+                db.Chapters.Any(c => c.SeriesId == s.Id && c.Number == null && !c.IsOneShot && c.Volume != null) &&
+                !db.Chapters.Any(c => c.SeriesId == s.Id && c.Number != null)))
             .ToListAsync(ct);
         if (smartSeries.Count == 0)
         {
@@ -354,9 +361,9 @@ public class SmartDownloadJob(
         // "not due" and top-ups would stop.
         var downloaded = (await db.Chapters
                 .Where(c => ids.Contains(c.SeriesId) && c.ChapterFileId != null && c.Wanted)
-                .Select(c => new { c.SeriesId, c.Number })
+                .Select(c => new { c.SeriesId, c.Number, c.Volume, c.IsOneShot })
                 .ToListAsync(ct))
-            .ToLookup(c => c.SeriesId, c => c.Number);
+            .ToLookup(c => c.SeriesId);
 
         // The furthest mark across every reader: the files are shared, and pre-downloading for the
         // furthest reader covers everyone behind them. A series can also carry more than one state
@@ -365,8 +372,8 @@ public class SmartDownloadJob(
         var positions = await db.ReadingStates
             .Where(s => s.SeriesId != null && ids.Contains(s.SeriesId.Value))
             .GroupBy(s => s.SeriesId!.Value)
-            .Select(g => new { SeriesId = g.Key, Max = g.Max(s => s.MaxChapter) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.Max, ct);
+            .Select(g => new { SeriesId = g.Key, Max = g.Max(s => s.MaxChapter), MaxVolume = g.Max(s => s.MaxVolume) })
+            .ToDictionaryAsync(x => x.SeriesId, ct);
 
         var due = new List<TopUp>();
         foreach (var series in smartSeries)
@@ -382,18 +389,28 @@ public class SmartDownloadJob(
                 continue;
             }
 
+            if (series.VolumesOnly)
+            {
+                if (onDisk.Count(c => !c.IsOneShot && c.Volume > max.MaxVolume) <= limit)
+                {
+                    due.Add(new TopUp(series, null, max.MaxVolume));
+                }
+
+                continue;
+            }
+
             // A mark outside decimal's range (a bad import) would fail the whole run for every series.
             decimal after;
             try
             {
-                after = (decimal)max;
+                after = (decimal)max.Max;
             }
             catch (OverflowException)
             {
                 continue;
             }
 
-            if (onDisk.Count(n => n > after) <= limit)
+            if (onDisk.Count(c => c.Number > after) <= limit)
             {
                 due.Add(new TopUp(series, after));
             }

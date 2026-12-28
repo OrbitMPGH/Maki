@@ -163,6 +163,66 @@ public class SeriesNeedingTopUpTests : IDisposable
         Assert.Contains(other, await Due(limit: 2));
     }
 
+    private int SeedVolumes(int downloaded, double read, int from = 1, bool numbered = false)
+    {
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        using var db = _db.NewContext();
+        for (var volume = from; volume < from + downloaded; volume++)
+        {
+            db.Chapters.Add(new Chapter
+            {
+                SeriesId = id, Volume = volume, Language = "en",
+                ChapterFile = new ChapterFile { SeriesId = id, RelativePath = $"v{volume}.cbz", DateAdded = DateTime.UtcNow }
+            });
+        }
+
+        if (numbered)
+        {
+            db.Chapters.Add(new Chapter { SeriesId = id, Number = 1, Language = "en" });
+        }
+
+        db.ReadingStates.Add(new ReadingState { UserId = 1, SeriesId = id, Title = "t", MaxVolume = read, UpdatedAt = DateTime.UtcNow });
+        db.SaveChanges();
+        return id;
+    }
+
+    // Volumes have no number, so none counted as unread and every tick fetched another batch.
+    [Theory]
+    [InlineData(10, 1, false)]
+    [InlineData(10, 4, false)]
+    [InlineData(10, 5, true)]
+    [InlineData(10, 10, true)]
+    public async Task A_series_of_volumes_counts_the_volumes_not_read_yet(int downloaded, double read, bool due)
+    {
+        var id = SeedVolumes(downloaded, read);
+
+        Assert.Equal(due, (await Due(limit: 5)).Contains(id));
+    }
+
+    [Fact]
+    public async Task A_batch_of_volumes_starts_after_the_last_one_read()
+    {
+        var id = SeedVolumes(downloaded: 2, read: 4, from: 3);
+
+        using var db = _db.NewContext();
+        var due = Assert.Single(await SmartDownloadJob.SeriesNeedingTopUpAsync(db, 5, CancellationToken.None));
+        Assert.Equal((id, null, 4d), (due.Series.Id, due.After, due.AfterVolume));
+
+        Chapter Vol(int rowId, int volume) => new() { Id = rowId, Volume = volume, Language = "en" };
+        Chapter[] chapters = [Vol(1, 7), Vol(2, 6), Vol(3, 1), Vol(4, 5), new() { Id = 5, IsOneShot = true }];
+        Assert.Equal([4, 2, 1, 5], Chapter.NextWanted(SmartDownloadJob.Ahead(chapters, due.After, due.AfterVolume), 10));
+    }
+
+    [Fact]
+    public async Task A_series_with_a_numbered_chapter_is_still_measured_in_chapters()
+    {
+        SeedVolumes(downloaded: 10, read: 1, numbered: true);
+
+        using var db = _db.NewContext();
+        var due = Assert.Single(await SmartDownloadJob.SeriesNeedingTopUpAsync(db, 5, CancellationToken.None));
+        Assert.Equal((0m, null), (due.After, due.AfterVolume));
+    }
+
     [Fact]
     public async Task Non_smart_series_is_never_a_candidate()
     {

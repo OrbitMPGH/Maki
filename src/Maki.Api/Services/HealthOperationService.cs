@@ -504,7 +504,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             var (file, root, chapters) = await ValidateAsync(op.FileId, version, ct, op.Id, ownChaptersOnly: op.Kind == "repair");
             // An unmounted share can leave its empty mount point behind, where every file looks gone, and a download
             // that went on after that has put Maki's own folder in it.
-            if (unattended && !LibraryPaths.RootListable(root.Path, ".maki")) throw new HealthRefusedException("error.health.rootUnavailable");
+            if (unattended && !LibraryPaths.RootListable(root.Path)) throw new HealthRefusedException("error.health.rootUnavailable");
             if (unattended && (op.Kind != "repair" || file.Size >= 0)) throw new HealthRefusedException("error.health.confirmationRequired");
             if (op.Kind == "delete")
             {
