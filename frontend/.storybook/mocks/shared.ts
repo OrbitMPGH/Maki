@@ -3,7 +3,6 @@ import {
   DISCOVER_SECTIONS,
   HOME_HERO_DEFAULTS,
   HOME_SECTIONS,
-  type HealthIssue,
   type MetadataSettings,
   type SetupStatus,
   type UiSettings,
@@ -285,9 +284,7 @@ export const metadataSettings: MetadataSettings = {
   dumpDownloadFailed: false,
 }
 
-export const healthIssues: HealthIssue[] = []
-
-export const queueSummary: QueueSummaryDto = { active: 2, awaitingImport: 0, failed: 1 }
+export const queueSummary: QueueSummaryDto = { active: 2, awaitingImport: 0, failed: 1, waitingSeries: 0 }
 
 function titleFor(seed: string): string {
   const id = Number(seed)
@@ -352,7 +349,6 @@ export const sharedHandlers = [
   http.get(api('/settings/setup'), () => HttpResponse.json(setupStatus)),
   http.get(api('/settings/ui'), () => HttpResponse.json(uiSettings)),
   http.get(api('/settings/metadata'), () => HttpResponse.json(metadataSettings)),
-  http.get(api('/system/health'), () => HttpResponse.json(healthIssues)),
   http.get(api('/queue/summary'), () => HttpResponse.json(queueSummary)),
   http.get(api('/inbox/unread-count'), () => HttpResponse.json({ count: 3 })),
   http.get(api('/requests/pendingcount'), () => HttpResponse.json({ count: 2 })),

@@ -1,6 +1,7 @@
-import { ActionIcon, Badge, Button, Box, Collapse, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import '../styles/header-panels.css'
+import { ActionIcon, Badge, Button, Box, Collapse, Group, Popover, ScrollArea, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { useState, type MouseEvent, type ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import {
   IconAffiliate,
   IconGraphicsCard,
@@ -36,209 +37,317 @@ import {
   IconWand,
   type Icon,
 } from '../lib/icons'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   useInbox,
+  useInboxToRead,
   useInboxUnread,
   useMarkAllInboxRead,
   useMarkInboxRead,
   type InboxEventType,
   type InboxItem,
+  type InboxToRead,
 } from '../api/inbox'
+import { useNeedsYou } from '../api/needsYou'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
-import {
-  BELL_VIEWS,
-  bellViewOf,
-  firstToRead,
-  foldInbox,
-  isFold,
-  PAGE_VIEW,
-  useOpenFolds,
-  type BellView,
-  type InboxFold,
-} from '../lib/inboxFeed'
+import { alsoHappened, type InboxFold } from '../lib/inboxFeed'
 import { usePhoneWidth } from '../lib/phoneWidth'
+import { NeedsYouShort } from './needsYou/NeedsYouShort'
+import { useNeedsYouActions } from './needsYou/useNeedsYouActions'
 import { CountIndicator } from './ui/CountIndicator'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
 import { Thumb } from './ui/Thumb'
 import { SeriesLine } from './ui/SeriesLine'
 import { seriesStatusVisual, statusColor } from './ui/status'
-import { TagChip } from './ui/TagChip'
 import { AchievementBadge } from '../pages/stats/AchievementBadge'
 import { relativeTime } from './ui/time'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Tooltip } from './ui/Tooltip'
 
+/** Covers in a row, the "+4 more" among them. */
+const COVERS = 5
+const COVERS_ON_A_PHONE = 4
+
 /**
- * Bell over the in-app notification inbox.
+ * Bell over the in-app notification inbox: what waits for you apart from downloads, which stand under the download
+ * icon, then the chapters that arrived, then the last of the rest.
  * <p>
- * The badge count is its own query so it is live before anything opens the dropdown; the feed is
+ * The badge count is its own query so it is live before anything opens the dropdown; everything else is
  * only fetched once the popover is opened, which keeps a page load to one small count request.
  */
 export function NotificationBell({ position = 'bottom-end' }: { position?: 'bottom-end' | 'top-start' }) {
   const { t } = useLingui()
   const [opened, { toggle, close }] = useDisclosure(false)
-  const navigate = useNavigate()
   // The page has no sidebar item, so the bell is what marks it as the current place.
   const onPage = useLocation().pathname.startsWith('/notifications')
-
   const { data: unread } = useInboxUnread()
-  const inbox = useInbox(undefined, opened)
-  const { data, error, refetch } = inbox
-  const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
-
-  // The bell shows a slice; the page shows the history. Only the first page is ever rendered here.
-  const items = data?.pages[0]?.items ?? []
+  const actions = useNeedsYouActions()
   const count = unread?.count ?? 0
-  const decides = useAuth().can('Admin')
-  const folds = useOpenFolds()
-  const [asked, setAsked] = useState<BellView | null>(null)
-  const found = new Map(BELL_VIEWS.map((v) => [v, items.filter((item) => bellViewOf(item, decides) === v)]))
-  const views = BELL_VIEWS.filter((v) => found.get(v)!.length > 0)
-  // The last row of a filter can go while it is on: a chapter read in another tab.
-  const view = asked && views.includes(asked) ? asked : null
-  const shown = view ? found.get(view)! : items
-  const primary = firstToRead(shown)
-  const viewLabels: Record<BellView, string> = { 'to-read': t`To read`, library: t`Library`, server: t`Server` }
-  const phase = listState(inbox, items.length)
 
-  function open(item: InboxItem, elsewhere: boolean) {
+  return (
+    <>
+      <Popover
+        width={420}
+        position={position}
+        withArrow
+        shadow="md"
+        // The bell lives in the fixed sidebar and header. An absolute dropdown rode the page's scroll
+        // and was pulled back a frame later, so it jittered behind the bell.
+        floatingStrategy="fixed"
+        opened={opened}
+        onChange={toggle}
+      >
+        <Popover.Target>
+          <Tooltip
+            label={count > 0 ? plural(count, { one: '# unread', other: '# unread' }) : t`Notifications`}
+            disabled={opened}
+          >
+            <CountIndicator count={count}>
+              <ActionIcon
+                variant="subtle"
+                color="var(--neutral)"
+                className="notification-bell"
+                data-active={onPage || undefined}
+                aria-label={
+                  count > 0
+                    ? plural(count, { one: 'Notifications, # unread', other: 'Notifications, # unread' })
+                    : t`Notifications`
+                }
+                onClick={toggle}
+              >
+                <IconBell size={19} />
+              </ActionIcon>
+            </CountIndicator>
+          </Tooltip>
+        </Popover.Target>
+
+        <Popover.Dropdown p={0} className="header-panel" aria-labelledby={undefined} aria-label={t`Notifications`}>
+          <div className="header-panel-head">
+            <span className="header-panel-title">
+              <Trans>Notifications</Trans>
+            </span>
+            {count > 0 && (
+              <Button variant="subtle" size="compact-sm" onClick={() => markAll.mutate()}>
+                <Trans>Mark all read</Trans>
+              </Button>
+            )}
+          </div>
+          <BellPanel actions={actions} onClose={close} />
+          <div className="header-panel-foot">
+            <Button component={Link} to="/notifications" variant="subtle" size="xs" fullWidth onClick={close}>
+              <Trans>Show all</Trans>
+            </Button>
+          </div>
+        </Popover.Dropdown>
+      </Popover>
+      {actions.windows}
+    </>
+  )
+}
+
+function BellPanel({ actions, onClose }: { actions: ReturnType<typeof useNeedsYouActions>; onClose: () => void }) {
+  const { t } = useLingui()
+  const manages = useAuth().can('ManageDownloadQueue')
+  const inbox = useInbox()
+  const toRead = useInboxToRead(true)
+  const all = useNeedsYou()
+  // The same answer the download icon counts from, so a download leaves this panel exactly while it stands in that one.
+  const downloads = useNeedsYou('activity', manages).data
+  const markRead = useMarkInboxRead()
+
+  const items = inbox.data?.pages[0]?.items ?? []
+  const needs = (all.data ?? []).filter((entry) => entry.area !== 'activity')
+  const fresh = toRead.data?.items ?? []
+  const events = alsoHappened(items, [...needs, ...(downloads ?? []).filter((entry) => !entry.retryAt)])
+  const phase = listState(inbox, items.length)
+  const pending = phase === 'pending' || toRead.isPending || all.isPending
+
+  const open = (item: InboxItem, elsewhere: boolean) => {
     if (!item.read) markRead.mutate(item.id)
-    if (!elsewhere) close()
+    if (!elsewhere) onClose()
+  }
+  const read = (entry: InboxToRead, elsewhere: boolean) => {
+    entry.messageIds.forEach((id) => markRead.mutate(id))
+    if (!elsewhere) onClose()
+  }
+
+  if (pending) {
+    return (
+      <Box px="sm" pb="sm" aria-busy className="delayed-fallback">
+        <VisuallyHidden>
+          <Trans>Loading…</Trans>
+        </VisuallyHidden>
+        <SkeletonRows rows={4} height={48} gap={16} />
+      </Box>
+    )
+  }
+  if (phase === 'offline') {
+    return (
+      <Box px="sm" pb="sm">
+        <EmptyState compact title={t`Not available offline`} />
+      </Box>
+    )
+  }
+  const nothing =
+    needs.length === 0 && fresh.length === 0 && events.length === 0 && phase !== 'error' && !toRead.isError && !all.isError
+  if (nothing) {
+    return (
+      <Box px="sm">
+        <EmptyState compact mood="pleased" title={items.length === 0 ? t`No notifications yet` : t`Nothing new here`} />
+      </Box>
+    )
   }
 
   return (
-    <Popover
-      width={420}
-      position={position}
-      withArrow
-      shadow="md"
-      // The bell lives in the fixed sidebar and header. An absolute dropdown rode the page's scroll
-      // and was pulled back a frame later, so it jittered behind the bell.
-      floatingStrategy="fixed"
-      opened={opened}
-      onChange={toggle}
-    >
-      <Popover.Target>
-        <Tooltip
-          label={count > 0 ? plural(count, { one: '# unread', other: '# unread' }) : t`Notifications`}
-          disabled={opened}
-        >
-          <CountIndicator count={count}>
-            <ActionIcon
-              variant="subtle"
-              color="var(--neutral)"
-              className="notification-bell"
-              data-active={onPage || undefined}
-              aria-label={
-                count > 0
-                  ? plural(count, { one: 'Notifications, # unread', other: 'Notifications, # unread' })
-                  : t`Notifications`
-              }
-              onClick={toggle}
-            >
-              <IconBell size={19} />
-            </ActionIcon>
-          </CountIndicator>
-        </Tooltip>
-      </Popover.Target>
-
-      <Popover.Dropdown p={0} aria-labelledby={undefined} aria-label={t`Notifications`}>
-        <Group justify="space-between" px="sm" py={8} wrap="nowrap">
-          <Text fw={600} size="sm">
-            <Trans>Notifications</Trans>
-          </Text>
-          {count > 0 && (
-            <Button variant="subtle" size="compact-xs" onClick={() => markAll.mutate()}>
-              <Trans>Mark all read</Trans>
-            </Button>
-          )}
-        </Group>
-
-        {phase === 'pending' ? (
-          <Box px="sm" pb="sm" aria-busy className="delayed-fallback">
-            <VisuallyHidden>
-              <Trans>Loading…</Trans>
-            </VisuallyHidden>
-            <SkeletonRows rows={4} height={48} gap={16} />
-          </Box>
-        ) : phase === 'offline' ? (
-          <Box px="sm" pb="sm">
-            <EmptyState compact title={t`Not available offline`} />
-          </Box>
-        ) : phase === 'error' ? (
-          <Box px="sm" pb="sm">
-            <ListError title={t`Couldn't load notifications`} error={error} onRetry={refetch} />
-          </Box>
-        ) : phase === 'empty' ? (
-          <Box px="sm">
-            <EmptyState compact mood="pleased" title={t`No notifications yet`} />
-          </Box>
-        ) : (
-          <>
-            {views.length > 0 && (
-              <div className="inbox-bell-chips" role="group" aria-label={t`Filter notifications`}>
-                <TagChip active={view === null} onClick={() => setAsked(null)}>
-                  <Trans>All</Trans>
-                </TagChip>
-                {views.map((v) => (
-                  <TagChip key={v} active={view === v} count={found.get(v)!.length} onClick={() => setAsked(v)}>
-                    {viewLabels[v]}
-                  </TagChip>
-                ))}
-              </div>
-            )}
-            <ScrollArea.Autosize mah={380} type="auto">
-              <Stack gap={0}>
-                {foldInbox(shown).map((entry) => {
-                  const line = (item: InboxItem) => (
-                    <NotificationLine
-                      key={item.id}
-                      item={item}
-                      metaLines={2}
-                      time={relativeTime(item.createdAt, 'narrow')}
-                      primary={item.id === primary}
-                      onOpen={open}
-                    />
-                  )
-                  if (!isFold(entry)) return line(entry)
-                  const [newest] = entry.items
-                  return (
-                    <div key={`fold:${newest.id}`}>
-                      <NotificationFoldLine
-                        fold={entry}
-                        time={relativeTime(newest.createdAt, 'narrow')}
-                        open={folds.isOpen(entry)}
-                        onToggle={() => folds.toggle(entry)}
-                      />
-                      <NotificationFoldRows open={folds.isOpen(entry)}>{entry.items.map(line)}</NotificationFoldRows>
-                    </div>
-                  )
-                })}
-              </Stack>
-            </ScrollArea.Autosize>
-          </>
-        )}
-
-        <Box px="sm" py={8} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-          <Button
-            variant="light"
-            size="xs"
-            fullWidth
-            onClick={() => {
-              close()
-              navigate(view ? `/notifications?show=${PAGE_VIEW[view]}` : '/notifications')
-            }}
-          >
-            <Trans>Show all</Trans>
-          </Button>
+    <ScrollArea.Autosize mah="min(560px, calc(100dvh - 200px))" type="auto">
+      {all.isError && !all.data && (
+        <Box px="sm" py="xs">
+          <ListError
+            title={t`Couldn't load what needs you`}
+            error={all.error}
+            onRetry={all.refetch}
+            retrying={all.isFetching}
+          />
         </Box>
-      </Popover.Dropdown>
-    </Popover>
+      )}
+      {needs.length > 0 && (
+        <section aria-label={t`Needs you`}>
+          <div className="header-panel-group" aria-hidden>
+            <Trans>Needs you</Trans>
+          </div>
+          <NeedsYouShort entries={needs} actions={actions} onLeave={onClose} />
+        </section>
+      )}
+      {toRead.isError && !toRead.data ? (
+        <Box px="sm" py="xs">
+          <ListError
+            title={t`Couldn't load what is new to read`}
+            error={toRead.error}
+            onRetry={toRead.refetch}
+            retrying={toRead.isFetching}
+          />
+        </Box>
+      ) : (
+        fresh.length > 0 && (
+          <section aria-label={t`New to read`}>
+            <div className="header-panel-group" aria-hidden>
+              <Trans>New to read</Trans>
+            </div>
+            <NewToRead items={fresh} total={toRead.data!.total} onRead={read} onMore={onClose} />
+          </section>
+        )
+      )}
+      {phase === 'error' ? (
+        <Box px="sm" py="xs">
+          <ListError title={t`Couldn't load notifications`} error={inbox.error} onRetry={inbox.refetch} />
+        </Box>
+      ) : (
+        events.length > 0 && (
+          <section aria-label={t`Also happened`}>
+            <div className="header-panel-group" aria-hidden>
+              <Trans>Also happened</Trans>
+            </div>
+            {events.map((item) => (
+              <EventLine key={item.id} item={item} onOpen={open} />
+            ))}
+          </section>
+        )
+      )}
+    </ScrollArea.Autosize>
+  )
+}
+
+/** A press that opens something in another tab leaves the panel open. */
+const following = (onFollow: (elsewhere: boolean) => void) => ({
+  onClick: (e: MouseEvent) => onFollow(e.ctrlKey || e.metaKey || e.shiftKey),
+  onAuxClick: (e: MouseEvent) => {
+    if (e.button === 1) onFollow(true)
+  },
+})
+
+function NewToRead({
+  items,
+  total,
+  onRead,
+  onMore,
+}: {
+  items: InboxToRead[]
+  total: number
+  onRead: (entry: InboxToRead, elsewhere: boolean) => void
+  onMore: () => void
+}) {
+  const { t } = useLingui()
+  const places = usePhoneWidth() ? COVERS_ON_A_PHONE : COVERS
+  const shown = total > places ? items.slice(0, places - 1) : items
+  const more = total - shown.length
+  return (
+    <div className="bell-covers" style={{ '--bell-covers': places } as CSSProperties}>
+      {shown.map((entry) => {
+        const { seriesId, title, chapterId, count } = entry
+        const label = count > 1 ? plural(count, { one: '# new', other: '# new' }) : entry.label
+        return (
+          <Link
+            key={seriesId}
+            to={`/read/${chapterId}`}
+            className="bell-cover"
+            aria-label={t`Read ${title}, ${label}`}
+            data-tip={title}
+            {...following((elsewhere) => onRead(entry, elsewhere))}
+          >
+            <Thumb src={entry.coverUrl} aria-hidden />
+            <span className="bell-cover-title">{title}</span>
+            <span className="bell-cover-label">{label}</span>
+          </Link>
+        )
+      })}
+      {more > 0 && (
+        <Link to="/notifications?show=to-read" className="bell-cover-more" onClick={onMore}>
+          <Trans>
+            <strong>+{more}</strong> more
+          </Trans>
+        </Link>
+      )}
+    </div>
+  )
+}
+
+/** One event on one line. It leads where the notification leads, or is a button that marks it read. */
+function EventLine({ item, onOpen }: { item: InboxItem; onOpen: (item: InboxItem, elsewhere: boolean) => void }) {
+  const news = item.seriesTitle ? item.news : null
+  const line = (
+    <>
+      <span className="bell-event-visual">
+        {item.badge ? (
+          <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size="sm" />
+        ) : item.coverUrl && item.level === 'info' ? (
+          <Thumb src={item.coverUrl} size="sm" aria-hidden />
+        ) : (
+          <LevelIcon level={item.level} type={item.type} />
+        )}
+      </span>
+      <span className="bell-event-title">
+        <UnreadMark read={item.read} />
+        {news ? item.seriesTitle : item.title}
+      </span>
+      <span className="bell-event-text">
+        {news && item.from && item.to ? <StatusChange from={item.from} to={item.to} news={news} /> : (news ?? item.body)}
+      </span>
+      <span className="inbox-time">{relativeTime(item.createdAt, 'narrow')}</span>
+    </>
+  )
+  const look = { className: 'bell-event', 'data-read': String(item.read) }
+  return item.url ? (
+    <Link {...look} to={item.url} {...following((elsewhere) => onOpen(item, elsewhere))}>
+      {line}
+    </Link>
+  ) : (
+    <UnstyledButton {...look} onClick={() => onOpen(item, false)}>
+      {line}
+    </UnstyledButton>
   )
 }
 
@@ -338,10 +447,7 @@ function ReadButton({
     to: `/read/${chapterId}`,
     variant: primary ? 'filled' : 'default',
     'aria-label': t`Read ${seriesTitle}`,
-    onClick: (e: MouseEvent) => onFollow(e.ctrlKey || e.metaKey || e.shiftKey),
-    onAuxClick: (e: MouseEvent) => {
-      if (e.button === 1) onFollow(true)
-    },
+    ...following(onFollow),
   }
   return phone ? (
     <ActionIcon component={Link} {...shared} size={44}>

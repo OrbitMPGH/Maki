@@ -256,6 +256,31 @@ export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType 
   })
 }
 
+/** A series with something new to read, from the caller's unread notifications. */
+export interface InboxToRead {
+  seriesId: number
+  title: string
+  coverUrl: string | null
+  /** The chapter that arrived, or the first unread one where several did. */
+  chapterId: number
+  label: string
+  count: number
+  /** The notifications that opening the chapter answers. */
+  messageIds: number[]
+}
+
+/** Newest first. `total` counts the series past `items` too. */
+export interface InboxToReadPage {
+  items: InboxToRead[]
+  total: number
+}
+
+const TO_READ_KEY = ['inbox', 'to-read']
+
+export function useInboxToRead(enabled: boolean) {
+  return useApiQuery<InboxToReadPage>(TO_READ_KEY, '/inbox/to-read', { enabled })
+}
+
 export const INBOX_UNREAD_KEY = ['inbox', 'unread']
 
 /**
@@ -579,6 +604,7 @@ export function useSaveInboxPrefs({ silent = false }: { silent?: boolean } = {})
   })
 }
 
-function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
-  invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread']])
+/** Everything the inbox's rows are drawn from; its settings are not. */
+export function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
+  invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread'], TO_READ_KEY])
 }

@@ -4,7 +4,7 @@
   "src/pages/SeriesDetailPage.ChaptersBulk.stories.tsx": 1050,
   "src/pages/DiscoverPage.stories.tsx": 950,
   "src/pages/SeriesDetailPage.Dialogs.stories.tsx": 920,
-  "src/pages/ActivityPage.stories.tsx": 880,
+  "src/pages/activity/ActivityPage.stories.tsx": 880,
   "src/pages/reader/ReaderPage.stories.tsx": 800,
   "src/components/CatalogueBrowser.stories.tsx": 780,
   "src/pages/reader/ReaderPage.Enhance.stories.tsx": 750,

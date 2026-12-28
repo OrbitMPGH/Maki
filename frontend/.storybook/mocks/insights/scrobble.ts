@@ -2,9 +2,11 @@ import type {
   RatingImportState,
   ScrobbleConnection,
   ScrobbleLogRow,
+  ScrobbleStanding,
   ScrobbleStatus,
   ScrobbleSyncRow,
   ScrobbleUnmatchedItem,
+  TrackerStanding,
 } from '../../../src/api/hooks'
 import { daysAgo, hoursAgo, minutesAgo } from '../api'
 import { seriesById } from '../shared'
@@ -18,6 +20,8 @@ const conn = (c: Partial<ScrobbleConnection> & Pick<ScrobbleConnection, 'service
   syncRatings: true,
   animeList: false,
   animeSignals: true,
+  // The server says this for every tracker a reader signs in to, which is all but Kavita.
+  savedDetails: c.service === 'kavita' ? null : c.connected !== false,
   ...c,
 })
 
@@ -26,15 +30,15 @@ export const connectedConnections: ScrobbleConnection[] = [
   conn({ service: 'mal', label: 'MyAnimeList', username: 'makireads', animeList: true, syncRatings: false }),
   conn({ service: 'kitsu', label: 'Kitsu', oAuth: false, username: 'maki@example.com', animeList: true, animeSignals: false }),
   conn({ service: 'mangabaka', label: 'MangaBaka', oAuth: false, username: 'maki' }),
-  conn({ service: 'mangaupdates', label: 'MangaUpdates', oAuth: false, username: 'makireads', syncRatings: false }),
+  conn({ service: 'mangaupdates', label: 'MangaUpdates', oAuth: false, username: 'makireads', syncReading: false, syncRatings: false }),
   conn({ service: 'kavita', label: 'Kavita', oAuth: false, username: 'maki' }),
 ]
 
-/** One of each state: connected, waiting for sign-in, rejected, not set up. */
+/** One of each state: connected, never signed in, rejected, not set up. */
 export const mixedConnections: ScrobbleConnection[] = [
   connectedConnections[0],
   conn({ service: 'mal', label: 'MyAnimeList', connected: false, animeList: true }),
-  conn({ service: 'kitsu', label: 'Kitsu', connected: false, oAuth: false, animeList: true }),
+  conn({ service: 'kitsu', label: 'Kitsu', connected: false, oAuth: false, animeList: true, savedDetails: true }),
   conn({ service: 'mangabaka', label: 'MangaBaka', configured: false, connected: false, oAuth: false }),
   connectedConnections[4],
   conn({ service: 'kavita', label: 'Kavita', configured: false, connected: false, oAuth: false }),
@@ -130,7 +134,7 @@ export const scrobbleStatusDisconnected: ScrobbleStatus = {
   nextSyncAt: null,
 }
 
-/** Kitsu is rate limited for another 30 minutes: its chip says when it is retried, and the failed sync row repeats it under Details. */
+/** Kitsu is rate limited for another three hours: its card says until when, and the failed sync row repeats it under Details. */
 export const scrobbleStatusBackedOff: ScrobbleStatus = {
   ...scrobbleStatus,
   connections: connectedConnections.map((c) =>
@@ -142,6 +146,40 @@ export const scrobbleStatusBackedOff: ScrobbleStatus = {
 }
 
 export const scrobbleStatusMixed: ScrobbleStatus = { ...scrobbleStatus, connections: mixedConnections }
+
+const standing = (service: string, over: Partial<TrackerStanding> = {}): TrackerStanding => ({
+  service,
+  total: 86,
+  inStep: 86,
+  toSend: 0,
+  failed: 0,
+  notFound: 0,
+  lastSentAt: minutesAgo(12),
+  ...over,
+})
+
+/** A state each: in step, not found, not updated, waiting for the next sync, reading switched off. */
+export const scrobbleStanding: ScrobbleStanding = {
+  trackers: [
+    standing('anilist'),
+    standing('mal', { total: 84, inStep: 82, notFound: 2 }),
+    standing('kitsu', { inStep: 85, failed: 1, lastSentAt: hoursAgo(5) }),
+    standing('mangabaka', { inStep: 83, toSend: 3 }),
+    standing('mangaupdates', { total: 0, inStep: 0, lastSentAt: daysAgo(9) }),
+  ],
+  syncs: [4, 0, 0, 2, 0, 3, 0, 0, 0, 5, 2, 0, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 4, 2].map((series, i) => ({
+    at: minutesAgo(12 + (23 - i) * 30),
+    series,
+  })),
+  kavitaSeries: 69,
+}
+
+/** Nothing sent yet, nothing to send, and no sync in the log. */
+export const scrobbleStandingEmpty: ScrobbleStanding = {
+  trackers: scrobbleStanding.trackers.map(({ service }) => standing(service, { total: 0, inStep: 0, lastSentAt: null })),
+  syncs: [],
+  kavitaSeries: null,
+}
 
 export const importItems: RatingImportState['items'] = [
   { seriesId: 1, title: title(1), localRating: null, remoteScore: 9 },

@@ -97,6 +97,10 @@ export interface NeedsYouEntry {
 export interface NeedsYouSummary {
   count: number
   worst: NeedsYouEntry | null
+  /** How many of them the Health page lists. Absent from servers older than the field. */
+  health?: number
+  /** Other work waits for one of those. */
+  healthBlocked?: boolean
 }
 
 export const NEEDS_YOU_KEY = ['needs-you']

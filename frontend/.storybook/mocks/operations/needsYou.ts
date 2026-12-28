@@ -20,7 +20,13 @@ export function needsYouWith(entries: NeedsYouEntry[] | (() => NeedsYouEntry[]))
     }),
     http.get(api('/needs-you/summary'), () => {
       const stuck = list().filter((entry) => !entry.retryAt)
-      return HttpResponse.json<NeedsYouSummary>({ count: stuck.length, worst: stuck[0] ?? null })
+      const health = stuck.filter((entry) => entry.area === 'health')
+      return HttpResponse.json<NeedsYouSummary>({
+        count: stuck.length,
+        worst: stuck[0] ?? null,
+        health: health.length,
+        healthBlocked: health.some((entry) => entry.severity === 'blocked'),
+      })
     }),
   ]
 }

@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse, type HttpHandler } from 'msw'
 import { layerHandlers } from '../../.storybook/mocks/shell/use'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import { inboxHandlers, inboxItems, longInbox, newsItems } from '../../.storybook/mocks/shell/inbox'
+import { failedCause, needsYouWith, otherKinds, retryFailed } from '../../.storybook/mocks/operations/needsYou'
+import { inboxHandlers, inboxItems, longInbox, newsItems, toRead } from '../../.storybook/mocks/shell/inbox'
 import type { InboxItem } from '../api/inbox'
 import { NotificationBell } from './NotificationBell'
 
@@ -43,22 +44,20 @@ export const Open: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible())
     await expect(await body.findByText('Download failed: Iron Petal Academy')).toBeVisible()
-    await expect(await body.findByRole('button', { name: 'Show all' })).toBeVisible()
+    await expect(await body.findByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/notifications')
   },
 }
 
 // An unlock carries its badge the way a chapter row carries its cover; a row without one keeps the trophy.
 export const AchievementBadge: Story = {
   beforeEach: withInbox(
-    inboxItems.map((i) =>
-      i.type === 'achievementUnlocked' ? { ...i, badge: { icon: 'owl', tier: 3 } } : i,
-    ),
+    inboxItems.filter((i) => i.type === 'achievementUnlocked').map((i) => ({ ...i, badge: { icon: 'owl', tier: 3 } })),
   ),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Notifications' }))
     const body = within(canvasElement.ownerDocument.body)
     const title = await body.findByText('Achievement unlocked: Night Owl')
-    const row = title.closest('.inbox-row') as HTMLElement
+    const row = title.closest('.bell-event') as HTMLElement
     await expect(row.querySelector('.mantine-ThemeIcon-root')).not.toBeNull()
   },
 }
@@ -68,64 +67,98 @@ const openBell = async ({ canvas, canvasElement, userEvent }: Parameters<NonNull
   return within(canvasElement.ownerDocument.body)
 }
 
-export const Chips: Story = {
-  beforeEach: withInbox(newsItems),
+const failed = failedCause('notDelivered', 'error.download.noPages', 'mangadex', [retryFailed('error.download.noPages', 'mangadex')])
+const signedOut = otherKinds.find((entry) => entry.kind === 'tracker-signed-out')!
+const requests = otherKinds.find((entry) => entry.kind === 'series-request')!
+const folder = otherKinds.find((entry) => entry.kind === 'folder-offline')!
+
+/** What waits for you, then the chapters that arrived, then the rest. A stuck download stands under the download icon. */
+export const ThreeGroups: Story = {
+  beforeEach: withInbox(newsItems, needsYouWith([folder, failed, signedOut, requests])),
   play: async (context) => {
     const body = await openBell(context)
-    const chips = within(await body.findByRole('group', { name: 'Filter notifications' }))
-    await expect(chips.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'To read3', 'Library5', 'Server1'])
-    await context.userEvent.click(chips.getByRole('button', { name: /^To read/ }))
-    await waitFor(() => expect(body.queryByText('Backup taken')).toBeNull())
-    await expect(body.getAllByRole('link', { name: /^Read / })).toHaveLength(3)
+    const needs = within(await body.findByRole('region', { name: 'Needs you' }))
+    await expect(needs.getAllByRole('listitem')).toHaveLength(2)
+    const chapters = within(body.getByRole('region', { name: 'New to read' }))
+    await expect(chapters.getAllByRole('link', { name: /^Read / })).toHaveLength(2)
+    await expect(chapters.getByRole('link', { name: 'Read Lanterns Over Kasumi, Ch.141' })).toHaveAttribute('href', '/read/4201')
+    const rest = within(body.getByRole('region', { name: 'Also happened' }))
+    await expect(rest.getByText('Achievement unlocked')).toBeVisible()
+    await expect(rest.getAllByText(/^Went from /)).toHaveLength(2)
+    await expect(body.queryByText('Chapter 89: The source answered 403.')).toBeNull()
   },
 }
 
-/** Filters with nothing in them aren't there. */
-export const OnlyServerNews: Story = {
-  beforeEach: withInbox(newsItems.filter((i) => i.type === 'backupFinished')),
+/** Nobody else shows this person a failed download, so the bell does. */
+export const ReaderHearsOfAFailure: Story = {
+  parameters: { auth: 'reader' },
+  beforeEach: withInbox(newsItems.filter((i) => i.type === 'downloadFailed')),
   play: async (context) => {
     const body = await openBell(context)
-    const chips = within(await body.findByRole('group', { name: 'Filter notifications' }))
-    await expect(chips.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'Server1'])
+    await expect(await body.findByText('Chapter 89: The source answered 403.')).toBeVisible()
+    await expect(body.queryByRole('region', { name: 'New to read' })).toBeNull()
+    await expect(body.queryByRole('region', { name: 'Needs you' })).toBeNull()
   },
 }
 
-export const NothingToFilter: Story = {
-  beforeEach: withInbox(newsItems.filter((i) => i.type === 'achievementUnlocked')),
+/** What is stuck couldn't be asked for: the panel says so instead of "Nothing new here". */
+export const NeedsYouFails: Story = {
+  beforeEach: withInbox([], [
+    http.get(api('/inbox/to-read'), () => HttpResponse.json({ items: [], total: 0 })),
+    http.get(api('/needs-you'), () => new HttpResponse(null, { status: 500 })),
+  ]),
   play: async (context) => {
     const body = await openBell(context)
-    await expect(await body.findByText('Achievement unlocked')).toBeVisible()
-    await expect(body.queryByRole('group', { name: 'Filter notifications' })).toBeNull()
+    await expect(await body.findByText("Couldn't load what needs you")).toBeVisible()
+    await expect(body.queryByText('Nothing new here')).toBeNull()
   },
 }
 
-/** The only chapter to read was read in another tab: its filter goes, and the bell shows everything. */
-export const ReadMeanwhile: Story = {
-  beforeEach: layerHandlers(() => {
-    const [first, ...others] = newsItems.filter((i) => i.id === 220 || i.readChapterId == null)
-    let asked = 0
-    return [
-      http.get(api('/inbox'), () =>
-        HttpResponse.json({
-          items: [{ ...first, readChapterId: asked++ === 0 ? first.readChapterId : null, read: asked > 1 }, ...others],
-          unread: 3,
-          nextCursor: null,
-        }),
+const read = fn()
+
+/** More than five series: the last place leads to the page. A cover marks its own messages read. */
+export const ManyToRead: Story = {
+  beforeEach: (context) => {
+    read.mockClear()
+    withInbox([], [
+      http.get(api('/inbox/to-read'), () =>
+        HttpResponse.json({ items: [toRead(1, 1, [31]), toRead(5, 4, [30, 28]), toRead(3, 9), toRead(9, 1), toRead(2, 1)], total: 8 }),
       ),
-      ...inboxHandlers(newsItems),
-    ]
-  }),
+      http.post(api('/inbox/:id/read'), ({ params }) => {
+        read(Number(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ])(context)
+  },
   play: async (context) => {
     const body = await openBell(context)
-    await context.userEvent.click(await body.findByRole('button', { name: /^To read/ }))
-    await waitFor(() => expect(body.queryByText('Backup taken')).toBeNull())
-    // Closed and opened again, which asks again.
-    await context.userEvent.click(context.canvas.getByRole('button', { name: /^Notifications/ }))
-    await waitFor(() => expect(body.queryByRole('group', { name: 'Filter notifications' })).toBeNull())
-    await context.userEvent.click(context.canvas.getByRole('button', { name: /^Notifications/ }))
-    await expect(await body.findByText('Backup taken')).toBeVisible()
-    await expect(body.queryByRole('link', { name: /^Read / })).toBeNull()
-    await expect(body.queryByRole('button', { name: /^To read/ })).toBeNull()
+    const chapters = within(await body.findByRole('region', { name: 'New to read' }))
+    await expect(chapters.getAllByRole('link', { name: /^Read / })).toHaveLength(4)
+    await expect(chapters.getByRole('link', { name: '+4 more' })).toHaveAttribute('href', '/notifications?show=to-read')
+    await context.userEvent.click(chapters.getByRole('link', { name: /, 4 new$/ }))
+    await waitFor(() => expect(read.mock.calls.map(([id]) => id as number)).toEqual([30, 28]))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Notifications' })).toBeNull())
+  },
+}
+
+export const OnAPhone: Story = {
+  ...ThreeGroups,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 'calc(100vw - 32px)', display: 'flex', justifyContent: 'flex-end' }}>
+        <Story />
+      </div>
+    ),
+  ],
+}
+
+export const ToReadFailed: Story = {
+  beforeEach: withInbox(newsItems, [http.get(api('/inbox/to-read'), () => failWith(500))]),
+  play: async (context) => {
+    const body = await openBell(context)
+    await expect(await body.findByText("Couldn't load what is new to read", {}, { timeout: 5000 })).toBeVisible()
+    await expect(body.getByRole('region', { name: 'Also happened' })).toBeVisible()
   },
 }
 

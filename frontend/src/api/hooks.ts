@@ -23,7 +23,8 @@ import type { RequestSummaryDto, SourceReliabilityDto } from './stats'
 import type { IncognitoMode } from '../components/ui/incognito'
 import type { ReadingStatus } from '../components/ui/status'
 import type { ReleaseParsedDto } from './upgrades'
-import type { SeriesQueueChapterDto } from './queuePatch'
+import { QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY, type SeriesQueueChapterDto } from './queuePatch'
+import type { QueueSeriesPageDto } from './queueSeries'
 import { obtainedCount } from '../lib/chapterCounts'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
@@ -2622,7 +2623,7 @@ function isQueueIdle(summary: QueueSummaryDto): boolean {
  * poll and a busy one polls slowly for what sends no event (bulk removes); everyone else polls at
  * 10 s while busy and 60 s while idle.
  */
-function useQueuePollInterval(enabled: boolean): number | false {
+export function useQueuePollInterval(enabled: boolean): number | false {
   const { live } = useQueuePushed()
   // Only the answer, not the counts: those change with every download anywhere, and each change would
   // render the whole page that asks.
@@ -2817,6 +2818,18 @@ export function useRemoveQueueItem() {
         predicate: isQueueList,
       })
       let removedItem: QueueItemDto | undefined
+      for (const [key, rows] of queryClient.getQueriesData<QueueItemDto[]>({ queryKey: QUEUE_WAITING_KEY })) {
+        const row = rows?.find((q) => q.id === id)
+        if (!row) continue
+        removedItem = row
+        queryClient.setQueryData(key, rows!.filter((q) => q.id !== id))
+      }
+      queryClient.setQueryData<QueueSeriesPageDto>(QUEUE_BY_SERIES_KEY, (old) => {
+        const row = old?.running.find((q) => q.id === id)
+        if (!old || !row) return old
+        removedItem = row
+        return { ...old, running: old.running.filter((q) => q.id !== id) }
+      })
       const removedFrom: Array<{ key: readonly unknown[]; index: number; item: QueueItemDto }> = []
       for (const [key, data] of queueSnapshots) {
         if (!data || !Array.isArray(data.items)) continue
@@ -2936,11 +2949,17 @@ export function useQueuePause() {
   })
 }
 
+/** Activity's rows say what holds them, and how long the rest takes. */
+function pauseChanged(queryClient: QueryClient, pause: QueuePauseDto) {
+  queryClient.setQueryData(QUEUE_PAUSE_KEY, pause)
+  invalidateKeys(queryClient, [QUEUE_BY_SERIES_KEY, 'queue-eta'])
+}
+
 export function usePauseQueue() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (request: QueuePauseRequest) => apiPut<QueuePauseDto>('/queue/pause', request),
-    onSuccess: (pause) => queryClient.setQueryData(['queue-pause'], pause),
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
@@ -2950,7 +2969,7 @@ export function useResumeQueue() {
   return useMutation({
     mutationFn: (source?: string) =>
       apiDelete<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`),
-    onSuccess: (pause) => queryClient.setQueryData(['queue-pause'], pause),
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
@@ -2960,10 +2979,7 @@ export function usePauseSeriesQueue() {
   return useMutation({
     mutationFn: ({ seriesId, resumeAt }: { seriesId: number; resumeAt?: string }) =>
       apiPut<QueuePauseDto>('/queue/pause/series', { seriesId, resumeAt }),
-    onSuccess: (pause) => {
-      queryClient.setQueryData(['queue-pause'], pause)
-      void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
-    },
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
@@ -2971,10 +2987,7 @@ export function useResumeSeriesQueue() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (seriesId: number) => apiDelete<QueuePauseDto>(`/queue/pause/series/${seriesId}`),
-    onSuccess: (pause) => {
-      queryClient.setQueryData(['queue-pause'], pause)
-      void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
-    },
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
@@ -2997,37 +3010,6 @@ export function useClearQueue() {
     () => apiDelete<{ cleared: number }>('/queue'),
     { invalidates: ['queue', 'queue-summary', 'queue-history', 'needs-you'] },
   )
-}
-
-/** Sets the active queue's dispatch order, applied optimistically against every cached queue page. */
-export function useReorderQueue() {
-  const queryClient = useQueryClient()
-  // Queue list pages are keyed ['queue', page, pageSize]; this predicate keeps the reorder off
-  // the per-series ['queue', 'series', id] lists. The import plan, ['import-plan', id], sits outside
-  // the ['queue'] prefix and has no `items`.
-  const isQueuePage = (q: { queryKey: readonly unknown[] }) => typeof q.queryKey[1] === 'number'
-  return useMutation({
-    // `movedId` is the row the person moved; it takes the claim class of its new neighbour.
-    mutationFn: ({ orderedIds, movedId }: { orderedIds: number[]; movedId?: number }) =>
-      apiPut<void>('/queue/reorder', { orderedIds, movedId }),
-    onMutate: async ({ orderedIds }) => {
-      await queryClient.cancelQueries({ queryKey: ['queue'] })
-      const previous = queryClient.getQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: isQueuePage })
-      const rank = new Map(orderedIds.map((id, index) => [id, index]))
-      queryClient.setQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: isQueuePage }, (data) => {
-        if (!data || !Array.isArray(data.items)) return data
-        const items = [...data.items].sort(
-          (a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0),
-        )
-        return { ...data, items }
-      })
-      return { previous }
-    },
-    onError: (_err, _orderedIds, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['queue'] }),
-  })
 }
 
 export const sourceMappingsKey = (seriesId: number) => ['sourcemappings', seriesId]
@@ -3632,22 +3614,6 @@ export function useSearchMissing() {
     (seriesId: number) => apiPost<QueuedDownloads>(`/series/${seriesId}/searchmissing`),
     { invalidates: ['queue', 'queue-summary', 'series'] },
   )
-}
-
-export interface HealthIssue {
-  type: string
-  severity: string
-  message: string
-}
-
-export const HEALTH_KEY = ['health']
-
-export function useHealth(enabled = true) {
-  return useApiQuery<HealthIssue[]>(HEALTH_KEY, '/system/health', {
-    staleTime: STATUS_STALE_MS,
-    refetchInterval: 180_000,
-    enabled,
-  })
 }
 
 export const UPDATE_STATUS_KEY = ['system', 'update']
@@ -5151,6 +5117,34 @@ export interface ScrobbleStatus {
   log: ScrobbleLogRow[]
 }
 
+/**
+ * How many of the series the next sync would look at have what Maki last sent. `total` is the four others added
+ * up, and 0 while reading isn't sent to this tracker.
+ */
+export interface TrackerStanding {
+  service: string
+  total: number
+  inStep: number
+  toSend: number
+  failed: number
+  notFound: number
+  lastSentAt: string | null
+}
+
+export interface ScrobbleSync {
+  at: string
+  /** Series it sent something for, over every tracker. */
+  series: number
+}
+
+export interface ScrobbleStanding {
+  trackers: TrackerStanding[]
+  /** Oldest first, at most 24. */
+  syncs: ScrobbleSync[]
+  /** Null when Kavita's reading isn't the caller's. */
+  kavitaSeries: number | null
+}
+
 export interface SystemStatus {
   version: string
   isDevBuild?: boolean
@@ -5178,6 +5172,14 @@ export function useAppVersion() {
 
 export function useScrobbleStatus(refetchInterval = 5000) {
   return useApiQuery<ScrobbleStatus>(['scrobble', 'status'], '/scrobble/status', { refetchInterval })
+}
+
+/** Apart from the status, which is polled: this one goes over every series, so it is asked again only after a sync. */
+export function useScrobbleStanding(lastSyncAt: string | null | undefined) {
+  return useApiQuery<ScrobbleStanding>(['scrobble', 'standing', lastSyncAt ?? null], '/scrobble/standing', {
+    enabled: lastSyncAt !== undefined,
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function useScrobbleSyncNow() {
