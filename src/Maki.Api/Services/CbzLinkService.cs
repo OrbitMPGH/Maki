@@ -1,4 +1,5 @@
 ﻿using Maki.Core.ComicInfo;
+using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Import;
@@ -25,7 +26,8 @@ public class CbzLinkService(
     MakiDbContext db, SourceRegistry sources, KavitaScanService kavitaScans,
     StatsEventService stats, ReaderArchiveCache archives, SourceAvailability sourceAvailability,
     ChapterFileQualityService quality, IAppSettings settings, ILogger<CbzLinkService> logger,
-    ChapterFromFilesService? fromFiles = null, RewritingSeries? rewriting = null, IHostApplicationLifetime? lifetime = null)
+    ChapterFromFilesService? fromFiles = null, RewritingSeries? rewriting = null, IHostApplicationLifetime? lifetime = null,
+    AppPaths? paths = null)
 {
     /// <param name="files">Absolute paths of CBZ files, already inside the series folder.</param>
     /// <param name="seriesDir">Absolute path of the series folder (for relative paths).</param>
@@ -345,6 +347,10 @@ public class CbzLinkService(
         _ = series.RootFolder ?? throw new InvalidOperationException("Series has no root folder loaded");
         using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
 
+        // First, since it can move the series back: files a cut-off move or rename left elsewhere read as deleted here.
+        // While one waits for its share, no row is let go of.
+        var settled = paths is null || await MoveJournal.RecoverSeriesAsync(db, paths, series.Id, logger, ct);
+
         // The caller read the series before the lock, so a move that held it first has changed the
         // root or folder since. Listing the old place would read every file as deleted.
         var placed = await db.Series.AsNoTracking()
@@ -368,7 +374,7 @@ public class CbzLinkService(
         // An unmounted share looks exactly like every file having been deleted, so a missing root
         // changes nothing, and step 1 below keeps the rows of any folder it could not list.
         var folders = await SeriesFolders.ForAsync(db, series, ct);
-        if (!Directory.Exists(rootPath))
+        if (!await RootAvailability.IsOnlineAsync(rootPath, holdsFiles: false, ct))
         {
             logger.LogWarning("Skipping rescan of '{Title}': root folder {Root} is not reachable",
                 series.Title, rootPath);
@@ -384,7 +390,7 @@ public class CbzLinkService(
 
         // An empty root is usually an unmounted share's mount point, so a folder missing from it
         // says nothing. Under a root that lists anything, a missing folder was deleted or renamed.
-        var rootListable = LibraryPaths.RootListable(rootPath);
+        var rootListable = await RootAvailability.IsOnlineAsync(rootPath, holdsFiles: true, ct);
         // Folders that could not be listed: what they hold is unknown, so none of it counts as deleted.
         var unlisted = new List<string>();
         var onDisk = new List<(string SeriesDir, string AbsolutePath, string RelativePath)>();
@@ -500,7 +506,7 @@ public class CbzLinkService(
         }
 
         var removed = 0;
-        foreach (var dbFile in dbFiles.Where(Gone).ToList())
+        foreach (var dbFile in dbFiles.Where(f => settled && Gone(f)).ToList())
         {
             foreach (var chapter in chapters.Where(c => c.ChapterFileId == dbFile.Id))
             {

@@ -1,5 +1,6 @@
 using Maki.Api.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Security;
 using Maki.Core.Storage;
@@ -60,7 +61,7 @@ public class SeriesMoveService(
 {
     internal Action<string, string> MoveFolder { get; init; } = Directory.Move;
 
-    internal Action<string> DeleteFolder { get; init; } = path => Directory.Delete(path, recursive: true);
+    internal Action<string> DeleteFolder { get; init; } = ForceDelete.Folder;
 
     public async Task<SeriesMoveResult> MoveAsync(int id, int rootFolderId, bool moveFiles, CancellationToken ct)
     {
@@ -69,6 +70,14 @@ public class SeriesMoveService(
         // The caller's context may already track the series (the bulk worker loads it first), and a
         // query hands back that instance as it was, so it is reloaded.
         using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
+
+        // A move or rename that was cut off left files the rows do not point at yet. Its note says where from and to,
+        // and would take them back out of the place this move puts them.
+        if (paths is not null && !await MoveJournal.RecoverSeriesAsync(db, paths, id, logger, ct))
+        {
+            return SeriesMoveResult.Conflict("error.series.rootUnavailable");
+        }
+
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is not null)
         {
@@ -193,6 +202,12 @@ public class SeriesMoveService(
                     if (index == 0)
                     {
                         var target = Path.Combine(destination.Path, folder);
+                        if (Directory.Exists(FolderMover.AsideName(source)))
+                        {
+                            // Refused before the note: putting a move back would merge that folder into this one.
+                            throw new IOException($"{FolderMover.AsideName(source)} is still there from a move that did not finish");
+                        }
+
                         journal.Moving(source, target, folder: true, copies: true);
                         FolderMover.Move(source, target, MoveFolder, DeleteFolder);
                         journal.Moved();

@@ -423,6 +423,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             catch { }
             await CheckSuwayomiAsync();
             var lookAgain = false;
+            var recovered = false;
             foreach (var check in checks)
             {
                 var row = old.FirstOrDefault(r => r.Id == check.Id);
@@ -430,6 +431,15 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 // A folder that is back: what its last scan called missing was only out of reach.
                 if (check.Id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && IsOffline(row.ParamsJson) && !IsOffline(check.ParamsJson))
                 {
+                    if (!recovered)
+                    {
+                        recovered = true;
+                        // A move cut off while this share was away is put back before anybody rescans or scans it.
+                        var logger = services.GetService<ILogger<MoveJournal>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<MoveJournal>.Instance;
+                        try { await MoveJournal.RecoverAsync(db, paths, logger, ct); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not recover interrupted file moves"); }
+                    }
+
                     var rootId = int.Parse(check.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture);
                     // With automatic scanning off only the files on hold are looked at, or the page would
                     // offer to clear the records of files that are back.

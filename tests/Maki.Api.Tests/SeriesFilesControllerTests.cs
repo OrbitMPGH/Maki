@@ -137,7 +137,7 @@ public sealed class SeriesFilesControllerTests : IDisposable
         NullLogger.Instance, paths: paths)
     {
         MoveFolder = moveFolder ?? Directory.Move,
-        DeleteFolder = deleteFolder ?? (path => Directory.Delete(path, recursive: true))
+        DeleteFolder = deleteFolder ?? Maki.Core.Io.ForceDelete.Folder
     };
 
     /// <summary>A move over a network share can happen and still be reported as failed.</summary>
@@ -228,6 +228,86 @@ public sealed class SeriesFilesControllerTests : IDisposable
         Assert.Equal(vanishes, result.Succeeded);
         Assert.Equal(vanishes, File.Exists(Path.Combine(to, "Berserk", "Berserk Ch.1.cbz")));
         Assert.Equal(!vanishes, File.Exists(Path.Combine(from, "Berserk", "Berserk Ch.1.cbz")));
+    }
+
+    [Fact]
+    public async Task Move_across_volumes_takes_a_read_only_file_along()
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        File.SetAttributes(Path.Combine(from, "Berserk", "Berserk Ch.1.cbz"), FileAttributes.ReadOnly);
+        using var db = _db.NewContext(userId: 1);
+
+        var result = await MoveService(db, (_, _) => throw new IOException("not the same device"))
+            .MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.False(Directory.Exists(Path.Combine(from, "Berserk")));
+        var moved = Path.Combine(to, "Berserk", "Berserk Ch.1.cbz");
+        Assert.True(File.Exists(moved));
+        File.SetAttributes(moved, FileAttributes.Normal);
+    }
+
+    [Theory]
+    [InlineData("whole", null)]
+    [InlineData("short", "deep")]
+    [InlineData("missing", "deep")]
+    [InlineData("gone", "1.cbz")]
+    public void A_copy_that_is_not_whole_is_seen_before_the_original_goes(string copy, string? found)
+    {
+        string original = Path.Combine(_temp, "original"), made = Path.Combine(_temp, "made");
+        Write(Path.Combine(original, "1.cbz"));
+        Write(Path.Combine(original, "deep", "2.cbz"));
+        if (copy != "gone")
+        {
+            Write(Path.Combine(made, "1.cbz"));
+            Directory.CreateDirectory(Path.Combine(made, "deep"));
+        }
+
+        if (copy is "whole" or "short")
+        {
+            File.WriteAllText(Path.Combine(made, "deep", "2.cbz"), copy == "whole" ? "cbz" : "c");
+        }
+
+        Assert.Equal(found, FolderMover.FirstMissing(original, made)?.Split(Path.DirectorySeparatorChar)[0]);
+    }
+
+    /// <summary>The note of the cut-off move would take the files back to the first root after this one had finished.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Move_settles_a_cut_off_move_of_the_series_first(bool online)
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        var paths = new AppPaths(Path.Combine(_temp, "config"));
+        using (var db = _db.NewContext(userId: 1))
+        {
+            var roots = db.RootFolders.ToList();
+            using var journal = MoveJournal.Begin(paths, MoveCommit.SeriesInRoot, seriesId, roots, NullLogger.Instance, toId);
+            journal.Moving(Path.Combine(from, "Berserk"), Path.Combine(to, "Berserk"), folder: true, copies: true);
+            Directory.Move(Path.Combine(from, "Berserk"), Path.Combine(to, "Berserk"));
+        }
+
+        var away = to + "-away";
+        if (!online)
+        {
+            Directory.Move(to, away);
+        }
+
+        using (var db = _db.NewContext(userId: 1))
+        {
+            var result = await MoveService(db, paths: paths).MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+            Assert.Equal(online, result.Succeeded);
+        }
+
+        using (var db = _db.NewContext(userId: 1))
+        {
+            await MoveJournal.RecoverAsync(db, paths, NullLogger.Instance, CancellationToken.None);
+        }
+
+        Assert.Equal(!online, Directory.EnumerateFiles(MoveJournal.Folder(paths)).Any());
+        Assert.True(File.Exists(Path.Combine(online ? to : away, "Berserk", "Berserk Ch.1.cbz")));
     }
 
     [Fact]
