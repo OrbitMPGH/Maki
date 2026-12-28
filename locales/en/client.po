@@ -11212,6 +11212,10 @@ msgstr "Couldn't search for releases"
 msgid "Couldn't search for that title"
 msgstr "Couldn't search for that title"
 
+#: src/pages/activity/UpNext.tsx
+msgid "Couldn't search the whole queue"
+msgstr "Couldn't search the whole queue"
+
 #: src/components/CommandPalette.tsx
 msgid "Couldn't search your library"
 msgstr "Couldn't search your library"

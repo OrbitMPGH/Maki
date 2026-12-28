@@ -69,6 +69,8 @@ internal sealed class FailedDownloadsCollector(IAppSettings settings) : INeedsYo
         var facts = new Dictionary<string, object?>
         {
             ["cause"] = fix.Cause, ["reason"] = reason, ["source"] = source, ["series"] = series.Count,
+            // Which messages in the bell say the same.
+            ["seriesIds"] = series,
             ["releases"] = rows.All(r => r.Protocol != AcquisitionProtocol.Scraper),
         };
         if (reason is not null)
@@ -305,6 +307,7 @@ internal sealed class TorrentErrorCollector : INeedsYouCollector
                         q.ErrorKey == CompletedDownloadJob.ClientErrorKey)
             .OrderByDescending(q => q.Id)
             .Select(q => new { q.SeriesId, q.ErrorMessage, q.Title }).ToListAsync(ct);
+        var series = rows.Select(r => r.SeriesId).Distinct().ToList();
         return rows.Count == 0
             ? []
             :
@@ -312,8 +315,8 @@ internal sealed class TorrentErrorCollector : INeedsYouCollector
                 NeedsYouFinding.ToOpen(Kind, rows.Count, HeldDownloads.QueuePage) with
                 {
                     Detail = rows[0].ErrorMessage,
-                    Facts = rows.Count == 1 ? new() { ["release"] = rows[0].Title } : [],
-                    SeriesIds = rows.Select(r => r.SeriesId).Distinct().Take(NeedsYouService.MaxExamples).ToList(),
+                    Facts = rows.Count == 1 ? new() { ["release"] = rows[0].Title, ["seriesIds"] = series } : new() { ["seriesIds"] = series },
+                    SeriesIds = series.Take(NeedsYouService.MaxExamples).ToList(),
                 },
             ];
     }

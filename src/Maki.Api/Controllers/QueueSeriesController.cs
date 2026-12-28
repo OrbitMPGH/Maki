@@ -27,8 +27,10 @@ public class QueueSeriesController(
     ILogger<QueueSeriesController> logger) : ControllerBase
 {
     /// <summary>What downloads now, and one entry per series for the rest.</summary>
+    /// <param name="all">Every series, for the search of a queue too long to send whole each time.</param>
     [HttpGet("series")]
-    public async Task<ActionResult<QueueSeriesPageDto>> List(CancellationToken ct) => await list.BuildAsync(db, ct);
+    public async Task<ActionResult<QueueSeriesPageDto>> List(CancellationToken ct, [FromQuery] bool all = false) =>
+        await list.BuildAsync(db, ct, all);
 
     /// <summary>
     /// Every row of one series that is not downloading, in the order the workers take them, with failed and

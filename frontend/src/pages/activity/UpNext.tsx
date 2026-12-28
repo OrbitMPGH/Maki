@@ -3,9 +3,10 @@ import { ActionIcon, Badge, Button, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { queueEtaText, queueRunText, untilText } from '../../api/queue'
-import type { QueueSeriesDto } from '../../api/queueSeries'
+import { useAllQueueSeries, type QueueSeriesDto } from '../../api/queueSeries'
 import type { QueuePauseDto } from '../../api/types'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, SkeletonRows } from '../../components/ui/ListState'
 import { Menu } from '../../components/ui/Menu'
 import { MetaList } from '../../components/ui/MetaList'
 import { OverflowButton } from '../../components/ui/OverflowButton'
@@ -48,12 +49,18 @@ interface ListProps {
 }
 
 /** What waits, one row per series, in the order it will download. */
-export function UpNext({ waiting, unlisted, rows, ...rest }: ListProps & { waiting: number; unlisted: number }) {
+export function UpNext({ waiting, unlisted, rows: listed, ...rest }: ListProps & { waiting: number; unlisted: number }) {
   const { t } = useLingui()
   const [search, setSearch] = useState('')
   const [all, setAll] = useState(false)
-  const findable = rows.length >= FIND_FROM || search !== ''
+  const findable = listed.length >= FIND_FROM || search !== ''
   const wanted = fold(search.trim())
+  // The list stops at its first 500 series, and what someone looks for may well be past them.
+  const partial = unlisted > 0 && wanted !== ''
+  const everything = useAllQueueSeries(partial)
+  const allSeries = partial ? everything.data?.series : undefined
+  const rows = useMemo(() => allSeries?.filter((row) => row.waiting > 0) ?? listed, [allSeries, listed])
+  const looking = partial && !everything.data
   const found = useMemo(() => (wanted ? rows.filter((row) => fold(row.title).includes(wanted)) : rows), [rows, wanted])
   const shown = all ? found : found.slice(0, FIRST)
   const hidden = found.length - shown.length
@@ -76,7 +83,16 @@ export function UpNext({ waiting, unlisted, rows, ...rest }: ListProps & { waiti
           )
         }
       />
-      {found.length === 0 ? (
+      {looking && everything.isError ? (
+        <ListError
+          title={t`Couldn't search the whole queue`}
+          error={everything.error}
+          onRetry={everything.refetch}
+          retrying={everything.isFetching}
+        />
+      ) : looking ? (
+        <SkeletonRows rows={3} height={65} />
+      ) : found.length === 0 ? (
         <EmptyState
           compact
           framed
@@ -87,7 +103,7 @@ export function UpNext({ waiting, unlisted, rows, ...rest }: ListProps & { waiti
       ) : (
         <QueueSeriesRows rows={shown} order={rows} {...rest} />
       )}
-      {hidden > 0 && (
+      {hidden > 0 && !looking && (
         <Button variant="default" size="xs" mt="sm" onClick={() => setAll(true)}>
           {plural(hidden, { one: 'Show # more', other: 'Show # more' })}
         </Button>

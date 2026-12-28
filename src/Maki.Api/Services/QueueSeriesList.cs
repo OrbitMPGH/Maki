@@ -19,7 +19,7 @@ public sealed class QueueSeriesList(
     TimeProvider time,
     DownloadDiskHold? diskHold = null)
 {
-    /// <summary>Series in one answer. A queue this long is read by its search, not by scrolling.</summary>
+    /// <summary>Series in one answer, unless all are asked for: a queue this long is searched, not read.</summary>
     public const int MaxSeries = 500;
 
     private const int MaxRanges = 4;
@@ -34,7 +34,8 @@ public sealed class QueueSeriesList(
 
     private sealed record Group(int SeriesId, List<Row> Waiting, List<Row> Stopped, Row Lead, bool Running, bool Movable);
 
-    public async Task<QueueSeriesPageDto> BuildAsync(MakiDbContext db, CancellationToken ct)
+    /// <param name="everything">Past <see cref="MaxSeries"/> too, for the search.</param>
+    public async Task<QueueSeriesPageDto> BuildAsync(MakiDbContext db, CancellationToken ct, bool everything = false)
     {
         var state = await StateAsync(ct);
         var running = await QueueController.Rows(db.DownloadQueue
@@ -46,11 +47,11 @@ public sealed class QueueSeriesList(
                 .ThenBy(q => q.Id))
             .ToListAsync(ct);
         var all = await GroupsAsync(db, state, running.Select(r => r.Item.SeriesId).ToHashSet(), ct);
-        var groups = all.Take(MaxSeries).ToList();
+        var groups = everything ? all : all.Take(MaxSeries).ToList();
 
         var ids = groups.Select(g => g.SeriesId).ToList();
         var titles = await db.Series.AsNoTracking()
-            .Where(s => ids.Contains(s.Id))
+            .Where(s => EF.Parameter(ids).Contains(s.Id))
             .Select(s => new { s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh })
             .ToDictionaryAsync(s => s.Id, ct);
         var covered = await CoveredNumbersAsync(db, all.SelectMany(g => g.Waiting.Concat(g.Stopped)), ct);

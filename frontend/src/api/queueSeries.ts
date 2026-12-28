@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { api } from './client'
 import { apiDelete, apiPost, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { useQueuePollInterval } from './hooks'
-import { QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY } from './queuePatch'
+import { QUEUE_ALL_SERIES_KEY, QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY } from './queuePatch'
 import type { QueueItemDto } from './types'
 
 /** Chapters `from` to `to`, the same number twice for a single one. */
@@ -87,6 +87,15 @@ export function useQueueSeries(enabled = true) {
   return useApiQuery<QueueSeriesPageDto>(QUEUE_BY_SERIES_KEY, '/queue/series', {
     enabled,
     refetchInterval: interval === false ? false : Math.min(interval, TIME_LEFT_POLL),
+  })
+}
+
+/** Every series of a queue too long to send whole each time. Only for as long as someone searches it. */
+export function useAllQueueSeries(enabled: boolean) {
+  return useApiQuery<QueueSeriesPageDto>(QUEUE_ALL_SERIES_KEY, '/queue/series?all=true', {
+    enabled,
+    refetchInterval: TIME_LEFT_POLL,
+    meta: { silent: true },
   })
 }
 

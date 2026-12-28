@@ -797,6 +797,11 @@ public class QueueController(
             // The item will never report an outcome now, so let go of it, otherwise it holds its
             // series' download batch open and the batch's summary never fires.
             await batches.DiscardAsync(row.SeriesId, id);
+            if (row.HealthOperationId is not null)
+            {
+                // It ends the repair, and until then the file can't be repaired again.
+                HealthWorker.Wake();
+            }
 
             // A torrent row also comes out of the client, and a direct one loses its download, which an Undo
             // could not take back.

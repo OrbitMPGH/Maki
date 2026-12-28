@@ -570,6 +570,50 @@ public class QueueSeriesTests : IDisposable
         Assert.Equal(3, (await Entry(series)).Waiting);
     }
 
+    [Fact]
+    public async Task Undoing_a_remove_leaves_out_a_failure_that_was_queued_again()
+    {
+        var series = Series("Failed");
+        Queue(series, Numbers(1, 2), status: QueueStatus.Failed);
+        var removed = await Removal().RemoveAsync(series, CancellationToken.None);
+        using (var db = _db.NewContext())
+        {
+            var chapter = db.Chapters.OrderBy(c => c.Number).First(c => c.SeriesId == series);
+            db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = series, ChapterId = chapter.Id, QueuedAt = T0.UtcDateTime });
+            db.SaveChanges();
+        }
+
+        var restored = await Removal().RestoreAsync(series, removed.Undo!.Value, CancellationToken.None);
+
+        Assert.Equal((1, 1), (restored!.Restored, restored.Skipped));
+        var entry = await Entry(series);
+        Assert.Equal((1, 1), (entry.Waiting, entry.Failed));
+    }
+
+    [Fact]
+    public async Task The_search_gets_the_series_past_the_end_of_the_list()
+    {
+        const int count = QueueSeriesList.MaxSeries + 3;
+        var root = Series("First");
+        using (var db = _db.NewContext())
+        {
+            var folder = db.Series.Single(s => s.Id == root).RootFolderId;
+            db.DownloadQueue.AddRange(Enumerable.Range(1, count).Select(i => new DownloadQueueItem
+            {
+                Series = new Series { Title = $"Series {i}", SortTitle = $"series {i}", FolderName = $"Series {i}", RootFolderId = folder },
+                Status = QueueStatus.Queued, SortOrder = i, QueuedAt = T0.UtcDateTime,
+            }));
+            db.SaveChanges();
+        }
+
+        var listed = (await Controller().List(CancellationToken.None)).Value!;
+        var all = (await Controller().List(CancellationToken.None, all: true)).Value!;
+
+        Assert.Equal((QueueSeriesList.MaxSeries, count), (listed.Series.Count, listed.Total));
+        Assert.Equal((count, count), (all.Series.Count, all.Total));
+        Assert.Equal($"Series {count}", all.Series[^1].Title);
+    }
+
     /// <summary>A file of the series with a replacement on its way, as Health queues it.</summary>
     private (int File, int Repair) Repair(int seriesId, int queueItemId)
     {

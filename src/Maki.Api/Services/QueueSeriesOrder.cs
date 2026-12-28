@@ -206,7 +206,8 @@ public sealed class QueueSeriesOrder(IServiceScopeFactory scopeFactory, Download
         try
         {
             Prune(Now);
-            return await WriteAsync(async db =>
+            var remembered = new List<(Undo Undo, int Id, Place Place)>();
+            var done = await WriteAsync(async db =>
             {
                 var rows = (await db.DownloadQueue.AsNoTracking()
                         .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
@@ -229,7 +230,7 @@ public sealed class QueueSeriesOrder(IServiceScopeFactory scopeFactory, Download
                     .ThenBy(s => s.Id)
                     .ToList();
                 var run = slots.Where(s => s.For is null && moving.Contains(s.Id)).ToList();
-                slots.RemoveAll(run.Contains);
+                slots.RemoveAll(s => s.For is null && moving.Contains(s.Id));
                 slots.InsertRange(
                     slots.FindIndex(s => s.For is null && s.Id == target.Id),
                     run.Select(s => s with { Place = s.Place with { Priority = target.Place.Priority } }));
@@ -241,7 +242,7 @@ public sealed class QueueSeriesOrder(IServiceScopeFactory scopeFactory, Download
                     var (id, undo, place) = slots[i];
                     if (undo is not null)
                     {
-                        undo.Places[id] = place with { SortOrder = i };
+                        remembered.Add((undo, id, place with { SortOrder = i }));
                     }
                     else if (current[id].SortOrder != i || current[id].Priority != place.Priority)
                     {
@@ -252,6 +253,14 @@ public sealed class QueueSeriesOrder(IServiceScopeFactory scopeFactory, Download
                 await PlaceAsync(db, changed, ct);
                 return true;
             }, ct);
+
+            // Only once the new numbers are saved: a move that failed leaves the queue, and so its Undos, as they were.
+            foreach (var (undo, id, place) in remembered)
+            {
+                undo.Places[id] = place;
+            }
+
+            return done;
         }
         finally
         {

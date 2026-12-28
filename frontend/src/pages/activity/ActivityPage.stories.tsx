@@ -208,19 +208,23 @@ export const RemoveSeriesUndo: Story = {
   },
 }
 
-/** More than eight series can be searched. */
+/** More than eight series can be searched, and so can those past the end of the list. */
 export const FindInTheQueue: Story = {
   parameters: {
     msw: [
-      http.get(api('/queue/series'), () =>
-        HttpResponse.json({
+      http.get(api('/queue/series'), ({ request }) => {
+        const all = new URL(request.url).searchParams.has('all')
+        return HttpResponse.json({
           running: [],
-          series: Array.from({ length: 10 }, (_, i) => waitingSeries(i + 1)),
+          series: [
+            ...Array.from({ length: 10 }, (_, i) => waitingSeries(i + 1)),
+            ...(all ? [{ ...waitingSeries(11), title: 'Past the end' }] : []),
+          ],
           total: 512,
           waiting: 880,
           queueSeconds: 90_000,
-        }),
-      ),
+        })
+      }),
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -230,6 +234,8 @@ export const FindInTheQueue: Story = {
     await userEvent.type(canvas.getByRole('textbox', { name: 'Find in the queue' }), 'zzz')
     await userEvent.click(await canvas.findByText('Clear search'))
     await waitFor(() => expect(canvasElement.querySelectorAll('.queue-row')).toHaveLength(10))
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Find in the queue' }), 'past the end')
+    await expect(await canvas.findByRole('link', { name: 'Past the end' })).toBeVisible()
   },
 }
 

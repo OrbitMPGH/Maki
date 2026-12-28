@@ -13212,6 +13212,10 @@ msgstr ""
 msgid "Couldn't search for that title"
 msgstr "Não foi possível pesquisar esse título"
 
+#: src/pages/activity/UpNext.tsx
+msgid "Couldn't search the whole queue"
+msgstr ""
+
 #: src/components/CommandPalette.tsx
 #, fuzzy
 msgid "Couldn't search your library"

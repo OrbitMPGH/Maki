@@ -25,12 +25,13 @@ import {
   useRestoreQueueSeries,
   useUndoDownloadNext,
   type QueueSeriesDto,
+  type QueueSeriesPageDto,
 } from '../../api/queueSeries'
 import type { NeedsYouEntry } from '../../api/needsYou'
 import { ApiError } from '../../api/client'
 import type { QueueItemDto } from '../../api/types'
 import { queueDownloading, queueItemLabel } from '../../api/queue'
-import { isQueueDone } from '../../api/queuePatch'
+import { isQueueDone, QUEUE_ALL_SERIES_KEY } from '../../api/queuePatch'
 import { movesTo, queueRowKey, queueSeriesKey, type ActivityTab } from './shared'
 
 const STRIP_SHOWN_KEY = 'maki.activity.strip'
@@ -140,8 +141,14 @@ export function useQueueTab(tab: ActivityTab) {
         },
       }),
     move: ({ seriesId }, up) => {
-      const position = movesTo(upNext, upNext.findIndex((s) => s.seriesId === seriesId), up) + 1
-      const total = upNext.length
+      const at = (list: QueueSeriesDto[]) => list.findIndex((s) => s.seriesId === seriesId)
+      // One found by the search can stand past the end of the list.
+      const list =
+        at(upNext) === -1
+          ? (queryClient.getQueryData<QueueSeriesPageDto>(QUEUE_ALL_SERIES_KEY)?.series.filter((s) => s.waiting > 0) ?? upNext)
+          : upNext
+      const position = movesTo(list, at(list), up) + 1
+      const total = list.length
       move.mutate({ seriesId, up }, { onSuccess: () => announce(t`Moved to position ${position} of ${total}`) })
     },
     togglePause: (seriesId, paused) => {

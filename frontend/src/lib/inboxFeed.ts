@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { InboxEventType, InboxItem } from '../api/inbox'
+import type { InboxItem } from '../api/inbox'
 import type { NeedsYouEntry } from '../api/needsYou'
 
 /** Small news of one kind, drawn as one line. Its rows and every count stay what they were. */
@@ -78,10 +78,15 @@ export const firstToRead = (items: InboxItem[]): number | null =>
 const EVENTS = 3
 
 /** The message that says the same as something that is stuck. */
-function saidByNeedsYou(type: InboxEventType, stuck: readonly NeedsYouEntry[]): boolean {
+function saidByNeedsYou({ type, seriesId }: InboxItem, stuck: readonly NeedsYouEntry[]): boolean {
   switch (type) {
     case 'downloadFailed':
-      return stuck.some((entry) => entry.kind === 'download-failed' || entry.kind === 'torrent-error')
+      return stuck.some(
+        ({ kind, facts }) =>
+          (kind === 'download-failed' || kind === 'torrent-error') &&
+          Array.isArray(facts.seriesIds) &&
+          facts.seriesIds.includes(seriesId),
+      )
     case 'healthIssue':
       return stuck.some((entry) => entry.area === 'health')
     case 'requestSubmitted':
@@ -95,6 +100,6 @@ function saidByNeedsYou(type: InboxEventType, stuck: readonly NeedsYouEntry[]): 
 export function alsoHappened(items: InboxItem[], stuck: readonly NeedsYouEntry[]): InboxItem[] {
   return items
     .filter((item) => item.type !== 'chapterDownloaded' || (!item.read && item.readChapterId == null))
-    .filter((item) => !saidByNeedsYou(item.type, stuck))
+    .filter((item) => !saidByNeedsYou(item, stuck))
     .slice(0, EVENTS)
 }

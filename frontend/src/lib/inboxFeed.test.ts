@@ -64,7 +64,7 @@ it('fills Read on the first unread chapter only', () => {
 })
 
 describe('alsoHappened', () => {
-  const stuck = (kind: NeedsYouEntry['kind'], area: NeedsYouEntry['area']) => [{ kind, area } as NeedsYouEntry]
+  const stuck = (kind: NeedsYouEntry['kind'], area: NeedsYouEntry['area']) => [{ kind, area, facts: { seriesIds: [7] } } as unknown as NeedsYouEntry]
   const ids = (items: InboxItem[], entries: NeedsYouEntry[] = []) => alsoHappened(items, entries).map((item) => item.id)
 
   it('takes the newest three', () => {
@@ -75,8 +75,9 @@ describe('alsoHappened', () => {
     expect(ids([chapter(4, { readChapterId: 9 }), chapter(3, { read: true }), chapter(2, { readChapterId: null }), row(1)])).toEqual([2, 1])
   })
   it('leaves out a message only while what it says is stuck', () => {
-    const failed = row(2, { type: 'downloadFailed' })
+    const failed = row(2, { type: 'downloadFailed', seriesId: 7 })
     expect(ids([failed, row(1)], stuck('download-failed', 'activity'))).toEqual([1])
+    expect(ids([row(2, { type: 'downloadFailed', seriesId: 8 })], stuck('download-failed', 'activity'))).toEqual([2])
     expect(ids([failed, row(1)])).toEqual([2, 1])
     expect(ids([row(2, { type: 'healthIssue' })], stuck('disk-low', 'health'))).toEqual([])
     expect(ids([row(2, { type: 'requestSubmitted' })], stuck('series-request', 'requests'))).toEqual([])

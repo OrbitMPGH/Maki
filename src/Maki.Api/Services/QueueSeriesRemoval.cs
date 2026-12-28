@@ -39,11 +39,18 @@ public sealed class QueueSeriesRemoval(MakiDbContext db, DownloadQueueService qu
 
         // Ids first: remembering the rows for Undo may reset the ones that were still resolving.
         var ids = rows.Select(r => r.Id).ToList();
+        var repairs = rows.Exists(r => r.HealthOperationId is not null);
         var undo = removed.RememberSeries(seriesId, rows);
         foreach (var id in ids)
         {
             queue.CancelWork(id);
             await batches.DiscardAsync(seriesId, id);
+        }
+
+        if (repairs)
+        {
+            // It ends them, and until then their files can't be repaired again.
+            HealthWorker.Wake();
         }
 
         return new QueueSeriesRemovedDto(ids.Count, undo);
@@ -83,6 +90,7 @@ public sealed class QueueSeriesRemoval(MakiDbContext db, DownloadQueueService qu
                     .Select(q => q.ActiveChapterId!.Value)
                     .ToListAsync(ct))
                 .ToHashSet();
+            var queuedSince = queued.ToHashSet();
             var covered = await DirectReleaseService.CoveredChaptersAsync(db, [seriesId], ct);
             var mappings = (await db.SourceMappings.Where(m => m.SeriesId == seriesId).Select(m => m.Id).ToListAsync(ct)).ToHashSet();
             var repairs = await HealthOperationService.ReviveAsync(
@@ -98,7 +106,7 @@ public sealed class QueueSeriesRemoval(MakiDbContext db, DownloadQueueService qu
                 // A row that wants something of its own (an upgrade, a repair, one source's copy) is not answered by
                 // the chapter being there some other way.
                 var plain = row is { PreferredMappingId: null, HealthOperationId: null, UpgradeInfoJson: null };
-                if ((plain && onDisk) ||
+                if ((plain && onDisk) || queuedSince.Contains(chapterId) ||
                     (row.Status != QueueStatus.Failed && (!queued.Add(chapterId) || (plain && covered.Contains(chapterId)))))
                 {
                     continue;

@@ -3,6 +3,8 @@ import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 
 /** Activity's list, one entry per series, and the rows of an opened one under its series' id. */
 export const QUEUE_BY_SERIES_KEY = ['queue', 'by-series']
+/** The same past its 500th series, for the search. */
+export const QUEUE_ALL_SERIES_KEY = [...QUEUE_BY_SERIES_KEY, 'all']
 export const QUEUE_WAITING_KEY = ['queue', 'waiting']
 
 /** One active queue row of a series, from `GET queue/series/{id}/chapters`: every row, unpaged. */

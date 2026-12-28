@@ -80,7 +80,7 @@ export const failedCause = (
     examples: series,
     actions,
     ...over,
-    facts: { cause, reason, source, series: 3, releases: false, params: {}, ...over.facts },
+    facts: { cause, reason, source, series: 3, seriesIds: series.map((s) => s.seriesId), releases: false, params: {}, ...over.facts },
   })
 
 /** Every cause a failed download is grouped under, once. */
@@ -321,7 +321,7 @@ export const otherKinds: NeedsYouEntry[] = [
     kind: 'torrent-error',
     area: 'activity',
     examples: [series[0]],
-    facts: { release: 'Lanterns Over Kasumi v07' },
+    facts: { release: 'Lanterns Over Kasumi v07', seriesIds: [series[0].seriesId] },
     detail: 'The tracker did not answer.',
     actions: [QUEUE],
   }),
