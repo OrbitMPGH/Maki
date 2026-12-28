@@ -239,12 +239,16 @@ public static class UpgradeTrash
     public static void PlaceFile(string from, string to) =>
         ReplaceFile(from, to, (source, target) => SameVolumeMove.Move(source, target, allowLinkFallback: false));
 
+    /// <summary>Where a file from another volume is copied before it is renamed to <paramref name="to"/>.</summary>
+    internal static string StagedName(string to) =>
+        Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".maki-replace");
+
     internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
     {
         var outcome = replace(from, to);
         if (outcome.Result == MoveResult.CrossVolume)
         {
-            var staged = Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".maki-replace");
+            var staged = StagedName(to);
             try
             {
                 File.Copy(from, staged, overwrite: true);
@@ -484,6 +488,8 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             .Select(Path.GetFullPath)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         bool Held(string path) => live.Contains(Path.GetFullPath(path)) || UpgradeTrash.IsSwapping(path);
+        // An operation that has not finished may put the file back, and its row has to name it then.
+        bool Unfinished(string path) => paths is not null && (SwapJournal.Names(paths, path) || MoveJournal.Names(paths, path));
 
         var expired = await db.UpgradeHistory.IgnoreQueryFilters()
             .Where(h => h.TrashPath != null && (h.RevertedAtUtc ?? h.CreatedAtUtc) < cutoff)
@@ -495,6 +501,11 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             {
                 try
                 {
+                    if (Unfinished(path))
+                    {
+                        continue;
+                    }
+
                     if (File.Exists(path) && !Held(path))
                     {
                         File.Delete(path);
@@ -522,6 +533,11 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             {
                 try
                 {
+                    if (Unfinished(path))
+                    {
+                        continue;
+                    }
+
                     if (File.Exists(path) && !Held(path))
                     {
                         File.Delete(path);
@@ -593,7 +609,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     var named = inBin
                         ? await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct)
                         : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full) ||
-                          (paths is not null && (SwapJournal.Names(paths, full) || MoveJournal.Names(paths, full)));
+                          Unfinished(full);
                     if (!named)
                     {
                         File.Delete(file);

@@ -161,7 +161,7 @@ public sealed class SeriesFilesControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Move_that_half_happened_deletes_neither_side()
+    public async Task Move_that_happened_while_the_old_name_still_shows_keeps_the_files()
     {
         var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
         Directory.CreateDirectory(to);
@@ -176,8 +176,33 @@ public sealed class SeriesFilesControllerTests : IDisposable
 
         var result = await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
 
+        Assert.True(result.Succeeded);
+        Assert.True(File.Exists(Path.Combine(to, "Berserk", "Berserk Ch.1.cbz")));
+        using var check = _db.NewContext();
+        Assert.Equal(toId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
+    }
+
+    /// <summary>Another series moved to the same root, or an add, can take the name after the check that it is free.</summary>
+    [Fact]
+    public async Task Move_leaves_a_folder_alone_that_appears_at_the_destination_meanwhile()
+    {
+        var (seriesId, fromId, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        var theirs = Path.Combine(to, "Berserk", "Berserk Ch.1.cbz");
+        using var db = _db.NewContext(userId: 1);
+        var service = MoveService(db, (source, target) =>
+        {
+            Write(theirs);
+            Directory.Move(source, target);
+        });
+        var result = await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
         Assert.False(result.Succeeded);
+        Assert.Equal("cbz", File.ReadAllText(theirs));
+        Assert.Single(Directory.GetFiles(Path.Combine(to, "Berserk")));
         Assert.True(File.Exists(Path.Combine(from, "Berserk", "Berserk Ch.1.cbz")));
+        using var check = _db.NewContext();
+        Assert.Equal(fromId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
     }
 
     [Theory]

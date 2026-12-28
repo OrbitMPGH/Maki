@@ -11,7 +11,8 @@ namespace Maki.Api.Services;
 internal static class ReplacedFilesNote
 {
     /// <param name="QueuedAt">With the id, which item it is about: SQLite gives a deleted row's id away again.</param>
-    private sealed record Note(int SeriesId, DateTime QueuedAt, Dictionary<int, int> FileByChapter);
+    /// <param name="GroupId">What the history rows of every try share, so one revert undoes the whole import.</param>
+    private sealed record Note(int SeriesId, DateTime QueuedAt, Guid GroupId, Dictionary<int, int> FileByChapter);
 
     private const string Extension = ".replaced";
 
@@ -21,7 +22,7 @@ internal static class ReplacedFilesNote
         Path.Combine(MoveJournal.Folder(paths), itemId.ToString(CultureInfo.InvariantCulture) + Extension);
 
     /// <summary>The files as an earlier try of the item found them, else <paramref name="now"/>, which is written down.</summary>
-    public static Dictionary<int, int> Keep(AppPaths paths, int itemId, int seriesId, DateTime queuedAt, Dictionary<int, int> now)
+    public static (Guid GroupId, Dictionary<int, int> FileByChapter) Keep(AppPaths paths, int itemId, int seriesId, DateTime queuedAt, Dictionary<int, int> now)
     {
         var path = PathOf(paths, itemId);
         if (File.Exists(path))
@@ -31,7 +32,7 @@ internal static class ReplacedFilesNote
                 if (JsonSerializer.Deserialize<Note>(File.ReadAllText(path)) is { } earlier &&
                     earlier.SeriesId == seriesId && earlier.QueuedAt == queuedAt)
                 {
-                    return earlier.FileByChapter;
+                    return (earlier.GroupId, earlier.FileByChapter);
                 }
             }
             catch (JsonException)
@@ -46,9 +47,21 @@ internal static class ReplacedFilesNote
             File.Delete(old);
         }
 
-        File.WriteAllText(path, JsonSerializer.Serialize(new Note(seriesId, queuedAt, now)));
-        return now;
+        var groupId = Guid.NewGuid();
+        File.WriteAllText(path, JsonSerializer.Serialize(new Note(seriesId, queuedAt, groupId, now)));
+        return (groupId, now);
     }
 
-    public static void Drop(AppPaths paths, int itemId) => File.Delete(PathOf(paths, itemId));
+    /// <summary>Never fails the import, which is done: a note that stays is only read by another try of the same item.</summary>
+    public static void Drop(AppPaths paths, int itemId, ILogger logger)
+    {
+        try
+        {
+            File.Delete(PathOf(paths, itemId));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Could not delete the note of replaced files for queue item {Id}", itemId);
+        }
+    }
 }

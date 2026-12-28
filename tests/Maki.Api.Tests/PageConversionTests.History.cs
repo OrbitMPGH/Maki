@@ -700,7 +700,7 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
     }
 
     [Fact]
-    public async Task A_converted_copy_a_failed_rollback_left_aside_survives_the_sweep_and_goes_back_on_the_next_undo()
+    public async Task A_converted_copy_left_aside_survives_the_sweep_and_goes_back_on_the_next_undo()
     {
         var (_, fileId, path) = JpegChapter(1);
         var original = File.ReadAllBytes(path);
@@ -727,10 +727,13 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
             Assert.StartsWith("pageConversion.undo.moveFailed", Assert.Single(failed.Reasons));
         }
 
-        Assert.False(File.Exists(path));
-        Assert.Equal(converted, File.ReadAllBytes(aside));
+        // The moves are taken back from the journal when the rollback itself fails.
+        Assert.Equal(converted, File.ReadAllBytes(path));
+        Assert.False(File.Exists(aside));
+        Assert.True(File.GetLastWriteTimeUtc(path) > DateTime.UtcNow.AddMinutes(-5));
+
+        File.Move(path, aside);
         Assert.EndsWith(".cbz.aside", aside);
-        Assert.True(File.GetLastWriteTimeUtc(aside) > DateTime.UtcNow.AddMinutes(-5));
 
         var tmp = Path.GetDirectoryName(aside)!;
         var leftover = Path.Combine(tmp, "123.cbz");

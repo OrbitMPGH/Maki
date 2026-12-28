@@ -208,6 +208,8 @@ public class PageConversionUndoService(
         using var journal = MoveJournal.Begin(paths, MoveCommit.ConversionUndone, seriesId, [rootFolder], logger, row.Id);
         if (!Swap(root, library, aside, trash, journal))
         {
+            // Settles it when both files are where they were. A share that stopped answering keeps the note.
+            await journal.PutBackAsync();
             return "pageConversion.undo.moveFailed";
         }
 
@@ -281,7 +283,6 @@ public class PageConversionUndoService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            journal.Settled();
             logger.LogWarning(ex, "Could not prepare {Aside} to undo the conversion of {Path}", aside, library);
             return false;
         }
@@ -289,7 +290,6 @@ public class PageConversionUndoService(
         var move = MoverIn(root);
         if (!move(library, aside))
         {
-            journal.Settled();
             return false;
         }
 
@@ -309,10 +309,6 @@ public class PageConversionUndoService(
             {
                 logger.LogWarning("Could not put the converted copy of {Path} back; it is at {Aside} until the next undo",
                     library, aside);
-            }
-            else
-            {
-                journal.Settled();
             }
 
             return false;

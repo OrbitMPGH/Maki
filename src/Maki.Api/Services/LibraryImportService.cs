@@ -1821,6 +1821,7 @@ public class LibraryImportService(
             await events.ImportProgress(item.FolderName, ImportStage.RenamingFolder, operationId: operationId);
             journal.Moving(sourceDir, targetDir, folder: true);
             SeriesRenameService.MovePath(sourceDir, targetDir, Directory.Move);
+            journal.Moved();
             logger.LogInformation("Renamed '{Old}' -> '{New}'", item.FolderName, decision.TargetName);
         }
         else if (decision.Action == ImportFolderAction.Merge)

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Api.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Storage;
 using Maki.Data;
@@ -56,9 +57,24 @@ public sealed class MoveJournal : IDisposable
 
     /// <param name="Copies">A folder that may go to another volume, so a cut-off can leave both places filled.</param>
     /// <param name="Length">The file's length, which tells it from another file that took its new place since.</param>
-    internal sealed record Step(Place From, Place To, bool Folder, bool Copies, int? FileId, long? Length);
+    internal sealed record Step(Place From, Place To, bool Folder, bool Copies, int? FileId, long? Length)
+    {
+        /// <summary>Where the step's line starts in the note. Its first byte says how far the step got.</summary>
+        [JsonIgnore]
+        public long Offset { get; init; }
+
+        [JsonIgnore]
+        public char State { get; set; } = Noted;
+    }
 
     private const string Extension = ".moves";
+
+    /// <summary>The first byte of a line, overwritten in place: that works on a full disk too, where a new line does not.</summary>
+    private const char Noted = '{';
+
+    private const char Landed = '+';
+
+    private const char TakenBack = '#';
 
     private static readonly ConcurrentDictionary<string, byte> Running = new(StringComparer.Ordinal);
 
@@ -94,26 +110,49 @@ public sealed class MoveJournal : IDisposable
     public void Moving(string from, string to, bool folder = false, bool copies = false, int? fileId = null)
     {
         var step = new Step(PlaceOf(from), PlaceOf(to), folder, copies, fileId, folder ? null : UpgradeTrash.StampOf(from)?.Length);
+        var first = _stream is null;
         if (_paths is not null)
         {
-            var first = _stream is null;
             if (first)
             {
                 Directory.CreateDirectory(Folder(_paths));
                 Running.TryAdd(_note, 0);
-                _stream = new FileStream(_note, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-                JsonSerializer.Serialize(_stream, _header);
-                _stream.WriteByte((byte)'\n');
+                _stream = new FileStream(_note, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0);
+                _stream.Write([.. JsonSerializer.SerializeToUtf8Bytes(_header), (byte)'\n']);
             }
 
-            JsonSerializer.Serialize(_stream!, step);
-            _stream!.WriteByte((byte)'\n');
+            step = step with { Offset = _stream!.Position };
+            _stream.Write([.. JsonSerializer.SerializeToUtf8Bytes(step), (byte)'\n']);
             // The rest reach the disk when the system writes them, which only a power cut can beat: a flush for each
             // file of a long series takes a slow disk far longer than the renames.
             _stream.Flush(flushToDisk: first || folder);
         }
 
         _steps.Add(step);
+    }
+
+    /// <summary>
+    /// The folder last noted has moved. If its old name is taken again before it can go back, this is what tells its new
+    /// place from a folder somebody else made there.
+    /// </summary>
+    public void Moved() => Mark(_stream, _steps[^1], Landed, _logger);
+
+    private static void Mark(FileStream? note, Step step, char state, ILogger logger)
+    {
+        step.State = state;
+        try
+        {
+            if (note is not null)
+            {
+                note.Position = step.Offset;
+                note.WriteByte((byte)state);
+                note.Position = note.Length;
+            }
+        }
+        catch (IOException ex)
+        {
+            logger.LogWarning(ex, "Could not update {Note}", note?.Name);
+        }
     }
 
     /// <summary>Whether any move was noted, and so may have happened.</summary>
@@ -125,7 +164,7 @@ public sealed class MoveJournal : IDisposable
     /// <summary>Moves everything back now. Whatever cannot go back keeps the note, for a later <see cref="RecoverAsync"/>.</summary>
     public async Task PutBackAsync()
     {
-        if (await UndoAsync(_header.Commit, _steps, _roots.ToDictionary(r => r.Id, r => r.Path), _logger, CancellationToken.None))
+        if (await UndoAsync(_header.Commit, _steps, _roots.ToDictionary(r => r.Id, r => r.Path), _stream, _logger, CancellationToken.None))
         {
             _settled = true;
         }
@@ -139,7 +178,7 @@ public sealed class MoveJournal : IDisposable
     {
         try
         {
-            return _settled = await SettleAsync(db, _header, _steps, _logger, CancellationToken.None);
+            return _settled = await SettleAsync(db, _header, _steps, _stream, _logger, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -203,7 +242,7 @@ public sealed class MoveJournal : IDisposable
         {
             try
             {
-                if (Read(note) is var (_, steps) && steps.SelectMany(s => new[] { s.From, s.To })
+                if (Read(note) is var (_, steps) && steps.Where(s => s.State != TakenBack).SelectMany(s => new[] { s.From, s.To })
                         .Any(p => p.Root > 0 && UpgradeTrash.EndsWithPath(path, p.Path)))
                 {
                     return true;
@@ -232,27 +271,41 @@ public sealed class MoveJournal : IDisposable
             return;
         }
 
-        // Newest first, so the places an earlier operation left are what its own steps expect.
+        // Newest first, so the places an earlier operation left are what its own steps expect. For the same reason the
+        // earlier ones of a series wait for a newer one that could not be settled.
+        var waiting = new HashSet<int>();
         foreach (var note in Directory.GetFiles(Folder(paths), "*" + Extension).OrderDescending(StringComparer.Ordinal))
         {
-            if (Running.ContainsKey(note))
-            {
-                continue;
-            }
-
             try
             {
+                var running = Running.ContainsKey(note);
                 if (Read(note) is not var (header, steps))
                 {
-                    // Cut off before the first step was whole, so nothing moved.
-                    TryDelete(note, logger);
+                    if (!running)
+                    {
+                        // Cut off before the first step was whole, so nothing moved.
+                        TryDelete(note, logger);
+                    }
+
+                    continue;
+                }
+
+                if (!waiting.Add(header.SeriesId) || running)
+                {
                     continue;
                 }
 
                 using var seriesLock = await SeriesLocks.SeriesAsync(header.SeriesId, ct);
-                if (await SettleAsync(db, header, steps, logger, ct))
+                bool settled;
+                using (var stream = new FileStream(note, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0))
+                {
+                    settled = await SettleAsync(db, header, steps, stream, logger, ct);
+                }
+
+                if (settled)
                 {
                     TryDelete(note, logger);
+                    waiting.Remove(header.SeriesId);
                 }
             }
             catch (FileNotFoundException)
@@ -265,7 +318,8 @@ public sealed class MoveJournal : IDisposable
         }
     }
 
-    private static async Task<bool> SettleAsync(MakiDbContext db, Header header, IReadOnlyList<Step> steps, ILogger logger, CancellationToken ct)
+    private static async Task<bool> SettleAsync(MakiDbContext db, Header header, IReadOnlyList<Step> steps, FileStream? note,
+        ILogger logger, CancellationToken ct)
     {
         var roots = await db.RootFolders.IgnoreQueryFilters().AsNoTracking().ToDictionaryAsync(r => r.Id, r => r.Path, ct);
         var series = await db.Series.IgnoreQueryFilters().AsNoTracking()
@@ -303,7 +357,7 @@ public sealed class MoveJournal : IDisposable
                 break;
         }
 
-        if (!await UndoAsync(header.Commit, steps, roots, logger, ct))
+        if (!await UndoAsync(header.Commit, steps, roots, note, logger, ct))
         {
             return false;
         }
@@ -328,7 +382,7 @@ public sealed class MoveJournal : IDisposable
                 continue;
             }
 
-            if (!await OnlineAsync(step.From, roots, ct) || !await OnlineAsync(step.To, roots, ct))
+            if (!await OnlineAsync(FolderOf(step.From), roots, ct) || !await OnlineAsync(FolderOf(step.To), roots, ct))
             {
                 return false;
             }
@@ -341,18 +395,29 @@ public sealed class MoveJournal : IDisposable
                     return false;
                 }
             }
+            // A share that dropped after it was asked shows no file either.
+            else if (!await OnlineAsync(FolderOf(step.From), roots, ct))
+            {
+                return false;
+            }
         }
 
         return true;
     }
 
-    /// <summary>Takes the steps back, last first. A step that never ran, or was already taken back, is left. False when some could not.</summary>
+    /// <summary>
+    /// Takes the steps back, last first. A step that never ran is left. One that was taken back is marked, or a second
+    /// run after another cut-off would take what an earlier step put back for a file still to be moved. A step that could
+    /// not be taken back holds the ones before it that share a place with it. False when some could not.
+    /// </summary>
     private static async Task<bool> UndoAsync(MoveCommit commit, IReadOnlyList<Step> steps, IReadOnlyDictionary<int, string> roots,
-        ILogger logger, CancellationToken ct)
+        FileStream? note, ILogger logger, CancellationToken ct)
     {
         var done = true;
         var online = new Dictionary<Place, bool>();
-        foreach (var step in steps.Reverse())
+        var stuck = new StuckPlaces();
+        var absent = new List<Step>();
+        foreach (var step in steps.Reverse().Where(s => s.State != TakenBack))
         {
             if (Resolve(step.From, roots) is not { } from || Resolve(step.To, roots) is not { } to)
             {
@@ -362,106 +427,176 @@ public sealed class MoveJournal : IDisposable
             try
             {
                 // Where a share is not mounted nothing is at either place, and a file put back would land under it.
-                if (!await StillOnlineAsync(step.From) || !await StillOnlineAsync(step.To))
+                if (stuck.Holds(from) || stuck.Holds(to) || !await StillOnlineAsync(step.From) || !await StillOnlineAsync(step.To))
                 {
+                    stuck.Add(from, to);
                     done = false;
                     continue;
                 }
 
+                bool found;
                 if (step.Folder)
                 {
-                    UndoFolder(step, from, to);
+                    found = UndoFolder(step, from, to);
                 }
                 else
                 {
-                    UndoFile(step, from, to, logger);
+                    found = UndoFile(step, from, to, logger);
                     if (commit == MoveCommit.SeriesInRoot && step.To.Root > 0)
                     {
                         // The move made these folders, and the next try refuses one that is there.
                         RemoveEmptyFolders(Path.GetDirectoryName(to), roots[step.To.Root]);
                     }
                 }
+
+                if (found)
+                {
+                    Mark(note, step, TakenBack, logger);
+                }
+                else
+                {
+                    absent.Add(step);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 logger.LogError(ex, "Could not move {To} back to {From}", to, from);
+                stuck.Add(from, to);
                 done = false;
             }
         }
 
         // Asked again: a share that dropped in between made its files look like moves that never ran.
+        var answering = true;
         foreach (var place in online.Keys)
         {
-            done = done && await OnlineAsync(place, roots, ct);
+            answering = answering && await OnlineAsync(place, roots, ct);
         }
 
-        return done;
+        if (answering)
+        {
+            absent.ForEach(s => Mark(note, s, TakenBack, logger));
+        }
+
+        return done && answering;
 
         async Task<bool> StillOnlineAsync(Place place)
         {
-            var key = place.Root == 0 ? place with { Path = Path.GetDirectoryName(place.Path)! + Path.DirectorySeparatorChar } : place with { Path = "" };
+            var key = FolderOf(place);
             return online.TryGetValue(key, out var known) ? known : online[key] = await OnlineAsync(key, roots, ct);
         }
     }
 
-    private static void UndoFolder(Step step, string from, string to)
+    /// <summary>False when there is nothing at either place.</summary>
+    private static bool UndoFolder(Step step, string from, string to)
     {
-        if (Directory.Exists(from))
+        if (step.Copies)
         {
-            if (LibraryPaths.IsSameDirectory(from, to))
-            {
-                SeriesRenameService.MovePath(to, from, Directory.Move);
-            }
-            else if (step.Copies && Directory.Exists(to))
-            {
-                FolderMover.TakeBack(to, from);
-            }
+            return FolderMover.Undo(from, to, step.State == Landed);
         }
-        else if (Directory.Exists(to))
+
+        // A rename that only changes the case goes through the other name.
+        var source = Directory.Exists(to) ? to : to + SeriesRenameService.TempSuffix;
+        if (!Directory.Exists(from))
         {
+            if (!Directory.Exists(source))
+            {
+                return false;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(from)!);
-            try
-            {
-                Directory.Move(to, from);
-            }
-            catch (IOException) when (step.Copies && Directory.Exists(to))
-            {
-                FolderMover.TakeBack(to, from);
-            }
+            Directory.Move(source, from);
         }
-        else if (Directory.Exists(to + SeriesRenameService.TempSuffix))
+        else if (LibraryPaths.IsSameDirectory(from, to))
         {
-            // A rename that only changes the case goes through this name.
-            Directory.Move(to + SeriesRenameService.TempSuffix, from);
+            SeriesRenameService.MovePath(to, from, Directory.Move);
         }
+        else if (step.State == Landed && Directory.Exists(source))
+        {
+            FolderMover.Merge(source, from);
+        }
+
+        return true;
     }
 
-    private static void UndoFile(Step step, string from, string to, ILogger logger)
+    /// <summary>False when there is nothing at either place.</summary>
+    private static bool UndoFile(Step step, string from, string to, ILogger logger)
     {
         if (File.Exists(from))
         {
-            if (SeriesRenameService.SamePathIgnoringCase(from, to) && File.Exists(to))
+            if (SeriesRenameService.SamePathIgnoringCase(from, to) && File.Exists(to) && LibraryPaths.IsSameFile(from, to))
             {
                 SeriesRenameService.MovePath(to, from, File.Move);
             }
+            else if (step.From.Root != step.To.Root)
+            {
+                // What a copy to another volume leaves when it is cut off before the original goes.
+                if (File.Exists(UpgradeTrash.StagedName(to)))
+                {
+                    File.Delete(UpgradeTrash.StagedName(to));
+                }
 
-            return;
+                if (UpgradeTrash.StampOf(to)?.Length == step.Length &&
+                    FileIdentity.Compare(from, to) == FileSameness.Different && FolderMover.SameBytes(from, to))
+                {
+                    File.Delete(to);
+                }
+            }
+
+            return true;
         }
 
         var source = File.Exists(to) ? to : to + SeriesRenameService.TempSuffix;
         if (UpgradeTrash.StampOf(source) is not { } stamp)
         {
-            return;
+            return false;
         }
 
         if (step.Length is { } length && stamp.Length != length)
         {
             logger.LogWarning("Left {To} where it is: it is not the file that was moved there from {From}", source, from);
-            return;
+            return true;
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(from)!);
         UpgradeTrash.PlaceFile(source, from);
+        return true;
+    }
+
+    /// <summary>The places of steps that could not be taken back. Any place inside or around one of them has to wait.</summary>
+    private sealed class StuckPlaces
+    {
+        private readonly HashSet<string> _places = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _above = new(StringComparer.OrdinalIgnoreCase);
+
+        public void Add(params string[] places)
+        {
+            foreach (var place in places)
+            {
+                _places.Add(place);
+                for (var up = Path.GetDirectoryName(place); up is not null && _above.Add(up); up = Path.GetDirectoryName(up))
+                {
+                }
+            }
+        }
+
+        public bool Holds(string place)
+        {
+            if (_above.Contains(place))
+            {
+                return true;
+            }
+
+            for (var up = place; up is not null && _places.Count > 0; up = Path.GetDirectoryName(up))
+            {
+                if (_places.Contains(up))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private static void RemoveEmptyFolders(string? folder, string root)
@@ -485,11 +620,15 @@ public sealed class MoveJournal : IDisposable
     private static string? Resolve(Place place, IReadOnlyDictionary<int, string> roots) =>
         place.Root == 0 ? place.Path : roots.TryGetValue(place.Root, out var root) ? LibraryPaths.Resolve(root, place.Path) : null;
 
+    /// <summary>What has to answer before a file at <paramref name="place"/> can be called missing.</summary>
+    private static Place FolderOf(Place place) =>
+        place with { Path = place.Root == 0 ? Path.GetDirectoryName(place.Path) ?? place.Path : "" };
+
     private static async Task<bool> OnlineAsync(Place place, IReadOnlyDictionary<int, string> roots, CancellationToken ct)
     {
         if (place.Root == 0)
         {
-            return await RootAvailability.IsOnlineAsync(Path.GetDirectoryName(place.Path)!, holdsFiles: false, ct);
+            return await RootAvailability.IsOnlineAsync(place.Path, holdsFiles: false, ct);
         }
 
         // The last series may have moved out, and an empty folder is also what an unmounted share leaves.
@@ -501,28 +640,38 @@ public sealed class MoveJournal : IDisposable
     /// <summary>Null when not even one step is whole.</summary>
     private static (Header Header, List<Step> Steps)? Read(string note)
     {
-        using var stream = new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
-        var lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        byte[] bytes;
+        using (var stream = new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var copy = new MemoryStream())
+        {
+            stream.CopyTo(copy);
+            bytes = copy.ToArray();
+        }
+
         Header? header = null;
         var steps = new List<Step>();
         try
         {
-            foreach (var line in lines)
+            for (int start = 0, end; (end = Array.IndexOf(bytes, (byte)'\n', start)) >= 0; start = end + 1)
             {
+                var line = bytes.AsSpan(start, end - start);
                 if (header is null)
                 {
                     header = JsonSerializer.Deserialize<Header>(line);
+                    continue;
                 }
-                else if (JsonSerializer.Deserialize<Step>(line) is { } step)
+
+                var state = (char)line[0];
+                line[0] = (byte)Noted;
+                if (JsonSerializer.Deserialize<Step>(line) is { } step)
                 {
-                    steps.Add(step);
+                    steps.Add(step with { Offset = start, State = state });
                 }
             }
         }
         catch (JsonException)
         {
-            // The last line, cut off: its move never began.
+            // A power cut can leave garbage at the end.
         }
 
         return header is null || steps.Count == 0 ? null : (header, steps);

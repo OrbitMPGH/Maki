@@ -107,12 +107,116 @@ public sealed class MoveJournalTests : IDisposable
         AssertWholeAt(_b, _a);
     }
 
-    [Fact]
-    public async Task A_copy_cut_off_half_way_goes_and_the_original_stays()
+    /// <summary>Every point a move between volumes can be cut off at.</summary>
+    [Theory]
+    [InlineData("half a copy")]
+    [InlineData("the original aside")]
+    [InlineData("the copy in place")]
+    [InlineData("the original half deleted")]
+    [InlineData("the original gone")]
+    [InlineData("half taken back")]
+    public async Task A_move_between_volumes_goes_back_from_wherever_it_stopped(string reached)
+    {
+        string from = At(_a, "Berserk"), to = At(_b, "Berserk"), staged = FolderMover.StagedName(to), aside = FolderMover.AsideName(from);
+        using (BeginSeriesMove())
+        {
+            var copy = reached is "half a copy" or "the original aside" ? Path.GetFileName(staged) : "Berserk";
+            Write(_b, copy + "/1.cbz", reached == "half a copy" ? "Ber" : "Berserk/1.cbz");
+            if (reached != "half a copy")
+            {
+                Write(_b, copy + "/deep/2.cbz", "Berserk/deep/2.cbz");
+                Directory.Move(from, aside);
+            }
+
+            if (reached is "the original half deleted" or "half taken back")
+            {
+                Directory.Delete(Path.Combine(aside, "deep"), recursive: true);
+            }
+
+            if (reached == "half taken back")
+            {
+                Directory.CreateDirectory(Path.Combine(aside, "deep"));
+                File.WriteAllText(UpgradeTrash.StagedName(Path.Combine(aside, "deep", "2.cbz")), "Ber");
+            }
+
+            if (reached == "the original gone")
+            {
+                Directory.Delete(aside, recursive: true);
+            }
+        }
+
+        await RecoverAsync();
+
+        AssertWholeAt(_a, _b);
+        Assert.False(Directory.Exists(aside));
+        Assert.False(Directory.Exists(staged));
+        Assert.Equal(2, Directory.GetFiles(_a.Path, "*", SearchOption.AllDirectories).Length);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_folder_somebody_else_made_at_the_destination_is_left_alone(bool betweenVolumes)
     {
         using (BeginSeriesMove())
         {
-            Write(_b, "Berserk/1.cbz", "Ber");
+            Write(_b, "Berserk/1.cbz", "theirs");
+            Write(_b, "Berserk/9.cbz", "theirs");
+            if (betweenVolumes)
+            {
+                Write(_b, Path.GetFileName(FolderMover.StagedName(At(_b, "Berserk"))) + "/1.cbz", "Ber");
+            }
+        }
+
+        await RecoverAsync();
+
+        Assert.Equal("theirs", File.ReadAllText(At(_b, "Berserk/1.cbz")));
+        Assert.Equal("theirs", File.ReadAllText(At(_b, "Berserk/9.cbz")));
+        Assert.Equal("Berserk/1.cbz", File.ReadAllText(At(_a, "Berserk/1.cbz")));
+        Assert.False(File.Exists(At(_a, "Berserk/9.cbz")));
+        Assert.Single(Directory.GetDirectories(_b.Path));
+        Assert.Empty(Notes());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_folder_made_again_at_the_old_place_gets_the_files_back(bool rename)
+    {
+        var to = rename ? At(_a, "Berserk (1989)") : At(_b, "Berserk");
+        using (var journal = Begin(rename ? MoveCommit.SeriesRenamed : MoveCommit.SeriesInRoot, _b.Id, rename ? "Berserk (1989)" : null))
+        {
+            journal.Moving(At(_a, "Berserk"), to, folder: true, copies: !rename);
+            Directory.Move(At(_a, "Berserk"), to);
+            journal.Moved();
+        }
+
+        Write(_a, "Berserk/1.cbz", "downloaded again");
+        Write(_a, "Berserk/3.cbz", "new");
+
+        await RecoverAsync();
+
+        Assert.Equal("downloaded again", File.ReadAllText(At(_a, "Berserk/1.cbz")));
+        Assert.Equal("Berserk/1.cbz", File.ReadAllText(At(_a, "Berserk/1 (2).cbz")));
+        Assert.Equal("Berserk/deep/2.cbz", File.ReadAllText(At(_a, "Berserk/deep/2.cbz")));
+        Assert.Equal("new", File.ReadAllText(At(_a, "Berserk/3.cbz")));
+        Assert.False(Directory.Exists(to));
+        Assert.Empty(Notes());
+    }
+
+    [Theory]
+    [InlineData("Berserk/1.cbz")]
+    [InlineData("Berserk/.1.cbz.maki-replace")]
+    [InlineData(null)]
+    public async Task What_a_file_copied_to_another_volume_leaves_goes(string? left)
+    {
+        using (var journal = Begin(MoveCommit.SeriesInRoot, _b.Id))
+        {
+            journal.Moving(At(_a, "Berserk/1.cbz"), At(_b, "Berserk/1.cbz"));
+            if (left is not null)
+            {
+                Write(_b, left, left == "Berserk/1.cbz" ? left : "Ber");
+            }
         }
 
         await RecoverAsync();
@@ -120,34 +224,79 @@ public sealed class MoveJournalTests : IDisposable
         AssertWholeAt(_a, _b);
     }
 
+    /// <summary>
+    /// A step that cannot go back yet keeps the note. The steps that did go back must stay as they are on the next run,
+    /// the folder must not go back under the file, and an older note of the series has to wait.
+    /// </summary>
     [Fact]
-    public async Task An_original_already_half_deleted_is_made_whole_from_the_copy()
+    public async Task A_file_that_cannot_go_back_yet_does_so_on_the_next_run()
     {
-        using (BeginSeriesMove())
+        Write(_a, "Berserk/a.cbz", "one");
+        Write(_a, "Berserk/b.cbz", "two");
+        string At2(string name) => At(_a, "Berserk (1989)/" + name);
+        using (var older = Begin(MoveCommit.SeriesRenamed, value: "other"))
         {
-            Write(_b, "Berserk/1.cbz");
-            Write(_b, "Berserk/deep/2.cbz");
-            Directory.Delete(At(_a, "Berserk/deep"), recursive: true);
+            older.Moving(At(_a, "Berserk/0.cbz"), At(_a, "Berserk/1.cbz"), fileId: 9);
         }
 
+        using (var journal = Begin(MoveCommit.SeriesRenamed, value: "Berserk (1989)"))
+        {
+            journal.Moving(At(_a, "Berserk"), At(_a, "Berserk (1989)"), folder: true);
+            Directory.Move(At(_a, "Berserk"), At(_a, "Berserk (1989)"));
+            journal.Moved();
+            foreach (var (from, to, id) in new[]
+                     {
+                         ("deep/2.cbz", "2.cbz", 1), ("a.cbz", "a~.cbz", 2), ("b.cbz", "b~.cbz", 3), ("a~.cbz", "b.cbz", 2), ("b~.cbz", "a.cbz", 3),
+                     })
+            {
+                journal.Moving(At2(from), At2(to), fileId: id);
+                File.Move(At2(from), At2(to));
+            }
+        }
+
+        // A file where the folder has to be made again.
+        Directory.Delete(At2("deep"));
+        File.WriteAllText(At2("deep"), "in the way");
+
+        await RecoverAsync();
         await RecoverAsync();
 
-        AssertWholeAt(_a, _b);
+        Assert.Equal(2, Notes().Length);
+        Assert.False(Directory.Exists(At(_a, "Berserk")));
+        Assert.Equal("one", File.ReadAllText(At2("a.cbz")));
+        Assert.Equal("two", File.ReadAllText(At2("b.cbz")));
+
+        File.Delete(At2("deep"));
+        await RecoverAsync();
+
+        Assert.Equal("Berserk/deep/2.cbz", File.ReadAllText(At(_a, "Berserk/deep/2.cbz")));
+        Assert.Equal("one", File.ReadAllText(At(_a, "Berserk/a.cbz")));
+        Assert.Equal("two", File.ReadAllText(At(_a, "Berserk/b.cbz")));
+        Assert.Equal("Berserk/1.cbz", File.ReadAllText(At(_a, "Berserk/0.cbz")));
+        Assert.False(Directory.Exists(At(_a, "Berserk (1989)")));
+        Assert.Empty(Notes());
     }
 
     [Fact]
-    public async Task A_copy_the_original_is_shorter_than_is_not_deleted()
+    public void The_tmp_sweep_leaves_a_file_a_note_names()
     {
-        using (BeginSeriesMove())
+        var aside = PageConversionUndoService.AsidePath(_a.Path, 1);
+        using (var journal = Begin(MoveCommit.ConversionUndone, 1))
         {
-            Write(_b, "Berserk/1.cbz");
-            Write(_a, "Berserk/1.cbz", "Ber");
+            journal.Moving(At(_a, "Berserk/1.cbz"), aside);
+            Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
+            File.Move(At(_a, "Berserk/1.cbz"), aside);
         }
 
-        await RecoverAsync();
+        bool Sweep() => Maki.Api.Jobs.HousekeepingJob.SweepTmp(Path.GetDirectoryName(aside)!, new HashSet<string>(),
+            DateTime.UtcNow.AddDays(60), NullLogger.Instance, CancellationToken.None, _paths);
 
-        Assert.Equal("Berserk/1.cbz", File.ReadAllText(At(_b, "Berserk/1.cbz")));
-        Assert.Single(Notes());
+        Assert.True(Sweep());
+        Assert.True(File.Exists(aside));
+
+        File.Delete(Assert.Single(Notes()));
+        Assert.True(Sweep());
+        Assert.False(File.Exists(aside));
     }
 
     [Fact]

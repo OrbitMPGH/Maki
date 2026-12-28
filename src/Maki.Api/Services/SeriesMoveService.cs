@@ -195,6 +195,7 @@ public class SeriesMoveService(
                         var target = Path.Combine(destination.Path, folder);
                         journal.Moving(source, target, folder: true, copies: true);
                         FolderMover.Move(source, target, MoveFolder, DeleteFolder);
+                        journal.Moved();
                         continue;
                     }
 

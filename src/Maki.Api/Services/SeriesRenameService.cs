@@ -361,6 +361,7 @@ public class SeriesRenameService(
             {
                 journal.Moving(oldFolder, newFolder, folder: true);
                 MovePath(oldFolder, newFolder, Directory.Move);
+                journal.Moved();
             }
             catch (Exception ex)
             {
