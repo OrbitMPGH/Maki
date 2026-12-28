@@ -117,6 +117,7 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         }
 
         var chapters = new List<SourceChapter>();
+        var groups = new Dictionary<string, string>(StringComparer.Ordinal);
         int? volume = null;
         foreach (var tagging in taggings)
         {
@@ -148,6 +149,11 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
                 : parsed.Number is null ? rawTitle
                 : null;
 
+            if (ScanlatorTags(tagging) is { Length: > 0 } group)
+            {
+                groups.TryAdd(permalink, group);
+            }
+
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
@@ -161,7 +167,10 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
                 Url: $"{BaseUrl}/chapters/{permalink}"));
         }
 
-        return SourceChapterList.Normalize(chapters);
+        // Set after Normalize, which takes same-titled specials of two groups for one chapter's uploads.
+        return SourceChapterList.Normalize(chapters)
+            .Select(c => c with { Group = groups.GetValueOrDefault(c.SourceChapterId) })
+            .ToList();
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
@@ -179,6 +188,14 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
             .Select(url => $"{BaseUrl}{url}")
             .ToPageRequests(BaseUrl));
     }
+
+    private static string ScanlatorTags(JsonElement tagging) =>
+        tagging.TryGetArray("tags", out var tags)
+            ? string.Join(", ", tags.EnumerateArray()
+                .Where(tag => JsonRead.Property(tag, "type") == "Scanlator")
+                .Select(tag => JsonRead.Property(tag, "name"))
+                .Where(name => !string.IsNullOrWhiteSpace(name)))
+            : string.Empty;
 
     private static void RequireSeries(string sourceSeriesId, JsonElement root)
     {

@@ -345,6 +345,23 @@ public class WebtoonsSourceTests
     }
 
     [Fact]
+    public async Task GetPages_reads_a_motion_episode_as_its_still_images()
+    {
+        var source = SourceFor(new()
+        {
+            ["viewer"] = FakeHttpClientFactory.Fixture("webtoons-viewer-motion.html"),
+            ["motiontoon/json?seq=282"] = FakeHttpClientFactory.Fixture("webtoons-motiontoon.json")
+        });
+
+        var pages = await source.GetPagesAsync(new SourceChapter(
+            "webtoons", "thriller/chiller/536", "1|life-and-death", "1", 1, null, null, "en", null));
+
+        const string stills = "https://ewebtoon-phinf.pstatic.net/motiontoon/341_81f3384aead34ddad162d811c43cfc7d/assets/still";
+        Assert.Equal([$"{stills}/000-100.jpg", $"{stills}/001-100.jpg", $"{stills}/002-999.jpg"], pages.Pages.Select(p => p.Url));
+        Assert.All(pages.Pages, p => Assert.Equal("https://www.webtoons.com/", p.Headers!["Referer"]));
+    }
+
+    [Fact]
     public async Task GetPages_throws_chapter_locked_when_the_viewer_has_no_images()
     {
         var source = SourceFor(new() { ["viewer"] = "<html><body><div id=\"_imageList\"></div></body></html>" });

@@ -31,6 +31,7 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
     public static string DefaultBaseUrl(string? overrideUrl) =>
         string.IsNullOrWhiteSpace(overrideUrl) ? "https://tcbonepiecechapters.com" : overrideUrl.TrimEnd('/');
     public SourceCapabilities Capabilities => SourceCapabilities.None;
+    public IReadOnlyList<string> CoverHosts => ["onepiecechapters.com"];
     public SourceKind Kind => SourceKind.Scanlator;
 
     private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
@@ -47,7 +48,7 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
         var doc = await Client.GetDocumentAsync($"mangas/{sourceSeriesId}", ct);
         var title = doc.TextOf("div.order-1 h1, h1") ?? sourceSeriesId;
         var description = doc.TextOf("div.order-1 p");
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/mangas/{sourceSeriesId}", null, description);
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/mangas/{sourceSeriesId}", doc.AttrOf("div.order-1 img", "src"), description);
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
@@ -69,8 +70,17 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
             var parsed = ChapterNumberParser.Parse(label);
 
             // A null Number is deduped by title downstream (ChapterIdentity), so it must never
-            // carry a null Title too, or two different specials read as one chapter.
+            // carry a null Title too, or two different specials read as one chapter. That title is
+            // the row's whole text, since changing it would make the same special a new chapter.
             var title = parsed.Number is null ? label : null;
+
+            // "One Piece  Chapter 1203" on one line, the chapter's own title under it.
+            if (link.TextOf("div.font-bold") is { } heading && ChapterNumberParser.Parse(heading) is { Number: not null } headed)
+            {
+                (label, parsed) = (heading, headed);
+                title = link.TextOf("div.text-gray-500") is { Length: > 0 } subtitle ? subtitle : null;
+            }
+
             parsed = parsed.OrSlugNumber(chapterId);
 
             chapters.Add(new SourceChapter(
@@ -113,6 +123,17 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
         var catalog = new List<SourceSeriesResult>();
         var seen = new HashSet<string>();
 
+        // Each card links its series twice: once around the cover, once around the title.
+        var covers = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var link in doc.QuerySelectorAll("a[href*='/mangas/']"))
+        {
+            var match = MangaUrl().Match(link.GetAttribute("href") ?? string.Empty);
+            if (match.Success && link.AttrOf("img", "src") is { Length: > 0 } cover)
+            {
+                covers.TryAdd(match.Groups[1].Value, cover);
+            }
+        }
+
         foreach (var link in doc.QuerySelectorAll("a[href*='/mangas/']"))
         {
             var match = MangaUrl().Match(link.GetAttribute("href") ?? string.Empty);
@@ -128,8 +149,8 @@ public partial class TCBScansSource(IHttpClientFactory httpClientFactory) : ISou
                 continue;
             }
 
-            var cover = link.AttrOf("img", "src");
-            catalog.Add(new SourceSeriesResult(seriesId, title, $"{BaseUrl}/mangas/{seriesId}", cover));
+            catalog.Add(new SourceSeriesResult(
+                seriesId, title, $"{BaseUrl}/mangas/{seriesId}", covers.GetValueOrDefault(seriesId)));
         }
 
         if (catalog.Count == 0)

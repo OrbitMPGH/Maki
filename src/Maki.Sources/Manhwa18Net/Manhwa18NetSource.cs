@@ -83,7 +83,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
             }
 
             results.Add(new SourceSeriesResult(
-                slug, name, $"{BaseUrl}/manga/{slug}", JsonRead.Property(item, "cover_url"), BodyText.Plain(JsonRead.Property(item, "pilot"))));
+                slug, name, $"{BaseUrl}/manga/{slug}", CoverUrl(item), BodyText.Plain(JsonRead.Property(item, "pilot"))));
         }
 
         return results;
@@ -106,7 +106,7 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
             sourceSeriesId,
             JsonRead.Property(manga, "name") ?? sourceSeriesId,
             $"{BaseUrl}/manga/{sourceSeriesId}",
-            JsonRead.Property(manga, "cover_url"),
+            CoverUrl(manga),
             BodyText.Plain(description));
     }
 
@@ -198,6 +198,13 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
         }
 
         return new ChapterPages(pages);
+    }
+
+    private string? CoverUrl(JsonElement manga)
+    {
+        var cover = JsonRead.Property(manga, "cover_url");
+        cover = string.IsNullOrWhiteSpace(cover) ? JsonRead.Property(manga, "thumb_url") : cover;
+        return UrlText.ResolveHref(BaseUrl, cover, requireSiteHost: false)?.AbsoluteUri;
     }
 
     /// <summary>

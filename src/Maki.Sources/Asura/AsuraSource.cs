@@ -16,8 +16,10 @@ namespace Maki.Sources.Asura;
 /// hasn't opened serve no pages: they stay listed, and GetPagesAsync raises
 /// <see cref="ChapterLockedException"/> with the unlock time so the download retries later.
 /// </summary>
-public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
+public class AsuraSource(IHttpClientFactory httpClientFactory, TimeProvider? clock = null) : ISource
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public const string HttpClientName = "source-asura";
 
     public string Name => "asura";
@@ -65,7 +67,9 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var root = await JsonRead.GetAsync(Client, $"api/series/{sourceSeriesId}", ct);
-        var data = root.TryGetProperty("data", out var d) ? d : root;
+        var data = root.TryGetProperty("series", out var s) ? s
+            : root.TryGetProperty("data", out var d) ? d
+            : root;
 
         var title = data.TryGetProperty("title", out var t) ? t.GetString() ?? sourceSeriesId : sourceSeriesId;
         var cover = data.GetString("cover");
@@ -73,7 +77,7 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
             : data.GetString("summary");
         var status = data.GetString("status");
 
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/comics/{sourceSeriesId}", cover, description, status);
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/comics/{sourceSeriesId}", cover, BodyText.Plain(description), status);
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
@@ -100,7 +104,7 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
             // Premium chapters are locked until their early-access window passes and serve no
             // pages yet, but still list them: excluding them here would make ChapterSourceResolver
             // report "chapter not listed" at enqueue time and fail the queue item permanently,
-            // instead of letting GetPagesAsync's ChapterLockedException retry it until it unlocks.
+            // instead of letting the lock park it until it unlocks.
 
             var rawNumber = numberEl.ValueKind == JsonValueKind.Number ? numberEl.GetRawText() : numberEl.GetString();
             if (string.IsNullOrEmpty(rawNumber))
@@ -115,6 +119,11 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
             }
 
             var chapterTitle = row.GetString("title");
+            // Only a window still open counts: a premium row without one is left to GetPagesAsync, which
+            // sees whether the chapter has pages.
+            var unlockAt = row.IsTrue("is_premium") && EarlyAccessUntil(row) is { } until && until > _clock.GetUtcNow()
+                ? until
+                : (DateTimeOffset?)null;
 
             chapters.Add(new SourceChapter(
                 Name,
@@ -126,8 +135,10 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
                 parsed.Volume,
                 Title: string.IsNullOrWhiteSpace(chapterTitle) ? null : chapterTitle,
                 Language: "en",
-                ReleaseDate: null,
-                Url: $"{BaseUrl}/comics/{sourceSeriesId}/chapter/{rawNumber}"));
+                ReleaseDate: row.UtcDateOrNull("published_at") ?? row.UtcDateOrNull("created_at"),
+                Url: $"{BaseUrl}/comics/{sourceSeriesId}/chapter/{rawNumber}",
+                Locked: unlockAt is not null,
+                UnlockAt: unlockAt));
         }
 
         return SourceChapterList.Normalize(chapters);
@@ -161,19 +172,18 @@ public class AsuraSource(IHttpClientFactory httpClientFactory) : ISource
         if (pages.Count == 0 &&
             ch.IsTrue("is_premium"))
         {
-            DateTimeOffset? unlockAt = ch.TryGetProperty("early_access_until", out var uaEl) &&
-                                        uaEl.ValueKind == JsonValueKind.String &&
-                                        DateTimeOffset.TryParse(
-                                            uaEl.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
-                ? parsed
-                : null;
-
             throw new ChapterLockedException(
-                $"Chapter {number} of {seriesSlug} is still in its early-access window", unlockAt);
+                $"Chapter {number} of {seriesSlug} is still in its early-access window", EarlyAccessUntil(ch));
         }
 
         return new ChapterPages(pages);
     }
+
+    private static DateTimeOffset? EarlyAccessUntil(JsonElement chapter) =>
+        DateTimeOffset.TryParse(
+            chapter.StringOrNull("early_access_until"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var until)
+            ? until
+            : null;
 
     private static string PublicSlug(JsonElement item)
     {

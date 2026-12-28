@@ -152,4 +152,30 @@ public class MangaLibSourceTests
         await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(new SourceChapter(
             "mangalib", "206--one-piece", "1|9999|", "9999", 9999m, 1, null, "ru", null)));
     }
+
+    [Fact]
+    public async Task ListChapters_names_the_chosen_branchs_teams()
+    {
+        var chapters = await WithChapters().ListChaptersAsync("206--one-piece");
+
+        Assert.Equal("Okami", chapters.Single(c => c.Number == 1m).Group);
+        Assert.Null(chapters.Single(c => c.Number == 2.5m).Group);
+    }
+
+    [Fact]
+    public async Task ListChapters_joins_teams_and_leaves_out_the_unknown_one()
+    {
+        var source = SourceFor(new()
+        {
+            ["chapters"] = """
+                {"data":[
+                  {"volume":"1","number":"1","name":"","branches":[{"teams":[{"name":"Grand Line Pirates"},{"name":"Manga Gears"}]}]},
+                  {"volume":"1","number":"2","name":"","branches":[{"teams":[{"name":"Неизвестный"}]}]}]}
+                """
+        });
+
+        var chapters = await source.ListChaptersAsync("206--one-piece");
+
+        Assert.Equal(["Grand Line Pirates, Manga Gears", null], chapters.Select(c => c.Group));
+    }
 }

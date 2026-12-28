@@ -1,0 +1,13 @@
+{
+  "chapters": [
+    {"id": "alpha0", "title": "Round 0", "number": 0, "index": 0, "pageCount": 12, "scanlationMangaId": "scan-alpha", "createdAt": 1752400800000, "progress": null},
+    {"id": "alpha1", "title": "Round 1", "number": 1, "index": 1, "pageCount": 61, "scanlationMangaId": "scan-alpha", "createdAt": 1752400800001, "progress": null},
+    {"id": "alpha2", "title": "Round 2", "number": 2, "index": 2, "pageCount": 22, "scanlationMangaId": "scan-alpha", "createdAt": 1752400800002, "progress": null},
+    {"id": "alpha3", "title": "", "number": 3, "index": 3, "pageCount": 19, "scanlationMangaId": "scan-alpha", "createdAt": 1752400800003, "progress": null},
+    {"id": "alpha4", "title": "Round 4", "number": 4, "index": 4, "pageCount": 20, "scanlationMangaId": "scan-alpha", "createdAt": 1797681600000, "progress": null},
+    {"id": "beta1", "title": "Round 1", "number": 1, "index": 0, "pageCount": 14, "scanlationMangaId": "scan-beta", "createdAt": 1767571200000, "progress": null},
+    {"id": "beta2", "title": "Round 2", "number": 2, "index": 1, "pageCount": 25, "scanlationMangaId": "scan-beta", "createdAt": 1767571200000, "progress": null},
+    {"id": "beta2h", "title": "Round 2.5", "number": 2.5, "index": 2, "pageCount": 8, "scanlationMangaId": "scan-beta", "createdAt": 1767601800000, "progress": null},
+    {"id": "nonumber", "title": "Extras", "number": null, "index": 9, "pageCount": 4, "scanlationMangaId": "scan-beta", "createdAt": 1767657600000, "progress": null}
+  ]
+}

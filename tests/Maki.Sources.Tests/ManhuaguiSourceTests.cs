@@ -85,6 +85,19 @@ public class ManhuaguiSourceTests
     }
 
     [Fact]
+    public async Task ListChapters_reads_section_headings_inside_the_audit_gated_viewstate()
+    {
+        var source = SourceFor(new() { ["/comic/99998/"] = FakeHttpClientFactory.Fixture("manhuagui-viewstate-sections.html") });
+
+        var chapters = await source.ListChaptersAsync("99998");
+
+        // The extras section is skipped here as on an open page.
+        Assert.Equal(["555111", "555200"], chapters.Select(c => c.SourceChapterId).Order());
+        Assert.Equal(5m, chapters.Single(c => c.SourceChapterId == "555111").Number);
+        Assert.Equal(1, chapters.Single(c => c.SourceChapterId == "555200").Volume);
+    }
+
+    [Fact]
     public void PackedScript_stops_at_the_first_packer_tail()
     {
         var html = FakeHttpClientFactory.Fixture("manhuagui-chapter.html") +

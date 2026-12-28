@@ -127,6 +127,12 @@ internal class MdChapterAttributes
 
     [JsonPropertyName("publishAt")]
     public DateTime? PublishAt { get; set; }
+
+    [JsonPropertyName("readableAt")]
+    public DateTime? ReadableAt { get; set; }
+
+    [JsonPropertyName("updatedAt")]
+    public DateTime? UpdatedAt { get; set; }
 }
 
 internal class MdAtHomeResponse

@@ -1,3 +1,4 @@
+using System.Net;
 using Maki.Core.Sources;
 using Maki.Sources.MangaKatana;
 
@@ -29,6 +30,40 @@ public class MangaKatanaSourceTests
         Assert.Equal(expected, source.ResolveSeriesIdFromUrl(new Uri(url)));
     }
 
+    /// <summary>Answers the first <paramref name="empty"/> requests with a 200 and an empty body.</summary>
+    private static (MangaKatanaSource Source, ScriptedHttpClientFactory Http) SiteThatStumbles(int empty, string html)
+    {
+        var http = new ScriptedHttpClientFactory((_, index) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(index < empty ? "<html><head><title>x</title></head><body></body></html>" : html)
+        });
+        return (new MangaKatanaSource(http) { EmptyPageDelay = TimeSpan.Zero }, http);
+    }
+
+    [Fact]
+    public async Task An_empty_page_is_asked_for_again()
+    {
+        var (source, http) = SiteThatStumbles(2, """
+            <table><tr><td><div class="chapter"><a href="https://mangakatana.com/manga/slug.123/c7">Chapter 7</a></div></td>
+            <td><div class="update_time">Dec-01-2026</div></td></tr></table>
+            """);
+
+        var chapter = Assert.Single(await source.ListChaptersAsync("slug.123"));
+
+        Assert.Equal(7m, chapter.Number);
+        Assert.Equal(3, http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_site_that_keeps_answering_empty_pages_is_an_error_not_an_empty_list()
+    {
+        var (source, http) = SiteThatStumbles(int.MaxValue, "");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("slug.123"));
+        Assert.Equal(3, http.Requests.Count);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("title"));
+    }
+
     private static SourceChapter ChapterOf(string id) =>
         new("mangakatana", "slug.123", id, "1", 1m, null, null, "en", null);
 
@@ -36,7 +71,7 @@ public class MangaKatanaSourceTests
     public async Task GetPages_reads_the_array_the_loader_script_names()
     {
         const string html = """
-            <script>var other=['x'];var thzq=['https://i.test/1.jpg','https://i.test/2.jpg'];
+            <body><script>var other=['x'];var thzq=['https://i.test/1.jpg','https://i.test/2.jpg'];
             $(function(){ loadImg('data-src', thzq); });</script>
             """;
         var source = new MangaKatanaSource(new FakeHttpClientFactory(new() { ["manga/slug.123/c1"] = html }));

@@ -284,6 +284,7 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Referrer = ApiReferer;
         using var response = await Client.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadAsStringAsync(ct);
         var url = request.RequestUri!;
 
