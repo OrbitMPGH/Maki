@@ -457,7 +457,8 @@ public class SmartDownloadJob(
 
     /// <summary>
     /// The chapters up to the furthest one anybody finished, one volume after the other. With none finished here
-    /// (progress from a tracker), the marks say how far: whole volumes, then chapters of the next one.
+    /// (progress from a tracker), the marks say how far: the whole volumes, or without any the chapters of the first
+    /// one. A chapter mark beside whole volumes may belong to any of them, so it is not used.
     /// </summary>
     private static async Task<HashSet<int>> ReadByVolumeAsync(
         MakiDbContext db, int seriesId, List<Chapter> chapters, double maxChapter, double maxVolume, CancellationToken ct)
@@ -468,13 +469,14 @@ public class SmartDownloadJob(
                 .ToListAsync(ct))
             .ToHashSet();
         var placed = chapters.Where(c => c.Number is not null || Chapter.IsVolumeEntry(c)).ToList();
-        var furthest = placed.Where(c => finished.Contains(c.Id)).Select(Chapter.PlaceByVolume).DefaultIfEmpty().Max();
-        if (furthest == default)
+        var furthest = placed.Where(c => finished.Contains(c.Id)).Select(c => ((int, decimal)?)Chapter.PlaceByVolume(c)).Max();
+        if (furthest is not { } place)
         {
-            var next = placed.Where(c => c.Volume > maxVolume).Min(c => c.Volume);
-            return [.. placed.Where(c => c.Volume <= maxVolume || (c.Volume == next && (double?)c.Number <= maxChapter)).Select(c => c.Id)];
+            var first = placed.Min(c => c.Volume);
+            return [.. placed.Where(c => c.Volume is not null &&
+                (maxVolume >= 1 ? c.Volume <= maxVolume : c.Volume == first && (double?)c.Number <= maxChapter)).Select(c => c.Id)];
         }
 
-        return [.. placed.Where(c => Chapter.PlaceByVolume(c).CompareTo(furthest) <= 0).Select(c => c.Id)];
+        return [.. placed.Where(c => Chapter.PlaceByVolume(c).CompareTo(place) <= 0).Select(c => c.Id)];
     }
 }

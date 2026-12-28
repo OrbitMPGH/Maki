@@ -628,8 +628,9 @@ public class ReadingProgressService(
         }
 
         var end = await SeriesFinishRule.EndAsync(db, sid, ct);
-        if (end.Volume is { } last)
+        if (end.PerVolume)
         {
+            var last = end.Volume;
             maxChapter = (double)(await (
                     from p in db.ChapterProgress.IgnoreQueryFilters()
                     join c in db.Chapters.IgnoreQueryFilters() on p.ChapterId equals c.Id

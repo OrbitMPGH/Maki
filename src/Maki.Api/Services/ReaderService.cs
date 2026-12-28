@@ -914,6 +914,7 @@ public class ReaderService(
         // being read, so finishing it must fire the completion branch below and become a genuine
         // read. Once Watched clears, the flag is sticky again and a re-read emits nothing.
         var wasCompleted = row is { Completed: true, Watched: false };
+        var wasUnread = row?.UnreadAt is not null;
 
         if (row is null)
         {
@@ -981,7 +982,7 @@ public class ReaderService(
         // completion: CountedAt is the never-cleared token that it was counted once, and it commits
         // with its event so no later completion (after a mark-unread) can count it again. The same goes for a
         // chapter whose number comes back in the next volume, where the mark stands still.
-        if (justCompleted && row.CountedAt is null && (chapter.Number is null || await CountsAloneAsync(chapter, ct)))
+        if (justCompleted && row.CountedAt is null && (chapter.Number is null || await CountsAloneAsync(chapter, wasUnread, ct)))
         {
             db.StatsEvents.Add(await progress.UnnumberedReadEventAsync(UserId, slice.Series.Id, slice.Series.Title, at, ct,
                 Chapter.IsVolumeEntry(chapter) ? StatsEventType.VolumesRead : StatsEventType.ChaptersRead));
@@ -1017,11 +1018,29 @@ public class ReaderService(
     /// Whether a numbered chapter just finished is counted on its own: the numbers start over in each volume, and
     /// it was not read in another language before.
     /// </summary>
-    private async Task<bool> CountsAloneAsync(Chapter chapter, CancellationToken ct) =>
-        await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct) &&
-        !await db.ChapterProgress.AnyAsync(p => p.SeriesId == chapter.SeriesId && p.ChapterId != chapter.Id &&
-            (p.Completed || p.CountedAt != null) &&
-            db.Chapters.Any(c => c.Id == p.ChapterId && c.Number == chapter.Number && c.Volume == chapter.Volume), ct);
+    /// <param name="wasUnread">
+    /// It had been marked unread. In the first volume the mark may have counted it then, before a second volume was
+    /// listed or before chapters were counted this way, which left no <see cref="ChapterProgress.CountedAt"/>.
+    /// </param>
+    private async Task<bool> CountsAloneAsync(Chapter chapter, bool wasUnread, CancellationToken ct)
+    {
+        if (!await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct) ||
+            await db.ChapterProgress.AnyAsync(p => p.SeriesId == chapter.SeriesId && p.ChapterId != chapter.Id &&
+                ((p.Completed && !p.Watched) || p.CountedAt != null) &&
+                db.Chapters.Any(c => c.Id == p.ChapterId && c.Number == chapter.Number && c.Volume == chapter.Volume), ct))
+        {
+            return false;
+        }
+
+        if (!wasUnread ||
+            chapter.Volume != await db.Chapters.Where(c => c.SeriesId == chapter.SeriesId && c.Number != null).MinAsync(c => c.Volume, ct))
+        {
+            return true;
+        }
+
+        var mark = await db.ReadingStates.Where(s => s.SeriesId == chapter.SeriesId).MaxAsync(s => (double?)s.MaxChapter, ct);
+        return (double)chapter.Number!.Value > (mark ?? 0);
+    }
 
     // Never fatal: a sitting is a side stat, so a failure here must not cost the progress write
     // or the completion events.

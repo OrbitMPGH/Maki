@@ -157,6 +157,25 @@ public class SeriesNeedingTopUpTests : IDisposable
     }
 
     [Fact]
+    public async Task A_chapter_mark_beside_whole_volumes_does_not_skip_the_next_volume()
+    {
+        var (id, c) = SeedRestarting(onDisk: 0, read: 0);
+        using (var db = _db.NewContext())
+        {
+            // A whole-volume mark of 1 and the number its last chapter had.
+            db.ReadingStates.Add(new ReadingState { UserId = 1, SeriesId = id, Title = "t", MaxChapter = 3, MaxVolume = 1, UpdatedAt = DateTime.UtcNow });
+            // Listed without a volume: past every volume, so never behind the mark.
+            db.Chapters.Add(new Chapter { SeriesId = id, Number = 2, Language = "en", Wanted = true });
+            db.SaveChanges();
+        }
+
+        var batch = await Batch(limit: 5, size: 10);
+
+        Assert.Equal(c[3..], batch![..6]);
+        Assert.Equal(7, batch.Count);
+    }
+
+    [Fact]
     public void A_wall_in_one_volume_stops_the_volumes_after_it_when_the_numbers_start_over()
     {
         Chapter Ch(int id, int volume, decimal n) => new() { Id = id, Number = n, Volume = volume, Language = "en" };
