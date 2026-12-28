@@ -1,4 +1,5 @@
 using Maki.Api.Services;
+using Maki.Core.Recommendations;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.Tests;
 using Microsoft.Data.Sqlite;
@@ -112,6 +113,32 @@ public sealed class ContentCeilingTests : IDisposable
         Assert.Equal((4, 2, 1980, 80d), (all!.WorkCount, all.InLibrary, all.ActiveSince, all.AverageScore));
     }
 
+    [Fact]
+    public async Task ACreatorsFiguresAndCountLeaveOutTheNeverShowList()
+    {
+        _dump.AddSeries(200, "Kept", year: 2001, rating: 70, authorsJson: """["Circle D"]""", genresJson: """["Drama"]""")
+            .AddSeries(201, "Hidden", year: 1994, rating: 90, authorsJson: """["Circle D"]""", genresJson: """["Horror"]""");
+        var request = new CreatorRequest("Circle D", Filters: new RecommendationFilters(
+            ContentRatings: ContentRating.All, Hidden: [new CatalogueTerm(CatalogueRules.Genre, "Horror")]));
+
+        var profile = await Discover().GetCreatorAsync(
+            request, default, ContentRating.Pornographic, new HashSet<long> { 200, 201 });
+
+        Assert.Equal((1, 1, 2001, 70d), (profile!.WorkCount, profile.InLibrary, profile.ActiveSince, profile.AverageScore));
+        Assert.Equal(["Kept"], profile.Items.Select(i => i.Title));
+    }
+
+    [Fact]
+    public async Task HiddenWorksComeFromTheIndexAndTheDumpForWhatItLacks()
+    {
+        _dump.AddSeries(103, "Only In The Dump", genresJson: """["Horror"]""").AddSeries(104, "Fine", genresJson: """["Drama"]""");
+
+        var hidden = await Discover().HiddenWorksAsync(
+            Build(), [100L, 101L, 103L, 104L], [new CatalogueTerm(CatalogueRules.Genre, "Horror")], null, default);
+
+        Assert.Equal([101L, 103L], hidden.Order());
+    }
+
     [Theory]
     [InlineData(CreditRole.Publisher, "newest", "author", "studio")]
     [InlineData(CreditRole.Any, "newest", "studio")]
@@ -187,7 +214,7 @@ public sealed class ContentCeilingTests : IDisposable
                 Chapters: Enumerable.Repeat(100, count).ToArray(),
                 Types: new byte[count],
                 Statuses: new byte[count],
-                Genres: JaggedInts.From(new int[count][]),
+                Genres: JaggedInts.From([[], [0], []]),
                 Authors: JaggedInts.From(new int[count][]),
                 Artists: JaggedInts.From(new int[count][]),
                 Popularity: Enumerable.Repeat(VectorIndex.Unknown, count).ToArray(),
@@ -196,7 +223,7 @@ public sealed class ContentCeilingTests : IDisposable
                 Franchise: Enumerable.Repeat(VectorIndex.Unknown, count).ToArray()),
             new VectorIndexVocabularies(
                 new Dictionary<string, byte>(), new Dictionary<string, byte>(),
-                new Dictionary<string, int>(), new Dictionary<string, int>(),
+                new Dictionary<string, int> { ["Horror"] = 0 }, new Dictionary<string, int>(),
                 new Dictionary<string, int[]>(),
                 new Dictionary<string, byte>
                 {
