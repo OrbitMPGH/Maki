@@ -781,4 +781,22 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
 
         Assert.NotEqual(PageConversionEstimateService.Hash(webp), PageConversionEstimateService.Hash(avif));
     }
+
+    [Fact]
+    public async Task An_undo_that_is_not_saved_puts_both_copies_back()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var original = File.ReadAllBytes(path);
+        await ConvertAsync(fileId, null);
+        using var cut = new CutOff(_world.Paths, db => db.ChangeTracker.Entries<PageConversionHistory>()
+            .Any(e => e.State == EntityState.Modified), _world.Library);
+
+        await cut.AssertUndoneAsync(_world.Db, db => Undo(db).Undo.UndoAsync(_world.SeriesId, false, false, CancellationToken.None));
+
+        Assert.Null(History(fileId).UndoneAtUtc);
+        using var again = _world.Db.NewContext();
+        Assert.Equal(1, (await Undo(again).Undo.UndoAsync(_world.SeriesId, false, false, CancellationToken.None))!.Restored);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.False(File.Exists(PageConversionUndoService.AsidePath(_world.Library, fileId)));
+    }
 }

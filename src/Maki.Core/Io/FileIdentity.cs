@@ -13,7 +13,7 @@ public enum FileSameness
 }
 
 /// <summary>
-/// Whether two paths open one file, from the filesystem's own identity: device and inode on Linux,
+/// Whether two paths open one file, from the filesystem's own identity: device and inode on Linux and macOS,
 /// volume serial and file index on Windows. Path strings cannot answer it: two roots can name one
 /// share (<c>Z:\Manga</c> and <c>\\nas\manga</c>), and a case-insensitive mount opens two spellings
 /// as one file. Anything that acts on "these are two copies" must treat <see cref="FileSameness.Unknown"/>
@@ -70,6 +70,14 @@ public static class FileIdentity
                     ? (BitConverter.ToUInt64(buffer, 0), BitConverter.ToUInt64(buffer, 8))
                     : null;
             }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                var buffer = new byte[256];
+                return Darwin.Stat(path, buffer) == 0
+                    ? (BitConverter.ToUInt32(buffer, 0), BitConverter.ToUInt64(buffer, 8))
+                    : null;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EntryPointNotFoundException
                                        or DllNotFoundException or ArgumentException or NotSupportedException)
@@ -89,7 +97,7 @@ public static class FileIdentity
                 return OfWindowsHandle(handle);
             }
 
-            if (OperatingSystem.IsLinux() && Environment.Is64BitProcess &&
+            if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux() && Environment.Is64BitProcess &&
                 RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64)
             {
                 Span<byte> buffer = stackalloc byte[256];
@@ -102,11 +110,11 @@ public static class FileIdentity
                     {
                         fixed (byte* ptr = buffer)
                         {
-                            if (fstat(fd, ptr) != 0) return null;
+                            if ((OperatingSystem.IsMacOS() ? Darwin.FStat(fd, ptr) : fstat(fd, ptr)) != 0) return null;
                         }
                     }
 
-                    var dev = BitConverter.ToUInt64(buffer);
+                    var dev = OperatingSystem.IsMacOS() ? BitConverter.ToUInt32(buffer) : BitConverter.ToUInt64(buffer);
                     var ino = BitConverter.ToUInt64(buffer[8..]);
                     return ino == 0 ? null : (dev, ino);
                 }

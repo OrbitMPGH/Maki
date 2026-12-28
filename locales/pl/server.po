@@ -2521,6 +2521,12 @@ msgstr "Ta seria jest zarchiwizowana. Najpierw przywróć ją do biblioteki."
 msgid "error.series.archivedExists"
 msgstr "Ta seria jest zarchiwizowana. Przywróć ją zamiast tego."
 
+#. {folder} is the path of the root folder the series would move to, and is never translated.
+#. English: Maki could not read {folder}, so nothing was moved. Check that it is mounted.
+#: src/Maki.Api/Services/SeriesMoveService.cs
+msgid "error.series.destinationUnavailable"
+msgstr ""
+
 #. {folder} is an absolute filesystem path and is never translated.
 #. English: Destination folder already exists: {folder}
 #: src/Maki.Api/Controllers/SeriesController.cs

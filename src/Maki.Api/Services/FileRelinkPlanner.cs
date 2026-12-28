@@ -204,6 +204,15 @@ public class FileRelinkPlanner(
         var supersededPaths = plan.Files
             .Where(f => f.Superseded && confirmed.Contains(LibraryPaths.ComparisonKey(f.RelativePath)))
             .Select(f => f.RelativePath).ToHashSet(StringComparer.Ordinal);
+        void LetGo(ChapterFile? record)
+        {
+            if (record is not null)
+            {
+                archives.Invalidate(record.Id);
+                db.ChapterFiles.Remove(record);
+            }
+        }
+
         var toDelete = new List<(string AbsolutePath, long Size, ChapterFile? Record, string RelativePath)>();
         if (deleteSuperseded)
         {
@@ -228,19 +237,14 @@ public class FileRelinkPlanner(
                 {
                     logger.LogInformation("Kept superseded {File} on disk: another record still points at it", target.AbsolutePath);
                     kept++;
-                }
-
-                if (candidate.Record is not null)
-                {
-                    archives.Invalidate(candidate.Record.Id);
-                    db.ChapterFiles.Remove(candidate.Record);
+                    LetGo(candidate.Record);
                 }
             }
         }
 
         // To the recycle bin, like every other delete a user confirms: a superseded file can be the only
-        // copy of a chapter the volume was wrongly taken to hold. Entries are saved with the rows they
-        // replace, before any file moves; a file the bin cannot take stays where it is.
+        // copy of a chapter the volume was wrongly taken to hold. Entries are saved before any file moves,
+        // and a row goes only once its file is in the bin; a file the bin cannot take stays with its row.
         var refusal = toDelete.Count > 0 ? deletion.Bin.Refusal(rootPath, toDelete.Select(d => d.AbsolutePath)) : null;
         if (refusal is not null)
         {
@@ -251,17 +255,18 @@ public class FileRelinkPlanner(
         }
 
         var binned = toDelete
-            .Select(d => (d.Size, Entry: deletion.Bin.Record(series, rootPath, d.RelativePath, d.AbsolutePath, d.Record, [],
+            .Select(d => (d.Size, d.Record, Entry: deletion.Bin.Record(series, rootPath, d.RelativePath, d.AbsolutePath, d.Record, [],
                 RecycleReason.DeleteFile)))
             .ToList();
         await db.SaveChangesAsync(ct);
         var stuck = new List<RecycleBinEntry>();
-        foreach (var (size, entry) in binned)
+        foreach (var (size, record, entry) in binned)
         {
             if (await deletion.Bin.MoveInAsync(entry, CancellationToken.None))
             {
                 freed += size;
                 deleted++;
+                LetGo(record);
             }
             else
             {
@@ -271,6 +276,7 @@ public class FileRelinkPlanner(
         }
 
         await deletion.Bin.ForgetAsync(stuck);
+        await db.SaveChangesAsync(CancellationToken.None);
 
         foreach (var id in touched)
         {

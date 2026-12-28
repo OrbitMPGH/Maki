@@ -43,6 +43,16 @@ public static class RestoreBootstrap
     /// <param name="stamp">Sets a file's write time.</param>
     internal static void ApplyPendingRestore(AppPaths paths, ILogger logger, Action<string, DateTime> stamp)
     {
+        // Left by a kill while config.json was being saved, with the same secrets in it.
+        try
+        {
+            File.Delete(paths.ConfigFile + ".tmp");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Could not delete {Path}: {Error}", paths.ConfigFile + ".tmp", ex.Message);
+        }
+
         var stagedDb = Path.Combine(paths.RestorePendingDir, "maki.db");
         // The folder goes only once a restore is settled, so with it still here and no live database, an earlier
         // start put the database aside and got no further. The copies beside it are that database's.

@@ -1112,7 +1112,7 @@ try
     builder.Services.AddHostedService<SeriesBulkWorker>();
     builder.Services.AddScoped(sp => new SeriesMoveService(sp.GetRequiredService<MakiDbContext>(),
         sp.GetRequiredService<Maki.Core.Security.ICurrentUser>(), sp.GetRequiredService<KavitaScanService>(),
-        sp.GetRequiredService<ILogger<SeriesMoveService>>(), sp.GetRequiredService<ReaderArchiveCache>()));
+        sp.GetRequiredService<ILogger<SeriesMoveService>>(), sp.GetRequiredService<ReaderArchiveCache>(), sp.GetRequiredService<AppPaths>()));
     builder.Services.AddScoped<TorrentImportService>();
     builder.Services.AddScoped<SeriesMetadataRefreshService>();
     builder.Services.AddScoped<SeriesMetadataChangeLog>();
@@ -1899,6 +1899,10 @@ try
                 throw;
             }
         }
+        // First, so everything below finds the files where the rows say.
+        try { MoveJournal.RecoverAsync(db, paths, startupLog, CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted file moves failed; continuing startup"); }
+
         // Recovery handles each operation on its own; this catch is for anything else (a locked
         // database, a bad row), so an interrupted health operation never stops the start.
         try { scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult(); }

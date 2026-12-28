@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Maki.Api.Configuration;
 using Maki.Api.Localization;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
@@ -95,10 +96,11 @@ public class SeriesRenameService(
     KavitaScanService kavitaScans,
     ILocalizer localizer,
     ILogger<SeriesRenameService> logger,
-    SourceRegistry? sources = null)
+    SourceRegistry? sources = null,
+    AppPaths? paths = null)
 {
     /// <summary>Suffix for the two-step move a case-only rename needs on Windows.</summary>
-    private const string TempSuffix = ".maki-rename";
+    internal const string TempSuffix = ".maki-rename";
 
     /// <summary>
     /// Name a file is staged under while it steps aside for a swap. Keeps the extension at the
@@ -343,7 +345,8 @@ public class SeriesRenameService(
 
         var warnings = new List<string>();
         var occupied = new OccupiedNames();
-        var moves = new List<Move>();
+        using var journal = MoveJournal.Begin(paths, MoveCommit.SeriesRenamed, series.Id, [series.RootFolder], logger,
+            value: plan.FolderChanged ? plan.FolderTo : null);
         var folderMissing = plan.FolderChanged && !Directory.Exists(oldFolder);
 
         if (plan.FolderChanged && !folderMissing)
@@ -356,12 +359,13 @@ public class SeriesRenameService(
 
             try
             {
+                journal.Moving(oldFolder, newFolder, folder: true);
                 MovePath(oldFolder, newFolder, Directory.Move);
-                moves.Add(new Move(oldFolder, newFolder, IsFolder: true));
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Could not rename series folder for {Title}", series.Title);
+                await journal.PutBackAsync();
                 return new SeriesRenameResult(plan, false,
                     localizer.Get("error.seriesRename.folderFailed"), []);
             }
@@ -387,9 +391,9 @@ public class SeriesRenameService(
             var staged = StagedName(from);
             try
             {
+                journal.Moving(from, staged, fileId: file.ChapterFileId);
                 System.IO.File.Move(from, staged);
                 occupied.Moved(from, staged);
-                moves.Add(new Move(from, staged, IsFolder: false));
                 sources[file.ChapterFileId] = staged;
             }
             catch (Exception ex)
@@ -431,7 +435,7 @@ public class SeriesRenameService(
                 {
                     from = Path.GetFileName(file.From), to = Path.GetFileName(file.To)
                 }));
-                renamed.Add(file with { To = StayPut(root, from, original, occupied, moves) });
+                renamed.Add(file with { To = StayPut(root, file.ChapterFileId, from, original, occupied, journal) });
                 continue;
             }
 
@@ -446,75 +450,75 @@ public class SeriesRenameService(
 
             try
             {
+                journal.Moving(from, to, fileId: file.ChapterFileId);
                 MovePath(from, to, (s, d) => System.IO.File.Move(s, d));
                 occupied.Moved(from, to);
-                moves.Add(new Move(from, to, IsFolder: false));
                 renamed.Add(file);
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Could not rename {From} for {Title}", file.From, series.Title);
                 warnings.Add(localizer.Get("error.seriesRename.fileFailed", new { file = Path.GetFileName(file.From) }));
-                renamed.Add(file with { To = StayPut(root, from, original, occupied, moves) });
+                renamed.Add(file with { To = StayPut(root, file.ChapterFileId, from, original, occupied, journal) });
             }
         }
 
         // Once anything has moved, a cancelled request must not leave the rows describing the old
         // layout. One save for the whole series: a half-written set of paths is far worse to
         // recover from than a rename that failed outright.
-        var saveToken = moves.Count > 0 ? CancellationToken.None : ct;
-        series.FolderName = plan.FolderTo;
-        var byId = renamed
-            .Where(f => !string.Equals(f.From, f.To, StringComparison.Ordinal))
-            .ToDictionary(f => f.ChapterFileId, f => f.To);
-        if (plan.FolderChanged)
-        {
-            // The folder move carried every file in it, including the ones the plan leaves alone
-            // (no chapter to name them after). Their rows follow, or they read as missing beside an
-            // unlinked copy of themselves.
-            var planned = plan.Files.Select(f => f.ChapterFileId).ToList();
-            var unplanned = await db.ChapterFiles.AsNoTracking()
-                .Where(f => f.SeriesId == series.Id && !planned.Contains(f.Id))
-                .Select(f => new { f.Id, f.RelativePath })
-                .ToListAsync(saveToken);
-            foreach (var file in unplanned)
-            {
-                if (TailUnder(plan.FolderFrom, file.RelativePath) is { } tail)
-                {
-                    var to = Path.Combine(plan.FolderTo, tail);
-                    if (folderMissing && !System.IO.File.Exists(Path.Combine(root, to)))
-                    {
-                        continue;
-                    }
-
-                    byId[file.Id] = to;
-                    renamed.Add(new SeriesRenameFile(file.Id, file.RelativePath, to));
-                }
-            }
-        }
-
-        if (byId.Count > 0)
-        {
-            var ids = byId.Keys.ToList();
-            var rows = await db.ChapterFiles.Where(f => ids.Contains(f.Id)).ToListAsync(saveToken);
-            foreach (var row in rows)
-            {
-                // A folder-only move keeps the release's own file name.
-                if (!string.Equals(Path.GetFileName(row.RelativePath), Path.GetFileName(byId[row.Id]),
-                        StringComparison.Ordinal))
-                {
-                    row.NamedByMaki = true;
-                }
-
-                row.RelativePath = byId[row.Id];
-            }
-        }
-
-        // The health inventory follows in the same save. Left at the old paths, the next series scan
-        // verified each file at its new path and flagged it identical to its own old row.
+        var saveToken = journal.HasMoves ? CancellationToken.None : ct;
         List<string> retiredHashes;
         try
         {
+            series.FolderName = plan.FolderTo;
+            var byId = renamed
+                .Where(f => !string.Equals(f.From, f.To, StringComparison.Ordinal))
+                .ToDictionary(f => f.ChapterFileId, f => f.To);
+            if (plan.FolderChanged)
+            {
+                // The folder move carried every file in it, including the ones the plan leaves alone
+                // (no chapter to name them after). Their rows follow, or they read as missing beside an
+                // unlinked copy of themselves.
+                var planned = plan.Files.Select(f => f.ChapterFileId).ToList();
+                var unplanned = await db.ChapterFiles.AsNoTracking()
+                    .Where(f => f.SeriesId == series.Id && !planned.Contains(f.Id))
+                    .Select(f => new { f.Id, f.RelativePath })
+                    .ToListAsync(saveToken);
+                foreach (var file in unplanned)
+                {
+                    if (TailUnder(plan.FolderFrom, file.RelativePath) is { } tail)
+                    {
+                        var to = Path.Combine(plan.FolderTo, tail);
+                        if (folderMissing && !System.IO.File.Exists(Path.Combine(root, to)))
+                        {
+                            continue;
+                        }
+
+                        byId[file.Id] = to;
+                        renamed.Add(new SeriesRenameFile(file.Id, file.RelativePath, to));
+                    }
+                }
+            }
+
+            if (byId.Count > 0)
+            {
+                var ids = byId.Keys.ToList();
+                var rows = await db.ChapterFiles.Where(f => ids.Contains(f.Id)).ToListAsync(saveToken);
+                foreach (var row in rows)
+                {
+                    // A folder-only move keeps the release's own file name.
+                    if (!string.Equals(Path.GetFileName(row.RelativePath), Path.GetFileName(byId[row.Id]),
+                            StringComparison.Ordinal))
+                    {
+                        row.NamedByMaki = true;
+                    }
+
+                    row.RelativePath = byId[row.Id];
+                }
+            }
+
+            // The health inventory follows in the same save. Left at the old paths, the next series scan
+            // verified each file at its new path and flagged it identical to its own old row.
             var repathed = renamed
                 .Where(f => !string.Equals(f.From, f.To, StringComparison.Ordinal))
                 .GroupBy(f => f.From, StringComparer.Ordinal)
@@ -523,12 +527,12 @@ public class SeriesRenameService(
             retiredHashes = await HealthInventory.RepathAsync(db, series.RootFolderId,
                 repathed, folderMoved ? plan.FolderFrom : null, folderMoved ? plan.FolderTo : null, saveToken);
             await db.SaveChangesAsync(saveToken);
+            journal.Settled();
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Saving the rename of {Title} failed; reversing {Count} moves",
-                series.Title, moves.Count);
-            UndoMoves(moves, series.Title);
+            logger.LogError(ex, "Saving the rename of {Title} failed; moving its files back", series.Title);
+            await journal.SettleAsync(db);
             DiscardPending();
             throw;
         }
@@ -642,24 +646,22 @@ public class SeriesRenameService(
         }
     }
 
-    private sealed record Move(string From, string To, bool IsFolder);
-
     /// <summary>
     /// Where a file that did not reach its target ends up, relative to the root. A file staged
     /// aside for a swap goes back to its own name when that is still free; otherwise it stays
     /// where it is, and the row records that rather than a path nothing answers to.
     /// </summary>
     private string StayPut(
-        string root, string current, string original, OccupiedNames occupied, List<Move> moves)
+        string root, int fileId, string current, string original, OccupiedNames occupied, MoveJournal journal)
     {
         if (!string.Equals(current, original, StringComparison.Ordinal) &&
             System.IO.File.Exists(current) && !occupied.Taken(original))
         {
             try
             {
+                journal.Moving(current, original, fileId: fileId);
                 System.IO.File.Move(current, original);
                 occupied.Moved(current, original);
-                moves.Add(new Move(current, original, IsFolder: false));
                 current = original;
             }
             catch (Exception ex)
@@ -671,33 +673,7 @@ public class SeriesRenameService(
         return Path.GetRelativePath(root, current);
     }
 
-    private void UndoMoves(List<Move> moves, string title)
-    {
-        for (var i = moves.Count - 1; i >= 0; i--)
-        {
-            var move = moves[i];
-            try
-            {
-                if (move.IsFolder)
-                {
-                    MovePath(move.To, move.From, Directory.Move);
-                }
-                else
-                {
-                    MovePath(move.To, move.From, (s, d) => System.IO.File.Move(s, d));
-                }
-
-                logger.LogInformation("Reversed rename of {To} to {From} for {Title}", move.To, move.From, title);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Could not reverse rename of {To} to {From} for {Title}",
-                    move.To, move.From, title);
-            }
-        }
-    }
-
-    private static bool SamePathIgnoringCase(string a, string b) =>
+    internal static bool SamePathIgnoringCase(string a, string b) =>
         !string.Equals(a, b, StringComparison.Ordinal) &&
         string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 

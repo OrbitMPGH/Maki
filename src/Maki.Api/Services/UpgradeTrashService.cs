@@ -458,6 +458,11 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         var cutoff = DateTime.UtcNow.AddDays(-options.TrashRetentionDays);
         var binCutoff = DateTime.UtcNow.AddDays(-await RecycleBin.RetentionDaysAsync(settings, ct));
         var purged = await PurgeBinAsync(binCutoff, ct);
+        if (paths is not null)
+        {
+            await MoveJournal.RecoverAsync(db, paths, logger, ct);
+        }
+
         var interrupted = paths is null ? new HashSet<string>() : await SwapJournal.RecoverAsync(db, paths, logger, ct);
 
         var roots = await db.Series.IgnoreQueryFilters()
@@ -588,7 +593,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     var named = inBin
                         ? await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct)
                         : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full) ||
-                          (paths is not null && SwapJournal.Names(paths, full));
+                          (paths is not null && (SwapJournal.Names(paths, full) || MoveJournal.Names(paths, full)));
                     if (!named)
                     {
                         File.Delete(file);

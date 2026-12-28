@@ -1157,16 +1157,19 @@ public class LibraryImportService(
                     return new ImportResult(item.FolderName, false, localizer.Get("error.series.archived"));
                 }
 
+                using var journal = MoveJournal.Begin(paths, MoveCommit.SeriesHasFiles, existingSeries.Id, [rootFolder], logger,
+                    previous: existingSeries);
                 try
                 {
                     reimported = await ReimportIntoExistingAsync(
                         existingSeries, rootFolder, item, sourceDir, updateComicInfo, operationId, restoring, gathered,
-                        ct);
+                        journal, ct);
+                    journal.Settled();
                 }
                 catch (Exception ex)
                 {
                     return await RecoverFailedImportAsync(
-                        existingSeries, item, existingSeries.FolderName, created: false, ex, owedLink);
+                        existingSeries, item, existingSeries.FolderName, created: false, ex, owedLink, journal: journal);
                 }
             }
 
@@ -1398,7 +1401,7 @@ public class LibraryImportService(
     /// </summary>
     private async Task<ImportResult> RecoverFailedImportAsync(
         Series series, ImportRequestItem item, string folderName, bool created, Exception ex,
-        PendingImportLink owedLink, (string From, string To)? renamed = null)
+        PendingImportLink owedLink, (string From, string To)? renamed = null, MoveJournal? journal = null)
     {
         logger.LogError(ex, "Import of '{Folder}' into series {SeriesId} failed part way", item.FolderName, series.Id);
         var none = CancellationToken.None;
@@ -1408,6 +1411,12 @@ public class LibraryImportService(
         {
             db.ChangeTracker.Clear();
             var linkedAny = await db.ChapterFiles.AnyAsync(f => f.SeriesId == seriesId, none);
+            // The folder goes back under its own name, or the scan no longer offers it for another try.
+            if (!linkedAny && journal is not null && await journal.SettleAsync(db))
+            {
+                return new ImportResult(item.FolderName, false, localizer.Get("error.libraryImport.failed"));
+            }
+
             if (created && !linkedAny)
             {
                 if (await db.Series.FindAsync([seriesId], none) is { } row)
@@ -1778,7 +1787,8 @@ public class LibraryImportService(
     /// </summary>
     private async Task<ImportResult> ReimportIntoExistingAsync(
         Series series, RootFolder rootFolder, ImportRequestItem item, string sourceDir,
-        bool updateComicInfo, string? operationId, bool restore, IReadOnlyList<string> gathered, CancellationToken ct)
+        bool updateComicInfo, string? operationId, bool restore, IReadOnlyList<string> gathered,
+        MoveJournal journal, CancellationToken ct)
     {
         var standardName = await naming.BuildSeriesFolderNameAsync(series, ct);
         var namingMode = await GetFolderNamingModeAsync(ct);
@@ -1809,6 +1819,7 @@ public class LibraryImportService(
         {
             targetDir = TargetDirOf(rootFolder.Path, decision.TargetName);
             await events.ImportProgress(item.FolderName, ImportStage.RenamingFolder, operationId: operationId);
+            journal.Moving(sourceDir, targetDir, folder: true);
             SeriesRenameService.MovePath(sourceDir, targetDir, Directory.Move);
             logger.LogInformation("Renamed '{Old}' -> '{New}'", item.FolderName, decision.TargetName);
         }
@@ -1818,7 +1829,8 @@ public class LibraryImportService(
             // was added), so fold the scanned folder's files into it.
             targetDir = TargetDirOf(rootFolder.Path, decision.TargetName);
             await events.ImportProgress(item.FolderName, ImportStage.MergingFolder, operationId: operationId);
-            var (collided, stuck) = MergeDirectory(sourceDir, targetDir, operations.Moved);
+            var (collided, stuck) = MergeDirectory(sourceDir, targetDir, operations.Moved,
+                (from, to) => journal.Moving(from, to));
             logger.LogInformation("Merged '{Old}' into existing '{New}'", item.FolderName, decision.TargetName);
             if (collided.Count > 0)
             {
@@ -2095,7 +2107,7 @@ public class LibraryImportService(
     /// name the target already had, and those that would not move.
     /// </summary>
     internal static (List<string> Collided, List<string> Stuck) MergeDirectory(
-        string sourceDir, string targetDir, List<string>? moved = null)
+        string sourceDir, string targetDir, List<string>? moved = null, Action<string, string>? moving = null)
     {
         var collided = new List<string>();
         var stuck = new List<string>();
@@ -2113,6 +2125,7 @@ public class LibraryImportService(
             // the merge halfway with the moves made so far unrecorded, so the import could not be undone.
             try
             {
+                moving?.Invoke(file, dest);
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 File.Move(file, dest);
             }
