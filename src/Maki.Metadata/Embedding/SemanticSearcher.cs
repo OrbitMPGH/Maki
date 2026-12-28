@@ -263,9 +263,11 @@ public class SemanticSearcher(
     /// titles and credits recognised, the answer carries <see cref="SemanticSearchOutcome.RankedIds"/> without
     /// their cards, or nothing at all when <paramref name="rankOthers"/> is false.
     /// </summary>
+    /// <param name="knownExact">The series titled exactly like <paramref name="query"/>, when the caller has looked them up.</param>
     internal async Task<SemanticSearchOutcome> SearchAsync(
         string query, RecommendationFilters? filters, int limit,
-        Func<SemanticSearchOutcome, bool>? isName, bool rankOthers, CancellationToken ct)
+        Func<SemanticSearchOutcome, bool>? isName, bool rankOthers, CancellationToken ct,
+        IReadOnlySet<long>? knownExact = null)
     {
         query = query?.Trim() ?? string.Empty;
         if (query.Length == 0)
@@ -276,6 +278,10 @@ public class SemanticSearcher(
         limit = Math.Clamp(limit, 1, 200);
 
         var parsed = CatalogueQuery.Parse(query);
+        if (parsed.FreeText != query)
+        {
+            knownExact = null;
+        }
 
         // Start independent cold loads concurrently when the vector index is already loaded or has
         // an on-disk snapshot ready to reload. When no index exists or a from-scratch build is in
@@ -293,7 +299,7 @@ public class SemanticSearcher(
             indexReadyOrSnapshotted && !parsed.HasCredits && parsed.FreeText.Length > 0
                 // On its own thread: SQLite answers synchronously, so calling it here would finish the
                 // title lookup before the query model starts.
-                ? Task.Run(() => GetLexicalRanksAsync(parsed.FreeText, filters, null, ct), ct)
+                ? Task.Run(() => GetLexicalRanksAsync(parsed.FreeText, filters, null, knownExact, ct), ct)
                 : null;
 
         var index = await indexTask;
@@ -369,7 +375,7 @@ public class SemanticSearcher(
         var pool = Math.Clamp(limit * tuning.PoolMultiplier, tuning.PoolMin, tuning.PoolMax);
 
         var started = DateTime.UtcNow;
-        lexicalTask ??= Task.Run(() => GetLexicalRanksAsync(text, filters, credits.SeriesIds, ct), ct);
+        lexicalTask ??= Task.Run(() => GetLexicalRanksAsync(text, filters, credits.SeriesIds, text == query ? knownExact : null, ct), ct);
         var tokens = CatalogueText.Tokenize(text);
 
         // Only when no explicit credit term was given, since one of those has already narrowed everything.
@@ -1245,7 +1251,8 @@ public class SemanticSearcher(
     /// </summary>
     private async Task<(IReadOnlyList<(long Id, int Rank)> Ranks, string? Corrected,
         IReadOnlySet<long> ExactTitles, IReadOnlyDictionary<long, int> NearTitles, bool PartOfTitle)> GetLexicalRanksAsync(
-        string query, RecommendationFilters? filters, IReadOnlyCollection<long>? restrictToIds, CancellationToken ct)
+        string query, RecommendationFilters? filters, IReadOnlyCollection<long>? restrictToIds, IReadOnlySet<long>? exactTitles,
+        CancellationToken ct)
     {
         try
         {
@@ -1259,7 +1266,7 @@ public class SemanticSearcher(
             // Depth stays at the store's default rather than the fusion pool: every weight in
             // SearchTuning was measured against a 20-deep lexical channel, and widening it here
             // would quietly re-tune all of them.
-            var context = await localStore.GetLexicalContextAsync(query, maxAllowed, restrictToIds, ct: ct);
+            var context = await localStore.GetLexicalContextAsync(query, maxAllowed, restrictToIds, exactTitles: exactTitles, ct: ct);
             return (context.Ranks, context.CorrectedQuery, context.ExactTitles, context.NearTitles, context.PartOfTitle);
         }
         catch (SqliteException ex)

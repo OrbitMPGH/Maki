@@ -57,9 +57,15 @@ public partial class DescriptiveSearcher
     [GeneratedRegex(@"^(?:\s*(?:,|/|&|\+|\band\b|\bor\b|\bx\b))+\s*", RegexOptions.IgnoreCase)]
     private static partial Regex TitleJoinRegex();
 
+    /// <summary>What was looked up on the way to no answer, so the ranking after it need not ask again.</summary>
+    private sealed class AskedTitles
+    {
+        public IReadOnlySet<long>? Exact { get; set; }
+    }
+
     /// <summary>An answer read straight from the catalogue, or null when the query needs the usual ranking.</summary>
     private async Task<DescriptiveSearchOutcome?> AnswerRequestAsync(
-        string query, SearchRequest request, RecommendationFilters? filters, int limit, CancellationToken ct)
+        string query, SearchRequest request, RecommendationFilters? filters, int limit, AskedTitles asked, CancellationToken ct)
     {
         if (CatalogueQuery.Parse(query).HasCredits
             || await cache.GetAsync(ct) is not { } index || index.Count < MinIndexed
@@ -74,7 +80,7 @@ public partial class DescriptiveSearcher
             return null;
         }
 
-        var exact = await semanticSearcher.ExactTitlesAsync([query], ct);
+        var exact = asked.Exact = await semanticSearcher.ExactTitlesAsync([query], ct);
         if (words.Length <= MaxShortNameWords && await AnswerShortNameAsync(index, query, words, exact, filters, limit, ct) is { } known)
         {
             return known;

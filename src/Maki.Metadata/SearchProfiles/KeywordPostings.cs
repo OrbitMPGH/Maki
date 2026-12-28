@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace Maki.Metadata.SearchProfiles;
 
@@ -233,29 +234,32 @@ internal static partial class KeywordPostings
         tx.Commit();
     }
 
+    /// <summary>
+    /// A blob where SQLite holds it, good until the reader moves on or closes. Copied out, the ids and lengths
+    /// alone are 1.5 MB of garbage a search.
+    /// </summary>
+    private static ReadOnlySpan<byte> Blob(SqliteDataReader row, int column) => raw.sqlite3_column_blob(row.Handle, column);
+
     /// <summary>Series matching any of <paramref name="terms"/>, best first, with their BM25 strength (higher is better).</summary>
     internal static List<(long Id, double Score)> Search(string path, IReadOnlyList<string> terms, int limit)
     {
         using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
         conn.Open();
-        string tokenizer;
-        byte[] ids;
-        byte[] lengthBytes;
-        using (var read = conn.CreateCommand())
+        using var documents = conn.CreateCommand();
+        documents.CommandText = "SELECT tokenizer, ids, lengths FROM documents";
+        using var row = documents.ExecuteReader();
+        if (!row.Read())
         {
-            read.CommandText = "SELECT tokenizer, ids, lengths FROM documents";
-            using var reader = read.ExecuteReader();
-            if (!reader.Read())
-            {
-                return [];
-            }
-
-            tokenizer = reader.GetString(0);
-            ids = (byte[])reader.GetValue(1);
-            lengthBytes = (byte[])reader.GetValue(2);
+            return [];
         }
 
-        var lengths = MemoryMarshal.Cast<byte, int>(lengthBytes);
+        var ids = MemoryMarshal.Cast<byte, long>(Blob(row, 1));
+        var lengths = MemoryMarshal.Cast<byte, int>(Blob(row, 2));
+        if (ids.Length != lengths.Length)
+        {
+            throw new InvalidOperationException("The keyword index is damaged.");
+        }
+
         long tokens = 0;
         foreach (var length in lengths)
         {
@@ -270,17 +274,17 @@ internal static partial class KeywordPostings
             using var read = conn.CreateCommand();
             read.CommandText = "SELECT docs, hits FROM postings WHERE term = $t";
             var pTerm = read.Parameters.Add("$t", SqliteType.Text);
-            foreach (var term in Tokenize(conn, tokenizer, terms))
+            foreach (var term in Tokenize(conn, row.GetString(0), terms))
             {
                 pTerm.Value = term;
                 using var reader = read.ExecuteReader();
                 if (reader.Read())
                 {
-                    AddTerm(scores, lengths, average, reader.GetInt64(0), (byte[])reader.GetValue(1));
+                    AddTerm(scores, lengths, average, reader.GetInt64(0), Blob(reader, 1));
                 }
             }
 
-            return Best(scores.AsSpan(0, lengths.Length), MemoryMarshal.Cast<byte, long>(ids), limit);
+            return Best(scores.AsSpan(0, lengths.Length), ids, limit);
         }
         finally
         {
@@ -302,7 +306,7 @@ internal static partial class KeywordPostings
         }
 
         var words = Tokenize(conn, row.GetString(0), terms).Distinct().ToList();
-        var ids = MemoryMarshal.Cast<byte, long>((byte[])row.GetValue(1));
+        var ids = MemoryMarshal.Cast<byte, long>(Blob(row, 1));
         List<int>? held = null;
         using var read = conn.CreateCommand();
         read.CommandText = "SELECT hits FROM postings WHERE term = $t";
