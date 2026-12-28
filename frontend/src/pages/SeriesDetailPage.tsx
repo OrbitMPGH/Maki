@@ -3597,8 +3597,12 @@ function SeriesDetailBody() {
                         </div>
                       </div>
                   )}
-                  <Divider mt="sm" color="var(--hairline)" />
-                  <SeriesTagsEditor seriesId={series.id} tagIds={series.tagIds} />
+                  {(can('ManageTags') || series.tagIds.length > 0) && (
+                    <>
+                      <Divider mt="sm" color="var(--hairline)" />
+                      <SeriesTagsEditor seriesId={series.id} tagIds={series.tagIds} />
+                    </>
+                  )}
                   {((series.links?.length ?? 0) > 0 || communityScore != null || sourceRatings.length > 0) && (
                       <div>
                         <Divider mb="sm" color="var(--hairline)" />

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
-import { adminMe, api, signedInAs } from '../../.storybook/mocks/api'
+import { adminMe, api, readerMe, signedInAs } from '../../.storybook/mocks/api'
 import { rootFolders } from '../../.storybook/mocks/operations/common'
 import { scanCandidates } from '../../.storybook/mocks/operations/import'
 import ImportPage from './ImportPage'
@@ -228,5 +228,18 @@ export const RecentImportsListed: Story = {
     await userEvent.click(await body.findByRole('menuitemradio', { name: rootFolders[0].path }))
     await expect(await canvas.findByText('Recent imports')).toBeVisible()
     await expect(await canvas.findByText('Imports can be undone for 30 days.')).toBeVisible()
+  },
+}
+
+/** Importing is a permission of its own, and it starts with a root folder too. */
+export const ImportWithoutAddingSeries: Story = {
+  parameters: {
+    msw: [
+      signedInAs({ ...readerMe, permissions: 'ImportLibrary', permissionNames: ['ImportLibrary'] }),
+      http.get(api('/rootfolder'), () => HttpResponse.json(rootFolders.slice(0, 1))),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Scan' })).toHaveAttribute('aria-disabled', 'false'))
   },
 }

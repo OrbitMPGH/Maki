@@ -664,6 +664,7 @@ function LibraryBody({
   const { format: formatRating } = useRatingFormat(!libraryBundlePending)
   const canArchive = can('ArchiveSeries')
   const canDelete = can('DeleteSeries')
+  const canManageTags = can('ManageTags')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const luckyPool = useMemo(
@@ -2043,7 +2044,7 @@ function LibraryBody({
       icon: IconEye,
       run: () => setMonitorModalOpen(true),
     },
-    can('ManageTags') && {
+    canManageTags && {
       key: 'Tags',
       label: t`Tags`,
       icon: IconTag,
@@ -2846,10 +2847,14 @@ function LibraryBody({
             }
             more={
               <>
-                <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => setTagManagerOpen(true)}>
-                  <Trans>Manage tags</Trans>
-                </Menu.Item>
-                <Menu.Divider />
+                {canManageTags && (
+                  <>
+                    <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => setTagManagerOpen(true)}>
+                      <Trans>Manage tags</Trans>
+                    </Menu.Item>
+                    <Menu.Divider />
+                  </>
+                )}
                 <DensityMenuItems
                   value={density}
                   onChange={(d) => {
@@ -2945,10 +2950,14 @@ function LibraryBody({
               shownCount={shownCount}
               activeCount={activeFilterCount}
               onReset={() => slide(resetFilters)}
-              onManageTags={() => {
-                setFiltersOpen(false)
-                setTagManagerOpen(true)
-              }}
+              onManageTags={
+                canManageTags
+                  ? () => {
+                      setFiltersOpen(false)
+                      setTagManagerOpen(true)
+                    }
+                  : undefined
+              }
             />
           </Suspense>
         </LazyBoundary>
