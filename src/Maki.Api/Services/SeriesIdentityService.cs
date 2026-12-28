@@ -1,3 +1,4 @@
+using System.Globalization;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -113,6 +114,43 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
         await db.ReadingSessions.IgnoreQueryFilters()
             .Where(r => r.SeriesId == series.Id && r.SeriesKey == oldKey)
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.SeriesKey, key), ct);
+        await DropStaleMappingsAsync(db, series, ct);
+    }
+
+    /// <summary>
+    /// Forgets every reader's automatic tracker match that names another entry than the series does now,
+    /// so the next pass takes the series' own id. A saved match wins over the series, and one guessed for
+    /// the old identity would stay in use. What somebody matched or ignored by hand stays.
+    /// </summary>
+    private static async Task DropStaleMappingsAsync(MakiDbContext db, Series series, CancellationToken ct)
+    {
+        var ids = new Dictionary<string, string?>
+        {
+            ["mangabaka"] = series.MangaBakaId?.ToString(CultureInfo.InvariantCulture),
+            ["anilist"] = series.AniListId?.ToString(CultureInfo.InvariantCulture),
+            ["mal"] = series.MalId?.ToString(CultureInfo.InvariantCulture),
+            ["kitsu"] = series.KitsuId?.ToString(CultureInfo.InvariantCulture),
+            ["mangaupdates"] = series.MangaUpdatesId,
+        };
+        var mappings = await db.ScrobbleMappings.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.Method != "manual" && m.Method != "ignored" && m.RemoteId != "" &&
+                        db.ReadingStates.IgnoreQueryFilters().Any(r =>
+                            r.UserId == m.UserId && r.SeriesId == series.Id && r.KavitaSeriesId == m.KavitaSeriesId))
+            .ToListAsync(ct);
+        foreach (var mapping in mappings)
+        {
+            if (ids.GetValueOrDefault(mapping.Service) is not { Length: > 0 } id ||
+                string.Equals(id, mapping.RemoteId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            await db.ScrobbleMappings.IgnoreQueryFilters().Where(m => m.Id == mapping.Id).ExecuteDeleteAsync(ct);
+            // What was pushed to the old entry says nothing about the new one.
+            await db.ScrobbleSyncStates.IgnoreQueryFilters()
+                .Where(s => s.UserId == mapping.UserId && s.KavitaSeriesId == mapping.KavitaSeriesId && s.Service == mapping.Service)
+                .ExecuteDeleteAsync(ct);
+        }
     }
 
     /// <summary>
