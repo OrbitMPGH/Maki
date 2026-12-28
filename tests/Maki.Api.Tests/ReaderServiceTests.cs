@@ -63,7 +63,7 @@ public sealed class ReaderServiceTests : IDisposable
         : ReadingProgressService(context, new ReadingProgressGate(), NullLogger<ReadingProgressService>.Instance)
     {
         public override Task<Marks> TrackNativeAsync(int userId, int seriesId, string title,
-            double maxChapter, double maxVolume, CancellationToken ct, DateTime? at = null) =>
+            double maxChapter, double maxVolume, CancellationToken ct, DateTime? at = null, bool counted = false) =>
             throw new TimeoutException("gate");
     }
 
@@ -657,6 +657,61 @@ public sealed class ReaderServiceTests : IDisposable
 
         await ReadChaptersAsync(reader, c[2m], c[3m]);
         Assert.Equal(2, Finishes());
+    }
+
+    /// <summary>Two volumes of three chapters, each numbered 1 to 3.</summary>
+    private (ReaderService Reader, int SeriesId, int[] Chapters) SeedRestarting()
+    {
+        var seriesId = SeedSeriesAt();
+        var ids = new List<int>();
+        foreach (var volume in new[] { 1, 2 })
+        foreach (var number in new[] { 1m, 2m, 3m })
+        {
+            ids.Add(LinkChapters(seriesId, WriteCbz($"v{volume}c{number}.cbz", "001.jpg"), [(number, volume)]).Single().Id);
+        }
+
+        using var db = _db.NewContext();
+        db.Series.Single(s => s.Id == seriesId).Status = SeriesStatus.Completed;
+        db.SaveChanges();
+        return (Reader(), seriesId, [.. ids]);
+    }
+
+    private int ChaptersCounted() => Events().Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => e.Value);
+
+    [Fact]
+    public async Task EveryChapterCountsWhenTheNumbersStartOverInEachVolume()
+    {
+        var (reader, _, c) = SeedRestarting();
+
+        await ReadChaptersAsync(reader, c[..3]);
+        Assert.Equal((3, 0), (ChaptersCounted(), Finishes()));
+
+        await ReadChaptersAsync(reader, c[3..5]);
+        Assert.Equal((5, 0), (ChaptersCounted(), Finishes()));
+
+        await ReadChaptersAsync(reader, c[5]);
+        Assert.Equal((6, 1), (ChaptersCounted(), Finishes()));
+
+        // Marked unread and read again: neither chapter nor finish counts twice.
+        await reader.ClearProgressAsync(c[5], CancellationToken.None);
+        await ReadChaptersAsync(reader, c[5]);
+        Assert.Equal((6, 1), (ChaptersCounted(), Finishes()));
+    }
+
+    [Fact]
+    public async Task ReadingAnotherLanguageOfAChapterCountsOnceWhenTheNumbersStartOver()
+    {
+        var (reader, seriesId, c) = SeedRestarting();
+        var copy = LinkChapters(seriesId, WriteCbz("copy.cbz", "001.jpg"), [(1m, 2)]).Single().Id;
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(x => x.Id == copy).Language = "fr";
+            db.SaveChanges();
+        }
+
+        await ReadChaptersAsync(reader, c[3], copy);
+
+        Assert.Equal(1, ChaptersCounted());
     }
 
     [Fact]

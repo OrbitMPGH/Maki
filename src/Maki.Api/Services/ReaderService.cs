@@ -979,8 +979,9 @@ public class ReaderService(
 
         // A one-shot has no number to raise the high-water mark to, so nothing absorbs a second
         // completion: CountedAt is the never-cleared token that it was counted once, and it commits
-        // with its event so no later completion (after a mark-unread) can count it again.
-        if (justCompleted && chapter.Number is null && row.CountedAt is null)
+        // with its event so no later completion (after a mark-unread) can count it again. The same goes for a
+        // chapter whose number comes back in the next volume, where the mark stands still.
+        if (justCompleted && row.CountedAt is null && (chapter.Number is null || await CountsAloneAsync(chapter, ct)))
         {
             db.StatsEvents.Add(await progress.UnnumberedReadEventAsync(UserId, slice.Series.Id, slice.Series.Title, at, ct,
                 Chapter.IsVolumeEntry(chapter) ? StatsEventType.VolumesRead : StatsEventType.ChaptersRead));
@@ -1011,6 +1012,16 @@ public class ReaderService(
 
         return new WrittenProgress(at, stale, justCompleted);
     }
+
+    /// <summary>
+    /// Whether a numbered chapter just finished is counted on its own: the numbers start over in each volume, and
+    /// it was not read in another language before.
+    /// </summary>
+    private async Task<bool> CountsAloneAsync(Chapter chapter, CancellationToken ct) =>
+        await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct) &&
+        !await db.ChapterProgress.AnyAsync(p => p.SeriesId == chapter.SeriesId && p.ChapterId != chapter.Id &&
+            (p.Completed || p.CountedAt != null) &&
+            db.Chapters.Any(c => c.Id == p.ChapterId && c.Number == chapter.Number && c.Volume == chapter.Volume), ct);
 
     // Never fatal: a sitting is a side stat, so a failure here must not cost the progress write
     // or the completion events.
@@ -1520,7 +1531,8 @@ public class ReaderService(
                 return;
             }
 
-            await progress.TrackNativeAsync(UserId, series.Id, series.Title, maxChapter, maxVolume, ct, at);
+            await progress.TrackNativeAsync(UserId, series.Id, series.Title, maxChapter, maxVolume, ct, at,
+                counted: await SeriesFinishRule.NumbersRestartAsync(db, series.Id, ct));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

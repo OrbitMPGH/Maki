@@ -99,8 +99,8 @@ public static class SeriesCompletion
             return null;
         }
 
-        if (unread == 0 && reading?.Number is { } number && SeriesFinishRule.Closes(
-                series.Status, (double)number, await SeriesFinishRule.HighestNumberAsync(db, series.Id, ct)))
+        if (unread == 0 && reading?.Number is not null &&
+            (await SeriesFinishRule.EndAsync(db, series.Id, ct)).ClosedBy(series.Status, reading))
         {
             return null;
         }

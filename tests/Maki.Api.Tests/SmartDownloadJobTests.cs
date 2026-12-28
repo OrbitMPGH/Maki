@@ -101,6 +101,71 @@ public class SeriesNeedingTopUpTests : IDisposable
         Assert.Equal(40m, due.After);
     }
 
+    /// <summary>Volumes 1 to 3 with chapters 1 to 3 each; the first <paramref name="onDisk"/> are downloaded and the first <paramref name="read"/> read.</summary>
+    private (int Series, int[] Chapters) SeedRestarting(int onDisk, int read)
+    {
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        using var db = _db.NewContext();
+        var chapters = (from v in Enumerable.Range(1, 3) from n in Enumerable.Range(1, 3)
+            select new Chapter { SeriesId = id, Number = n, Volume = v, Language = "en", Wanted = true }).ToList();
+        foreach (var chapter in chapters.Take(onDisk))
+        {
+            chapter.ChapterFile = new ChapterFile { SeriesId = id, RelativePath = $"{chapter.Volume}-{chapter.Number}.cbz", DateAdded = DateTime.UtcNow };
+        }
+
+        db.Chapters.AddRange(chapters);
+        db.SaveChanges();
+        db.ChapterProgress.AddRange(chapters.Take(read).Select(c => new ChapterProgress
+        {
+            UserId = 1, SeriesId = id, ChapterId = c.Id, Completed = true, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        }));
+        db.SaveChanges();
+        return (id, [.. chapters.Select(c => c.Id)]);
+    }
+
+    private async Task<List<int>?> Batch(int limit, int size)
+    {
+        using var db = _db.NewContext();
+        var due = (await SmartDownloadJob.SeriesNeedingTopUpAsync(db, limit, CancellationToken.None)).SingleOrDefault();
+        if (due is null)
+        {
+            return null;
+        }
+
+        var all = db.Chapters.Where(c => c.SeriesId == due.Series.Id).ToList();
+        return Chapter.NextWanted(SmartDownloadJob.Ahead(all, due.After, due.AfterVolume, due.Read), size, byVolume: Chapter.NumbersRestart(all));
+    }
+
+    [Fact]
+    public async Task Numbers_that_start_over_in_each_volume_are_topped_up_one_volume_after_the_other()
+    {
+        // Volume 1 and chapter 1 of volume 2 are read: chapter 1 is the mark's number, not the reader's place.
+        var (id, c) = SeedRestarting(onDisk: 5, read: 4);
+        SeedReadingState(id, maxChapter: 3);
+
+        Assert.Equal([c[5], c[6], c[7]], await Batch(limit: 1, size: 3));
+        Assert.Null(await Batch(limit: 0, size: 3));
+    }
+
+    [Fact]
+    public async Task Numbers_that_start_over_follow_the_marks_when_nothing_was_read_here()
+    {
+        var (id, c) = SeedRestarting(onDisk: 0, read: 0);
+        SeedReadingState(id, maxChapter: 2);
+
+        Assert.Equal([c[2], c[3]], await Batch(limit: 5, size: 2));
+    }
+
+    [Fact]
+    public void A_wall_in_one_volume_stops_the_volumes_after_it_when_the_numbers_start_over()
+    {
+        Chapter Ch(int id, int volume, decimal n) => new() { Id = id, Number = n, Volume = volume, Language = "en" };
+        Chapter[] chapters = [Ch(1, 1, 1m), Ch(2, 1, 2m), Ch(3, 2, 1m), Ch(4, 2, 2m)];
+
+        Assert.Equal([1, 2], SmartDownloadJob.BeforeWall(chapters, new HashSet<int> { 2 }, byVolume: true).Select(c => c.Id));
+        Assert.Equal(4, SmartDownloadJob.BeforeWall(chapters, new HashSet<int>(), byVolume: true).Count());
+    }
+
     [Fact]
     public void A_batch_skips_chapters_at_or_below_the_reader()
     {

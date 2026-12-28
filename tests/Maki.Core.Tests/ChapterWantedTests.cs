@@ -104,4 +104,15 @@ public class ChapterWantedTests
 
         Assert.Equal([2, 1], Chapter.NextWanted(chapters, 10));
     }
+
+    [Fact]
+    public void NextWanted_takes_one_volume_after_the_other_when_the_numbers_start_over()
+    {
+        Chapter Vol(int id, int? volume, decimal? number) => new() { Id = id, Volume = volume, Number = number, Language = "en", Wanted = true };
+        var chapters = new List<Chapter> { Vol(1, 2, 1m), Vol(2, 2, 2m), Vol(3, 1, 1m), Vol(4, 1, 2m), Vol(5, null, 3m) };
+
+        Assert.Equal([3, 4, 1, 2, 5], Chapter.NextWanted(chapters, 10));
+        // One chapter 1: the number alone decides.
+        Assert.Equal([1, 4, 5], Chapter.NextWanted([chapters[0], chapters[3], chapters[4]], 10));
+    }
 }

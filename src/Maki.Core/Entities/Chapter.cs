@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Maki.Core.Parsing;
 
 namespace Maki.Core.Entities;
 
@@ -128,19 +129,38 @@ public class Chapter
     /// <para>
     /// Ordering is done in memory because <see cref="Number"/> is stored as REAL and EF Core SQLite
     /// can't ORDER BY it. Whole volumes come in volume order; one-shots have no number to sort on and go last.
+    /// Where every volume starts again at chapter 1, one volume comes after the other.
     /// </para>
     /// </summary>
     /// <param name="skip">
     /// Chapters to leave out before counting, so they free their place in the window rather than
     /// holding it. Smart passes the ones whose last download failed and is not yet due a retry.
     /// </param>
-    public static List<int> NextWanted(IEnumerable<Chapter> chapters, int count, IReadOnlySet<int>? skip = null) =>
-        chapters
+    /// <param name="byVolume">Whether the numbers start over in each volume, for a caller that passes only some of the chapters.</param>
+    public static List<int> NextWanted(
+        IEnumerable<Chapter> chapters, int count, IReadOnlySet<int>? skip = null, bool? byVolume = null)
+    {
+        var all = chapters as IReadOnlyCollection<Chapter> ?? [.. chapters];
+        var restarts = byVolume ?? NumbersRestart(all);
+        return all
             .Where(c => IsMissing(c) && (skip is null || !skip.Contains(c.Id)))
-            .OrderBy(c => c.Number ?? decimal.MaxValue)
+            .OrderBy(c => restarts ? PlaceByVolume(c).Volume : 0)
+            .ThenBy(c => c.Number ?? decimal.MaxValue)
             .ThenBy(c => IsVolumeEntry(c) ? c.Volume : int.MaxValue)
             .ThenBy(c => c.Id)
             .Take(count)
             .Select(c => c.Id)
             .ToList();
+    }
+
+    /// <summary>Whether each volume of the series starts again at chapter 1 (<see cref="VolumeNumbering"/>).</summary>
+    public static bool NumbersRestart(IEnumerable<Chapter> chapters) =>
+        VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume, c.Language)));
+
+    /// <summary>
+    /// Where a chapter comes in a series whose numbers start over in each volume. One without a volume is
+    /// newer than the volumes; a whole volume ends its own.
+    /// </summary>
+    public static (int Volume, decimal Number) PlaceByVolume(Chapter c) =>
+        (c.Volume ?? int.MaxValue, c.Number ?? decimal.MaxValue);
 }

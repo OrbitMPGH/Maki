@@ -303,10 +303,10 @@ public class ReaderController(
         var seriesFinished = slice.Series.Status == SeriesStatus.Completed &&
             await RatingCheckpointService.FinishedAsync(db, currentUser.UserId, slice.Series.Id, ct);
         var finishesSeries = false;
-        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is { } thisNumber)
+        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is not null)
         {
-            var highest = await SeriesFinishRule.HighestNumberAsync(db, slice.Series.Id, ct);
-            finishesSeries = SeriesFinishRule.Closes(slice.Series.Status, (double)thisNumber, highest);
+            finishesSeries = (await SeriesFinishRule.EndAsync(db, slice.Series.Id, ct))
+                .ClosedBy(slice.Series.Status, slice.Chapter);
         }
 
         // The same median the series page's time to finish uses, so the two never disagree about
