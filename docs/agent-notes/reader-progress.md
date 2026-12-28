@@ -48,7 +48,7 @@ Covers: `src/Maki.Api/Services/Reader*.cs`, `src/Maki.Api/Services/Credit*.cs`, 
 - **Chapters that open the same whole file count as one place**: previous and next pass over them, since the next one would show the same pages from the start. A whole volume with no chapters listed counts as on disk although its switch is always off.
 - **Continue stays in the language last read** when a chapter is there in several.
 - **`ReaderArchiveCache` keys on size and write time**, so a file replaced outside Maki shows its new pages without a rescan. `Invalidate` is still needed on Maki's own swaps: a replacement of the same size inside one tick of a coarse file system passes that check.
-- **Rendered pages and thumbnails share one 4 GB limit** (`ReaderPageCache.Trim`), the longest unserved go first. An app downloading PDF volumes page by page wrote tens of gigabytes in a day.
+- **Rendered pages and thumbnails share one 4 GB limit** (`ReaderPageCache.Trim`, `.jpg` and `.webp`), the longest unserved go first. An app downloading PDF volumes page by page wrote tens of gigabytes in a day.
 - **`ImageCodec.MaxDecodedPixels` (100 MP) is checked from the header before anything decodes.** libvips ignores `fail_on` for thumbnails made from memory, so a cut-off cover needs its own full pass (`RefuseCutOff`).
 - **A bookmark past the end of a shorter upgrade is shown on the last page, not moved**: undoing the upgrade brings the longer copy back.
 - **An animated page is never upscaled** (`UpscaleReasons.Animated`): a model sees one frame.

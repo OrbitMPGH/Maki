@@ -87,6 +87,21 @@ public sealed class ReaderCachePruneTests : IDisposable
     }
 
     [Fact]
+    public void Webp_thumbnails_count_towards_the_limit()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            var path = Path.Combine(_dir, $"500-200-{i}.{(i % 2 == 0 ? "webp" : "jpg")}");
+            File.WriteAllBytes(path, new byte[100]);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-20 + i));
+        }
+
+        ReaderPageCache.Trim(_dir, 500);
+
+        Assert.Equal(["500-200-6.webp", "500-200-7.jpg", "500-200-8.webp", "500-200-9.jpg"], Left());
+    }
+
+    [Fact]
     public void Prune_keeps_the_pictures_of_a_file_with_several_folders()
     {
         Touch($"500-200{ReaderPageOrder.Mark}-0.jpg", $"500-200{ReaderPageOrder.Mark}-0.webp", $"500-100{ReaderPageOrder.Mark}-0.webp");
