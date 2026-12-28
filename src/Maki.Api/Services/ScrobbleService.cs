@@ -693,6 +693,9 @@ public partial class ScrobbleService(
                         logger.LogInformation(
                             "Marked {Count} chapter(s) read from Kavita for '{Title}'", marked, title);
                     }
+
+                    maxChapter = (decimal)await KavitaNumberHold.HighestReadAsync(
+                        scope.ServiceProvider.GetRequiredService<MakiDbContext>(), userId, localSeries.Id, progress.MaxChapter, ct);
                 }
                 catch (Exception e)
                 {

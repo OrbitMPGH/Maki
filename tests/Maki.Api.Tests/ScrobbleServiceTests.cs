@@ -1043,13 +1043,15 @@ public class ScrobbleServiceTests
 
     /// <summary>
     /// Kavita numbers a renumbered Tapas series by its old files, so what it reports as chapter 3 is another
-    /// episode. Neither the reads nor the mark may come over until the files are rewritten.
+    /// episode. Neither the reads nor the mark may come over until the files are rewritten, and after that not
+    /// the one the renumbering marked unread, which Kavita goes on reporting.
     /// </summary>
     [Theory]
-    [InlineData(true, 1)]
-    [InlineData(true, null)]
-    [InlineData(false, 1)]
-    public async Task The_kavita_pass_leaves_a_series_with_old_numbers_in_its_files_alone(bool held, int? adoptedAs)
+    [InlineData("old", 1)]
+    [InlineData("old", null)]
+    [InlineData("2026-12-01T00:00:00Z", 1)]
+    [InlineData(null, 1)]
+    public async Task The_kavita_pass_leaves_a_series_with_old_numbers_in_its_files_alone(string? hold, int? adoptedAs)
     {
         using var db = new TestDb();
         var user = db.SeedUser();
@@ -1058,16 +1060,27 @@ public class ScrobbleServiceTests
         {
             seed.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.KavitaUrl, Value = "http://kavita.test" });
             seed.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.KavitaApiKey, Value = "key" });
-            if (held)
+            if (hold is not null)
             {
-                seed.AppConfig.Add(KavitaNumberHold.For(series));
+                seed.AppConfig.Add(new AppConfigEntry { Key = KavitaNumberHold.For(series).Key, Value = hold });
             }
 
-            seed.Chapters.Add(new Chapter
+            var chapter = new Chapter
             {
                 SeriesId = series, Number = 3, Language = "en",
                 ChapterFile = new ChapterFile { SeriesId = series, RelativePath = "One Ch.4.cbz" },
-            });
+            };
+            seed.Chapters.Add(chapter);
+            seed.SaveChanges();
+            if (hold is not (null or "old"))
+            {
+                seed.ChapterProgress.Add(new ChapterProgress
+                {
+                    UserId = user, SeriesId = series, ChapterId = chapter.Id, UnreadAt = DateTime.UtcNow,
+                    StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+                });
+            }
+
             seed.ReadingStates.Add(new ReadingState
             {
                 UserId = user, SeriesId = series, KavitaSeriesId = adoptedAs, Title = "One", MaxChapter = 2,
@@ -1117,8 +1130,8 @@ public class ScrobbleServiceTests
 
         using var after = db.NewContext();
         var state = after.ReadingStates.IgnoreQueryFilters().Single();
-        Assert.Equal(held ? (0, 2d, adoptedAs) : (1, 3d, adoptedAs),
-            (after.ChapterProgress.IgnoreQueryFilters().Count(), state.MaxChapter, state.KavitaSeriesId));
+        Assert.Equal(hold is not null ? (0, 2d, adoptedAs) : (1, 3d, adoptedAs),
+            (after.ChapterProgress.IgnoreQueryFilters().Count(p => p.Completed), state.MaxChapter, state.KavitaSeriesId));
     }
 
     private sealed class FakeHttpMessageHandler(

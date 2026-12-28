@@ -166,7 +166,8 @@ public class KavitaReadImportService(
             }
 
             using var scope = scopeFactory.CreateScope();
-            if (await KavitaNumberHold.HoldsAsync(scope.ServiceProvider.GetRequiredService<MakiDbContext>(), localSeriesId, ct))
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            if (await KavitaNumberHold.HoldsAsync(db, localSeriesId, ct))
             {
                 continue;
             }
@@ -174,7 +175,8 @@ public class KavitaReadImportService(
             marked += await externalReads.MarkAsync(userId, localSeriesId, progress, ct);
             var reading = scope.ServiceProvider.GetRequiredService<ReadingProgressService>();
             await reading.ImportSilentAsync(userId, localSeriesId, series.Id, title,
-                progress.MaxChapter, progress.MaxVolume, ct);
+                await KavitaNumberHold.HighestReadAsync(db, userId, localSeriesId, progress.MaxChapter, ct),
+                progress.MaxVolume, ct);
         }
 
         logger.LogInformation(

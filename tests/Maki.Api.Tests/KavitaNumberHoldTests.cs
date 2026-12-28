@@ -195,8 +195,13 @@ public sealed class KavitaNumberHoldTests : IDisposable
             db.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.KavitaUrl, Value = "http://kavita.test" });
             db.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.KavitaApiKey, Value = "key" });
             db.ReadingStates.Add(new ReadingState { UserId = user, SeriesId = id, KavitaSeriesId = 7, Title = "Test", UpdatedAt = DateTime.UtcNow });
-            db.SaveChanges();
             chapter = db.Chapters.Single(c => c.Number == 2).Id;
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = user, SeriesId = id, ChapterId = chapter, Completed = true,
+                StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            });
+            db.SaveChanges();
         }
 
         var scopes = _db.ScopeFactory();

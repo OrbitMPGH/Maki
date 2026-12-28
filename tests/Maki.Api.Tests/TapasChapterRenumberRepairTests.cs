@@ -275,6 +275,10 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
         // User 3 and 4 have marks from somewhere else: a tracker, or Kavita.
         using var db = _db.NewContext();
         Assert.Equal([3d, 3d, 40d, 6d], db.ReadingStates.OrderBy(r => r.UserId).Select(r => r.MaxChapter));
+        // The last episode is chapter 4 now, which Kavita and the trackers still call read.
+        var last = db.Chapters.Single(c => c.Number == 4).Id;
+        Assert.Equal([(1, last), (2, last), (3, last)], db.ChapterProgress.Where(p => p.UnreadAt != null && !p.Completed)
+            .OrderBy(p => p.UserId).AsEnumerable().Select(p => (p.UserId, p.ChapterId)));
     }
 
     [Theory]

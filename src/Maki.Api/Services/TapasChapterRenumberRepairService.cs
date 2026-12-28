@@ -194,6 +194,10 @@ public class TapasChapterRenumberRepairService(
     /// <summary>
     /// Moves each reader's highest chapter read to the new number of the chapter it stood on. A mark above every
     /// chapter they finished came from somewhere else and stays.
+    /// <para>
+    /// Kavita keeps its read marks by number and a tracker its count, so both go on calling a new chapter read
+    /// when the one that had its number was. Marked unread here, neither import touches it.
+    /// </para>
     /// </summary>
     private async Task MoveMarksAsync(
         int seriesId, Dictionary<int, decimal?> before, List<Chapter> chapters, CancellationToken ct)
@@ -214,6 +218,22 @@ public class TapasChapterRenumberRepairService(
                 state.MaxChapter = now;
                 state.UpdatedAt = DateTime.UtcNow;
             }
+        }
+
+        var touched = (await db.ChapterProgress.IgnoreQueryFilters()
+                .Where(p => p.SeriesId == seriesId).Select(p => new { p.UserId, p.ChapterId }).ToListAsync(ct))
+            .Select(p => (p.UserId, p.ChapterId)).ToHashSet();
+        foreach (var reader in finished)
+        {
+            var oldNumbers = reader.Select(id => before[id]).ToHashSet();
+            var now = DateTime.UtcNow;
+            db.ChapterProgress.AddRange(chapters
+                .Where(c => c.Number is not null && c.Number != before[c.Id] && oldNumbers.Contains(c.Number) &&
+                            !touched.Contains((reader.Key, c.Id)))
+                .Select(c => new ChapterProgress
+                {
+                    UserId = reader.Key, SeriesId = seriesId, ChapterId = c.Id, UnreadAt = now, StartedAt = now, UpdatedAt = now
+                }));
         }
     }
 

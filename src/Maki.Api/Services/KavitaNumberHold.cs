@@ -41,6 +41,26 @@ public static class KavitaNumberHold
         .Select(c => int.Parse(c.Key.AsSpan(KeyPrefix.Length), CultureInfo.InvariantCulture))
         .ToHashSet();
 
+    /// <summary>
+    /// The highest chapter Kavita may raise the reader's mark to once its reads are recorded. Kavita keeps its
+    /// read marks by number, so of a series that was held it still reports the old, higher ones.
+    /// </summary>
+    public static async Task<double> HighestReadAsync(
+        MakiDbContext db, int userId, int seriesId, double reported, CancellationToken ct)
+    {
+        var key = Key(seriesId);
+        if (!await db.AppConfig.AnyAsync(c => c.Key == key, ct))
+        {
+            return reported;
+        }
+
+        var read = await db.ChapterProgress.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId && p.SeriesId == seriesId && p.Completed)
+            .Join(db.Chapters.IgnoreQueryFilters(), p => p.ChapterId, c => c.Id, (_, c) => c.Number)
+            .ToListAsync(ct);
+        return Math.Min(reported, (double)(read.Max() ?? 0));
+    }
+
     private static bool Holds(string? state) =>
         state is not null &&
         !(DateTime.TryParse(state, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var until) &&
