@@ -83,7 +83,8 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
             var synopsis = item.GetString("synopsis");
 
             results.Add(new SourceSeriesResult(
-                id, string.IsNullOrEmpty(name) ? id : name, $"{BaseUrl}/webtoon/list?titleId={id}", cover, synopsis));
+                id, string.IsNullOrEmpty(name) ? id : name, $"{BaseUrl}/webtoon/list?titleId={id}", cover, synopsis,
+                Author: item.NonBlankOrNull("displayAuthor")));
         }
 
         return results;

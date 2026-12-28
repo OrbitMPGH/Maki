@@ -137,6 +137,29 @@ public class GigaViewerSourceTests
     }
 
     [Fact]
+    public async Task ListChaptersAsync_LeavesOutClosedEpisodesReportedAsFree()
+    {
+        const string page = """
+            [{"readable_product_id":"1","title":"1話","status":{"label":"is_free"},"purchase_info":{"is_free":true,"unavailable":false}},
+             {"readable_product_id":"2","title":"2話","status":null,"purchase_info":{"is_free":true,"unavailable":false}},
+             {"readable_product_id":"3","title":"3話","status":{"label":"is_free"},"purchase_info":{"is_free":true,"unavailable":true}}]
+            """;
+        FakeHttpClientFactory Site() => new(new()
+        {
+            ["episode/1"] = FakeHttpClientFactory.Fixture("gigaviewer-episode.html"),
+            ["offset=0"] = page,
+            ["offset=3"] = "[]"
+        });
+
+        var zenon = await new ComicZenonSource(Site()).ListChaptersAsync("1");
+        var tonari = await new TonarinoYjSource(Site()).ListChaptersAsync("1");
+
+        Assert.Equal(["1"], zenon.Select(c => c.SourceChapterId));
+        // Tonari leaves the status out on open episodes too.
+        Assert.Equal(["1", "2"], tonari.Select(c => c.SourceChapterId));
+    }
+
+    [Fact]
     public async Task GetPagesAsync_ThrowsChapterLockedExceptionForALockedEpisode()
     {
         var factory = new FakeHttpClientFactory(new()

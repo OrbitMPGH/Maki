@@ -35,7 +35,8 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     public string Name => "flamecomics";
     public string DisplayName => "Flame Comics";
     public string BaseUrl => "https://flamecomics.xyz";
-    public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
+    // Cloudflare is passive here (checked 2026-12-28); the fetcher still falls back to FlareSolverr.
+    public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceKind Kind => SourceKind.Scanlator;
     public SourceContent Content => SourceContent.Manhwa | SourceContent.Manhua | SourceContent.Manga;
 

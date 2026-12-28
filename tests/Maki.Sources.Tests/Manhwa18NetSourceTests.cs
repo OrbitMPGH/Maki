@@ -185,4 +185,19 @@ public class Manhwa18NetSourceTests
         await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(new SourceChapter(
             "manhwa18net", "secret-class", "chapter-999", "Chapter 999", 999, null, null, "en", null)));
     }
+
+    [Fact]
+    public async Task Search_falls_back_to_the_thumbnail_and_resolves_a_relative_cover()
+    {
+        var source = new Manhwa18NetSource(new FakeHtmlFetcher(new()
+        {
+            ["/tim-kiem"] = """
+                <html><body><div id="app" data-page='{"props":{"mangas":{"data":[{"name":"A","slug":"a","cover_url":null,"thumb_url":"https://manhwa18.net/storage/t.jpg"},{"name":"B","slug":"b","cover_url":"/storage/c.jpg"},{"name":"C","slug":"c"}]}}}'></div></body></html>
+                """
+        }));
+
+        var results = await source.SearchAsync("a");
+
+        Assert.Equal(["https://manhwa18.net/storage/t.jpg", "https://manhwa18.net/storage/c.jpg", null], results.Select(r => r.CoverUrl));
+    }
 }

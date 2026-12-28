@@ -521,27 +521,7 @@ try
         builder.Services.AddSourceClient(name, source, baseUrl, RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
     }
 
-    // Madokami: HTML pages through the usual 1 req/s client; archives through a second client on the
-    // same limiter that streams the body (RateLimited buffers it under a 30 s deadline), bounded by
-    // a headers deadline here and an idle deadline in the source.
-    var madokamiLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
-    builder.Services.AddSourceClient(
-        MadokamiSource.HttpClientName, MadokamiSource.SourceName, "https://manga.madokami.al/", madokamiLimiter);
-    builder.Services.AddBrowserClient(MadokamiSource.ArchiveHttpClientName, "https://manga.madokami.al/",
-            configure: client => client.Timeout = Timeout.InfiniteTimeSpan)
-        .ForSource(MadokamiSource.SourceName)
-        .AddHttpMessageHandler(() => new RequestTimeoutHandler(RateLimitedHttpClientExtensions.QueueTimeout))
-        .AddHttpMessageHandler(() => new RateLimitingHandler(madokamiLimiter))
-        .AddHttpMessageHandler(() => new RequestTimeoutHandler(TimeSpan.FromSeconds(60)))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
-    builder.Services.AddBrowserClient(MadokamiSource.ReaderHttpClientName, "https://manga.madokami.al/")
-        .ForSource(MadokamiSource.SourceName, proxy =>
-        {
-            var handler = PublicAddressGuard.CreateManualRedirectHandler(proxy);
-            handler.UseCookies = false;
-            return handler;
-        })
-        .RateLimited(madokamiLimiter, TimeSpan.FromSeconds(30));
+    builder.Services.AddMadokamiClients();
 
     // MangaDenizi fetches its scrambled page images through this client (absolute URLs, so no
     // BaseAddress), at the same 1 req/s as its API client.
@@ -640,9 +620,11 @@ try
     builder.Services.AddSourceClient(SenMangaSource.HttpClientName, "senmanga", "https://raw.senmanga.com/",
         RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3), referer: "https://raw.senmanga.com/");
 
-    // Baozi Manhua — Simplified Chinese manhua, plain SSR/AMP HTML, no Cloudflare.
+    // Baozi Manhua, Simplified Chinese manhua, SSR/AMP HTML. BaoziGatekeeper solves the site's
+    // proof-of-work page and puts its cookies and the Referer on each request itself.
     builder.Services.AddSourceClient(BaoziManhuaSource.HttpClientName, "baozimanhua", "https://cn.baozimh.com/",
-        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3), referer: "https://cn.baozimh.com/");
+        RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3));
+    builder.Services.AddBaoziReaderClient();
 
     // Manga Livre, Brazilian Portuguese, WordPress/Madara search with a customised chapter markup, no Cloudflare.
     builder.Services.AddSourceClient(MangaLivreSource.HttpClientName, "mangalivre", "https://mangalivre.to/",
@@ -702,7 +684,7 @@ try
         });
 
     // Manga-Tube, plain JSON API, but every request (API included) is first answered with a
-    // home-grown arithmetic challenge unless it carries a valid __mtbpass cookie, and that pass
+    // home-grown proof-of-work challenge unless it carries a valid __mtbpass cookie, and that pass
     // is bound to the User-Agent that solved it. UseCookies is off so the manual Cookie header
     // MangaTubeSession attaches is the only one sent; the framework's own CookieContainer would
     // otherwise merge with it unpredictably across the handler rotations IHttpClientFactory does.
@@ -715,7 +697,9 @@ try
             Proxy = proxy is null ? null : new WebProxy(proxy),
             UseProxy = true,
         })
-        .RateLimited(mangaTubeLimiter, TimeSpan.FromSeconds(30));
+        // The challenge page is a 503 with a Retry-After. MangaTubeSession reads it, and turns any other
+        // 503 into the rate limit it is.
+        .RateLimited(mangaTubeLimiter, TimeSpan.FromSeconds(30), treat503AsRateLimit: false);
 
     var challengeLimiters = new HostRateLimiters(() => RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
     builder.Services.AddBrowserClient(ChallengeAwareFetcher.HttpClientName)

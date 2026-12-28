@@ -60,4 +60,30 @@ public class MangaPillSourceTests
             new Maki.Core.Sources.SourceChapter(
                 "mangapill", "1/berserk", "1-20385000/berserk-chapter-385", "385", 385, null, null, "en", null)));
     }
+
+    [Fact]
+    public async Task Search_leaves_the_alternative_title_out_of_the_title()
+    {
+        var source = SourceFor(new()
+        {
+            ["search"] = """
+                <div><a href="/manga/5674/one-piece-episode-a" class="mb-2">
+                  <div class="mt-3 font-black leading-tight line-clamp-2">One Piece: Episode A</div>
+                  <div class="line-clamp-2 text-xs text-secondary mt-1">One Piece: Ace&#39;Story Manga</div>
+                </a></div>
+                """
+        });
+
+        Assert.Equal("One Piece: Episode A", Assert.Single(await source.SearchAsync("one piece")).Title);
+    }
+
+    [Fact]
+    public async Task GetSeries_reads_the_cover()
+    {
+        var source = SourceFor(new() { ["manga/"] = FakeHttpClientFactory.Fixture("mangapill-series.html") });
+
+        var detail = await source.GetSeriesAsync("1/berserk");
+
+        Assert.Equal("https://cdn.readdetectiveconan.com/file/mangapill/i/1.jpeg", detail.CoverUrl);
+    }
 }
