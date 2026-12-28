@@ -1,4 +1,3 @@
-using Maki.Metadata.MangaBaka;
 using Microsoft.Extensions.Logging;
 
 namespace Maki.Metadata.Embedding;
@@ -28,6 +27,7 @@ public class EmbeddingModelStore(
 
     private readonly SemaphoreSlim _lock = new(1, 1);
     private int _retiredRemoved;
+    private volatile string? _checkedVocab;
 
     /// <summary>
     /// Size floor for the .onnx itself. Split from <see cref="MinModelBytes"/> because "the model
@@ -36,62 +36,54 @@ public class EmbeddingModelStore(
     /// </summary>
     private long MinModelFileBytes => options.Model.ModelDataUrl is null ? MinModelBytes : MinGraphBytes;
 
-    public bool IsPresent() =>
-        FileAtLeast(options.ModelPath, MinModelFileBytes) &&
-        FileAtLeast(options.VocabPath, MinVocabBytes) &&
-        (options.Model.ModelDataUrl is null || FileAtLeast(options.ModelDataPath, MinModelBytes)) &&
-        (options.Model.MergesUrl is null || FileAtLeast(options.MergesPath, MinMergesBytes));
+    private ModelFile Model => new(
+        options.ModelPath, options.ModelUrl, MinModelFileBytes, $"embedding model ({options.Model.FolderName}, {options.Precision})");
 
-    /// <summary>Ensures both files are present, downloading whichever is missing/truncated.</summary>
+    // The weights half of an external-data graph. ONNX Runtime resolves it by the name baked into the .onnx,
+    // relative to that file, so it must sit beside it under exactly that name or the session fails to load
+    // with no useful message.
+    private ModelFile? ModelData => options.Model.ModelDataUrlFor(options.Precision) is { } url
+        ? new(options.ModelDataPath, url, MinModelBytes, $"embedding model weights ({options.Model.FolderName})")
+        : null;
+
+    private ModelFile Vocab => new(options.VocabPath, options.VocabUrl, MinVocabBytes, "tokenizer vocab", options.VocabSha256);
+
+    private ModelFile? Merges => options.Model.MergesUrl is { } url
+        ? new(options.MergesPath, url, MinMergesBytes, "tokenizer merges")
+        : null;
+
+    private IEnumerable<ModelFile> Files => new[] { Model, ModelData, Vocab, Merges }.OfType<ModelFile>();
+
+    public bool IsPresent() => Files.All(f => f.IsPresent);
+
+    /// <summary>
+    /// Ensures all files are present, downloading whichever is missing or truncated. A damaged vocabulary
+    /// is fetched again too, asked for once per process.
+    /// </summary>
     public async Task EnsureAsync(CancellationToken ct = default)
     {
-        if (IsPresent())
+        if (!IsPresent() || _checkedVocab != options.VocabPath)
         {
-            RemoveRetiredModels();
-            return;
-        }
-
-        await _lock.WaitAsync(ct);
-        try
-        {
-            if (IsPresent())
+            await _lock.WaitAsync(ct);
+            try
             {
-                return;
-            }
+                Directory.CreateDirectory(options.ModelDirectory);
+                HttpClient Client() => httpClientFactory.CreateClient(HttpClientName);
+                foreach (var file in Files.Where(f => !f.IsPresent).ToList())
+                {
+                    await ModelDownload.DownloadAsync(Client(), file, logger, ct);
+                }
 
-            Directory.CreateDirectory(options.ModelDirectory);
-            var client = httpClientFactory.CreateClient(HttpClientName);
-            if (!FileAtLeast(options.ModelPath, MinModelFileBytes))
-            {
-                await DownloadAsync(
-                    client, options.ModelUrl, options.ModelPath, MinModelFileBytes,
-                    $"embedding model ({options.Model.FolderName}, {options.Precision})", ct);
+                if (_checkedVocab != options.VocabPath)
+                {
+                    await ModelDownload.RepairAsync(Client, Vocab, logger, ct);
+                    _checkedVocab = options.VocabPath;
+                }
             }
-
-            // The weights half of an external-data graph. ONNX Runtime resolves it by the name baked
-            // into the .onnx, relative to that file, so it must sit beside it under exactly that name
-            // or the session fails to load with no useful message.
-            if (options.Model.ModelDataUrlFor(options.Precision) is { } dataUrl &&
-                !FileAtLeast(options.ModelDataPath, MinModelBytes))
+            finally
             {
-                await DownloadAsync(
-                    client, dataUrl, options.ModelDataPath, MinModelBytes,
-                    $"embedding model weights ({options.Model.FolderName})", ct);
+                _lock.Release();
             }
-
-            if (!FileAtLeast(options.VocabPath, MinVocabBytes))
-            {
-                await DownloadAsync(client, options.VocabUrl, options.VocabPath, MinVocabBytes, "tokenizer vocab", ct);
-            }
-
-            if (options.Model.MergesUrl is { } mergesUrl && !FileAtLeast(options.MergesPath, MinMergesBytes))
-            {
-                await DownloadAsync(client, mergesUrl, options.MergesPath, MinMergesBytes, "tokenizer merges", ct);
-            }
-        }
-        finally
-        {
-            _lock.Release();
         }
 
         RemoveRetiredModels();
@@ -136,54 +128,16 @@ public class EmbeddingModelStore(
     /// <returns>False when either file is still there, for example held open by another process.</returns>
     public bool DeleteModelFiles()
     {
-        TryDelete(options.ModelPath);
-        TryDelete(options.ModelDataPath);
+        ModelDownload.TryDelete(options.ModelPath);
+        ModelDownload.TryDelete(options.ModelDataPath);
         return !File.Exists(options.ModelPath) && !File.Exists(options.ModelDataPath);
     }
 
-    private async Task DownloadAsync(
-        HttpClient client, string url, string destination, long minBytes, string label, CancellationToken ct)
+    /// <summary>As <see cref="DeleteModelFiles"/>, for word lists the tokenizer cannot read.</summary>
+    public bool DeleteVocabFiles()
     {
-        logger.LogInformation("Downloading {Label}…", label);
-        var staging = destination + ".partial";
-        try
-        {
-            using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
-            {
-                response.EnsureSuccessStatusCode();
-                await using var source = new StallTimeoutStream(await response.Content.ReadAsStreamAsync(ct));
-                await using var output = File.Create(staging);
-                await source.CopyToAsync(output, ct);
-            }
-
-            var size = new FileInfo(staging).Length;
-            if (size < minBytes)
-            {
-                throw new InvalidOperationException(
-                    $"Downloaded {label} is too small ({size} bytes) — expected at least {minBytes}");
-            }
-
-            File.Move(staging, destination, overwrite: true);
-            logger.LogInformation("Installed {Label} at {Path} ({Size} bytes)", label, destination, size);
-        }
-        catch
-        {
-            TryDelete(staging);
-            throw;
-        }
-    }
-
-    private static bool FileAtLeast(string path, long bytes) =>
-        File.Exists(path) && new FileInfo(path).Length >= bytes;
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        ModelDownload.TryDelete(options.VocabPath);
+        ModelDownload.TryDelete(options.MergesPath);
+        return !File.Exists(options.VocabPath) && !File.Exists(options.MergesPath);
     }
 }

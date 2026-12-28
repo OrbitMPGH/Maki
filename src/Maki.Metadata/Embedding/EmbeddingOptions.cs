@@ -104,6 +104,8 @@ public record EmbeddingOptions(
     public string VocabUrl =>
         Environment.GetEnvironmentVariable("MAKI_EMBED_VOCAB_URL") ?? Model.VocabUrl;
 
+    internal string? VocabSha256 => VocabUrl == Model.VocabUrl ? Model.VocabSha256 : null;
+
     public string ModelPath => Path.Combine(ModelDirectory, ModelFileName);
 
     /// <summary>

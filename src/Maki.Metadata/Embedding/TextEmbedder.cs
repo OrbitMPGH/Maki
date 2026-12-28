@@ -113,7 +113,20 @@ public sealed class TextEmbedder(
             }
 
             await modelStore.EnsureAsync(ct);
-            _tokenizer ??= await CreateTokenizerAsync();
+            try
+            {
+                _tokenizer ??= await CreateTokenizerAsync();
+            }
+            catch (Exception ex) when (ModelDownload.IsBadContent(ex) && !DeletedCorruptModels.ContainsKey(options.VocabPath))
+            {
+                if (modelStore.DeleteVocabFiles())
+                {
+                    DeletedCorruptModels.TryAdd(options.VocabPath, 0);
+                }
+
+                throw;
+            }
+
             using var sessionOptions = CreateSessionOptions(out var provider);
             var mapped = provider == EmbeddingProvider.Cpu && options.MapWeights && options.Model.ModelDataUrl is null
                 ? new MappedEmbeddingModel(options.ModelPath)
