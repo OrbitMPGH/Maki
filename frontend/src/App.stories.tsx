@@ -6,11 +6,11 @@ import { metadataSettings, setupStatus, uiSettings } from '../.storybook/mocks/s
 import { onPhone } from '../.storybook/phone'
 import { expectPicked } from '../.storybook/selectionBar'
 import App from './App'
-import * as ActivityStories from './pages/ActivityPage.stories'
+import * as ActivityStories from './pages/activity/ActivityPage.stories'
 import * as AddSeriesStories from './pages/AddSeriesPage.stories'
 import * as CreatorStories from './pages/CreatorPage.stories'
 import * as DiscoverStories from './pages/DiscoverPage.stories'
-import * as HealthStories from './pages/HealthPage.stories'
+import * as HealthStories from './pages/health/HealthPage.stories'
 import * as PageConversionStories from './pages/PageConversionWizardPage.stories'
 import * as HomeStories from './pages/HomePage.stories'
 import * as ImportStories from './pages/ImportPage.stories'
@@ -162,7 +162,7 @@ export const GateLetsAdminsIntoSettings: Story = {
 export const GateLetsAdminsIntoHealth: Story = {
   ...mirror('/health', HealthStories, HealthStories.Healthy, dumpMissing),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('System checks')).toBeVisible()
+    await expect(await canvas.findByText('Everything works')).toBeVisible()
     await expect(canvas.queryByRole('heading', { name: gateHeading })).toBeNull()
   },
 }

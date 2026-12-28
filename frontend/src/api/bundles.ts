@@ -9,7 +9,6 @@ import { SERIES_LOOKUP_KEY, type SeriesLookupRow } from './seriesLookup'
 import {
   ANNOUNCEMENTS_KEY,
   DUMP_PROGRESS_KEY,
-  HEALTH_KEY,
   HOME_RAIL_LIMIT,
   METADATA_SETTINGS_KEY,
   QUEUE_PAUSE_KEY,
@@ -107,7 +106,6 @@ interface BootstrapPayload {
   rootFolders?: unknown
   seriesLookup?: SeriesLookupRow[]
   customRails?: CustomRail[]
-  health?: unknown
   pendingRequests?: unknown
 }
 
@@ -309,7 +307,6 @@ function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: numb
   }
   if (data.me.isAdmin) {
     seedIfPresent(qc, DUMP_PROGRESS_KEY, data.dumpProgress, now, startedAt)
-    seedIfPresent(qc, HEALTH_KEY, data.health, now, startedAt)
     if (!data.me.singleUser) {
       seedIfPresent(qc, PENDING_REQUEST_COUNT_KEY, data.pendingRequests, now, startedAt)
     }

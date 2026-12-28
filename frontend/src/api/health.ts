@@ -1,6 +1,8 @@
+import { useCallback } from 'react'
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query'
 import { apiPost, useApiMutation, useApiQuery } from './apiHelpers'
 import { api } from './client'
+import { NEEDS_YOU_KEY } from './needsYou'
 import { useSaveSettingsRecord } from './settingsRecord'
 
 /** Status that changes on its own (background jobs), with no live event to refresh it. */
@@ -210,6 +212,52 @@ export interface HealthOverview {
   roots: { id: number; path: string; offline: boolean; onHold: number }[]
 }
 
+export type HealthAreaId = 'library' | 'files' | 'storage' | 'connections' | 'downloads' | 'jobs'
+
+/** `hold` is Files while its folder is offline, `unchecked` an area nothing has looked at yet. */
+export type HealthAreaState = 'fine' | 'look' | 'broken' | 'hold' | 'unchecked'
+
+/** `figure` says what `value` counts. `total` is for "3 of 4", `name` the drive free space is measured on. */
+export interface HealthArea {
+  id: HealthAreaId
+  state: HealthAreaState
+  figure:
+    | 'noSource'
+    | 'series'
+    | 'openFiles'
+    | 'onHold'
+    | 'copies'
+    | 'files'
+    | 'free'
+    | 'unknown'
+    | 'answered'
+    | 'failed'
+    | 'finished'
+    | 'failedJobs'
+    | 'ranJobs'
+  value?: number | null
+  total?: number | null
+  name?: string | null
+}
+
+/** `GET health/areas`. `needs` and `openChecks` are the ids the states were worked out from. */
+export interface HealthAreas {
+  /** Null before the first check. */
+  checkedAt: string | null
+  nextCheckAt: string | null
+  checking: boolean
+  areas: HealthArea[]
+  needs: string[]
+  openChecks: string[]
+}
+
+/** A problem that went away (`GET health/fixed`). */
+export interface HealthFixed {
+  id: number
+  message: string
+  at: string
+}
+
 /**
  * What an empty Files list means. `clean` is good news: the open findings of the whole library were
  * asked for, and there are none. `filtered` is any search, root or case on top of that. A scan that
@@ -374,6 +422,98 @@ export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> 
   })
 }
 
+/** HealthFilesBySeries.Groups: what is wrong with a file. One with several findings is in its worst group. */
+export type FileGroup = 'fine' | 'missing' | 'damaged' | 'duplicate' | 'unlinked' | 'unreadable' | 'sizeMismatch' | 'other'
+
+/** What the button of a series does. `fileId` is the file `compare` and `look` open. */
+export interface SeriesFilesAction {
+  kind: 'download' | 'compare' | 'import' | 'records' | 'look'
+  count: number
+  fileId?: number | null
+}
+
+/** Neighbours in reading order that are in one state. `first` and `last` are chapter numbers, null for fine files and volumes. */
+export interface FileRun {
+  group: FileGroup
+  count: number
+  first?: string | null
+  last?: string | null
+}
+
+export interface SeriesFilesRow {
+  id: number
+  title: string
+  coverUrl?: string | null
+  /** Files the filter covers, of `total` files the series has. */
+  files: number
+  total: number
+  groups: { group: FileGroup; count: number }[]
+  runs: FileRun[]
+  offline: boolean
+  /** The first is the button, the rest go in the menu. */
+  actions: SeriesFilesAction[]
+}
+
+export interface SeriesFilesPage {
+  /** Series over all pages. */
+  total: number
+  /** Files over all rows, those without a series too. */
+  files: number
+  /** Files of the series on the pages before this one. */
+  before: number
+  items: SeriesFilesRow[]
+  /** Files outside every series folder. */
+  loose?: { files: number; folders: number; names: string[]; groups: { group: FileGroup; count: number }[] } | null
+  /** Files per finding under the search, folder and state. Empty while no state is chosen. */
+  kinds: { kind: string; count: number }[]
+}
+
+export interface SeriesMapFile {
+  id: number
+  version: string
+  relativePath: string
+  number?: number | null
+  numberEnd?: number | null
+  volume?: number | null
+  volumeEnd?: number | null
+  group: FileGroup
+  /** The filter covers it. The map shows the others too. */
+  listed: boolean
+  linked: boolean
+  spare: boolean
+  importable: boolean
+  kinds: string[]
+  reviewed: boolean
+}
+
+export interface SeriesMap {
+  id: number
+  title: string
+  coverUrl?: string | null
+  offline: boolean
+  files: SeriesMapFile[]
+}
+
+/** The replacement or deletion under way for one file, and its series, by its record or its folder. */
+export interface FileOperation {
+  operation: { id: number; kind: string; status: string; done: number; total: number } | null
+  series?: { id: number; title: string; coverUrl?: string | null } | null
+}
+
+/** For a caller that needs an answer of the workspace in the middle of an action. Fresh ones come from the cache. */
+export function useHealthFetch() {
+  const queryClient = useQueryClient()
+  return useCallback(
+    <T>(path: string) =>
+      queryClient.fetchQuery({
+        queryKey: ['health-workspace', path],
+        queryFn: () => api<T>(`/health${path}`),
+        staleTime: STATUS_STALE_MS,
+      }),
+    [queryClient],
+  )
+}
+
 /** Failures are shown inline by whichever page or dialog owns the mutation, so no global toast. */
 export function useHealthAction() {
   return useApiMutation(
@@ -382,7 +522,7 @@ export function useHealthAction() {
     {
       meta: { silent: true },
       // A deleted, unlinked or imported file changes the chapter counts Library and Home show.
-      invalidates: ['health-workspace', 'health', 'needs-you', 'series', 'chapters', 'series-files', 'home'],
+      invalidates: ['health-workspace', 'needs-you', 'series', 'chapters', 'series-files', 'home'],
     },
   )
 }
@@ -392,7 +532,7 @@ export function useHideChecks({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (requests: HideRequest[]) =>
       Promise.all(requests.map((request) => apiPost<{ updated: number }>('/health/checks/hide', request))),
-    { meta: { silent }, invalidates: ['health-workspace', 'health', 'needs-you'] },
+    { meta: { silent }, invalidates: ['health-workspace', 'needs-you'] },
   )
 }
 
@@ -408,7 +548,7 @@ export function useSaveHealthOptions({ optimistic = false }: { optimistic?: bool
     OPTIONS_KEY,
     '/health/options',
     () => {
-      void queryClient.invalidateQueries({ queryKey: ['health'] })
+      void queryClient.invalidateQueries({ queryKey: NEEDS_YOU_KEY })
       // The options themselves hold what was just saved; refetching them could undo a later change.
       void queryClient.invalidateQueries({
         queryKey: ['health-workspace'],

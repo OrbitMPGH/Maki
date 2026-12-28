@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxItem } from '../api/inbox'
-import { bellViewOf, firstToRead, foldInbox, isFold, looseTail } from './inboxFeed'
+import type { NeedsYouEntry } from '../api/needsYou'
+import { alsoHappened, firstToRead, foldInbox, isFold, looseTail } from './inboxFeed'
 
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
 
@@ -62,16 +63,23 @@ it('fills Read on the first unread chapter only', () => {
   expect(firstToRead([row(1, { readChapterId: 7, read: true })])).toBeNull()
 })
 
-describe('bellViewOf', () => {
-  it('puts a chapter under To read, other series under Library, the system under Server', () => {
-    expect(bellViewOf(row(1, { type: 'chapterDownloaded', readChapterId: 7 }), true)).toBe('to-read')
-    expect(bellViewOf(row(1, { type: 'chapterDownloaded' }), true)).toBe('library')
-    expect(bellViewOf(row(1, { type: 'backupFinished', seriesId: null }), true)).toBe('server')
-    expect(bellViewOf(row(1, { type: 'levelUp', seriesId: null }), true)).toBeNull()
+describe('alsoHappened', () => {
+  const stuck = (kind: NeedsYouEntry['kind'], area: NeedsYouEntry['area']) => [{ kind, area, facts: { seriesIds: [7] } } as unknown as NeedsYouEntry]
+  const ids = (items: InboxItem[], entries: NeedsYouEntry[] = []) => alsoHappened(items, entries).map((item) => item.id)
+
+  it('takes the newest three', () => {
+    expect(ids([row(5), row(4), row(3), row(2)])).toEqual([5, 4, 3])
   })
-  it('counts requests as Server only for someone who decides them', () => {
-    expect(bellViewOf(row(1, { type: 'requestSubmitted' }), true)).toBe('server')
-    expect(bellViewOf(row(1, { type: 'requestApproved' }), false)).toBe('library')
-    expect(bellViewOf(row(1, { type: 'requestRejected', seriesId: null }), false)).toBeNull()
+  it('leaves chapters to the covers above, and the ones already read', () => {
+    const chapter = (id: number, patch: Partial<InboxItem>) => row(id, { type: 'chapterDownloaded', ...patch })
+    expect(ids([chapter(4, { readChapterId: 9 }), chapter(3, { read: true }), chapter(2, { readChapterId: null }), row(1)])).toEqual([2, 1])
+  })
+  it('leaves out a message only while what it says is stuck', () => {
+    const failed = row(2, { type: 'downloadFailed', seriesId: 7 })
+    expect(ids([failed, row(1)], stuck('download-failed', 'activity'))).toEqual([1])
+    expect(ids([row(2, { type: 'downloadFailed', seriesId: 8 })], stuck('download-failed', 'activity'))).toEqual([2])
+    expect(ids([failed, row(1)])).toEqual([2, 1])
+    expect(ids([row(2, { type: 'healthIssue' })], stuck('disk-low', 'health'))).toEqual([])
+    expect(ids([row(2, { type: 'requestSubmitted' })], stuck('series-request', 'requests'))).toEqual([])
   })
 })

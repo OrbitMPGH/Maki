@@ -9,7 +9,6 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   useAnnouncements,
-  useHealth,
   useMetadataSettings,
   useSetupStatus,
   useUiSettings,
@@ -26,6 +25,7 @@ import { LazyBoundary, LazyOverlay } from './components/LazyOverlay'
 import { retryableLazy } from './lib/retryableLazy'
 import { IconBrandMark } from './components/IconBrandMark'
 import { NeedsYouPill } from './components/needsYou/NeedsYouPill'
+import { useNeedsYouSummary } from './api/needsYou'
 import { NotificationBell } from './components/NotificationBell'
 import { ActivityButton } from './components/ActivityButton'
 import MetadataDumpProgress from './components/MetadataDumpProgress'
@@ -126,7 +126,7 @@ const CreatorPage = lazyRoute(
 const ActivityPage = lazyRoute(
   () =>
     Promise.all([
-      import('./pages/ActivityPage'),
+      import('./pages/activity/ActivityPage'),
       import('./styles/activity.css'),
       ensureCatalogGroup('activity').catch(() => {}),
     ]).then(([m]) => m),
@@ -169,7 +169,7 @@ const SettingsPage = lazyRoute(
   { idle: 'later' },
 )
 const HealthPage = lazyRoute(
-  () => Promise.all([import('./pages/HealthPage'), ensureCatalogGroup('health')]).then(([m]) => m),
+  () => Promise.all([import('./pages/health/HealthPage'), ensureCatalogGroup('health')]).then(([m]) => m),
   '/health',
   { idle: 'later' },
 )
@@ -585,9 +585,10 @@ function AppShellRoutes() {
   const quickItems = allItems.filter((i) => READING_PATHS.includes(i.path))
   const { _ } = useLinguiReact()
   const { data: pendingRequests } = usePendingRequestCount(isAdmin && !singleUser)
-  const { data: health } = useHealth(isAdmin)
-  const healthIssues = health?.length ?? 0
-  const healthTone = health?.some((h) => h.severity === 'error') ? 'danger' : 'warn'
+  // The number Health opens on.
+  const { data: needsYou } = useNeedsYouSummary()
+  const healthIssues = needsYou?.health ?? 0
+  const healthTone = needsYou?.healthBlocked ? 'danger' : 'warn'
   const badges: NavBadges = {
     '/requests': { count: pendingRequests?.count ?? 0 },
     '/health': { count: healthIssues, tone: healthTone },

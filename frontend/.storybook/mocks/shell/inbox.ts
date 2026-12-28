@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { HttpHandler } from 'msw'
-import type { InboxEventType, InboxItem, InboxPage, InboxPrefs } from '../../../src/api/inbox'
+import type { InboxEventType, InboxItem, InboxPage, InboxPrefs, InboxToRead, InboxToReadPage } from '../../../src/api/inbox'
 import { api, cover, daysAgo, hoursAgo, minutesAgo } from '../api'
 import { seriesById } from '../shared'
 
@@ -136,6 +136,25 @@ export const inboxPrefs: InboxPrefs = {
   seriesDefault: 'All',
 }
 
+/** One series with something new to read. */
+export const toRead = (seriesId: number, count: number, messageIds: number[] = []): InboxToRead => ({
+  seriesId,
+  title: title(seriesId),
+  coverUrl: cover(seriesId),
+  chapterId: 4000 + seriesId,
+  label: `Ch.${140 + seriesId}`,
+  count,
+  messageIds,
+})
+
+/** As the server answers it from `items`: one entry a series, from what is unread and names a chapter. */
+const toReadFrom = (items: InboxItem[]): InboxToReadPage => {
+  const entries = items
+    .filter((i) => !i.read && i.readChapterId != null && i.seriesId != null)
+    .map((i) => ({ ...toRead(i.seriesId!, 1, [i.id]), chapterId: i.readChapterId! }))
+  return { items: entries.slice(0, 5), total: entries.length }
+}
+
 /**
  * A working inbox over `items`: paging by `before`, `unreadOnly`, `type`, and the read, dismiss and
  * clear mutations actually change what the next GET returns. Call it once per story run (from
@@ -165,6 +184,7 @@ export function inboxHandlers(items: InboxItem[] = inboxItems, options: { pageSi
       return HttpResponse.json(body)
     }),
     http.get(api('/inbox/unread-count'), () => HttpResponse.json({ count: unread() })),
+    http.get(api('/inbox/to-read'), () => HttpResponse.json(toReadFrom(live))),
     http.get(api('/inbox/prefs'), () => HttpResponse.json(inboxPrefs)),
     http.post(api('/inbox/read-all'), () => {
       const marked = unread()

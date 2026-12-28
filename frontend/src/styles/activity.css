@@ -1,22 +1,365 @@
-/* Activity. Same idea: column widths in CSS so the queue can collapse to the
-   three columns that matter. The series column takes what is left. The history below
-   shares the widths, so its columns stand under the queue's. */
-.activity-queue-table thead th:nth-child(2),
+/* Activity. The history's column widths; the series column takes what is left. */
 .activity-history-table thead th:nth-child(2) {
-  width: 240px;
+  width: 210px;
 }
-.activity-queue-table thead th:nth-child(3),
 .activity-history-table thead th:nth-child(3) {
-  width: 200px;
+  width: 210px;
 }
-.activity-queue-table thead th:nth-child(4),
 .activity-history-table thead th:nth-child(4) {
-  width: 270px;
+  width: 110px;
 }
-.activity-queue-table thead th:nth-child(5),
 .activity-history-table thead th:nth-child(5) {
-  width: 190px;
+  width: 110px;
 }
+.activity-history-table .status-dot {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-history-table .status-dot::before {
+  display: inline-block;
+  margin-inline-end: 6px;
+}
+/* Beside an open details panel, which names the sources. */
+.work-columns[data-beside]:has(> .work-columns-pane:not(:empty)) .activity-history-table :is(th, td):nth-child(2):not([colspan]) {
+  display: none;
+}
+
+/* --- The queue by series ---------------------------------------------------- */
+.queue-part:empty {
+  display: none;
+}
+/* The space between two parts, so the first one starts level with the side column's. */
+.queue-part:not(:empty) ~ :is(.queue-part:not(:empty), section) {
+  margin-top: var(--section-space);
+}
+.queue-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+.queue-card {
+  display: flex;
+  gap: var(--mantine-spacing-md);
+  align-items: center;
+  min-width: 0;
+}
+.queue-card-text {
+  flex: 1;
+  min-width: 0;
+}
+.queue-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.queue-card-title {
+  --series-title-size: var(--type-body);
+  flex: 1;
+}
+.queue-card-facts,
+.queue-card-then {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+/* A line's height even while there is nothing to say, so the card keeps its size between two chapters. */
+.queue-card-then {
+  min-height: 1.45em;
+}
+.queue-card-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* A line's height with and without the pages beside it, so cards side by side line up. */
+  min-height: 1.45em;
+  margin-block: 4px 2px;
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+.queue-card-bar > .progress-bar {
+  flex: 1;
+}
+.queue-card-pages {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.queue-find {
+  width: 15rem;
+}
+/* As far from their lists as the headings on Health and Scrobble. The search field is taller than a heading. */
+.section-header:has(+ :is(.queue-cards, .queue-list, .queue-side-list, .queue-expected)) {
+  margin-bottom: 26px;
+}
+.section-header.section-header:has(.queue-find) {
+  margin-bottom: 23px;
+}
+.queue-list,
+.queue-side-list {
+  overflow: hidden;
+}
+.queue-row {
+  background: var(--surface);
+}
+.queue-row + .queue-row {
+  border-top: 1px solid var(--hairline);
+}
+.queue-row[data-next] {
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
+}
+.queue-row-line {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  padding: 8px var(--mantine-spacing-md);
+}
+.queue-row-line > .series-line {
+  flex: 1;
+  width: auto;
+}
+.queue-row-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+/* The time and the button share one place, as wide as the wider of the two. */
+.queue-row-when {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+}
+.queue-row-when > * {
+  grid-area: 1 / 1;
+}
+.queue-row-time {
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.queue-row-time,
+.queue-row-next {
+  transition: opacity var(--dur-fast) var(--ease-move);
+}
+.queue-row-next {
+  opacity: 0;
+}
+.queue-row-when:focus-within > .queue-row-next,
+.queue-row-next[data-loading] {
+  opacity: 1;
+}
+.queue-row-when:focus-within > .queue-row-time,
+.queue-row-when:has(> .queue-row-next[data-loading]) > .queue-row-time {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .queue-row-line:hover .queue-row-next {
+    opacity: 1;
+  }
+  .queue-row-line:hover .queue-row-when[data-swaps] > .queue-row-time {
+    opacity: 0;
+  }
+}
+/* Without a pointer to hover with, the button is in the menu. */
+@media (hover: none) {
+  .queue-row-next:not(:focus-visible) {
+    pointer-events: none;
+  }
+}
+.queue-row-chevron svg {
+  transition: rotate var(--dur-fast) var(--ease-move);
+}
+.queue-row-chevron[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+
+/* An opened series' chapters, lined up with its text rather than its cover. */
+.queue-chips {
+  padding: 12px var(--mantine-spacing-md);
+  padding-inline-start: calc(var(--mantine-spacing-md) + 44px);
+  background: var(--surface-sunken);
+  border-top: 1px solid var(--hairline);
+}
+.queue-chips .history-run-chips {
+  padding-block: 0;
+}
+.queue-chips .history-chip {
+  max-width: 100%;
+}
+.queue-chips .history-chip > .tag-chip-body {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queue-chip-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.queue-chip-dot[data-tone='danger'] {
+  background: var(--danger);
+}
+.queue-chips-more {
+  align-self: center;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.queue-chips-more:hover {
+  color: var(--brand-fg);
+}
+.queue-chip-about {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.queue-chip-name {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+
+.queue-side-list > .series-line {
+  --line-inset: 0;
+  --line-radius: 0;
+  align-items: center;
+  padding: 8px 12px;
+}
+.queue-side-list > .series-line + .series-line {
+  border-top: 1px solid var(--hairline);
+}
+.queue-when {
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.queue-expected {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.queue-idle {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xl);
+  align-items: center;
+}
+.queue-idle-state {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+}
+.queue-idle-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-section);
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
+}
+.queue-idle-note {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.queue-idle-link {
+  color: var(--brand-fg);
+}
+.queue-idle-time {
+  color: var(--ink-hi);
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-semibold);
+}
+
+/* The chapters of a run in the history's details panel. */
+.history-pane-title {
+  margin: 0 0 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.history-pane-chapters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-meta);
+}
+.history-pane-chapters > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 5px;
+}
+.history-pane-chapters > li + li {
+  border-top: 1px solid var(--hairline);
+}
+.history-pane-chapters a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.history-pane-chapters a:hover {
+  color: var(--brand-fg);
+}
+.history-pane-source {
+  color: var(--ink-3);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.9375em) {
+  .queue-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queue-idle {
+    grid-auto-flow: row;
+    gap: var(--mantine-spacing-md);
+  }
+  /* The button is taller than the title's line, which would push the rest down. */
+  .queue-card-head > button {
+    margin-block: -12px;
+    margin-inline-end: -12px;
+  }
+  .section-header-end:has(.queue-find),
+  .section-header-action:has(> .queue-find) {
+    flex: 1 1 100%;
+  }
+  .queue-find {
+    width: 100%;
+  }
+  .queue-row-line {
+    gap: 4px;
+    padding-inline: 12px 4px;
+  }
+  .queue-row .series-line-keep {
+    flex: 0 1 auto;
+  }
+  /* The facts wrap here, and a line of text would end in the hairline of the next one. */
+  .queue-row .meta-list-inline {
+    display: flex;
+    margin-inline-start: calc(-1.2em - 1px);
+    clip-path: inset(-8px -8px -8px calc(0.6em + 2px));
+  }
+  .queue-row .meta-list-inline > * {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .queue-row .meta-list-inline > :first-child::before {
+    content: '';
+  }
+  .queue-row-end {
+    gap: 0;
+  }
+  .queue-chips {
+    padding-inline-start: 12px;
+  }
+}
+
 /* Pills, scores, dates and buttons keep their own width; the titles, changes and file names share
    the rest. */
 .activity-upgrade-history-table :is(th, td):nth-child(n + 3),
@@ -40,9 +383,6 @@
 
 /* A series' burst of downloads folds into one row; opened, its chapters sit under it as chips, one
    cluster per volume. A dashed chip came from a source other than the run's main one. */
-.history-run-head {
-  cursor: pointer;
-}
 .history-run-chips {
   display: flex;
   flex-wrap: wrap;
@@ -69,22 +409,9 @@
   border-style: dashed;
 }
 
-/* An upgrade's rejection reason is a sentence. On one line it widened the status column until the
-   series column was left a few words wide. */
-.activity-queue-table .status-dot {
-  white-space: normal;
-  align-items: flex-start;
-}
-.activity-queue-table .status-dot::before {
-  margin-top: 0.45em;
-}
-
 /* A replaced file under its volume row, lined up with the row's text rather than its cover. */
 .panel-table td.series-line-indent {
   padding-inline-start: calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + 44px);
-}
-.queue-upgrade-phone {
-  display: none;
 }
 
 /* Activity > Upcoming. A day grid, one row per series; the bar is a likely span, never a date.
@@ -273,47 +600,27 @@
   }
 }
 
-/* Where the Failed figure and a link to the queue lead, clear of the pinned bar. */
+/* Where a figure and a link to the queue lead, clear of the pinned bar. */
 .activity-target {
   scroll-margin-top: calc(var(--page-top-edge) + 1rem);
+}
+/* Focus only marks where reading goes on; there is nothing to press on the part itself. */
+.activity-target:focus-visible {
+  outline: none;
 }
 
 @media (max-width: 47.9375em) {
   .activity-history-table thead th:nth-child(n) {
     width: auto;
   }
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .activity-history-table) {
-    min-width: 0;
+  .activity-history-table thead th:nth-child(3) {
+    width: 34%;
+  }
+  .activity-history-table thead th:last-child {
+    width: 2.75rem;
   }
   .activity-history-table [data-priority='low'] {
     display: none;
-  }
-  /* The queue stacks (`.table-stack`): the series and its menu, then the state, the bar and the time. */
-  .activity-queue-table {
-    --stack-end: 44px;
-  }
-  .activity-queue-table.table-stack tbody tr > td:is([data-priority='low'], :empty) {
-    display: none;
-  }
-  .activity-queue-table.table-stack tbody tr > td:has(> .series-line) {
-    padding-block: 0;
-  }
-  .activity-queue-table .queue-status {
-    flex: 0 1 auto;
-  }
-  .activity-queue-table.table-stack tbody tr > .queue-status:has(> button) {
-    display: flex;
-    flex: 1 1 100%;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .activity-queue-table.table-stack tbody tr > .queue-progress {
-    order: 3;
-    flex: 1 1 8rem;
-  }
-  .queue-upgrade-phone {
-    display: block;
-    margin-top: 2px;
   }
   .activity-history-table tbody td {
     padding-inline: 0.4rem;

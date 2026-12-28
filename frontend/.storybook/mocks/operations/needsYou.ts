@@ -20,7 +20,13 @@ export function needsYouWith(entries: NeedsYouEntry[] | (() => NeedsYouEntry[]))
     }),
     http.get(api('/needs-you/summary'), () => {
       const stuck = list().filter((entry) => !entry.retryAt)
-      return HttpResponse.json<NeedsYouSummary>({ count: stuck.length, worst: stuck[0] ?? null })
+      const health = stuck.filter((entry) => entry.area === 'health')
+      return HttpResponse.json<NeedsYouSummary>({
+        count: stuck.length,
+        worst: stuck[0] ?? null,
+        health: health.length,
+        healthBlocked: health.some((entry) => entry.severity === 'blocked'),
+      })
     }),
   ]
 }
@@ -74,7 +80,7 @@ export const failedCause = (
     examples: series,
     actions,
     ...over,
-    facts: { cause, reason, source, series: 3, releases: false, params: {}, ...over.facts },
+    facts: { cause, reason, source, series: 3, seriesIds: series.map((s) => s.seriesId), releases: false, params: {}, ...over.facts },
   })
 
 /** Every cause a failed download is grouped under, once. */
@@ -315,7 +321,7 @@ export const otherKinds: NeedsYouEntry[] = [
     kind: 'torrent-error',
     area: 'activity',
     examples: [series[0]],
-    facts: { release: 'Lanterns Over Kasumi v07' },
+    facts: { release: 'Lanterns Over Kasumi v07', seriesIds: [series[0].seriesId] },
     detail: 'The tracker did not answer.',
     actions: [QUEUE],
   }),

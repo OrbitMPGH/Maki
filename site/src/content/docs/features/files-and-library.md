@@ -142,12 +142,14 @@ bulk. See [Archiving a series](/Maki/guides/library/archiving/).
 ![Health overview with server issue, open file problem and scanned file counts, a Running now panel, a system check warning for FlareSolverr, a Scheduled jobs table with Run now buttons, and the image cache panel](../../../assets/ui/pages/health.webp)
 <hr>
 
-Admins can index and verify archives, and find missing, unreadable, duplicate or suspicious files.
+Health opens on how many things need you and what to start with. Admins can index and verify archives,
+and find missing, unreadable, duplicate or suspicious files, listed by series with a map of each one's
+files and one button to download all its missing files again.
 A missing archive that moved, for example after a series folder was renamed outside Maki, is found
 by name, size and page hashes and relinked by itself after each library scan. A match on name alone
 waits on the Missing filter for you to confirm. Spare duplicates can be deleted in one click. The
-Overview tab also shows what Maki is busy with right now and the scheduled jobs, with **Run now**. Repeated findings of one kind fold into one row
-that can be hidden until it gets worse, for a week or for good. Replacement and deletion
+Overview tab also shows what Maki is busy with right now, the scheduled jobs, with **Run now**, and
+what was fixed lately. Repeated findings of one kind fold into one row that can be hidden until it gets worse, for a week or for good. Replacement and deletion
 operations are reviewed before they run, and unlinked CBZs can be imported. The History tab
 keeps a timeline of status changes, and failed repairs can be retried or dismissed. See
 [Health checks](/Maki/guides/running/health-checks/).

@@ -7,14 +7,25 @@ import { whenIdle } from '../lib/routePreload'
 import { appHistory } from '../lib/pageTransition'
 import { apiPost, invalidateKeys } from './apiHelpers'
 import { api } from './client'
-import { inboxPrefsQuery, type InboxPush } from './inbox'
+import { inboxPrefsQuery, invalidateInbox, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
 import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 import { DIRECT_PROTOCOL } from './directReleases'
-import { patchQueuePage, patchSeriesQueueChapters, heldQueueRow, heldRowArrived, type SeriesQueueChapterDto } from './queuePatch'
+import {
+  heldQueueRow,
+  heldRowArrived,
+  patchQueuePage,
+  patchQueueSeriesPage,
+  patchQueueWaiting,
+  patchSeriesQueueChapters,
+  QUEUE_BY_SERIES_KEY,
+  QUEUE_WAITING_KEY,
+  type SeriesQueueChapterDto,
+} from './queuePatch'
+import type { QueueSeriesPageDto } from './queueSeries'
 
 let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
@@ -223,6 +234,14 @@ export function useLiveEvents() {
         void queryClient.invalidateQueries({ queryKey: ['queue'] })
       }, 2000)
     }
+    let bySeriesTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleBySeriesRefetch = () => {
+      if (bySeriesTimer !== null) return
+      bySeriesTimer = setTimeout(() => {
+        bySeriesTimer = null
+        invalidateKeys(queryClient, [QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY])
+      }, 2000)
+    }
     let seriesTimer: ReturnType<typeof setTimeout> | null = null
     const importedSeries = new Set<number>()
 
@@ -314,6 +333,7 @@ export function useLiveEvents() {
         ['queue-history'],
         ['queue-pause'],
         ['queue-eta'],
+        ['queue-idle'],
         ['inbox'],
         ['notes'],
         ['series'],
@@ -369,6 +389,10 @@ export function useLiveEvents() {
           queryKey: ['queue'],
           predicate: (q) => typeof q.queryKey[1] === 'number',
         }, patch)
+        queryClient.setQueryData<QueueSeriesPageDto>(QUEUE_BY_SERIES_KEY, (old) =>
+          patchQueueSeriesPage(old, item, scheduleBySeriesRefetch),
+        )
+        queryClient.setQueryData<QueueItemDto[]>([...QUEUE_WAITING_KEY, item.seriesId], (old) => patchQueueWaiting(old, item))
         const seriesKey = ['queue', 'series', item.seriesId]
         const shown = queryClient.getQueryData<QueueHistoryDto>(seriesKey)?.items?.find((q) => q.id === item.id)
         const kept = heldQueueRow(item, shown, queryClient.getQueryData<ChapterDto[]>(['chapters', item.seriesId]))
@@ -413,7 +437,7 @@ export function useLiveEvents() {
       // Refetched rather than taken from the push: the paused series' titles are filtered to what this
       // viewer may see, and the push is one payload for every manager.
       listen(conn, 'queuePauseChanged', () => {
-        invalidateKeys(queryClient, ['queue-pause', 'queue-eta', 'needs-you'])
+        invalidateKeys(queryClient, ['queue-pause', 'queue-eta', QUEUE_BY_SERIES_KEY, 'needs-you'])
       })
 
       // Rows moved to the front for a reader nearing the end of a series. No row changed state, so
@@ -555,7 +579,7 @@ export function useLiveEvents() {
         // splicing a row into every cached filter combination is more ways to be wrong than it is
         // worth for a refetch of 25 rows.
         queryClient.setQueryData(['inbox', 'unread'], { count: item.unread })
-        void queryClient.invalidateQueries({ queryKey: ['inbox', 'feed'] })
+        invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'to-read']])
 
         // Read through the query client rather than a hook: this handler is registered once for
         // the app's lifetime and must not re-subscribe every time the preference changes. The
@@ -596,7 +620,7 @@ export function useLiveEvents() {
                       // A repeat may have replaced the row since; then there is nothing left to mark.
                       void apiPost(`/inbox/${item.id}/read`)
                         .catch(() => {})
-                        .finally(() => invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread']]))
+                        .finally(() => invalidateInbox(queryClient))
                       appHistory.push(`/read/${readChapterId}`)
                     },
                   },
@@ -618,6 +642,7 @@ export function useLiveEvents() {
       if (summaryTimer !== null) clearTimeout(summaryTimer)
       if (historyTimer !== null) clearTimeout(historyTimer)
       if (queueTimer !== null) clearTimeout(queueTimer)
+      if (bySeriesTimer !== null) clearTimeout(bySeriesTimer)
       if (needsYouTimer !== null) clearTimeout(needsYouTimer)
       if (seriesTimer !== null) clearTimeout(seriesTimer)
       unsubscribeCache()

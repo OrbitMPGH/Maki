@@ -46,12 +46,17 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         await db.SaveChangesAsync();
         client.DefaultRequestHeaders.Add("X-Api-Key", secret);
         Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/health")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/health/files/series?state=open")).StatusCode);
         user.Permissions = Maki.Core.Security.MakiPermission.None;
         await db.SaveChangesAsync();
         factory.Services.GetRequiredService<Maki.Api.Auth.IUserSnapshotCache>().Evict(user.Id);
-        foreach (var path in new[] { "/api/v1/health", "/api/v1/system/health", "/api/v1/health/files/1/pages/0?version=x", "/api/v1/health/operations/1/candidates/1/pages/0" })
+        foreach (var path in new[] { "/api/v1/health", "/api/v1/system/health", "/api/v1/health/areas", "/api/v1/health/fixed", "/api/v1/health/files/1/pages/0?version=x", "/api/v1/health/operations/1/candidates/1/pages/0" })
             Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.PostAsync("/api/v1/health/refresh", null)).StatusCode);
+        foreach (var path in new[] { "/api/v1/health/files/series", "/api/v1/health/files/series/1", "/api/v1/health/files/1/operation" })
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("/api/v1/health/files/series/1/repairs", new { groups = new[] { "missing" } })).StatusCode);
     }
 
     [Fact]
@@ -92,6 +97,45 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
             (await client.PutAsJsonAsync("/api/v1/creditgroups/notices/1", new { @override = "Keep" })).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden,
             (await client.PostAsJsonAsync("/api/v1/creditgroups/apply", new { noticeIds = new[] { 1 } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task How_far_the_trackers_are_takes_the_permission_to_use_them()
+    {
+        var factory = shared.Factory;
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Maki.Data.MakiDbContext>();
+        var user = new Maki.Data.Identity.MakiUser
+        {
+            UserName = "standing-reader", NormalizedUserName = "STANDING-READER", Permissions = Maki.Core.Security.MakiPermission.UseTrackers,
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        const string secret = "scrobble-standing-test-key";
+        db.UserApiKeys.Add(new Maki.Data.Identity.UserApiKey
+        {
+            UserId = user.Id, Name = "standing test", KeyHash = Maki.Api.Auth.ApiKeyCrypto.Hash(secret), Prefix = "standing",
+            Scope = Maki.Data.Identity.UserApiKeyScope.Full, CreatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/inbox/to-read")).StatusCode);
+        client.DefaultRequestHeaders.Add("X-Api-Key", secret);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
+
+        // MyAnimeList turned the sign-in down: the card still says whose account it was.
+        db.ScrobbleTokens.Add(new Maki.Core.Entities.ScrobbleToken { UserId = user.Id, Service = "mal", AccessToken = "", Username = "reader" });
+        await db.SaveChangesAsync();
+        using var status = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/v1/scrobble/status"));
+        var mal = status.RootElement.GetProperty("connections").EnumerateArray().Single(c => c.GetProperty("service").GetString() == "mal");
+        Assert.False(mal.GetProperty("connected").GetBoolean());
+        Assert.Equal("reader", mal.GetProperty("username").GetString());
+
+        user.Permissions = Maki.Core.Security.MakiPermission.None;
+        await db.SaveChangesAsync();
+        factory.Services.GetRequiredService<Maki.Api.Auth.IUserSnapshotCache>().Evict(user.Id);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/inbox/to-read")).StatusCode);
     }
 
     [Fact]

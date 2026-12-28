@@ -2,23 +2,25 @@ import { useLocation } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import type { HealthCheck, HideRequest } from '../api/health'
-import { layerHandlers } from '../../.storybook/mocks/shell/use'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import type { HealthCheck, HideRequest } from '../../api/health'
+import { layerHandlers } from '../../../.storybook/mocks/shell/use'
 import {
+  areasFrom,
   errorChecks,
   groupedChecks,
   hidingHandlers,
   needsChecks,
   needsEntries,
   overview,
+  passingChecks,
   runningScan,
   runningWork,
   sourceFailures,
   verifyScan,
   warningChecks,
-} from '../../.storybook/mocks/operations/health'
-import { AfterSignIn } from '../../.storybook/AfterSignIn'
+} from '../../../.storybook/mocks/operations/health'
+import { AfterSignIn } from '../../../.storybook/AfterSignIn'
 import HealthPage from './HealthPage'
 
 const meta = {
@@ -31,12 +33,22 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const withOverview = (over: Parameters<typeof overview>[0]) => http.get(api('/health'), () => HttpResponse.json(overview(over)))
+/** The page's answer, and the areas worked out from the same checks. */
+const withOverview = (over: Partial<ReturnType<typeof overview>>, areas: Parameters<typeof areasFrom>[2] = {}) => [
+  http.get(api('/health'), () => HttpResponse.json(overview(over))),
+  http.get(api('/health/areas'), () => HttpResponse.json(areasFrom(over.checks ?? passingChecks, [], areas))),
+]
+
+const inWindow = async (canvasElement: HTMLElement, name: string) =>
+  within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name }))
 
 export const Healthy: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('System checks')).toBeVisible()
-    await expect(await canvas.findByText(/Everything is passing/)).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Everything works' })).toBeVisible()
+    await expect(canvas.getAllByText('Fine')).toHaveLength(6)
+    await expect(canvas.getByText('Next check', { exact: false })).toHaveTextContent('Next check in 10m')
+    await expect(await canvas.findByText('Everything is passing')).toBeVisible()
+    await expect(await canvas.findByText('Kitsu answers again')).toBeVisible()
     await expect(await canvas.findByText('Image cache and backups')).toBeVisible()
     await expect(await canvas.findByRole('link', { name: 'Health settings' })).toHaveAttribute(
       'href',
@@ -61,7 +73,7 @@ export const RunningWork: Story = {
   },
 }
 
-/** On a phone a running row's controls take their own line under its text and stay on screen. */
+/** On a phone a running row's controls stand under its text and stay on screen. */
 export const RunningWorkOnPhone: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' }, msw: [http.get(api('/health/running'), () => HttpResponse.json(runningWork))] },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
@@ -77,21 +89,25 @@ export const RunningWorkOnPhone: Story = {
 
 export const NothingRunning: Story = {
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByText('Running now')).toBeVisible()
-    await expect(canvasElement.querySelector('.health-running-row')).toBeNull()
+    await expect(await canvas.findByText('Nothing is running.')).toBeVisible()
+    await expect(await canvas.findByText(/of 8 cores/)).toBeVisible()
+    await expect(canvasElement.querySelector('.health-running-row, .progress-bar')).toBeNull()
   },
 }
 
-/** A phone opens on what needs someone: three figures in a row, the checks, then an idle server on one line. */
+/** A phone opens on the verdict with the areas two in a row, then what is open, then what runs by itself. */
 export const Phone: Story = {
   globals: { viewport: { value: 'mobile2', isRotated: false } },
   play: async ({ canvas, canvasElement, userEvent }) => {
+    const verdict = await canvas.findByRole('heading', { name: 'Everything works' })
+    const checks = await canvas.findByRole('heading', { name: 'System checks' })
     const running = await canvas.findByRole('heading', { name: 'Running now' })
-    await waitFor(() => expect(running.parentElement).toHaveTextContent(/of \d+ cores/))
-    const checks = await canvas.findByText('System checks')
-    await expect(checks.getBoundingClientRect().top).toBeLessThan(running.getBoundingClientRect().top)
-    const figures = [...canvasElement.querySelectorAll('.health-figures > .figure-strip-item')]
-    await expect(new Set(figures.map((f) => f.getBoundingClientRect().top)).size).toBe(1)
+    const top = (el: Element) => el.getBoundingClientRect().top
+    await expect(top(verdict)).toBeLessThan(top(checks))
+    await expect(top(checks)).toBeLessThan(top(running))
+    const cells = [...canvasElement.querySelectorAll('.health-figures > .figure-strip-item')]
+    await expect(new Set(cells.map(top)).size).toBe(3)
+    await expect(cells.every((cell) => cell.getBoundingClientRect().right <= window.innerWidth)).toBe(true)
     await userEvent.click(canvas.getByRole('button', { name: 'More actions' }))
     await expect(
       await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Health settings' }),
@@ -99,21 +115,47 @@ export const Phone: Story = {
   },
 }
 
+/** The first answer about the areas knows of a problem the page doesn't have yet: nothing is claimed until both do. */
+export const AreasAheadOfThePage: Story = {
+  beforeEach: layerHandlers(() => {
+    let asked = 0
+    return [
+      http.get(api('/health'), () => HttpResponse.json(overview({ checks: asked++ === 0 ? passingChecks : warningChecks }))),
+      http.get(api('/health/areas'), () => HttpResponse.json(areasFrom(warningChecks))),
+    ]
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Nothing needs you' })).toBeVisible()
+    await expect(canvas.queryByRole('heading', { name: 'Everything works' })).toBeNull()
+    await expect(await canvas.findByRole('heading', { name: 'Open checks' })).toBeVisible()
+  },
+}
+
+/** An area's cell opens the checks of that area alone. */
+export const OneAreasChecks: Story = {
+  parameters: { msw: withOverview({ checks: [...passingChecks, ...warningChecks.slice(3)] }) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Connections\s*Look/ }))
+    const page = await inWindow(canvasElement, 'Connections')
+    await expect(await page.findByText('FlareSolverr is not configured, 1 source needs it')).toBeVisible()
+    await expect(page.getByText('The download client is reachable')).toBeVisible()
+    await expect(page.queryByText('The database passed its integrity check')).toBeNull()
+  },
+}
+
 export const ScheduledJobs: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText('Scheduled jobs')).toBeVisible()
-    await expect(await canvas.findByText('Housekeeping')).toBeVisible()
-    await expect(canvas.queryByText('Import completed downloads')).toBeNull()
-    // The visible label is "Show all"; the name carries the count, and the expanded state follows.
-    const showAll = await canvas.findByRole('button', { name: /^Show all \d+ jobs$/ })
-    await expect(showAll).toHaveTextContent('Show all')
-    await expect(showAll).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.click(showAll)
-    await expect(await canvas.findByText('Import completed downloads')).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true')
-    const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // The next four, without the running one and the ones that tick every few minutes.
+    const next = (await canvas.findByRole('heading', { name: 'Up next' })).closest('.mantine-Stack-root') as HTMLElement
+    await waitFor(() => expect(next.querySelectorAll('.health-line-end')).toHaveLength(4))
+    await expect(within(next).queryByText('Import completed downloads')).toBeNull()
+    await expect(within(next).queryByText('Refresh metadata')).toBeNull()
+    await userEvent.click(within(next).getByRole('button', { name: 'All 9 jobs' }))
+    const page = await inWindow(canvasElement, 'Scheduled jobs')
+    await expect(await page.findByText('Import completed downloads')).toBeVisible()
+    const row = page.getByText('Housekeeping').closest('tr') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
-    await expect(await within(canvas.getByText('Housekeeping').ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
+    await expect(await within(canvasElement.ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
   },
 }
 
@@ -121,10 +163,12 @@ export const ScheduledJobs: Story = {
 export const ScheduledJobsOnPhone: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas, userEvent }) => {
-    const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'All 9 jobs' }))
+    const page = await inWindow(canvasElement, 'Scheduled jobs')
+    const row = (await page.findByText('Housekeeping')).closest('tr') as HTMLElement
     const run = within(row).getByRole('button', { name: /^Run now: / })
-    await expect(run.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    await waitFor(() => expect(run.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth))
     await expect(within(row).getByText(/^in /)).toBeVisible()
     await userEvent.click(run)
     await expect(await within(row.ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
@@ -133,10 +177,10 @@ export const ScheduledJobsOnPhone: Story = {
 
 export const RunHeavyJobAsksFirst: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Show all \d+ jobs$/ }))
-    const row = (await canvas.findByText('Build the search index')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'All 9 jobs' }))
     const body = within(canvasElement.ownerDocument.body)
+    const row = (await body.findByText('Build the search index')).closest('tr') as HTMLElement
+    await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
     await expect(await body.findByText(/keep the processor busy for an hour or more/)).toBeVisible()
     await userEvent.click(body.getByRole('button', { name: 'Start building' }))
     await expect(await body.findByText('Started Build the search index')).toBeVisible()
@@ -144,24 +188,30 @@ export const RunHeavyJobAsksFirst: Story = {
 }
 
 export const ShowPassingChecks: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('switch', { name: 'Show passing' }))
-    await expect(await canvas.findByText('The database passed its integrity check')).toBeVisible()
-    await expect(await canvas.findByText('/library/manga has 842 GB free (71%)')).toBeVisible()
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'All checks' }))
+    const page = await inWindow(canvasElement, 'All checks')
+    await expect(await page.findByText('/library/manga has 842 GB free (71%)')).toBeVisible()
+    await userEvent.click(page.getByRole('switch', { name: 'Show passing' }))
+    await expect(page.queryByText('/library/manga has 842 GB free (71%)')).toBeNull()
+    await expect(page.getByText('Everything is passing')).toBeVisible()
   },
 }
 
 export const Warnings: Story = {
-  parameters: { msw: [withOverview({ checks: warningChecks, openFindings: 4, openFiles: 4 })] },
-  play: async ({ canvas, canvasElement }) => {
+  parameters: { msw: [...withOverview({ checks: warningChecks, openFindings: 4, openFiles: 4 })] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('/library/manhwa has 38 GB free (9%), below the 10% warning level')).toBeVisible()
-    await expect(canvasElement.querySelectorAll('.health-check:not([data-hidden])')).toHaveLength(3)
-    await expect(await canvas.findByText('Hidden until it gets worse')).toBeVisible()
+    await expect(canvasElement.querySelectorAll('.health-check')).toHaveLength(3)
+    await expect(await canvas.findByRole('heading', { name: 'Nothing needs you' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'All checks' }))
+    const page = await inWindow(canvasElement, 'All checks')
+    await expect(await page.findByText('Hidden until it gets worse')).toBeVisible()
   },
 }
 
 export const Errors: Story = {
-  parameters: { msw: [withOverview({ checks: errorChecks, openFindings: 12, openFiles: 9 })] },
+  parameters: { msw: [...withOverview({ checks: errorChecks, openFindings: 12, openFiles: 9 })] },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('The database reported a failed integrity check')).toBeVisible()
     await expect(canvasElement.querySelectorAll('.health-check')).toHaveLength(5)
@@ -188,12 +238,67 @@ const hideFor =
     await userEvent.click(within(rowOf('The metadata refresh job failed', canvas)).getByRole('button', { name: 'Hide this problem' }))
     await userEvent.click(await page.findByRole('menuitem', { name: choice }))
     await waitFor(() => expect(sent).toEqual([{ ids: ['job:metadata'], for: how }]))
-    const row = () => rowOf('The metadata refresh job failed', within(canvasElement.querySelector('.health-check[data-hidden]') as HTMLElement))
+    // It leaves the column, and its hidden row stands among all checks.
+    await waitFor(() => expect(canvas.queryByText('The metadata refresh job failed', { selector: '.health-check *' })).toBeNull())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'All checks' })).toHaveFocus())
+    await userEvent.click(canvas.getByRole('button', { name: 'All checks' }))
+    const all = await inWindow(canvasElement, 'All checks')
+    const row = () => rowOf('The metadata refresh job failed', all)
     await waitFor(() => expect(within(row()).getByText(words)).toBeVisible())
     await userEvent.click(within(row()).getByRole('button', { name: 'Show again' }))
     await waitFor(() => expect(sent.at(-1)).toEqual({ ids: ['job:metadata'], for: null }))
-    await waitFor(() => expect(canvasElement.querySelector('.health-check[data-hidden]')).toBeNull())
+    await waitFor(() => expect(row()).not.toHaveAttribute('data-hidden'))
+    await waitFor(() => expect(within(row()).getByRole('button', { name: 'Hide this problem' })).toHaveFocus())
   }
+
+/** What needs someone, the areas it is in, and what to start with. */
+export const NeedsSomeone: Story = {
+  beforeEach: hiding(needsChecks),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByRole('heading', { name: '3 things need you' })).toBeVisible()
+    await expect(canvas.getByText(/^Start with: /)).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^Storage\s*Broken/ })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^Files\s*Look\s*12\s*files with a problem/ })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Other open checks' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'All checks' }))
+    const page = await inWindow(canvasElement, 'All checks')
+    // In the window nothing is left out because the group has it.
+    await expect(await page.findByText('/library/manga is missing or not writable')).toBeVisible()
+    await expect(page.getByText('The database passed its integrity check')).toBeVisible()
+  },
+}
+
+let answer = () => {}
+
+/** A reload further down the page: what needs someone comes late, and the verdict doesn't wait for the top. */
+export const ReloadedFurtherDown: Story = {
+  beforeEach: layerHandlers(() => {
+    const scrolled = new Promise<void>((resolve) => (answer = resolve))
+    return [
+      http.get(api('/needs-you'), async () => {
+        await scrolled
+        return undefined
+      }),
+      ...hidingHandlers(needsChecks, needsEntries, []),
+    ]
+  }),
+  play: async ({ canvas, canvasElement }) => {
+    const page = canvasElement.ownerDocument
+    page.body.style.minHeight = '300vh'
+    try {
+      page.defaultView!.scrollTo(0, 200)
+      await waitFor(() => expect(page.defaultView!.scrollY).toBeGreaterThan(100))
+      await canvas.findByRole('heading', { name: 'Up next' })
+      await expect(canvas.queryByRole('heading', { name: '3 things need you' })).toBeNull()
+      answer()
+      await expect(await canvas.findByRole('heading', { name: '3 things need you' })).toBeInTheDocument()
+      await expect(canvas.getByRole('heading', { name: /^Needs you/ })).toBeInTheDocument()
+      await expect(page.defaultView!.scrollY).toBeGreaterThan(100)
+    } finally {
+      page.body.style.minHeight = ''
+    }
+  },
+}
 
 export const HideUntilItGetsWorse: Story = {
   beforeEach: hiding(needsChecks),
@@ -221,11 +326,13 @@ export const HideAGroupOfThree: Story = {
     await userEvent.click(canvas.getAllByRole('button', { name: 'Hide this problem' })[0])
     await userEvent.click(await page.findByRole('menuitem', { name: 'For good' }))
     await waitFor(() => expect(sent).toEqual([{ ids: ['root:1', 'legacy:root:1', 'staging:1'], for: 'good' }]))
-    await expect(await canvas.findByText('/library/manga is missing or not writable')).toBeVisible()
+    // Hidden, they count nowhere: not in the headline, not in their area.
+    await expect(await canvas.findByRole('heading', { name: '2 things need you' })).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Storage\s*Fine/ })).toBeVisible())
     await expect(await page.findByText('3 checks')).toBeVisible()
     await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(sent.at(-1)).toEqual({ ids: ['root:1', 'legacy:root:1', 'staging:1'], for: null }))
-    await waitFor(() => expect(canvas.queryByText('/library/manga is missing or not writable')).toBeNull())
+    await expect(await canvas.findByRole('heading', { name: '3 things need you' })).toBeVisible()
   },
 }
 
@@ -238,7 +345,8 @@ export const UndoSendsTheOldState: Story = {
   ),
   play: async ({ canvas, canvasElement, userEvent }) => {
     const page = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show again' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'All checks' }))
+    await userEvent.click(await page.findByRole('button', { name: 'Show again' }))
     await waitFor(() => expect(sent).toEqual([{ ids: ['job:metadata'], for: null }]))
     await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(sent.at(-1)).toEqual({ ids: ['job:metadata'], for: 'week', until: oldWeek }))
@@ -249,11 +357,12 @@ export const HideAll: Story = {
   beforeEach: hiding(needsChecks),
   play: async ({ canvas, canvasElement, userEvent }) => {
     const page = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('button', { name: 'More actions for the checks' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'All checks' }))
+    await userEvent.click(await page.findByRole('button', { name: 'More actions for the checks' }))
     await userEvent.click(await page.findByRole('menuitem', { name: 'Hide all until they get worse' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     await expect(sent[0]).toEqual({ ids: needsChecks.slice(0, 5).map((c) => c.id), for: 'worse' })
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Show again' })).toHaveLength(5))
+    await waitFor(() => expect(page.getAllByRole('button', { name: 'Show again' })).toHaveLength(5))
   },
 }
 
@@ -271,12 +380,11 @@ export const FailingSourceInTheGroup: Story = {
 }
 
 export const GroupedWarnings: Story = {
-  parameters: { msw: [withOverview({ checks: groupedChecks })] },
+  parameters: { msw: [...withOverview({ checks: groupedChecks })] },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('4 monitored series have no enabled sources')).toBeVisible()
     await expect(await canvas.findByText('3 series are failing to refresh from their sources')).toBeVisible()
-    // The header counts what the panel lists: eight issues, not the passing check it hides.
-    const header = canvas.getByText('System checks').closest('.section-header') as HTMLElement
+    const header = canvas.getByText('Open checks').closest('.section-header') as HTMLElement
     await expect(header.querySelector('.section-header-count')).toHaveTextContent('8')
     await userEvent.click(await canvas.findByRole('button', { name: 'Show all 4 checks' }))
     await expect(await canvas.findByText('Bluefin Boys is monitored but has no enabled sources')).toBeVisible()
@@ -287,7 +395,7 @@ export const GroupedWarnings: Story = {
 export const GroupedRowWithItsOwnStatus: Story = {
   parameters: {
     msw: [
-      withOverview({
+      ...withOverview({
         checks: groupedChecks.map((c) =>
           c.id === 'legacy:mapping:3'
             ? { ...c, status: 'error', message: 'Under the Willow Gate was removed from Comick' }
@@ -308,7 +416,7 @@ export const GroupedRowWithItsOwnStatus: Story = {
 }
 
 export const SourceWithAffectedSeries: Story = {
-  parameters: { msw: [withOverview({ checks: groupedChecks })] },
+  parameters: { msw: [...withOverview({ checks: groupedChecks })] },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show 3 affected series' }))
     await expect(await canvas.findByText('HTTP 403 while loading the chapter list')).toBeVisible()
@@ -322,7 +430,7 @@ export const SourceWithAffectedSeries: Story = {
 export const SourceRefreshing: Story = {
   parameters: {
     msw: [
-      withOverview({ checks: groupedChecks }),
+      ...withOverview({ checks: groupedChecks }),
       http.get(api('/health/sources/:name'), () => HttpResponse.json({ ...sourceFailures, refreshing: true, done: 1, total: 3 })),
     ],
   },
@@ -336,7 +444,7 @@ export const SourceRefreshing: Story = {
 export const SourceRefreshStartsWithoutJump: Story = {
   parameters: {
     msw: [
-      withOverview({ checks: groupedChecks }),
+      ...withOverview({ checks: groupedChecks }),
       http.get(api('/health/sources/:name'), () => HttpResponse.json({ ...sourceFailures, refreshing: true, done: 0, total: 0 })),
     ],
   },
@@ -354,7 +462,7 @@ export const SourceRefreshStartsWithoutJump: Story = {
 }
 
 export const ScanRunning: Story = {
-  parameters: { msw: [withOverview({ scans: [runningScan, verifyScan], openFindings: 2, openFiles: 1 })] },
+  parameters: { msw: [...withOverview({ scans: [runningScan, verifyScan], openFindings: 2, openFiles: 1 })] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Index scan 7: Running')).toBeVisible()
     await expect(await canvas.findByText('Verify scan 8: Pending')).toBeVisible()
@@ -364,7 +472,7 @@ export const ScanRunning: Story = {
 
 export const PartialScanError: Story = {
   parameters: {
-    msw: [withOverview({ scanNotes: ['The last scan skipped /library/manhwa: it was offline.'] })],
+    msw: [...withOverview({ scanNotes: ['The last scan skipped /library/manhwa: it was offline.'] })],
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('The last scan skipped /library/manhwa: it was offline.')).toBeVisible()
@@ -373,16 +481,65 @@ export const PartialScanError: Story = {
 
 /** A scan from before reasons were stored keeps the English text it was written with. */
 export const PartialScanFromBefore: Story = {
-  parameters: { msw: [withOverview({ scanNoteStored: 'Root 1: Root folder unavailable' })] },
+  parameters: { msw: [...withOverview({ scanNoteStored: 'Root 1: Root folder unavailable' })] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Last partial scan: Root 1: Root folder unavailable')).toBeVisible()
   },
 }
 
 export const NoChecksYet: Story = {
-  parameters: { msw: [withOverview({ checks: [], files: 0 })] },
+  parameters: {
+    msw: withOverview(
+      { checks: [], files: 0 },
+      {
+        checkedAt: null,
+        areas: areasFrom([]).areas.map((area) => ({ ...area, state: 'unchecked', value: 0 })),
+      },
+    ),
+  },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No checks yet')).toBeVisible()
+    const verdict = (await canvas.findByRole('heading', { name: 'Not checked yet' })).closest('.health-verdict') as HTMLElement
+    await expect(within(verdict).getByRole('button', { name: 'Check now' })).toBeVisible()
+    await expect(within(verdict).getAllByText('Not checked')).toHaveLength(6)
+    await expect(canvas.queryByText('Everything works')).toBeNull()
+  },
+}
+
+/** The first check is running: nothing is known yet, and nothing is claimed. */
+export const FirstCheckRunning: Story = {
+  parameters: {
+    msw: withOverview(
+      { checks: [], files: 0 },
+      { checkedAt: null, checking: true, areas: areasFrom([]).areas.map((area) => ({ ...area, state: 'unchecked', value: 0 })) },
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Checking' })).toBeVisible()
+  },
+}
+
+/** The folder is offline, so its files wait and nobody is asked about them. */
+export const FilesOnHold: Story = {
+  parameters: {
+    msw: withOverview(
+      {},
+      { areas: areasFrom(passingChecks).areas.map((area) => (area.id === 'files' ? { ...area, state: 'hold', figure: 'onHold', value: 3553 } : area)) },
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: /^Files\s*On hold\s*3,553\s*files wait for their folder/ })).toBeVisible()
+    await expect(canvas.queryByText('Everything works')).toBeNull()
+  },
+}
+
+/** Without an answer about the areas the panel says so and can ask again. The rest of the page stays. */
+export const AreasFailed: Story = {
+  parameters: { msw: [http.get(api('/health/areas'), () => failWith(500, 'The database is locked'))] },
+  play: async ({ canvas }) => {
+    const title = await canvas.findByText("Couldn't load the state of the server", {}, { timeout: 5000 })
+    await expect(within(title.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.getByRole('heading', { name: 'Running now' })).toBeVisible()
   },
 }
 
@@ -439,8 +596,8 @@ function LocationProbe() {
   return <output data-testid="location" hidden>{search}</output>
 }
 
-/** The figures lead to what they count, and the Files tab's state filter is kept in the address. */
-export const FiguresLeadToTheirLists: Story = {
+/** The Files cell leads to the open problems, and the Files tab's state filter is kept in the address. */
+export const CellsLeadToTheirLists: Story = {
   decorators: [
     (Story) => (
       <>
@@ -450,17 +607,16 @@ export const FiguresLeadToTheirLists: Story = {
     ),
   ],
   parameters: {
-    msw: [withOverview({ checks: errorChecks, openFindings: 6, openFiles: 5 })],
+    msw: [...withOverview({ checks: errorChecks, openFindings: 6, openFiles: 5 })],
     router: { path: '/health', initialEntries: ['/health?tab=files&state=ignored'] },
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const search = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')?.textContent
     await expect(await canvas.findByRole('button', { name: /^State.*Ignored/ })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /Open file problems\s*in 5 files\s*, Show files$/ }))
+    await userEvent.click(canvas.getByRole('tab', { name: 'Overview' }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Files.*, Show files$/ }))
     await expect(await canvas.findByRole('button', { name: /^State.*Open/ })).toBeVisible()
     await expect(search()).toBe('?tab=files&state=open')
-    await userEvent.click(canvas.getByRole('button', { name: /Server issues.*Go to checks$/ }))
-    await waitFor(() => expect(canvas.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() => expect(canvasElement.ownerDocument.activeElement).toHaveClass('health-figure-target'))
+    await expect(canvas.getByRole('tab', { name: /^Files\s*5$/ })).toHaveAttribute('aria-selected', 'true')
   },
 }

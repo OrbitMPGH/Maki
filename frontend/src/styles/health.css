@@ -1,5 +1,5 @@
 /* --- Health workspace ------------------------------------------------------ */
-/* Where a figure at the top of the page leads, clear of the pinned bar. */
+/* Where a cell of the first panel leads, clear of the pinned bar. */
 .health-figure-target {
   scroll-margin-top: calc(var(--page-top-edge) + 1rem);
 }
@@ -10,61 +10,123 @@
   gap: var(--mantine-spacing-md);
 }
 
-/* Background work in progress: a live dot, what it is with its counts underneath, a link out. */
-.health-running-list {
-  margin-top: var(--mantine-spacing-md);
+/* The Overview's first panel: one sentence with the mascot, then a cell per area. */
+.health-verdict {
+  container: health-verdict / inline-size;
+  margin-bottom: var(--mantine-spacing-lg);
+  overflow: hidden;
 }
-.health-running-row {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  gap: 4px 12px;
-  align-items: baseline;
-  padding: 9px 0;
-  border-top: 1px solid var(--hairline);
+.health-verdict-error {
+  margin-bottom: var(--mantine-spacing-lg);
 }
-/* On a phone the controls take their own line under the text, so a long job name keeps its width. */
-@media (max-width: 47.9375em) {
-  .health-running-row {
-    grid-template-columns: max-content minmax(0, 1fr);
-  }
-  .health-running-actions {
-    grid-column: 2 / -1;
-  }
-  .figure-strip.health-figures {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .health-figures > .figure-strip-item {
-    padding-inline: 0.75rem;
-  }
-  .health-figures .figure-strip-l {
-    overflow-wrap: anywhere;
-    hyphens: auto;
-  }
-}
-/* The header's end is as wide as what it holds, so two long words ran out of the window. */
-.health-checks-action {
-  row-gap: 4px;
-  max-width: calc(100vw - 2 * var(--mantine-spacing-lg));
-}
-/* A third of the narrowest phones holds the mark and the number, not the arrow as well. */
-@media (max-width: 22.5em) {
-  .health-figures .figure-strip-cue {
-    display: none;
-  }
-}
-/* On a phone, an idle server: the heading and its two readings on one line. */
-.health-running-idle {
+.health-verdict-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 12px 16px;
+  padding: var(--mantine-spacing-md);
 }
-.health-running-idle > svg {
+.health-verdict-words {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.health-verdict-title {
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-feature);
+  font-weight: var(--fw-bold);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.health-verdict-line {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+/* Six cells, so a row is all of them, three or two, and never five. */
+.figure-strip.health-figures {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+}
+/* Two in a row leave some states no room beside their label, so all of them stand under it. */
+@container health-verdict (width < 38rem) {
+  .health-figures .figure-strip-status {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@container health-verdict (width >= 38rem) {
+  .figure-strip.health-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container health-verdict (width >= 76rem) {
+  .figure-strip.health-figures {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* Background work in progress: what it is and how far, then its counts, then what can be done about it. */
+.health-running-row {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.health-running-list > :last-child {
+  margin-bottom: 0;
+}
+.health-running-actions > a:first-child {
+  margin-inline-start: calc(-1 * var(--button-padding-x));
+}
+.health-running-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.health-running-process {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin-top: 8px;
+}
+.health-running-process b {
+  color: var(--ink-2);
+  font-weight: var(--fw-semibold);
+}
+/* One line per fact, its time or day at the far end. */
+.health-lines > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px var(--mantine-spacing-md);
+  color: var(--ink-2);
+  font-size: var(--type-body);
+}
+.health-lines > div + div {
+  border-top: 1px solid var(--hairline);
+}
+.health-lines svg {
   flex: none;
-  color: var(--brand-fg);
+  align-self: center;
 }
-.health-running-idle > :last-child {
+.health-lines span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.health-lines .health-line-end {
+  flex: none;
   margin-inline-start: auto;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+/* Two long words can take a line each instead of running out of the window. */
+.health-checks-action {
+  row-gap: 4px;
+  margin-bottom: var(--mantine-spacing-sm);
 }
 
 /* One check: state, what it says, what you can do about it. Baseline-aligned so the badge sits on

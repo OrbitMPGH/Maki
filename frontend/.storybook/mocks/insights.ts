@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { ProgressSummary, ReadingGoal, ScrobbleStatus, RatingImportState } from '../../src/api/hooks'
+import type { ProgressSummary, ReadingGoal, ScrobbleStanding, ScrobbleStatus, RatingImportState } from '../../src/api/hooks'
 import type { RootFolder } from '../../src/api/types'
 import type { StatsSectionProps } from '../../src/pages/stats/sections/types'
 import { api } from './api'
@@ -18,7 +18,7 @@ import {
   users,
   type StatsKind,
 } from './insights/stats'
-import { importReady, scrobbleStatus } from './insights/scrobble'
+import { importReady, scrobbleStanding, scrobbleStatus } from './insights/scrobble'
 
 export * from './insights/stats'
 export * from './insights/scrobble'
@@ -102,8 +102,12 @@ export const sectionProps: StatsSectionProps = {
  * Every scrobble route. Settings registers its own `/scrobble/status` for every story and wins on
  * order, so Scrobble page stories pass this explicitly.
  */
-export const scrobbleHandlers = (status: ScrobbleStatus = scrobbleStatus): HttpHandler[] => [
+export const scrobbleHandlers = (
+  status: ScrobbleStatus = scrobbleStatus,
+  standing: ScrobbleStanding = scrobbleStanding,
+): HttpHandler[] => [
   scrobbleStatusHandler(status),
+  http.get(api('/scrobble/standing'), () => HttpResponse.json(standing)),
   http.post(api('/scrobble/sync'), () => HttpResponse.json({ message: 'Sync started.' })),
   http.post(api('/scrobble/match'), () => HttpResponse.json({ message: 'Matched and queued for the next sync.' })),
   http.post(api('/scrobble/ignore'), () => HttpResponse.json({ message: 'Ignored.' })),

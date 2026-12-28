@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { INBOX_CATEGORIES, type InboxEventType, type InboxItem } from '../api/inbox'
+import type { InboxItem } from '../api/inbox'
+import type { NeedsYouEntry } from '../api/needsYou'
 
 /** Small news of one kind, drawn as one line. Its rows and every count stay what they were. */
 export interface InboxFold {
@@ -74,21 +75,31 @@ export function useOpenFolds() {
 export const firstToRead = (items: InboxItem[]): number | null =>
   items.find((item) => item.readChapterId != null && !item.read)?.id ?? null
 
-/** The bell's filters. */
-export type BellView = 'to-read' | 'library' | 'server'
+const EVENTS = 3
 
-export const BELL_VIEWS: readonly BellView[] = ['to-read', 'library', 'server']
-
-const typesOf = (id: string) => new Set<InboxEventType>(INBOX_CATEGORIES.find((c) => c.id === id)?.types ?? [])
-const SYSTEM = typesOf('system')
-const REQUESTS = typesOf('requests')
-
-/** Null is a row that only stands under All. `decides`: this person answers requests. */
-export function bellViewOf(item: InboxItem, decides: boolean): BellView | null {
-  if (item.readChapterId != null) return 'to-read'
-  if (SYSTEM.has(item.type) || (decides && REQUESTS.has(item.type))) return 'server'
-  return item.seriesId != null ? 'library' : null
+/** The message that says the same as something that is stuck. */
+function saidByNeedsYou({ type, seriesId }: InboxItem, stuck: readonly NeedsYouEntry[]): boolean {
+  switch (type) {
+    case 'downloadFailed':
+      return stuck.some(
+        ({ kind, facts }) =>
+          (kind === 'download-failed' || kind === 'torrent-error') &&
+          Array.isArray(facts.seriesIds) &&
+          facts.seriesIds.includes(seriesId),
+      )
+    case 'healthIssue':
+      return stuck.some((entry) => entry.area === 'health')
+    case 'requestSubmitted':
+      return stuck.some((entry) => entry.kind === 'series-request')
+    default:
+      return false
+  }
 }
 
-/** What `?show=` on the notifications page takes for each of the bell's filters. */
-export const PAGE_VIEW: Record<BellView, string> = { 'to-read': 'to-read', library: 'library', server: 'system' }
+/** The bell's last group: the newest few that stand neither under Needs you nor among the chapters to read. */
+export function alsoHappened(items: InboxItem[], stuck: readonly NeedsYouEntry[]): InboxItem[] {
+  return items
+    .filter((item) => item.type !== 'chapterDownloaded' || (!item.read && item.readChapterId == null))
+    .filter((item) => !saidByNeedsYou(item, stuck))
+    .slice(0, EVENTS)
+}

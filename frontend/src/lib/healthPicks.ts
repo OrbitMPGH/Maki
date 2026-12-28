@@ -1,3 +1,5 @@
+import type { SeriesMapFile } from '../api/health'
+
 /** A file as it read when it was picked. */
 export interface HealthPick {
   /** What a bulk delete tells the server was reviewed. Never refreshed on a pick that is there. */
@@ -13,6 +15,8 @@ export interface HealthPick {
   kinds: string[]
   /** It has a finding somebody acknowledged or ignored, which Reopen brings back. */
   reviewed: boolean
+  /** The series it was picked under. A file no record points at has none in the list of files. */
+  seriesId?: number
 }
 
 export interface HealthFileRef {
@@ -23,6 +27,29 @@ export interface HealthFileRef {
 
 /** Most files one call of `deletions/bulk` takes. */
 export const DELETE_CALL_MAX = 100
+
+/** A file of a series' map as a pick. A copy that is kept is never deleted by a pick, as under the Duplicate filter. */
+export const mapPick = (file: SeriesMapFile, seriesId: number): [number, HealthPick] => [
+  file.id,
+  {
+    version: file.version,
+    relativePath: file.relativePath,
+    spare: file.spare,
+    fromDuplicates: file.kinds.includes('duplicate'),
+    kinds: file.kinds,
+    reviewed: file.reviewed,
+    seriesId,
+  },
+]
+
+/** How many files are picked in each series. */
+export function picksBySeries(selected: ReadonlyMap<number, HealthPick>): Map<number, number> {
+  const counts = new Map<number, number>()
+  for (const { seriesId } of selected.values()) {
+    if (seriesId !== undefined) counts.set(seriesId, (counts.get(seriesId) ?? 0) + 1)
+  }
+  return counts
+}
 
 /** Adds picks without touching one that is there: it keeps the version and the sense it was picked in. */
 export function addPicks(selected: ReadonlyMap<number, HealthPick>, entries: Iterable<[number, HealthPick]>) {

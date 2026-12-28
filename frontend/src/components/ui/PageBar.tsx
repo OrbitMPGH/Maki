@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { flushSync } from 'react-dom'
 import { ActionIcon } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
+import { formatNumber } from '../../format'
 import { IconSearch } from '../../lib/icons'
 import { afterPaint } from '../../lib/afterPaint'
 import { onScrollRestored } from '../../lib/navHistory'
@@ -215,7 +216,7 @@ export function PageBar({
                 >
                   <span>
                     {tab.label}
-                    {tab.count != null && <span className="series-tab-count">{tab.count}</span>}
+                    {tab.count != null && <span className="series-tab-count">{formatNumber(tab.count)}</span>}
                   </span>
                 </button>
               ))}

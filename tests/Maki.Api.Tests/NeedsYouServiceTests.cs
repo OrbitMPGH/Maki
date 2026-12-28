@@ -865,6 +865,7 @@ public sealed class NeedsYouServiceTests : IDisposable
             entries.Select(e => e.Id));
         var summary = await Service().SummaryAsync();
         Assert.Equal((5, entries[0].Id), (summary.Count, summary.Worst?.Id));
+        Assert.Equal((4, true), (summary.Health, summary.HealthBlocked));
         Assert.Equal(["download-failed"], (await Service().ListAsync("activity")).Select(e => e.Kind));
         Assert.Empty(await Service().ListAsync("nowhere"));
     }

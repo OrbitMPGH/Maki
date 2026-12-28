@@ -417,6 +417,13 @@ public class RefreshMonitoredSeriesJob(
     /// </summary>
     private static readonly TimeSpan DueSlack = Tick / 2;
 
+    /// <summary>The trigger of the job's schedule (Program.cs).</summary>
+    internal const string TriggerName = "refresh-monitored";
+
+    /// <summary>The first run, counted from the next one on, that checks a series due at <paramref name="dueAt"/>.</summary>
+    internal static DateTime FirstRunFor(DateTime dueAt, DateTime nextRun) =>
+        dueAt <= nextRun + DueSlack ? nextRun : nextRun + Tick * Math.Ceiling((dueAt - DueSlack - nextRun) / Tick);
+
     /// <summary>
     /// <see cref="RefreshableSeriesIdsAsync"/> narrowed to series whose <see cref="Series.NextCheckAt"/>
     /// has come (or was never set), most overdue first.

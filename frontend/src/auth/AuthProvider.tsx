@@ -71,10 +71,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const prev = prevHealthScope.current
     prevHealthScope.current = { id: me?.id, isAdmin }
-    // Only drop cached health data when the signed-in user or admin role actually changes,
-    // not on initial mount where AppShellRoutes already has fresh health data.
-    if (prev !== null && (prev.id !== me?.id || prev.isAdmin !== isAdmin)) {
-      qc.removeQueries({ queryKey: ['health'] })
+    // Not when the account first becomes known: nothing of anybody else is cached then, and what asks at once
+    // is already waiting for its answer.
+    if (prev?.id !== undefined && (prev.id !== me?.id || prev.isAdmin !== isAdmin)) {
+      // Reset, not removed: the top bar asks all the time, and would never hear again of a removed query.
+      void qc.resetQueries({ queryKey: ['needs-you'] })
       qc.removeQueries({ queryKey: ['health-workspace'] })
     }
   }, [qc, me?.id, isAdmin])

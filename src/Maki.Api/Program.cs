@@ -990,6 +990,8 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<HealthSourceRecovery>());
     builder.Services.AddScoped<HealthScanService>();
     builder.Services.AddScoped<HealthMatchService>();
+    builder.Services.AddScoped<HealthAreaService>();
+    builder.Services.AddScoped<HealthFilesBySeries>();
     builder.Services.AddScoped<HealthOperationService>();
     builder.Services.AddScoped<ChapterFileDeletion>();
     builder.Services.AddScoped<RecycleBinService>();
@@ -1016,6 +1018,10 @@ try
     builder.Services.AddSingleton<IDownloadQueueLiveness, DownloadQueueLiveness>();
     builder.Services.AddSingleton<DownloadBatchNotifier>();
     builder.Services.AddSingleton<RemovedQueueRows>();
+    builder.Services.AddSingleton<QueueSeriesOrder>();
+    builder.Services.AddSingleton<QueueSeriesList>();
+    builder.Services.AddScoped<QueueSeriesRemoval>();
+    builder.Services.AddScoped<QueueIdleReader>();
     builder.Services.AddSingleton<RemovedInboxRows>();
     builder.Services.AddSingleton<IDownloadCooldown>(sp => sp.GetRequiredService<DownloadQueueService>());
     builder.Services.AddSingleton<ChapterListingSchedule>();
@@ -1320,7 +1326,7 @@ try
         // the latest. It launches a headless browser (MangaFire), and doing that while the indexes
         // were building added ~120 MB of native memory at exactly the builds' peak.
         q.ScheduleJob<Maki.Api.Jobs.RefreshMonitoredSeriesJob>(t => t
-            .WithIdentity("refresh-monitored")
+            .WithIdentity(Maki.Api.Jobs.RefreshMonitoredSeriesJob.TriggerName)
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.RefreshMonitoredSeriesJob.Tick).RepeatForever()));
 

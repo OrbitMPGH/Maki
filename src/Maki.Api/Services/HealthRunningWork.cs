@@ -141,11 +141,8 @@ public sealed class HealthRunningWork(
     CreditScanWorker creditScan,
     Watermarks.WatermarkScanWorker watermarkScan)
 {
-    private static readonly QueueStatus[] InFlight =
-    [
-        QueueStatus.FetchingPages, QueueStatus.Downloading, QueueStatus.Validating, QueueStatus.Packaging,
-        QueueStatus.Importing, QueueStatus.Resolving
-    ];
+    /// <summary>What <c>GET queue/summary</c> counts as queued, so both say the same number.</summary>
+    private static readonly QueueStatus[] Queued = [QueueStatus.Queued, QueueStatus.Resolving, QueueStatus.RateLimited];
 
     /// <summary>
     /// Jobs that never read their cancellation token. They finish in milliseconds, so a stop button
@@ -395,8 +392,8 @@ public sealed class HealthRunningWork(
     {
         var counts = await db.DownloadQueue.IgnoreQueryFilters()
             .Where(q => q.Protocol != AcquisitionProtocol.Torrent &&
-                        (InFlight.Contains(q.Status) || q.Status == QueueStatus.Queued))
-            .GroupBy(q => q.Status == QueueStatus.Queued)
+                        (QueueStages.Running.Contains(q.Status) || Queued.Contains(q.Status)))
+            .GroupBy(q => Queued.Contains(q.Status))
             .Select(g => new { Queued = g.Key, Count = g.Count() })
             .ToListAsync(ct);
         var active = counts.FirstOrDefault(c => !c.Queued)?.Count ?? 0;

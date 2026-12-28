@@ -52,9 +52,9 @@ public class ScrobbleController(
     /// remaining time itself, so the answer is right however long the page has been open.
     /// </param>
     /// <param name="SavedDetails">
-    /// For a tracker each reader signs in to themselves (MangaBaka, MangaUpdates, and AniList and
+    /// For a tracker each reader signs in to themselves (MangaBaka, MangaUpdates, Kitsu, and AniList and
     /// MyAnimeList on their own site): whether this reader has details or a sign-in saved, working or
-    /// not. Null for the rest. Those trackers count as "configured" whoever asks, so without it a
+    /// not. Null for Kavita. Those trackers count as "configured" whoever asks, so without it a
     /// reader who never signed in is told something broke.
     /// </param>
     public record ConnectionDto(
@@ -108,14 +108,18 @@ public class ScrobbleController(
         {
             var configured = await tracker.ConfiguredAsync(ct);
             var connected = configured && await tracker.AuthenticatedAsync(UserId, ct);
+            var saved = await SavedDetailsAsync(tracker, ct);
             connections.Add(new ConnectionDto(
                 tracker.Name, tracker.Label, configured, connected,
-                connected ? await tracker.UsernameAsync(UserId, ct) : null, tracker.UsesOAuth,
+                // A tracker that signed Maki out still says whose account it was, without being asked.
+                connected ? await tracker.UsernameAsync(UserId, ct)
+                    : saved == true ? (await tokens.GetAsync(UserId, tracker.Name, ct))?.Username : null,
+                tracker.UsesOAuth,
                 await scrobbler.SyncReadingEnabledAsync(UserId, tracker.Name, ct),
                 await scrobbler.SyncRatingsEnabledAsync(UserId, tracker.Name, ct),
                 AnimeList: tracker is IAnimeListSource,
                 AnimeSignals: await animeSources.EnabledForAsync(UserId, tracker.Name, ct),
-                SavedDetails: await SavedDetailsAsync(tracker, ct),
+                SavedDetails: saved,
                 BackOffUntil: tracker.BackOffUntil,
                 SyncSoFar: await scrobbler.SyncSoFarEnabledAsync(UserId, tracker.Name, ct),
                 MangaList: await userSettings.GetAsync(
@@ -127,9 +131,11 @@ public class ScrobbleController(
         var interval = await scrobbler.IntervalMinutesAsync(ct);
 
         var recentKavita = await db.ScrobbleSyncStates.AsNoTracking()
+            .Where(s => s.Pushed || s.Error != null)
             .OrderByDescending(s => s.SyncedAt)
             .Take(40)
-            .Select(s => new RecentRow(s.Title, s.Service, s.Chapter, s.Volume, s.Status, s.SyncedAt, s.Error, null))
+            .Select(s => new RecentRow(
+                s.Title, s.Service, s.Chapter, s.Volume, s.Status, s.SyncedAt, s.Error, null, s.KavitaSeriesId))
             .ToListAsync(ct);
 
         var unmatchedRows = await db.ScrobbleUnmatched.AsNoTracking()
@@ -137,12 +143,14 @@ public class ScrobbleController(
             .ToListAsync(ct);
 
         var recentNative = await db.SeriesScrobbleStates.AsNoTracking()
+            .Where(s => s.Pushed || s.Error != null)
             .OrderByDescending(s => s.SyncedAt)
             .Take(40)
             .Join(db.Series, s => s.SeriesId, sr => sr.Id,
-                (s, sr) => new RecentRow(sr.Title, s.Service, s.Chapter, s.Volume, s.Status, s.SyncedAt, s.Error, sr.Id))
+                (s, sr) => new RecentRow(sr.Title, s.Service, s.Chapter, s.Volume, s.Status, s.SyncedAt, s.Error, sr.Id, null))
             .ToListAsync(ct);
-        var recentRows = recentKavita.Concat(recentNative).OrderByDescending(s => s.At).Take(40).ToList();
+        var recentRows = await WithEveryTrackerAsync(
+            recentKavita.Concat(recentNative).OrderByDescending(s => s.At).Take(40).ToList(), ct);
 
         // Kavita rows name a Kavita series, not one of ours. They are tied to a library series the
         // way the series page ties them (normalized title or folder name), only to show its cover.
@@ -237,13 +245,41 @@ public class ScrobbleController(
             case "mangaupdates":
                 return !string.IsNullOrWhiteSpace(await userSettings.GetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, ct)) &&
                        !string.IsNullOrEmpty(await userSettings.GetAsync(SettingKeys.ScrobbleMangaUpdatesPassword, ct));
+            case "kitsu":
+                return !string.IsNullOrWhiteSpace(await userSettings.GetAsync(SettingKeys.ScrobbleKitsuEmail, ct)) &&
+                       !string.IsNullOrEmpty(await userSettings.GetAsync(SettingKeys.ScrobbleKitsuPassword, ct));
             default:
                 return null;
         }
     }
 
     private sealed record RecentRow(
-        string Title, string Service, int Chapter, int Volume, string? Status, DateTime At, string? Error, int? SeriesId);
+        string Title, string Service, int Chapter, int Volume, string? Status, DateTime At, string? Error, int? SeriesId,
+        int? KavitaSeriesId);
+
+    /// <summary>
+    /// The rows and, for the series in them, what every other tracker has: the list says where a series went, and
+    /// one tracker's row can be older than the newest forty.
+    /// </summary>
+    private async Task<List<RecentRow>> WithEveryTrackerAsync(List<RecentRow> rows, CancellationToken ct)
+    {
+        var kavitaIds = rows.Select(r => r.KavitaSeriesId).OfType<int>().Distinct().ToList();
+        var seriesIds = rows.Select(r => r.SeriesId).OfType<int>().Distinct().ToList();
+        var titles = rows.Where(r => r.SeriesId is not null).DistinctBy(r => r.SeriesId)
+            .ToDictionary(r => r.SeriesId!.Value, r => r.Title);
+        var all = await db.ScrobbleSyncStates.AsNoTracking()
+            .Where(s => kavitaIds.Contains(s.KavitaSeriesId))
+            .Select(s => new RecentRow(
+                s.Title, s.Service, s.Chapter, s.Volume, s.Status, s.SyncedAt, s.Error, null, s.KavitaSeriesId))
+            .ToListAsync(ct);
+        all.AddRange((await db.SeriesScrobbleStates.AsNoTracking()
+                .Where(s => seriesIds.Contains(s.SeriesId))
+                .Select(s => new RecentRow(
+                    "", s.Service, s.Chapter, s.Volume, s.Status, s.SyncedAt, s.Error, s.SeriesId, null))
+                .ToListAsync(ct))
+            .Select(r => r with { Title = titles[r.SeriesId!.Value] }));
+        return all.OrderByDescending(r => r.At).ToList();
+    }
 
     private sealed record LibrarySeries(int Id, string? CoverPath, DateTime? Refreshed);
 

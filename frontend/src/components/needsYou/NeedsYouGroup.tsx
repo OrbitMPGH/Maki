@@ -37,13 +37,21 @@ const NONE: NeedsYouEntry[] = []
 /**
  * Whether the group may stand. It opens above what someone may already be reading or about to press, so one
  * that comes after the page only opens while the page is at its top, and waits for that otherwise.
+ * `firstAtOnce` lets the first answer open it anywhere.
  */
-function useOpening(any: boolean): { open: boolean; moves: boolean } {
+function useOpening(any: boolean, answered: boolean, firstAtOnce: boolean): { open: boolean; moves: boolean } {
   const [open, setOpen] = useState(any)
   const [moves, setMoves] = useState(false)
+  const [settled, setSettled] = useState(answered)
+  // While drawing, so the page never sees an answer without the group.
+  if (answered && !settled) {
+    setSettled(true)
+    if (firstAtOnce && any) setOpen(true)
+  }
   useEffect(() => {
     if (!any) {
-      setOpen(false)
+      // Only an open one: a late "close" from the first draw would shut what an early answer has just opened.
+      if (open) setOpen(false)
       return
     }
     if (open) return
@@ -93,6 +101,8 @@ export function NeedsYouGroup({
   renderEnd,
   renderBelow,
   onEntries,
+  action,
+  firstAtOnce = false,
 }: {
   /** 'all' is Notifications: the one page that isn't about one area. */
   area: NeedsYouArea | 'all'
@@ -101,6 +111,10 @@ export function NeedsYouGroup({
   renderBelow?: (entry: NeedsYouEntry) => ReactNode
   /** Tells the page how many it shows, so the page can leave out the same thing further down. */
   onEntries?: (entries: NeedsYouEntry[]) => void
+  /** At the far end of the heading. */
+  action?: ReactNode
+  /** For a page that keeps the group's place while it loads: a reload further down needn't wait for the top. */
+  firstAtOnce?: boolean
 }): ReactNode {
   const { t } = useLingui()
   const { data, error } = useNeedsYou(area === 'all' ? undefined : area)
@@ -121,9 +135,9 @@ export function NeedsYouGroup({
 
   // What waits by itself doesn't open the group: it needs nobody, and the queue says so on each row.
   const present = useLastExit(stuck.length, true)
-  const { open, moves } = useOpening(present)
-  const drawn = open ? entries : NONE
   const answered = data !== undefined
+  const { open, moves } = useOpening(present, answered, firstAtOnce)
+  const drawn = open ? entries : NONE
   useEffect(() => {
     if (answered) onEntries?.(drawn)
   }, [answered, drawn, onEntries])
@@ -161,7 +175,12 @@ export function NeedsYouGroup({
     <>
       {open && (
         <Fold moves={moves} closing={stuck.length === 0}>
-          <SectionHeader icon={IconAlertTriangle} title={t`Needs you`} count={stuck.length > 0 ? stuck.length : undefined} />
+          <SectionHeader
+            icon={IconAlertTriangle}
+            title={t`Needs you`}
+            count={stuck.length > 0 ? stuck.length : undefined}
+            action={action}
+          />
           <Panel p={0} className="needs-panel">
             <div ref={listRef}>
               <Reflow within={listRef} kind="row" order={order}>

@@ -200,7 +200,7 @@ const SYSTEM: Record<string, object> = {
   '/system/status': { version: '0.32.0', startTime: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 - 60_000).toISOString() },
   '/system/update': updateStatusCurrent,
   '/settings/updates': updateSettings,
-  '/system/health': [],
+  '/needs-you/summary': { count: 0, worst: null, health: 0, healthBlocked: false },
   '/system/host': hostDocker,
   '/settings/security': { ...securitySettings, requireHttps: false },
   '/system/backups': backups,

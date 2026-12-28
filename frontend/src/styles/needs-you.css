@@ -168,6 +168,27 @@
   }
 }
 
+/* Two rows in a panel under one of the header's icons (NeedsYouShort). It is too narrow for a title on one line. */
+.needs-short .needs-row {
+  padding-inline: var(--mantine-spacing-sm);
+}
+.needs-short .needs-row:first-child {
+  border-top: 0;
+}
+.needs-short .needs-row-tile {
+  --mark: 32px;
+}
+.needs-short .needs-row-covers {
+  width: auto;
+}
+.needs-short .needs-row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The worst of it in the top bar and in the sidebar's row of buttons. */
 .needs-pill {
   --tone: var(--warn);

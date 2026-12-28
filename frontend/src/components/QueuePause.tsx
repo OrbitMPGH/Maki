@@ -4,7 +4,8 @@ import { IconClockPlay, IconPlayerPause, IconPlayerPlay, IconWorld } from '../li
 import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { usePauseQueue, useQueuePause, useResumeQueue, useResumeSeriesQueue, useSources } from '../api/hooks'
-import { formatBytes, formatDateTime, formatTime } from '../format'
+import { untilText } from '../api/queue'
+import { formatBytes } from '../format'
 import { useSourceLabel } from '../sourceLabels'
 import { DrillPanes } from './ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from './ui/DrillPanel'
@@ -15,12 +16,6 @@ const ALL_SOURCES = '*'
 type ResumeChoice = 'manual' | 'hour' | 'tomorrow' | 'custom'
 
 const TOMORROW_MORNING_HOUR = 8
-
-/** "14:00" for a time later today, the date and time for anything further out. */
-function untilText(until: string): string {
-  const date = new Date(until)
-  return date.toDateString() === new Date().toDateString() ? formatTime(date) : formatDateTime(date)
-}
 
 function toLocalInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')

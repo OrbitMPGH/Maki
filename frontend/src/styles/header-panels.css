@@ -1,0 +1,176 @@
+/* The two icons in the header and the panels under them (ActivityButton.tsx, NotificationBell.tsx). */
+.activity-arc {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+/* Mantine's own loader turns: the ring stands still, and a short part of it goes round. */
+.activity-arc::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in srgb, var(--ink-3) 30%, transparent);
+  border-radius: 50%;
+}
+.activity-arc.activity-arc::after {
+  border-width: 2px;
+  border-color: var(--loader-color) transparent transparent;
+}
+/* It can turn for hours, so with less motion it stands still instead of pulsing. */
+:root[data-reduce-motion] .activity-arc.activity-arc {
+  animation: none !important;
+}
+
+.header-panel.header-panel {
+  max-width: calc(100vw - 16px);
+}
+.header-panel-head,
+.header-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px var(--mantine-spacing-sm);
+}
+.header-panel-foot {
+  border-top: 1px solid var(--hairline);
+}
+.header-panel-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.header-panel-note {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.header-panel-foot > .header-panel-note {
+  flex: 1;
+  min-width: 0;
+}
+.header-panel-group {
+  padding: 8px var(--mantine-spacing-sm) 4px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+/* Rows wrap to the panel's width; the scroll area would grow to their longest word instead. */
+.header-panel .mantine-ScrollArea-content {
+  min-width: 0;
+}
+/* What is stuck, then what runs. */
+.needs-short + .header-panel-rows {
+  border-top: 1px solid var(--hairline);
+}
+/* The page count is short enough to stay at the row's end on a phone too. */
+@media (max-width: 47.9375em) {
+  .header-panel-rows > .series-line.inbox-row {
+    flex-wrap: nowrap;
+  }
+  .header-panel-rows > .inbox-row > .series-line-end {
+    flex: none;
+    margin-block: auto;
+    margin-inline-start: 0;
+  }
+}
+
+/* Chapters to read, as covers. A press opens the reader. */
+.bell-covers {
+  display: grid;
+  grid-template-columns: repeat(var(--bell-covers), minmax(0, 1fr));
+  gap: 10px;
+  padding: 4px var(--mantine-spacing-sm) 8px;
+}
+.bell-cover {
+  display: block;
+  min-width: 0;
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-decoration: none;
+}
+.bell-cover > .thumb {
+  --thumb-w: 100%;
+  margin-bottom: 6px;
+}
+.bell-cover-title,
+.bell-cover-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bell-cover-title {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.bell-cover:hover > .bell-cover-title {
+  text-decoration: underline;
+}
+.bell-cover-more {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  aspect-ratio: 2 / 3;
+  align-self: start;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-decoration: none;
+}
+.bell-cover-more:hover {
+  background: var(--surface-hover);
+}
+.bell-cover-more > strong {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+}
+
+/* One event on one line. */
+.bell-event {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px var(--mantine-spacing-sm);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-decoration: none;
+}
+.bell-event:hover {
+  background: var(--surface-hover);
+}
+.bell-event > .bell-event-visual {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 24px;
+}
+.bell-event-title {
+  flex: 0 1 auto;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bell-event[data-read='true'] > .bell-event-title {
+  font-weight: var(--fw-regular);
+}
+.bell-event-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bell-event > .inbox-time {
+  flex: none;
+}

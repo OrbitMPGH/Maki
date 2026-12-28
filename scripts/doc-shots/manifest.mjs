@@ -413,8 +413,18 @@ export const SHOTS = [
 
   // Health
   { name: 'health/running-now', path: '/health', capture: { rail: 'Running now' } },
-  { name: 'health/system-checks', path: '/health', capture: { rail: 'System checks' } },
-  { name: 'health/scheduled-jobs', path: '/health', capture: { rail: 'Scheduled jobs' } },
+  {
+    name: 'health/system-checks',
+    path: '/health',
+    steps: [{ click: { css: '[data-all-checks]' } }, { wait: 600 }],
+    capture: { css: '.mantine-Modal-content' },
+  },
+  {
+    name: 'health/scheduled-jobs',
+    path: '/health',
+    steps: [{ click: { css: '.section-header-action button', text: 'All', nth: 1 } }, { wait: 600 }],
+    capture: { css: '.mantine-Modal-content' },
+  },
   { name: 'health/image-cache', path: '/health', capture: { rail: 'Image cache and backups' } },
 
   // Library

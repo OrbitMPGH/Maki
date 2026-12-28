@@ -1,0 +1,215 @@
+/* The details of a picked row (components/ui/DetailPane.tsx): beside the list, or in a drawer or sheet. */
+/* Beside, it stays in view while the list scrolls. As tall as fits between what the page has at its top and
+   bottom, and what is longer scrolls inside. */
+.detail-pane {
+  --pane-top: calc(var(--page-top-edge) + 16px);
+  --pane-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--phone-bar-h), var(--page-bottom-edge)) + 16px);
+  position: sticky;
+  top: var(--pane-top);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--pane-top) - var(--pane-bottom));
+  border: 1px solid var(--border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.detail-pane:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* Before the page has scrolled, the panel starts under the page's heading and can reach past the window. Its
+   foot then stands on the window's edge, or on what covers that. */
+.detail-pane .detail-pane-foot {
+  position: sticky;
+  bottom: calc(var(--pane-bottom) - 16px);
+}
+
+.detail-pane-drawer {
+  display: flex;
+  flex-direction: column;
+}
+/* Two classes: the sheet's own body scrolls as a whole. */
+.detail-pane-drawer .detail-pane-drawer-body.detail-pane-drawer-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.detail-pane-place,
+.detail-pane-host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.detail-pane-host {
+  position: relative;
+}
+.detail-pane-close {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  inset-inline-end: 12px;
+}
+.detail-pane-layer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+/* What was picked before, on its way out behind the new content. */
+.detail-pane-layer[data-old] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.detail-pane-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding-block: 14px;
+  padding-inline: 18px 52px;
+}
+.detail-pane-head-text {
+  min-width: 0;
+}
+.detail-pane-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-bold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.detail-pane-title > a {
+  color: inherit;
+  text-decoration: none;
+}
+.detail-pane-title > a:hover {
+  color: var(--brand-fg);
+}
+.detail-pane-line {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  overflow-wrap: anywhere;
+}
+.detail-pane-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.detail-pane-part {
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--hairline);
+}
+.detail-pane-lead-title {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.detail-pane-lead-text {
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.detail-pane-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.detail-pane-actions:first-child {
+  margin-top: 0;
+}
+.detail-pane-facts {
+  margin: 0;
+  padding-block: 9px;
+  font-size: var(--type-meta);
+}
+.detail-pane-facts > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding-block: 7px;
+}
+.detail-pane-facts dt {
+  color: var(--ink-3);
+}
+.detail-pane-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+/* A path reads from the left in every language. */
+.detail-pane-path {
+  display: flex;
+}
+[dir='rtl'] .detail-pane-path {
+  justify-content: flex-end;
+}
+.detail-pane-dots {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.detail-pane-foot {
+  display: flex;
+  z-index: 1;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 49px;
+  padding: 9px 12px 9px 18px;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0 0 var(--mantine-radius-lg) var(--mantine-radius-lg);
+  background: var(--surface);
+}
+[dir='rtl'] .detail-pane-foot {
+  padding: 9px 18px 9px 12px;
+}
+.detail-pane-foot-at {
+  margin-inline-end: auto;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.detail-pane-drawer .detail-pane-foot {
+  border-radius: 0;
+  background: var(--surface-raised);
+}
+/* Clear of the home indicator, and of the notch of a phone on its side. */
+.detail-pane-drawer .detail-pane-foot,
+.detail-pane-drawer .detail-pane-host:not(:has(> .detail-pane-foot)) .detail-pane-scroll {
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* The picked row. Neutral, so it is never taken for a ticked one, and both together show both. */
+.panel-table tbody tr[data-picked] > td {
+  background: color-mix(in srgb, var(--ink-hi) 11%, transparent);
+}
+.panel-table tbody tr[data-picked][data-selected] > td {
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink-hi) 9%, transparent) 0 0),
+    color-mix(in srgb, var(--brand) 14%, transparent);
+}
+[data-list-row]:not(tr)[data-picked] {
+  background: color-mix(in srgb, var(--ink-hi) 11%, transparent);
+}
+[data-list-row] {
+  cursor: pointer;
+}
+[data-list-row]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}

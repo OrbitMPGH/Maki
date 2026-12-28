@@ -122,6 +122,12 @@ export function useBottomEdgeOwner(owner: BottomEdgeOwner): boolean {
 
 const edgeNow = () => edge
 
+/** The part of the window where a page's content can be read, for an element anywhere in the page. */
+export function pageReadable(el: Element): { top: number; bottom: number } {
+  const phoneBarHeight = parseFloat(getComputedStyle(el).getPropertyValue('--phone-bar-h')) || 0
+  return { top: pageTopEdge(el), bottom: window.innerHeight - Math.max(phoneBarHeight, edge) }
+}
+
 /** The same height as a number, for the toasts, which take a string. */
 export function useBottomEdgePx(): number {
   return useSyncExternalStore(subscribe, edgeNow, edgeNow)

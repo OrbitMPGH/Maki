@@ -1104,6 +1104,53 @@ public class DownloadQueueService(
     }
 
     /// <summary>
+    /// The rows a worker may take now, a pause on every download left out of it, in no order.
+    /// <paramref name="withResolving"/> adds those still looking for their source.
+    /// </summary>
+    internal async Task<IQueryable<DownloadQueueItem>> ClaimableAsync(MakiDbContext db, CancellationToken ct, bool withResolving = false)
+    {
+        var pause = pauses is null ? DownloadPauseState.None : await pauses.ActiveAsync(ct);
+        return Claimable(db, pause, time.GetUtcNow().UtcDateTime, withResolving);
+    }
+
+    private IQueryable<DownloadQueueItem> Claimable(MakiDbContext db, DownloadPauseState pause, DateTime now, bool withResolving = false)
+    {
+        // Cooling-down trackers are excluded in SQL rather than by materializing the queue and
+        // filtering in memory. Every worker runs this on every wake (five seconds apart, for
+        // the life of the process), so on a queue of a few thousand items the old form turned a
+        // single-row pick into a repeated full scan of the table, and SQLite's writer lock made
+        // that contend with the very status updates the pipeline needs to make progress.
+        // NextAttempt is the persisted half of a cooldown: the in-memory one is gone after a
+        // restart, and a row parked RateLimited must still wait out its own time.
+        var cooling = CoolingDownSources();
+        cooling.AddRange(pause.Sources.Keys);
+        var rows = withResolving
+            ? db.DownloadQueue.Where(q => q.Status == QueueStatus.Queued || q.Status == QueueStatus.RateLimited ||
+                                          q.Status == QueueStatus.Waiting || q.Status == QueueStatus.Resolving)
+            : db.DownloadQueue.Where(q => q.Status == QueueStatus.Queued || q.Status == QueueStatus.RateLimited ||
+                                          q.Status == QueueStatus.Waiting);
+        var claimable = rows
+            .Where(q => (q.Protocol == AcquisitionProtocol.Scraper || q.Protocol == AcquisitionProtocol.Direct) &&
+                        (q.NextAttempt == null || q.NextAttempt <= now) &&
+                        (q.SourceMapping == null || !cooling.Contains(q.SourceMapping.SourceName)));
+
+        // Added only when something is held, so the usual claim stays the query its index covers.
+        var pausedSeries = pause.PausedSeries.Keys.ToList();
+        if (pausedSeries.Count > 0)
+        {
+            claimable = claimable.Where(q => !pausedSeries.Contains(q.SeriesId));
+        }
+
+        var heldRoots = diskHold?.HeldRootIds.ToList() ?? [];
+        if (heldRoots.Count > 0)
+        {
+            claimable = claimable.Where(q => !heldRoots.Contains(q.Series!.RootFolderId));
+        }
+
+        return claimable;
+    }
+
+    /// <summary>
     /// Claims the highest-priority claimable scraper item (its <see cref="DownloadQueueItem.Priority"/> class
     /// first, then lowest <see cref="DownloadQueueItem.SortOrder"/>, ties broken by
     /// <see cref="DownloadQueueItem.QueuedAt"/>) whose source isn't currently cooling down. Rows of a paused
@@ -1135,12 +1182,9 @@ public class DownloadQueueService(
             return null;
         }
 
-        var pausedSeries = pause.PausedSeries.Keys.ToList();
-        List<int> heldRoots = [];
         if (diskHold is not null)
         {
             await diskHold.RefreshAsync(ct);
-            heldRoots = [.. diskHold.HeldRootIds];
         }
 
         using var scope = scopeFactory.CreateScope();
@@ -1148,34 +1192,8 @@ public class DownloadQueueService(
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            // Cooling-down trackers are excluded in SQL rather than by materializing the queue and
-            // filtering in memory. Every worker runs this on every wake — five seconds apart, for
-            // the life of the process — so on a queue of a few thousand items the old form turned a
-            // single-row pick into a repeated full scan of the table, and SQLite's writer lock made
-            // that contend with the very status updates the pipeline needs to make progress.
-            // NextAttempt is the persisted half of a cooldown: the in-memory one is gone after a
-            // restart, and a row parked RateLimited must still wait out its own time.
             var now = time.GetUtcNow().UtcDateTime;
-            var cooling = CoolingDownSources();
-            cooling.AddRange(pause.Sources.Keys);
-            var claimable = db.DownloadQueue
-                .Where(q => (q.Protocol == AcquisitionProtocol.Scraper || q.Protocol == AcquisitionProtocol.Direct) &&
-                            (q.Status == QueueStatus.Queued || q.Status == QueueStatus.RateLimited ||
-                             q.Status == QueueStatus.Waiting) &&
-                            (q.NextAttempt == null || q.NextAttempt <= now) &&
-                            (q.SourceMapping == null || !cooling.Contains(q.SourceMapping.SourceName)));
-            // Added only when something is held, so the usual claim stays the query its index covers.
-            if (pausedSeries.Count > 0)
-            {
-                claimable = claimable.Where(q => !pausedSeries.Contains(q.SeriesId));
-            }
-
-            if (heldRoots.Count > 0)
-            {
-                claimable = claimable.Where(q => !heldRoots.Contains(q.Series!.RootFolderId));
-            }
-
-            var candidate = await claimable
+            var candidate = await Claimable(db, pause, now)
                 .OrderBy(q => q.Priority)
                 .ThenBy(q => q.SortOrder)
                 .ThenBy(q => q.QueuedAt)

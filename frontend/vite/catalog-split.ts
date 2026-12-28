@@ -76,7 +76,7 @@ function sliceForOrigin(file: string): CatalogSlice {
   ) {
     return 'stats'
   }
-  if (norm === 'src/pages/HealthPage.tsx' || norm.startsWith('src/components/health/')) {
+  if (norm.startsWith('src/pages/health/') || norm.startsWith('src/components/health/')) {
     return 'health'
   }
   if (
@@ -112,7 +112,7 @@ function sliceForOrigin(file: string): CatalogSlice {
     return 'reader'
   }
   if (
-    norm === 'src/pages/ActivityPage.tsx' ||
+    norm.startsWith('src/pages/activity/') ||
     norm === 'src/components/ImportReviewModal.tsx'
   ) {
     return 'activity'
