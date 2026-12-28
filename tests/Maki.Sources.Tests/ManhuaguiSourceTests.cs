@@ -30,6 +30,7 @@ public class ManhuaguiSourceTests
 
         var detail = await source.GetSeriesAsync("1128");
 
+        Assert.Equal(["尾田荣一郎"], detail.Authors!);
         Assert.Equal("ONE PIECE航海王", detail.Title);
         Assert.Equal("Ongoing", detail.Status);
         Assert.Equal("https://cf.mhgui.com/cpic/h/1128.jpg", detail.CoverUrl);

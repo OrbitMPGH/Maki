@@ -106,6 +106,7 @@ public class ToonilySourceTests
 
         var detail = await source.GetSeriesAsync("secret-class-38c3e37a");
 
+        Assert.Equal(["Wang Kang Cheol", "Mina-chan"], detail.Authors!);
         Assert.Equal("secret-class-38c3e37a", detail.SourceSeriesId);
         Assert.Equal("Secret Class", detail.Title);
         Assert.Equal("Ongoing", detail.Status);

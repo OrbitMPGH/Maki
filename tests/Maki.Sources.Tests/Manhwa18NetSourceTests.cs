@@ -71,6 +71,7 @@ public class Manhwa18NetSourceTests
 
         var detail = await source.GetSeriesAsync("secret-class");
 
+        Assert.Equal(["Wang Kang Cheol"], detail.Authors!);
         Assert.Equal("secret-class", detail.SourceSeriesId);
         Assert.Equal("Secret class", detail.Title);
         Assert.Equal("https://manhwa18.net/manga/secret-class", detail.Url);

@@ -5250,6 +5250,10 @@ msgstr "{shownCount, plural, one {# serie} many {# series} other {# series}}"
 msgid "{similarCount, plural, one {All # pick shown} other {All # picks shown}}"
 msgstr "{similarCount, plural, one {Se muestra la # sugerencia} many {Se muestran las # sugerencias} other {Se muestran las # sugerencias}}"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "{site} is switched off"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{siteName} languages"
@@ -7630,6 +7634,10 @@ msgstr "Sobre la serie"
 msgid "About WebP's size, a little smaller at High, and much faster to convert. Readers that can't show JPEG XL get WebP made on the fly, but a CBZ file you download keeps its JPEG XL pages, which KOReader and most comic apps can't open."
 msgstr "El tamaño de WebP es un poco menor con Alta calidad, y la conversión es mucho más rápida. Los lectores que no muestran JPEG XL reciben WebP generado al vuelo, pero un archivo CBZ que descargas conserva sus páginas en JPEG XL, que KOReader y la mayoría de apps de cómics no pueden abrir."
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Above your content rating"
+msgstr ""
+
 #: src/components/AppearancePicker.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -9266,6 +9274,10 @@ msgstr "Atribuir la lectura de Kavita a"
 #, fuzzy
 msgid "Author"
 msgstr "Autor"
+
+#: src/pages/settings/CustomSourceReport.tsx
+msgid "Author and artist: {nameList}"
+msgstr ""
 
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
@@ -12599,6 +12611,10 @@ msgstr "No se pudo leer el progreso de {seriesFailed, plural, one {# serie} many
 #, fuzzy
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "No se pudieron leer los grupos de {unreachable} ahora mismo. Aún puedes escribir un nombre."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Could not read this page on {site}."
+msgstr ""
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -16427,6 +16443,10 @@ msgstr "Filtro guardado"
 msgid "Filters"
 msgstr "Filtros"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Filters do not apply to a link"
+msgstr ""
+
 #. placeholder {0}: searched.trim()
 #: src/components/CommandPalette.tsx
 msgid "Find “{0}” in Settings"
@@ -16550,7 +16570,7 @@ msgid "Findings"
 msgstr "Hallazgos"
 
 #: src/components/CatalogueSearchField.tsx
-msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgid "Finds a title, a creator, or a story you describe, and reads a pasted series link. Write \"no magic\" to rank magic lower."
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -16988,6 +17008,12 @@ msgstr ""
 #, fuzzy
 msgid "Found by the background search for new sources on {discoveredOn}"
 msgstr "Encontrado por la búsqueda en segundo plano de nuevas fuentes el {discoveredOn}"
+
+#. placeholder {0}: link.title
+#. placeholder {1}: link.site
+#: src/components/CatalogueBrowser.tsx
+msgid "Found from <0>{0}</0> on {1}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -21324,6 +21350,7 @@ msgstr "Gestionar cola"
 msgid "Manage signals"
 msgstr "Gestionar señales"
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -24003,6 +24030,10 @@ msgstr "No se encontró ninguna serie"
 msgid "No series in the queue matches"
 msgstr ""
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No series in this link"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "No series match that search"
@@ -24090,6 +24121,10 @@ msgstr "No hay ninguna fuente activada para esta serie, así que no hay de dónd
 msgid "No source is on"
 msgstr ""
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No source reads {site}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "No sources linked"
@@ -24119,6 +24154,14 @@ msgstr "Todavía no hay datos de estado, tipo ni valoración."
 #, fuzzy
 msgid "No such creator"
 msgstr "No existe tal creador"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for <0>{title}</0>. These are the closest by title and by the creators {site} names."
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for <0>{title}</0>. These have the closest titles."
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -24547,6 +24590,10 @@ msgstr "No está en una carpeta de serie"
 #, fuzzy
 msgid "Not in Continuous layout."
 msgstr "No está en el diseño continuo."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Not in the catalogue"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -25069,6 +25116,10 @@ msgstr "No queda nada que mostrar esta semana"
 #, fuzzy
 msgid "Nothing matches"
 msgstr "Nada coincide"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Nothing matches \"{title}\" or its creators."
+msgstr ""
 
 #: src/pages/activity/HistoryTab.tsx
 #, fuzzy
@@ -26277,6 +26328,10 @@ msgstr "Abrir la biblioteca con esto"
 
 #: src/pages/ScrobblePage.tsx
 msgid "Open the log"
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Open the page of the series on {site} and copy its address."
 msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
@@ -30496,6 +30551,7 @@ msgid "Retries"
 msgstr "Reintentos"
 
 #: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -31848,6 +31904,10 @@ msgstr "La búsqueda por significado está lista"
 msgid "Search by name"
 msgstr "Buscar por nombre"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Search by the title or the author instead."
+msgstr ""
+
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
 msgid "Search by title"
@@ -31858,9 +31918,8 @@ msgid "Search by title or creator, or describe a story"
 msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
-#, fuzzy
-msgid "Search by title, description, or by feel"
-msgstr "Buscar por título, descripción o estilo"
+msgid "Search by title, by feel, or paste a link"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -32861,6 +32920,7 @@ msgstr "Configurar el escalado en el servidor"
 msgid "Set up the Kavita connection above to pick libraries."
 msgstr "Configura arriba la conexión con Kavita para elegir bibliotecas."
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Set up this site as a source"
@@ -35353,6 +35413,10 @@ msgstr ""
 #, fuzzy
 msgid "the catalogue"
 msgstr "el catálogo"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue does not have this {site} series."
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -40291,6 +40355,10 @@ msgstr "tu lista de {detail}"
 
 #: src/components/home/RewindCard.tsx
 msgid "Your {year} is ready"
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Your account does not show series with this one's rating."
 msgstr ""
 
 #: src/pages/rewind/texts.ts

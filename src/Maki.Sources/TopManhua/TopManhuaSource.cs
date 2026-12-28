@@ -84,7 +84,8 @@ public class TopManhuaSource(IHttpClientFactory httpClientFactory, TopManhuaImag
             _ => null
         };
         
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manhua/{sourceSeriesId}", cover, description, status);
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manhua/{sourceSeriesId}", cover, description, status,
+            MadaraParser.ParseAuthors(doc));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)

@@ -118,7 +118,8 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
             $"{BaseUrl}/mangas/{sourceSeriesId}",
             cover,
             Description(data),
-            Status(data));
+            Status(data),
+            SourceCredits.Of(SourceCredits.Names(data, "author")));
     }
 
     /// <summary>Full_description is the site's own HTML; description is already plain text.</summary>

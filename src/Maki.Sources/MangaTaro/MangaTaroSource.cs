@@ -60,7 +60,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
             var match = MangaIdAttribute().Match(html);
             return match.Success ? match.Groups[1].Value : null;
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
             return null;
         }

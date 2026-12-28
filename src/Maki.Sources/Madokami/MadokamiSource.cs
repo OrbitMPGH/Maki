@@ -11,6 +11,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 using Microsoft.Extensions.Logging;
 using SharpCompress.Archives;
 
@@ -163,7 +164,8 @@ public partial class MadokamiSource(
                      scanned.Equals("Yes", StringComparison.OrdinalIgnoreCase)
             ? "Completed"
             : null;
-        return new SourceSeriesDetail(sourceSeriesId, title, UrlFor(sourceSeriesId), Absolute(cover), Status: status);
+        return new SourceSeriesDetail(sourceSeriesId, title, UrlFor(sourceSeriesId), Absolute(cover), Status: status,
+            Authors: info is null ? null : SourceCredits.Of(SourceCredits.TextsOf(info, "[itemprop=author]")));
     }
 
     /// <summary>The series panel links its MangaUpdates entry.</summary>

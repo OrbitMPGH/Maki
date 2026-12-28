@@ -41,6 +41,7 @@ public class MangakakalotSourceTests
 
         var detail = await new MangakakalotSource(fetcher).GetSeriesAsync(storedId);
 
+        Assert.Equal(["Eiichirou Oda"], detail.Authors!);
         Assert.Equal("https://www.mangagoku.com/manga/one-piece", Assert.Single(fetcher.Requested));
         Assert.Equal("one-piece", detail.SourceSeriesId);
         Assert.Equal("One Piece", detail.Title);

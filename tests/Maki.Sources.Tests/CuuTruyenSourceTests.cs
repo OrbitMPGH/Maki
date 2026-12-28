@@ -60,6 +60,7 @@ public class CuuTruyenSourceTests
 
         var detail = await source.GetSeriesAsync("2637");
 
+        Assert.Equal(["Oda Eiichiro"], detail.Authors!);
         Assert.Equal("2637", detail.SourceSeriesId);
         Assert.Equal("One Piece", detail.Title);
         Assert.Equal("https://cuutruyen.net/mangas/2637", detail.Url);

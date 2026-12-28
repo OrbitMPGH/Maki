@@ -147,6 +147,12 @@ public sealed record CustomSeries
     public FieldExtractor? Cover { get; init; }
     public FieldExtractor? Description { get; init; }
     public FieldExtractor? Status { get; init; }
+
+    /// <summary>The writer, or several names separated by commas or slashes. Used to find a pasted link's series in the catalogue.</summary>
+    public FieldExtractor? Author { get; init; }
+
+    /// <summary>The artist, read like <see cref="Author"/>.</summary>
+    public FieldExtractor? Artist { get; init; }
 }
 
 public sealed record CustomChapters

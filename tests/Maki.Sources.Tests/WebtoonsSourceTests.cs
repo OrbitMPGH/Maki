@@ -156,6 +156,7 @@ public class WebtoonsSourceTests
 
         var detail = await source.GetSeriesAsync("fantasy/tower-of-god/95");
 
+        Assert.Equal(["SIU"], detail.Authors!);
         Assert.Equal("Tower of God", detail.Title);
         Assert.Equal("Ongoing", detail.Status); // fixture reads "UP EVERY MONDAY"
         Assert.Contains("What do you desire?", detail.Description);
@@ -171,6 +172,7 @@ public class WebtoonsSourceTests
 
         var detail = await source.GetSeriesAsync("es/fantasy/tower-of-god/1718");
 
+        Assert.Null(detail.Authors);
         Assert.Equal("Tower of God", detail.Title);
         Assert.Equal("Ongoing", detail.Status);
         Assert.Equal("https://www.webtoons.com/es/fantasy/tower-of-god/list?title_no=1718", detail.Url);

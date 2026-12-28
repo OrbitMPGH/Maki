@@ -35,6 +35,7 @@ public class MangaWorldSourceTests
 
         var detail = await source.GetSeriesAsync("1708/one-piece");
 
+        Assert.Equal(["ODA Eiichiro"], detail.Authors!);
         Assert.Equal("1708/one-piece", detail.SourceSeriesId);
         Assert.Equal("One Piece", detail.Title);
         Assert.Equal("Ongoing", detail.Status);

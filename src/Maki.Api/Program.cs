@@ -262,6 +262,7 @@ try
     // dump. They are what answer "junji ito" and what let a misspelled title still find its series;
     // DiscoverCacheWarmJob builds them after a dump install so the cost never lands on a keystroke.
     builder.Services.AddSingleton<CatalogueIndexCache>();
+    builder.Services.AddSingleton<LinkedSeriesMatcher>();
     builder.Services.AddSingleton(SearchTuning.Default.Catalogue);
     builder.Services.AddSingleton<IMetadataProvider, MangaBakaProvider>();
     builder.Services.AddSingleton<CoverService>();
@@ -395,6 +396,7 @@ try
     builder.Services.AddSingleton<DiscoverService>();
     builder.Services.AddSingleton<SemanticSearchState>();
     builder.Services.AddScoped<HiddenContentService>();
+    builder.Services.AddScoped<CatalogueLinkService>();
     builder.Services.AddScoped<ShortlistService>();
     builder.Services.AddSingleton<ShortlistMergeService>();
     builder.Services.AddScoped<CustomRailService>();

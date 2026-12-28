@@ -109,7 +109,8 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
         var cover = doc.AttrOf("meta[property='og:image']", "content");
 
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/episode/{sourceSeriesId}", cover, description);
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/episode/{sourceSeriesId}", cover, description,
+            Authors: SourceCredits.Of(SourceCredits.Split(doc.TextOf(".series-header-author"))));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

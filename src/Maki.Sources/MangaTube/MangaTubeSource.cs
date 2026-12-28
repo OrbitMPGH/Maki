@@ -85,7 +85,8 @@ public class MangaTubeSource(IHttpClientFactory httpClientFactory, ISourceProxyR
             $"{BaseUrl}/series/{sourceSeriesId}",
             cover,
             string.IsNullOrWhiteSpace(description) ? null : description,
-            status);
+            status,
+            SourceCredits.Of(SourceCredits.Names(manga, "author"), SourceCredits.Names(manga, "artist")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

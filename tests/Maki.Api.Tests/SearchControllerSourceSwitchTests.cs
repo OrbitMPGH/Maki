@@ -32,6 +32,20 @@ public class SearchControllerSourceSwitchTests
             NullLogger<SearchController>.Instance);
     }
 
+    [Fact]
+    public async Task A_site_that_does_not_answer_the_lookup_is_a_failed_page_not_an_unknown_url()
+    {
+        var registry = new SourceRegistry(
+            [new FakeSource { Name = "src", OnResolveUrl = _ => throw new HttpRequestException("503") }]);
+        var settings = new FakeAppSettings();
+        var controller = new SearchController(
+            new TestLocalizer(), Array.Empty<IMetadataProvider>(), registry,
+            new SourceAvailability(settings, registry), new TestCurrentUser(1), null!, settings,
+            NullLogger<SearchController>.Instance);
+
+        Assert.Equal("error.search.seriesPageFailed", Code(await controller.ResolveSource("https://src.test/series/abc", default)));
+    }
+
     private static string Code(IActionResult result)
     {
         var value = ((ObjectResult)result).Value!;
