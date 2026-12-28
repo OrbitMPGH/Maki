@@ -30,6 +30,12 @@ public sealed class WatermarkCopies
     /// <summary>Copies a mark's own colour and opacity are worked out from at most.</summary>
     private const int MostToLearnFrom = 12;
 
+    /// <summary>
+    /// Memory for the copies of all of a file's marks, which are held at the same time. Above it the largest marks
+    /// get fewer copies, and one that cannot have <see cref="MinPages"/> is not learned.
+    /// </summary>
+    internal const long MostCopyBytes = 200L << 20;
+
     /// <summary>Starts tried in one file at most, from kept finds and again from the others.</summary>
     private const int MaxTries = 12;
 
@@ -794,7 +800,7 @@ public sealed class WatermarkCopies
     /// </summary>
     public static List<WatermarkRepeat> Repeats(IReadOnlyList<WatermarkHit> hits)
     {
-        var repeats = new List<WatermarkRepeat>();
+        var marks = new List<(int Mark, int PageWidth, int Width, int Height, List<WatermarkHit> Copies)>();
         foreach (var mark in hits.Where(h => h.Mark >= 0).GroupBy(h => (h.Mark, h.PageWidth)))
         {
             // One copy a page: two can overlap where lettering repeats itself.
@@ -808,7 +814,17 @@ public sealed class WatermarkCopies
             }
 
             copies = [.. copies.OrderBy(h => h.Shade)];
-            if (copies.Count < MinPages)
+            if (copies.Count >= MinPages)
+            {
+                marks.Add((mark.Key.Mark, mark.Key.PageWidth, width, height, copies));
+            }
+        }
+
+        var takes = Takes(marks.ConvertAll(m => (WatermarkCutouts.CopyBytes(m.Width, m.Height), Math.Min(m.Copies.Count, MostToLearnFrom))));
+        var repeats = new List<WatermarkRepeat>();
+        foreach (var ((mark, pageWidth, width, height, copies), take) in marks.Zip(takes))
+        {
+            if (take == 0)
             {
                 continue;
             }
@@ -816,19 +832,39 @@ public sealed class WatermarkCopies
             // The darkest and the lightest page, then always the one least like those taken: most pages are white
             // under the mark, and those say nothing about how much shows through.
             var picked = new List<WatermarkHit> { copies[0] };
-            while (picked.Count < Math.Min(copies.Count, MostToLearnFrom))
+            while (picked.Count < take)
             {
                 picked.Add(copies.Except(picked).MaxBy(h => (picked.Min(p => Math.Abs(p.Shade - h.Shade)), h.Box.Score)));
             }
 
             repeats.Add(new WatermarkRepeat(
-                mark.Key.Mark, mark.Key.PageWidth, width, height,
+                mark, pageWidth, width, height,
                 [.. picked.OrderByDescending(h => h.Box.Score).Select(h => new WatermarkCopy(h.Page, h.X, h.Y))]));
         }
 
         return repeats;
 
         static int Shown(WatermarkHit hit) => hit.Box.Width * hit.Box.Height;
+    }
+
+    /// <summary>How many copies of each mark fit in <see cref="MostCopyBytes"/> together, 0 for a mark that is left out.</summary>
+    private static List<int> Takes(List<(long Bytes, int Copies)> marks)
+    {
+        var takes = marks.ConvertAll(m => m.Copies);
+        var all = Enumerable.Range(0, takes.Count).ToList();
+
+        // The largest go first when even the least that will do is too much, or they would cost the others their copies.
+        while (all.Where(i => takes[i] > 0).Sum(i => marks[i].Bytes * MinPages) > MostCopyBytes)
+        {
+            takes[all.Where(i => takes[i] > 0).MaxBy(i => marks[i].Bytes)] = 0;
+        }
+
+        while (all.Sum(i => marks[i].Bytes * takes[i]) > MostCopyBytes)
+        {
+            takes[all.Where(i => takes[i] > MinPages).MaxBy(i => marks[i].Bytes * takes[i])]--;
+        }
+
+        return takes;
     }
 
     /// <summary>Clears the parts that are not joined to a box. Pixels within twice the reach of each other belong together.</summary>
