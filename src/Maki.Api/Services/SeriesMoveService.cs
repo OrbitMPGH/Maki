@@ -1,6 +1,7 @@
 using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Security;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,6 +56,10 @@ public class SeriesMoveService(
     ILogger logger,
     ReaderArchiveCache? archives = null)
 {
+    internal Action<string, string> MoveFolder { get; init; } = Directory.Move;
+
+    internal Action<string> DeleteFolder { get; init; } = path => Directory.Delete(path, recursive: true);
+
     public async Task<SeriesMoveResult> MoveAsync(int id, int rootFolderId, bool moveFiles, CancellationToken ct)
     {
         // Read under the lock: a move or rename that held it first may have changed the root or the
@@ -249,7 +254,14 @@ public class SeriesMoveService(
                         }
 
                         CreateDirectoryTracked(Path.GetDirectoryName(to)!);
-                        System.IO.File.Move(from, to);
+                        try
+                        {
+                            System.IO.File.Move(from, to);
+                        }
+                        catch (IOException) when (SameVolumeMove.Landed(from, to))
+                        {
+                        }
+
                         undo.Add((from, to, false));
                     }
 
@@ -363,15 +375,28 @@ public class SeriesMoveService(
     /// different mounts/drives, so fall back to a recursive copy + delete when the direct move
     /// fails (cross-device rename).
     /// </summary>
-    private static void MoveDirectory(string source, string destination)
+    private void MoveDirectory(string source, string destination)
     {
         try
         {
-            Directory.Move(source, destination);
+            MoveFolder(source, destination);
             return;
         }
         catch (IOException)
         {
+            // A share can report a failure for a move that happened (an NFS retransmit). Nothing was at the
+            // destination before, so a folder there now holds the series: copying onto it would fail, and
+            // clearing up after that would delete the only copy.
+            if (LandedDirectory(source, destination))
+            {
+                return;
+            }
+
+            if (Directory.Exists(destination) || !Directory.Exists(source))
+            {
+                throw;
+            }
+
             // Likely cross-volume; fall through to copy+delete.
         }
 
@@ -381,8 +406,9 @@ public class SeriesMoveService(
         }
         catch
         {
-            // The source is untouched until the copy completes, so a half-written copy can go.
-            if (Directory.Exists(destination))
+            // The source is untouched until the copy completes, so a half-written copy can go, but only
+            // while the source is still there to be the whole one.
+            if (Directory.Exists(source) && Directory.Exists(destination))
             {
                 Directory.Delete(destination, recursive: true);
             }
@@ -392,10 +418,16 @@ public class SeriesMoveService(
 
         try
         {
-            Directory.Delete(source, recursive: true);
+            DeleteFolder(source);
         }
         catch
         {
+            // Gone for good, or its share is: either way the complete copy is the one to keep.
+            if (LandedDirectory(source, destination))
+            {
+                return;
+            }
+
             // Some of the source is already gone. The copy is complete, so restore what is missing
             // from it and drop the copy, leaving the folder whole at its old path for the caller's
             // rollback rather than split across two roots.
@@ -404,6 +436,9 @@ public class SeriesMoveService(
             throw;
         }
     }
+
+    private static bool LandedDirectory(string source, string destination) =>
+        !Directory.Exists(source) && Directory.Exists(destination);
 
     private static void RestoreMissing(string copy, string original)
     {
