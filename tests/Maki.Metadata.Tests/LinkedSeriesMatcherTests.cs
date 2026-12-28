@@ -65,10 +65,12 @@ public sealed class LinkedSeriesMatcherTests : IDisposable
         Assert.Equal([1L, 2L], match.Ids);
     }
 
-    [Fact]
-    public async Task An_alternative_title_counts_as_exact_when_no_credit_is_known()
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public async Task A_title_kept_only_in_the_list_counts_as_exact_when_no_credit_is_known(string primary)
     {
-        _dump.AddSeries(1, "Gin no Michi", titlesJson: """[{"language":"en","title":"Silver Road"}]""");
+        _dump.AddSeries(1, "Gin no Michi", titlesJson: $$"""[{"language":"en","title":"Silver Road","is_primary":{{primary}}}]""");
 
         var match = await MatchAsync("Silver Road!", ["Nobody The Catalogue Knows"]);
 
@@ -85,6 +87,33 @@ public sealed class LinkedSeriesMatcherTests : IDisposable
         _dump.AddSeries(1, "Golden Road", authorsJson: """["Aki Mori"]""");
 
         Assert.Equal([1L], (await MatchAsync("Unlisted Name", [name])).Ids);
+    }
+
+    [Fact]
+    public async Task Credits_count_only_works_the_rating_allows()
+    {
+        _dump.AddSeries(1, "One", contentRating: "erotica", authorsJson: """["Aki Mori","Ren Sato"]""")
+            .AddSeries(2, "Two", contentRating: "erotica", authorsJson: """["Aki Mori"]""")
+            .AddSeries(3, "Three", authorsJson: """["Aki Mori"]""");
+
+        var match = await MatchAsync("Unlisted Name", ["Aki Mori", "Ren Sato"], ContentRating.Safe);
+
+        var credit = Assert.Single(match.Credits);
+        Assert.Equal(("Aki Mori", 1), (credit.Name, credit.WorkCount));
+    }
+
+    [Theory]
+    [InlineData("Aki Mori", true)]
+    [InlineData("Ren Sato", false)]
+    public async Task A_title_above_the_rating_is_reported_unless_somebody_else_made_it(string credited, bool above)
+    {
+        _dump.AddSeries(1, "Silver Road", contentRating: "erotica", authorsJson: """["Aki Mori"]""")
+            .AddSeries(2, "Other", authorsJson: """["Ren Sato"]""");
+
+        var match = await MatchAsync("Silver Road", [credited], ContentRating.Safe);
+
+        Assert.Equal(above, match.AboveRating);
+        Assert.DoesNotContain(1, match.Ids);
     }
 
     [Fact]

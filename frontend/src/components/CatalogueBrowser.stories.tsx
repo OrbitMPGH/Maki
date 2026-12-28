@@ -136,7 +136,7 @@ export const LinkSuggestions: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox'), LINK)
-    await expect(await canvas.findByText(/The catalogue has no series called/, {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText(/No sure match for/, {}, { timeout: 4000 })).toBeVisible()
     await expect(await canvas.findByText(/Ines Varga/)).toBeVisible()
   },
 }
@@ -172,7 +172,7 @@ export const LinkNotASeries: Story = {
   ...linkAnswer({ status: 'notSeries', site: 'Harbour Scans' }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox'), LINK)
-    await expect(await canvas.findByText('Not a series page', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText('No series in this link', {}, { timeout: 4000 })).toBeVisible()
   },
 }
 

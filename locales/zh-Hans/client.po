@@ -9275,6 +9275,10 @@ msgstr "将 Kavita 的阅读归属于"
 msgid "Author"
 msgstr "作者"
 
+#: src/pages/settings/CustomSourceReport.tsx
+msgid "Author and artist: {nameList}"
+msgstr ""
+
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -24026,6 +24030,10 @@ msgstr "未找到系列"
 msgid "No series in the queue matches"
 msgstr ""
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No series in this link"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "No series match that search"
@@ -24146,6 +24154,14 @@ msgstr "还没有状态、类型或评分数据。"
 #, fuzzy
 msgid "No such creator"
 msgstr "没有这样的创作者"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for <0>{title}</0>. These are the closest by title and by the creators {site} names."
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for <0>{title}</0>. These have the closest titles."
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -24367,10 +24383,6 @@ msgstr "不含 {excluded}"
 #, fuzzy
 msgid "not {names}"
 msgstr "不包含 {names}"
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "Not a series page"
-msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -26318,6 +26330,10 @@ msgstr "用此打开资料库"
 msgid "Open the log"
 msgstr ""
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Open the page of the series on {site} and copy its address."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Open the page to check it's the right series"
@@ -26973,10 +26989,6 @@ msgstr "粘贴 ID 或 URL"
 #, fuzzy
 msgid "Paste series URL or id…"
 msgstr "粘贴系列链接或 ID…"
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "Paste the link to the page of the series on {site}."
-msgstr ""
 
 #: src/components/settings/RootFolderRows.tsx
 #: src/components/TagBrowserModal.tsx
@@ -35404,14 +35416,6 @@ msgstr "目录"
 
 #: src/components/CatalogueLinkAnswer.tsx
 msgid "The catalogue does not have this {site} series."
-msgstr ""
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "The catalogue has no series called <0>{title}</0>. These are the closest by title and by the creators {site} names."
-msgstr ""
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "The catalogue has no series called <0>{title}</0>. These have the closest titles."
 msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx

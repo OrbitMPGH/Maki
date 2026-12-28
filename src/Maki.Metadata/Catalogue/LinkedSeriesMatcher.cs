@@ -7,9 +7,10 @@ namespace Maki.Metadata.Catalogue;
 /// The title is one the catalogue holds and no credit speaks against it, so <paramref name="Ids"/> has only
 /// the series under that title. Otherwise they are suggestions.
 /// </param>
-/// <param name="Credits">The names the catalogue knows.</param>
+/// <param name="Credits">The names the catalogue knows, counting only works the rating allows; a name with none is left out.</param>
+/// <param name="AboveRating">A series with this title exists, but the rating leaves it out.</param>
 public sealed record LinkedSeriesMatch(
-    IReadOnlyList<long> Ids, bool Certain, IReadOnlyList<ResolvedCredit> Credits);
+    IReadOnlyList<long> Ids, bool Certain, IReadOnlyList<ResolvedCredit> Credits, bool AboveRating = false);
 
 /// <summary>
 /// Finds the series a page on another site is about. Scanlators name series themselves, so the title is
@@ -18,8 +19,7 @@ public sealed record LinkedSeriesMatch(
 /// </summary>
 public sealed class LinkedSeriesMatcher(MangaBakaLocalStore store, CatalogueIndexCache catalogue)
 {
-    public const int MaxSuggestions = 40;
-
+    private const int MaxTitleHits = 40;
     private const int MaxCandidates = 2000;
 
     // An equal title beats everything; then sharing every credit beats sharing every word of the title.
@@ -33,6 +33,8 @@ public sealed class LinkedSeriesMatcher(MangaBakaLocalStore store, CatalogueInde
         var candidates = new HashSet<long>();
         var works = new List<HashSet<long>>();
         var credits = new List<ResolvedCredit>();
+        var allowed = ContentRating.Allowed(maxContentRating);
+        var restricted = allowed.Count < ContentRating.All.Length;
         var people = names.Where(CreditNames.IsPerson).ToList();
         if (people.Count > 0 && await catalogue.GetAsync(ct) is { } indexes)
         {
@@ -45,15 +47,20 @@ public sealed class LinkedSeriesMatcher(MangaBakaLocalStore store, CatalogueInde
                     continue;
                 }
 
-                works.Add([.. indexes.Credits.WorksOf(nameId, CreditRole.Creator)]);
-                credits.Add(new ResolvedCredit(
-                    indexes.Credits.NameAt(nameId), indexes.Credits.RoleLabelsAt(nameId),
-                    indexes.Credits.WorkCountOf(nameId, CreditRole.Creator)));
+                var made = indexes.Credits.WorksOf(nameId, CreditRole.Creator);
+                works.Add([.. made]);
+                var visible = restricted ? await store.CountWithinRatingsAsync(made, allowed, ct) : made.Length;
+                if (visible > 0)
+                {
+                    credits.Add(new ResolvedCredit(
+                        indexes.Credits.NameAt(nameId), indexes.Credits.RoleLabelsAt(nameId), visible));
+                }
             }
         }
 
-        candidates.UnionWith(await store.GetExactTitleIdsAsync(title, ct));
-        foreach (var hit in await store.SearchAsync(title, maxContentRating, limit: MaxSuggestions, ct: ct))
+        var titled = await store.GetExactTitleIdsAsync(title, ct);
+        candidates.UnionWith(titled);
+        foreach (var hit in await store.SearchAsync(title, maxContentRating, limit: MaxTitleHits, ct: ct))
         {
             if (long.TryParse(hit.ProviderId, out var id))
             {
@@ -65,15 +72,13 @@ public sealed class LinkedSeriesMatcher(MangaBakaLocalStore store, CatalogueInde
         candidates.UnionWith(works.SelectMany(w => w).GroupBy(id => id)
             .OrderByDescending(g => g.Count()).Select(g => g.Key).Take(MaxCandidates));
 
-        var wanted = CatalogueText.Normalize(title);
-        var words = Words(wanted);
-        var scored = (await store.GetTitledSeriesAsync(candidates, ContentRating.Allowed(maxContentRating), ct))
+        var words = Words(CatalogueText.Normalize(title));
+        var scored = (await store.GetTitledSeriesAsync(candidates, allowed, ct))
             .Select(series =>
             {
-                var titles = series.Titles.Select(t => CatalogueText.Normalize(t)).ToList();
-                var exact = wanted.Length > 0 && titles.Contains(wanted, StringComparer.Ordinal);
+                var exact = titled.Contains(series.Id);
                 var shared = works.Count(w => w.Contains(series.Id));
-                var overlap = titles.Select(t => Overlap(words, Words(t))).DefaultIfEmpty(0).Max();
+                var overlap = series.Titles.Select(t => Overlap(words, Words(CatalogueText.Normalize(t)))).DefaultIfEmpty(0).Max();
                 var score = (exact ? ExactWeight : 0)
                     + (works.Count == 0 ? 0 : CreditWeight * shared / works.Count)
                     + WordWeight * overlap;
@@ -85,9 +90,16 @@ public sealed class LinkedSeriesMatcher(MangaBakaLocalStore store, CatalogueInde
             .ToList();
 
         var certain = scored.Where(s => s.Exact && (works.Count == 0 || s.Shared > 0)).ToList();
-        return certain.Count > 0
-            ? new LinkedSeriesMatch(certain.Select(s => s.Id).Take(MaxSuggestions).ToList(), true, credits)
-            : new LinkedSeriesMatch(scored.Select(s => s.Id).Take(MaxSuggestions).ToList(), false, credits);
+        if (certain.Count > 0)
+        {
+            return new LinkedSeriesMatch(certain.Select(s => s.Id).ToList(), true, credits);
+        }
+
+        var hidden = restricted && titled.Count > 0 &&
+            (await store.GetTitledSeriesAsync(titled, ContentRating.All, ct))
+            .Select(s => s.Id).Except(scored.Select(s => s.Id))
+            .Any(id => works.Count == 0 || works.Any(w => w.Contains(id)));
+        return new LinkedSeriesMatch(scored.Select(s => s.Id).ToList(), false, credits, hidden);
     }
 
     /// <summary>The name as written, then the two halves of one with its original in brackets: "Oda Eiichirou (尾田栄一郎)".</summary>

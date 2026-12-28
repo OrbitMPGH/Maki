@@ -1,3 +1,4 @@
+using System.Net;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -6,6 +7,8 @@ using Maki.Metadata.Catalogue;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Tests;
+using Maki.Sources.Custom;
+using Maki.Sources.Suwayomi;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -16,6 +19,7 @@ public sealed class CatalogueLinkServiceTests : IDisposable
     private readonly DumpDbBuilder _dump = new();
     private readonly FakeAppSettings _settings = new();
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
+    private readonly KitsuApi _kitsu = new();
     private string _hidden = "";
 
     public void Dispose()
@@ -38,7 +42,7 @@ public sealed class CatalogueLinkServiceTests : IDisposable
         return new CatalogueLinkService(
             registry, new SourceAvailability(_settings, registry), store, new LinkedSeriesMatcher(store, catalogue),
             new HiddenContentService(new HiddenSetting(_hidden), vectors, catalogue, store),
-            _cache, NullLogger<CatalogueLinkService>.Instance);
+            new KitsuReactionClient(_kitsu, NullLogger<KitsuReactionClient>.Instance), _cache, NullLogger<CatalogueLinkService>.Instance);
     }
 
     private static async Task<DiscoverSearchResponse> SearchAsync(
@@ -145,13 +149,126 @@ public sealed class CatalogueLinkServiceTests : IDisposable
     [Fact]
     public async Task A_creator_whose_works_are_all_above_the_rating_is_not_listed()
     {
-        _dump.AddSeries(7, "Adult Thing", contentRating: "erotica", authorsJson: """["Aki Mori"]""");
-        var site = Site(detail: Page("Unlisted", "Aki Mori"));
+        _dump.AddSeries(7, "Adult Thing", contentRating: "erotica", authorsJson: """["Aki Mori"]""")
+            .AddSeries(8, "Unlisted Names", authorsJson: """["Ren Sato"]""");
+        var site = Site(detail: Page("Unlisted", "Aki Mori", "Ren Sato"));
 
         var response = await SearchAsync(Service(site), "https://scans.test/series/x", ContentRating.Safe);
 
-        Assert.Equal(CatalogueLinkStatus.None, response.Link!.Status);
-        Assert.Null(response.Credits);
+        Assert.Equal(CatalogueLinkStatus.Suggested, response.Link!.Status);
+        Assert.Equal("Ren Sato", Assert.Single(response.Credits!).Name);
+    }
+
+    [Fact]
+    public async Task A_page_whose_series_is_above_the_rating_says_so()
+    {
+        _dump.AddSeries(7, "Adult Thing", contentRating: "erotica", authorsJson: """["Aki Mori"]""");
+
+        var response = await SearchAsync(
+            Service(Site(detail: Page("Adult Thing", "Aki Mori"))), "https://scans.test/series/x", ContentRating.Safe);
+
+        Assert.Equal(new CatalogueLink(CatalogueLinkStatus.Restricted, "scans"), response.Link);
+        Assert.Empty(response.Items);
+    }
+
+    [Fact]
+    public async Task Hidden_works_do_not_use_up_the_suggestions()
+    {
+        _hidden = """{"terms":[{"kind":"genre","name":"Horror"}]}""";
+        for (var i = 1; i <= 120; i++)
+        {
+            _dump.AddSeries(i, $"Scary {i}", popularity: i, authorsJson: """["Aki Mori"]""", genresJson: """["Horror"]""");
+        }
+
+        _dump.AddSeries(500, "Sweet", popularity: 900, authorsJson: """["Aki Mori"]""");
+
+        var response = await SearchAsync(Service(Site(detail: Page("Unlisted", "Aki Mori"))), "https://scans.test/series/x");
+
+        Assert.Equal("500", Assert.Single(response.Items).ProviderId);
+    }
+
+    [Theory]
+    [InlineData("https://kitsu.app/manga/one-piece", CatalogueLinkStatus.Found)]
+    [InlineData("https://kitsu.io/manga/20th-century-boys/", CatalogueLinkStatus.None)]
+    [InlineData("https://kitsu.app/manga/down", CatalogueLinkStatus.Failed)]
+    [InlineData("https://kitsu.app/manga/38", CatalogueLinkStatus.Found)]
+    [InlineData("https://kitsu.app/users/someone", CatalogueLinkStatus.NotSeries)]
+    public async Task A_kitsu_link_is_looked_up_by_the_name_in_it(string link, string status)
+    {
+        _dump.AddSeries(7, "One Piece", kitsuId: 38).AddSeries(8, "Someone Else's", kitsuId: 20);
+
+        var response = await SearchAsync(Service(), link);
+
+        Assert.Equal(status, response.Link!.Status);
+        Assert.Equal(status == CatalogueLinkStatus.Found ? ["7"] : [], response.Items.Select(i => i.ProviderId));
+    }
+
+    [Fact]
+    public async Task An_edited_source_reads_the_page_again()
+    {
+        _dump.AddSeries(7, "Silver Road").AddSeries(8, "Golden Road");
+
+        var before = await SearchAsync(Service(Site(detail: Page("Silver Road"))), "https://scans.test/series/x");
+        var after = await SearchAsync(Service(Site(detail: Page("Golden Road"))), "https://scans.test/series/x");
+
+        Assert.Equal("7", Assert.Single(before.Items).ProviderId);
+        Assert.Equal("8", Assert.Single(after.Items).ProviderId);
+    }
+
+    [Fact]
+    public async Task A_failed_tracker_id_lookup_is_tried_again_next_time()
+    {
+        _dump.AddSeries(7, "Catalogue Name", malId: 13);
+        var asked = 0;
+        var site = new FakeSource
+        {
+            Name = "scans",
+            OnResolveUrl = _ => "x",
+            OnGetSeries = _ => Page("Site Name"),
+            OnExternalIds = _ => asked++ == 0
+                ? throw new HttpRequestException("503")
+                : new Dictionary<string, string> { [ExternalIdService.Mal] = "13" },
+        };
+        var service = Service(site);
+
+        Assert.NotEqual(CatalogueLinkStatus.Found, (await SearchAsync(service, "https://scans.test/series/x")).Link!.Status);
+        Assert.Equal(CatalogueLinkStatus.Found, (await SearchAsync(service, "https://scans.test/series/x")).Link!.Status);
+    }
+
+    [Fact]
+    public async Task A_definition_that_no_longer_works_reads_as_a_failure()
+    {
+        var broken = new InvalidCustomSource("x", "Scans", "https://scans.test", "bad selector");
+
+        Assert.Equal(CatalogueLinkStatus.Failed, (await SearchAsync(Service(broken), "https://scans.test/series/x")).Link!.Status);
+    }
+
+    [Fact]
+    public async Task A_link_to_the_suwayomi_server_does_not_reveal_it()
+    {
+        // Its address is private: readers are not shown it anywhere else.
+        var suwayomi = new SuwayomiSource(
+            new SuwayomiStoredSource("100", "Fake", "Fake", "en"), new Uri("http://192.168.1.50:4567"), null!, null!);
+        var service = Service(suwayomi);
+
+        Assert.Equal(CatalogueLinkStatus.UnknownSite, (await SearchAsync(service, "http://192.168.1.50/x")).Link!.Status);
+        Assert.Null(service.Parse("suwayomi.local/x"));
+    }
+
+    [Fact]
+    public async Task A_second_source_for_the_site_answers_when_the_first_fails()
+    {
+        _dump.AddSeries(7, "Silver Road");
+        var other = new FakeSource
+        {
+            Name = "other",
+            OnResolveUrl = url => url.Host == "scans.test" ? "x" : null,
+            OnGetSeries = _ => Page("Silver Road"),
+        };
+
+        var response = await SearchAsync(Service(Site(), other), "https://scans.test/series/x");
+
+        Assert.Equal(CatalogueLinkStatus.Found, response.Link!.Status);
     }
 
     [Fact]
@@ -229,6 +346,26 @@ public sealed class CatalogueLinkServiceTests : IDisposable
 
         Assert.Equal(CatalogueLinkStatus.Found, response.Link!.Status);
         Assert.Equal("custom-off", response.Link.Site);
+    }
+
+    /// <summary>Kitsu's own slug filter, for one series; "down" answers 503.</summary>
+    private sealed class KitsuApi : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) =>
+            new(this, disposeHandler: false) { BaseAddress = new Uri("https://kitsu.test/api/edge/") };
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            return Task.FromResult(query.Contains("filter[slug]=down&")
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(query.Contains("filter[slug]=one-piece&")
+                        ? """{"data":[{"id":"38","type":"manga"}]}"""
+                        : """{"data":[]}""")
+                });
+        }
     }
 
     private sealed class HiddenSetting(string hidden) : IUserSettings

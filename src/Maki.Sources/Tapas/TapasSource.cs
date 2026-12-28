@@ -51,7 +51,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             var doc = await Client.GetDocumentAsync($"series/{Uri.EscapeDataString(tail)}/info", ct);
             return SeriesIdFromMeta(doc);
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
             return null;
         }

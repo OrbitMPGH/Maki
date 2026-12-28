@@ -16,19 +16,18 @@ const LazyManageSourcesModal = retryableLazy(() =>
   })),
 )
 
-/** The page a pasted link led to, when its title is not one the catalogue has. Sits above the suggestions. */
-export function LinkSuggestionNote({ link }: { link: CatalogueLink }) {
+/** The page a pasted link led to, when no series is certainly the one. Sits above the suggestions. */
+export function LinkSuggestionNote({ link, byCreators }: { link: CatalogueLink; byCreators: boolean }) {
   const { site, title } = link
   return (
     <Callout tone="info" role="status" mb="md">
-      {link.names?.length ? (
+      {byCreators ? (
         <Trans>
-          The catalogue has no series called <strong>{title}</strong>. These are the closest by title and by the
-          creators {site} names.
+          No sure match for <strong>{title}</strong>. These are the closest by title and by the creators {site} names.
         </Trans>
       ) : (
         <Trans>
-          The catalogue has no series called <strong>{title}</strong>. These have the closest titles.
+          No sure match for <strong>{title}</strong>. These have the closest titles.
         </Trans>
       )}
     </Callout>
@@ -36,7 +35,17 @@ export function LinkSuggestionNote({ link }: { link: CatalogueLink }) {
 }
 
 /** Why a pasted link brought up nothing, and what to do instead. */
-export function LinkWithoutMatch({ link, url, onRetry }: { link: CatalogueLink; url: string; onRetry: () => void }) {
+export function LinkWithoutMatch({
+  link,
+  url,
+  retrying,
+  onRetry,
+}: {
+  link: CatalogueLink
+  url: string
+  retrying: boolean
+  onRetry: () => void
+}) {
   const { t } = useLingui()
   const { can } = useAuth()
   const queryClient = useQueryClient()
@@ -58,7 +67,7 @@ export function LinkWithoutMatch({ link, url, onRetry }: { link: CatalogueLink; 
           role="alert"
           mb="md"
           actions={
-            <Button size="xs" variant="default" leftSection={<IconRefresh size={16} />} onClick={onRetry}>
+            <Button size="xs" variant="default" leftSection={<IconRefresh size={16} />} loading={retrying} onClick={onRetry}>
               <Trans>Retry</Trans>
             </Button>
           }
@@ -90,7 +99,10 @@ export function LinkWithoutMatch({ link, url, onRetry }: { link: CatalogueLink; 
       )
     case 'notSeries':
       return (
-        <EmptyState title={t`Not a series page`} description={t`Paste the link to the page of the series on ${site}.`} />
+        <EmptyState
+          title={t`No series in this link`}
+          description={t`Open the page of the series on ${site} and copy its address.`}
+        />
       )
     case 'sourceOff':
       return (

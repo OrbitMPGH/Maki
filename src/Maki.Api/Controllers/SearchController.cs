@@ -91,7 +91,17 @@ public class SearchController(
         var disabled = await sourceAvailability.DisabledAsync(ct);
         foreach (var source in sourceRegistry.All)
         {
-            var seriesId = await source.ResolveSeriesIdFromUrlAsync(target, ct);
+            string? seriesId;
+            try
+            {
+                seriesId = await source.ResolveSeriesIdFromUrlAsync(target, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Could not resolve {Url} on {Source}", target, source.Name);
+                return this.BadGateway(localizer, "error.search.seriesPageFailed", new { source = source.DisplayName });
+            }
+
             if (seriesId is null)
             {
                 continue;

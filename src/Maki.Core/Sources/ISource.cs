@@ -83,6 +83,7 @@ public interface ISource
     /// <summary>
     /// Async form of <see cref="ResolveSeriesIdFromUrl"/>, for a source whose URL does not carry
     /// the id and has to be looked up (e.g. in a fetched catalog). Defaults to the sync method.
+    /// Null means no such series; a lookup the site did not answer throws.
     /// </summary>
     ValueTask<string?> ResolveSeriesIdFromUrlAsync(Uri url, CancellationToken ct = default) =>
         ValueTask.FromResult(ResolveSeriesIdFromUrl(url));

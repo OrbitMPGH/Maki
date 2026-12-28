@@ -497,7 +497,7 @@ export function CatalogueBrowser({
             )}
           </Group>
 
-          {link?.status === 'suggested' && !loading && <LinkSuggestionNote link={link} />}
+          {link?.status === 'suggested' && !loading && <LinkSuggestionNote link={link} byCreators={credits.length > 0} />}
 
           {inferredTropes.length > 0 && (
             <TagChips className="describe-tropes">
@@ -540,7 +540,7 @@ export function CatalogueBrowser({
           )}
 
           {!loading && !error && link && items.length === 0 && (
-            <LinkWithoutMatch link={link} url={trimmed} onRetry={() => void search.refetch()} />
+            <LinkWithoutMatch link={link} url={trimmed} retrying={search.isFetching} onRetry={() => void search.refetch()} />
           )}
 
           {!loading && !error && !link && items.length === 0 && (

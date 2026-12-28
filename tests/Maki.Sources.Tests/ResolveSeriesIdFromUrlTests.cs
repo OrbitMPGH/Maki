@@ -322,13 +322,13 @@ public class ResolveSeriesIdFromUrlTests
         Assert.Equal(2, fetcher.Requested.Count(u => u.Contains("api/series/list")));
     }
 
-    /// <summary>No fixture for the catalog list: the fetch fails, is logged, and resolves to null.</summary>
+    /// <summary>No fixture for the catalog list: the fetch fails, which is not the same as an unknown series.</summary>
     [Fact]
-    public async Task Olympus_resolves_null_when_the_catalog_fetch_fails()
+    public async Task Olympus_throws_when_the_catalog_fetch_fails()
     {
         ISource source = new OlympusSource(new FakeHtmlFetcher(new()));
 
-        Assert.Null(await source.ResolveSeriesIdFromUrlAsync(new Uri(OlympusSeriesUrl)));
+        await Assert.ThrowsAnyAsync<Exception>(async () => await source.ResolveSeriesIdFromUrlAsync(new Uri(OlympusSeriesUrl)));
     }
 
     private sealed class ManualClock(DateTimeOffset now) : TimeProvider

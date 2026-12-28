@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using Maki.Core.Sources;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.MangaBaka;
+using Maki.Sources.Custom;
+using Maki.Sources.Suwayomi;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Maki.Api.Services;
@@ -52,10 +54,13 @@ public sealed partial class CatalogueLinkService(
     MangaBakaLocalStore store,
     LinkedSeriesMatcher matcher,
     HiddenContentService hidden,
+    KitsuReactionClient kitsu,
     IMemoryCache cache,
     ILogger<CatalogueLinkService> logger)
 {
     private const int MaxLength = 2000;
+    private const int MaxSuggestions = 40;
+    private const int SuggestionBatch = 100;
     private static readonly TimeSpan PageTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan KeepPage = TimeSpan.FromMinutes(10);
 
@@ -67,6 +72,9 @@ public sealed partial class CatalogueLinkService(
     ];
 
     private sealed record Page(string Title, IReadOnlyList<string> Names, IReadOnlyDictionary<string, string> Ids);
+
+    [GeneratedRegex(@"^/manga/([^/]+)/?$", RegexOptions.IgnoreCase)]
+    private static partial Regex KitsuPath();
 
     [GeneratedRegex(@"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/\S+$", RegexOptions.IgnoreCase)]
     private static partial Regex BareLink();
@@ -104,7 +112,26 @@ public sealed partial class CatalogueLinkService(
 
         if (TrackerOf(link) is { } tracker)
         {
-            var ids = SourceExternalIds.FromUrls([link.GetLeftPart(UriPartial.Path)]);
+            IReadOnlyDictionary<string, string> ids = SourceExternalIds.FromUrls([link.GetLeftPart(UriPartial.Path)]);
+            if (ids.Count == 0 && tracker == "Kitsu" && KitsuPath().Match(link.AbsolutePath) is { Success: true } path)
+            {
+                // Kitsu's own pages carry the series' name, and the catalogue only its number.
+                try
+                {
+                    ids = await KitsuIdAsync(Uri.UnescapeDataString(path.Groups[1].Value), ct);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    logger.LogWarning(ex, "Could not look up a pasted Kitsu link");
+                    return Answer(CatalogueLinkStatus.Failed, tracker);
+                }
+
+                if (ids.Count == 0)
+                {
+                    return Answer(CatalogueLinkStatus.None, tracker);
+                }
+            }
+
             return ids.Count == 0
                 ? Answer(CatalogueLinkStatus.NotSeries, tracker)
                 : await ByIdsAsync(ids, tracker, null, maxContentRating, ct) ?? Answer(CatalogueLinkStatus.None, tracker);
@@ -112,6 +139,7 @@ public sealed partial class CatalogueLinkService(
 
         // A site can have two sources, a custom one beside a built-in one that is off, so an answer that
         // leads nowhere waits until the others were asked.
+        DiscoverSearchResponse? failed = null;
         DiscoverSearchResponse? unread = null;
         foreach (var source in SourcesOf(link))
         {
@@ -128,8 +156,10 @@ public sealed partial class CatalogueLinkService(
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Could not read the pasted series page {Url} from {Source}", link, source.Name);
-                return Answer(CatalogueLinkStatus.Failed, source.DisplayName);
+                logger.LogWarning(
+                    ex, "Could not read the pasted series page {Path} from {Source}", link.AbsolutePath, source.Name);
+                failed ??= Answer(CatalogueLinkStatus.Failed, source.DisplayName);
+                continue;
             }
 
             if (page is null)
@@ -142,19 +172,25 @@ public sealed partial class CatalogueLinkService(
                    ?? await ByPageAsync(page, source.DisplayName, maxContentRating, ct);
         }
 
-        return unread ?? Answer(CatalogueLinkStatus.UnknownSite, StripWww(link.Host));
+        return failed ?? unread ?? Answer(CatalogueLinkStatus.UnknownSite, StripWww(link.Host));
     }
 
     private async Task<Page?> ReadAsync(ISource source, Uri link, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(PageTimeout);
+        if (source is InvalidCustomSource broken)
+        {
+            throw new InvalidOperationException(broken.Reason);
+        }
+
         if (await source.ResolveSeriesIdFromUrlAsync(link, timeout.Token) is not { } seriesId)
         {
             return null;
         }
 
-        var key = $"catalogue-link:{source.Name}:{seriesId}";
+        // Keyed on the source object, not its name: an edited custom source is a new one, and reads the page anew.
+        var key = (nameof(CatalogueLinkService), source, seriesId);
         if (cache.TryGetValue(key, out Page? known))
         {
             return known;
@@ -162,6 +198,7 @@ public sealed partial class CatalogueLinkService(
 
         var detail = await source.GetSeriesAsync(seriesId, timeout.Token);
         var ids = detail.ExternalIds;
+        var complete = true;
         if (ids is null)
         {
             try
@@ -170,12 +207,25 @@ public sealed partial class CatalogueLinkService(
             }
             catch (Exception ex) when (!timeout.IsCancellationRequested)
             {
+                complete = false;
                 logger.LogDebug(ex, "No tracker ids for {SeriesId} from {Source}", seriesId, source.Name);
             }
         }
 
-        return cache.Set(
-            key, new Page(detail.Title, detail.Authors ?? [], ids ?? new Dictionary<string, string>()), KeepPage);
+        var page = new Page(detail.Title, detail.Authors ?? [], ids ?? new Dictionary<string, string>());
+        return complete ? cache.Set(key, page, KeepPage) : page;
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> KitsuIdAsync(string slug, CancellationToken ct)
+    {
+        var key = (nameof(CatalogueLinkService), "kitsu", slug.ToLowerInvariant());
+        if (cache.TryGetValue(key, out IReadOnlyDictionary<string, string>? known))
+        {
+            return known!;
+        }
+
+        var ids = SourceExternalIds.From((ExternalIdService.Kitsu, await kitsu.FindMangaIdAsync(slug, ct)));
+        return cache.Set(key, ids, KeepPage);
     }
 
     /// <summary>The series tracker ids name, or null when the catalogue has none of them.</summary>
@@ -240,15 +290,32 @@ public sealed partial class CatalogueLinkService(
     private async Task<DiscoverSearchResponse> ByPageAsync(Page page, string site, string maxContentRating, CancellationToken ct)
     {
         var match = await matcher.MatchAsync(page.Title, page.Names, maxContentRating, ct);
-        var items = await store.GetByIdsAsync(match.Ids, ContentRating.Allowed(maxContentRating), ct);
+        var allowed = ContentRating.Allowed(maxContentRating);
         if (match.Certain)
         {
-            return Answer(CatalogueLinkStatus.Found, site, page, items, match.Credits);
+            return Answer(CatalogueLinkStatus.Found, site, page,
+                await store.GetByIdsAsync(match.Ids.Take(MaxSuggestions).ToList(), allowed, ct), match.Credits);
         }
 
-        // The never-show list holds for guesses, not for the series the link names.
-        items = HiddenContentService.Without(items, await hidden.PredicateAsync(items, ct));
-        // Without a result the credits stay out: their works may all be above the caller's rating.
+        if (match.AboveRating)
+        {
+            return Answer(CatalogueLinkStatus.Restricted, site);
+        }
+
+        // The never-show list holds for guesses, not for the series the link names. It goes before the cut,
+        // so a creator whose best-known works are hidden still brings up the others.
+        var shown = new List<long>();
+        foreach (var batch in match.Ids.Chunk(SuggestionBatch))
+        {
+            var isHidden = await hidden.PredicateAsync(batch, ct);
+            shown.AddRange(isHidden is null ? batch : batch.Where(id => !isHidden(id)));
+            if (shown.Count >= MaxSuggestions)
+            {
+                break;
+            }
+        }
+
+        var items = await store.GetByIdsAsync(shown.Take(MaxSuggestions).ToList(), allowed, ct);
         return items.Count > 0
             ? Answer(CatalogueLinkStatus.Suggested, site, page, items, match.Credits)
             : Answer(CatalogueLinkStatus.None, site, page);
@@ -263,9 +330,13 @@ public sealed partial class CatalogueLinkService(
     private static string? TrackerOf(Uri link) =>
         Trackers.FirstOrDefault(t => IsHost(link.Host, t.Host)).Name;
 
-    /// <summary>The sources for the link's site: by host, or for a second address like a mobile site, by its own link rule.</summary>
+    /// <summary>
+    /// The sources for the link's site: by host, or for a second address like a mobile site, by its own link
+    /// rule. Suwayomi sources are left out: theirs is the server's private address, which only admins may learn.
+    /// </summary>
     private IEnumerable<ISource> SourcesOf(Uri link) =>
-        sources.All.Where(s => OnHost(s, link) || s.ResolveSeriesIdFromUrl(link) is not null);
+        sources.All.Where(s => s is not SuwayomiSource &&
+                               (OnHost(s, link) || s.ResolveSeriesIdFromUrl(link) is not null));
 
     private static bool OnHost(ISource source, Uri link) =>
         Uri.TryCreate(source.BaseUrl, UriKind.Absolute, out var site) && IsHost(link.Host, StripWww(site.Host));

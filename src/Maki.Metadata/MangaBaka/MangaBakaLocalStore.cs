@@ -1001,7 +1001,7 @@ public class MangaBakaLocalStore(
         {
             var titles = new[] { GetString(reader, 1), GetString(reader, 2), GetString(reader, 3) }
                 .OfType<string>()
-                .Concat(ParsePrimaryTitles(GetString(reader, 4)).OtherTitles.Select(t => t.Title))
+                .Concat(ParseAllTitles(GetString(reader, 4)))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
             found.Add((reader.GetInt64(0), titles, GetInt(reader, 5)));

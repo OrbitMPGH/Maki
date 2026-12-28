@@ -7927,6 +7927,10 @@ msgstr "Attribute Kavita's reading to"
 msgid "Author"
 msgstr "Author"
 
+#: src/pages/settings/CustomSourceReport.tsx
+msgid "Author and artist: {nameList}"
+msgstr "Author and artist: {nameList}"
+
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Author or artist"
@@ -20268,6 +20272,10 @@ msgstr "No series found"
 msgid "No series in the queue matches"
 msgstr "No series in the queue matches"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No series in this link"
+msgstr "No series in this link"
+
 #: src/components/pageconversion/ComparePicker.tsx
 msgid "No series match that search"
 msgstr "No series match that search"
@@ -20368,6 +20376,14 @@ msgstr "No status, type or rating data yet."
 #: src/pages/CreatorPage.tsx
 msgid "No such creator"
 msgstr "No such creator"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for <0>{title}</0>. These are the closest by title and by the creators {site} names."
+msgstr "No sure match for <0>{title}</0>. These are the closest by title and by the creators {site} names."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for <0>{title}</0>. These have the closest titles."
+msgstr "No sure match for <0>{title}</0>. These have the closest titles."
 
 #: src/pages/ScrobblePage.tsx
 msgid "No syncs yet."
@@ -20553,10 +20569,6 @@ msgstr "Not {excluded}"
 #: src/components/CatalogueRules.tsx
 msgid "not {names}"
 msgstr "not {names}"
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "Not a series page"
-msgstr "Not a series page"
 
 #: src/pages/CreatorPage.tsx
 msgid "Not a valid creator name"
@@ -22207,6 +22219,10 @@ msgstr "Open the Library with this"
 msgid "Open the log"
 msgstr "Open the log"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Open the page of the series on {site} and copy its address."
+msgstr "Open the page of the series on {site} and copy its address."
+
 #: src/components/SourceMappingsSection.tsx
 msgid "Open the page to check it's the right series"
 msgstr "Open the page to check it's the right series"
@@ -22751,10 +22767,6 @@ msgstr "Paste id or URL"
 #: src/pages/ScrobblePage.tsx
 msgid "Paste series URL or id…"
 msgstr "Paste series URL or id…"
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "Paste the link to the page of the series on {site}."
-msgstr "Paste the link to the page of the series on {site}."
 
 #: src/components/settings/RootFolderRows.tsx
 #: src/components/TagBrowserModal.tsx
@@ -29798,14 +29810,6 @@ msgstr "the catalogue"
 #: src/components/CatalogueLinkAnswer.tsx
 msgid "The catalogue does not have this {site} series."
 msgstr "The catalogue does not have this {site} series."
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "The catalogue has no series called <0>{title}</0>. These are the closest by title and by the creators {site} names."
-msgstr "The catalogue has no series called <0>{title}</0>. These are the closest by title and by the creators {site} names."
-
-#: src/components/CatalogueLinkAnswer.tsx
-msgid "The catalogue has no series called <0>{title}</0>. These have the closest titles."
-msgstr "The catalogue has no series called <0>{title}</0>. These have the closest titles."
 
 #: src/components/discover/DiscoverDetailModal.tsx
 msgid "The catalogue has no synopsis for this one."
