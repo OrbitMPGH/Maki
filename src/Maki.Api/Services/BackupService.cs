@@ -302,7 +302,16 @@ public class BackupService(
             if (dbEntry.Length > MaxExtractedDatabaseBytes)
                 throw Reject("error.system.backupTooLarge");
 
-            Directory.CreateDirectory(tempDir);
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.CreateDirectory(tempDir);
+            }
+            else
+            {
+                // The backup holds everyone's keys and password hashes, and waits here until the next start.
+                Directory.CreateDirectory(tempDir, ConfigFolderChecks.OwnerAndGroup);
+            }
+
             dbEntry.ExtractToFile(stagedDb, overwrite: true);
             archive.GetEntry(ConfigEntry)?.ExtractToFile(Path.Combine(tempDir, ConfigEntry), overwrite: true);
         }

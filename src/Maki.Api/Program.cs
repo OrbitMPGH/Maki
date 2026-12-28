@@ -146,6 +146,12 @@ try
     logRuntime = MakiLogging.Configure(paths, loggingOptions);
 
     startupLog = MakiLogging.CreateLogger("Startup");
+    if (paths.ConfigDir.StartsWith('~'))
+    {
+        startupLog.LogWarning("MAKI_CONFIG_DIR starts with ~ and an older Maki made a folder of that name, which is still used: " +
+                              "{Folder}. Move it to the home folder, or write the whole path", Path.GetFullPath(paths.ConfigDir));
+    }
+
     if (ConfigFolderChecks.NetworkFileSystem(paths.ConfigDir) is { } share)
     {
         startupLog.LogWarning("The config folder {Folder} is on a network share ({Share}). SQLite is not reliable there " +
