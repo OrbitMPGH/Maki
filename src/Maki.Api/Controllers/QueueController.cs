@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
 using Maki.Api.Configuration;
@@ -222,14 +223,21 @@ public class QueueController(
             ? await db.DownloadQueue.CountAsync(
                 q => q.Status == QueueStatus.Importing && q.Protocol != AcquisitionProtocol.Scraper, ct)
             : 0;
+        // Rows that look for a source or wait out a rate limit have not started either.
+        QueueStatus[] waiting = [QueueStatus.Queued, QueueStatus.Resolving, QueueStatus.RateLimited];
+        var queued = waiting.Sum(status => counts.GetValueOrDefault(status));
+        var waitingSeries = queued > 0
+            ? await db.DownloadQueue.Where(q => waiting.Contains(q.Status)).Select(q => q.SeriesId).Distinct().CountAsync(ct)
+            : 0;
 
         return Ok(new QueueSummaryDto(
             Active: counts.Where(kv => kv.Key is not (QueueStatus.Failed or QueueStatus.AwaitingImport or QueueStatus.Waiting)).Sum(kv => kv.Value),
             AwaitingImport: counts.GetValueOrDefault(QueueStatus.AwaitingImport),
             Failed: counts.GetValueOrDefault(QueueStatus.Failed),
             Waiting: counts.GetValueOrDefault(QueueStatus.Waiting),
-            Queued: counts.GetValueOrDefault(QueueStatus.Queued),
-            ImportingReleases: importingReleases));
+            Queued: queued,
+            ImportingReleases: importingReleases,
+            WaitingSeries: waitingSeries));
     }
 
     /// <summary>
@@ -359,13 +367,13 @@ public class QueueController(
         return dto;
     }
 
-    private sealed record QueueRow(DownloadQueueItem Item, Chapter? Chapter, Series? Series, string SourceName);
+    internal sealed record QueueRow(DownloadQueueItem Item, Chapter? Chapter, Series? Series, string SourceName);
 
     /// <summary>
     /// The columns a <see cref="QueueItemDto"/> is built from, untracked. Including the navigations
     /// instead loaded every Series column (and its JSON converters) for a title.
     /// </summary>
-    private static IQueryable<QueueRow> Rows(IQueryable<DownloadQueueItem> query) =>
+    internal static IQueryable<QueueRow> Rows(IQueryable<DownloadQueueItem> query) =>
         query.AsNoTracking().Select(q => new QueueRow(
             q,
             q.Chapter == null
@@ -402,9 +410,15 @@ public class QueueController(
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpPut("reorder")]
-    public async Task<IActionResult> Reorder([FromBody] ReorderQueueDto request, CancellationToken ct)
+    public async Task<IActionResult> Reorder(
+        [FromBody] ReorderQueueDto request, CancellationToken ct, [FromServices] QueueSeriesOrder? seriesOrder = null)
     {
         await queue.ReorderAsync(request.OrderedIds, ct, request.MovedId);
+        if (seriesOrder is not null)
+        {
+            await seriesOrder.ForgetAsync(ct);
+        }
+
         return NoContent();
     }
 
@@ -833,8 +847,15 @@ public class QueueController(
                 return this.Conflict(localizer, "error.chapter.alreadyQueued");
             }
 
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            if (item.HealthOperationId is { } repair && (await HealthOperationService.ReviveAsync(db, [repair], ct)).Count == 0)
+            {
+                return NotFound();
+            }
+
             db.DownloadQueue.Add(item);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException) when (item.ChapterId is { } chapterId)
         {
