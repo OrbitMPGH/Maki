@@ -40,6 +40,7 @@ public class MangaTubeSourceTests
 
         var detail = await source.GetSeriesAsync("one_piece");
 
+        Assert.Equal(["Eiichiro Oda", "Oda Eiichiro"], detail.Authors!);
         Assert.Equal("One Piece", detail.Title);
         Assert.Equal("https://manga-tube.me/series/one_piece", detail.Url);
         // status: 0 on this (ongoing) title maps to null, not "Ongoing" - only 1/2 are known.

@@ -35,6 +35,7 @@ public class DynastySourceTests
     {
         var detail = await WithSeries().GetSeriesAsync("citrus");
 
+        Assert.Equal(["Saburouta"], detail.Authors!);
         Assert.Equal("Citrus", detail.Title);
         Assert.Equal("Completed", detail.Status);
         Assert.Equal(

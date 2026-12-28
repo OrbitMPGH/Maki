@@ -93,7 +93,8 @@ public class ManhwaWebSource(IHttpClientFactory httpClientFactory) : ISource
         var synopsis = root.GetString("_sinopsis");
         var status = root.GetString("_status");
 
-        return new SourceSeriesDetail(id, TitleOf(root, id), $"{BaseUrl}/manhwa/{id}", cover, synopsis, status);
+        return new SourceSeriesDetail(id, TitleOf(root, id), $"{BaseUrl}/manhwa/{id}", cover, synopsis, status,
+            SourceCredits.Of(SourceCredits.Names(root, "autor"), SourceCredits.Names(root, "artista")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

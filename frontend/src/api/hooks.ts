@@ -1023,9 +1023,21 @@ export interface DiscoverSearchRequest {
  */
 export type SearchFallback = 'warming' | 'preparing' | 'off' | 'unavailable'
 
+/** What a pasted link turned out to be. `found` and `suggested` come with items, the rest say why there are none. */
+export interface CatalogueLink {
+  status: 'found' | 'suggested' | 'none' | 'restricted' | 'unknownSite' | 'notSeries' | 'sourceOff' | 'failed'
+  /** The source's or tracker's name, or the host of a site no source reads. */
+  site: string
+  title?: string | null
+  names?: string[] | null
+}
+
 export interface DiscoverSearchResponse {
-  /** `semantic` = the query named a title or creator; `describe` = it was read as a description; `title` = title index. */
-  mode: 'semantic' | 'title' | 'describe'
+  /**
+   * `semantic` = the query named a title or creator; `describe` = it was read as a description; `title` = title
+   * index; `link` = it was a link, answered without the filters.
+   */
+  mode: 'semantic' | 'title' | 'describe' | 'link'
   items: RecommendationItem[]
   /** The spelling that actually found something, when what was typed found next to nothing. */
   correctedQuery?: string | null
@@ -1034,6 +1046,7 @@ export interface DiscoverSearchResponse {
   tropes?: InferredTrope[] | null
   excludedTerms?: string[] | null
   canRefine?: boolean
+  link?: CatalogueLink | null
 }
 
 /**

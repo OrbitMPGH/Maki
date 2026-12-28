@@ -51,16 +51,17 @@ public sealed partial class CustomSource
         var url = SeriesUrl(seriesId);
         var page = await FetchAsync(url, ct);
         var doc = page.Document;
-        var status = doc.QuerySelectorAll("span")
-            .FirstOrDefault(s => string.Equals(Clean(s.TextContent), "Status", StringComparison.OrdinalIgnoreCase))
-            ?.ParentElement?.NextElementSibling?.TextContent;
+        string? Info(string label) => Clean(doc.QuerySelectorAll("span")
+            .FirstOrDefault(s => string.Equals(Clean(s.TextContent), label, StringComparison.OrdinalIgnoreCase))
+            ?.ParentElement?.NextElementSibling?.TextContent);
         return new SourceSeriesDetail(
             seriesId,
             Clean(doc.QuerySelector("h1")?.TextContent) ?? Meta(page, "og:title") ?? seriesId,
             url.AbsoluteUri,
             Unproxied(Meta(page, "og:image")),
             Meta(page, "og:description"),
-            CustomSourceEnums.Status(Clean(status)));
+            CustomSourceEnums.Status(Info("Status")),
+            SourceCredits.Of(SourceCredits.Split(Info("Author")), SourceCredits.Split(Info("Artist"))));
     }
 
     private async Task<IReadOnlyList<ListedChapter>> KeyoappEntriesAsync(string seriesId, CancellationToken ct)

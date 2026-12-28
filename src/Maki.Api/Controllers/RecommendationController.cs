@@ -37,6 +37,7 @@ public class RecommendationController(
     SeriesReviewService seriesReviews,
     AnimeResumeService animeResume,
     ScoreStandings scoreStandings,
+    CatalogueLinkService links,
     VectorIndexCache vectorIndex,
     MakiDbContext db) : ControllerBase
 {
@@ -394,12 +395,22 @@ public class RecommendationController(
     /// Free-text Discover search: a plot description, a mood, or a title. Answered by the
     /// embedding index when it's built, by the FTS5 title index otherwise (the response's
     /// <c>mode</c> says which). Not cached — it's a per-keystroke user query.
+    /// <para>
+    /// A pasted link is looked up instead, and takes only the caller's content rating: it names one
+    /// series, which a year or genre left in the filter panel should not hide.
+    /// </para>
     /// </summary>
     [HttpPost("discover/search")]
     public async Task<IActionResult> DiscoverSearch([FromBody] DiscoverSearchRequest request, CancellationToken ct)
     {
         try
         {
+            if (links.Parse(request.Query) is { } link)
+            {
+                var linked = await links.SearchAsync(link, currentUser.MaxContentRating, ct);
+                return Ok(linked with { Items = linked.Items.Select(item => item.SlimForWire()).ToList() });
+            }
+
             var clamped = await ScopeAsync(request.Filters, ct);
             var response = await discover.SearchAsync(request with { Filters = clamped }, ct);
             response = response with { Items = response.Items.Select(item => item.SlimForWire()).ToList() };

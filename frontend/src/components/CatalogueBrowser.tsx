@@ -9,6 +9,7 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthProvider'
+import { LinkSuggestionNote, LinkWithoutMatch } from './CatalogueLinkAnswer'
 import { CatalogueSearchField, type SearchMode } from './CatalogueSearchField'
 import { IconMinus, IconPlus, IconRefresh, IconTrendingDown, IconUser } from '../lib/icons'
 import { TagChip, TagChips } from './ui/TagChip'
@@ -293,6 +294,7 @@ export function CatalogueBrowser({
   const error = searching ? search.error : browse.error
   const credits = search.data?.credits ?? []
   const corrected = search.data?.correctedQuery ?? null
+  const link = searching ? (search.data?.link ?? null) : null
   const describing = searching && search.data?.mode === 'describe'
   const inferredTropes = describing ? (search.data?.tropes ?? []) : []
   const excludedTerms = describing ? (search.data?.excludedTerms ?? []) : []
@@ -439,7 +441,7 @@ export function CatalogueBrowser({
           {/* What there is to say about the results. Empty, it takes no line. */}
           <VisuallyHidden role="status">{reordering ? t`Sorting the closest matches` : ''}</VisuallyHidden>
           <Group gap="xs" className="catalogue-results-line">
-            {searching && !loading && (
+            {searching && !loading && !(link && items.length === 0) && (
               <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
                 {reordering ? (
                   <>
@@ -475,13 +477,27 @@ export function CatalogueBrowser({
                 </Trans>
               </Text>
             )}
+            {link?.status === 'found' && link.title && (
+              <Text size="sm" c="var(--ink-3)">
+                <Trans>
+                  Found from <strong>{link.title}</strong> on {link.site}
+                </Trans>
+              </Text>
+            )}
             {credits.map((credit) => (
               <CreditChip key={`${credit.name}-${credit.roles.join()}`} credit={credit} />
             ))}
             {search.data?.mode === 'title' && mode === 'smart' && (
               <SmartSearchFallback fallback={search.data.fallback ?? 'unavailable'} />
             )}
+            {link && items.length > 0 && appliedCount > 0 && (
+              <Text size="sm" c="var(--ink-3)">
+                <Trans>Filters do not apply to a link</Trans>
+              </Text>
+            )}
           </Group>
+
+          {link?.status === 'suggested' && !loading && <LinkSuggestionNote link={link} />}
 
           {inferredTropes.length > 0 && (
             <TagChips className="describe-tropes">
@@ -523,7 +539,11 @@ export function CatalogueBrowser({
             <PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />
           )}
 
-          {!loading && !error && items.length === 0 && (
+          {!loading && !error && link && items.length === 0 && (
+            <LinkWithoutMatch link={link} url={trimmed} onRetry={() => void search.refetch()} />
+          )}
+
+          {!loading && !error && !link && items.length === 0 && (
             <EmptyState
               title={searching ? t`No matches` : t`Nothing here`}
               description={

@@ -63,7 +63,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var response = await Client.GetFromJsonAsync<MdEntityResponse<MdManga>>(
-            $"manga/{sourceSeriesId}?includes[]=cover_art", ct)
+            $"manga/{sourceSeriesId}?includes[]=cover_art&includes[]=author&includes[]=artist", ct)
             ?? throw new InvalidOperationException($"MangaDex returned no data for {sourceSeriesId}");
 
         var m = response.Data ?? throw new InvalidOperationException($"MangaDex manga {sourceSeriesId} not found");
@@ -73,7 +73,9 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
             $"{BaseUrl}/title/{m.Id}",
             CoverUrlFor(m),
             PickLocalized(m.Attributes.Description),
-            m.Attributes.Status);
+            m.Attributes.Status,
+            SourceCredits.Of(m.Relationships.Where(r => r.Type is "author" or "artist").Select(r => r.Attributes?.Name)),
+            ExternalIdsFor(m));
     }
 
     /// <summary>

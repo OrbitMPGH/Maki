@@ -33,7 +33,11 @@ internal static class MadaraParser
         return items;
     }
 
-    public record SeriesInfo(string? Title, string? CoverUrl, string? Description, string? Status);
+    public record SeriesInfo(
+        string? Title, string? CoverUrl, string? Description, string? Status, IReadOnlyList<string>? Authors);
+
+    public static IReadOnlyList<string>? ParseAuthors(IDocument doc) =>
+        SourceCredits.Of(SourceCredits.TextsOf(doc, ".author-content a, .artist-content a"));
 
     public static SeriesInfo ParseSeries(IDocument doc)
     {
@@ -68,7 +72,8 @@ internal static class MadaraParser
             string.IsNullOrEmpty(title) ? null : title,
             cover,
             string.IsNullOrEmpty(description) ? null : description,
-            string.IsNullOrEmpty(status) ? null : status);
+            string.IsNullOrEmpty(status) ? null : status,
+            ParseAuthors(doc));
     }
 
     public record ChapterItem(string Href, string Name, string? DateText, string? VolumeRaw);

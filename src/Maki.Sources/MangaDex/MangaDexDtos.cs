@@ -77,7 +77,7 @@ internal class MdRelationshipAttributes
     [JsonPropertyName("fileName")]
     public string? FileName { get; set; }
 
-    /// <summary>Scanlation group's display name, present when the relationship is "scanlation_group".</summary>
+    /// <summary>Display name of a "scanlation_group", "author" or "artist" relationship.</summary>
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 

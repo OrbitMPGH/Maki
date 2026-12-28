@@ -968,6 +968,48 @@ public class MangaBakaLocalStore(
         return titles;
     }
 
+    /// <summary>
+    /// Every title the readable series among <paramref name="ids"/> go by, with their popularity rank:
+    /// merged entries, novels and ratings outside <paramref name="allowed"/> are left out.
+    /// </summary>
+    internal async Task<IReadOnlyList<(long Id, IReadOnlyList<string> Titles, int? Popularity)>> GetTitledSeriesAsync(
+        IReadOnlyCollection<long> ids, IReadOnlyList<string> allowed, CancellationToken ct = default)
+    {
+        var found = new List<(long, IReadOnlyList<string>, int?)>(ids.Count);
+        if (ids.Count == 0)
+        {
+            return found;
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        var rated = allowed.Count == ContentRating.All.Length
+            ? ""
+            : $"AND content_rating IN ({string.Join(",", allowed.Select((_, i) => $"$allow{i}"))})";
+        cmd.CommandText = $"""
+            SELECT id, title, romanized_title, native_title, titles, popularity_global_current FROM series
+            WHERE id IN (SELECT value FROM json_each($ids)) AND state = 'active' AND type != 'novel' {rated}
+            """;
+        cmd.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(ids));
+        for (var i = 0; rated.Length > 0 && i < allowed.Count; i++)
+        {
+            cmd.Parameters.AddWithValue($"$allow{i}", allowed[i]);
+        }
+
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var titles = new[] { GetString(reader, 1), GetString(reader, 2), GetString(reader, 3) }
+                .OfType<string>()
+                .Concat(ParsePrimaryTitles(GetString(reader, 4)).OtherTitles.Select(t => t.Title))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            found.Add((reader.GetInt64(0), titles, GetInt(reader, 5)));
+        }
+
+        return found;
+    }
+
     private static int Letters(string normalized) => normalized.Count(c => c != ' ');
 
     /// <summary>Typo candidates verified against a complete title, never just matching words.</summary>

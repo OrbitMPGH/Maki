@@ -267,13 +267,20 @@ public record SourceSeriesResult(
     string? Language = null);
 
 /// <summary>Full series info as the source presents it.</summary>
+/// <param name="Authors">Writers and artists the page credits, one name each; null when it names nobody.</param>
+/// <param name="ExternalIds">
+/// Tracker ids the detail response already carries. A source that needs another request for them answers
+/// <see cref="ISource.GetExternalIdsAsync"/> instead.
+/// </param>
 public record SourceSeriesDetail(
     string SourceSeriesId,
     string Title,
     string Url,
     string? CoverUrl = null,
     string? Description = null,
-    string? Status = null);
+    string? Status = null,
+    IReadOnlyList<string>? Authors = null,
+    IReadOnlyDictionary<string, string>? ExternalIds = null);
 
 /// <summary>
 /// A chapter as listed by the source.

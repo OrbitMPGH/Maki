@@ -173,6 +173,7 @@ public class MadokamiSourceTests : IDisposable
 
         var detail = await SourceFor(http).GetSeriesAsync(Series);
 
+        Assert.Equal(["DOUMOTO Yuuki"], detail.Authors!);
         Assert.Equal("Aishiteru Game wo Owarasetai", detail.Title);
         Assert.Equal("https://manga.madokami.al/images/i488643.jpg", detail.CoverUrl);
         Assert.Null(detail.Status);

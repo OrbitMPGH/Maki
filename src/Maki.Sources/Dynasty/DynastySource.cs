@@ -84,7 +84,8 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
             $"{BaseUrl}/series/{sourceSeriesId}",
             string.IsNullOrEmpty(cover) ? null : $"{BaseUrl}{cover}",
             description,
-            StatusTag(root));
+            TagsOf(root, "Status").FirstOrDefault(),
+            SourceCredits.Of(TagsOf(root, "Author")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
@@ -207,21 +208,10 @@ public partial class DynastySource(IHttpClientFactory httpClientFactory) : ISour
         }
     }
 
-    private static string? StatusTag(JsonElement root)
-    {
-        if (!root.TryGetArray("tags", out var tags))
-        {
-            return null;
-        }
-
-        foreach (var tag in tags.EnumerateArray())
-        {
-            if (string.Equals(JsonRead.Property(tag, "type"), "Status", StringComparison.Ordinal))
-            {
-                return JsonRead.Property(tag, "name");
-            }
-        }
-
-        return null;
-    }
+    private static IEnumerable<string?> TagsOf(JsonElement root, string type) =>
+        root.TryGetArray("tags", out var tags)
+            ? tags.EnumerateArray()
+                .Where(tag => string.Equals(JsonRead.Property(tag, "type"), type, StringComparison.Ordinal))
+                .Select(tag => JsonRead.Property(tag, "name"))
+            : [];
 }

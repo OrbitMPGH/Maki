@@ -4555,6 +4555,10 @@ msgstr "{shownCount, plural, one {# series} other {# series}}"
 msgid "{similarCount, plural, one {All # pick shown} other {All # picks shown}}"
 msgstr "{similarCount, plural, one {All # pick shown} other {All # picks shown}}"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "{site} is switched off"
+msgstr "{site} is switched off"
+
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "{siteName} languages"
 msgstr "{siteName} languages"
@@ -6548,6 +6552,10 @@ msgstr "About the series"
 #: src/components/pageconversion/labels.ts
 msgid "About WebP's size, a little smaller at High, and much faster to convert. Readers that can't show JPEG XL get WebP made on the fly, but a CBZ file you download keeps its JPEG XL pages, which KOReader and most comic apps can't open."
 msgstr "About WebP's size, a little smaller at High, and much faster to convert. Readers that can't show JPEG XL get WebP made on the fly, but a CBZ file you download keeps its JPEG XL pages, which KOReader and most comic apps can't open."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Above your content rating"
+msgstr "Above your content rating"
 
 #: src/components/AppearancePicker.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -10702,6 +10710,10 @@ msgstr "Could not read progress for {seriesFailed, plural, one {# series} other 
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "Could not read the groups on {unreachable} just now. You can still type a name."
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Could not read this page on {site}."
+msgstr "Could not read this page on {site}."
+
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
 msgid "Could not remove {seriesTitle}: {reason}"
@@ -13899,6 +13911,10 @@ msgstr "Filter saved"
 msgid "Filters"
 msgstr "Filters"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Filters do not apply to a link"
+msgstr "Filters do not apply to a link"
+
 #. placeholder {0}: searched.trim()
 #: src/components/CommandPalette.tsx
 msgid "Find “{0}” in Settings"
@@ -14004,8 +14020,8 @@ msgid "Findings"
 msgstr "Findings"
 
 #: src/components/CatalogueSearchField.tsx
-msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
-msgstr "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgid "Finds a title, a creator, or a story you describe, and reads a pasted series link. Write \"no magic\" to rank magic lower."
+msgstr "Finds a title, a creator, or a story you describe, and reads a pasted series link. Write \"no magic\" to rank magic lower."
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Finds credit pages ahead of time so chapters open with them already hidden for readers who turned on Hide credit pages. Never delays a download or import, and pauses while anyone reads."
@@ -14379,6 +14395,12 @@ msgstr "Found by “{by}”"
 #: src/components/SourceMappingsSection.tsx
 msgid "Found by the background search for new sources on {discoveredOn}"
 msgstr "Found by the background search for new sources on {discoveredOn}"
+
+#. placeholder {0}: link.title
+#. placeholder {1}: link.site
+#: src/components/CatalogueBrowser.tsx
+msgid "Found from <0>{0}</0> on {1}"
+msgstr "Found from <0>{0}</0> on {1}"
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
@@ -18006,6 +18028,7 @@ msgstr "Manage queue"
 msgid "Manage signals"
 msgstr "Manage signals"
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -20318,6 +20341,10 @@ msgstr "No source is enabled for this series, so there is nowhere to download it
 msgid "No source is on"
 msgstr "No source is on"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No source reads {site}"
+msgstr "No source reads {site}"
+
 #: src/pages/LibraryPage.tsx
 msgid "No sources linked"
 msgstr "No sources linked"
@@ -20527,6 +20554,10 @@ msgstr "Not {excluded}"
 msgid "not {names}"
 msgstr "not {names}"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Not a series page"
+msgstr "Not a series page"
+
 #: src/pages/CreatorPage.tsx
 msgid "Not a valid creator name"
 msgstr "Not a valid creator name"
@@ -20703,6 +20734,10 @@ msgstr "Not in a series folder"
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "Not in Continuous layout."
 msgstr "Not in Continuous layout."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Not in the catalogue"
+msgstr "Not in the catalogue"
 
 #: src/pages/discover/taste/TasteThemes.tsx
 msgid "not in your library"
@@ -21139,6 +21174,10 @@ msgstr "Nothing left to show this week"
 #: src/pages/NotificationsPage.tsx
 msgid "Nothing matches"
 msgstr "Nothing matches"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Nothing matches \"{title}\" or its creators."
+msgstr "Nothing matches \"{title}\" or its creators."
 
 #: src/pages/activity/HistoryTab.tsx
 msgid "Nothing matches these filters"
@@ -22712,6 +22751,10 @@ msgstr "Paste id or URL"
 #: src/pages/ScrobblePage.tsx
 msgid "Paste series URL or id…"
 msgstr "Paste series URL or id…"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Paste the link to the page of the series on {site}."
+msgstr "Paste the link to the page of the series on {site}."
 
 #: src/components/settings/RootFolderRows.tsx
 #: src/components/TagBrowserModal.tsx
@@ -25663,6 +25706,7 @@ msgid "Retries"
 msgstr "Retries"
 
 #: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -26798,6 +26842,10 @@ msgstr "Search by meaning is ready"
 msgid "Search by name"
 msgstr "Search by name"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Search by the title or the author instead."
+msgstr "Search by the title or the author instead."
+
 #: src/components/import/ImportMatchFinder.tsx
 msgid "Search by title"
 msgstr "Search by title"
@@ -26807,8 +26855,8 @@ msgid "Search by title or creator, or describe a story"
 msgstr "Search by title or creator, or describe a story"
 
 #: src/pages/AddSeriesPage.tsx
-msgid "Search by title, description, or by feel"
-msgstr "Search by title, description, or by feel"
+msgid "Search by title, by feel, or paste a link"
+msgstr "Search by title, by feel, or paste a link"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Search chapters"
@@ -27650,6 +27698,7 @@ msgstr "Set up server upscaling"
 msgid "Set up the Kavita connection above to pick libraries."
 msgstr "Set up the Kavita connection above to pick libraries."
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "Set up this site as a source"
 msgstr "Set up this site as a source"
@@ -29745,6 +29794,18 @@ msgstr "The browser some sources need couldn't be installed"
 #: src/pages/discover/ShortlistTab.tsx
 msgid "the catalogue"
 msgstr "the catalogue"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue does not have this {site} series."
+msgstr "The catalogue does not have this {site} series."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue has no series called <0>{title}</0>. These are the closest by title and by the creators {site} names."
+msgstr "The catalogue has no series called <0>{title}</0>. These are the closest by title and by the creators {site} names."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue has no series called <0>{title}</0>. These have the closest titles."
+msgstr "The catalogue has no series called <0>{title}</0>. These have the closest titles."
 
 #: src/components/discover/DiscoverDetailModal.tsx
 msgid "The catalogue has no synopsis for this one."
@@ -33863,6 +33924,10 @@ msgstr "your {detail} list"
 #: src/components/home/RewindCard.tsx
 msgid "Your {year} is ready"
 msgstr "Your {year} is ready"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Your account does not show series with this one's rating."
+msgstr "Your account does not show series with this one's rating."
 
 #: src/pages/rewind/texts.ts
 msgid "Your card"

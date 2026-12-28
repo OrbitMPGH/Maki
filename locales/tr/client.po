@@ -5250,6 +5250,10 @@ msgstr "{shownCount, plural, one {# seri} other {# seri}}"
 msgid "{similarCount, plural, one {All # pick shown} other {All # picks shown}}"
 msgstr "{similarCount, plural, one {Tüm # öneri gösteriliyor} other {Tüm # öneri gösteriliyor}}"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "{site} is switched off"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{siteName} languages"
@@ -7629,6 +7633,10 @@ msgstr "Seri hakkında"
 #, fuzzy
 msgid "About WebP's size, a little smaller at High, and much faster to convert. Readers that can't show JPEG XL get WebP made on the fly, but a CBZ file you download keeps its JPEG XL pages, which KOReader and most comic apps can't open."
 msgstr "WebP boyutu, Yüksek'te biraz daha küçük ve dönüştürmesi çok daha hızlı. JPEG XL okuyamayan okuyucular için WebP anında üretilir, ancak indirdiğiniz CBZ dosyası JPEG XL sayfalarını korur. KOReader ve çoğu çizgi roman uygulaması bunları açamaz."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Above your content rating"
+msgstr ""
 
 #: src/components/AppearancePicker.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -12600,6 +12608,10 @@ msgstr "{seriesFailed, plural, one {# seri} other {# seri}} için ilerleme okuna
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "{unreachable} üzerindeki gruplar şu an okunamadı. Yine de bir ad yazabilirsiniz."
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Could not read this page on {site}."
+msgstr ""
+
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #, fuzzy
@@ -16427,6 +16439,10 @@ msgstr "Filtre kaydedildi"
 msgid "Filters"
 msgstr "Filtreler"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Filters do not apply to a link"
+msgstr ""
+
 #. placeholder {0}: searched.trim()
 #: src/components/CommandPalette.tsx
 msgid "Find “{0}” in Settings"
@@ -16550,7 +16566,7 @@ msgid "Findings"
 msgstr "Bulgular"
 
 #: src/components/CatalogueSearchField.tsx
-msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgid "Finds a title, a creator, or a story you describe, and reads a pasted series link. Write \"no magic\" to rank magic lower."
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -16988,6 +17004,12 @@ msgstr ""
 #, fuzzy
 msgid "Found by the background search for new sources on {discoveredOn}"
 msgstr "{discoveredOn} tarihinde arka plan kaynak aramasıyla bulundu"
+
+#. placeholder {0}: link.title
+#. placeholder {1}: link.site
+#: src/components/CatalogueBrowser.tsx
+msgid "Found from <0>{0}</0> on {1}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -21324,6 +21346,7 @@ msgstr "Kuyruğu yönetir"
 msgid "Manage signals"
 msgstr "Sinyalleri yönet"
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -24090,6 +24113,10 @@ msgstr "Bu seri için etkin bir kaynak yok, bu yüzden indirilebileceği bir yer
 msgid "No source is on"
 msgstr ""
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No source reads {site}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "No sources linked"
@@ -24341,6 +24368,10 @@ msgstr "{excluded} değil"
 msgid "not {names}"
 msgstr "{names} hariç"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Not a series page"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Not a valid creator name"
@@ -24547,6 +24578,10 @@ msgstr "Bir seri klasöründe değil"
 #, fuzzy
 msgid "Not in Continuous layout."
 msgstr "Sürekli düzende değil."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Not in the catalogue"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -25069,6 +25104,10 @@ msgstr "Bu hafta gösterilecek başka bir şey kalmadı"
 #, fuzzy
 msgid "Nothing matches"
 msgstr "Eşleşen bir şey yok"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Nothing matches \"{title}\" or its creators."
+msgstr ""
 
 #: src/pages/activity/HistoryTab.tsx
 #, fuzzy
@@ -26934,6 +26973,10 @@ msgstr "Kimlik veya URL yapıştırın"
 #, fuzzy
 msgid "Paste series URL or id…"
 msgstr "Seri URL'sini veya kimliğini yapıştırın…"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Paste the link to the page of the series on {site}."
+msgstr ""
 
 #: src/components/settings/RootFolderRows.tsx
 #: src/components/TagBrowserModal.tsx
@@ -30496,6 +30539,7 @@ msgid "Retries"
 msgstr "Yeniden denemeler"
 
 #: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -31848,6 +31892,10 @@ msgstr "Anlama göre arama hazır"
 msgid "Search by name"
 msgstr "Ada göre ara"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Search by the title or the author instead."
+msgstr ""
+
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
 msgid "Search by title"
@@ -31858,9 +31906,8 @@ msgid "Search by title or creator, or describe a story"
 msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
-#, fuzzy
-msgid "Search by title, description, or by feel"
-msgstr "Başlığa, açıklamaya veya hisse göre arayın"
+msgid "Search by title, by feel, or paste a link"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -32861,6 +32908,7 @@ msgstr "Sunucu tarafı büyütmeyi kur"
 msgid "Set up the Kavita connection above to pick libraries."
 msgstr "Kitaplıkları seçmek için yukarıda Kavita bağlantısını kurun."
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Set up this site as a source"
@@ -35353,6 +35401,18 @@ msgstr ""
 #, fuzzy
 msgid "the catalogue"
 msgstr "katalog"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue does not have this {site} series."
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue has no series called <0>{title}</0>. These are the closest by title and by the creators {site} names."
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue has no series called <0>{title}</0>. These have the closest titles."
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -40291,6 +40351,10 @@ msgstr "{detail} listeniz"
 
 #: src/components/home/RewindCard.tsx
 msgid "Your {year} is ready"
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Your account does not show series with this one's rating."
 msgstr ""
 
 #: src/pages/rewind/texts.ts

@@ -46,6 +46,7 @@ public class CustomSourceEngineTests
 
         var results = await source.SearchAsync("acidity");
         var series = await source.GetSeriesAsync("acidity-of-regret");
+        Assert.Null(series.Authors);
         var chapters = await source.ListChaptersAsync("acidity-of-regret");
         var pages = await source.GetPagesAsync(Chapter(source, "acidity-of-regret", "acidity-of-regret-chapter-69"));
 
@@ -81,6 +82,7 @@ public class CustomSourceEngineTests
 
         var results = await source.SearchAsync("Bitter Side Cranberries");
         var series = await source.GetSeriesAsync("bitter-side-cranberries");
+        Assert.Equal(["Charcoal"], series.Authors!);
         var chapters = await source.ListChaptersAsync("bitter-side-cranberries");
         var pages = await source.GetPagesAsync(Chapter(source, "bitter-side-cranberries", "63e9f15b09e-63e9fd83480"));
 
@@ -119,6 +121,7 @@ public class CustomSourceEngineTests
 
         var results = await source.SearchAsync("Love Quest");
         var series = await source.GetSeriesAsync("love-quest");
+        Assert.Equal(["QRQ"], series.Authors!);
         var chapters = await source.ListChaptersAsync("love-quest");
         var pages = await source.GetPagesAsync(Chapter(source, "love-quest", "chapter-1"));
 

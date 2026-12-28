@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { Text } from '@mantine/core'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { catalogueItem, discoverPage, resetTabState, searchDefaults } from '../../.storybook/mocks/discover'
+import type { CatalogueLink } from '../api/hooks'
 import { CatalogueBrowser, Results } from './CatalogueBrowser'
 import { PosterSkeletons } from './PosterSkeletons'
 import { POSTER_COLS_BY_DENSITY, type ViewPrefs } from './ui/viewPrefs'
@@ -111,6 +112,92 @@ export const SmartSearchOff: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox'), 'salt')
     await expect(await canvas.findByText(/search by meaning is off/, {}, { timeout: 4000 })).toBeVisible()
+  },
+}
+
+const LINK = 'https://scans.example/series/the-salt-map/'
+const linkAnswer = (link: CatalogueLink, body: object = {}) => ({
+  parameters: { msw: searchWith({ mode: 'link', items: [], link, ...body }) },
+})
+
+export const LinkFound: Story = {
+  ...linkAnswer({ status: 'found', site: 'Harbour Scans', title: 'The Salt Cartographer' }, { items: [catalogueItem(0)] }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), LINK)
+    await expect(await canvas.findByText(/on Harbour Scans/, {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'View and add The Salt Cartographer' })).toBeVisible()
+  },
+}
+
+export const LinkSuggestions: Story = {
+  ...linkAnswer(
+    { status: 'suggested', site: 'Harbour Scans', title: 'The Map That Was Salt', names: ['Ines Varga'] },
+    { items: [catalogueItem(0), catalogueItem(1)], credits: [{ name: 'Ines Varga', roles: ['author'], workCount: 2 }] },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), LINK)
+    await expect(await canvas.findByText(/The catalogue has no series called/, {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText(/Ines Varga/)).toBeVisible()
+  },
+}
+
+export const LinkUnknownSite: Story = {
+  ...linkAnswer({ status: 'unknownSite', site: 'scans.example' }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), LINK)
+    await expect(await canvas.findByText('No source reads scans.example', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Set up this site as a source' })).toBeVisible()
+  },
+}
+
+export const LinkUnknownSiteForReader: Story = {
+  parameters: { ...linkAnswer({ status: 'unknownSite', site: 'scans.example' }).parameters, auth: 'reader' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), LINK)
+    await expect(await canvas.findByText('No source reads scans.example', {}, { timeout: 4000 })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Set up this site as a source' })).toBeNull()
+  },
+}
+
+export const LinkUnreadable: Story = {
+  ...linkAnswer({ status: 'failed', site: 'Harbour Scans' }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), LINK)
+    await expect(await canvas.findByText('Could not read this page on Harbour Scans.', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
+export const LinkNotASeries: Story = {
+  ...linkAnswer({ status: 'notSeries', site: 'Harbour Scans' }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), LINK)
+    await expect(await canvas.findByText('Not a series page', {}, { timeout: 4000 })).toBeVisible()
+  },
+}
+
+export const LinkSourceOff: Story = {
+  ...linkAnswer({ status: 'sourceOff', site: 'Harbour Scans' }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), LINK)
+    await expect(await canvas.findByText('Harbour Scans is switched off', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Manage sources' })).toBeVisible()
+  },
+}
+
+export const LinkAboveRating: Story = {
+  ...linkAnswer({ status: 'restricted', site: 'AniList' }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), 'https://anilist.co/manga/5')
+    await expect(await canvas.findByText('Above your content rating', {}, { timeout: 4000 })).toBeVisible()
+  },
+}
+
+export const LinkNotInCatalogue: Story = {
+  ...linkAnswer({ status: 'none', site: 'AniList' }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), 'https://anilist.co/manga/1')
+    await expect(await canvas.findByText('Not in the catalogue', {}, { timeout: 4000 })).toBeVisible()
   },
 }
 

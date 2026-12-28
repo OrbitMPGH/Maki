@@ -1,0 +1,126 @@
+import { Suspense, useState } from 'react'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { Button } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
+import type { CatalogueLink } from '../api/hooks'
+import { useAuth } from '../auth/AuthProvider'
+import { ensureCatalogGroup } from '../i18n'
+import { IconRefresh } from '../lib/icons'
+import { retryableLazy } from '../lib/retryableLazy'
+import { Callout } from './ui/Callout'
+import { EmptyState } from './ui/EmptyState'
+
+const LazyManageSourcesModal = retryableLazy(() =>
+  Promise.all([import('../pages/settings/ManageSourcesModal'), ensureCatalogGroup('settings')]).then(([m]) => ({
+    default: m.ManageSourcesModal,
+  })),
+)
+
+/** The page a pasted link led to, when its title is not one the catalogue has. Sits above the suggestions. */
+export function LinkSuggestionNote({ link }: { link: CatalogueLink }) {
+  const { site, title } = link
+  return (
+    <Callout tone="info" role="status" mb="md">
+      {link.names?.length ? (
+        <Trans>
+          The catalogue has no series called <strong>{title}</strong>. These are the closest by title and by the
+          creators {site} names.
+        </Trans>
+      ) : (
+        <Trans>
+          The catalogue has no series called <strong>{title}</strong>. These have the closest titles.
+        </Trans>
+      )}
+    </Callout>
+  )
+}
+
+/** Why a pasted link brought up nothing, and what to do instead. */
+export function LinkWithoutMatch({ link, url, onRetry }: { link: CatalogueLink; url: string; onRetry: () => void }) {
+  const { t } = useLingui()
+  const { can } = useAuth()
+  const queryClient = useQueryClient()
+  const [managing, setManaging] = useState(false)
+  const isAdmin = can('Admin')
+  const { site, title } = link
+
+  const askAgain = () => void queryClient.invalidateQueries({ queryKey: ['discover-search'] })
+  const closeManager = () => {
+    setManaging(false)
+    askAgain()
+  }
+
+  switch (link.status) {
+    case 'failed':
+      return (
+        <Callout
+          tone="danger"
+          role="alert"
+          mb="md"
+          actions={
+            <Button size="xs" variant="default" leftSection={<IconRefresh size={16} />} onClick={onRetry}>
+              <Trans>Retry</Trans>
+            </Button>
+          }
+        >
+          <Trans>Could not read this page on {site}.</Trans>
+        </Callout>
+      )
+    case 'unknownSite':
+      return (
+        <>
+          <EmptyState
+            title={t`No source reads ${site}`}
+            description={t`Search by the title or the author instead.`}
+            actionLabel={isAdmin ? t`Set up this site as a source` : undefined}
+            onAction={isAdmin ? () => setManaging(true) : undefined}
+          />
+          {managing && (
+            <Suspense fallback={null}>
+              <LazyManageSourcesModal
+                opened
+                onClose={() => setManaging(false)}
+                wizard={{ setupUrl: url }}
+                closeWithWizard
+                onCustomSaved={askAgain}
+              />
+            </Suspense>
+          )}
+        </>
+      )
+    case 'notSeries':
+      return (
+        <EmptyState title={t`Not a series page`} description={t`Paste the link to the page of the series on ${site}.`} />
+      )
+    case 'sourceOff':
+      return (
+        <>
+          <EmptyState
+            title={t`${site} is switched off`}
+            description={t`Search by the title or the author instead.`}
+            actionLabel={isAdmin ? t`Manage sources` : undefined}
+            onAction={isAdmin ? () => setManaging(true) : undefined}
+          />
+          {managing && (
+            <Suspense fallback={null}>
+              <LazyManageSourcesModal opened onClose={closeManager} />
+            </Suspense>
+          )}
+        </>
+      )
+    case 'restricted':
+      return (
+        <EmptyState
+          title={t`Above your content rating`}
+          description={t`Your account does not show series with this one's rating.`}
+        />
+      )
+    default:
+      return (
+        <EmptyState
+          title={t`Not in the catalogue`}
+          description={title ? t`Nothing matches "${title}" or its creators.` : t`The catalogue does not have this ${site} series.`}
+        />
+      )
+  }
+}

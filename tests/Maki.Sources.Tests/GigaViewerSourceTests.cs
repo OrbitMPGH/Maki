@@ -81,6 +81,7 @@ public class GigaViewerSourceTests
 
         var detail = await new ShonenJumpPlusSource(factory).GetSeriesAsync("10834108156648240735");
 
+        Assert.Equal(["遠藤達哉"], detail.Authors!);
         Assert.Equal("SPY×FAMILY", detail.Title);
         Assert.Equal("https://shonenjumpplus.com/episode/10834108156648240735", detail.Url);
         Assert.Contains("cdn-ak-img.shonenjumpplus.com", detail.CoverUrl);

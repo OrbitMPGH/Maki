@@ -5250,6 +5250,10 @@ msgstr "{shownCount, plural, other {# 个系列}}"
 msgid "{similarCount, plural, one {All # pick shown} other {All # picks shown}}"
 msgstr "{similarCount, plural, other {显示全部 # 个推荐}}"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "{site} is switched off"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{siteName} languages"
@@ -7629,6 +7633,10 @@ msgstr "关于系列"
 #, fuzzy
 msgid "About WebP's size, a little smaller at High, and much faster to convert. Readers that can't show JPEG XL get WebP made on the fly, but a CBZ file you download keeps its JPEG XL pages, which KOReader and most comic apps can't open."
 msgstr "WebP 的大小在“高”档下略小，转换速度也快得多。无法显示 JPEG XL 的读者会即时获得 WebP，但你下载的 CBZ 文件会保留 JPEG XL 页面，KOReader 和大多数漫画应用无法打开这些页面。"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Above your content rating"
+msgstr ""
 
 #: src/components/AppearancePicker.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -12600,6 +12608,10 @@ msgstr "无法读取 {seriesFailed, plural, other {# 个系列}} 的阅读进度
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "暂时无法读取 {unreachable} 上的组。你仍可以输入名称。"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Could not read this page on {site}."
+msgstr ""
+
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #, fuzzy
@@ -16427,6 +16439,10 @@ msgstr "筛选条件已保存"
 msgid "Filters"
 msgstr "筛选条件"
 
+#: src/components/CatalogueBrowser.tsx
+msgid "Filters do not apply to a link"
+msgstr ""
+
 #. placeholder {0}: searched.trim()
 #: src/components/CommandPalette.tsx
 msgid "Find “{0}” in Settings"
@@ -16550,7 +16566,7 @@ msgid "Findings"
 msgstr "发现项"
 
 #: src/components/CatalogueSearchField.tsx
-msgid "Finds a title, a creator, or a story you describe. Write \"no magic\" to rank magic lower."
+msgid "Finds a title, a creator, or a story you describe, and reads a pasted series link. Write \"no magic\" to rank magic lower."
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -16988,6 +17004,12 @@ msgstr ""
 #, fuzzy
 msgid "Found by the background search for new sources on {discoveredOn}"
 msgstr "{discoveredOn} 由后台搜索新来源时发现"
+
+#. placeholder {0}: link.title
+#. placeholder {1}: link.site
+#: src/components/CatalogueBrowser.tsx
+msgid "Found from <0>{0}</0> on {1}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -21324,6 +21346,7 @@ msgstr "管理队列"
 msgid "Manage signals"
 msgstr "管理信号"
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -24090,6 +24113,10 @@ msgstr "此系列没有启用任何来源，因此无处可下载。"
 msgid "No source is on"
 msgstr ""
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No source reads {site}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "No sources linked"
@@ -24341,6 +24368,10 @@ msgstr "不含 {excluded}"
 msgid "not {names}"
 msgstr "不包含 {names}"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Not a series page"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Not a valid creator name"
@@ -24547,6 +24578,10 @@ msgstr "不在系列文件夹中"
 #, fuzzy
 msgid "Not in Continuous layout."
 msgstr "不在连续布局中。"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Not in the catalogue"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -25069,6 +25104,10 @@ msgstr "本周没有剩余内容可显示"
 #, fuzzy
 msgid "Nothing matches"
 msgstr "没有匹配项"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Nothing matches \"{title}\" or its creators."
+msgstr ""
 
 #: src/pages/activity/HistoryTab.tsx
 #, fuzzy
@@ -26934,6 +26973,10 @@ msgstr "粘贴 ID 或 URL"
 #, fuzzy
 msgid "Paste series URL or id…"
 msgstr "粘贴系列链接或 ID…"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Paste the link to the page of the series on {site}."
+msgstr ""
 
 #: src/components/settings/RootFolderRows.tsx
 #: src/components/TagBrowserModal.tsx
@@ -30496,6 +30539,7 @@ msgid "Retries"
 msgstr "重试次数"
 
 #: src/components/CatalogueBrowser.tsx
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
@@ -31848,6 +31892,10 @@ msgstr "按含义搜索已就绪"
 msgid "Search by name"
 msgstr "按名称搜索"
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Search by the title or the author instead."
+msgstr ""
+
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
 msgid "Search by title"
@@ -31858,9 +31906,8 @@ msgid "Search by title or creator, or describe a story"
 msgstr ""
 
 #: src/pages/AddSeriesPage.tsx
-#, fuzzy
-msgid "Search by title, description, or by feel"
-msgstr "按标题、描述或感觉搜索"
+msgid "Search by title, by feel, or paste a link"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -32861,6 +32908,7 @@ msgstr "设置服务器端放大"
 msgid "Set up the Kavita connection above to pick libraries."
 msgstr "先在上方设置 Kavita 连接，然后选择图书馆。"
 
+#: src/components/CatalogueLinkAnswer.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Set up this site as a source"
@@ -35353,6 +35401,18 @@ msgstr ""
 #, fuzzy
 msgid "the catalogue"
 msgstr "目录"
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue does not have this {site} series."
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue has no series called <0>{title}</0>. These are the closest by title and by the creators {site} names."
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "The catalogue has no series called <0>{title}</0>. These have the closest titles."
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -40291,6 +40351,10 @@ msgstr "你的 {detail} 列表"
 
 #: src/components/home/RewindCard.tsx
 msgid "Your {year} is ready"
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "Your account does not show series with this one's rating."
 msgstr ""
 
 #: src/pages/rewind/texts.ts
