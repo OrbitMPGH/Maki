@@ -453,7 +453,7 @@ public class CoverService(
             // The folder comes back with its share; one made in the empty mount point would hide behind it.
             if (!Directory.Exists(seriesFolder) && Path.GetDirectoryName(seriesFolder) is { } root && !LibraryPaths.RootListable(root))
             {
-                logger.LogDebug("Not writing the cover of series {SeriesId}: {Root} is empty or not there", seriesId, root);
+                logger.LogDebug("Not writing the cover of series {SeriesId}: its root folder is empty or not there", seriesId);
                 return;
             }
 
