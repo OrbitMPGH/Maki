@@ -423,3 +423,80 @@
   transition: none;
 }
 
+
+/* ── Home: the year is ready ──────────────────────────────────────────────────
+   Around New Year. The picture is the wall of covers Rewind opens with, so pressing Play carries on
+   with it; the words lie over its dark side. */
+.rewind-card {
+  position: relative;
+  height: 156px;
+  margin-bottom: 20px;
+  border-radius: var(--radius-overlay);
+  background: var(--app-bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+.rewind-card-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.rewind-card-art > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: mv-fade var(--dur-slow) var(--ease-move) backwards;
+}
+.rewind-card-words {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-overlay);
+  background: linear-gradient(
+    90deg,
+    var(--surface) 330px,
+    color-mix(in srgb, var(--surface) 76%, transparent) 430px,
+    transparent 660px
+  );
+  color: var(--ink-2);
+  /* Mantine takes these from the page's theme, and the card is dark in the light one too. */
+  --mantine-color-default: var(--surface);
+  --mantine-color-default-hover: var(--surface-hover);
+  --mantine-color-default-color: var(--ink-hi);
+  --mantine-color-default-border: var(--border-strong);
+}
+.rewind-card-words h2 {
+  margin: 0;
+  color: var(--ink-hi);
+  font: var(--fw-heavy) var(--type-hero-phone) / 1.05 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.rewind-card-words p {
+  margin: 6px 0 14px;
+}
+.rewind-card-words > div {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 40em) {
+  .rewind-card {
+    height: 238px;
+  }
+  .rewind-card-words {
+    justify-content: flex-end;
+    padding: 0 18px 18px;
+    background: linear-gradient(
+      0deg,
+      var(--surface) 44%,
+      color-mix(in srgb, var(--surface) 70%, transparent) 58%,
+      transparent 80%
+    );
+  }
+}

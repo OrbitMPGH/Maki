@@ -245,6 +245,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "ShortlistController.Restore",
         "ShortlistController.Save",
         "ShortlistController.UpdateNote",
+        "StatsController.SaveRewindCard",
     ];
 
     /// <summary>

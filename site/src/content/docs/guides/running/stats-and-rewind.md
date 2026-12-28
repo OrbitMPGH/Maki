@@ -29,20 +29,26 @@ hidden even from admins.
 
 ## Play Rewind
 
-Rewind is a slideshow of one year: chapters and volumes read, time in the reader, your busiest
-month, your most-read series, the genre you kept coming back to, how much your library grew, the
-series you finished and the ones you dropped, and a recap.
+Rewind takes you through one year of reading. Every chapter you read is a cover on screen, and the
+covers rearrange themselves from page to page: your quietest and busiest month, the genre you kept
+coming back to, the hours you read at, your longest run of days, how your top series raced each
+other, and what kind of reader you were. Before the race you guess which series you read most, and
+Maki tells you afterwards whether you were right. A year with little in it has fewer pages.
 
 1. Open **Stats**.
-2. Click **Play Rewind**. It stays disabled until that year has reading, downloads, or series added
-   or removed.
-3. Use the pause control to stop on a slide, and **Close Rewind** to leave.
+2. Click **Play Rewind**. It stays disabled for a year in which you read nothing.
+3. Tap, scroll or use the arrow keys to go on. Nothing moves on by itself.
+4. On the card at the end, drag the stickers where you like them and click **Save picture**.
 
-![The opening Rewind slide with the mascot and the year, over blurred covers, with slide progress bars along the top and a close button](../../../../assets/ui/stats/rewind.webp)
+![The opening page of Rewind: the year written in lit covers on a wall of dimmed ones, with Welcome to your year and a Start button under it](../../../../assets/ui/stats/rewind.webp)
 
 Rewind always covers a calendar year: the current one, or the one picked when the range is **Year**.
 Other ranges do not change it. It plays only for your own reading, so the button is missing while you
 view another reader. `/rewind` redirects to the Stats page.
+
+From 20 December to 15 January, **Home** also offers the year once you have read 20 chapters in it.
+Leave Rewind halfway and **Keep watching** takes you back to the same page. **Not now** puts the card
+away.
 
 ## Keep a series out of stats
 

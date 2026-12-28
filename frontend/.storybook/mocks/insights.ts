@@ -3,6 +3,7 @@ import type { ProgressSummary, ReadingGoal, ScrobbleStatus, RatingImportState } 
 import type { RootFolder } from '../../src/api/types'
 import type { StatsSectionProps } from '../../src/pages/stats/sections/types'
 import { api } from './api'
+import { fullYear } from './rewind'
 import {
   achievements,
   activityFor,
@@ -55,6 +56,11 @@ export const libraryGrowthHandler = (kind: 'rich' | 'empty' = 'rich') =>
 
 export const yearsHandler = (years: number[] = [2024, 2025, 2026]) =>
   http.get(api('/stats/years'), () => HttpResponse.json(years))
+
+export const rewindHandler = () =>
+  http.get(api('/stats/rewind'), ({ request }) =>
+    HttpResponse.json(fullYear(Number(new URL(request.url).searchParams.get('year')))),
+  )
 
 /** Home registers `/progress/summary` for every story and wins on order, so Stats stories pass this explicitly. */
 export const progressSummaryHandler = (summary: ProgressSummary = progressSummaryRich) =>
@@ -121,6 +127,8 @@ export const insightsHandlers: HttpHandler[] = [
   standingHandler(),
   libraryHandler(),
   libraryGrowthHandler(),
+  rewindHandler(),
+  http.put(api('/stats/rewind/card/:year'), () => new HttpResponse(null, { status: 204 })),
 
   http.get(api('/progress/achievements'), () => HttpResponse.json(achievements)),
   http.get(api('/progress/heatmap'), () => HttpResponse.json(heatmapDays)),

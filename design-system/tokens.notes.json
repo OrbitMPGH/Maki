@@ -26,6 +26,7 @@
     "brand-fg": "Brand-tinted text and icons on the surfaces: section-header icons and counts, engine reasons, links in prose, and every Mantine Anchor. Blush reads 10.3:1 on dark surface, Light uses a deeper blush (5.7:1, 4.9:1 on its own 10% tint). On cover art use brand-fg-on-art.",
     "focus-ring": "Keyboard focus outline on every control, Mantine's included. brand on dark grounds, brand-fg on Light and Paper, where Emerald and Amber fills drop to 2.4:1 against the page. Keeps 3:1 or better on every ground and accent.",
     "brand-on-art": "The accent as a progress bar on cover art. Light keeps the dark-theme value for blush and teal, whose Light accents are too dark on the scrim.",
+    "brand-ink-on-art": "Text and icons on a fill of brand-on-art. Dark in Light too, where that fill keeps its dark-theme value.",
     "ok-bar": "Green of a progress bar: what is on disk. Same as ok in the dark themes; Light needs a brighter one, since its ok is made for text.",
     "warn-bar": "Amber of a progress bar: chapters you want that are not here yet, or a low success rate. Light's warn is made for text and turns brown as a bar.",
     "ok-bar-on-art": "ok-bar on a cover, whose scrim is dark in every theme. Differs from ok-bar only on Light with high contrast or a colour-blind palette, where the bars on the page are darker.",

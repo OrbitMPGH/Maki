@@ -1,5 +1,7 @@
+using Maki.Api.Dtos;
 using Maki.Api.Localization;
 using Maki.Api.Services;
+using Maki.Core.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Maki.Api.Controllers;
@@ -17,9 +19,8 @@ namespace Maki.Api.Controllers;
 /// apart: one handler holding both rules is how a scoping bug gets in.
 /// </para>
 /// <para>
-/// Insights and standing are separate calls from activity because activity is fetched up to three
-/// times per view (current window, previous window, Rewind year), and standing does not depend on
-/// the window at all.
+/// Insights and standing are separate calls from activity because activity is fetched up to twice per
+/// view (current and previous window), and standing does not depend on the window at all.
 /// </para>
 /// </summary>
 [ApiController]
@@ -30,6 +31,8 @@ public class StatsController(
     StatsInsightsService insights,
     StatsStandingService standing,
     LibraryCompositionService library,
+    RewindService rewind,
+    ICurrentUser currentUser,
     UserViewResolver userView) : ControllerBase
 {
     // Keeps the day arithmetic (to + 1 day, shifted by the offset) inside DateTime's range.
@@ -141,6 +144,54 @@ public class StatsController(
 
         return Ok(await standing.GetAsync(target, ct));
     }
+
+    /// <summary>One calendar year chapter by chapter, for Rewind. Asked for when it is played, and by the card on Home.</summary>
+    [HttpGet("rewind")]
+    public async Task<IActionResult> Rewind(
+        [FromQuery] int year, [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
+    {
+        if (!userView.TryResolve(userId, out var target))
+        {
+            return Forbid();
+        }
+
+        if (InvalidYear(year, utcOffsetMinutes) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return Ok(await rewind.GetAsync(target, year, utcOffsetMinutes, ct));
+    }
+
+    /// <summary>Whether Home offers the caller a Rewind today, and where they left off.</summary>
+    [HttpGet("rewind/card")]
+    public async Task<IActionResult> RewindCard([FromQuery] int utcOffsetMinutes, CancellationToken ct)
+    {
+        if (InvalidOffset(utcOffsetMinutes))
+        {
+            return this.Fail(localizer, "error.stats.utcOffsetOutOfRange");
+        }
+
+        return Ok(await rewind.CardAsync(currentUser.UserId, utcOffsetMinutes, ct));
+    }
+
+    /// <summary>Records how far the caller got with the year Home offers, or that they put its card away. Any other year is ignored.</summary>
+    [HttpPut("rewind/card/{year:int}")]
+    public async Task<IActionResult> SaveRewindCard(int year, [FromBody] RewindCardUpdate update, CancellationToken ct)
+    {
+        if (InvalidYear(year, 0) is { } invalid)
+        {
+            return invalid;
+        }
+
+        await rewind.SaveCardAsync(currentUser.UserId, year, update, ct);
+        return NoContent();
+    }
+
+    private IActionResult? InvalidYear(int year, int utcOffsetMinutes) =>
+        year < EarliestDate.Year || year > LatestDate.Year
+            ? this.Fail(localizer, "error.stats.dateOutOfRange")
+            : InvalidWindow(new DateOnly(year, 1, 1), new DateOnly(year, 12, 31), utcOffsetMinutes);
 
     /// <summary>
     /// What the collection is made of. No userId: the library is shared, and what a caller may see
