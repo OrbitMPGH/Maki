@@ -1,11 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Badge, Button, Checkbox, Group, Loader, Radio, ScrollArea, Stack, Text } from '@mantine/core'
-import { IconTrash } from '../lib/icons'
+import { IconFolder, IconRefresh, IconTrash } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Modal } from './ui/Modal'
+import { Callout } from './ui/Callout'
 import { EmptyState } from './ui/EmptyState'
 import { ListError } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { ProgressBar } from './ui/ProgressBar'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
@@ -16,6 +18,7 @@ import {
   type RelinkOptions,
   type RelinkPlanChapter,
   type RelinkPlanFile,
+  type RelinkProblemReason,
 } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
 import { formatBytes } from '../format'
@@ -56,6 +59,29 @@ const CELL_CLASS: Record<string, string> = {
   kept: 'is-pin',
   availableNotLinked: 'is-avail is-static',
   missing: 'is-off',
+}
+
+const PROBLEMS: Record<RelinkProblemReason, { title: MessageDescriptor; cause: MessageDescriptor }> = {
+  libraryOffline: {
+    title: msg`The library folder can't be reached`,
+    cause: msg`The drive or network share it is on is probably off or not mounted.`,
+  },
+  folderGone: {
+    title: msg`The series folder is gone`,
+    cause: msg`It was probably renamed, moved or deleted outside Maki.`,
+  },
+  outsideLibrary: {
+    title: msg`The folder leads outside the library`,
+    cause: msg`It is a link to a place outside the library folder, and Maki doesn't follow those.`,
+  },
+  unreadable: {
+    title: msg`Maki may not read this folder`,
+    cause: msg`The account Maki runs as has no read access to it.`,
+  },
+  noComics: {
+    title: msg`This folder holds no comic files`,
+    cause: msg`They were probably moved to another folder.`,
+  },
 }
 
 interface Row {
@@ -143,10 +169,13 @@ export function RelinkFilesModal({
   seriesId,
   opened,
   onClose,
+  onChangeFolder,
 }: {
   seriesId: number
   opened: boolean
   onClose: () => void
+  /** Opens the window that moves the series to another folder. Left out for whoever may not. */
+  onChangeFolder?: () => void
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -225,6 +254,18 @@ export function RelinkFilesModal({
     return c
   }, [plan])
   const total = counts.moves + counts.fills
+  // A file's chapters are the ones it holds after the plan.
+  const onDisk = useMemo(() => {
+    let now = 0
+    let after = 0
+    for (const f of plan?.files ?? []) {
+      after += f.chapters.length
+      now += f.chapters.length - f.gains.length + f.loses.length
+    }
+    return { now, after }
+  }, [plan])
+  const chapterCount = plan?.chapters.length ?? 0
+  const problem = plan?.problem
   const emptied = plan?.supersededCount ?? 0
   const emptiedSize = formatBytes(plan?.supersededBytes ?? 0)
   const completeVolumes =
@@ -232,7 +273,7 @@ export function RelinkFilesModal({
   const unmatched = plan?.unrecognized ?? 0
   const showNumbers = (plan?.chapters.length ?? 0) <= 40
   const deleting = leftover === 'delete' && emptied > 0
-  const nothingToDo = plan !== undefined && rows.length === 0 && total === 0 && emptied === 0
+  const nothingToDo = plan !== undefined && !problem && rows.length === 0 && total === 0 && emptied === 0
 
   const superseded = plan?.files.filter((f) => f.superseded) ?? []
   const confirming = askDelete && deleting
@@ -286,6 +327,22 @@ export function RelinkFilesModal({
       size={MODAL_SIZE.wide}
     >
       <Stack gap="md">
+        {plan && !problem && chapterCount > 0 && (
+          <div className="relink-bars">
+            <DiskBar label={<Trans>Now</Trans>} onDisk={onDisk.now} total={chapterCount} />
+            <DiskBar label={<Trans>After relinking</Trans>} onDisk={onDisk.after} total={chapterCount} />
+          </div>
+        )}
+        {plan && !problem && !!plan.emptyFolders?.length && (
+          <Callout tone="warn" title={<Trans>No files left in a folder of this series</Trans>}>
+            {plan.emptyFolders.map((folder) => (
+              <div key={folder} className="relink-problem-folder">
+                {folder}
+              </div>
+            ))}
+            <Trans>Chapters linked to files there stay as they are.</Trans>
+          </Callout>
+        )}
         {isLoading ? (
           <Group py="md" gap="xs">
             <Loader size="sm" />
@@ -300,11 +357,42 @@ export function RelinkFilesModal({
             onRetry={refetch}
             retrying={isFetching}
           />
+        ) : problem ? (
+          <Callout
+            tone="danger"
+            role="alert"
+            title={renderLabel(PROBLEMS[problem.reason].title)}
+            actions={
+              <>
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<IconRefresh size={16} />}
+                  loading={isFetching}
+                  onClick={() => void refetch()}
+                >
+                  <Trans>Try again</Trans>
+                </Button>
+                {onChangeFolder && (
+                  <Button size="xs" variant="default" leftSection={<IconFolder size={16} />} onClick={onChangeFolder}>
+                    <Trans>Change folder</Trans>
+                  </Button>
+                )}
+              </>
+            }
+          >
+            {problem.folder && <div className="relink-problem-folder">{problem.folder}</div>}
+            {renderLabel(PROBLEMS[problem.reason].cause)}
+          </Callout>
         ) : nothingToDo ? (
           <EmptyState
             compact
-            mood="pleased"
-            title={t`Every chapter is already on the best file available.`}
+            mood={onDisk.now < chapterCount ? undefined : 'pleased'}
+            title={
+              onDisk.now < chapterCount
+                ? t`No file here holds a missing chapter.`
+                : t`Every chapter is already on the best file available.`
+            }
             description={
               unmatched > 0 ? (
                 <Plural
@@ -318,6 +406,11 @@ export function RelinkFilesModal({
         ) : (
           <>
             <Text size="sm" c="var(--ink-3)">
+              {onDisk.after <= onDisk.now && onDisk.now < chapterCount && (
+                <>
+                  <Trans>No file here holds a missing chapter.</Trans>{' '}
+                </>
+              )}
               <Trans>Tick what to trust. Nothing changes until you press Relink.</Trans>
             </Text>
 
@@ -514,13 +607,14 @@ export function RelinkFilesModal({
             <Trans>Cancel</Trans>
           </Button>
           <Button
-            disabled={!plan || (total === 0 && !deleting) || isFetching}
+            variant={deleting || (total > 0 && onDisk.after > onDisk.now) ? undefined : 'default'}
+            disabled={!plan || !!problem || (total === 0 && !deleting) || isFetching}
             loading={apply.isPending}
             color={deleting ? 'var(--danger-fill)' : undefined}
             leftSection={deleting ? <IconTrash size={16} /> : undefined}
             onClick={deleting ? () => setAskDelete(true) : confirm}
           >
-            {!plan ? (
+            {!plan || problem ? (
               <Trans>Relink</Trans>
             ) : total === 0 && deleting ? (
               <Plural value={emptied} one="Remove # file" other="Remove # files" />
@@ -567,6 +661,28 @@ export function RelinkFilesModal({
         </Stack>
       </ConfirmDialog>
     </Modal>
+  )
+}
+
+function DiskBar({ label, onDisk, total }: { label: ReactNode; onDisk: number; total: number }) {
+  const missing = total - onDisk
+  return (
+    <div className="relink-bar">
+      <span>{label}</span>
+      <ProgressBar kind="disk" value={onDisk} max={total} rest={missing} />
+      <span className="relink-bar-figures">
+        {onDisk > 0 && (
+          <span data-tone="ok">
+            <Trans>{onDisk} on disk</Trans>
+          </span>
+        )}
+        {missing > 0 && (
+          <span data-tone="warn">
+            <Trans>{missing} missing</Trans>
+          </span>
+        )}
+      </span>
+    </div>
   )
 }
 
