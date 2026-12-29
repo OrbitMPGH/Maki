@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using Maki.Api.Auth;
+using Maki.Api.Http;
 using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Api.Services.NeedsYou;
@@ -192,8 +193,7 @@ public class SearchController(
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
             route.ApplyTo(request);
             request.Headers.Referrer = referer;
-            // This stands in for the browser's <img> request, and some CDNs (cdn.atsu.moe) 403 the Maki UA.
-            request.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent.Value);
+            request.Headers.TryAddWithoutValidation("User-Agent", CoverUserAgent.For(current));
 
             HttpResponseMessage response;
             try

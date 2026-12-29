@@ -64,6 +64,15 @@ public class SourceCoverProxyTests
         Assert.NotNull(sent.Headers.Referrer);
     }
 
+    /// <summary>MangaDex sends a browser's name to a challenge page; other hosts turn away Maki's.</summary>
+    [Theory]
+    [InlineData("https://uploads.mangadex.org/covers/a/b.256.jpg", true)]
+    [InlineData("https://mangadex.org/covers/a/b.jpg", true)]
+    [InlineData("https://cdn.atsu.moe/a.jpg", false)]
+    [InlineData("https://notmangadex.org/a.jpg", false)]
+    public void Gives_its_own_name_to_mangadex_only(string cover, bool own) =>
+        Assert.Equal(own, Maki.Api.Http.CoverUserAgent.For(new Uri(cover)).StartsWith("Maki/", StringComparison.Ordinal));
+
     [Fact]
     public async Task Refuses_a_body_over_the_cap()
     {
