@@ -328,7 +328,7 @@ export function LightTr({
   className,
   hover = true,
   ...rest
-}: HTMLAttributes<HTMLTableRowElement> & { hover?: boolean }) {
+}: HTMLAttributes<HTMLTableRowElement> & { hover?: boolean; ref?: Ref<HTMLTableRowElement> }) {
   return (
       <tr
           {...rest}

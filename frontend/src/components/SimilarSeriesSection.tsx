@@ -6,11 +6,11 @@ import {
   useRootFolders,
   useSeriesDetail,
   useSeriesIdLookup,
-  useSeriesRelated,
   useSeriesSimilar,
   useUiSettings,
   type RecommendationItem,
 } from '../api/hooks'
+import { useSeriesStory } from '../api/seriesStory'
 import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { EngineRailRow } from './ui/DiscoverRail'
 import { SERIES_SOURCE } from '../api/shortlist'
@@ -33,16 +33,16 @@ export const SimilarSeriesSection = memo(function SimilarSeriesSection({ seriesI
   // behave as it will once it lands (on, the default) instead of mounting a moment later.
   const enabled = ui?.seriesSections?.similar !== false
   const { data: similar } = useSeriesSimilar(seriesId, enabled)
-  // A sequel already in the Related rail above is not shown again here. Same query, so no request.
+  // A sequel already in the row above is not shown again here. Same query, so no request.
   const relatedOn = ui?.seriesSections?.related !== false
   // A disabled query still hands back cached data, so the filter checks the setting itself. While
-  // Related loads, this rail waits, so a duplicate never shows and then vanishes.
-  const { data: related, isPending: relatedPending } = useSeriesRelated(seriesId, enabled && relatedOn)
+  // that row loads, this rail waits, so a duplicate never shows and then vanishes.
+  const { data: story, isPending: relatedPending } = useSeriesStory(seriesId, enabled && relatedOn)
   const picks = useMemo(() => {
-    if (!similar || !relatedOn || !related?.length) return similar
-    const shown = new Set(related.map((r) => r.providerId))
+    if (!similar || !relatedOn || !story?.items.length) return similar
+    const shown = new Set(story.items.map((s) => s.item?.providerId))
     return similar.filter((s) => !shown.has(s.providerId))
-  }, [similar, related, relatedOn])
+  }, [similar, story, relatedOn])
   const { data: rootFolders } = useRootFolders()
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)

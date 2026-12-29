@@ -14,6 +14,7 @@ import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, t
 import { optimistic } from './optimistic'
 import { markInChunks, restoreInChunks, type MarkAnswer } from './readMarkChunks'
 import { useSaveSettingsRecord } from './settingsRecord'
+import { readerExit } from '../lib/readerExit'
 import { whenIdle } from '../lib/routePreload'
 
 /** The body of the manifest's 404 for a chapter you may see but cannot open. */
@@ -513,16 +514,34 @@ export function useReadingMap(seriesId: number, enabled = true) {
 /** A Last pages tile's link: the chapter in the reader at that page (from 1, as the reader's `?page=` takes it). */
 export const readerPageHref = (chapterId: number, page: number) => `/read/${chapterId}?page=${page + 1}`
 
-export function useContinueReading(seriesId: number, enabled = true) {
-  return useQuery({
+const continueReadingQuery = (seriesId: number) =>
+  queryOptions({
     queryKey: readerContinueKey(seriesId),
     queryFn: () =>
       api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(
         () => null,
       ),
-    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     meta: { silent: true },
   })
+
+export function useContinueReading(seriesId: number, enabled = true) {
+  return useQuery({
+    ...continueReadingQuery(seriesId),
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
+  })
+}
+
+/**
+ * Where to go on reading right after the reader closed: waits for the reader's last write, then asks.
+ * Past `capMs` it answers with what is cached.
+ */
+export async function continueAfterReader(queryClient: QueryClient, seriesId: number, capMs = 2000) {
+  const cached = () => queryClient.getQueryData<{ chapterId: number; page: number } | null>(readerContinueKey(seriesId)) ?? null
+  const fresh = readerExit().then(() => queryClient.fetchQuery({ ...continueReadingQuery(seriesId), staleTime: 0 }))
+  return Promise.race([
+    fresh.catch(cached),
+    new Promise<null>((resolve) => setTimeout(resolve, capMs, null)).then(cached),
+  ])
 }
 
 /**

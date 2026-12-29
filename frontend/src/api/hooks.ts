@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -833,8 +833,7 @@ export const BROWSE_SORTS: { value: BrowseSort; label: MessageDescriptor }[] = [
   { value: 'oldest', label: msg`Oldest` },
 ]
 
-export const discoverRailsKey = (refreshNonce: number, rail?: string) =>
-  rail ? ['discover-rails', refreshNonce, rail] : ['discover-rails', refreshNonce]
+export const discoverRailsKey = (refreshNonce: number) => ['discover-rails', refreshNonce]
 
 /**
  * Catalogue-browse rails for the Discover tab (independent of the library). Bump `refreshNonce`
@@ -843,13 +842,12 @@ export const discoverRailsKey = (refreshNonce: number, rail?: string) =>
  * Pass `enabled: false` where the local MangaBaka database may be absent, see
  * {@link useRecommendations} for why that matters.
  */
-export function useDiscover(refreshNonce = 0, enabled = true, rail?: string) {
+export function useDiscover(refreshNonce = 0, enabled = true) {
   return useQuery({
-    queryKey: discoverRailsKey(refreshNonce, rail),
+    queryKey: discoverRailsKey(refreshNonce),
     queryFn: () => {
       const params = new URLSearchParams()
       if (refreshNonce > 0) params.set('refresh', 'true')
-      if (rail) params.set('rail', rail)
       const q = params.toString()
       return api<DiscoverRail[]>(`/recommendations/discover${q ? `?${q}` : ''}`)
     },
@@ -858,6 +856,9 @@ export function useDiscover(refreshNonce = 0, enabled = true, rail?: string) {
     retry: false,
   })
 }
+
+/** Under this key `useHomePopular` (api/home.ts) keeps its answer. */
+export const HOME_POPULAR_KEY = ['discover-rails', 0, 'popular', 'unowned']
 
 export const discoverRecentActivityKey = (refreshNonce: number) => ['discover-recent-activity', refreshNonce]
 
@@ -1304,7 +1305,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionKey, MessageDescriptor> = {
   fromanime: msg`Continue from the anime`,
   following: msg`New from creators you follow`,
   recommended: msg`You might like`,
-  popular: msg`Currently popular`,
+  popular: msg`Popular and not on your shelf`,
 }
 
 /** Sections that can lead with a hero, and whether they do by default. Mirrors the server. */
@@ -1393,6 +1394,15 @@ export interface SeriesSections {
   similar: boolean
 }
 
+/** How this person likes the chapter list of every series drawn. */
+export interface ChapterView {
+  /** Volumes with every chapter read or watched start as one line. */
+  foldFinished: boolean
+  /** Leaves out chapters with Wanted off that have no file. */
+  hideUnwanted: boolean
+  showAs: 'list' | 'shelf'
+}
+
 export interface UiSettings {
   startPage: 'home' | 'library' | 'discover'
   homeLayout: HomeLayout
@@ -1416,6 +1426,8 @@ export interface UiSettings {
   cardProgress?: 'auto' | 'downloads' | 'reading' | null
   /** Read-only: what "auto" resolves to for this user, from their use of Maki's own reader. */
   cardProgressAuto?: 'downloads' | 'reading' | null
+  /** Leaving it out of a save keeps the stored one. */
+  chapterView?: ChapterView | null
 }
 
 export const UI_SETTINGS_KEY = ['settings', 'ui']
@@ -1426,18 +1438,22 @@ export function useUiSettings() {
 }
 
 /** A change to the UI settings. The nested records take only the fields that changed. */
-export type UiSettingsPatch = Partial<Omit<UiSettings, 'homeLayout' | 'seriesSections'>> & {
+export type UiSettingsPatch = Partial<Omit<UiSettings, 'homeLayout' | 'seriesSections' | 'chapterView'>> & {
   homeLayout?: Partial<HomeLayout>
   seriesSections?: Partial<SeriesSections>
+  chapterView?: Partial<ChapterView> | null
 }
 
 const UI_SETTINGS_PATH = '/settings/ui'
+
+const CHAPTER_VIEW: ChapterView = { foldFinished: false, hideUnwanted: false, showAs: 'list' }
 
 const mergeUiSettings = (current: UiSettings, patch: UiSettingsPatch): UiSettings => ({
   ...current,
   ...patch,
   homeLayout: { ...current.homeLayout, ...patch.homeLayout },
   seriesSections: { ...current.seriesSections, ...patch.seriesSections },
+  chapterView: { ...CHAPTER_VIEW, ...current.chapterView, ...patch.chapterView },
 })
 
 /** For a record some of whose fields save at once while others wait for the card's Save. */
@@ -1458,6 +1474,14 @@ export function useSaveUiSettings({ silent = false }: { silent?: boolean } = {})
   return save as UseMutationResult<UiSettings, Error, UiSettingsPatch, unknown>
 }
 
+/** The chapter list's own part of the UI settings, and how to change it. `known` once the server has answered. */
+export function useChapterView() {
+  const { data } = useUiSettings()
+  const { mutate } = useSaveUiSettings()
+  const setView = useCallback((chapterView: Partial<ChapterView>) => mutate({ chapterView }), [mutate])
+  return { view: data?.chapterView ?? CHAPTER_VIEW, known: data !== undefined, setView }
+}
+
 /** Titles are resolved server-side, so a new title language only shows up on the next fetch of the library. */
 export function useSaveTitleLanguage() {
   const queryClient = useQueryClient()
@@ -1476,7 +1500,7 @@ export function useSavePageLayout() {
     scope: { id: UI_SETTINGS_PATH },
     mutationFn: async ({ page, sections }: { page: 'home' | 'discover'; sections: PageSection[] }) => {
       const ui = await api<UiSettings>(UI_SETTINGS_PATH)
-      // `cardProgress: null` keeps the stored choice, so a tab with an older copy cannot undo it.
+      // Null keeps the stored choice, so a tab with an older copy cannot undo it.
       const next: UiSettings =
         page === 'home'
           ? {
@@ -1484,8 +1508,14 @@ export function useSavePageLayout() {
               homeLayout: { ...ui.homeLayout, sections: sections as HomeSection[] },
               discoverLayout: null,
               cardProgress: null,
+              chapterView: null,
             }
-          : { ...ui, discoverLayout: { sections: sections as PageSection<DiscoverSectionKey>[] }, cardProgress: null }
+          : {
+              ...ui,
+              discoverLayout: { sections: sections as PageSection<DiscoverSectionKey>[] },
+              cardProgress: null,
+              chapterView: null,
+            }
       return apiPut<UiSettings>(UI_SETTINGS_PATH, next)
     },
     // Only the layouts: a card's save waiting behind this one already shows its value in the cache.
@@ -2166,19 +2196,6 @@ export function useSeriesScrobble(seriesId: number) {
   return useApiQuery<SeriesScrobbleDto>(seriesScrobbleKey(seriesId), `/series/${seriesId}/scrobble`)
 }
 
-export const seriesRelatedKey = (seriesId: number) => ['series-related', seriesId]
-
-/**
- * MangaBaka relations of this series (sequels/prequels/spin-offs/side stories/main story) not
- * already in the library. Empty (never an error) when the series has no MangaBaka id or the
- * local dump isn't available; a supplementary "Related" rail, not a core feature.
- */
-export function useSeriesRelated(seriesId: number, enabled = true) {
-  return useApiQuery<RecommendationItem[]>(seriesRelatedKey(seriesId), `/series/${seriesId}/related`, {
-    enabled,
-  })
-}
-
 export const seriesSimilarKey = (seriesId: number) => ['series-similar', seriesId]
 
 /**
@@ -2295,6 +2312,18 @@ export interface RelinkPlan {
   supersededCount: number
   supersededBytes: number
   unrecognized: number
+  /** Why there is no plan. Everything else is empty then, and nothing can be applied. */
+  problem?: RelinkProblem | null
+  /** Folders the series has files in on record, where none is left while other folders answered. */
+  emptyFolders?: string[]
+}
+
+export type RelinkProblemReason = 'libraryOffline' | 'folderGone' | 'outsideLibrary' | 'unreadable' | 'noComics'
+
+export interface RelinkProblem {
+  reason: RelinkProblemReason
+  /** Null when only an admin may know the path. */
+  folder: string | null
 }
 
 export interface RelinkResult {
@@ -2328,6 +2357,8 @@ export function useApplyRelink(seriesId: number) {
       invalidateKeys(queryClient, [['chapters', seriesId], ['series-files', seriesId], 'series'])
       void queryClient.removeQueries({ queryKey: ['relink-plan', seriesId] })
     },
+    // The folder changed under the plan, so the window shows how it stands now.
+    onError: () => invalidateKeys(queryClient, [['relink-plan', seriesId]]),
   })
 }
 
@@ -3200,6 +3231,10 @@ const readingStatusVersions = new Map<number, number>()
 /** Monotonic counter per series incremented whenever a reading-status change starts. */
 export function readingStatusVersion(seriesId: number): number {
   return readingStatusVersions.get(seriesId) ?? 0
+}
+
+export function bumpReadingStatusVersion(seriesId: number): void {
+  readingStatusVersions.set(seriesId, readingStatusVersion(seriesId) + 1)
 }
 
 export function useSetReadingStatus() {
@@ -6000,4 +6035,58 @@ export function useTestNotification() {
     },
     meta: { silent: true },
   })
+}
+
+/** One series to read after a finished one, and the one reason it is there. */
+export interface SeriesAfterPick {
+  /** The next of its story, another by the same author, or the closest in feel. */
+  kind: 'story' | 'author' | 'feel'
+  item: RecommendationItem
+  /** Your own copy, or null for one to add. */
+  seriesId: number | null
+  /** The chapter to read next in that copy, when one is on disk. */
+  chapterId: number | null
+}
+
+export interface SeriesAfter {
+  picks: SeriesAfterPick[]
+  /** Archiving the finished series is offered: you may, and everyone who read it has finished it. */
+  canArchive: boolean
+}
+
+export const seriesAfterKey = (seriesId: number) => ['series', seriesId, 'after']
+
+/** What to read after a finished series. It comes with the series page; null means there is nothing to say. */
+export function useSeriesAfter(seriesId: number, finishedAt: string | null, enabled: boolean) {
+  const query = finishedAt ? `?finishedAt=${encodeURIComponent(finishedAt)}` : ''
+  return useQuery({
+    queryKey: seriesAfterKey(seriesId),
+    queryFn: async () => (await api<SeriesAfter | undefined>(`/series/${seriesId}/after${query}`)) ?? null,
+    enabled,
+    meta: { silent: true },
+  })
+}
+
+const rereadKeys = (seriesId: number) => [
+  ['series', seriesId],
+  ['reader-continue', seriesId],
+  ['chapters', seriesId, 'summary'],
+  ['home', 'reading'],
+]
+
+/** Starts reading a finished series again, or with `startedAt` takes up the reading that was just stopped. */
+export function useStartReread() {
+  return useApiMutation(
+    ({ seriesId, startedAt = null }: { seriesId: number; startedAt?: string | null }) =>
+      apiPost<{ startedAt: string; chapterId: number }>(`/series/${seriesId}/reread`, { startedAt }),
+    { invalidates: (_, { seriesId }) => rereadKeys(seriesId) },
+  )
+}
+
+/** Stops it before the end and answers with when it began, for undo. */
+export function useStopReread() {
+  return useApiMutation(
+    (seriesId: number) => apiDelete<{ startedAt: string | null }>(`/series/${seriesId}/reread`),
+    { invalidates: (_, seriesId) => rereadKeys(seriesId) },
+  )
 }

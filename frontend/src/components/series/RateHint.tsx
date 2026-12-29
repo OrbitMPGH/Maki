@@ -19,6 +19,7 @@ export function RateHint({
   onDismiss,
   panel,
   panelZIndex,
+  rising,
 }: {
   soFar?: number | null
   onRate: (rating: number) => void
@@ -27,6 +28,8 @@ export function RateHint({
   /** Offers the rating breakdown beside the scores. */
   panel?: Parameters<typeof RatingPanel>[0]
   panelZIndex?: number
+  /** It joins a page that is already there. */
+  rising?: boolean
 }) {
   const { t } = useLingui()
   const { format } = useRatingFormat()
@@ -34,6 +37,7 @@ export function RateHint({
   const keep = soFar != null && onKeep
   return (
     <SeriesHint
+      rising={rising}
       icon={IconStar}
       dismissLabel={t`Dismiss`}
       onDismiss={onDismiss}

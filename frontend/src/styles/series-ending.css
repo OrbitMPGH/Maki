@@ -1,0 +1,123 @@
+/* A finished series and one read again, and the page moving on after a chapter (ReadMove, FinishedPanel,
+   AfterThisPanel, SeriesHero). */
+
+.read-bar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+/* What was just read, lit over the end of the bar. */
+.read-bar-lit {
+  position: absolute;
+  inset-block: 0;
+  background: var(--ink-hi);
+  opacity: 0.7;
+}
+
+/* Old and new in one cell, so the longer of the two holds the width. */
+.swap-text {
+  display: inline-grid;
+  align-items: baseline;
+}
+.swap-text > * {
+  grid-area: 1 / 1;
+}
+.swap-text > .mv-rise {
+  animation-delay: calc(var(--dur-fast) / 2);
+}
+.swap-text[data-late] > .mv-fade-out {
+  animation-delay: var(--dur-medium);
+}
+.swap-text[data-late] > .mv-rise {
+  animation-delay: calc(var(--dur-medium) + var(--dur-fast) / 2);
+}
+
+/* --- The Progress panel of a finished series --------------------------------------------------------- */
+/* The bar stays yours; done is only in the tick. */
+.series-progress[data-ending='finished'] .panel-title-icon {
+  color: var(--ok);
+}
+.series-progress[data-ending='finished'][data-finishing] .panel-title-icon {
+  animation: mv-pop var(--dur-slide) var(--ease);
+}
+.finish-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.finish-figures > div {
+  display: grid;
+  gap: 2px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.finish-figures .figure {
+  color: var(--ink-hi);
+  font-size: var(--type-figure);
+  line-height: 1.2;
+}
+.series-progress[data-finishing] :is(.finish-figures, .finish-figures ~ *),
+.series-progress[data-finishing][data-ending='finished'] > .series-progress-foot {
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
+.series-first-read {
+  flex-basis: 100%;
+  color: var(--ink-4);
+}
+/* Lying on its side under the band, the panel has the figures beside the bar. */
+@media (min-width: 48em) and (max-width: 68.75em) {
+  .series-progress .finish-figures {
+    align-self: center;
+  }
+}
+/* What the map itself doesn't say, and a phone shows nowhere else in the band. */
+.series-map-removed {
+  display: none;
+  margin: 10px 0 0;
+  color: var(--ink-4);
+  font-size: var(--type-meta);
+}
+
+/* --- After this ------------------------------------------------------------------------------------- */
+.after-this {
+  margin-bottom: var(--mantine-spacing-lg);
+}
+.after-this-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.after-this-actions {
+  display: flex;
+  gap: 4px;
+  /* The last word ends on the cards' edge, not its button's padding. */
+  margin-inline-end: -8px;
+}
+.after-this-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 12px;
+}
+.after-this-picks > .series-line {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface-2);
+}
+@media (min-width: 75em) {
+  .after-this-picks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* One short button keeps its place beside the title. */
+.after-this-picks > .series-line[data-size='lg'] {
+  flex-wrap: nowrap;
+}
+.after-this-picks > .series-line[data-size='lg'] > .series-line-end {
+  flex: none;
+}

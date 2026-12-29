@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import {
   seriesConversionRestorable,
   seriesDto,
   seriesMsw,
-} from '../../.storybook/mocks/series'
-import { chaptersFor } from '../../.storybook/mocks/series/fixtures'
-import { deleteUserRecords, listOfflineChapters, putOfflineChapter } from '../pwa/db'
-import { loadOfflineChapters } from '../pwa/offlineChapters'
+} from '../../../.storybook/mocks/series'
+import { chaptersFor } from '../../../.storybook/mocks/series/fixtures'
+import { deleteUserRecords, listOfflineChapters, putOfflineChapter } from '../../pwa/db'
+import { loadOfflineChapters } from '../../pwa/offlineChapters'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
@@ -50,9 +50,16 @@ export const OfflineNotSaved: Story = {
   },
 }
 
+/** A server that fails says nothing about the series: it is not "not found". */
 export const ServerError: Story = {
   parameters: {
     msw: seriesMsw(http.get(api('/series/:id'), () => failWith(500))),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { level: 1, name: "Couldn't load this series" })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Back to library' })).toBeVisible()
+    await expect(canvas.queryByText('Series not found')).toBeNull()
   },
 }
 

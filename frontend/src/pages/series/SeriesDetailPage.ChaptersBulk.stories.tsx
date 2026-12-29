@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
-import { chaptersFor, progressFor, scenarios, seriesMsw } from '../../.storybook/mocks/series'
-import { noteCounts, readerNotes } from '../../.storybook/mocks/notes'
+import { api } from '../../../.storybook/mocks/api'
+import { chaptersFor, progressFor, scenarios, seriesMsw } from '../../../.storybook/mocks/series'
+import { noteCounts, readerNotes } from '../../../.storybook/mocks/notes'
 import SeriesDetailPage from './SeriesDetailPage'
-import { monoText } from '../../.storybook/monoText'
-import { expectPicked, pressInBar, selectionBar } from '../../.storybook/selectionBar'
+import { monoText } from '../../../.storybook/monoText'
+import { expectPicked, pressInBar, selectionBar } from '../../../.storybook/selectionBar'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
 const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
@@ -54,7 +54,12 @@ type PlayContext = Parameters<NonNullable<Story['play']>>[0]
 
 const selectThreeChapters = async ({ canvas, canvasElement, userEvent }: PlayContext) => {
   await userEvent.click(await canvas.findByRole('button', { name: 'Select' }))
-  const rows = await canvas.findAllByRole('row', { selected: false })
+  // A phone shows two at first, and the ones below mount a moment later.
+  const rows = await waitFor(() => {
+    const found = canvas.getAllByRole('row', { selected: false })
+    expect(found.length).toBeGreaterThan(2)
+    return found
+  })
   for (const row of rows.slice(0, 3)) await userEvent.click(row)
   await expectPicked(canvasElement, '3 selected')
 }
@@ -147,8 +152,8 @@ export const SelectModePhone: Story = {
 
 const onRemoveChapters = fn()
 
-/** Another page of the same list hides nothing. A filter does, and then the bar and the window say so. */
-export const PicksStayThroughPagesAndFilters: Story = {
+/** Scrolling away hides nothing. A filter does, and then the bar and the window say so. */
+export const PicksStayThroughScrollingAndFilters: Story = {
   parameters: {
     ...at(1, '?tab=chapters'),
     msw: seriesMsw(
@@ -161,7 +166,6 @@ export const PicksStayThroughPagesAndFilters: Story = {
     ),
   },
   beforeEach: () => {
-    localStorage.setItem('series-chapter-page-size', '10')
     onRemoveChapters.mockClear()
   },
   play: async (ctx) => {
@@ -169,7 +173,8 @@ export const PicksStayThroughPagesAndFilters: Story = {
     // Oldest first, so the first three have a file and Not downloaded hides them.
     await expect((await canvas.findAllByText(/Ch\.\s?1$/))[0]).toBeVisible()
     await selectThreeChapters(ctx)
-    await userEvent.click(canvas.getByRole('button', { name: 'Chapters 10–17' }))
+    canvas.getByRole('slider', { name: 'Chapters' }).focus()
+    await userEvent.keyboard('{End}')
     await waitFor(() => expect(canvas.queryByText(/Ch\.\s?1$/)).toBeNull())
     await expectPicked(canvasElement, '3 selected')
     await userEvent.click(canvas.getByRole('button', { name: 'Show' }))

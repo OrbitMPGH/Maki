@@ -188,6 +188,34 @@ export function volumeOf(c: ChapterDto): number | null {
   return fromFile === undefined ? null : Number(fromFile)
 }
 
+/** Names a chapter's volume, or the group of those without one. */
+export function volumeKeyOf(c: ChapterDto): string {
+  const volume = volumeOf(c)
+  return volume === null ? 'none' : `v${volume}`
+}
+
+/**
+ * The volumes with nothing left to read: every chapter is read or watched, in one of its languages if
+ * it is listed in several. A chapter with Wanted off and no file doesn't keep a volume open. Those
+ * without a volume are no volume to finish.
+ */
+export function finishedVolumes(
+  chapters: readonly ChapterDto[],
+  progress: ReadonlyMap<number, ChapterProgressDto>,
+): ReadonlySet<string> {
+  const { numbers } = finishedHighWater(chapters, progress)
+  const finished = new Set<string>()
+  const open = new Set<string>()
+  for (const c of chapters) {
+    if (volumeOf(c) === null) continue
+    const read = readStateOf(progress.get(c.id)).read || (c.number !== null && !c.isOneShot && numbers.has(c.number))
+    if (read) finished.add(volumeKeyOf(c))
+    else if (c.wanted || c.hasFile) open.add(volumeKeyOf(c))
+  }
+  for (const key of open) finished.delete(key)
+  return finished
+}
+
 export type VolumeGroup = {
   key: string
   /** Null for the trailing "No volume" group. */
@@ -223,10 +251,9 @@ export function mostHaveVolumes(chapters: readonly ChapterDto[]): boolean {
 export function groupByVolume(chapters: readonly ChapterDto[], descending: boolean): VolumeGroup[] {
   const groups = new Map<string, VolumeGroup>()
   for (const c of chapters) {
-    const volume = volumeOf(c)
-    const key = volume === null ? 'none' : `v${volume}`
+    const key = volumeKeyOf(c)
     let group = groups.get(key)
-    if (!group) groups.set(key, (group = { key, volume, chapters: [] }))
+    if (!group) groups.set(key, (group = { key, volume: volumeOf(c), chapters: [] }))
     group.chapters.push(c)
   }
   const sign = descending ? -1 : 1

@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../.storybook/mocks/api'
+import { api } from '../../../.storybook/mocks/api'
 import {
   archivePreview,
   archivedSeriesDto,
   hintedSeriesDto,
   seriesMsw,
-} from '../../.storybook/mocks/series'
+} from '../../../.storybook/mocks/series'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })

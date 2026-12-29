@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, hoursAgo } from '../../.storybook/mocks/api'
+import { api, hoursAgo } from '../../../.storybook/mocks/api'
 import {
   animeResume,
   chaptersFor,
@@ -9,9 +9,9 @@ import {
   seriesDto,
   seriesMsw,
   torrentProposal,
-} from '../../.storybook/mocks/series'
+} from '../../../.storybook/mocks/series'
 import SeriesDetailPage from './SeriesDetailPage'
-import type { QueueItemDto } from '../api/types'
+import type { QueueItemDto } from '../../api/types'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
 

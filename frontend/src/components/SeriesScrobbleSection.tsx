@@ -129,7 +129,7 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
   }
 
   return (
-    <>
+    <div className="series-trackers">
       <SectionHeader
         icon={IconRefreshDot}
         title={t`Scrobbling`}
@@ -278,6 +278,6 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
           </Panel>
         )}
       </div>
-    </>
+    </div>
   )
 })

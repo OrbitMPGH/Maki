@@ -93,7 +93,7 @@ const MAPPED_TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
 // The fixed columns take 784px; this leaves the file name about 190px before the table scrolls.
 const FILE_TABLE_MIN_WIDTH = 974
 
-export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
+export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: number; onChangeFolder?: () => void }) {
   const { t } = useLingui()
   const isPhone = useMediaQuery('(max-width: 47.99em)') ?? false
   const renderLabel = useLabel()
@@ -640,7 +640,18 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       ))}
 
       <LinkFileToChaptersModal seriesId={seriesId} file={linkFile} onClose={() => setLinkFile(null)} />
-      <RelinkFilesModal seriesId={seriesId} opened={relinkOpen} onClose={() => setRelinkOpen(false)} />
+      <RelinkFilesModal
+        seriesId={seriesId}
+        opened={relinkOpen}
+        onClose={() => setRelinkOpen(false)}
+        onChangeFolder={
+          onChangeFolder &&
+          (() => {
+            setRelinkOpen(false)
+            onChangeFolder()
+          })
+        }
+      />
     </div>
   )
 }
