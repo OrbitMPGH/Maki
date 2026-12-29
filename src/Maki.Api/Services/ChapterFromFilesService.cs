@@ -248,10 +248,28 @@ public class ChapterFromFilesService(
             foreach (var row in rows.Where(p => p.ChapterId == entry.Id).ToList())
             {
                 var free = takers.Where(t => !rows.Any(p => p.UserId == row.UserId && p.ChapterId == t.Id)).ToList();
-                if (free.Count == 0 || (row.UnreadAt is not null && !row.Completed))
+                if (free.Count == 0)
                 {
                     db.ChapterProgress.Remove(row);
                     rows.Remove(row);
+                    continue;
+                }
+
+                if (row.UnreadAt is not null && !row.Completed)
+                {
+                    // Every chapter keeps the mark, or the next Kavita or tracker import reads them again.
+                    row.ChapterId = free[0].Id;
+                    foreach (var taker in free.Skip(1))
+                    {
+                        var copy = new ChapterProgress
+                        {
+                            UserId = row.UserId, SeriesId = series.Id, ChapterId = taker.Id,
+                            StartedAt = row.StartedAt, UpdatedAt = row.UpdatedAt, UnreadAt = row.UnreadAt
+                        };
+                        db.ChapterProgress.Add(copy);
+                        rows.Add(copy);
+                    }
+
                     continue;
                 }
 

@@ -159,8 +159,8 @@ public class Chapter
 
     /// <summary>
     /// Where a chapter comes in a series whose numbers start over in each volume. One without a volume is
-    /// newer than the volumes; a whole volume ends its own.
+    /// newer than the volumes, unless its number says it comes before chapter 1; a whole volume ends its own.
     /// </summary>
     public static (int Volume, decimal Number) PlaceByVolume(Chapter c) =>
-        (c.Volume ?? int.MaxValue, c.Number ?? decimal.MaxValue);
+        (c.Volume ?? (c.Number < 1 ? int.MinValue : int.MaxValue), c.Number ?? decimal.MaxValue);
 }

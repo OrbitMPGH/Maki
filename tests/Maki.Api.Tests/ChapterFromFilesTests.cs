@@ -434,6 +434,20 @@ public class ChapterFromFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_volume_marked_unread_leaves_each_of_its_chapters_marked_unread()
+    {
+        var series = SeedSeries();
+        var (_, entryId) = SeedVolumeEntry(series);
+        SeedVolumeProgress(series, entryId, p => p.UnreadAt = DateTime.UtcNow);
+
+        await RetireAsync(series);
+
+        var progress = ProgressOf(series);
+        Assert.Equal([1m, 2m, 3m], progress.Keys.Order());
+        Assert.All(progress.Values, p => Assert.True(p is { Completed: false, UnreadAt: not null }));
+    }
+
+    [Fact]
     public async Task A_part_read_volume_without_chapter_marks_stays_on_the_first_chapter()
     {
         var series = SeedSeries();

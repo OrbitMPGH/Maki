@@ -456,7 +456,9 @@ public class SmartDownloadJob(
     }
 
     /// <summary>
-    /// The chapters up to the furthest one anybody finished, one volume after the other. With none finished here
+    /// The chapters behind the readers: in each volume those up to the furthest one anybody finished, and the whole of
+    /// a volume nobody began that comes before one they did. Not everything before the furthest place, since older
+    /// versions read and downloaded chapter 1 of every volume before chapter 2 of any. With none finished here
     /// (progress from a tracker), the marks say how far: the whole volumes, or without any the chapters of the first
     /// one. A chapter mark beside whole volumes may belong to any of them, so it is not used.
     /// </summary>
@@ -469,14 +471,26 @@ public class SmartDownloadJob(
                 .ToListAsync(ct))
             .ToHashSet();
         var placed = chapters.Where(c => c.Number is not null || Chapter.IsVolumeEntry(c)).ToList();
-        var furthest = placed.Where(c => finished.Contains(c.Id)).Select(c => ((int, decimal)?)Chapter.PlaceByVolume(c)).Max();
-        if (furthest is not { } place)
-        {
-            var first = placed.Min(c => c.Volume);
-            return [.. placed.Where(c => c.Volume is not null &&
-                (maxVolume >= 1 ? c.Volume <= maxVolume : c.Volume == first && (double?)c.Number <= maxChapter)).Select(c => c.Id)];
-        }
+        var read = placed.Where(c => finished.Contains(c.Id)).ToList();
+        var furthest = read.GroupBy(c => Chapter.PlaceByVolume(c).Volume)
+            .ToDictionary(g => g.Key, g => g.Max(c => Chapter.PlaceByVolume(c).Number));
+        // A prologue or an extra listed without a volume says nothing about the volumes.
+        var reached = read.Where(c => c.Volume is not null || (c.Number >= 1 && !Chapter.IsSpecial(c.Number)))
+            .Max(c => (int?)Chapter.PlaceByVolume(c).Volume);
+        var first = placed.Min(c => c.Volume);
+        return [.. placed.Where(Behind).Select(c => c.Id)];
 
-        return [.. placed.Where(c => Chapter.PlaceByVolume(c).CompareTo(place) <= 0).Select(c => c.Id)];
+        bool Behind(Chapter c)
+        {
+            var (volume, number) = Chapter.PlaceByVolume(c);
+            if (furthest.TryGetValue(volume, out var upTo))
+            {
+                return number <= upTo;
+            }
+
+            return reached is not null
+                ? volume < reached
+                : c.Volume is not null && (maxVolume >= 1 ? c.Volume <= maxVolume : c.Volume == first && (double?)c.Number <= maxChapter);
+        }
     }
 }

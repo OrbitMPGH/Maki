@@ -148,6 +148,58 @@ public class SeriesNeedingTopUpTests : IDisposable
     }
 
     [Fact]
+    public async Task A_reader_who_went_through_the_volumes_side_by_side_still_gets_the_rest_of_each()
+    {
+        var (id, c) = SeedRestarting(onDisk: 0, read: 0);
+        SeedReadingState(id, maxChapter: 1);
+        Finish(id, c[0], c[3], c[6]);
+
+        Assert.Equal([c[1], c[2], c[4], c[5], c[7], c[8]], await Batch(limit: 5, size: 10));
+    }
+
+    [Fact]
+    public async Task A_volume_nobody_began_is_behind_the_one_they_read()
+    {
+        var (id, c) = SeedRestarting(onDisk: 0, read: 0);
+        SeedReadingState(id, maxChapter: 1);
+        Finish(id, c[3]);
+
+        Assert.Equal([c[4], c[5], c[6], c[7], c[8]], await Batch(limit: 5, size: 10));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.5)]
+    [InlineData(2.5)]
+    public async Task An_extra_without_a_volume_says_nothing_about_the_volumes(double number)
+    {
+        var (id, c) = SeedRestarting(onDisk: 0, read: 0);
+        SeedReadingState(id, maxChapter: number > 1 ? 0 : number);
+        int extra;
+        using (var db = _db.NewContext())
+        {
+            var chapter = new Chapter { SeriesId = id, Number = (decimal)number, Language = "en", Wanted = true };
+            db.Chapters.Add(chapter);
+            db.SaveChanges();
+            extra = chapter.Id;
+        }
+
+        Assert.Equal(number < 1 ? extra : c[0], (await Batch(limit: 5, size: 10))![0]);
+        Finish(id, extra);
+        Assert.Equal(c, await Batch(limit: 5, size: 10));
+    }
+
+    private void Finish(int seriesId, params int[] chapterIds)
+    {
+        using var db = _db.NewContext();
+        db.ChapterProgress.AddRange(chapterIds.Select(id => new ChapterProgress
+        {
+            UserId = 1, SeriesId = seriesId, ChapterId = id, Completed = true, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        }));
+        db.SaveChanges();
+    }
+
+    [Fact]
     public async Task Numbers_that_start_over_follow_the_marks_when_nothing_was_read_here()
     {
         var (id, c) = SeedRestarting(onDisk: 0, read: 0);
