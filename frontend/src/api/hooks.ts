@@ -4594,8 +4594,8 @@ export interface LibrarySettings {
   newSeriesMonitorMode?: string
 }
 
-export function useLibrarySettings() {
-  return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library')
+export function useLibrarySettings(enabled = true) {
+  return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library', { enabled })
 }
 
 /** The server replaces the incognito rules as a whole, so one rating's change is put into the rest. */

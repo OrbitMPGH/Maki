@@ -1,58 +1,37 @@
-import '../styles/discover.css'
-import { errorText } from '../api/errorText'
-import { smallCoverUrl } from '../lib/coverSrcSet'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { errorText } from '../../api/errorText'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ActionIcon, Button, Group, SimpleGrid, Skeleton, Stack, Tabs, Text } from '@mantine/core'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Button, SimpleGrid, Skeleton, Stack } from '@mantine/core'
 import {
   IconAdjustmentsHorizontal,
   IconAffiliate,
-  IconAlertTriangle,
   IconCompass,
-  IconFlame,
-  IconIntersect,
-  IconLayoutDashboard,
-  IconLayoutGrid,
-  IconLibrary,
   IconPlant,
   IconRefresh,
-  IconUsers,
-} from '../lib/icons'
-import { useIsFetching } from '@tanstack/react-query'
+} from '../../lib/icons'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { msg, plural, t as now } from '@lingui/core/macro'
-import { formatNumber } from '../format'
-import { useLabel } from '../i18n-context'
-import { pageScroller, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
-import { onRovingKeyDown } from '../lib/rovingFocus'
-import { notifications } from '../lib/toast'
+import { msg, t as now } from '@lingui/core/macro'
+import { formatNumber } from '../../format'
+import { useLabel } from '../../i18n-context'
+import { pageScroller } from '../../lib/pageScroll'
+import { onRovingKeyDown } from '../../lib/rovingFocus'
+import { notifications } from '../../lib/toast'
 import {
-  useDiscover,
-  useDiscoverGenres,
-  useDiscoverCohort,
-  useDiscoverRecentActivity,
-  useDiscoverSideInterests,
   useRecommendationDefaults,
   useRecommendations,
   useRootFolders,
   useSaveRecommendationDefaults,
-  useSeriesIdLookup,
-  useUiSettings,
-  isRailKey,
-  railIdOf,
   type CatalogueCredit,
-  type DiscoverRail,
-  type DiscoverSectionKey,
   type RecommendationDefaults,
   type RecommendationFilters,
   type RecommendationItem,
-  recommendationStub,
   type RecommendationRequest,
   type RecommendationApplyState,
-} from '../api/hooks'
-import { useLibraryCoverLookup, useSeriesLookup } from '../api/seriesLookup'
+} from '../../api/hooks'
+import { useLibraryCoverLookup, useSeriesLookup } from '../../api/seriesLookup'
 import {
   CHAPTER_MAX,
   CHAPTER_MIN,
@@ -61,83 +40,30 @@ import {
   normalizeStoredYears,
   YEAR_MAX,
   YEAR_MIN,
-} from '../components/CatalogueFilters'
+} from '../../components/CatalogueFilters'
 import {
   CatalogueFilterBar,
   SeedPicker,
   SeedThumb,
   useCatalogueFilterSlots,
   type FilterSlot,
-} from '../components/CatalogueFilterBar'
-import { DiscoverCatalogue } from '../components/discover/DiscoverCatalogue'
-import { DiscoverGenreWall, DiscoverGenreWallSkeleton } from '../components/discover/DiscoverGenreWall'
-import { DiscoverThemeCards } from '../components/discover/DiscoverThemeCards'
-import { DiscoverCohortColumns } from '../components/discover/DiscoverCohortColumns'
-import { DiscoverTrendingChart } from '../components/discover/DiscoverTrendingChart'
-import { DiscoverCatalogueWays } from '../components/discover/DiscoverCatalogueWays'
-import { RecommenderDials } from '../components/discover/RecommenderDials'
-import { DiscoverSeedStrip } from '../components/discover/DiscoverSeedStrip'
-import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
-import { DiscoverWeeklySection, useWeeklyPreviewCovers } from '../components/discover/DiscoverWeekly'
-import { RailExpandView } from '../components/discover/RailExpandView'
-import { useDiscoverBrowseBundle } from '../api/bundles'
-import { FollowingRail } from '../components/discover/FollowingRail'
-import { LuckyButton } from '../components/LuckyButton'
-import { pickRandom } from '../lib/lucky'
-import { railSubtitle } from '../lib/railSubtitle'
-import {
-  EngineCard,
-  EngineRailRow,
-  engineReason,
-  useSeedCover,
-  RecommendationRow,
-  type OpenItem,
-} from '../components/ui/DiscoverRail'
-import { type CatalogueSeed } from '../components/CatalogueBrowser'
-import { NextPageSkeleton, PosterSkeletons as SharedPosterSkeletons } from '../components/PosterSkeletons'
-import { useTermFilters } from '../components/CatalogueRules'
-import { PresetMenu } from '../components/DiscoverPresets'
-import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
-import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
-import { useLayoutDraft } from '../components/layout/useLayoutDraft'
-import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
-import { reconcileLayout } from '../components/layout/pageLayout'
-import { DISCOVER_LAYOUT_CONFIG, DISCOVER_SECTION_DEFS } from '../components/discover/discoverSectionDefs'
-import { CUSTOM_RAIL_PREFIX, customRailAsDiscoverRail, useCustomRails } from '../api/customRails'
-import { FOLLOWING_RAIL_KEY } from '../api/following'
-import { OTHER_SOURCE, sectionSource, useShortlistCount, type ShortlistSource } from '../api/shortlist'
-import { CountIndicator } from '../components/ui/CountIndicator'
-import { WindowedItems } from '../components/library/LibraryGroupHeader'
-import { EmptyState } from '../components/ui/EmptyState'
-import { Menu } from '../components/ui/Menu'
-import { PageHeader } from '../components/ui/PageHeader'
-import { RailSkeleton } from '../components/ui/RailSkeleton'
-import { SurfaceFrame } from '../components/ui/SurfaceFrame'
-import { TabStage } from '../components/ui/TabStage'
-import { usePageState } from '../lib/pageState'
-import { SectionHeader } from '../components/ui/SectionHeader'
-import {
-  DensityMenu,
-  DensityMenuItems,
-  POSTER_COLS_BY_DENSITY,
-  ToolbarMenuButton,
-  ViewModeToggle,
-  readStored,
-  writeStored,
-  useViewPrefs,
-  type ViewPrefs,
-  type Density,
-  type DensityPref,
-} from '../components/ui/viewPrefs'
-import { useTabPress, useTabState } from '../lib/tabStage'
-import { Callout } from '../components/ui/Callout'
-import { ListError } from '../components/ui/ListState'
-import { useShownInline } from '../lib/inlineErrors'
-import { whenIdle } from '../lib/routePreload'
-import { retryableLazy } from '../lib/retryableLazy'
-import { Tooltip } from '../components/ui/Tooltip'
-
-const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
+} from '../../components/CatalogueFilterBar'
+import { RecommenderDials } from '../../components/discover/RecommenderDials'
+import { LazyDiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
+import { LuckyButton } from '../../components/LuckyButton'
+import { pickRandom } from '../../lib/lucky'
+import { EngineCard, engineReason, useSeedCover, RecommendationRow } from '../../components/ui/DiscoverRail'
+import { NextPageSkeleton, PosterSkeletons } from '../../components/PosterSkeletons'
+import { useTermFilters } from '../../components/CatalogueRules'
+import { PresetMenu } from '../../components/DiscoverPresets'
+import { WindowedItems } from '../../components/library/LibraryGroupHeader'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { usePageState } from '../../lib/pageState'
+import { POSTER_COLS_BY_DENSITY, ViewModeToggle, type ViewPrefs } from '../../components/ui/viewPrefs'
+import { useTabState } from '../../lib/tabStage'
+import { Callout } from '../../components/ui/Callout'
+import { ListError } from '../../components/ui/ListState'
+import { useShownInline } from '../../lib/inlineErrors'
 
 const RELATION_KIND_ORDER = ['Sequel', 'Prequel', 'Spin-off', 'Side story', 'Main story'] as const
 const RELATION_KIND_LABELS: Record<string, MessageDescriptor> = {
@@ -150,18 +76,6 @@ const RELATION_KIND_LABELS: Record<string, MessageDescriptor> = {
 const OTHER_RELATION_LABEL = msg`Other`
 
 type RecommendedSection = 'similar' | 'related'
-
-function migrateBrowseDensity() {
-  try {
-    if (localStorage.getItem('discover-density') !== null) return
-    const old = readStored('discover-browse-density', DENSITY_VALUES, 'default')
-    if (localStorage.getItem('discover-browse-density') === null) return
-    writeStored('discover-density', old)
-    localStorage.removeItem('discover-browse-density')
-  } catch {
-    /* storage unavailable: nothing to carry over */
-  }
-}
 
 /**
  * Where the Recommended panel is remembered between visits. Its own key rather than the route,
@@ -188,10 +102,6 @@ function canonicalJson(value: unknown): string {
   )
 }
 
-// Pulls in the charting library, which the Browse tab never needs.
-const TasteTab = retryableLazy(() => import('./discover/TasteTab').then((m) => ({ default: m.TasteTab })))
-const ShortlistTab = retryableLazy(() => import('./discover/ShortlistTab').then((m) => ({ default: m.ShortlistTab })))
-
 /** Whether a saved default constrains anything. An empty spec is how "no default" reads back. */
 function hasAnyDefault(d: RecommendationDefaults | undefined): boolean {
   if (!d) return false
@@ -203,47 +113,11 @@ function hasAnyDefault(d: RecommendationDefaults | undefined): boolean {
   )
 }
 
-function PosterSkeletons({
-  density = 'default',
-  viewMode = 'grid',
-}: {
-  density?: Density
-  viewMode?: 'grid' | 'list'
-}) {
-  return <SharedPosterSkeletons density={density} viewMode={viewMode} />
-}
-
-function DiscoverCatalogueSkeleton({ density }: { density: Density }) {
-  return (
-    <div aria-hidden>
-      <Group gap={24} wrap="wrap" mb="md" pb={10}>
-        {[62, 84, 76, 68, 92].map((width) => (
-          <Skeleton key={width} h={12} w={width} />
-        ))}
-      </Group>
-      <Group justify="space-between" mb="sm">
-        <Skeleton h={10} w={64} />
-        <Skeleton h={24} w={88} radius="md" />
-      </Group>
-      <PosterSkeletons density={density} />
-    </div>
-  )
-}
-
-function DiscoverGenreSkeleton() {
-  return (
-    <div aria-hidden>
-      <Skeleton h={18} w={130} mt="xl" mb="sm" />
-      <DiscoverGenreWallSkeleton />
-    </div>
-  )
-}
-
 /**
  * The recommendation engine: Maki's library-driven "more like what you own" picks. Its toolbar
  * portals into `toolsTarget`, a slot in the page header, rather than taking a row of its own.
  */
-function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget: HTMLElement | null }) {
+export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget: HTMLElement | null }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const tabsId = useId()
@@ -625,7 +499,6 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
     credits.length > 0
 
   const isCustomized = seedIds.length > 0 || hasCatalogueFilters
-
 
   // --- detail modal ---
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
@@ -1020,686 +893,5 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
         onReroll={luckyItems.length > 1 ? rerollDetail : undefined}
       />
     </div>
-  )
-}
-
-/**
- * The catalogue feeds whose Show all is the Add page: each is a sort, plus the rail's own type or
- * genre. Null keeps the modal: Trending has no sort to match, and the personalised, cohort,
- * following and custom rails page endpoints of their own.
- */
-function catalogueSeedFor(rail: DiscoverRail): CatalogueSeed | null {
-  if (rail.seedIds?.length || rail.key.startsWith(CUSTOM_RAIL_PREFIX) || rail.key === FOLLOWING_RAIL_KEY) return null
-  switch (rail.feed) {
-    case 'Popular':
-      return { sort: 'popular', filters: {} }
-    case 'TopRated':
-      return { sort: 'rating', filters: {} }
-    case 'New':
-      return { sort: 'newest', filters: {} }
-    case 'PopularManhwa':
-      return { sort: 'popular', filters: { types: ['manhwa'] } }
-    case 'PopularManhua':
-      return { sort: 'popular', filters: { types: ['manhua'] } }
-    case 'GenreSpotlight':
-      return rail.genre ? { sort: 'popular', filters: { genres: [rail.genre] } } : null
-    default:
-      return null
-  }
-}
-
-/** A rail's Show all view: the rail, and on the cohort rail the group of readers it opened on. */
-type ExpandedRail = { rail: DiscoverRail; cohort: number | null }
-
-/** Catalogue browse: Popular / New / Trending / … rails, independent of the library. */
-function DiscoverBrowseTab({
-  refreshNonce,
-  onRefresh,
-  density,
-  editing,
-  onExitEditing,
-  expanded,
-  onExpand,
-  onCloseExpanded,
-}: {
-  /** Bumped by the page header's refresh action; busts the server-side rail cache. */
-  refreshNonce: number
-  onRefresh: () => void
-  /** The page's Compact / Default / Comfortable, owned by the shell so its control can sit in the
-      page header. Every card below sizes from it: the rails through CSS variables on the wrapper,
-      the catalogue grid through the shared column counts. */
-  density: DensityPref
-  /** Layout edit mode: the sections stay on the page, framed and inert, in the draft's order. */
-  editing: boolean
-  onExitEditing: () => void
-  /** The rail whose Show all view is open, and on the cohort rail the group it opened on. */
-  expanded: ExpandedRail | null
-  onExpand: (rail: DiscoverRail, cohort: number | null) => void
-  onCloseExpanded: () => void
-}) {
-  const { t } = useLingui()
-  const { data: ui, isError: uiFailed } = useUiSettings()
-  const { data: customRails, isError: railsFailed } = useCustomRails()
-  const discoverRails = useMemo(
-    () => customRails?.filter((r) => r.placement === 'discover'),
-    [customRails],
-  )
-
-  // Shipping order while the setting loads, so the page doesn't reflow once it arrives. While the
-  // layout is being edited the page draws the draft instead.
-  const railIds = useMemo(() => (discoverRails ?? []).map((r) => r.id), [discoverRails])
-  const saved = useMemo(
-    () => ui?.discoverLayout?.sections ?? reconcileLayout([], DISCOVER_LAYOUT_CONFIG, railIds),
-    [ui, railIds],
-  )
-  const draft = useLayoutDraft({
-    editing,
-    saved: ui && discoverRails ? saved : undefined,
-    config: DISCOVER_LAYOUT_CONFIG,
-    railIds,
-  })
-  const layout = draft?.sections ?? saved
-  const on = (key: DiscoverSectionKey) => layout.find((s) => s.key === key)?.enabled ?? false
-
-  // Fetch the Browse tab rails in one bundle when cache is cold; individual hooks read from the
-  // cache keys seeded by the bundle (or fall back to their own endpoints if the bundle fails).
-  const browseBundlePending = useDiscoverBrowseBundle(refreshNonce, true)
-  const ready = !browseBundlePending
-
-  // Every query is gated on the section that shows it, so a switched-off section costs nothing.
-  const recent = useDiscoverRecentActivity(refreshNonce, ready && on('recent'))
-  const { data: recentRail, isFetching: recentQueryFetching } = recent
-  const recentFetching = recentQueryFetching || browseBundlePending
-  const { data: sideInterests, isFetching: sideInterestsQueryFetching } = useDiscoverSideInterests(
-    refreshNonce,
-    ready && on('sideinterests'),
-  )
-  const sideInterestsFetching = sideInterestsQueryFetching || browseBundlePending
-  const cohortRequest = useMemo(() => ({}), [])
-  const { data: cohortRail, isFetching: cohortQueryFetching, refetch: refetchCohort } = useDiscoverCohort(
-    cohortRequest,
-    ready && on('cohort'),
-  )
-  const cohortFetching = cohortQueryFetching || browseBundlePending
-  const weeklyCovers = useWeeklyPreviewCovers(ready && on('weekly'))
-  const { data: genreRails, isFetching: genresQueryFetching } = useDiscoverGenres(
-    refreshNonce,
-    ready && on('genres'),
-  )
-  const genresFetching = genresQueryFetching || browseBundlePending
-  const { data: rails, isFetching: railsQueryFetching, error } = useDiscover(
-    refreshNonce,
-    ready && (on('trending') || on('catalogue')),
-  )
-  const isFetching = railsQueryFetching || browseBundlePending
-  // The cohort rail has no per-user server cache to bust, and its request body never changes
-  // shape, so its query key never changes and bumping refreshNonce wouldn't refetch it the way it
-  // does for the rails above. Refetch it directly instead; skip the initial nonce so this doesn't
-  // double-fetch on mount.
-  const mountedRef = useRef(false)
-  useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true
-      return
-    }
-    if (on('cohort')) void refetchCohort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshNonce])
-
-  const { data: rootFolders } = useRootFolders()
-  const navigate = useNavigate()
-  const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
-  const [detailSource, setDetailSource] = useState<ShortlistSource>(OTHER_SOURCE)
-  const openDetail = useCallback<OpenItem>((item, source) => {
-    setDetailItem(item)
-    setDetailSource(source ?? OTHER_SOURCE)
-  }, [])
-  // A sequel or spin-off notification links here with the new work's MangaBaka id.
-  const [searchParams, setSearchParams] = useSearchParams()
-  const openId = searchParams.get('open')
-  useEffect(() => {
-    if (!openId || !/^\d+$/.test(openId)) return
-    setDetailItem(recommendationStub(openId))
-    setDetailSource(OTHER_SOURCE)
-  }, [openId])
-  const closeDetail = () => {
-    setDetailItem(null)
-    if (openId) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('open')
-      setSearchParams(next, { replace: true })
-    }
-  }
-  const setExpandedRail = useCallback((rail: DiscoverRail) => onExpand(rail, null), [onExpand])
-  const seriesIdFor = useSeriesIdLookup()
-
-  // A catalogue rail on Home expands here, since this is where the expand view lives.
-  const location = useLocation()
-  const expandRailId = (location.state as { expandRailId?: number } | null)?.expandRailId
-  useEffect(() => {
-    if (expandRailId == null || !customRails) return
-    const rail = customRails.find((r) => r.id === expandRailId)
-    if (rail) setExpandedRail(customRailAsDiscoverRail(rail, []))
-    navigate(location.pathname, { replace: true, state: null })
-  }, [expandRailId, customRails, navigate, location.pathname, setExpandedRail])
-
-  // Home's follow rail hands over the same way.
-  const expandFollowing = (location.state as { expandFollowing?: DiscoverRail } | null)?.expandFollowing
-  useEffect(() => {
-    if (!expandFollowing) return
-    setExpandedRail(expandFollowing)
-    navigate(location.pathname, { replace: true, state: null })
-  }, [expandFollowing, navigate, location.pathname, setExpandedRail])
-
-  const showMore = (rail: DiscoverRail) => {
-    const seed = catalogueSeedFor(rail)
-    if (seed) navigate('/add', { state: { catalogueSeed: seed } })
-    else setExpandedRail(rail)
-  }
-
-  // Pressing one of the recent seeds narrows the rail to picks from that series alone: a fresh
-  // one-seed ask of the recommender, so it is what that series leads to, not a filter over the mix.
-  const [recentSeed, setRecentSeed] = useState<number | null>(null)
-  const seedRequest = useMemo(
-    () => ({ seedIds: recentSeed != null ? [recentSeed] : undefined, filters: recentRail?.filters ?? undefined }),
-    [recentSeed, recentRail?.filters],
-  )
-  const seedQuery = useRecommendations(seedRequest, on('recent') && recentSeed != null, true)
-  const seedItems = useMemo(
-    () => (seedQuery.data ? [...(seedQuery.data.pages[0]?.related ?? []), ...seedQuery.data.pages.flatMap((p) => p.similar)] : undefined),
-    [seedQuery.data],
-  )
-  const recentItems = useMemo(
-    () => (recentSeed != null ? (seedItems ?? []) : (recentRail?.items ?? [])),
-    [recentSeed, seedItems, recentRail],
-  )
-  const themeRails = useMemo(
-    () => (sideInterests ?? []).filter((r) => r.items.length > 0),
-    [sideInterests],
-  )
-
-  // Trending keeps a rail of its own; the rest of the catalogue feeds become one switchable grid.
-  const trendingRail = rails?.find((r) => r.feed === 'Trending')
-  const catalogueRails = useMemo(
-    () => (rails ?? []).filter((r) => r.feed !== 'Trending'),
-    [rails],
-  )
-
-  // The catalogue query's failure and loading states. They live with the catalogue section rather
-  // than at the top of the page, since the hero and the personalised rows come from other endpoints
-  // and survive this one being down; with that section off they move to Trending instead.
-  useShownInline(error, on('catalogue') || on('trending'))
-  const catalogueStatus = error ? (
-    <Callout tone="danger" role="alert" icon={IconAlertTriangle} title={t`Catalogue unavailable`}>
-      <Stack gap="sm" align="flex-start">
-        <Text size="sm">{errorText(error)}</Text>
-        <Button
-          size="xs"
-          variant="default"
-          leftSection={<IconRefresh size={16} />}
-          loading={isFetching}
-          onClick={onRefresh}
-        >
-          <Trans>Try again</Trans>
-        </Button>
-      </Stack>
-    </Callout>
-  ) : null
-
-  const sections: Record<DiscoverSectionKey, React.ReactNode> = {
-    weekly: (
-      <DiscoverWeeklySection enabled={on('weekly')} seriesIdFor={seriesIdFor} onOpen={openDetail} />
-    ),
-
-    recent: recentRail ? (
-      <div>
-        <SectionHeader
-          icon={IconLibrary}
-          title={recentRail.title}
-          count={recentItems.length}
-          action={
-            <Button
-              variant="subtle"
-              size="xs"
-              onClick={() => setExpandedRail(recentSeed != null ? { ...recentRail, seedIds: [recentSeed] } : recentRail)}
-            >
-              <Trans>Show all</Trans>
-            </Button>
-          }
-          chevron
-        />
-        {/* The covers of the series this was built from, with the server's prose subtitle as the
-            fallback for a reader whose seeds no longer resolve to library rows. Pressing one
-            narrows the rail to that series. */}
-        {recentRail.seedIds && recentRail.seedIds.length > 0 ? (
-          <DiscoverSeedStrip seedIds={recentRail.seedIds} selected={recentSeed} onSelect={setRecentSeed} />
-        ) : (
-          railSubtitle(recentRail) && (
-            <Text c="var(--ink-3)" size="sm" mb="sm">
-              {railSubtitle(recentRail)}
-            </Text>
-          )
-        )}
-        {/* The previous seed's picks are kept as placeholder while the new seed loads: not this seed's. */}
-        {recentSeed != null && (!seedItems || seedQuery.isPlaceholderData) ? (
-          <RailSkeleton engine />
-        ) : (
-          <EngineRailRow items={recentItems} seriesIdFor={seriesIdFor} onOpen={openDetail} savedFrom={sectionSource('recent')} />
-        )}
-      </div>
-    ) : recentFetching ? (
-      <RailSkeleton engine title />
-    ) : null,
-
-    following: (
-      <FollowingRail
-        enabled={ready && on('following')}
-        limit={40}
-        seriesIdFor={seriesIdFor}
-        onOpen={openDetail}
-        onShowMore={setExpandedRail}
-      />
-    ),
-
-    sideinterests:
-      themeRails.length > 0 ? (
-        <div>
-          <SectionHeader icon={IconIntersect} title={t`Another side of your library`} />
-          <DiscoverThemeCards
-            rails={themeRails}
-            seriesIdFor={seriesIdFor}
-            onOpen={openDetail}
-            onShowMore={setExpandedRail}
-          />
-        </div>
-      ) : !sideInterests && sideInterestsFetching ? (
-        <RailSkeleton engine title />
-      ) : null,
-
-    cohort: cohortRail && cohortRail.items.length > 0 ? (
-      <div>
-        <SectionHeader
-          icon={IconUsers}
-          title={cohortRail.title}
-          count={cohortRail.items.length}
-          action={
-            <Button
-              variant="subtle"
-              size="xs"
-              onClick={() => onExpand(cohortRail, null)}
-            >
-              <Trans>Show all</Trans>
-            </Button>
-          }
-          chevron
-        />
-        <DiscoverCohortColumns
-          rail={cohortRail}
-          seriesIdFor={seriesIdFor}
-          onOpen={openDetail}
-          onSeeAll={(key) => onExpand(cohortRail, key)}
-        />
-      </div>
-    ) : cohortFetching ? (
-      <RailSkeleton title />
-    ) : null,
-
-    trending: (
-      <>
-        {!on('catalogue') && catalogueStatus}
-        {trendingRail ? (
-          <div>
-            <SectionHeader
-              icon={IconFlame}
-              title={trendingRail.title}
-              action={
-                <Group gap="sm" wrap="nowrap">
-                  <Text size="sm" c="var(--ink-3)" visibleFrom="sm">
-                    <Trans>Places climbed this month</Trans>
-                  </Text>
-                  <Button
-                    variant="subtle"
-                    size="xs"
-                    onClick={() => setExpandedRail(trendingRail)}
-                  >
-                    <Trans>Show all</Trans>
-                  </Button>
-                </Group>
-              }
-              chevron
-            />
-            <DiscoverTrendingChart items={trendingRail.items} seriesIdFor={seriesIdFor} onOpen={openDetail} />
-          </div>
-        ) : isFetching && !rails ? (
-          <RailSkeleton title />
-        ) : null}
-      </>
-    ),
-
-    catalogue: (
-      <div>
-        <SectionHeader icon={IconCompass} title={t`Browse the catalogue`} />
-        {catalogueStatus ??
-          (isFetching && !rails ? (
-            <>
-              <DiscoverCatalogueSkeleton density={density.density} />
-            </>
-          ) : catalogueRails.length > 0 ? (
-            <DiscoverCatalogueWays cols={density.cols} seriesIdFor={seriesIdFor} onOpen={openDetail}>
-              <DiscoverCatalogue
-                rails={catalogueRails}
-                cols={density.cols}
-                seriesIdFor={seriesIdFor}
-                onOpen={openDetail}
-                onShowMore={showMore}
-              />
-            </DiscoverCatalogueWays>
-          ) : (
-            <EmptyState
-              title={t`Nothing to browse yet`}
-              description={t`The catalogue rails need the local MangaBaka database (Settings → Library → Metadata database).`}
-            />
-          ))}
-      </div>
-    ),
-
-    genres:
-      genreRails && genreRails.length > 0 ? (
-        <div>
-          <SectionHeader icon={IconLayoutGrid} title={t`Every genre`} count={genreRails.length} />
-          <DiscoverGenreWall rails={genreRails} onOpen={showMore} />
-        </div>
-      ) : genresFetching ? (
-        <DiscoverGenreSkeleton />
-      ) : null,
-  }
-
-  const renderSection = (key: string) => {
-    if (!isRailKey(key)) return sections[key as DiscoverSectionKey]
-    const rail = discoverRails?.find((r) => r.id === railIdOf(key))
-    return rail ? (
-      <CustomRailSection rail={rail} limit={40} onOpen={openDetail} onShowMoreCatalogue={setExpandedRail} />
-    ) : null
-  }
-
-  // Asked for edit mode, but the saved layout or the rails are still loading.
-  if (editing && !(draft && discoverRails)) {
-    return <LayoutEditLoading failed={uiFailed || railsFailed} onExit={onExitEditing} />
-  }
-
-  // The sections are drawn in the same frames in and out of edit mode, so entering it never
-  // rebuilds them; edit mode only adds the frames' own chrome and shrinks the sections.
-  // Show all draws its view in place of the sections, which stay mounted underneath, hidden, so
-  // they come back as they were.
-  const body = (
-    <>
-      {expanded && (
-        <RailExpandView
-          key={expanded.rail.key}
-          rail={expanded.rail}
-          cohortGroup={expanded.cohort}
-          seriesIdFor={seriesIdFor}
-          onOpenItem={openDetail}
-          onClose={onCloseExpanded}
-        />
-      )}
-      <div className="discover-density" data-density={density.density} hidden={expanded != null}>
-        <LayoutEditSurface
-          page="discover"
-          placement="discover"
-          registry={DISCOVER_SECTION_DEFS}
-          editing={editing}
-          draft={draft}
-          sections={saved.filter((s) => s.enabled)}
-          rails={discoverRails ?? []}
-          railLimit={40}
-          render={renderSection}
-          summary={(key) =>
-            key === 'sideinterests' && sideInterests
-              ? plural(sideInterests.length, { one: '# theme right now', other: '# themes right now' })
-              : null
-          }
-          preview={(key) => {
-            if (key === 'weekly') return weeklyCovers
-            const items =
-              key === 'recent'
-                  ? recentRail?.items
-                  : key === 'cohort'
-                    ? cohortRail?.items
-                    : key === 'trending'
-                      ? trendingRail?.items
-                      : key === 'catalogue'
-                        ? catalogueRails[0]?.items
-                        : key === 'sideinterests'
-                          ? sideInterests?.[0]?.items
-                          : undefined
-            return (items ?? []).map((i) => i.thumbUrl ?? i.coverUrl)
-          }}
-          onExit={onExitEditing}
-        />
-
-        {!editing && (
-          <Group justify="center" mt="xl">
-            <AddRailButton placement="discover" />
-          </Group>
-        )}
-
-        <LazyDiscoverDetailModal
-          item={detailItem}
-          feedbackContext={{ surface: 'browse' }}
-          inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
-          rootFolders={rootFolders}
-          onClose={closeDetail}
-          savedFrom={detailSource}
-        />
-      </div>
-    </>
-  )
-
-  return body
-}
-
-type DiscoverTab = 'browse' | 'recommended' | 'taste' | 'shortlist'
-const TAB_PATHS: Record<DiscoverTab, string> = {
-  browse: '/discover',
-  recommended: '/discover/recommended',
-  taste: '/discover/taste',
-  shortlist: '/discover/shortlist',
-}
-
-/**
- * Discover shell: three URL-synced tabs - catalogue Browse (default), Recommended, and the
- * reader's own taste profile.
- */
-export default function DiscoverPage() {
-  const { t } = useLingui()
-  const { tab } = useParams()
-  const navigate = useNavigate()
-  const active: DiscoverTab =
-    tab === 'recommended'
-      ? 'recommended'
-      : tab === 'taste'
-        ? 'taste'
-        : tab === 'shortlist'
-          ? 'shortlist'
-          : 'browse'
-  const { data: shortlistCount } = useShortlistCount()
-
-  // The rails are cached for an hour on both sides, so the only way back to a fresh catalogue is
-  // this. It lives up here rather than in the tab so it can sit in the page header. The spinner
-  // watches the tab's query rather than running its own, which would fetch the catalogue even with
-  // every section that shows it switched off.
-  const [refreshNonce, setRefreshNonce] = useState(0)
-  const railsFetching = useIsFetching({ queryKey: ['discover-rails'] }) > 0
-  const refreshRails = useCallback(() => setRefreshNonce((n) => n + 1), [])
-  const { editing, enter: enterEditing, exit: exitEditing } = useLayoutEditMode(active === 'browse')
-
-  // One view mode and density for Discover's two poster tabs, up here so the page header's menu
-  // is the only control for it. Only one of the tabs is mounted at a time, so sharing the state is
-  // safe.
-  useState(migrateBrowseDensity)
-  const viewPrefs = useViewPrefs('discover')
-  const showTools = (active === 'browse' && !editing) || active === 'recommended'
-  const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null)
-  // A rail's Show all replaces the header, the tabs and the sections, on the tabs' own fade. The
-  // sections stay mounted, so closing it brings them back scrolled where they were.
-  const [expanded, setExpanded] = useState<ExpandedRail | null>(null)
-  // Read at the click: once the sections are hidden the button has lost focus.
-  const browseReturn = useRef<{ top: number; opener: HTMLElement | null }>({ top: 0, opener: null })
-  const expand = useCallback((rail: DiscoverRail, cohort: number | null) => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    browseReturn.current = { top: pageScrollTop(), opener }
-    setExpanded({ rail, cohort })
-  }, [])
-  const closeExpanded = useCallback(() => setExpanded(null), [])
-  const wasExpanded = useRef(false)
-  useLayoutEffect(() => {
-    const was = wasExpanded.current
-    wasExpanded.current = expanded != null
-    if (expanded && !was) {
-      scrollPageTo(0)
-      return
-    }
-    if (expanded || !was) return
-    const { top, opener } = browseReturn.current
-    if (opener?.isConnected) opener.focus({ preventScroll: true })
-    // Rails below the fold size themselves lazily, so the page can be short of the old offset for a
-    // frame or two after the sections come back.
-    let frame = 0
-    let tries = 0
-    const restore = () => {
-      scrollPageTo(top)
-      if (Math.abs(pageScrollTop() - top) > 1 && ++tries < 10) frame = requestAnimationFrame(restore)
-    }
-    restore()
-    return () => cancelAnimationFrame(frame)
-  }, [expanded])
-  // Any navigation closes it, the sidebar's own Discover link included, which only replaces the
-  // entry. A navigation in the same render as the opening is Home's hand-over, which opened it.
-  const location = useLocation()
-  const seen = useRef({ key: location.key, expanded })
-  useEffect(() => {
-    const moved = seen.current.key !== location.key
-    const opened = seen.current.expanded !== expanded
-    seen.current = { key: location.key, expanded }
-    if (moved && !opened && expanded) setExpanded(null)
-  }, [location.key, expanded])
-
-  const [marked, press] = useTabPress(active)
-  // Fetched once the page settles, so switching to either tab does not blank while its chunk loads.
-  useEffect(
-    () =>
-      whenIdle(() => {
-        TasteTab.preload()
-        ShortlistTab.preload()
-      }),
-    [],
-  )
-
-  return (
-    <SurfaceFrame width="full" pageStyle="editorial">
-      {!expanded && (
-        <PageHeader
-          title={t`Discover`}
-          actions={
-            showTools ? (
-              <Group gap="xs" wrap="wrap" justify="flex-end">
-                <div ref={setTabTools} className="discover-tab-tools" />
-                {active === 'browse' && (
-                  <Button
-                    visibleFrom="sm"
-                    variant="default"
-                    leftSection={<IconRefresh size={16} />}
-                    loading={railsFetching}
-                    onClick={refreshRails}
-                  >
-                    <Trans>Refresh picks</Trans>
-                  </Button>
-                )}
-                {active === 'browse' && (
-                  <Tooltip label={t`Refresh picks`}>
-                    <ActionIcon
-                      hiddenFrom="sm"
-                      variant="default"
-                      size="input-sm"
-                      loading={railsFetching}
-                      onClick={refreshRails}
-                      aria-label={t`Refresh picks`}
-                    >
-                      <IconRefresh size={18} />
-                    </ActionIcon>
-                  </Tooltip>
-                )}
-                {/* Off Browse there is nothing to edit, so Density has its own button, not a "..." menu. */}
-                {active === 'browse' ? (
-                  <Menu position="bottom-end" withinPortal>
-                    <Menu.Target>
-                      <ToolbarMenuButton />
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item leftSection={<IconLayoutDashboard size={16} />} onClick={enterEditing}>
-                        <Trans>Edit layout</Trans>
-                      </Menu.Item>
-                      <Menu.Divider />
-                      <DensityMenuItems value={viewPrefs.density} onChange={viewPrefs.setDensity} />
-                    </Menu.Dropdown>
-                  </Menu>
-                ) : (
-                  <DensityMenu value={viewPrefs.density} onChange={viewPrefs.setDensity} />
-                )}
-              </Group>
-            ) : undefined
-          }
-        />
-      )}
-
-      {!expanded && (
-        <Tabs
-          className="discover-page-tabs"
-          value={marked}
-          onChange={(v) => v && press(v, () => navigate(TAB_PATHS[v as DiscoverTab]))}
-          variant="unstyled"
-          classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
-        >
-          <Tabs.List>
-            <Tabs.Tab value="browse">
-              <Trans>Browse</Trans>
-            </Tabs.Tab>
-            <Tabs.Tab value="recommended" disabled={editing}>
-              <Trans>Recommended</Trans>
-            </Tabs.Tab>
-            <Tabs.Tab value="taste" disabled={editing} onPointerEnter={TasteTab.preload} onFocus={TasteTab.preload}>
-              <Trans>Your taste</Trans>
-            </Tabs.Tab>
-            <Tabs.Tab value="shortlist" disabled={editing} onPointerEnter={ShortlistTab.preload} onFocus={ShortlistTab.preload}>
-              <CountIndicator count={shortlistCount ?? 0} inline position="middle-end" offset={-14} withBorder={false}>
-                <Trans>Shortlist</Trans>
-              </CountIndicator>
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs>
-      )}
-
-      <TabStage value={active} again={expanded != null}>
-        {active === 'recommended' ? (
-          <RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />
-        ) : active === 'taste' ? (
-          <TasteTab />
-        ) : active === 'shortlist' ? (
-          <ShortlistTab />
-        ) : (
-          <DiscoverBrowseTab
-            refreshNonce={refreshNonce}
-            onRefresh={refreshRails}
-            density={viewPrefs}
-            editing={editing}
-            onExitEditing={exitEditing}
-            expanded={expanded}
-            onExpand={expand}
-            onCloseExpanded={closeExpanded}
-          />
-        )}
-      </TabStage>
-    </SurfaceFrame>
   )
 }

@@ -10,12 +10,32 @@ import {
   resetTabState,
 } from '../../../.storybook/mocks/discover'
 import { librarySeries } from '../../../.storybook/mocks/home/fixtures'
+import type { MangaBakaDetail, RecommendationItem } from '../../api/hooks'
+import type { RootFolder } from '../../api/types'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
+import { useAddToLibrary } from './useAddToLibrary'
 
 const item = catalogueItem(0)
 
+/** The panel with the add flow the window gives it. */
+function PanelInWindow({
+  item,
+  detail,
+  onClose,
+  ...options
+}: {
+  item: RecommendationItem
+  detail: MangaBakaDetail | undefined
+  inLibrarySeriesId: number | null
+  rootFolders: RootFolder[]
+  addedFrom: 'recommendation' | 'library'
+  onClose: () => void
+}) {
+  return <DiscoverLibraryRail item={item} detail={detail} add={useAddToLibrary(item, detail, options)} onClose={onClose} />
+}
+
 const meta = {
-  component: DiscoverLibraryRail,
+  component: PanelInWindow,
   tags: ['ai-generated'],
   beforeEach: resetTabState,
   args: {
@@ -37,7 +57,7 @@ const meta = {
     ),
   ],
   parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof DiscoverLibraryRail>
+} satisfies Meta<typeof PanelInWindow>
 
 export default meta
 type Story = StoryObj<typeof meta>

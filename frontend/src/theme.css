@@ -3189,18 +3189,6 @@ img[data-fade] {
   );
   pointer-events: none;
 }
-/* Catalogue covers have no tint to lift the shade, so they take a lighter one of the same shape. */
-.discover-card .cover-scrim {
-  background: linear-gradient(
-    to top,
-    rgba(6, 7, 11, 0.9) 0,
-    rgba(6, 7, 11, 0.72) 20%,
-    rgba(6, 7, 11, 0.55) 33%,
-    rgba(6, 7, 11, 0.33) 43%,
-    rgba(6, 7, 11, 0.12) 52%,
-    transparent 60%
-  );
-}
 /* A series with no cover gets the same brand tile as a cover that failed to load (lib/coverFallback.ts). */
 .cover-placeholder {
   position: absolute;
@@ -3330,13 +3318,6 @@ img[data-fade] {
     width: 20px;
     padding: 0;
     justify-content: center;
-  }
-  .discover-rating {
-    gap: 3px;
-    padding: 0 6px;
-  }
-  .discover-rating svg {
-    flex-shrink: 0;
   }
 }
 /* Read progress: a conic-gradient ring masked onto a pseudo-element over a dark disc, so it costs
@@ -3833,58 +3814,6 @@ img[data-fade] {
   transform: translateY(var(--tip-arrow, 50%)) rotate(45deg);
 }
 
-/* --- Discover poster cards ---------------------------------------------- */
-.discover-card {
-  cursor: pointer;
-}
-/* Horizontal catalogue-browse rail: fixed-width posters scrolling sideways.
-   Containment goes on the rail, not on the cards inside it: a size-contained *flex item* in a
-   horizontal scroller measures wrong and shifts the rail as it scrolls, whereas the rail itself
-   is an ordinary block in the page's vertical flow, which is the axis worth skipping. The Discover
-   tab stacks a dozen rails, so at any scroll position all but two are off screen; with the
-   containment on the cards it was switched off (the old rule here) and every one of the ~240
-   posters stayed laid out, painted and image-decoded for as long as the tab was open.
-   No scroll-snap: WebKit re-snaps after layout, and a contained rail coming on screen (or posters
-   replacing skeletons) left iOS Safari's rails parked mid-row on first load.
-   The 6px gutter, cancelled by the negative margin, keeps the cards where they were but gives the
-   focus ring and Trending's rank badge room inside the scroller, which clips both. Scroll padding
-   lands a focused card clear of the edge fade. */
-.discover-rail {
-  --rail-fade-start: 0px;
-  --rail-fade-end: 0px;
-  display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  margin: -6px -6px -12px;
-  padding: 6px 6px 20px;
-  scroll-padding-inline: 30px calc(clamp(56px, 12vw, 104px) + 8px);
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  content-visibility: auto;
-  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio); the padding comes
-     on top of it. `auto` keeps the real measurement once a rail has been on screen; this is only the
-     first guess, so Discover's wider steps cost nothing more than a slightly stale one. */
-  contain-intrinsic-size: auto 225px;
-}
-.discover-rail-item {
-  flex: 0 0 auto;
-  width: var(--rail-item-w, 150px);
-}
-/* Undoes .cover-card's own containment: it is redundant inside a contained rail, and a
-   size-contained flex item is exactly what the rule above avoids. */
-.discover-rail-item .cover-card {
-  content-visibility: visible;
-}
-/* `Rail` sets these while the scroller overflows: each edge fades only when there is more to
-   scroll to on that side, so a rail that fits, or sits at its start, is never masked. */
-.discover-rail:hover {
-  scrollbar-color: var(--border-strong) transparent;
-}
-/* On a side with more to scroll, the 6px gutter is masked out too, so the cards stop at the content
-   edge and the fade ends there. A side at rest keeps the gutter for the focus ring and rank badge.
-   Both grow with the distance from that end (`--rail-left`/`--rail-right`, set by `Rail`), so the
-   first pixel of scroll doesn't snap the edge card from fully visible to half faded. */
 /* Used by the rail alone. Inherited, each write would restyle every card in it. */
 @property --rail-left {
   syntax: '*';
@@ -3909,48 +3838,6 @@ img[data-fade] {
 @property --rail-edge-end {
   syntax: '*';
   inherits: false;
-}
-.discover-rail[data-fade-start] {
-  --rail-fade-start: min(48px, var(--rail-left, 48px));
-  --rail-edge-start: min(6px, var(--rail-left, 6px));
-}
-/* The end fade is longer and eased, and clears fully before the edge: a short or shallow one left
-   the last card readable to its cut ("192 ne"), which looked clipped rather than continued. */
-.discover-rail[data-fade-end] {
-  --rail-fade-end: min(clamp(56px, 12vw, 104px), var(--rail-right, 104px));
-  --rail-edge-end: min(6px, var(--rail-right, 6px));
-}
-.discover-rail[data-fade-start],
-.discover-rail[data-fade-end] {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent var(--rail-edge-start, 0px),
-    #000 calc(var(--rail-edge-start, 0px) + var(--rail-fade-start)),
-    #000 calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end)),
-    rgb(0 0 0 / 0.25) calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.5),
-    transparent calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.15)
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent var(--rail-edge-start, 0px),
-    #000 calc(var(--rail-edge-start, 0px) + var(--rail-fade-start)),
-    #000 calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end)),
-    rgb(0 0 0 / 0.25) calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.5),
-    transparent calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.15)
-  );
-}
-.discover-card:has(.discover-card-action:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.discover-card-action {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-  background: transparent;
 }
 
 /* Home's glance: the last five weeks as a day grid, the streak and the window's totals, in one raised
@@ -4689,37 +4576,6 @@ img[data-fade] {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-/* Quick-add / owned cue, top-right of the poster. The poster's full-card button owns the action,
-   so this is a visual cue without a second focus stop. */
-.discover-corner {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  color: var(--ok-on);
-  background: var(--ok);
-  box-shadow: var(--shadow-chip);
-}
-/* In library: the accent with a check, so it never reads as a Library status disc. */
-.discover-corner[data-owned='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-}
-.discover-corner[data-add='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move);
-}
 /* A reading-rail card is its link plus a menu button beside it, not inside it. The wrapper owns
    the hover lift so pointing at the button doesn't drop the card out from under it. */
 .reading-card {
@@ -4777,11 +4633,6 @@ img[data-fade] {
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  /* The anime rail's unadded cards carry both the add hint and the menu in the top right. On touch
-     the menu sits in the meta row, so the hint keeps the corner. */
-  .reading-card > .discover-card .discover-corner[data-add='true'] {
-    right: 40px;
-  }
   .reading-card-menu {
     opacity: 0;
   }
@@ -4842,117 +4693,6 @@ img[data-fade] {
   .library-card:hover > .cover-card .cover-corner-right > .cover-badge-circle[data-dim] {
     opacity: 0.7;
   }
-}
-.discover-card:hover .discover-corner[data-add='true'],
-.discover-card:has(:focus-visible) .discover-corner[data-add='true'] {
-  opacity: 1;
-}
-@media (hover: none), (pointer: coarse) {
-  .discover-corner[data-add='true'] {
-    opacity: 1;
-  }
-}
-/* On the shortlist: the plus becomes the filled bookmark and stays, since it is a fact about the title. */
-.discover-corner[data-saved='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-}
-/* The one real control besides the poster button. It follows `.discover-card-action` in the DOM and
-   sits above that overlay, or the overlay would swallow the click. Drawn only where a pointer can
-   hover; a touch screen saves from the detail modal, where the button is large. Focus shows it too,
-   so it is reachable by keyboard everywhere else. */
-.discover-card-save {
-  position: absolute;
-  top: 8px;
-  right: 36px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  cursor: pointer;
-  color: #fff;
-  background: var(--on-art-scrim);
-  box-shadow: var(--shadow-chip);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
-}
-.discover-card-save:hover {
-  background: var(--on-art-scrim-strong);
-}
-/* Saved: the corner badge already shows the bookmark, so the button sits on top of it instead of
-   beside it, turning the badge into the remove control on hover. */
-.discover-card-save[aria-pressed='true'] {
-  right: 8px;
-  color: var(--brand-on);
-  background: var(--brand);
-}
-.discover-card-save:focus-visible {
-  opacity: 1;
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .discover-card:hover .discover-card-save,
-  .discover-card:has(:focus-visible) .discover-card-save {
-    opacity: 1;
-  }
-}
-@media (hover: none), (pointer: coarse) {
-  .discover-card-save {
-    display: none;
-  }
-}
-.row-shortlist {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-chip);
-  cursor: pointer;
-  color: var(--ink-3);
-  background: transparent;
-  transition: color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
-}
-.row-shortlist:hover {
-  color: var(--ink-hi);
-  background: var(--surface-2);
-}
-.row-shortlist[aria-pressed='true'] {
-  color: var(--brand);
-}
-.row-shortlist:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-/* The catalogue list row: like `.discover-card-action`, one button covers the row and the save
-   button is a sibling above it. */
-.discover-row-action {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  cursor: pointer;
-  background: transparent;
-}
-.discover-row-action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.discover-row .row-shortlist {
-  position: relative;
-  z-index: 2;
 }
 /* --- Discover modal: the band, its figures and the action card ------------ */
 /* At modal scale the band caps the title at three lines, set smaller as it gets longer, so a
@@ -5764,358 +5504,11 @@ button.tag-chip.site-chip:hover {
 .discover-card-footer-note:empty {
   display: none;
 }
-/* MangaBaka's 0-100 score, shown out of 10, top-left. */
-.discover-rating {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 1;
-  gap: 3px;
-  padding: 0 6px 0 5px;
-  border-radius: var(--radius-chip);
-  letter-spacing: 0;
-  text-transform: none;
-  background: rgba(6, 7, 11, 0.62);
-}
-.discover-meta {
-  container: discover-meta / inline-size;
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 9px;
-  z-index: 1;
-}
-/* Status disc, word and year on the left, the chapter count right-aligned. The gap is wide enough
-   that a year and a count never read as one figure ("2019 203 ch."); the year drops out first. */
-.discover-sub {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 16px;
-  margin-top: 5px;
-  white-space: nowrap;
-  font-size: var(--type-label);
-  font-weight: var(--fw-regular);
-  line-height: 1.2;
-  color: var(--on-art-ink-2);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-}
-/* Wraps inside a one-line box, so a year with no room drops out whole instead of ellipsizing. */
-.discover-sub-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 5px;
-  min-width: 0;
-  height: 16px;
-  overflow: hidden;
-}
-.discover-sub-state {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.discover-sub-disc {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--tone);
-  color: var(--tone-on, #fff);
-  box-shadow: 0 0 0 1px rgba(6, 7, 11, 0.45);
-}
-.discover-sub-word {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 16px;
-}
-.discover-sub-year {
-  line-height: 16px;
-  color: var(--on-art-ink-3);
-}
-.discover-sub-year::before {
-  content: '';
-  display: inline-block;
-  width: 1px;
-  height: 0.9em;
-  margin-inline: 1px 6px;
-  vertical-align: -0.1em;
-  background: currentColor;
-  opacity: 0.5;
-}
-/* A rail-width card has no room for "Completed" beside the chapter count, so it reads like a
-   library cover: the disc alone, the word kept for screen readers. */
-@container discover-meta (width < 150px) {
-  .discover-sub-word {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .discover-sub-year::before {
-    content: none;
-  }
-}
-.discover-sub-chapters {
-  flex: none;
-}
-/* --- Engine rails: the rows the recommender produced ---------------------- */
-/* Wider items than a catalogue rail, and a footer under the poster instead of the scrim's single
-   clipped line: these rows are claims about the reader, so the grounds have to be readable. */
-.discover-rail[data-engine] {
-  /* Poster at the wider item (2/3) plus the footer and the scrollbar gutter. */
-  contain-intrinsic-size: auto 336px;
-}
-/* The footer's content differs per reason (a seed card has no chips), so the item stretches to the
-   row and the footer takes up the difference: every card in a row ends at the same line. */
-.discover-rail[data-engine] .discover-rail-item {
-  display: flex;
-  width: var(--rail-item-engine-w, 180px);
-}
-/* The poster keeps the 2/3 ratio; the card is poster + footer, so it cannot also be 2/3. */
-.engine-card {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  aspect-ratio: auto;
-  contain-intrinsic-size: auto 396px;
-}
-.engine-card .cover-poster {
-  height: auto;
-}
 .recommended-stream-sentinel {
   height: 1px;
 }
 .recommended-next-skeleton {
   margin-top: var(--mantine-spacing-md);
-}
-/* A minimum height so a row of cards lines up: the reason on up to two lines over its chips, or the
-   chips alone in a shorter footer. */
-.rail-skeleton-engine {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-.rail-skeleton-why {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  min-height: 76px;
-  padding: 8px 10px;
-}
-.engine-why {
-  container-type: inline-size;
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  min-height: 76px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--hairline);
-  background: var(--surface);
-}
-.engine-why:has(> .engine-why-chips:only-child),
-.engine-why:empty {
-  min-height: 42px;
-}
-.engine-why-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  line-height: 1.25;
-  color: var(--brand-fg, #b8c1ff);
-}
-.engine-why-line svg {
-  flex: none;
-  margin-top: 1px;
-}
-/* Two shapes of about the same height. A sentence reason (author, taste, the anonymous crowd) takes
-   two lines over the matched-tag chips. A reason naming one of the reader's series sits centred
-   beside its cover: the kind on its own line, so an ellipsis never eats it, then the series on up
-   to two lines, which together are exactly the cover's height; the chips go, since the seed
-   already says why the pick is here. */
-.engine-why-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  line-height: 15px;
-}
-.engine-why-seed-row {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--type-micro);
-  line-height: 1.25;
-}
-.engine-why-seed {
-  flex: none;
-  width: calc(3 * 1.25em * 2 / 3);
-  height: calc(3 * 1.25em);
-  border-radius: var(--mantine-radius-xs);
-  object-fit: cover;
-  box-shadow: 0 0 0 1px var(--hairline);
-}
-.engine-why-seed-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-}
-.engine-why-kind {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font-weight: var(--fw-semibold);
-  color: var(--brand-fg, #b8c1ff);
-}
-.engine-why-kind svg {
-  flex: none;
-}
-.engine-why-kind span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* In a five-column grid the cover leaves too little room for "Side story of", so the icon goes:
-   the label is what must never be cut, and the cover already sets the line apart. */
-@container (max-width: 170px) {
-  .engine-why-seed + .engine-why-seed-body .engine-why-kind svg {
-    display: none;
-  }
-}
-/* Quieter than the poster's own title, which is the pick; this is only the reason for it. */
-.engine-why-seed-title {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-weight: var(--fw-regular);
-  color: var(--ink-2);
-}
-/* One row of whole chips: a chip that does not fit wraps to a second row the height cuts off. */
-.engine-why-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: start;
-  gap: 4px;
-  font-size: var(--type-micro);
-  height: calc(1lh + 6px); /* The chip's text, vertical padding and borders. */
-  overflow: hidden;
-}
-.engine-why-chips > .tag-chip {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
-}
-.engine-why-chips > .tag-chip > .tag-chip-body {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The reason every card in a rail shares, said once above it instead of on each card. */
-.engine-rail-reason {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin: 0 0 var(--mantine-spacing-sm);
-  font-size: var(--type-label);
-  line-height: 1.3;
-  color: var(--ink-2);
-}
-.engine-rail-reason svg {
-  flex: none;
-  color: var(--brand-fg, #b8c1ff);
-}
-.engine-rail-reason img {
-  flex: none;
-  width: 20px;
-  height: 30px;
-  border-radius: var(--mantine-radius-xs);
-  object-fit: cover;
-  box-shadow: 0 0 0 1px var(--hairline);
-}
-.engine-rail-reason-text {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.discover-reason {
-  display: block;
-  font-size: var(--type-label);
-  font-weight: var(--fw-semibold);
-  line-height: 1.25;
-  color: var(--brand-fg-on-art);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-bottom: 3px;
-}
-
-/* --- Density ---------------------------------------------------------------
-   Discover's Compact / Default / Comfortable, applied to every card on the page at once: the
-   rails size from these variables, the catalogue grid from the shared column counts.
-
-   The scale sits one step above where it started. Discover's rows are the page's own picks, and
-   at the old widths a row of them read as thumbnails; Compact is the 150px item the rest of the
-   app still uses, Default is a step up from it, and Comfortable is a step above that again. The
-   rules below keep those old sizes as their fallbacks, so Home, the series page and the other
-   three surfaces that share `.discover-rail` are untouched. */
-.discover-density {
-  --rail-item-w: 188px;
-  --rail-item-engine-w: 226px;
-  --genre-tile-w: 300px;
-}
-/* The first section's space above is counted from the tabs, as it would be without a tab body between
-   them: the two gaps count as one. The pseudo-element puts the tabs' gap in here to take part in that. */
-.discover-page-tabs + .tab-stage .discover-density {
-  margin-top: calc(-1 * var(--mantine-spacing-lg));
-}
-.discover-page-tabs + .tab-stage .discover-density::before {
-  content: '';
-  display: block;
-  margin-bottom: var(--mantine-spacing-lg);
-}
-.discover-density[data-density='compact'] {
-  --rail-item-w: 150px;
-  --rail-item-engine-w: 180px;
-  --genre-tile-w: 240px;
-}
-.discover-density[data-density='comfortable'] {
-  --rail-item-w: 235px;
-  --rail-item-engine-w: 282px;
-  --genre-tile-w: 375px;
-}
-/* On a phone every rail shows two whole cards and 24px of the third, whatever the density, so one
-   card never fills the screen. Next up keeps its own narrower card, which already fits that way. */
-@media (max-width: 47.9375em) {
-  .discover-rail > .discover-rail-item,
-  .discover-rail[data-engine] > .discover-rail-item {
-    width: min(calc((100% - 2 * 14px - 24px) / 2), 188px);
-  }
-  .continue-tray .discover-rail > .discover-rail-item {
-    width: var(--rail-item-w, 132px);
-  }
-  /* Short enough that the second card stays whole and the slice of the third still shows. */
-  .discover-rail[data-fade-end] {
-    --rail-fade-end: 28px;
-  }
 }
 
 
@@ -15973,10 +15366,6 @@ button.import-plan-folder-head:hover {
   .series-hero-actions > .mantine-ButtonGroup-group > .mantine-Button-root:first-child {
     flex: 1 1 auto;
   }
-}
-.status-mark {
-  display: inline-flex;
-  vertical-align: -0.2em;
 }
 .tag-chip.spoiler-tag:not([data-revealed]) {
   border-style: dashed;

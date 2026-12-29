@@ -42,6 +42,7 @@ import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { DiscoverGlance } from './DiscoverGlance'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
+import { useAddToLibrary } from './useAddToLibrary'
 import { DiscoverReviews } from './DiscoverReviews'
 import { ScoreFigure, scoreWord } from './ScoreFigure'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
@@ -479,6 +480,12 @@ export function DiscoverDetailModal({
   // The reader's own median, so the estimate is theirs rather than a site average. Null until the
   // native reader has timed enough chapters, and then the figure stays out rather than guessing.
   const { data: behaviour } = useReadingBehaviour(0, isOpen)
+  // After the requests above, so they still go first.
+  const add = useAddToLibrary(item, detail, {
+    inLibrarySeriesId,
+    rootFolders,
+    addedFrom: feedbackContext ? 'recommendation' : 'library',
+  })
   const pace = behaviour?.medianSecondsPerChapter ?? null
   const catchUpMinutes = pace != null && chapters ? Math.max(1, Math.round((pace * chapters) / 60)) : null
   const paceMinutes = pace != null ? Math.max(1, Math.round(pace / 60)) : 0
@@ -805,10 +812,8 @@ export function DiscoverDetailModal({
                         key={item.providerId}
                         item={item}
                         detail={detail}
-                        inLibrarySeriesId={inLibrarySeriesId}
-                        rootFolders={rootFolders}
+                        add={add}
                         onClose={onClose}
-                        addedFrom={feedbackContext ? 'recommendation' : 'library'}
                         barSlot={barSlot}
                         onDeepChange={onCardDeep}
                         posterRef={posterRef}

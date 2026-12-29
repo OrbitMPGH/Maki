@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type HTMLAttributes,
+  type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { scrollBehavior } from '../../lib/scrollBehavior'
@@ -199,8 +200,13 @@ export function Rail({
   engine,
   className,
   children,
+  end,
   ...rest
-}: HTMLAttributes<HTMLDivElement> & { engine?: boolean }) {
+}: HTMLAttributes<HTMLDivElement> & {
+  engine?: boolean
+  /** Stands after the last card, at a card's width, and slides with the cards. */
+  end?: ReactNode
+}) {
   const { t } = useLingui()
   const ref = useRef<HTMLDivElement>(null)
   const [reach, setReach] = useState({ left: false, right: false })
@@ -210,6 +216,7 @@ export function Rail({
   const childKeys = Children.toArray(children)
     .map((child) => (isValidElement(child) ? child.key : ''))
     .join('|')
+  const ends = Boolean(end)
 
   const getEntry = useCallback((rail: HTMLDivElement): RailMeasureEntry => {
     if (!entryRef.current || entryRef.current.rail !== rail) {
@@ -253,7 +260,7 @@ export function Rail({
       rail.removeEventListener('contentvisibilityautostatechange', scheduleImmediate)
       unobserve()
     }
-  }, [getEntry, scheduleImmediate, childKeys])
+  }, [getEntry, scheduleImmediate, childKeys, ends])
 
   useEffect(() => {
     const rail = ref.current
@@ -317,6 +324,11 @@ export function Rail({
         <Reflow within={ref} kind="card">
           {children}
         </Reflow>
+        {ends && (
+          <div className="discover-rail-item" data-reflow="rail:end">
+            {end}
+          </div>
+        )}
       </div>
       {slot &&
         scrollable &&

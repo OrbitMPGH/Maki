@@ -139,7 +139,7 @@ const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests'
 const DiscoverPage = lazyRoute(
   () =>
     Promise.all([
-      import('./pages/DiscoverPage'),
+      import('./pages/discover/DiscoverPage'),
       ensureCatalogGroup('discover'),
       ensureCatalogGroup('glossary'),
     ]).then(([m]) => m),

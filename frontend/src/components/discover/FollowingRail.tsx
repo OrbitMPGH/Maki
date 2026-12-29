@@ -24,6 +24,7 @@ import { MODAL_SIZE } from '../ui/modalSizes'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { TagChip } from '../ui/TagChip'
+import { useRowItems } from './useRowItems'
 import { useLabel } from '../../i18n-context'
 
 /** Whether this browser last saw the reader follow nobody, so a load does not hold a rail that then goes. */
@@ -52,6 +53,8 @@ export function FollowingRail({
   seriesIdFor,
   onOpen,
   onShowMore,
+  skip,
+  onItems,
 }: {
   enabled: boolean
   limit: number
@@ -59,6 +62,10 @@ export function FollowingRail({
   onOpen: OpenItem
   /** Opens the rail's expanded view, with its creators loaded as the filter. */
   onShowMore: (rail: DiscoverRail) => void
+  /** Provider ids that stand elsewhere on the page and are left out here. */
+  skip?: ReadonlySet<string>
+  /** Hears the provider ids the rail holds, null while it loads. */
+  onItems?: (ids: string[] | null) => void
 }) {
   const { t } = useLingui()
   const [managing, setManaging] = useState(false)
@@ -79,6 +86,8 @@ export function FollowingRail({
   const request = enabled ? followingFeedRequest(creators, limit) : null
   const feed = useDiscoverFeed(request, true)
   const { data: items } = feed
+  const loading = listState(followedQuery) === 'pending' || (request !== null && listState(feed) === 'pending')
+  const shown = useRowItems(items, enabled && loading, skip, onItems)
 
   if (!enabled) return null
 
@@ -99,8 +108,7 @@ export function FollowingRail({
 
   return (
     <>
-      {listState(followedQuery) === 'pending' && nobodyLastTime ? null : listState(followedQuery) === 'pending' ||
-        (request && listState(feed) === 'pending') ? (
+      {listState(followedQuery) === 'pending' && nobodyLastTime ? null : loading ? (
         <RailSkeleton title />
       ) : failed ? (
         <div>
@@ -116,7 +124,7 @@ export function FollowingRail({
           <SectionHeader
             icon={IconBell}
             title={title}
-            count={items?.length}
+            count={shown?.length}
             action={
               <Group gap={4} wrap="nowrap">
                 <Button
@@ -134,8 +142,8 @@ export function FollowingRail({
             }
             chevron
           />
-          {items && items.length > 0 ? (
-            <DiscoverRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
+          {shown && shown.length > 0 ? (
+            <DiscoverRailRow items={shown} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
           ) : (
             <EmptyState
               compact

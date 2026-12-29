@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import {
   discoverPage,
   recommendationsPage,
@@ -10,7 +10,7 @@ import {
   tasteInsightsUnavailable,
   tasteProfileEmpty,
   readingBehaviourEmpty,
-} from '../../.storybook/mocks/discover'
+} from '../../../.storybook/mocks/discover'
 import DiscoverPage from './DiscoverPage'
 
 const route = (initial: string) => ({ path: '/discover/:tab?', initialEntries: [initial] })

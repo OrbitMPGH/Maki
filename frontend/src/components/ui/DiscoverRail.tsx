@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useState, type CSSProperties } from 'react'
+import { memo, startTransition, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   IconAffiliate,
@@ -689,11 +689,14 @@ export function EngineRailRow({
   seriesIdFor,
   onOpen,
   savedFrom,
+  end,
 }: {
   items: RecommendationItem[]
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
   savedFrom?: ShortlistSource
+  /** Stands after the last card. */
+  end?: ReactNode
 }) {
   const seedCover = useSeedCover()
   const shared = sharedWhy(items)
@@ -709,7 +712,7 @@ export function EngineRailRow({
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>
       )}
-      <Rail engine>
+      <Rail engine end={visibleItems.length === items.length && end}>
         {visibleItems.map((item) => (
           <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
             <EngineCard
@@ -735,6 +738,7 @@ export function DiscoverRailRow({
   showReason = false,
   savedFrom,
   reasonOf,
+  end,
 }: {
   items: RecommendationItem[]
   seriesIdFor: (item: RecommendationItem) => number | null
@@ -749,10 +753,12 @@ export function DiscoverRailRow({
   showReason?: boolean
   /** A reason line of the rail's own, per card, in place of the default one. */
   reasonOf?: (item: RecommendationItem) => string | null
+  /** Stands after the last card. */
+  end?: ReactNode
 }) {
   const visibleItems = useProgressiveItems(items)
   return (
-    <Rail>
+    <Rail end={visibleItems.length === items.length && end}>
       {visibleItems.map((item) => (
         <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
           <RecommendationCard

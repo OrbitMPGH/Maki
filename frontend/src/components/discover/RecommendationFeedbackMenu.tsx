@@ -3,8 +3,7 @@ import { errorText } from '../../api/errorText'
 import { ActionIcon, Button, Group, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
-import { ApiError } from '../../api/client'
-import { forget, willLeave, willReturn } from '../../lib/reflow'
+import { willLeave } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
 import {
   IconEye,
@@ -13,23 +12,15 @@ import {
   IconThumbUp,
   IconThumbDown,
 } from '../../lib/icons'
-import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
-  useFeedbackState, useMutateFeedback, useMutateFranchiseFeedback, useUndoFeedback,
-  type FeedbackState,
+  executeFeedback, useFeedbackState, useMutateFranchiseFeedback, useUndoFeedback,
+  type FeedbackCommand, type FeedbackState,
 } from '../../api/recommendationFeedback'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Menu } from '../ui/Menu'
 import { Tooltip } from '../ui/Tooltip'
-
-type Command = {
-  id: number
-  action: string
-  medium?: string
-  expectedRevision: number
-  clientMutationId: string
-}
+import { knownRevision, sendFeedback } from './feedbackActions'
 
 /**
  * Feedback actions for one catalogue title.
@@ -53,9 +44,7 @@ export function RecommendationFeedbackMenu({
 }) {
   const id = Number(providerId)
   const { t } = useLingui()
-  const describe = useDescribe()
   const { data: state, isLoading } = useFeedbackState(id)
-  const mutation = useMutateFeedback()
   const franchise = useMutateFranchiseFeedback()
   const undo = useUndoFeedback()
   const queryClient = useQueryClient()
@@ -83,9 +72,6 @@ export function RecommendationFeedbackMenu({
   const suppressed = suppression === 'hidden' || suppression === 'dismissed'
   const exposed = (state?.exposure.length ?? 0) > 0
 
-  // Where the title may be on screen: the rails, and the reader's shortlist.
-  const listed = [`title:${id}`, `shortlist:${id}`]
-
   function queueOrSubmitThumb(target: 'like' | 'dislike') {
     const nextAction =
       (target === 'like' && sentiment === 'liked') || (target === 'dislike' && sentiment === 'disliked')
@@ -99,97 +85,26 @@ export function RecommendationFeedbackMenu({
     void submit(nextAction)
   }
 
-  async function submit(action: string, medium?: string, retry?: Command) {
+  async function submit(action: string, medium?: string, retry?: FeedbackCommand) {
     if (!retry && (inFlightRef.current || franchise.isPending || undo.isPending)) return
     inFlightRef.current = true
     // Falling back to 0 is what a title with no feedback yet needs. If the state query failed rather
     // than 404'd, a wrong guess here comes back as a 409 carrying the real state, which is a better
     // outcome than the disabled button this used to render.
-    const latest = queryClient.getQueryData<FeedbackState | null>(['feedback-state', id]) ?? state
-    const command: Command = retry ?? {
-      id, action, medium, expectedRevision: latest?.revision ?? 0,
+    const command: FeedbackCommand = retry ?? {
+      id, action, medium, expectedRevision: knownRevision(queryClient, id, state),
       clientMutationId: randomUUID(),
     }
     let nextRevision: number | null = null
-    const removes = !command.action.startsWith('clear-')
-    if (removes) willLeave(...listed)
-    else willReturn(...listed)
     try {
-      const result = await mutation.mutateAsync(command)
-      nextRevision = result.state.revision
-      // If the reader already queued a follow-up thumb click while this request was in flight,
-      // skip the intermediate toast and send the latest intent against the fresh revision.
-      if (mountedRef.current && queuedActionRef.current) {
-        return
-      }
-      // Previously a no-op returned silently, so pressing Hide on an already-hidden title looked
-      // like a dead button. Say that nothing changed instead.
-      if (!result.changed) {
-        notifications.show({
-          message: result.shortlistRemoved
-            ? t`No change: this title was already in that state. It also left your shortlist.`
-            : t`No change: this title was already in that state.`,
-        })
-        return
-      }
-      const eventId = result.eventId
-      const revision = result.state.revision
-      // Seen is neutral on purpose, so the opinion is offered here as a follow-up.
-      const offerOpinion = command.action === 'mark-exposed' && result.state.sentiment === 'none'
-      const opinion = (action: 'like' | 'dislike') =>
-        void submit(action, undefined, {
-          id, action, expectedRevision: revision, clientMutationId: randomUUID(),
-        })
-      const did = result.shortlistRemoved
-        ? `${describe(result.feedbackEffect, result.queueEffect)} · ${t`Left your shortlist`}`
-        : describe(result.feedbackEffect, result.queueEffect)
-      if (!eventId) {
-        notifications.show({ message: did, autoClose: 8000 })
-        return
-      }
-      notifications.undo({
-        autoClose: 8000,
-        name: title ?? result.state.title ?? t`This title`,
-        cover: cover ?? result.state.coverUrl,
-        did,
-        join: command.action === 'dismiss'
-          ? {
-              action: 'feedback-dismiss',
-              did: (count) => plural(count, { one: '# dismissed for 30 days', other: '# dismissed for 30 days' }),
-            }
-          : command.action === 'hide'
-            ? {
-                action: 'feedback-hide',
-                did: (count) =>
-                  plural(count, { one: '# hidden from recommendations', other: '# hidden from recommendations' }),
-              }
-            : undefined,
-        also: offerOpinion
-          ? [
-              { label: t`Liked it`, icon: IconThumbUp, onClick: () => opinion('like') },
-              { label: t`Disliked it`, icon: IconThumbDown, onClick: () => opinion('dislike') },
-            ]
-          : undefined,
-        onUndo: () => {
-          if (removes) willReturn(...listed)
-          return undo.mutateAsync({ eventId, expectedRevision: revision, clientMutationId: randomUUID() })
-        },
+      nextRevision = await sendFeedback({ id, title, cover }, command, {
+        send: (sent) => executeFeedback(queryClient, sent),
+        undo: undo.mutateAsync,
+        again: (next, nextMedium, sent) => void submit(next, nextMedium, sent),
+        // The queued press sends the latest intent against the fresh revision, and says so itself.
+        superseded: () => mountedRef.current && queuedActionRef.current !== null,
       })
-    } catch (error) {
-      forget(...listed)
-      queuedActionRef.current = null
-      if (mountedRef.current) setQueuedSentiment(null)
-      const reason = errorText(error)
-      // A conflict means the revision was stale, so a retry has to start again from the current one.
-      const stale = error instanceof ApiError && error.status === 409
-      notifications.show({
-        color: 'var(--danger)', autoClose: false, message: <Group gap="xs" wrap="wrap">
-          <Text size="sm"><Trans>Could not update feedback: {reason}</Trans></Text>
-          <Button size="xs" variant="subtle" onClick={() => void submit(action, medium, stale ? undefined : command)}>
-            <Trans>Retry</Trans>
-          </Button>
-        </Group>,
-      })
+      if (nextRevision === null) queuedActionRef.current = null
     } finally {
       inFlightRef.current = false
       const pending = queuedActionRef.current
@@ -314,24 +229,4 @@ export function RecommendationFeedbackMenu({
       </Menu>
     </Group>
   )
-}
-
-function useDescribe() {
-  const { t } = useLingui()
-  return (feedbackEffect: string, queueEffect: string): string => {
-    switch (feedbackEffect) {
-      case 'positive-title':
-        return t`Thumbs up, so it steers your recommendations`
-      case 'negative-taste':
-        return t`Thumbs down, so titles close to it rank lower`
-      case 'negative-title':
-        return t`Hidden from recommendations`
-      case 'temporary':
-        return t`Dismissed for 30 days`
-      case 'neutral-exposure':
-        return t`Marked as read or seen`
-      default:
-        return queueEffect === 'suppressed' ? t`Stays out of recommendations` : t`Can be recommended again`
-    }
-  }
 }

@@ -12,6 +12,7 @@ import '@mantine/core/styles.css'
 import '@fontsource-variable/onest'
 import './fonts/bricolage-grotesque.css'
 import './theme.css'
+import './styles/discover-cards.css'
 // Before App: decides whether the window or the shell's <main> scrolls.
 import './lib/pageScroll'
 import './lib/pageScrolling'

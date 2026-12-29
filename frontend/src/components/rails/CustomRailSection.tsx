@@ -48,6 +48,7 @@ import { Rail } from '../ui/Rail'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { DensityMenu, POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
+import { useRowItems } from '../discover/useRowItems'
 import type { CustomRailDraft } from './CustomRailEditor'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { ensureCatalogGroup } from '../../i18n'
@@ -75,11 +76,20 @@ export function CustomRailSection({
   limit,
   onOpen,
   onShowMoreCatalogue,
+  skip,
+  onItems,
 }: {
   rail: CustomRail
   limit: number
   onOpen: OpenItem
   onShowMoreCatalogue?: (rail: DiscoverRail) => void
+  /** Provider ids that stand elsewhere on the page and are left out here. A library rail keeps all. */
+  skip?: ReadonlySet<string>
+  /**
+   * Hears the provider ids the rail holds, null until it has loaded, which it only does near the
+   * screen. A library rail holds none.
+   */
+  onItems?: (ids: string[] | null) => void
 }) {
   const { t } = useLingui()
   const navigate = useNavigate()
@@ -112,8 +122,9 @@ export function CustomRailSection({
   const [libraryOpen, setLibraryOpen] = useState(false)
 
   const source = rail.spec.source
-  const count = source === 'library' ? data?.seriesIds.length : data?.items.length
-  const phase = listState(query, count)
+  const phase = listState(query, source === 'library' ? data?.seriesIds.length : data?.items.length)
+  const items = useRowItems(data?.items, phase === 'pending', skip, onItems)
+  const count = source === 'library' ? data?.seriesIds.length : items?.length
   const otherPlacement: CustomRailPlacement = rail.placement === 'home' ? 'discover' : 'home'
   const canDuplicateAcross = source !== 'library' || otherPlacement === 'home'
 
@@ -210,9 +221,9 @@ export function CustomRailSection({
       ) : source === 'library' ? (
         <LibraryRailRow ids={data.seriesIds} />
       ) : source === 'recommendations' ? (
-        <EngineRailRow items={data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />
+        <EngineRailRow items={items ?? data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />
       ) : (
-        <DiscoverRailRow items={data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />
+        <DiscoverRailRow items={items ?? data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />
       )}
 
       {editing && (

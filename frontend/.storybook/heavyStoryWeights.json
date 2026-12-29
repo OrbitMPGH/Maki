@@ -2,7 +2,7 @@
   "src/pages/LibraryPage.stories.tsx": 1200,
   "src/pages/LibraryPage.Bulk.stories.tsx": 1150,
   "src/pages/series/SeriesDetailPage.ChaptersBulk.stories.tsx": 1050,
-  "src/pages/DiscoverPage.stories.tsx": 950,
+  "src/pages/discover/DiscoverPage.stories.tsx": 950,
   "src/pages/series/SeriesDetailPage.Dialogs.stories.tsx": 920,
   "src/pages/activity/ActivityPage.stories.tsx": 880,
   "src/pages/reader/ReaderPage.stories.tsx": 800,
