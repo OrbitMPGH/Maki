@@ -8,9 +8,11 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Rail } from '../ui/Rail'
 import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { ProgressBar } from '../ui/ProgressBar'
+import { relativeTime } from '../ui/time'
 
 /**
  * Horizontal rail of "open this chapter" posters, for Home's Continue reading.
@@ -19,7 +21,14 @@ import { ProgressBar } from '../ui/ProgressBar'
  * series page, whereas these link straight into the reader and carry a chapter label rather than
  * download counts. It reuses that card's CSS classes, so the two match without new layout rules.
  */
-export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeReadingItem[] }) {
+export const ReadingRail = memo(function ReadingRail({
+  items,
+  ago = false,
+}: {
+  items: HomeReadingItem[]
+  /** The cards say when they were last read instead of how much is unread. */
+  ago?: boolean
+}) {
   return (
     <Rail>
       {items.map((item) => (
@@ -29,7 +38,7 @@ export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeRea
           data-reflow={`series:${item.seriesId}`}
           style={item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined}
         >
-          <ReadingCard item={item} />
+          <ReadingCard item={item} note={ago ? relativeTime(item.lastReadAt, 'narrow') || undefined : undefined} />
           <ReadingCardMenu item={item} className="reading-card-menu" />
         </div>
       ))}
@@ -53,7 +62,7 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
       onPointerEnter={() => warmReaderCredits(item.chapterId)}
       onFocus={() => warmReaderCredits(item.chapterId)}
     >
-      <div className="cover-poster" data-series-cover={item.seriesId}>
+      <div className="cover-poster" data-series-cover={item.seriesId} style={coverWaitStyle(item.coverUrl)}>
         {item.coverUrl ? (
           <img
             {...fadeInImage}

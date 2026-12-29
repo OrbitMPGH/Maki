@@ -24,6 +24,7 @@ import { EnlargeLastPagesChip, LastPagesEnlarged, useLastPagesSurface } from '..
 import { LastPageTiles } from '../series/LastPagesStrip'
 import { LastPagesWindow } from '../series/LastPagesWindow'
 import { chapterShare, type HomeHeroPanel, isMatureRating, useHomeHeroPanel } from '../series/heroViews'
+import { ReturnText } from './returnMove'
 
 /** How long a panel takes to fade out before the card lets go of it. */
 const CLOSE_MS = 180
@@ -132,7 +133,7 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
           onClick={(event) => views.toggle('map', event.currentTarget)}
         >
           <IconLayoutGrid size={16} aria-hidden />
-          <Plural value={left} one="# left" other="# left" />
+          <ReturnText seriesId={item.seriesId} text={plural(left, { one: '# left', other: '# left' })} />
         </button>
       )}
     </div>

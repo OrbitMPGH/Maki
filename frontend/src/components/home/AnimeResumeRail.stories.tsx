@@ -17,8 +17,27 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('link', { name: /Clockwork Tea House/ })).toHaveAttribute('href', '/series/7'))
+    await waitFor(() => expect(canvas.getByRole('link', { name: 'Clockwork Tea House' })).toHaveAttribute('href', '/series/7'))
+    await expect(canvas.getAllByText('Season 1 ends at ch. 24')[0]).toBeVisible()
+    // On disk it reads, not on disk it opens the series.
+    await expect(canvas.getByRole('link', { name: 'Start Clockwork Tea House, Ch. 25' })).toHaveAttribute('href', '/read/7025')
+    await expect(canvas.getByRole('link', { name: 'Open series' })).toHaveAttribute('href', '/series/11')
+    await expect(canvas.getAllByText('87 more')[0]).toBeVisible()
   },
+}
+
+/** Nobody knows how many chapters there are, so the bar ends in a fade and no number is claimed. */
+export const TotalUnknown: Story = {
+  args: { items: [animeResumeItems[2]] },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Season 3 part 1 ends at ch. 60')).toBeVisible()
+    await expect(canvasElement.querySelector('.anime-ticket-bar')).toHaveAttribute('data-open')
+    await expect(canvas.queryByText(/ more$/)).toBeNull()
+  },
+}
+
+export const OnePerRowOnAPhone: Story = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
 }
 
 export const OpensCatalogueEntry: Story = {

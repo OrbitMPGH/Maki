@@ -70,6 +70,50 @@ export const ChapterArrivedSince: Story = {
   },
 }
 
+const leftBehind = continueReading.map((item, i) => (i < 5 ? item : { ...item, lastReadAt: daysAgo(35 + i) }))
+
+/** The filters stand on the heading's line, and only Left a while can put what it shows on hold. */
+export const NextUpFilters: Story = {
+  args: { items: leftBehind },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const pick = (name: RegExp) => canvas.findByRole('button', { name })
+    const cards = () => canvasElement.querySelectorAll('.continue-tray .discover-rail-item')
+    await expect(await pick(/^All 7$/)).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(await pick(/^Nearly caught up 4$/))
+    await expect([...cards()].map((card) => card.querySelector('.cover-new')?.textContent)).toEqual([
+      '1 unread', '2 unread', '4 unread', '20 unread',
+    ])
+    await expect(canvas.queryByRole('button', { name: /on hold$/ })).toBeNull()
+    await userEvent.click(await pick(/^Left a while 3$/))
+    await expect(cards()).toHaveLength(3)
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Put 3 on hold' })).find((b) => b.checkVisibility())!)
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText('Put on hold')).toBeVisible()
+    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
+  },
+}
+
+export const NextUpFiltersOnAPhone: Story = {
+  args: { items: leftBehind },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Left a while/ }))
+    const shown = (await canvas.findAllByRole('button', { name: 'Put 3 on hold' })).filter((b) => b.checkVisibility())
+    await expect(shown).toHaveLength(1)
+    await expect(shown[0]).toHaveClass('next-up-hold')
+  },
+}
+
+export const NextUpFiltersBeside: Story = {
+  args: { items: leftBehind, queue: 'beside' },
+  play: async ({ canvas, userEvent }) => {
+    const list = await canvas.findByRole('region', { name: 'Next up' })
+    await userEvent.click(within(list).getByRole('button', { name: /^Left a while/ }))
+    await expect(within(list).getAllByRole('link')).toHaveLength(3)
+    await expect(within(list).getByRole('button', { name: 'Put 3 on hold' })).toBeVisible()
+  },
+}
+
 export const AfterAMonthAway: Story = {
   args: {
     items: [{ ...notStarted[0], lastReadAt: daysAgo(62), previousChapterId: 7012, previousChapterLabel: 'Ch.12' }],
