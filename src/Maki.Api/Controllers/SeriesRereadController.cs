@@ -32,9 +32,12 @@ public class SeriesRereadController(MakiDbContext db, ICurrentUser currentUser, 
 
     public sealed record RereadStartedDto(DateTime StartedAt, int ChapterId);
 
+    /// <summary>How long a start waits for work on the series' files. An import can hold them for minutes.</summary>
+    private static readonly TimeSpan FilesWait = TimeSpan.FromSeconds(3);
+
     /// <summary>
     /// Starts reading the series again and answers with the first chapter on disk. Read marks stay, and
-    /// so does the reading status. Pressed twice, the first press stands.
+    /// so does the reading status. Pressed twice, the first press stands, unless nothing on disk is left in it.
     /// </summary>
     [HttpPost("{id:int}/reread")]
     public async Task<IActionResult> Start(int id, [FromBody] StartRereadRequest? request, CancellationToken ct)
@@ -46,29 +49,29 @@ public class SeriesRereadController(MakiDbContext db, ICurrentUser currentUser, 
 
         var now = DateTime.UtcNow;
         var start = request?.StartedAt?.ToUniversalTime() is { } earlier && earlier < now ? earlier : now;
-        if (await RereadPass.StartAsync(db, id, ct) is { } running)
+        var continueReading = new ContinueReadingService(db);
+        if (await RereadPass.StartAsync(db, id, ct) is { } running &&
+            await continueReading.NextForAsync(id, ct, followPass: true) is { } waiting)
         {
-            start = running;
+            return Ok(new RereadStartedDto(running, waiting.ChapterId));
         }
-        else
+
+        if (!await db.UserSeriesStates.AnyAsync(s => s.SeriesId == id, ct))
         {
-            if (!await db.UserSeriesStates.AnyAsync(s => s.SeriesId == id, ct))
+            db.UserSeriesStates.Add(new UserSeriesState { SeriesId = id, UpdatedAt = now });
+            try
             {
-                db.UserSeriesStates.Add(new UserSeriesState { SeriesId = id, UpdatedAt = now });
-                try
-                {
-                    await db.SaveChangesAsync(ct);
-                }
-                catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
-                {
-                    db.ChangeTracker.Clear();
-                }
+                await db.SaveChangesAsync(ct);
             }
-
-            await SetAsync(id, start, ct);
+            catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
+            {
+                db.ChangeTracker.Clear();
+            }
         }
 
-        if (await new ContinueReadingService(db).NextForAsync(id, ct, followPass: true) is { } next)
+        await SetAsync(id, start, ct);
+        await CleanupDoneAsync(id, ct);
+        if (await continueReading.NextForAsync(id, ct, followPass: true) is { } next)
         {
             return Ok(new RereadStartedDto(start, next.ChapterId));
         }
@@ -89,6 +92,24 @@ public class SeriesRereadController(MakiDbContext db, ICurrentUser currentUser, 
         var startedAt = await RereadPass.StartAsync(db, id, ct);
         await SetAsync(id, null, ct);
         return Ok(new { startedAt });
+    }
+
+    /// <summary>
+    /// A cleanup of read files that picked its files before the start was saved deletes them now, not after
+    /// one of them was answered as the chapter to open. One that comes later sees the start.
+    /// </summary>
+    private static async Task CleanupDoneAsync(int seriesId, CancellationToken ct)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(FilesWait);
+        try
+        {
+            (await SeriesLocks.SeriesAsync(seriesId, wait.Token)).Dispose();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Something longer than a cleanup has them.
+        }
     }
 
     private Task SetAsync(int seriesId, DateTime? start, CancellationToken ct) =>

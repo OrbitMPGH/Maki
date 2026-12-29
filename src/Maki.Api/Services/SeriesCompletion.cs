@@ -94,11 +94,13 @@ public static class SeriesCompletion
     /// <summary>
     /// Whether the series is over for the reader: it has ended, every chapter they kept is read and
     /// nothing they want is still to come. Until Maki saw them finish it, or they marked it Completed,
-    /// chapters they left out may still be the rest of the story. Being caught up with a running series is
-    /// not this, and neither is one they put on hold or dropped.
+    /// chapters they left out may still be the rest of the story. Unless they marked it, the progress total
+    /// has to agree as well: reaching the last chapter of a source that lists three of a hundred is not the
+    /// end. Being caught up with a running series is not this, and neither is one they put on hold or dropped.
     /// </summary>
     public static async Task<bool> EndedAsync(
-        MakiDbContext db, int userId, Series series, Func<Task<bool>> expectsMore, CancellationToken ct)
+        MakiDbContext db, int userId, Series series, Func<Task<bool>> expectsMore, bool unmonitorSpecials,
+        CancellationToken ct)
     {
         if (series.Status != SeriesStatus.Completed)
         {
@@ -116,7 +118,22 @@ public static class SeriesCompletion
             return false;
         }
 
-        return await KeptAreReadAsync(db, userId, series, null, ct) is not null && !await expectsMore();
+        if (await KeptAreReadAsync(db, userId, series, null, ct) is not { } switchedOff)
+        {
+            return false;
+        }
+
+        if (status != ReadingStatus.Completed)
+        {
+            var leftOut = series.MonitorNewItems == NewChapterMonitorMode.None ? 0 : switchedOff;
+            var totals = await TotalsAsync(db, userId, series, unmonitorSpecials, null, ct);
+            if (totals.Total - (totals.Read ?? 0) > leftOut)
+            {
+                return false;
+            }
+        }
+
+        return !await expectsMore();
     }
 
     /// <summary>

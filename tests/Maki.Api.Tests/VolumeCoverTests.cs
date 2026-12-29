@@ -478,7 +478,7 @@ public sealed class VolumeCoverTests : IDisposable
         var first = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 1).Id;
         Assert.False(shelf.More);
         Assert.Equal(["1", "2"], shelf.Covers.Keys.Order());
-        Assert.Equal($"/api/v1/series/{seriesId}/volume-cover/1?chapter={first}&v=0", shelf.Covers["1"]);
+        Assert.Equal($"/api/v1/series/{seriesId}/volume-cover/1?chapter={first}&v=0-{_now.Ticks:x}", shelf.Covers["1"]);
         var picture = Assert.IsType<PhysicalFileResult>(await controller.Cover(seriesId, "1", null, null, first, default));
         var shape = ImageCodec.TryShape(await File.ReadAllBytesAsync(picture.FileName));
         Assert.Equal((320, 480), (shape!.Value.Width, shape.Value.Height));
@@ -528,7 +528,23 @@ public sealed class VolumeCoverTests : IDisposable
         Assert.Equal($"/api/v1/series/{seriesId}/volume-cover/1?site=mangadex&file=v1.jpg", covers["1"]);
         using var db = _db.NewContext();
         var first = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 2).Id;
-        Assert.Equal($"/api/v1/series/{seriesId}/volume-cover/2?chapter={first}&v=0", covers["2"]);
+        Assert.Equal($"/api/v1/series/{seriesId}/volume-cover/2?chapter={first}&v=0-{_now.Ticks:x}", covers["2"]);
+    }
+
+    [Fact]
+    public async Task A_picture_the_site_no_longer_has_gives_way_to_the_file()
+    {
+        _web.Covers.Add(("1", "ja", "v1.jpg"));
+        var seriesId = SeedVolumes("Vagabond", MangaDexId, (1, 1, "one.cbz"), (1, 2, "one.cbz"));
+        WriteVolume(seriesId, "one.cbz", 600, 900);
+        var controller = Controller(1, true, Service());
+        Assert.Contains("file=v1.jpg", Covers(await controller.SiteCovers(seriesId, default))["1"]);
+        _web.PictureStatus = HttpStatusCode.NotFound;
+
+        var picture = Assert.IsType<PhysicalFileResult>(await controller.Cover(seriesId, "1", "mangadex", "v1.jpg", null, default));
+
+        Assert.DoesNotContain("mangadex", picture.FileName);
+        Assert.DoesNotContain("immutable", controller.Response.Headers.CacheControl.ToString());
     }
 
     [Fact]

@@ -57,7 +57,6 @@ public class SeriesAfterService(
         }
 
         var ratings = ContentRating.Allowed(currentUser.MaxContentRating);
-        var owned = await OwnedAsync(ct);
         var story = (await store.GetRelatedAsync([seed], [seed], ratings, ct))
             .OrderBy(r => Array.IndexOf(StoryOrder, r.RelationKind) is >= 0 and var at ? at : StoryOrder.Length)
             .ThenBy(r => r.Year ?? int.MaxValue)
@@ -65,10 +64,14 @@ public class SeriesAfterService(
         var authored = await store.GetByIdsAsync(await WorksByAuthorAsync(seed, ct), ratings, ct);
         var feel = await similar.GetAsync(seed, ratings, ct);
 
+        var candidates = story.Concat(authored).Concat(feel).ToList();
+        var ids = candidates.Select(IdOf).Where(id => id is <= int.MaxValue).Select(id => (int?)id).Distinct().ToList();
+        var owned = await OwnedAsync(ids, ct);
         var skip = await feedback.SuppressedAsync(currentUser.UserId, ct);
         skip.UnionWith(owned.Values.Where(o => o.Done).Select(o => o.MangaBakaId));
+        skip.UnionWith(await ElsewhereAsync(ids, owned, ct));
         skip.Add(seed);
-        var hides = await hidden.PredicateAsync(story.Concat(authored).Concat(feel).ToList(), ct);
+        var hides = await hidden.PredicateAsync(candidates, ct);
         // Another edition or part of the same work is no answer to who else or what else.
         var ofTheStory = (await store.GetSameWorkIdsAsync(seed, ct: ct)).Concat(story.Select(IdOf).OfType<long>()).ToHashSet();
 
@@ -107,10 +110,14 @@ public class SeriesAfterService(
 
     private sealed record Owned(int SeriesId, long MangaBakaId, bool Done);
 
-    /// <summary>The caller's library by catalogue id. Done means there is no reason to send them there: finished, dropped or archived.</summary>
-    private async Task<Dictionary<long, Owned>> OwnedAsync(CancellationToken ct) =>
+    /// <summary>
+    /// Which of <paramref name="ids"/> the caller's library holds, by catalogue id: of two copies the one
+    /// that isn't archived, then the older. Done means there is no reason to send them there: finished, dropped or archived.
+    /// </summary>
+    private async Task<Dictionary<long, Owned>> OwnedAsync(List<int?> ids, CancellationToken ct) =>
         (await db.Series.AsNoTracking()
-            .Where(s => s.MangaBakaId != null)
+            .Where(s => ids.Contains(s.MangaBakaId))
+            .OrderBy(s => s.ArchivedAt != null).ThenBy(s => s.Id)
             .Select(s => new Owned(
                 s.Id,
                 s.MangaBakaId!.Value,
@@ -121,6 +128,16 @@ public class SeriesAfterService(
             .ToListAsync(ct))
         .GroupBy(o => o.MangaBakaId)
         .ToDictionary(g => g.Key, g => g.First());
+
+    /// <summary>In the library, but in a folder the caller has no access to: not theirs, and not to be added either.</summary>
+    private async Task<IEnumerable<long>> ElsewhereAsync(
+        List<int?> ids, Dictionary<long, Owned> owned, CancellationToken ct) =>
+        currentUser.AllRootFolders
+            ? []
+            : (await db.Series.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => ids.Contains(s.MangaBakaId))
+                .Select(s => (long)s.MangaBakaId!.Value)
+                .ToListAsync(ct)).Where(id => !owned.ContainsKey(id));
 
     /// <summary>The works of whoever wrote it, most read first. Empty while the credit index is not at hand.</summary>
     private async Task<IReadOnlyList<long>> WorksByAuthorAsync(long seed, CancellationToken ct)

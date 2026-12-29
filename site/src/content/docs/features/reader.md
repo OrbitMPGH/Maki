@@ -97,7 +97,8 @@ the finished series away, and **Not now** closes the card.
 **Read again** opens the first chapter and starts a second reading. The bar then counts this
 reading, and Continue reading, the reader and connected Komga and OPDS apps follow it. Your read
 marks stay as they are, and **Stop reading again** in the series menu ends it. If read files are
-cleaned up on their own, those still to come in the second reading are kept.
+cleaned up on their own, those still to come in the second reading are kept. Mihon's Komga tracker only
+moves forward, so chapters read again there don't count.
 
 ## Reading profiles
 

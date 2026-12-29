@@ -1,4 +1,4 @@
-import { type CSSProperties, useMemo } from 'react'
+import { type CSSProperties, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Skeleton } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
@@ -94,6 +94,8 @@ function VolumeCard({
   picked: PickedState | null
 } & Pick<VolumeShelfProps, 'readTracking' | 'canEditMetadata' | 'canDownload' | 'actions' | 'onOpen'>) {
   const { t } = useLingui()
+  // Its number shows instead of a cover that can't be had.
+  const [failed, setFailed] = useState<string>()
   const { volume: number, ids, open, missing, next, read } = volume
   const name = number === null ? t`Not in a volume yet` : t`Volume ${number}`
   const range = volume.from === null ? null : chapterRangeLabel(volume.from, volume.to ?? volume.from)
@@ -111,12 +113,14 @@ function VolumeCard({
         <span className="volume-card-number" aria-hidden>
           {number === null ? <IconBooks size={40} /> : formatDecimal(number)}
         </span>
-        {cover && <img {...fadeInImage} key={cover} src={cover} alt="" loading="lazy" decoding="async" />}
+        {cover && cover !== failed && (
+          <img {...fadeInImage} key={cover} src={cover} alt="" loading="lazy" decoding="async" onError={() => setFailed(cover)} />
+        )}
         <button
           type="button"
           className="volume-card-open"
           aria-label={picked === null ? t`Show ${name} in the list` : t`Select ${name}`}
-          aria-pressed={picked === null ? undefined : picked === 'all'}
+          aria-pressed={picked === null ? undefined : picked === 'some' ? 'mixed' : picked === 'all'}
           onClick={() => (picked === null ? onOpen(volume.chapters[0].id) : actions.togglePicks(ids))}
         />
         {picked !== null && (

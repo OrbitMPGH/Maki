@@ -6070,6 +6070,7 @@ export function useSeriesAfter(seriesId: number, finishedAt: string | null, enab
 const rereadKeys = (seriesId: number) => [
   ['series', seriesId],
   ['reader-continue', seriesId],
+  ['reader-progress', seriesId],
   ['chapters', seriesId, 'summary'],
   ['home', 'reading'],
 ]

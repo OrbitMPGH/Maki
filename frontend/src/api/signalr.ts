@@ -310,7 +310,7 @@ export function useLiveEvents() {
       const ids = [...importedSeries]
       importedSeries.clear()
       for (const id of ids) {
-        invalidateKeys(queryClient, [['chapters', id], ['series-files', id], ['reader-continue', id], ['reader-ending', id]])
+        invalidateKeys(queryClient, [['chapters', id], ['series-files', id], ['volume-covers', id], ['reader-continue', id], ['reader-ending', id]])
       }
       if (ids.length > 0) {
         void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
@@ -338,6 +338,7 @@ export function useLiveEvents() {
         ['notes'],
         ['series'],
         ['series-files'],
+        ['volume-covers'],
         ['chapters'],
         ['reader-continue'],
         ['reader-ending'],

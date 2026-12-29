@@ -30,9 +30,14 @@ export function useHoldHomeReading() {
     onMutate: async (seriesIds) => {
       for (const id of seriesIds) bumpReadingStatusVersion(id)
       await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
+      const before = queryClient.getQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] })
       queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
         data && { continueReading: data.continueReading.filter((i) => !seriesIds.includes(i.seriesId)) },
       )
+      return { before }
+    },
+    onError: (_error, _seriesIds, held) => {
+      for (const [key, data] of held?.before ?? []) queryClient.setQueryData(key, data)
     },
     onSettled: () => invalidateKeys(queryClient, ['series', ['home', 'reading'], 'reader-ending']),
     meta: { silent: true },

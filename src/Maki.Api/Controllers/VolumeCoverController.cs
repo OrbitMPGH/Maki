@@ -91,9 +91,19 @@ public class VolumeCoverController(MakiDbContext db, VolumeCoverService volumeCo
         }
 
         if (string.IsNullOrEmpty(site) || string.IsNullOrEmpty(file) || await IdsAsync(id, ct) is not { } ids
-            || await volumeCovers.PictureAsync(ids, volume, new VolumeCover(site, file), ct) is not { } path)
+            || !int.TryParse(volume, out var number))
         {
             return NotFound();
+        }
+
+        if (await volumeCovers.PictureAsync(ids, volume, new VolumeCover(site, file), ct) is not { } path)
+        {
+            // The site no longer has it, or can't be reached: the first page of the volume's file, as without one.
+            return (await ShelfAsync(id, ct))?.Volumes.FirstOrDefault(v => v.Number == number)?.File is { } own
+                && await reader.PageSliceAsync(own.ChapterId, ct) is { } pages
+                && await volumeCovers.FromFileAsync(pages, ct) is { } first
+                    ? Picture(first, forGood: false)
+                    : NotFound();
         }
 
         // Both sites give a replaced cover a new name, so an address never changes its picture.
@@ -109,7 +119,8 @@ public class VolumeCoverController(MakiDbContext db, VolumeCoverService volumeCo
     }
 
     /// <param name="Named">Its name says it is this volume, so its first page is the cover.</param>
-    private sealed record VolumeFile(int ChapterId, long Size, bool Named);
+    /// <param name="Version">Another one with every other file.</param>
+    private sealed record VolumeFile(int ChapterId, string Version, bool Named);
 
     private sealed record ShelfVolume(int Number, VolumeFile? File);
 
@@ -120,9 +131,8 @@ public class VolumeCoverController(MakiDbContext db, VolumeCoverService volumeCo
         volumeCovers.ForShelfAsync(
             shelf.Ids, shelf.Volumes.Select(v => v.Number.ToString()).ToHashSet(), shelf.FileLanguage ?? locale.Locale, ct);
 
-    /// <summary>The size changes with every other file, so an address never changes its picture.</summary>
     private static string FileAddress(int id, int volume, VolumeFile file) =>
-        $"/api/v1/series/{id}/volume-cover/{volume}?chapter={file.ChapterId}&v={file.Size:x}";
+        $"/api/v1/series/{id}/volume-cover/{volume}?chapter={file.ChapterId}&v={file.Version}";
 
     private async Task<VolumeCoverIds?> IdsAsync(int id, CancellationToken ct) =>
         await db.Series.AsNoTracking()
@@ -144,9 +154,9 @@ public class VolumeCoverController(MakiDbContext db, VolumeCoverService volumeCo
             .ToListAsync(ct);
         var files = (await db.ChapterFiles.AsNoTracking()
                 .Where(f => f.SeriesId == id)
-                .Select(f => new { f.Id, f.RelativePath, f.Size })
+                .Select(f => new { f.Id, f.RelativePath, f.Size, Since = f.ReplacedAtUtc ?? f.DateAdded })
                 .ToListAsync(ct))
-            .ToDictionary(f => f.Id, f => (f.Size, Volume: FirstVolume(ChapterController.VolumeFileLabel(f.RelativePath))));
+            .ToDictionary(f => f.Id, f => (Version: $"{f.Size:x}-{f.Since.Ticks:x}", Volume: FirstVolume(ChapterController.VolumeFileLabel(f.RelativePath))));
         var rows = chapters
             .Select(c => (Chapter: c, Volume: c.Volume ?? (c.ChapterFileId is { } file ? files.GetValueOrDefault(file).Volume : null)))
             .Where(c => c.Volume is not null)
@@ -165,14 +175,14 @@ public class VolumeCoverController(MakiDbContext db, VolumeCoverService volumeCo
             if (named.Chapters is { } own)
             {
                 languages.Add(own[0].Language);
-                return new ShelfVolume(volume.Key, new VolumeFile(own[0].Id, files[named.Id].Size, Named: true));
+                return new ShelfVolume(volume.Key, new VolumeFile(own[0].Id, files[named.Id].Version, Named: true));
             }
 
             // One file that holds all of the volume and nothing else. Its first page is a guess, so it comes last.
             var whole = inFiles is [var only] && only.Chapters.Count > 1 && only.Chapters.Count == volume.Count()
                 && volumesOfFile[only.Id].All(v => v == volume.Key);
             return new ShelfVolume(volume.Key, whole
-                ? new VolumeFile(inFiles[0].Chapters[0].Id, files.GetValueOrDefault(inFiles[0].Id).Size, Named: false)
+                ? new VolumeFile(inFiles[0].Chapters[0].Id, files.GetValueOrDefault(inFiles[0].Id).Version, Named: false)
                 : null);
         }).ToList();
         return new Shelf(ids, volumes, languages.GroupBy(l => l).OrderByDescending(l => l.Count()).FirstOrDefault()?.Key);

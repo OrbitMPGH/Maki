@@ -52,6 +52,23 @@ export const CoversOnTheirWay: Story = {
   },
 }
 
+/** A cover that can't be had leaves the number, not a broken picture. */
+export const CoversThatFail: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/series/:id/volume-covers'), () => HttpResponse.json({ covers: { 1: '/gone.jpg', 2: '/gone-too.jpg' }, more: false })),
+      http.get('/gone*', () => new HttpResponse(null, { status: 404 })),
+      ...seriesMsw(),
+    ],
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Volume 1')).toBeVisible()
+    await waitFor(() => expect(canvasElement.querySelectorAll('.volume-card-cover > img[src^="/gone"]').length).toBe(2))
+    canvasElement.querySelectorAll('.volume-card-cover > img').forEach((img) => img.scrollIntoView())
+    await waitFor(() => expect(canvasElement.querySelectorAll('.volume-card-cover > img').length).toBe(0))
+  },
+}
+
 export const NoCovers: Story = {
   parameters: { msw: [http.get(api('/series/:id/volume-covers'), () => HttpResponse.json({ covers: {}, more: false })), ...seriesMsw()] },
 }
@@ -72,6 +89,7 @@ export const Selecting: Story = {
   args: { selected: new Set(chapters.filter((c) => c.volume === 2 || c.number === 1).map((c) => c.id)) },
   play: async ({ args, canvas, userEvent }) => {
     await expect(await canvas.findByRole('button', { name: 'Select Volume 2' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByRole('button', { name: 'Select Volume 1' })).toHaveAttribute('aria-pressed', 'mixed')
     await userEvent.click(canvas.getByRole('button', { name: 'Select Volume 3' }))
     await expect(args.actions.togglePicks).toHaveBeenCalledWith(chapters.filter((c) => c.volume === 3).map((c) => c.id))
     await expect(canvas.queryByRole('link', { name: /^Read Volume/ })).toBeNull()

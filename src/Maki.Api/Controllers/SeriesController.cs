@@ -1024,7 +1024,8 @@ public class SeriesController(
         var upscaling = await UpscaleOptions.LoadAsync(appSettings, ct);
         // Before the address in the answer, which carries the blur this may have to look up first.
         var coverTint = coverAccents?.CachedTintFor(id);
-        async Task<bool> ExpectsMore() =>
+        bool? expectsMore = null;
+        async Task<bool> ExpectsMore() => expectsMore ??=
             outlooks is not null && ReleaseOutlookService.ExpectsMore(await outlooks.ForSeriesAsync(id, ct));
         var dto = SeriesDto.FromEntity(
             series, total, withFile, known, queued, active.Count - queued, readCount,
@@ -1061,7 +1062,8 @@ public class SeriesController(
             CompleteHintLeftOut = series.Status == SeriesStatus.Completed
                 ? await SeriesCompletion.AskAsync(db, currentUser.UserId, series, ExpectsMore, unmonitorSpecials, ct)
                 : null,
-            Ending = await new SeriesEndingService(db).ForAsync(currentUser.UserId, series, ExpectsMore, ct),
+            Ending = await new SeriesEndingService(db).ForAsync(
+                currentUser.UserId, series, ExpectsMore, unmonitorSpecials, ct),
             ReadTimeEstimate = estimate is null
                 ? null
                 : new ReadingTimeEstimateDto(

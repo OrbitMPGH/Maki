@@ -196,7 +196,7 @@ export const ChapterRangeBar = memo(function ChapterRangeBar({
   const onKeyDown = (event: React.KeyboardEvent) => {
     const forward = document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
     const back = forward === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft'
-    const steps: Record<string, number> = { [forward]: 1, [back]: -1, PageDown: LONG_STEP, PageUp: -LONG_STEP, Home: -Infinity, End: Infinity }
+    const steps: Record<string, number> = { [forward]: 1, [back]: -1, ArrowDown: 1, ArrowUp: -1, PageDown: LONG_STEP, PageUp: -LONG_STEP, Home: -Infinity, End: Infinity }
     const step = steps[event.key]
     if (step === undefined || event.altKey || event.ctrlKey || event.metaKey) return
     event.preventDefault()

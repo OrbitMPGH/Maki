@@ -403,6 +403,7 @@ public class FileRelinkPlanner(
             }
 
             string? unreadable = null;
+            var listing = false;
             try
             {
                 // Directory.Exists calls a folder it may not look at gone.
@@ -411,6 +412,8 @@ public class FileRelinkPlanner(
                     return new RelinkProblem(RelinkProblem.FolderGone, folder);
                 }
 
+                // From here a file that goes missing leaves the folder half read.
+                listing = true;
                 foreach (var file in LibraryPaths.EnumerateFilesNoLinks(
                                  seriesDir, child => !LibraryPaths.IsSystemFolder(child), (child, _) => unreadable ??= child)
                              .Where(ComicFile.IsComic).OrderBy(f => f, StringComparer.Ordinal))
@@ -434,7 +437,7 @@ public class FileRelinkPlanner(
                     });
                 }
             }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            catch (Exception ex) when (!listing && ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 return new RelinkProblem(RelinkProblem.FolderGone, folder);
             }

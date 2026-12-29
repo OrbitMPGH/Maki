@@ -94,14 +94,15 @@ public sealed class SeriesAfterServiceTests : IDisposable
         public Task SetAsync(string key, string? value, CancellationToken ct = default) => Task.CompletedTask;
     }
 
-    private async Task<SeriesAfterDto?> AfterAsync(DateTime? finishedAt = null, string ceiling = "erotica")
+    private async Task<SeriesAfterDto?> AfterAsync(
+        DateTime? finishedAt = null, string ceiling = "erotica", bool allRootFolders = true)
     {
         var options = new MangaBakaDumpOptions(_dump.Path, _dir);
         var store = new MangaBakaLocalStore(options, NullLogger<MangaBakaLocalStore>.Instance);
         var catalogue = new CatalogueIndexCache(options, NullLogger<CatalogueIndexCache>.Instance);
         await catalogue.GetAsync();
-        var db = _db.NewContext(_user);
-        var user = new TestCurrentUser(_user, maxContentRating: ceiling);
+        var db = _db.NewContext(_user, allRootFolders);
+        var user = new TestCurrentUser(_user, allRootFolders: allRootFolders, maxContentRating: ceiling);
         return await new SeriesAfterService(
             db, user, store,
             new SimilarSeriesService(new PoolRecommender(_pool), new FakeAppSettings(), NullLogger<SimilarSeriesService>.Instance),
@@ -140,6 +141,34 @@ public sealed class SeriesAfterServiceTests : IDisposable
         Assert.Equal([$"story {Sequel}", $"feel {Feel}"], Kinds(after));
         Assert.Equal(owned, after!.Picks[0].SeriesId);
         Assert.Null(after.Picks[1].SeriesId);
+    }
+
+    [Fact]
+    public async Task A_series_in_a_folder_the_reader_may_not_see_is_not_offered_to_add()
+    {
+        Own(Sequel);
+        using (var db = _db.NewContext())
+        {
+            var folder = db.Series.Where(s => s.Id == _series).Select(s => s.RootFolderId).Single();
+            db.UserRootFolders.Add(new UserRootFolder { UserId = _user, RootFolderId = folder });
+            db.SaveChanges();
+        }
+
+        Assert.Equal([$"author {SameAuthor}", $"feel {Feel}"], Kinds(await AfterAsync(allRootFolders: false)));
+    }
+
+    [Fact]
+    public async Task Of_two_copies_the_one_that_is_not_archived_counts()
+    {
+        var archived = Own(Sequel);
+        var kept = Own(Sequel);
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == archived).ArchivedAt = DateTime.UtcNow;
+            db.SaveChanges();
+        }
+
+        Assert.Equal(kept, (await AfterAsync())!.Picks[0].SeriesId);
     }
 
     [Fact]

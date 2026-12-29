@@ -4,6 +4,7 @@ using Maki.Api.Controllers;
 using Maki.Api.Dtos;
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -54,9 +55,10 @@ public sealed class RereadPassTests : IDisposable
         }
     }
 
-    private int AddChapter(decimal number)
+    private int AddChapter(decimal number, string language = "en")
     {
-        var path = Path.Combine(_root, $"{number}.cbz");
+        var name = $"{number}-{language}.cbz";
+        var path = Path.Combine(_root, name);
         using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
         {
             for (var page = 0; page < Pages; page++)
@@ -69,10 +71,10 @@ public sealed class RereadPassTests : IDisposable
         using var db = _db.NewContext();
         var chapter = new Chapter
         {
-            SeriesId = _series, Number = number, Language = "en", Wanted = true,
+            SeriesId = _series, Number = number, Language = language, Wanted = true,
             ChapterFile = new ChapterFile
             {
-                SeriesId = _series, RelativePath = $"{number}.cbz", Size = new FileInfo(path).Length,
+                SeriesId = _series, RelativePath = name, Size = new FileInfo(path).Length,
                 SourceName = "Test", DateAdded = DateTime.UtcNow,
             },
         };
@@ -129,8 +131,21 @@ public sealed class RereadPassTests : IDisposable
     {
         var db = _db.NewContext(user);
         return await new SeriesEndingService(db).ForAsync(
-            user, db.Series.AsNoTracking().Single(s => s.Id == _series), () => Task.FromResult(false), None);
+            user, db.Series.AsNoTracking().Single(s => s.Id == _series), () => Task.FromResult(false), true, None);
     }
+
+    private void Edit(Action<MakiDbContext> change)
+    {
+        using var db = _db.NewContext();
+        change(db);
+        db.SaveChanges();
+    }
+
+    private void RemoveFile(int chapterId) => Edit(db =>
+    {
+        var gone = db.Chapters.Single(c => c.Id == chapterId);
+        (gone.ChapterFileId, gone.FileRemovedAt) = (null, DateTime.UtcNow);
+    });
 
     [Fact]
     public async Task Starting_offers_the_first_chapter_on_disk_and_keeps_every_read_mark()
@@ -243,18 +258,55 @@ public sealed class RereadPassTests : IDisposable
         await ReadAsync(_chapters);
         await StartAsync();
         await ReadAsync(_chapters[0]);
-        using (var db = _db.NewContext())
-        {
-            var gone = db.Chapters.Single(c => c.Id == _chapters[1]);
-            (gone.ChapterFileId, gone.FileRemovedAt) = (null, DateTime.UtcNow);
-            db.SaveChanges();
-        }
+        RemoveFile(_chapters[1]);
 
         Assert.Equal(_chapters[2], await NextAsync());
         await ReadAsync(_chapters[2]);
 
         Assert.Null(Started());
         Assert.Equal(2, Events(StatsEventType.SeriesFinished));
+    }
+
+    [Fact]
+    public async Task With_its_last_chapter_removed_the_series_stands_finished_and_can_be_started_again()
+    {
+        await ReadAsync(_chapters);
+        await StartAsync();
+        await ReadAsync(_chapters[0], _chapters[1]);
+        RemoveFile(_chapters[2]);
+
+        Assert.Equal(SeriesEndingDto.Finished, (await EndingAsync())?.State);
+
+        Assert.Equal(_chapters[0], await StartAsync());
+        Assert.Equal((0, 2), (await EndingAsync())!.Reread is { } r ? (r.Read, r.Total) : default);
+    }
+
+    [Fact]
+    public async Task A_chapter_in_two_languages_counts_once()
+    {
+        var copy = AddChapter(1, "de");
+        await ReadAsync([copy, .. _chapters]);
+        await StartAsync();
+        Assert.Equal((0, 3), (await EndingAsync())!.Reread is { } before ? (before.Read, before.Total) : default);
+
+        await ReadAsync(_chapters[0]);
+
+        Assert.Equal((1, 3), (await EndingAsync())!.Reread is { } after ? (after.Read, after.Total) : default);
+    }
+
+    [Fact]
+    public async Task A_cleanup_under_way_is_waited_for_before_a_chapter_is_offered()
+    {
+        await ReadAsync(_chapters);
+        Task<int> starting;
+        using (await SeriesLocks.SeriesAsync(_series, None))
+        {
+            starting = StartAsync();
+            Assert.True(SpinWait.SpinUntil(() => SeriesLocks.SeriesUsers(_series) == 2, TimeSpan.FromSeconds(2)));
+            RemoveFile(_chapters[0]);
+        }
+
+        Assert.Equal(_chapters[1], await starting);
     }
 
     [Fact]
@@ -421,6 +473,19 @@ public sealed class RereadPassTests : IDisposable
             db.SaveChanges();
         }
 
+        Assert.Equal(SeriesEndingDto.Finished, (await EndingAsync())?.State);
+    }
+
+    [Fact]
+    public async Task A_source_with_only_the_first_chapters_finishes_nothing_until_the_reader_says_so()
+    {
+        Edit(db => db.Series.Single().TotalChapters = 100);
+        await ReadAsync(_chapters);
+        Assert.True(_db.NewContext().ReadingStates.Single().Finished);
+
+        Assert.Null(await EndingAsync());
+
+        Edit(db => db.UserSeriesStates.IgnoreQueryFilters().Single(s => s.UserId == Reader1).Status = ReadingStatus.Completed);
         Assert.Equal(SeriesEndingDto.Finished, (await EndingAsync())?.State);
     }
 

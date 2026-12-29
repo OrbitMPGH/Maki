@@ -38,14 +38,17 @@ public sealed record SeriesEndingDto(
 public class SeriesEndingService(MakiDbContext db)
 {
     public async Task<SeriesEndingDto?> ForAsync(
-        int userId, Series series, Func<Task<bool>> expectsMore, CancellationToken ct)
+        int userId, Series series, Func<Task<bool>> expectsMore, bool unmonitorSpecials, CancellationToken ct)
     {
-        if (await RereadPass.StartAsync(db, series.Id, ct) is { } start)
+        // With its last chapters marked by hand, deleted or archived there is nothing left to read again, so
+        // the page says how the series stands. An undo or a restored file brings the reading back.
+        if (await RereadPass.StartAsync(db, series.Id, ct) is { } start &&
+            await new ContinueReadingService(db).NextForAsync(series.Id, ct, followPass: true) is { } next)
         {
-            return await AgainAsync(userId, series, start, ct);
+            return await AgainAsync(userId, series, start, next, ct);
         }
 
-        if (!await SeriesCompletion.EndedAsync(db, userId, series, expectsMore, ct))
+        if (!await SeriesCompletion.EndedAsync(db, userId, series, expectsMore, unmonitorSpecials, ct))
         {
             return null;
         }
@@ -81,12 +84,25 @@ public class SeriesEndingService(MakiDbContext db)
             SeriesEndingDto.Finished, last, seconds > 0 ? seconds : null, sittings > 0 ? sittings : null, first, null);
     }
 
-    private async Task<SeriesEndingDto> AgainAsync(int userId, Series series, DateTime start, CancellationToken ct)
+    private async Task<SeriesEndingDto> AgainAsync(
+        int userId, Series series, DateTime start, NextChapter next, CancellationToken ct)
     {
-        var read = await db.ChapterProgress.AsNoTracking()
-            .CountAsync(p => p.UserId == userId && p.SeriesId == series.Id && p.Completed && p.CompletedAt > start &&
-                             db.Chapters.Any(c => c.Id == p.ChapterId && (c.ChapterFileId != null || c.FileRemovedAt != null)), ct);
-        var left = (await new ContinueReadingService(db).NextForAsync(series.Id, ct, followPass: true))?.UnreadChapters ?? 0;
+        var chapters = await db.Chapters.AsNoTracking()
+            .Where(c => c.SeriesId == series.Id && (c.ChapterFileId != null || c.FileRemovedAt != null))
+            .Select(c => new
+            {
+                c.Id, c.Number, c.Volume,
+                Read = db.ChapterProgress.Any(p =>
+                    p.UserId == userId && p.ChapterId == c.Id && p.Completed && p.CompletedAt > start),
+            })
+            .ToListAsync(ct);
+
+        // A chapter on disk in two languages is one to read, so both figures count it once.
+        int Count(Func<int, bool, bool> of) => chapters.Where(c => of(c.Id, c.Read))
+            .Select(c => ContinueReadingService.SlotOf(c.Number, c.Volume) is { } slot ? (slot.Number, slot.Volume, 0) : (0m, null, c.Id))
+            .Distinct().Count();
+        var read = Count((_, read) => read);
+        var left = Count((id, _) => next.UnreadChapterIds.Contains(id));
 
         var rows = await RowsAsync(userId, series, ct);
         var (finishes, _) = await EventsAsync(userId, series.Id, ct);

@@ -118,7 +118,8 @@ export function growInto({ cover, poster, frame, words }: {
   // The window grows from its middle as its details arrive, and takes the poster with it.
   const follow = new ResizeObserver(() => {
     const next = restingPlace(poster, frame)
-    if (!farApart(to, next)) return
+    // Turned into a phone's sheet on the way: the copy lands where the poster was.
+    if (next.width === 0 || !farApart(to, next)) return
     to = next
     flight.copy.flyTo(to)
   })
