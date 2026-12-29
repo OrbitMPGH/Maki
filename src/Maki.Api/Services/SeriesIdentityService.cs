@@ -2,6 +2,7 @@ using System.Globalization;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Maki.Api.Services;
 
@@ -83,7 +84,8 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
     /// Settles what a metadata refresh applied to <paramref name="series"/> changed about its identity. A MangaBaka
     /// id the dump merged into one another series already holds is not adopted, since two series on one id is
     /// what linking refuses; when the identity did change, the activity rows are re-keyed so the series' stats do
-    /// not split in two. Run in the transaction that saves the refresh.
+    /// not split in two. A tracker id the refresh added or corrected replaces an automatic match even when the
+    /// identity stayed. Run in the transaction that saves the refresh, before the save.
     /// </summary>
     internal static async Task SettleRefreshAsync(
         MakiDbContext db, Series series, int? mangaBakaIdBefore, string keyBefore, CancellationToken ct)
@@ -97,8 +99,19 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
             series.MangaBakaId = mangaBakaIdBefore;
         }
 
-        await RekeyAsync(db, series, keyBefore, ct);
+        if (SeriesIdentity.For(series) != keyBefore)
+        {
+            await RekeyAsync(db, series, keyBefore, ct);
+        }
+        else if (TrackerIdChanged(db.Entry(series)))
+        {
+            await DropStaleMappingsAsync(db, series, anotherWork: false, ct);
+        }
     }
+
+    private static bool TrackerIdChanged(EntityEntry<Series> entry) =>
+        entry.Property(s => s.AniListId).IsModified || entry.Property(s => s.MalId).IsModified ||
+        entry.Property(s => s.KitsuId).IsModified || entry.Property(s => s.MangaUpdatesId).IsModified;
 
     private static async Task RekeyAsync(MakiDbContext db, Series series, string oldKey, CancellationToken ct)
     {

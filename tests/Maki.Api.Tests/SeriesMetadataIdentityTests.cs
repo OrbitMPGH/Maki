@@ -196,6 +196,34 @@ public class SeriesMetadataIdentityTests : IDisposable
         Assert.Equal(bob, (await read.ScrobbleSyncStates.IgnoreQueryFilters().SingleAsync()).UserId);
     }
 
+    // With a MangaBaka id the identity stays the same when AniList's id arrives later.
+    [Fact]
+    public async Task A_tracker_id_that_arrives_later_replaces_the_match_searched_for_it()
+    {
+        var id = _db.SeedSeries("Harbour", configure: s => s.MangaBakaId = 1);
+        var alice = _db.SeedUser("alice");
+        await using (var db = _db.NewContext())
+        {
+            db.ReadingStates.Add(new ReadingState { UserId = alice, SeriesId = id, KavitaSeriesId = 7, Title = "Harbour" });
+            db.ScrobbleMappings.AddRange(Match(alice, 7, "anilist", "100", "search"), Match(alice, 7, "mal", "5", "search"));
+            await db.SaveChangesAsync();
+        }
+
+        async Task<List<string>> RefreshAsync(Action<Series> apply)
+        {
+            await using var db = _db.NewContext();
+            var series = await db.Series.SingleAsync(s => s.Id == id);
+            var key = SeriesIdentity.For(series);
+            apply(series);
+            await SeriesIdentityService.SettleRefreshAsync(db, series, 1, key, CancellationToken.None);
+            await db.SaveChangesAsync();
+            return await db.ScrobbleMappings.IgnoreQueryFilters().OrderBy(m => m.Service).Select(m => m.Service).ToListAsync();
+        }
+
+        Assert.Equal(["anilist", "mal"], await RefreshAsync(s => s.Title = "Harbour Town"));
+        Assert.Equal(["mal"], await RefreshAsync(s => s.AniListId = 200));
+    }
+
     // The new entry often has no id for a tracker, and the old match was then kept and used.
     [Fact]
     public async Task A_series_matched_to_another_work_drops_automatic_matches_it_has_no_id_for()
