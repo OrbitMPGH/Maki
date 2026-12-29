@@ -9,8 +9,10 @@ import {
   useBottomEdgeOwner,
   useBottomEdgePx,
   useBottomEdgeReader,
+  useCoversWindow,
   usePhoneBar,
   usePhoneBarHere,
+  useWindowCovered,
   type BottomEdgeOwner,
 } from './pageEdges'
 
@@ -142,6 +144,20 @@ test('those who only need to know are told', async () => {
   await page(output)
   expect(told()).toBe('0 browsing none')
   expect(document.documentElement.hasAttribute('data-phone-bar')).toBe(false)
+})
+
+test('what lies over the bars is told, also when two do', async () => {
+  const Cover = () => {
+    useCoversWindow()
+    return null
+  }
+  const Above = () => <output>{useWindowCovered() ? 'covered' : 'open'}</output>
+  await page([<Above key="above" />, <Cover key="one" />, <Cover key="two" />])
+  expect(host.querySelector('output')?.textContent).toBe('covered')
+  await page([<Above key="above" />, <Cover key="one" />])
+  expect(host.querySelector('output')?.textContent).toBe('covered')
+  await page([<Above key="above" />])
+  expect(host.querySelector('output')?.textContent).toBe('open')
 })
 
 test('nothing watches the document', async () => {

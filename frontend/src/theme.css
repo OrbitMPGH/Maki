@@ -1089,6 +1089,10 @@ strong {
   transition-duration: var(--dur-slow), var(--dur-slow), var(--dur-slow), var(--dur-base);
   transition-timing-function: var(--ease), var(--ease-move), var(--ease-move), var(--ease-move);
 }
+/* A bar below them that comes or goes. */
+.maki-toaster {
+  transition: bottom var(--dur-medium) var(--ease-move);
+}
 .maki-toaster [data-sonner-toast] > .maki-toast {
   width: 100%;
   transition: opacity var(--dur-base) var(--ease-move);
@@ -1137,7 +1141,7 @@ strong {
 /* Each cover past the first lies over the one before it. */
 .maki-undo-covers > .thumb + .thumb {
   margin-inline-start: -20px;
-  box-shadow: 0 0 0 2px var(--undo-ground);
+  box-shadow: 0 0 0 2px var(--undo-ground, var(--surface-2));
 }
 .maki-undo[data-failed] {
   --undo-tone: var(--danger);
@@ -1191,6 +1195,73 @@ strong {
 }
 .maki-undo-close {
   margin-inline-start: -6px;
+}
+/* An add, followed until it can be read (components/discover/followAdds.tsx). The words, the button and the bar
+   change in place, so the cover's height is the toast's and the ground takes the tone of the step. */
+.maki-follow {
+  position: relative;
+  overflow: hidden;
+  /* A line that wraps to two fits, so the toast is as tall at every step. */
+  min-block-size: 88px;
+}
+.maki-toaster [data-sonner-toast] > .maki-follow {
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    background-color var(--dur-medium) var(--ease-move),
+    border-color var(--dur-medium) var(--ease-move);
+}
+.maki-follow-swap {
+  display: grid;
+  min-width: 0;
+}
+.maki-follow-swap > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.maki-follow-text {
+  align-items: center;
+}
+.maki-follow-text .maki-undo-title {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A long name ends in dots. Why something failed is said in full. */
+.maki-follow-text .maki-undo-line:not([data-tone='danger']) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* On a phone the counts of several adds take the place of their names. */
+@media (max-width: 47.9375em) {
+  .maki-follow[data-many] .maki-undo-title {
+    white-space: normal;
+  }
+  .maki-follow[data-many] .maki-undo-line:not([data-tone='danger'], [data-tone='warn']) {
+    display: none;
+  }
+}
+.maki-follow-button {
+  justify-items: end;
+}
+.maki-undo-line[data-tone='info'] {
+  color: var(--info);
+}
+.maki-undo-line[data-tone='ok'] {
+  color: var(--ok);
+}
+.maki-undo-line[data-tone='warn'] {
+  color: var(--warn);
+}
+.maki-undo-line[data-tone='danger'] {
+  color: var(--danger-fg);
+}
+.maki-follow-bar {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  --bar-track: transparent;
 }
 .maki-undo-also {
   display: flex;
@@ -4242,7 +4313,7 @@ img[data-fade] {
 
 /* Next up, joined to the foot of the hero card: the card gives up its bottom corners and the tray
    carries them, a step darker than the card so it reads as the card's lower deck, split from it by
-   a hairline. It keeps a real SectionHeader for the heading and the rail's arrows, set smaller here. */
+   a hairline. It keeps a real SectionHeader for the heading, set smaller here. */
 .continue-lead:has(> .continue-tray) > .continue-hero {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
@@ -8162,9 +8233,6 @@ button.tag-chip.site-chip:hover {
   align-items: center;
   gap: 10px;
 }
-.section-header-end:not(:has(> .section-header-action)):has(> .section-header-arrows:empty) {
-  display: none;
-}
 /* A status line in the action slot (Scrobble's sync times) wraps instead of pushing a phone page
    wider than the screen. */
 .section-header-end:has(.section-header-status),
@@ -8257,92 +8325,97 @@ button.tag-chip.site-chip:hover {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m184.49 136.49l-80 80a12 12 0 0 1-17-17L159 128L87.51 56.49a12 12 0 1 1 17-17l80 80a12 12 0 0 1-.02 17'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-/* The slot `Rail` portals its prev/next buttons into. Empty for a rail that fits, or a header with
-   no rail under it, and then it takes no room. */
-.section-header-arrows {
-  display: flex;
-  flex-shrink: 0;
-  gap: 6px;
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move);
-}
-.section-header-arrows:empty {
-  display: none;
-}
-.section-header-arrows[data-hover],
-.section-header-arrows:focus-within {
-  opacity: 1;
-}
-@media (hover: none) {
-  .section-header-arrows {
-    opacity: 1;
-  }
-}
-/* The arrows float over the end of the rule rather than reserve their width while hidden, so the
-   rule reaches the content edge (or the action) and only gives way while they show. Beside an action
-   they sit just before it, which keeps the action flush with the content edge on every header. */
-.section-header-end:not(:has(> .section-header-action)) {
-  position: absolute;
-  inset-inline-end: 0;
-  top: 50%;
-  translate: 0 -50%;
-}
-.section-header-end:has(> .section-header-action) {
+/* --- Rails: the buttons on their edges ------------------------------------------ */
+/* Not a block formatting context: the scroller's margins still collapse with its neighbours'. */
+.rail {
   position: relative;
 }
-.section-header-end:has(> .section-header-action) > .section-header-arrows {
-  position: absolute;
-  inset-inline-end: calc(100% + 10px);
-  top: 50%;
-  translate: 0 -50%;
-}
-.section-header-rule {
-  clip-path: inset(0 0 0 0);
-  transition: clip-path var(--dur-base) var(--ease-move);
-}
-/* Clipped rather than shortened, so the header never re-lays out under a passing pointer. */
-.section-header:has(> .section-header-end > .section-header-arrows:is([data-hover], :focus-within))
-  > .section-header-rule {
-  clip-path: inset(0 76px 0 0);
-}
-@media (hover: none) {
-  .section-header:has(> .section-header-end > .section-header-arrows:not(:empty)) > .section-header-rule {
-    clip-path: inset(0 76px 0 0);
-  }
-}
+/* A round button on each edge with more behind it, at the middle of the covers (`top` comes from
+   `Rail`). It lies above the fade and only as large as it looks, so a press beside it still reaches
+   the card. */
 .rail-arrow {
+  position: absolute;
+  z-index: 2;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
-  color: var(--ink-2);
+  color: var(--ink);
   box-shadow: var(--shadow-card);
   cursor: pointer;
+  opacity: 0;
+  /* Visible at once when an end opens up, or it can't take the focus from the other one. Third, for
+     the reduced-motion list. */
   transition:
+    opacity var(--dur-base) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move),
+    visibility 0s,
     color var(--dur-base) var(--ease-move),
-    border-color var(--dur-base) var(--ease-move),
     scale var(--dur-fast) var(--ease);
 }
-.rail-arrow:hover:not(:disabled) {
-  border-color: var(--border-strong);
+.rail-arrow[data-side='back'] {
+  inset-inline-start: -10px;
+}
+.rail-arrow[data-side='on'] {
+  inset-inline-end: -10px;
+}
+/* Over the rail or its heading, with at most one row between them. A heading further up belongs to
+   another rail. */
+.rail:is(:hover, :has(:focus-visible)) > .rail-arrow,
+.section-header:hover + .rail > .rail-arrow,
+.section-header:hover + * > .rail > .rail-arrow,
+.section-header:hover + :not(.rail) + .rail > .rail-arrow,
+.section-header:hover + :not(.rail) + * > .rail > .rail-arrow {
+  opacity: 1;
+}
+/* An end that was reached. It stays under the pointer until it has faded, so one press too many
+   doesn't open the cover behind it. */
+.rail > .rail-arrow[data-off] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move),
+    visibility 0s var(--dur-slow);
+}
+.rail-arrow:hover {
+  background: var(--surface-2);
   color: var(--ink-hi);
 }
 .rail-arrow:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.rail-arrow:disabled {
-  opacity: 0.4;
-  cursor: default;
+[dir='rtl'] .rail-arrow > svg {
+  transform: scaleX(-1);
+}
+@media (hover: none) {
+  .rail-arrow {
+    display: none;
+  }
+}
+/* `data-fade-start` is the edge reading starts from, so the fades of `.discover-rail` turn around. */
+[dir='rtl'] .discover-rail:is([data-fade-start], [data-fade-end]) {
+  --rail-mask: linear-gradient(
+    to left,
+    transparent var(--rail-edge-start, 0px),
+    #000 calc(var(--rail-edge-start, 0px) + var(--rail-fade-start)),
+    #000 calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end)),
+    rgb(0 0 0 / 0.25) calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.5),
+    transparent calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.15)
+  );
+  -webkit-mask-image: var(--rail-mask);
+  mask-image: var(--rail-mask);
 }
 
 /* Below `xs` the title loses the shrinking contest to the rule and gets squeezed to nothing, so the
    rule drops out and the action moves under the title, right-aligned, only when both cannot share a
-   line. A phone swipes rails, so it skips the arrows and keeps the header to one row. */
+   line. */
 @media (max-width: 36em) {
   .section-header {
     flex-wrap: wrap;
@@ -8402,10 +8475,7 @@ button.tag-chip.site-chip:hover {
   .section-header-rule {
     display: none;
   }
-  .section-header-end,
-  .section-header-end:not(:has(> .section-header-action)) {
-    position: static;
-    translate: none;
+  .section-header-end {
     max-width: 100%;
     margin-left: auto;
   }
@@ -8417,22 +8487,11 @@ button.tag-chip.site-chip:hover {
   .section-header-end:has(> .section-header-action) {
     min-height: calc(var(--type-section-title) * 1.2);
   }
-  .section-header-end:has(> .section-header-action) > .section-header-arrows {
-    position: static;
-    translate: none;
-  }
   .section-header-action > .mantine-Button-root[data-variant='subtle']:last-child,
   .section-header-action > .mantine-Group-root > .mantine-Button-root[data-variant='subtle']:last-child {
     margin-inline-end: -6px;
   }
 }
-@media (max-width: 36em) and (hover: none) {
-  .section-header-arrows,
-  .section-header-end:not(:has(> .section-header-action)) {
-    display: none;
-  }
-}
-
 /* A label after the title, set by `SectionTagContext` (Home's catalogue rails in the tagged draft). */
 .section-header-tag {
   flex-shrink: 0;
@@ -12888,6 +12947,10 @@ button.import-plan-folder-head:hover {
 .catalogue-results-line:empty {
   display: none;
 }
+/* A note about the search is a sentence, longer than a phone is wide. */
+.catalogue-results-line .tag-chip {
+  white-space: normal;
+}
 .catalogue-results-count,
 .catalogue-ranked-lower {
   display: inline-flex;
@@ -13330,6 +13393,9 @@ button.import-plan-folder-head:hover {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: 2px;
   border-radius: var(--radius-2xs);
+}
+.series-detail-source-panel {
+  scroll-margin-top: calc(var(--page-top-edge) + 16px);
 }
 .series-detail-files .file-table,
 .series-detail-source-panel .source-table,
@@ -14773,7 +14839,7 @@ button.import-plan-folder-head:hover {
   inset-inline-end: 20px;
   box-shadow: var(--shadow-object);
 }
-@media (max-width: 48em) {
+@media (max-width: 47.9375em) {
   .log-line-row {
     grid-template-columns: 6.5em 3em minmax(0, 1fr);
   }

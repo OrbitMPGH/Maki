@@ -23,6 +23,7 @@ import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
 import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { useFollowedAdd } from '../../lib/followedAdds'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useLabel } from '../../i18n-context'
@@ -121,7 +122,8 @@ function openWith(onOpen: OpenItem, item: RecommendationItem, savedFrom?: Shortl
   else onOpen(item)
 }
 
-function cardLabel(title: string, owned: boolean, saved: boolean): string {
+function cardLabel(title: string, owned: boolean, saved: boolean, onItsWay: boolean): string {
+  if (onItsWay) return now`View ${title}, on its way`
   if (owned) return now`View ${title}`
   return saved ? now`View ${title}, on your shortlist` : now`View and add ${title}`
 }
@@ -173,6 +175,12 @@ function CardTools({
       </button>
     </div>
   )
+}
+
+/** Added during this visit, and nothing can be read yet. */
+export function useOnItsWay(providerId: string): boolean {
+  const mark = useFollowedAdd(providerId)
+  return mark === 'adding' || mark === 'onItsWay'
 }
 
 /** A fact about the title, in the corner where the buttons come up. */
@@ -227,8 +235,6 @@ interface CardProps {
   savedFrom?: ShortlistSource
   /** For results the reader asked for (search, a creator): they can be saved, but "Not for me" answers a suggestion. */
   saveOnly?: boolean
-  /** Added, and nothing can be read yet. */
-  onItsWay?: boolean
   /** The card is itself the item of its grid, so `Reflow` moves it. In a rail the element around it is. */
   reflow?: boolean
 }
@@ -251,7 +257,6 @@ function CatalogueCard({
   saveOnly = false,
   reflow = false,
   trackSeen = true,
-  onItsWay = false,
   className = 'cover-card discover-card',
   reason,
   children,
@@ -270,6 +275,7 @@ function CatalogueCard({
   const owned = inLibrarySeriesId != null
   const { title, providerId } = item
   const cover = posterUrl(item)
+  const onItsWay = useOnItsWay(providerId)
   const { saved, usable, toggle } = useShortlistToggle(providerId, title, savedFrom, cover)
   const seenRef = useSeenCard<HTMLDivElement>(providerId, trackSeen && !owned)
   const offered = !owned && !onItsWay && usable
@@ -289,7 +295,7 @@ function CatalogueCard({
       <button
         type="button"
         className="discover-card-action"
-        aria-label={cardLabel(title, owned, saved)}
+        aria-label={cardLabel(title, owned, saved, onItsWay)}
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {offered && (
@@ -375,7 +381,9 @@ export const RecommendationRow = memo(function RecommendationRow({
   const thumbSize = density === 'compact' ? 48 : density === 'comfortable' ? 72 : 56
   const { totalChapters, title, providerId } = item
   const cover = posterUrl(item)
+  const onItsWay = useOnItsWay(providerId)
   const { saved, usable, toggle } = useShortlistToggle(providerId, title, savedFrom, cover)
+  const offered = !owned && !onItsWay && usable
 
   // Same shape as the card: one button covers the row and opens it, and the save button is a
   // sibling stacked above it, so no control sits inside another.
@@ -383,12 +391,12 @@ export const RecommendationRow = memo(function RecommendationRow({
     <div
       className={`series-row discover-row ${density}`}
       data-reflow={reflow ? `title:${providerId}` : undefined}
-      {...(!owned && usable && !saveOnly && cardPress({ providerId, title, cover, savedFrom }))}
+      {...(offered && !saveOnly && cardPress({ providerId, title, cover, savedFrom }))}
     >
       <button
         type="button"
         className="discover-row-action"
-        aria-label={cardLabel(title, owned, saved)}
+        aria-label={cardLabel(title, owned, saved, onItsWay)}
         onClick={() => (owned ? navigate(`/series/${inLibrarySeriesId}`) : openWith(onOpen, item, savedFrom))}
       />
       <Thumb
@@ -409,9 +417,13 @@ export const RecommendationRow = memo(function RecommendationRow({
           <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}>
             {label(status.label)}
           </LightBadge>
-          {owned && (
-            <span className="cover-badge cover-badge-circle" data-tip={t`In library`} style={{ flexShrink: 0 }}>
-              <IconCheck size={12} />
+          {(owned || onItsWay) && (
+            <span
+              className="cover-badge cover-badge-circle"
+              data-tip={onItsWay ? t`On its way` : t`In library`}
+              style={{ flexShrink: 0 }}
+            >
+              {onItsWay ? <IconDownload size={12} /> : <IconCheck size={12} />}
             </span>
           )}
         </div>
@@ -430,7 +442,7 @@ export const RecommendationRow = memo(function RecommendationRow({
         </div>
       </div>
 
-      {!owned && usable && (
+      {offered && (
         <button
           type="button"
           className="row-shortlist"
@@ -569,7 +581,7 @@ export function engineReason(item: RecommendationItem): Pick<EngineWhy, 'Glyph' 
   return known ? engineWhy(item) : null
 }
 
-const leadLine = (tag: string) => now`You like ${tag}`
+export const leadLine = (tag: string) => now`You like ${tag}`
 const secondLine = ({ second, brief, text }: EngineWhy) => second ?? brief ?? text
 
 /** The reason of a row in a list: what its card would say, on one line. `lead` is the tag from `useLeads`. */

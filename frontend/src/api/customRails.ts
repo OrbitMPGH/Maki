@@ -174,8 +174,10 @@ export function useDeleteCustomRail() {
   })
 }
 
+export const customRailItemsKey = (id: number, limit: number) => ['custom-rail-items', id, limit]
+
 export function useCustomRailItems(id: number, limit: number, enabled = true) {
-  return useApiQuery<CustomRailItems>(['custom-rail-items', id, limit], `/rails/${id}/items?limit=${limit}`, {
+  return useApiQuery<CustomRailItems>(customRailItemsKey(id, limit), `/rails/${id}/items?limit=${limit}`, {
     enabled,
     staleTime: 60 * 1000,
     retry: false,

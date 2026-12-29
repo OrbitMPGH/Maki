@@ -87,10 +87,7 @@ function sliceForOrigin(file: string): CatalogSlice {
   ) {
     return 'ops'
   }
-  if (
-    norm === 'src/pages/DiscoverPage.tsx' ||
-    (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx')
-  ) {
+  if (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx') {
     return 'discover'
   }
   if (

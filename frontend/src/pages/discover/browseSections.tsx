@@ -30,6 +30,7 @@ import {
   IconUsers,
 } from '../../lib/icons'
 import { railSubtitle } from '../../lib/railSubtitle'
+import { RailEndCard } from '../../components/ui/RailEndCard'
 
 /*
  * The sections of the Browse tab, one component each. Every prop is a value or a stable function, so
@@ -71,13 +72,14 @@ export const RecentSection = memo(function RecentSection({
   // The rail's shared reason and the subtitle are plain text, so a change of language has to draw this again.
   useLanguage()
   if (!rail) return loading ? <RailSkeleton engine title /> : null
+  if (items.length === 0 && seed == null) return null
   return (
     <div>
       <SectionHeader
         icon={IconLibrary}
         title={rail.title}
         count={items.length}
-        action={<ShowAll onClick={() => onShowAll(seed != null ? { ...rail, seedIds: [seed] } : rail)} />}
+        action={<ShowAll onClick={() => onShowAll({ ...rail, openSeed: seed })} />}
         chevron
       />
       {/* The covers of the series this was built from, with the server's prose subtitle as the
@@ -95,7 +97,14 @@ export const RecentSection = memo(function RecentSection({
       {itemsPending ? (
         <RailSkeleton engine />
       ) : (
-        <EngineRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('recent')} fromShelf={seed == null} />
+        <EngineRailRow
+          items={items}
+          seriesIdFor={seriesIdFor}
+          onOpen={onOpen}
+          savedFrom={sectionSource('recent')}
+          fromShelf={seed == null}
+          end={<RailEndCard of={rail.title} items={items} onClick={() => onShowAll({ ...rail, openSeed: seed })} />}
+        />
       )}
     </div>
   )

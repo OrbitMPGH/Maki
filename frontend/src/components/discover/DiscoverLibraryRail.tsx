@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
-import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
+import { IconArrowRight, IconBook, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
 import { rememberCoverFlight } from '../../lib/pageTransition'
@@ -22,6 +22,7 @@ import { formatBytes } from '../../format'
 import { RestoreArchivedButton, useIsArchivedSeries } from './ArchivedRestore'
 import { Callout } from '../ui/Callout'
 import { Tooltip } from '../ui/Tooltip'
+import { readLabel, useReadyChapter } from './followAdds'
 import type { AddToLibrary } from './useAddToLibrary'
 
 /** The add card's pages: Folder, Incognito and Automation open from the first; Quality from Automation. */
@@ -103,6 +104,15 @@ export function DiscoverLibraryRail({
   }, [confirmingAdd])
 
   const showOwned = seriesId != null && !confirmingAdd
+  // Its first chapter arrived while the window is open. The panel grows for the second button as it
+  // shrank after the add, so it is measured before the button is there.
+  const nowReady = useReadyChapter(seriesId)
+  const [ready, setReady] = useState(nowReady)
+  useEffect(() => {
+    if (nowReady === ready) return
+    if (showOwned) prevHeightRef.current = panelRef.current?.offsetHeight ?? null
+    setReady(nowReady)
+  }, [nowReady, ready, showOwned])
   const archived = useIsArchivedSeries(seriesId)
   const shownMonitorMode = flow.monitorMode
   const myRequest = latestRequestFor(
@@ -121,6 +131,12 @@ export function DiscoverLibraryRail({
       onClose()
       navigate(`/series/${seriesId}`)
     }
+  }
+
+  const read = () => {
+    if (!ready) return
+    onClose()
+    navigate(`/read/${ready.id}`)
   }
 
   const request = () => {
@@ -187,7 +203,7 @@ export function DiscoverLibraryRail({
       for (const a of anims) a.cancel()
       panel.style.removeProperty('overflow')
     }
-  }, [showOwned])
+  }, [showOwned, ready])
 
   // Layout, not passive: the modal has to know before the card starts growing, or it takes the first
   // frame of the new page's height for the band's.
@@ -225,7 +241,11 @@ export function DiscoverLibraryRail({
 
   // The bar repeats only a one-press action. A request needs its form, so it stays up in the card.
   const barAction =
-    showOwned ? (
+    showOwned && ready ? (
+      <Button size="sm" leftSection={<IconBook size={16} />} onClick={read}>
+        {readLabel(ready)}
+      </Button>
+    ) : showOwned ? (
       <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => goToLibrary(true)}>
         {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
       </Button>
@@ -283,9 +303,14 @@ export function DiscoverLibraryRail({
           <PanelTitle order={2}>
             <Trans>In your library</Trans>
           </PanelTitle>
+          {ready && (
+            <Button fullWidth mb="xs" leftSection={<IconBook size={16} />} onClick={read}>
+              {readLabel(ready)}
+            </Button>
+          )}
           <Button
             fullWidth
-            variant="light"
+            variant={ready ? 'default' : 'light'}
             rightSection={<IconArrowRight size={16} />}
             onClick={() => goToLibrary(false)}
           >

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Box, Button, Group, Title, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
@@ -40,7 +41,7 @@ import {
   type RecommendationItem,
 } from '../api/hooks'
 import { useCustomRails } from '../api/customRails'
-import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
+import { AddRailButton, customRailHeld, CustomRailSection } from '../components/rails/CustomRailSection'
 import type { CatalogueSeed } from '../components/CatalogueBrowser'
 import { useLayoutDraft } from '../components/layout/useLayoutDraft'
 import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
@@ -50,23 +51,26 @@ import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '../components/home/homeSe
 import { useReadTracking } from '../api/reader'
 import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
 import { warmDiscoverDetailModal } from '../components/discover/discoverDetailModalChunk'
-import { FollowingRail } from '../components/discover/FollowingRail'
+import { FollowingRail, useFollowingHeld } from '../components/discover/FollowingRail'
 import { ContinueHero, ContinueHeroEmpty, ContinueHeroSkeleton, type HeroQueue } from '../components/home/ContinueHero'
 import { ContinueRail } from '../components/home/ContinueRail'
 import { DiscoverZone, type HomeSeparation } from '../components/home/HomeZones'
 import { OfflineHome } from '../components/home/OfflineHome'
 import { AnimeResumeExpandModal, AnimeResumeRail, AnimeTicketsSkeleton } from '../components/home/AnimeResumeRail'
 import { ReadingWeeks, ReadingWeeksPlaceholder, rollingWeeks } from '../components/home/ReadingWeeks'
-import { RecentlyAddedRail } from '../components/home/RecentlyAddedRail'
+import { RECENT_FULL_LIST, RecentlyAddedRail } from '../components/home/RecentlyAddedRail'
 import { RewindCard } from '../components/home/RewindCard'
-import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../components/ui/DiscoverRail'
+import type { OpenItem } from '../components/ui/DiscoverRail'
 import { ANIME_SOURCE, OTHER_SOURCE, homeSectionSource, type ShortlistSource } from '../api/shortlist'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError } from '../components/ui/ListState'
 import { Note } from '../components/ui/Note'
+import { RailEndCard } from '../components/ui/RailEndCard'
+import type { HeldBySection } from '../components/ui/railPairs'
 import { RailSkeleton } from '../components/ui/RailSkeleton'
 import { SectionHeader, SectionTagContext } from '../components/ui/SectionHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { CatalogueRail } from '../components/ui/WideCard'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { useConnectivity } from '../lib/connectivity'
 import { useLastExit } from '../lib/reflow'
@@ -75,6 +79,7 @@ import { useOfflineChapters } from '../pwa/offlineChapters'
 
 /** How many catalogue picks each borrowed Discover rail shows before "Show all". */
 const RAIL_SIZE = 20
+const POPULAR_FULL_LIST: { catalogueSeed: CatalogueSeed } = { catalogueSeed: { sort: 'popular', filters: {} } }
 /** Fewer popular titles than this don't fill a row, so the section goes. */
 const POPULAR_LEAST = 4
 
@@ -201,6 +206,8 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   }, [connectivity, refetchSeries])
 
   const continueReading = reading?.continueReading ?? []
+  const followingHeld = useFollowingHeld(needsDiscover && on('following') && !homeBundlePending, RAIL_SIZE)
+  const queryClient = useQueryClient()
 
   // The server left out what the library held; what was added since goes here.
   const popularFresh = (rails?.find((r) => r.key === 'popular')?.items ?? []).filter((i) => seriesIdFor(i) === null)
@@ -324,7 +331,13 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ) : (
       recent && recent.length > 0 && (
         <>
-          <SectionHeader icon={IconBookmarks} title={t`Recently added`} count={recent.length} />
+          <SectionHeader
+            icon={IconBookmarks}
+            title={t`Recently added`}
+            count={recent.length}
+            action={<ShowAllLink to={RECENT_FULL_LIST} />}
+            chevron
+          />
           <RecentlyAddedRail items={recent} />
         </>
       )
@@ -374,12 +387,21 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       youMightLike.length > 0 && (
         <>
           <SectionHeader icon={IconCompass} title={t`You might like`} action={<ShowAllLink to="/discover/recommended" />} chevron />
-          <EngineRailRow
+          <CatalogueRail
+            engine
             items={youMightLike}
             seriesIdFor={seriesIdFor}
             onOpen={openDetail}
             savedFrom={homeSectionSource('recommended')}
             fromShelf
+            end={
+              <RailEndCard
+                of={t`You might like`}
+                items={youMightLike}
+                next={similar?.slice(RAIL_SIZE)}
+                to="/discover/recommended"
+              />
+            }
           />
         </>
       )
@@ -391,14 +413,24 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       popular.length > 0 && (
         <>
           <SectionHeader icon={IconFlame} title={t`Popular and not on your shelf`}
-            action={<ShowAllLink to="/add" state={{ catalogueSeed: { sort: 'popular', filters: {} } }} />}
+            action={<ShowAllLink to="/add" state={POPULAR_FULL_LIST} />}
             chevron
           />
-          <DiscoverRailRow
+          <CatalogueRail
             items={popular}
             seriesIdFor={seriesIdFor}
             onOpen={openDetail}
             savedFrom={homeSectionSource('popular')}
+            end={
+              <RailEndCard
+                of={t`Popular and not on your shelf`}
+                items={popular}
+                next={popularFresh.slice(RAIL_SIZE)}
+                order={t`Most popular`}
+                to="/add"
+                state={POPULAR_FULL_LIST}
+              />
+            }
           />
         </>
       )
@@ -425,6 +457,20 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     )
   }
 
+  // What each rail holds, so that two short ones share a row. The reading hero is no rail.
+  const countOf = (items: readonly unknown[] | undefined, loading: boolean) => ({ count: items?.length ?? (loading ? null : 0) })
+  const held: HeldBySection | undefined =
+    uiLoading || seriesLoading || homeBundlePending
+      ? undefined
+      : {
+          recent: countOf(recent, recentLoading),
+          fromanime: { ...countOf(fromAnime?.items, fromAnimeLoading), only: 'first' },
+          following: followingHeld,
+          recommended: countOf(youMightLike, recommendations.isLoading),
+          popular: countOf(rails && popular, railsLoading),
+          ...Object.fromEntries((homeRails ?? []).map((r) => [`rail:${r.id}`, customRailHeld(queryClient, r, RAIL_SIZE)])),
+        }
+
   const covers = (items: { coverUrl?: string | null; thumbUrl?: string | null }[] | undefined) =>
     (items ?? []).map((i) => i.thumbUrl ?? i.coverUrl ?? null)
   // Keep the sections in the same LayoutEditSurface frames in and out of edit mode (matching
@@ -441,6 +487,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       rails={homeRails ?? []}
       railLimit={RAIL_SIZE}
       render={(key) => renderSection(key as HomeLayoutKey)}
+      held={held}
       preview={(key) =>
         key === 'continue'
           ? covers(continueReading)

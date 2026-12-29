@@ -384,7 +384,10 @@ export function CatalogueBrowser({
             onModeChange={changeMode}
             value={query}
             onChange={setQuery}
-            onClear={() => setQuery('')}
+            onClear={() => {
+              setQuery('')
+              setEntered('')
+            }}
             onSubmit={() => {
               setEntered(query)
               setRefineFailed('')
@@ -442,7 +445,7 @@ export function CatalogueBrowser({
           {/* What there is to say about the results. Empty, it takes no line. */}
           <VisuallyHidden role="status">{reordering ? t`Sorting the closest matches` : ''}</VisuallyHidden>
           <Group gap="xs" className="catalogue-results-line">
-            {searching && !loading && !(link && items.length === 0) && (
+            {searching && !loading && !(items.length === 0 && (link || search.error)) && (
               <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
                 {reordering ? (
                   <>

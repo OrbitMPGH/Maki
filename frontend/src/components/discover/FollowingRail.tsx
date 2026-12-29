@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Anchor, Button, Group } from '@mantine/core'
+import { ActionIcon, Anchor, Button, Group } from '@mantine/core'
 import { IconBell, IconSettings } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useDiscoverFeed, type CatalogueCredit, type DiscoverRail, type RecommendationItem } from '../../api/hooks'
@@ -13,7 +13,7 @@ import {
   useSaveFollowedCreators,
 } from '../../api/following'
 import { CREDIT_ROLE_LABELS } from '../CreditPicker'
-import { DiscoverRailRow, type OpenItem } from '../ui/DiscoverRail'
+import type { OpenItem } from '../ui/DiscoverRail'
 import { sectionSource } from '../../api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
 import { Modal } from '../ui/Modal'
@@ -23,8 +23,11 @@ import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
+import { RailEndCard } from '../ui/RailEndCard'
+import { useWideCards, type Held } from '../ui/railPairs'
+import { Tooltip } from '../ui/Tooltip'
+import { CatalogueRail } from '../ui/WideCard'
 import { TagChip } from '../ui/TagChip'
-import { useRowItems } from './useRowItems'
 import { useLabel } from '../../i18n-context'
 
 /** Whether this browser last saw the reader follow nobody, so a load does not hold a rail that then goes. */
@@ -42,6 +45,17 @@ export function creatorHref(c: CatalogueCredit) {
   return `/creator/${encodeURIComponent(c.name)}${c.role ? `?role=${c.role}` : ''}`
 }
 
+/** What the rail holds, for the pairing of short rails: the same queries, so no request of its own. */
+export function useFollowingHeld(enabled: boolean, limit: number): Held | undefined {
+  const { data: followed } = useFollowedCreators(enabled)
+  const request = enabled ? followingFeedRequest(followed?.creators, limit) : null
+  const { data: items } = useDiscoverFeed(request, true)
+  if (!enabled || (followed && !request)) return { count: 0 }
+  if (!followed || !items) return { count: null }
+  // With creators and nothing new it says so in a box, which is no rail.
+  return items.length > 0 ? { count: items.length } : undefined
+}
+
 /**
  * The last year's catalogue titles credited to anyone the reader follows, minus what they own or have
  * liked, disliked, hidden or marked seen. Renders
@@ -53,8 +67,6 @@ export function FollowingRail({
   seriesIdFor,
   onOpen,
   onShowMore,
-  skip,
-  onItems,
 }: {
   enabled: boolean
   limit: number
@@ -62,10 +74,6 @@ export function FollowingRail({
   onOpen: OpenItem
   /** Opens the rail's expanded view, with its creators loaded as the filter. */
   onShowMore: (rail: DiscoverRail) => void
-  /** Provider ids that stand elsewhere on the page and are left out here. */
-  skip?: ReadonlySet<string>
-  /** Hears the provider ids the rail holds, null while it loads. */
-  onItems?: (ids: string[] | null) => void
 }) {
   const { t } = useLingui()
   const [managing, setManaging] = useState(false)
@@ -87,7 +95,7 @@ export function FollowingRail({
   const feed = useDiscoverFeed(request, true)
   const { data: items } = feed
   const loading = listState(followedQuery) === 'pending' || (request !== null && listState(feed) === 'pending')
-  const shown = useRowItems(items, enabled && loading, skip, onItems)
+  const narrow = useWideCards(items?.length)
 
   if (!enabled) return null
 
@@ -124,26 +132,49 @@ export function FollowingRail({
           <SectionHeader
             icon={IconBell}
             title={title}
-            count={shown?.length}
+            count={items?.length}
             action={
-              <Group gap={4} wrap="nowrap">
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  leftSection={<IconSettings size={16} />}
-                  onClick={() => setManaging(true)}
-                >
-                  <Trans>Manage</Trans>
-                </Button>
-                <Button variant="subtle" size="xs" onClick={() => onShowMore(expanded)}>
-                  <Trans>Show all</Trans>
-                </Button>
-              </Group>
+              // In a shared row all of its titles are there already.
+              narrow ? (
+                <Tooltip label={t`Manage`}>
+                  <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`Manage`} onClick={() => setManaging(true)}>
+                    <IconSettings size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              ) : (
+                <Group gap={4} wrap="nowrap">
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    leftSection={<IconSettings size={16} />}
+                    onClick={() => setManaging(true)}
+                  >
+                    <Trans>Manage</Trans>
+                  </Button>
+                  <Button variant="subtle" size="xs" onClick={() => onShowMore(expanded)}>
+                    <Trans>Show all</Trans>
+                  </Button>
+                </Group>
+              )
             }
-            chevron
+            chevron={!narrow}
           />
-          {shown && shown.length > 0 ? (
-            <DiscoverRailRow items={shown} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
+          {items && items.length > 0 ? (
+            <CatalogueRail
+              items={items}
+              seriesIdFor={seriesIdFor}
+              onOpen={onOpen}
+              savedFrom={sectionSource('following')}
+              end={
+                <RailEndCard
+                  of={title}
+                  items={items}
+                  count={items.length < limit ? items.length : null}
+                  order={t`Newest first`}
+                  onClick={() => onShowMore(expanded)}
+                />
+              }
+            />
           ) : (
             <EmptyState
               compact

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import type { QueryClient } from '@tanstack/react-query'
 import { LazyOverlay } from '../LazyOverlay'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   Button,
@@ -31,8 +32,11 @@ import {
 } from '../../api/hooks'
 import {
   customRailAsDiscoverRail,
+  customRailItemsKey,
+  RAIL_SORT_LABELS,
   useCustomRailItems,
   type CustomRail,
+  type CustomRailItems,
   type CustomRailPlacement,
 } from '../../api/customRails'
 import { useReadTracking } from '../../api/reader'
@@ -40,17 +44,20 @@ import type { SeriesDto } from '../../api/types'
 import { filtersFromSpec } from '../CatalogueFilters'
 import { activeSeries } from '../../lib/series'
 import { CoverCard } from '../ui/CoverCard'
-import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../ui/DiscoverRail'
+import type { OpenItem } from '../ui/DiscoverRail'
 import type { ShortlistSource } from '../../api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
 import { Rail } from '../ui/Rail'
+import { RailEndCard } from '../ui/RailEndCard'
+import { useWideCards, type Held } from '../ui/railPairs'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
+import { CatalogueRail, ReadFoot, StatusKicker, WideCard, WideCards, wideCover } from '../ui/WideCard'
 import { DensityMenu, POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
-import { useRowItems } from '../discover/useRowItems'
 import type { CustomRailDraft } from './CustomRailEditor'
 import { retryableLazy } from '../../lib/retryableLazy'
+import { useLabel } from '../../i18n-context'
 import { ensureCatalogGroup } from '../../i18n'
 
 const LazyCustomRailEditor = retryableLazy(() =>
@@ -65,6 +72,19 @@ const LazyDeleteRailDialog = retryableLazy(() =>
 const ICONS = { library: IconLibrary, recommendations: IconCompass, catalogue: IconFilter }
 
 /**
+ * What an own rail holds, for the pairing of short rails: known only when an earlier visit loaded it,
+ * since each asks for its titles by itself. One that has to load keeps its own row.
+ */
+export function customRailHeld(client: QueryClient, rail: CustomRail, limit: number): Held | undefined {
+  const again = () => customRailHeld(client, rail, limit)
+  const data = client.getQueryData<CustomRailItems>(customRailItemsKey(rail.id, limit))
+  if (!data) return { count: null, again }
+  const count = rail.spec.source === 'library' ? data.seriesIds.length : data.items.length
+  // One without titles says so in a box, which is no rail.
+  return data.unavailable || count === 0 ? undefined : { count, again }
+}
+
+/**
  * One custom rail, fetched once it nears the viewport: every rail on a page is its own query, and a
  * recommendation rail can cost a full index scan when its pool is cold.
  *
@@ -76,22 +96,14 @@ export function CustomRailSection({
   limit,
   onOpen,
   onShowMoreCatalogue,
-  skip,
-  onItems,
 }: {
   rail: CustomRail
   limit: number
   onOpen: OpenItem
   onShowMoreCatalogue?: (rail: DiscoverRail) => void
-  /** Provider ids that stand elsewhere on the page and are left out here. A library rail keeps all. */
-  skip?: ReadonlySet<string>
-  /**
-   * Hears the provider ids the rail holds, null until it has loaded, which it only does near the
-   * screen. A library rail holds none.
-   */
-  onItems?: (ids: string[] | null) => void
 }) {
   const { t } = useLingui()
+  const label = useLabel()
   const navigate = useNavigate()
   const seriesIdFor = useSeriesIdLookup()
   const savedFrom = useMemo<ShortlistSource>(
@@ -122,9 +134,8 @@ export function CustomRailSection({
   const [libraryOpen, setLibraryOpen] = useState(false)
 
   const source = rail.spec.source
-  const phase = listState(query, source === 'library' ? data?.seriesIds.length : data?.items.length)
-  const items = useRowItems(data?.items, phase === 'pending', skip, onItems)
-  const count = source === 'library' ? data?.seriesIds.length : items?.length
+  const count = source === 'library' ? data?.seriesIds.length : data?.items.length
+  const phase = listState(query, count)
   const otherPlacement: CustomRailPlacement = rail.placement === 'home' ? 'discover' : 'home'
   const canDuplicateAcross = source !== 'library' || otherPlacement === 'home'
 
@@ -145,6 +156,14 @@ export function CustomRailSection({
     } else {
       setLibraryOpen(true)
     }
+  }
+
+  // Both lists are asked for up to `limit`, so a shorter answer is the whole list.
+  const end: RailEnd = {
+    of: rail.name,
+    count: source !== 'recommendations' && count !== undefined && count < limit ? count : null,
+    order: rail.spec.sort && source !== 'recommendations' ? label(RAIL_SORT_LABELS[rail.spec.sort]) : null,
+    onClick: showMore,
   }
 
   const railName = rail.name
@@ -219,11 +238,16 @@ export function CustomRailSection({
       ) : phase === 'empty' || !data ? (
         <EmptyState compact framed mood="asleep" title={t`Nothing matches this rail right now`} />
       ) : source === 'library' ? (
-        <LibraryRailRow ids={data.seriesIds} />
-      ) : source === 'recommendations' ? (
-        <EngineRailRow items={items ?? data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />
+        <LibraryRailRow ids={data.seriesIds} end={end} />
       ) : (
-        <DiscoverRailRow items={items ?? data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />
+        <CatalogueRail
+          engine={source === 'recommendations'}
+          items={data.items}
+          seriesIdFor={seriesIdFor}
+          onOpen={onOpen}
+          savedFrom={savedFrom}
+          end={<RailEndCard {...end} items={data.items} />}
+        />
       )}
 
       {editing && (
@@ -260,11 +284,14 @@ function useSeriesById() {
 
 const noop = () => {}
 
+type RailEnd = { of: string; count: number | null; order: string | null; onClick: () => void }
+
 /** A library rail's series, drawn with the library grid's own card. */
-function LibraryRailRow({ ids }: { ids: number[] }) {
+function LibraryRailRow({ ids, end }: { ids: number[]; end: RailEnd }) {
   const { t } = useLingui()
   const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
+  const wide = useWideCards(ids.length)
   if (!byId) {
     const phase = listState(seriesQuery)
     if (phase === 'offline') return <EmptyState compact framed title={t`Not available offline`} />
@@ -274,8 +301,28 @@ function LibraryRailRow({ ids }: { ids: number[] }) {
     return <RailSkeleton flush />
   }
   const series = ids.map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null)
+  if (wide) {
+    return (
+      <WideCards>
+        {series.map((s) => (
+          <WideCard
+            key={s.id}
+            kicker={<StatusKicker status={s.status} />}
+            cover={s.coverUrl}
+            coverWidth={wideCover(series.length)}
+            title={
+              <Link className="wide-card-open" to={`/series/${s.id}`}>
+                {s.displayTitle}
+              </Link>
+            }
+            foot={<ReadFoot read={s.readChapterCount ?? 0} readable={s.chapterFileCount} />}
+          />
+        ))}
+      </WideCards>
+    )
+  }
   return (
-    <Rail>
+    <Rail end={<RailEndCard {...end} items={series} />}>
       {series.map((s) => (
         <div key={s.id} className="discover-rail-item">
           <CoverCard series={s} selectMode={false} selected={false} readTracking={readTracking} onToggle={noop} />

@@ -26,6 +26,7 @@ import type { ReleaseParsedDto } from './upgrades'
 import { QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY, type SeriesQueueChapterDto } from './queuePatch'
 import type { QueueSeriesPageDto } from './queueSeries'
 import { obtainedCount } from '../lib/chapterCounts'
+import { followedAddsNews } from '../lib/followedAdds'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
 import { isProvisional, ratesProvisionally } from '../lib/rating'
@@ -763,6 +764,8 @@ export interface DiscoverRail {
    * those rails are not part of.
    */
   seedIds?: number[] | null
+  /** One of `seedIds` that was pressed on the rail, for "Show more" to open on its titles. */
+  openSeed?: number | null
   /** Filters that must remain attached when a personalised rail is expanded. */
   filters?: RecommendationFilters | null
   /**
@@ -2044,22 +2047,26 @@ export function useAddSeries() {
 }
 
 /** Removes a series. Resolves to how many of its files could not be deleted. */
-export const deleteSeriesRequest = async (id: number, deleteFiles: boolean, permanent = false): Promise<number> =>
-  (await apiDelete<{ failedFiles: number } | undefined>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`))
-    ?.failedFiles ?? 0
+export async function deleteSeriesRequest(id: number, deleteFiles: boolean, permanent = false): Promise<number> {
+  const answer = await apiDelete<{ failedFiles: number } | undefined>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`)
+  followedAddsNews.removed(id)
+  return answer?.failedFiles ?? 0
+}
+
+/** Drops a removed series from what is on screen, and refetches the rest. */
+export function seriesRemoved(queryClient: QueryClient, id: number): void {
+  // The series page navigates to the Library right after this, before the refetch lands. A stale
+  // card there would still be on screen and the poster would fly back into it.
+  queryClient.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id))
+  invalidateKeys(queryClient, ['series', 'recycle-bin', ...affectedKeys])
+}
 
 export function useDeleteSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, deleteFiles, permanent = false }: { id: number; deleteFiles: boolean; permanent?: boolean }) =>
       deleteSeriesRequest(id, deleteFiles, permanent),
-    onSuccess: (_, { id }) => {
-      // The series page navigates to the Library right after this, before the refetch lands. A stale
-      // card there would still be on screen and the poster would fly back into it.
-      queryClient.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id))
-      invalidateKeys(queryClient, ['series', 'recycle-bin'])
-      for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
-    },
+    onSuccess: (_, { id }) => seriesRemoved(queryClient, id),
   })
 }
 

@@ -117,7 +117,8 @@ export const DetailModal: Story = {
 
 /** Opens the first rail's Show all and returns its view. */
 async function openShowMore(canvas: ReturnType<typeof within>, canvasElement: HTMLElement, click: (el: Element) => Promise<void>) {
-  await click((await canvas.findAllByRole('button', { name: 'Show all' }))[0])
+  const heading = await canvas.findByRole('heading', { name: 'Because of what you read lately' })
+  await click(within(heading.closest('.section-header') as HTMLElement).getByRole('button', { name: 'Show all' }))
   return waitFor(() => {
     const view = canvasElement.querySelector<HTMLElement>('section.rail-expand')
     if (!view) throw new Error('Show all view not open')

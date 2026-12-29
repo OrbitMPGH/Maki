@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Group } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import {
@@ -24,13 +25,14 @@ import { OTHER_SOURCE, type ShortlistSource } from '../../api/shortlist'
 import { LazyDiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { DiscoverWeeklySection, useWeeklyPreviewCovers } from '../../components/discover/DiscoverWeekly'
 import { RailExpandView } from '../../components/discover/RailExpandView'
-import { FollowingRail } from '../../components/discover/FollowingRail'
+import { FollowingRail, useFollowingHeld } from '../../components/discover/FollowingRail'
 import { DISCOVER_LAYOUT_CONFIG, DISCOVER_SECTION_DEFS } from '../../components/discover/discoverSectionDefs'
-import { AddRailButton, CustomRailSection } from '../../components/rails/CustomRailSection'
+import { AddRailButton, customRailHeld, CustomRailSection } from '../../components/rails/CustomRailSection'
 import { LayoutEditLoading, LayoutEditSurface } from '../../components/layout/LayoutEditSurface'
 import { useLayoutDraft } from '../../components/layout/useLayoutDraft'
 import { reconcileLayout } from '../../components/layout/pageLayout'
 import type { OpenItem } from '../../components/ui/DiscoverRail'
+import type { HeldBySection } from '../../components/ui/railPairs'
 import type { DensityPref } from '../../components/ui/viewPrefs'
 import { useShownInline } from '../../lib/inlineErrors'
 import {
@@ -118,6 +120,7 @@ export function BrowseTab({
   )
   const cohortFetching = cohortQueryFetching || browseBundlePending
   const weeklyCovers = useWeeklyPreviewCovers(ready && on('weekly'))
+  const followingHeld = useFollowingHeld(ready && on('following'), RAIL_LIMIT)
   const { data: genreRails, isFetching: genresQueryFetching } = useDiscoverGenres(
     refreshNonce,
     ready && on('genres'),
@@ -292,6 +295,18 @@ export function BrowseTab({
     ) : null
   }
 
+  // What each rail holds, so that two short ones share a row.
+  const client = useQueryClient()
+  const held: HeldBySection | undefined =
+    ready && ui && discoverRails
+      ? {
+          following: followingHeld,
+          // Its own seeds stand over it, so it never leads a row.
+          recent: { count: recentRail === undefined ? null : (recentRail?.items.length ?? 0), only: 'second' },
+          ...Object.fromEntries(discoverRails.map((r) => [`rail:${r.id}`, customRailHeld(client, r, RAIL_LIMIT)])),
+        }
+      : undefined
+
   // Asked for edit mode, but the saved layout or the rails are still loading.
   if (editing && !(draft && discoverRails)) {
     return <LayoutEditLoading failed={uiFailed || railsFailed} onExit={onExitEditing} />
@@ -324,6 +339,7 @@ export function BrowseTab({
           rails={discoverRails ?? []}
           railLimit={RAIL_LIMIT}
           render={renderSection}
+          held={held}
           summary={(key) =>
             key === 'sideinterests' && sideInterests
               ? plural(sideInterests.length, { one: '# theme right now', other: '# themes right now' })

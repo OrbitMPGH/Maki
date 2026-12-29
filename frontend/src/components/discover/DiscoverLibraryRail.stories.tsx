@@ -13,6 +13,7 @@ import { librarySeries } from '../../../.storybook/mocks/home/fixtures'
 import type { MangaBakaDetail, RecommendationItem } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
+import { followedAdds } from './followAdds'
 import { useAddToLibrary } from './useAddToLibrary'
 
 const item = catalogueItem(0)
@@ -66,6 +67,19 @@ export const AdminAdd: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Add to library' }))
     await expect(await within(canvasElement.ownerDocument.body).findByText(/Added The Salt Cartographer/)).toBeVisible()
+  },
+}
+
+/** The chapter that came in while the window was open: the way to it stands above the way to the series. */
+export const FirstChapterReady: Story = {
+  beforeEach: () => followedAdds.clear(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add to library' }))
+    await canvas.findByRole('button', { name: 'Go to series' })
+    const [added] = followedAdds.all()
+    followedAdds.landed(added.seriesId, { id: 101, number: '1', title: null })
+    await expect(await canvas.findByRole('button', { name: 'Read Ch. 1' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Go to series' })).toBeVisible()
   },
 }
 

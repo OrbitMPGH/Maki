@@ -3,6 +3,7 @@ import { expect, fireEvent, fn, waitFor, within } from 'storybook/test'
 import { cover } from '../../../.storybook/mocks/api'
 import { catalogueItem, popularPicks, recommendedPicks } from '../../../.storybook/mocks/home'
 import { shortlistEntry, shortlistMock } from '../../../.storybook/mocks/shortlist'
+import { setFollowedMarks } from '../../lib/followedAdds'
 import { DiscoverRailRow, EngineCard, EngineRailRow, RecommendationCard, RecommendationRow } from './DiscoverRail'
 
 const item = catalogueItem(1)
@@ -131,11 +132,19 @@ export const SaveOnly: Story = {
 
 /** Added, with nothing to read yet. */
 export const OnItsWay: Story = {
-  args: { onItsWay: true },
+  args: { inLibrarySeriesId: 3 },
+  beforeEach: () => {
+    setFollowedMarks(new Map([[item.providerId, 'onItsWay' as const]]))
+    return () => setFollowedMarks(new Map())
+  },
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole('button', { name: new RegExp(item.title) })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: `View ${item.title}, on its way` })).toBeVisible()
     await expect(canvas.queryByRole('button', { name: /^(Shortlist|Not for me)/ })).toBeNull()
     await expect(canvasElement.querySelector('.discover-corner')).toHaveAttribute('data-kind', 'coming')
+    // Ready to read: from here on it is a title in the library like any other.
+    setFollowedMarks(new Map([[item.providerId, 'ready' as const]]))
+    await expect(await canvas.findByRole('button', { name: `View ${item.title}` })).toBeVisible()
+    await expect(canvasElement.querySelector('.discover-corner')).not.toHaveAttribute('data-kind')
   },
 }
 
