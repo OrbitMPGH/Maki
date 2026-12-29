@@ -217,7 +217,7 @@ public record SeriesDto(
 
     /// <summary>
     /// The colour the cover lends to the card's foot (<see cref="CoverAccentCache"/>), as <c>#rrggbb</c>,
-    /// or null when the art has no hue. Library list only.
+    /// or null when the art has no hue or nobody has read it yet. Filled by the list and detail endpoints.
     /// </summary>
     public string? CoverAccent { get; init; }
 
@@ -278,6 +278,12 @@ public record SeriesDto(
     /// have not dismissed the ask. Detail endpoint only.
     /// </summary>
     public bool RateHintEligible { get; init; }
+
+    /// <summary>
+    /// Set once the series is over for the caller (<see cref="Services.SeriesCompletion.EndedAsync"/>) and
+    /// while they read it again. The one place the series page and Home ask. Detail endpoint only.
+    /// </summary>
+    public Services.SeriesEndingDto? Ending { get; init; }
 
     /// <summary>The caller's "so far" score (1–10), or null. Never set alongside <see cref="Rating"/>.</summary>
     public double? ProvisionalRating { get; init; }
@@ -399,10 +405,22 @@ public record SeriesDto(
     /// every daily metadata refresh and would make browsers refetch every unchanged poster.
     /// <paramref name="version"/> is the fallback for a path that cannot be read.
     /// </param>
-    public static string? CoverUrlFor(int seriesId, string? coverPath, DateTime? version = null) =>
-        coverPath != null
-            ? $"/api/v1/mediacover/{seriesId}/cover.jpg?v={CoverVersionCache.Get(coverPath) ?? (version ?? DateTime.UtcNow).Ticks}"
-            : null;
+    /// <param name="blur">
+    /// Puts the cover's ThumbHash behind a <c>#</c>, in the URL alphabet. A browser never sends that part and
+    /// caches the picture without it, so every place that draws a cover gets its blur from the address it
+    /// already has (<c>coverBlur</c> in the SPA) and no answer needs another field.
+    /// </param>
+    public static string? CoverUrlFor(int seriesId, string? coverPath, DateTime? version = null, bool blur = true)
+    {
+        if (coverPath is null)
+        {
+            return null;
+        }
+
+        var written = CoverVersionCache.Get(coverPath);
+        var url = $"/api/v1/mediacover/{seriesId}/cover.jpg?v={written ?? (version ?? DateTime.UtcNow).Ticks}";
+        return blur && written is { } ticks && CoverVersionCache.Blur(coverPath, ticks) is { } hash ? $"{url}#{hash}" : url;
+    }
 
     /// <param name="rating">
     /// The <em>viewing user's</em> score, from their <c>UserSeriesState</c> row. Passed in rather than

@@ -14,7 +14,11 @@ public static class ReleaseHistory
     /// When each chapter came out, as best known: the earliest of a trustworthy source date and the
     /// moment a refresh first saw it. Chapters with neither are left out.
     /// </summary>
-    public static List<DateTime> ReleaseTimes(IEnumerable<ChapterSighting> sightings, DateTime now)
+    public static List<DateTime> ReleaseTimes(IEnumerable<ChapterSighting> sightings, DateTime now) =>
+        [.. ReleaseTimesByChapter(sightings, now).Values.Order()];
+
+    /// <summary><see cref="ReleaseTimes"/> with the chapter each time belongs to.</summary>
+    public static Dictionary<int, DateTime> ReleaseTimesByChapter(IEnumerable<ChapterSighting> sightings, DateTime now)
     {
         var limit = now + FutureTolerance;
         var earliest = new Dictionary<int, DateTime>();
@@ -30,7 +34,7 @@ public static class ReleaseHistory
             }
         }
 
-        return [.. earliest.Values.Order()];
+        return earliest;
     }
 
     /// <summary>

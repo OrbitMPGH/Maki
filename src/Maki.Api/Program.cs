@@ -269,6 +269,14 @@ try
     builder.Services.AddSingleton<CoverFetcher>();
     builder.Services.AddSingleton<SignInMosaicService>();
     builder.Services.AddSingleton<CoverAccentCache>();
+    builder.Services.AddSingleton<VolumeCoverService>();
+    builder.Services.AddHttpClient(MangaBakaVolumeCovers.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://api.mangabaka.org/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(HttpClientRegistrationExtensions.UserAgent);
+        })
+        .RateLimited(RateLimitingHandler.TokenBucket(1, TimeSpan.FromMilliseconds(200), burst: 3), TimeSpan.FromSeconds(10));
+    builder.Services.AddSingleton<MangaBakaVolumeCovers>();
     // Seed weights derived from reading behaviour, for the seeds a user never rated. Same shape as
     // SearchTuning below: the constants live in one record so distribution/eval-reco.cs can sweep
     // them, and nothing changes them at runtime.
@@ -1066,6 +1074,7 @@ try
     builder.Services.AddScoped<CbzLinkService>();
     builder.Services.AddScoped<ChapterFromFilesService>();
     builder.Services.AddScoped<FileRelinkPlanner>();
+    builder.Services.AddScoped<SeriesStoryService>();
     builder.Services.AddSingleton<ChapterFileQualityService>();
     builder.Services.AddScoped<ChapterFileMeasureService>();
     builder.Services.AddScoped<PageConversionService>();
@@ -1201,6 +1210,7 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Upscaling.UpscalePrepareService>());
     builder.Services.AddScoped<ReadingTimeEstimateService>();
     builder.Services.AddScoped<SeriesReadingStatsService>();
+    builder.Services.AddScoped<SeriesAfterService>();
     builder.Services.AddScoped<OpdsCatalogService>();
     builder.Services.AddScoped<OpdsAccessService>();
     builder.Services.AddScoped<Maki.Api.Komga.KomgaAuthenticator>();
@@ -1961,6 +1971,7 @@ try
         CoverService.RepointStoredCoversAsync(
                 scope.ServiceProvider.GetRequiredService<MakiDbContext>(), scope.ServiceProvider.GetRequiredService<AppPaths>())
             .GetAwaiter().GetResult();
+        app.Services.GetRequiredService<CoverAccentCache>().Load();
 
         // Entries saved under a MangaBaka id that a dump installed while Maki was down merged away.
         // Skipped while neither the dump nor the shortlist changed since the last clean pass.

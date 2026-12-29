@@ -1,3 +1,4 @@
+using System.Globalization;
 using Maki.Api.Dtos;
 using Maki.Api.Jobs;
 using Maki.Core.Configuration;
@@ -5,6 +6,7 @@ using Maki.Core.Entities;
 using Maki.Core.Releases;
 using Maki.Core.Sources;
 using Maki.Data;
+using Maki.Metadata.MangaBaka;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
@@ -19,9 +21,17 @@ public class ReleaseOutlookService(
     SourceRegistry sources,
     SourceAvailability availability,
     IAppSettings settings,
-    TimeProvider time)
+    TimeProvider time,
+    MangaBakaLocalStore? dump = null)
 {
-    public async Task<ReleaseOutlookDto?> ForSeriesAsync(int seriesId, CancellationToken ct)
+    /// <summary>How many release days <see cref="WithReleasesAsync"/> gives: half a year of a weekly series.</summary>
+    public const int MaxReleaseDays = 24;
+
+    public async Task<ReleaseOutlookDto?> ForSeriesAsync(int seriesId, CancellationToken ct) =>
+        (await SingleAsync(seriesId, ct))?.Outlook;
+
+    private async Task<(Series Series, List<ChapterSighting> Sightings, ReleaseOutlookDto Outlook)?> SingleAsync(
+        int seriesId, CancellationToken ct)
     {
         var series = await db.Series.AsNoTracking().FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         if (series is null)
@@ -31,8 +41,53 @@ public class ReleaseOutlookService(
 
         var disabled = await availability.DisabledAsync(ct);
         var refreshing = await RefreshMonitoredSeriesJob.Refreshable(db, disabled).AnyAsync(s => s.Id == seriesId, ct);
-        var outlooks = await BuildAsync([series], refreshing ? [seriesId] : [], disabled, ct);
-        return outlooks[seriesId];
+        var sightings = await ReleaseSightings.ForSeriesAsync(db, sources, [seriesId], ct);
+        var outlooks = await BuildAsync([series], sightings, refreshing ? [seriesId] : [], disabled, ct);
+        return (series, sightings.GetValueOrDefault(seriesId) ?? [], outlooks[seriesId]);
+    }
+
+    /// <summary><see cref="ForSeriesAsync"/> plus what the series page draws: the release days, and the year a finished series ended.</summary>
+    public async Task<ReleaseOutlookDto?> WithReleasesAsync(int seriesId, CancellationToken ct)
+    {
+        if (await SingleAsync(seriesId, ct) is not var (series, sightings, outlook))
+        {
+            return null;
+        }
+
+        return outlook with
+        {
+            Releases = await ReleaseDaysAsync(sightings, ct),
+            EndYear = series is { Status: SeriesStatus.Completed, MangaBakaId: { } id } && dump is not null
+                ? await dump.GetEndYearAsync(id, ct)
+                : null,
+        };
+    }
+
+    private async Task<List<ReleaseDayDto>> ReleaseDaysAsync(List<ChapterSighting> sightings, CancellationToken ct)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        // As in ReleaseCadence: UTC days, and nothing dated ahead.
+        var days = ReleaseHistory.ReleaseTimesByChapter(sightings, now)
+            .Where(x => x.Value <= now)
+            .GroupBy(x => DateOnly.FromDateTime(x.Value))
+            .OrderByDescending(g => g.Key)
+            .Take(MaxReleaseDays)
+            .Reverse()
+            .ToList();
+        var ids = days.SelectMany(g => g).Select(x => x.Key).ToList();
+        var numbers = await db.Chapters.AsNoTracking()
+            .Where(c => ids.Contains(c.Id) && c.Number != null)
+            .ToDictionaryAsync(c => c.Id, c => c.Number!.Value, ct);
+        return days
+            .Select(g =>
+            {
+                var numbered = g.Where(x => numbers.ContainsKey(x.Key)).Select(x => numbers[x.Key]).Distinct().ToList();
+                return new ReleaseDayDto(
+                    g.Max(x => x.Value),
+                    numbered.Count == 0 ? null : numbered.Max().ToString("0.###", CultureInfo.InvariantCulture),
+                    numbered.Count + g.Count(x => !numbers.ContainsKey(x.Key)));
+            })
+            .ToList();
     }
 
     /// <summary>
@@ -44,7 +99,8 @@ public class ReleaseOutlookService(
         var disabled = await availability.DisabledAsync(ct);
         var ids = await RefreshMonitoredSeriesJob.RefreshableSeriesIdsAsync(db, disabled, ct);
         var series = await db.Series.AsNoTracking().Where(s => ids.Contains(s.Id)).ToListAsync(ct);
-        var outlooks = await BuildAsync(series, ids.ToHashSet(), disabled, ct);
+        var sightings = await ReleaseSightings.ForSeriesAsync(db, sources, [.. series.Select(s => s.Id)], ct);
+        var outlooks = await BuildAsync(series, sightings, ids.ToHashSet(), disabled, ct);
 
         return series
             .Select(s => (Series: s, Outlook: outlooks[s.Id]))
@@ -59,11 +115,11 @@ public class ReleaseOutlookService(
         (outlook.AnnouncedAt is not null || outlook.State is CadenceState.Expected or CadenceState.Late);
 
     private async Task<Dictionary<int, ReleaseOutlookDto>> BuildAsync(
-        List<Series> series, HashSet<int> refreshable, List<string> disabled, CancellationToken ct)
+        List<Series> series, Dictionary<int, List<ChapterSighting>> sightings, HashSet<int> refreshable,
+        List<string> disabled, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
         var ids = series.Select(s => s.Id).ToList();
-        var sightings = await ReleaseSightings.ForSeriesAsync(db, sources, ids, ct);
         var adaptive = await settings.GetAsync(SettingKeys.MonitoringAdaptiveRefresh, ct) != "false";
 
         // The soonest announcement still worth showing, per series, among usable mappings.

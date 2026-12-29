@@ -19,9 +19,12 @@ namespace Maki.Api.Services;
 /// after the last read, or the reader set it back to Reading). Switching chapters off says nothing
 /// about whether they are extras or the rest of the story, so Maki asks instead of guessing.
 /// </para>
-/// Neither happens while the release outlook expects another chapter
+/// <para>
+/// <see cref="EndedAsync"/> is what the series page goes by once either has been answered.
+/// </para>
+/// None of them happens while the release outlook expects another chapter
 /// (<see cref="ReleaseOutlookService.ExpectsMore"/>): a series can be over on MangaBaka while its
-/// translation is still coming out. Both take an explicit user and ignore query filters, because the
+/// translation is still coming out. All take an explicit user and ignore query filters, because the
 /// progress writer runs in background jobs as well as requests.
 /// </summary>
 public static class SeriesCompletion
@@ -66,6 +69,63 @@ public static class SeriesCompletion
             return null;
         }
 
+        if (await KeptAreReadAsync(db, userId, series, reading, ct) is not { } switchedOff)
+        {
+            return null;
+        }
+
+        var leftOut = series.MonitorNewItems == NewChapterMonitorMode.None ? 0 : switchedOff;
+        var totals = await TotalsAsync(db, userId, series, unmonitorSpecials, reading, ct);
+        var unread = Math.Max(0, totals.Total - (totals.Read ?? 0));
+        if (unread > leftOut)
+        {
+            return null;
+        }
+
+        if (unread == 0 && reading?.Number is { } number && SeriesFinishRule.Closes(
+                series.Status, (double)number, await SeriesFinishRule.HighestNumberAsync(db, series.Id, ct)))
+        {
+            return null;
+        }
+
+        return await expectsMore() ? null : leftOut;
+    }
+
+    /// <summary>
+    /// Whether the series is over for the reader: it has ended, every chapter they kept is read and
+    /// nothing they want is still to come. Until Maki saw them finish it, or they marked it Completed,
+    /// chapters they left out may still be the rest of the story. Being caught up with a running series is
+    /// not this, and neither is one they put on hold or dropped.
+    /// </summary>
+    public static async Task<bool> EndedAsync(
+        MakiDbContext db, int userId, Series series, Func<Task<bool>> expectsMore, CancellationToken ct)
+    {
+        if (series.Status != SeriesStatus.Completed)
+        {
+            return false;
+        }
+
+        var status = await db.UserSeriesStates.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.UserId == userId && s.SeriesId == series.Id)
+            .Select(s => (ReadingStatus?)s.Status)
+            .FirstOrDefaultAsync(ct);
+        if (status is ReadingStatus.OnHold or ReadingStatus.Dropped ||
+            (status != ReadingStatus.Completed && !await db.ReadingStates.IgnoreQueryFilters()
+                .AnyAsync(r => r.UserId == userId && r.SeriesId == series.Id && r.Finished, ct)))
+        {
+            return false;
+        }
+
+        return await KeptAreReadAsync(db, userId, series, null, ct) is not null && !await expectsMore();
+    }
+
+    /// <summary>
+    /// How many unread chapters the reader switched off, when everything they kept is read and nothing
+    /// wanted is still to download. Null when either fails.
+    /// </summary>
+    private static async Task<int?> KeptAreReadAsync(
+        MakiDbContext db, int userId, Series series, Chapter? reading, CancellationToken ct)
+    {
         var chapters = db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == series.Id);
         var seen = ReadCounts.SeenFor(db, userId);
         var counts = await chapters
@@ -91,21 +151,7 @@ public static class SeriesCompletion
             return null;
         }
 
-        var leftOut = series.MonitorNewItems == NewChapterMonitorMode.None ? 0 : counts.LeftOut;
-        var totals = await TotalsAsync(db, userId, series, unmonitorSpecials, reading, ct);
-        var unread = Math.Max(0, totals.Total - (totals.Read ?? 0));
-        if (unread > leftOut)
-        {
-            return null;
-        }
-
-        if (unread == 0 && reading?.Number is { } number && SeriesFinishRule.Closes(
-                series.Status, (double)number, await SeriesFinishRule.HighestNumberAsync(db, series.Id, ct)))
-        {
-            return null;
-        }
-
-        return await expectsMore() ? null : leftOut;
+        return counts.LeftOut;
     }
 
     /// <summary>

@@ -254,7 +254,7 @@ public sealed class UpscalePrepareService(
         db.Scope.SetUser(userId, allRootFolders);
 
         var states = await db.UserSeriesStates.AsNoTracking()
-            .Where(s => s.Status == ReadingStatus.Reading)
+            .Where(s => s.Status == ReadingStatus.Reading || s.RereadStartedAt != null)
             .Join(db.Series.Where(x => x.PrepareChapters == null || x.PrepareChapters > 0), s => s.SeriesId, x => x.Id,
                 (s, x) => new { s.SeriesId, x.Type, s.ReaderPrefsJson, s.ReadingProfileId, x.PrepareChapters })
             .ToListAsync(ct);
@@ -303,7 +303,7 @@ public sealed class UpscalePrepareService(
         }
 
         var next = await scope.ServiceProvider.GetRequiredService<ContinueReadingService>()
-            .NextForAsync(eligible.Select(e => e.SeriesId).ToList(), ct);
+            .NextForAsync(eligible.Select(e => e.SeriesId).ToList(), ct, followPass: true);
         var unreadIds = next.Values.SelectMany(n => n.UnreadChapterIds).ToList();
         var chapters = (await db.Chapters.AsNoTracking()
                 .Where(c => unreadIds.Contains(c.Id) && c.ChapterFile != null)

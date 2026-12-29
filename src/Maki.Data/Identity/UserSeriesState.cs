@@ -146,5 +146,13 @@ public class UserSeriesState : IUserOwned
     /// </summary>
     public bool StatusAuto { get; set; }
 
+    /// <summary>
+    /// When this reader began reading the finished series again, or null while they are not. Chapters
+    /// keep their read marks. A chapter counts as read this time once its
+    /// <see cref="ChapterProgress.CompletedAt"/> is later than this. Cleared when the last chapter on
+    /// disk is read, or by hand.
+    /// </summary>
+    public DateTime? RereadStartedAt { get; set; }
+
     public DateTime UpdatedAt { get; set; }
 }

@@ -311,7 +311,11 @@ public class SeriesController(
             return this.Fail(localizer, "error.series.noRootFolder");
         }
 
-        return Ok(await relinkPlanner.PlanAsync(series, request.Options, ct));
+        var plan = await relinkPlanner.PlanAsync(series, request.Options, ct);
+        // The host's own path is for admins, as in SeriesDto; the client then says "the library folder".
+        return Ok(plan.Problem is { Reason: RelinkProblem.LibraryOffline } offline && !currentUser.Has(MakiPermission.Admin)
+            ? plan with { Problem = offline with { Folder = null } }
+            : plan);
     }
 
     /// <summary>
@@ -349,8 +353,9 @@ public class SeriesController(
             return this.Conflict(localizer, "error.series.activeDownloadRelink");
         }
 
-        return Ok(await relinkPlanner.ApplyAsync(
-            series, request.Options, request.DeleteSuperseded, request.ConfirmedSuperseded ?? [], ct));
+        var result = await relinkPlanner.ApplyAsync(
+            series, request.Options, request.DeleteSuperseded, request.ConfirmedSuperseded ?? [], ct);
+        return result.Problem is null ? Ok(result) : this.Conflict(localizer, "error.series.relinkFoldersUnread");
     }
 
     private Task<bool> HasActiveDownloadAsync(int seriesId, CancellationToken ct) =>
@@ -385,7 +390,8 @@ public class SeriesController(
         return Ok(rows.Select(s => new SeriesLookupDto(
             s.Id,
             s.MangaBakaId,
-            SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
+            // Every start of the app loads this for the whole library, so it goes without the blurs.
+            SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh, blur: false),
             s.ArchivedAt != null,
             SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles ?? [], titleLanguage))));
     }
@@ -1016,6 +1022,10 @@ public class SeriesController(
             .Select(p => (int?)p.Id)
             .FirstOrDefaultAsync(ct);
         var upscaling = await UpscaleOptions.LoadAsync(appSettings, ct);
+        // Before the address in the answer, which carries the blur this may have to look up first.
+        var coverTint = coverAccents?.CachedTintFor(id);
+        async Task<bool> ExpectsMore() =>
+            outlooks is not null && ReleaseOutlookService.ExpectsMore(await outlooks.ForSeriesAsync(id, ct));
         var dto = SeriesDto.FromEntity(
             series, total, withFile, known, queued, active.Count - queued, readCount,
             rating: userState?.Rating, isAdmin: currentUser.Has(MakiPermission.Admin),
@@ -1023,6 +1033,7 @@ public class SeriesController(
             titleLanguage: await TitleLanguageAsync(ct)) with
         {
             RemovedChapterCount = counts?.Removed ?? 0,
+            CoverAccent = coverTint?.Accent,
             ProgressTotal = progress.Total,
             ProgressHave = progress.Have,
             ProgressReadable = progress.Readable,
@@ -1048,11 +1059,9 @@ public class SeriesController(
                                   await SeriesArchiveService.FinishedHintAsync(db, series, ct),
             RateHintEligible = await RateHintAsync(db, id, ct),
             CompleteHintLeftOut = series.Status == SeriesStatus.Completed
-                ? await SeriesCompletion.AskAsync(db, currentUser.UserId, series,
-                    async () => outlooks is not null &&
-                                ReleaseOutlookService.ExpectsMore(await outlooks.ForSeriesAsync(id, ct)),
-                    unmonitorSpecials, ct)
+                ? await SeriesCompletion.AskAsync(db, currentUser.UserId, series, ExpectsMore, unmonitorSpecials, ct)
                 : null,
+            Ending = await new SeriesEndingService(db).ForAsync(currentUser.UserId, series, ExpectsMore, ct),
             ReadTimeEstimate = estimate is null
                 ? null
                 : new ReadingTimeEstimateDto(
