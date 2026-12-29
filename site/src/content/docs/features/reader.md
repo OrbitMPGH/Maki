@@ -86,6 +86,19 @@ until you turn a page. **Enlarge** opens the pages near full size.
 The Continue reading card on Home has a **Last pages** pill too, and an **N left** pill that opens a map
 of the chapters you can still read there.
 
+## Finishing a series and reading it again
+
+A completed series you have read to the end says **Finished** in place of **Progress**, with the
+time you spent, the number of sittings and the days from start to end. Listed chapters that are not
+wanted do not count against it. **After this** on the Details tab names up to three series to go on
+with: the next in the story, one by the same author and the closest in feel. **Archive** there puts
+the finished series away, and **Not now** closes the card.
+
+**Read again** opens the first chapter and starts a second reading. The bar then counts this
+reading, and Continue reading, the reader and connected Komga and OPDS apps follow it. Your read
+marks stay as they are, and **Stop reading again** in the series menu ends it. If read files are
+cleaned up on their own, those still to come in the second reading are kept.
+
 ## Reading profiles
 
 ![Reader profiles card with Default for everything else, Comic for Western, Manga for manga with enhance Always on Real-ESRGAN, and Webtoon for manhwa and manhua in Continuous layout](../../../assets/ui/settings/reader.webp)
@@ -104,7 +117,15 @@ progress.
 
 Continue reading lists every series with something left to read, most recently read first, whether
 you stopped part-way through a chapter or between two. Series you put On hold or Dropped leave it
-until you read them again. **Recently added**, **You might like** and
+until you read them again.
+
+**Next up** has two filters: **Nearly caught up** for series with 20 chapters or fewer left, and
+**Left a while** for those whose last read and newest chapter are both more than a month old.
+**Left a while** can put them all on hold at once, with one Undo.
+
+**Continue from the anime** shows the season, the chapter it ends at and how far into the manga that
+is, with a button for the first chapter after it. **Popular and not on your shelf** leaves out what
+you already have. **Recently added**, **You might like** and
 the other rails follow, and a library rail can show one of your saved Library filters. Every part can be reordered or switched off per user in the layout editor.
 
 When nothing is left to continue, the large card stays and keeps the five-week reading card.
@@ -112,7 +133,7 @@ When nothing is left to continue, the large card stays and keeps the five-week r
 ![Home with the large card saying Nothing to pick up right now, a Browse library button and the last five weeks of reading](../../../assets/ui/home/nothing-to-continue.webp)
 <hr>
 
-![Home layout editor listing Continue reading as the hero, then Recently added, You might like, Continue from the anime, New from creators you follow, Currently popular and a Romance on the shelf library rail, with drag handles and Add a rail](../../../assets/ui/home/edit-layout.webp)
+![Home layout editor listing Continue reading as the hero, then Recently added, You might like, Continue from the anime, New from creators you follow, Popular and not on your shelf and a Romance on the shelf library rail, with drag handles and Add a rail](../../../assets/ui/home/edit-layout.webp)
 
 ## Install as an app and read offline
 

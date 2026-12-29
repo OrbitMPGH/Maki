@@ -419,10 +419,11 @@ separate standalone process (never linked into Maki).
 
 ## Discover cover placeholders
 
-### ThumbHash decoder
+### ThumbHash
 
-- File: `frontend/src/lib/thumbhash.ts`, a TypeScript port of the decoder trimmed to what Maki uses
+- Files: `frontend/src/lib/thumbhash.ts`, a TypeScript port of the decoder, and
+  `src/Maki.Core/Images/ThumbHash.cs`, a C# port of the encoder, both trimmed to what Maki uses
 - Author: Evan Wallace
-- Licence: MIT. The copyright and permission notice is kept in the header of the file.
+- Licence: MIT. The copyright and permission notice is kept in the header of both files.
 - Source: https://github.com/evanw/thumbhash, commit `a652ce6ed691242f459f468f0a8756cda3b90a82`
   (npm `thumbhash` 0.1.1)
