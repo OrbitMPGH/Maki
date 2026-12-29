@@ -1,6 +1,8 @@
 import type { HubConnection } from '@microsoft/signalr'
 import { createElement, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useLocation } from 'react-router-dom'
+import { followedAddsNews } from '../lib/followedAdds'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
 import { whenIdle } from '../lib/routePreload'
@@ -198,6 +200,20 @@ export function onHubEvent<T>(event: string, handler: (payload: T) => void): () 
   }
 }
 
+/** Calls `listener` each time the live connection comes up, after a loss too, until the returned function is called. */
+export function onHubUp(listener: () => void): () => void {
+  return watchConnected(() => {
+    if (connected) listener()
+  })
+}
+
+let isOldNews: (item: InboxPush) => boolean = () => false
+
+/** A toast that already says what an inbox push would say again. The push still counts under the bell. */
+export function quietInboxToast(check: (item: InboxPush) => boolean): void {
+  isOldNews = check
+}
+
 /** Subscribes to a single hub event while the calling component is mounted. */
 export function useHubEvent<T>(event: string, handler: (payload: T) => void) {
   const handlerRef = useRef(handler)
@@ -220,6 +236,8 @@ const SETTLED_AFTER_RESOLVE = new Set(['Queued', 'RateLimited', 'Waiting', 'Fail
 /** Subscribes the query cache to live queue/import events for the app's lifetime. */
 export function useLiveEvents() {
   const queryClient = useQueryClient()
+  const { pathname } = useLocation()
+  useEffect(() => followedAddsNews.path(pathname), [pathname])
 
   useEffect(() => {
     const seriesList = createSeriesListRefresher(queryClient)
@@ -594,6 +612,7 @@ export function useLiveEvents() {
         // last page, and the reader is where somebody is when they land.
         const earned = item.type === 'achievementUnlocked' || item.type === 'levelUp'
         if (window.location.pathname.startsWith('/read/') && !earned) return
+        if (isOldNews(item)) return
 
         // A repeat folded into a stack arrives as a new row id, so the toast keys on the stack and one
         // still on screen updates in place. Raises push outside the server's write gate, so an older

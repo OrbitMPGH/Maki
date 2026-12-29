@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react'
-import { t } from '@lingui/core/macro'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
-import { notifications } from '../../lib/toast'
 import { ApiError, archivedExistsSeriesId } from '../../api/client'
 import { useAddSeries, useLibrarySettings, type MangaBakaDetail, type RecommendationItem } from '../../api/hooks'
 import { useUpgradeProfiles, type UpgradeProfileDto } from '../../api/upgrades'
@@ -11,6 +9,7 @@ import { useApplyAnimeResumeAfterAdd } from '../../api/animeResume'
 import { useAuth } from '../../auth/AuthProvider'
 import type { RootFolder, SeriesDto } from '../../api/types'
 import type { IncognitoMode } from '../ui/incognito'
+import { beginAdd, dropAdd, followAdd, useAddUndone } from './followAdds'
 
 /** What the reader chose for one title. Null means not chosen, so a default or a rule still decides. */
 interface Choices {
@@ -92,7 +91,7 @@ export function useAddToLibrary(
   /** Undefined until the detail request lands. */
   detail: MangaBakaDetail | undefined,
   {
-    inLibrarySeriesId,
+    inLibrarySeriesId: listedSeriesId,
     rootFolders,
     addedFrom = 'library',
   }: {
@@ -104,6 +103,8 @@ export function useAddToLibrary(
 ): AddToLibrary {
   const { can } = useAuth()
   const canAdd = can('AddSeries')
+  // The series list still names a series that Undo just took out, until it has refetched.
+  const inLibrarySeriesId = useAddUndone(listedSeriesId) ? null : listedSeriesId
   const queryClient = useQueryClient()
   const addSeries = useAddSeries()
   const applyAnimeResume = useApplyAnimeResumeAfterAdd()
@@ -134,13 +135,17 @@ export function useAddToLibrary(
   const ratingRule = detail?.contentRating ? librarySettings?.incognitoByRating?.[detail.contentRating] : undefined
   const incognito = choices.incognito ?? ratingRule ?? 'Off'
   const animeResume = detail?.animeResume ?? null
-  const seriesId = inLibrarySeriesId ?? choices.addedSeriesId ?? choices.archivedSeriesId
+  const undone = useAddUndone(choices.addedSeriesId)
+  const addedSeriesId = undone ? null : choices.addedSeriesId
+  const seriesId = inLibrarySeriesId ?? addedSeriesId ?? choices.archivedSeriesId
 
   const add = async (): Promise<AddOutcome> => {
     if (!item || !rootFolderId || choices.adding || seriesId != null) return 'skipped'
     const title = detail?.title ?? item.title
-    if (mutationId.current?.visit !== visit) mutationId.current = { visit, id: randomUUID() }
-    change({ adding: true })
+    // The id of an add that Undo took back stands for a series that is gone.
+    if (undone || mutationId.current?.visit !== visit) mutationId.current = { visit, id: randomUUID() }
+    change({ adding: true, addedSeriesId: null })
+    const ticket = beginAdd(item.providerId)
     let series: SeriesDto
     try {
       // The promise, not per-call callbacks: those are skipped once the window has gone, and the
@@ -157,6 +162,7 @@ export function useAddToLibrary(
         upgradeProfileId: choices.upgradeProfileId ? Number(choices.upgradeProfileId) : null,
       })
     } catch (error) {
+      dropAdd(ticket)
       // 410: this mutation id belongs to an add that went through and was deleted since. Kept, every
       // later press would fail the same way.
       if (error instanceof ApiError && error.status === 410 && mutationId.current?.visit === visit) {
@@ -173,7 +179,18 @@ export function useAddToLibrary(
     }
     change({ adding: false, addedSeriesId: series.id })
     if (animeResume && choices.markAnimeWatched) applyAnimeResume.mutate({ seriesId: series.id })
-    announceAdd(series, title, item.thumbUrl ?? item.coverUrl)
+    followAdd(
+      ticket,
+      series,
+      { providerId: item.providerId, title, cover: item.thumbUrl ?? item.coverUrl },
+      {
+        hearsQueue: can('Admin'),
+        mayRemove: can('DeleteSeries'),
+        mayStopQueue: can('ManageDownloadQueue'),
+        mayChooseSource: can('ManageSources'),
+      },
+      queryClient,
+    )
     return 'added'
   }
 
@@ -194,23 +211,9 @@ export function useAddToLibrary(
     markAnimeWatched: choices.markAnimeWatched,
     setMarkAnimeWatched: (on) => change({ markAnimeWatched: on }),
     seriesId,
-    addedSeriesId: choices.addedSeriesId,
+    addedSeriesId,
     archivedSeriesId: choices.archivedSeriesId,
     adding: choices.adding,
     add,
   }
-}
-
-/**
- * Says that a title is in the library now. A series is created even when its folder could not be, so
- * that is a success with a warning. Matching sources runs later and the series page reports on it.
- */
-export function announceAdd(series: SeriesDto, title: string, _cover?: string | null) {
-  const warnings = series.warnings ?? []
-  notifications.show({
-    title: t`Added ${title}`,
-    message: warnings.length > 0 ? warnings.join(' ') : t`Now in your library. Matching sources in the background.`,
-    color: warnings.length > 0 ? 'var(--warn)' : 'var(--ok)',
-    autoClose: warnings.length > 0 ? false : undefined,
-  })
 }

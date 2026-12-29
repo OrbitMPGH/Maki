@@ -6,11 +6,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const person = vi.hoisted(() => ({ mayAdd: true }))
 vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ can: () => person.mayAdd }) }))
-const show = vi.hoisted(() => vi.fn())
-vi.mock('../../lib/toast', () => ({ notifications: { show } }))
+const { show, own } = vi.hoisted(() => ({ show: vi.fn(), own: vi.fn(() => 'toast') }))
+vi.mock('../../lib/toast', () => ({ notifications: { show, own, hide: () => {} }, actionTime: () => 30_000, useHeldClock: () => ({}) }))
+vi.mock('../../api/signalr', () => ({ useHubConnected: () => true, stopConnection: () => {}, onHubEvent: () => () => {}, onHubUp: () => () => {}, quietInboxToast: () => {} }))
 
 import type { MangaBakaDetail, RecommendationItem } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
+import { followedAdds } from './followAdds'
 import { useAddToLibrary, type AddOutcome, type AddToLibrary } from './useAddToLibrary'
 
 const item = (id: string) => ({ providerId: id, title: `Title ${id}`, thumbUrl: null, coverUrl: null }) as RecommendationItem
@@ -42,6 +44,8 @@ beforeEach(() => {
   asked.length = 0
   posted.length = 0
   show.mockClear()
+  own.mockClear()
+  followedAdds.clear()
   route = Promise.resolve({ rootFolderId: null, ruleId: null })
   answer = () => added()
   client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
@@ -143,7 +147,8 @@ it('keeps its id for a retry, and takes a new one after a 410', async () => {
   const ids = posted.map((body) => body.clientMutationId)
   expect(ids[1]).toBe(ids[0])
   expect(ids[2]).not.toBe(ids[0])
-  expect(show).toHaveBeenCalledOnce()
+  expect(followedAdds.shown()).toHaveLength(1)
+  expect(show).not.toHaveBeenCalled()
 })
 
 it('points at the archived copy an add ran into', async () => {
@@ -151,7 +156,8 @@ it('points at the archived copy an add ran into', async () => {
   answer = () => json({ code: 'error.series.archivedExists', error: 'Archived', seriesId: 9 }, 409)
   expect(await add()).toBe('archived')
   expect(flow).toMatchObject({ archivedSeriesId: 9, seriesId: 9, addedSeriesId: null, adding: false })
-  expect(show).not.toHaveBeenCalled()
+  expect(own).not.toHaveBeenCalled()
+  expect(followedAdds.marks().size).toBe(0)
 })
 
 it('says once that it was added, with the warnings when there are any', async () => {
@@ -163,9 +169,26 @@ it('says once that it was added, with the warnings when there are any', async ()
   )
 })
 
+it('can add again what Undo took back, as a new series', async () => {
+  await open({ item: item('5') })
+  await add()
+  // The list still names it until it has refetched.
+  await open({ item: item('5'), inLibrarySeriesId: 70 })
+  await act(async () => followedAdds.forget(70))
+  expect(flow).toMatchObject({ addedSeriesId: null, seriesId: null })
+  answer = () => json({ error: 'Busy' }, 503)
+  expect(await add()).toBe('failed')
+  answer = () => json({ id: 71 })
+  expect(await add()).toBe('added')
+  expect(flow.seriesId).toBe(71)
+  const ids = posted.map((body) => body.clientMutationId)
+  expect(ids[1]).not.toBe(ids[0])
+  expect(ids[2]).toBe(ids[1])
+})
+
 it('still answers when the window has moved on or closed', async () => {
   for (const next of [item('6'), null]) {
-    show.mockClear()
+    followedAdds.clear()
     asked.length = 0
     await open({ item: item('5'), detail: detail(null, { coveredTo: 22 }) })
     let arrive = (_: Response) => {}
@@ -180,7 +203,7 @@ it('still answers when the window has moved on or closed', async () => {
     await act(async () => arrive(added()))
     expect(await outcome!).toBe('added')
     await settle()
-    expect(show).toHaveBeenCalledOnce()
+    expect(followedAdds.get(70)).toMatchObject({ title: 'The whole title', step: 'added' })
     expect(asked).toContain('POST /series/70/anime-resume/apply')
     expect(flow.addedSeriesId).toBeNull()
   }

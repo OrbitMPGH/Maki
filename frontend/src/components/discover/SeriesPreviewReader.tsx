@@ -18,6 +18,7 @@ import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 import { pagesFrom, usePreload } from '../../pages/reader/usePageUrls'
 import { useReaderGround } from '../../pages/reader/useEdgeBackground'
 import { useShownInline } from '../../lib/inlineErrors'
+import { useCoversWindow } from '../../lib/pageEdges'
 import { PreviewEnd } from './PreviewEnd'
 import type { AddToLibrary } from './useAddToLibrary'
 
@@ -58,6 +59,7 @@ export function SeriesPreviewReader({
 }) {
   const { t } = useLingui()
   useEffect(() => holdSeriesPreview(providerId), [providerId])
+  useCoversWindow()
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
   useShownInline(lostError)
 
