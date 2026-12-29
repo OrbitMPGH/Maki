@@ -355,7 +355,7 @@ msgstr ""
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter} other {# chapters}}"
@@ -779,7 +779,7 @@ msgid "{0, plural, one {# result} other {# results}}"
 msgstr "{0, plural, one {# wynik} few {# wyniki} many {# wyników} other {# wyniku}}"
 
 #. placeholder {0}: history.total
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
 msgstr ""
 
@@ -2050,7 +2050,7 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, one {# rozdział oczekujący} few {# rozdziały oczekujące} many {# rozdziałów oczekujących} other {# rozdziału oczekującego}}"
 
 #: src/components/needsYou/describe.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}"
@@ -3573,12 +3573,12 @@ msgstr ""
 msgid "{label}, {rules}"
 msgstr "{label}, {rules}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}"
 msgstr "{label}, {source}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}, {time}"
 msgstr "{label}, {source}, {time}"
@@ -4163,7 +4163,7 @@ msgstr ""
 msgid "{n, plural, one {# file} other {# files}}"
 msgstr "{n, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{n, plural, one {# from {name}} other {# from {name}}}"
 msgstr "{n, plural, one {# z {name}} few {# z {name}} many {# z {name}} other {# z {name}}}"
@@ -7867,7 +7867,7 @@ msgstr "Działanie reguły {number}"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/components/SourceMappingsSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -8330,7 +8330,7 @@ msgstr "Agregator"
 #: src/components/library/LibraryShelves.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -10529,7 +10529,7 @@ msgstr "Anulować to zgłoszenie?"
 
 #: src/components/CatalogueFilters.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/shared.ts
 #: src/pages/stats/labels.ts
 #, fuzzy
@@ -11262,7 +11262,7 @@ msgstr ""
 msgid "chapters not read yet"
 msgstr "rozdziały jeszcze nieprzeczytane"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
 msgstr "Rozdziały: {runTitle}"
@@ -11727,7 +11727,7 @@ msgstr "Wyczyść domyślne"
 msgid "Clear everything"
 msgstr "Wyczyść wszystko"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -12183,7 +12183,7 @@ msgstr "Ukończone, do 50 rozdziałów"
 #: src/components/CatalogueFilters.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/shared.ts
@@ -17897,7 +17897,7 @@ msgstr "Grupa: {groupName}, z rozdziałów"
 msgid "Group: {groupName}, set by you"
 msgstr "Grupa: {groupName}, ustawiona przez ciebie"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Grouped"
 msgstr ""
 
@@ -18377,7 +18377,7 @@ msgstr "Największy udział czytelników podobnych do Ciebie"
 msgid "Historical"
 msgstr "Historyczne"
 
-#: src/pages/activity/ActivityPage.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FixedPanel.tsx
 #: src/pages/health/HealthPage.tsx
 #: src/pages/series/DetailsTab.tsx
@@ -23888,11 +23888,6 @@ msgstr "Bez grupowania"
 msgid "No hidden notices yet"
 msgstr "Brak ukrytych adnotacji"
 
-#: src/pages/activity/HistoryTab.tsx
-#, fuzzy
-msgid "No history yet"
-msgstr "Brak historii"
-
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
 msgid "No index yet, the prebuilt vectors download automatically."
@@ -25417,7 +25412,7 @@ msgstr "Nic nie pasuje"
 msgid "Nothing matches \"{title}\" or its creators."
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Nothing matches these filters"
 msgstr "Nic nie pasuje do tych filtrów"
@@ -25945,7 +25940,7 @@ msgid "OK"
 msgstr "OK"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Old copy gone"
@@ -30262,8 +30257,8 @@ msgid "Repeats"
 msgstr "Powtórzenia"
 
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Replace"
 msgstr "Zastąp"
@@ -30983,7 +30978,7 @@ msgid "Revert anyway"
 msgstr "Mimo to cofnij"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Revert this upgrade"
@@ -30994,7 +30989,7 @@ msgstr "Cofnij to ulepszenie"
 msgid "Revert to the previous version"
 msgstr "Przywróć poprzednią wersję"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Reverted"
@@ -32239,7 +32234,7 @@ msgstr ""
 msgid "Search and filter files"
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Search and filter the history"
 msgstr ""
 
@@ -32396,7 +32391,7 @@ msgid "Search section"
 msgstr "Sekcja wyszukiwania"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Search series"
 msgstr "Szukaj serii"
@@ -32849,7 +32844,7 @@ msgstr "Sequele"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #: src/nav.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
 #: src/pages/health/FilesTab.tsx
@@ -34470,7 +34465,7 @@ msgstr ""
 #: src/components/series/CoverPicker.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/SourceReliability.tsx
@@ -34908,7 +34903,7 @@ msgstr "Statystyki, Rewind, XP"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/SeriesFilesSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileRows.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -38950,8 +38945,8 @@ msgstr "Aktualizacja jest ręczna: {howToUpdate}."
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrade"
 msgstr "Ulepsz"
@@ -39001,7 +38996,7 @@ msgstr "ulepszenie, profil jakości, profil domyślny, automatyczne ulepszenia"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/activity/ActivityPage.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrades"
 msgstr "Ulepszenia"

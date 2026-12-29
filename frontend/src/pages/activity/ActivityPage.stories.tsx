@@ -76,6 +76,8 @@ export const Default: Story = {
     await expect(await canvas.findByText('14 of 22 pages')).toBeVisible()
     await expect(await canvas.findByRole('heading', { name: 'Up next' })).toBeVisible()
     await expect(await canvas.findByRole('heading', { name: 'Just finished' })).toBeVisible()
+    const history = await canvas.findByRole('heading', { name: 'History' })
+    await expect(history.compareDocumentPosition(canvas.getByRole('heading', { name: 'Up next' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
     // A series that downloads and has more waiting stands first.
     const first = canvasElement.querySelector('.queue-row .series-title')
     await expect(first).toHaveTextContent('Lanterns Over Kasumi')
@@ -423,7 +425,7 @@ export const WhyASeriesWaits: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText(/^Rate limited on Asura Scans, next try at /)).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: /^Chapters of / }))
+    await userEvent.click(within(canvasElement.querySelector<HTMLElement>('.queue-list')!).getByRole('button', { name: /^Chapters of / }))
     await userEvent.click(await canvas.findByRole('button', { name: 'Ch. 206' }))
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByText('Waiting for disk space')).toBeVisible()
@@ -532,11 +534,8 @@ export const ReviewParkedDownload: Story = {
   },
 }
 
-const historyTab = { router: { path: '/activity', initialEntries: ['/activity?tab=history'] } }
-
 /** A picked run opens beside the list: its sources, its pages and each chapter with its own source. */
 export const HistoryDetails: Story = {
-  parameters: historyTab,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const run = (await canvas.findByText('10 chapters')).closest('tr')!
     await userEvent.click(run)
@@ -549,23 +548,23 @@ export const HistoryDetails: Story = {
   },
 }
 
+/** Nothing has finished yet: the section is left out rather than shown empty. */
 export const HistoryEmpty: Story = {
   parameters: {
-    ...historyTab,
     msw: [
       http.get(api('/queue/history/grouped'), () => HttpResponse.json(emptyGroups)),
       http.get(api('/queue/history'), () => HttpResponse.json(emptyPage)),
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No history yet')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Up next' })).toBeVisible()
+    await waitFor(() => expect(canvas.queryByRole('heading', { name: 'History' })).toBeNull())
   },
 }
 
 /** An applied upgrade in History whose trashed copy is gone says so in its row, not in a tooltip on a disabled button. */
 export const HistoryUpgradeOldCopyGone: Story = {
   parameters: {
-    ...historyTab,
     msw: [
       http.get(api('/queue/history/grouped'), () => {
         const base = queueItems.find((q) => q.upgrade?.outcome === 'rejected')!
@@ -584,7 +583,6 @@ export const HistoryUpgradeOldCopyGone: Story = {
 }
 
 export const HistoryPaging: Story = {
-  parameters: historyTab,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: '2' }))
     await waitFor(() => expect(canvas.queryByRole('button', { name: '3' })).not.toBeInTheDocument())
@@ -593,10 +591,9 @@ export const HistoryPaging: Story = {
 
 /** A series' burst is one row; opened, its chapters show as chips, the odd source dashed. */
 export const HistoryGroupedRun: Story = {
-  parameters: historyTab,
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText('10 chapters')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /^Chapters of / }))
+    const run = (await canvas.findByText('10 chapters')).closest('tr')!
+    await userEvent.click(within(run).getByRole('button', { name: /^Chapters of / }))
     await expect(await canvas.findByText('Vol. 3')).toBeVisible()
     await waitFor(() => expect(document.querySelectorAll('.history-chip').length).toBe(10))
     await waitFor(() => expect(document.querySelectorAll('.history-chip-alt').length).toBe(1))
@@ -605,7 +602,6 @@ export const HistoryGroupedRun: Story = {
 
 /** Switching grouping off lists every chapter on its own row again, and the choice is remembered. */
 export const HistoryUngrouped: Story = {
-  parameters: historyTab,
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
     await userEvent.click(await canvas.findByRole('button', { name: 'Grouped' }))
@@ -616,7 +612,6 @@ export const HistoryUngrouped: Story = {
 
 /** A filter that matches nothing says so and offers the way back. */
 export const HistoryFilteredEmpty: Story = {
-  parameters: historyTab,
   play: async ({ canvas, userEvent }) => {
     await canvas.findByText('10 chapters')
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search series' }), 'zzz')
@@ -627,7 +622,7 @@ export const HistoryFilteredEmpty: Story = {
 }
 
 export const HistoryFailed: Story = {
-  parameters: { ...historyTab, msw: [http.get(api('/queue/history/grouped'), () => failWith(500, 'The history could not be read'))] },
+  parameters: { msw: [http.get(api('/queue/history/grouped'), () => failWith(500, 'The history could not be read'))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('The history could not be read')).toBeVisible()
   },

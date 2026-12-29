@@ -355,7 +355,7 @@ msgstr ""
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter} other {# chapters}}"
@@ -779,7 +779,7 @@ msgid "{0, plural, one {# result} other {# results}}"
 msgstr "{0, plural, other {#件の結果}}"
 
 #. placeholder {0}: history.total
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
 msgstr ""
 
@@ -2050,7 +2050,7 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, other {取得希望の#章}}"
 
 #: src/components/needsYou/describe.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, other {#章}}"
@@ -3573,12 +3573,12 @@ msgstr ""
 msgid "{label}, {rules}"
 msgstr "{label}、{rules}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}"
 msgstr "{label}、{source}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}, {time}"
 msgstr "{label}、{source}、{time}"
@@ -4163,7 +4163,7 @@ msgstr ""
 msgid "{n, plural, one {# file} other {# files}}"
 msgstr "{n, plural, other {#ファイル}}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{n, plural, one {# from {name}} other {# from {name}}}"
 msgstr "{n, plural, other {{name}から#件}}"
@@ -7867,7 +7867,7 @@ msgstr "ルール{number}の処理"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/components/SourceMappingsSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -8330,7 +8330,7 @@ msgstr "アグリゲーター"
 #: src/components/library/LibraryShelves.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -10529,7 +10529,7 @@ msgstr "このリクエストをキャンセルしますか？"
 
 #: src/components/CatalogueFilters.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/shared.ts
 #: src/pages/stats/labels.ts
 #, fuzzy
@@ -11262,7 +11262,7 @@ msgstr ""
 msgid "chapters not read yet"
 msgstr "未読の章"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
 msgstr "{runTitle}の章"
@@ -11727,7 +11727,7 @@ msgstr "既定値をクリア"
 msgid "Clear everything"
 msgstr "すべて消去"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -12183,7 +12183,7 @@ msgstr "完結、50章まで"
 #: src/components/CatalogueFilters.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/shared.ts
@@ -17897,7 +17897,7 @@ msgstr "グループ: {groupName}（章から）"
 msgid "Group: {groupName}, set by you"
 msgstr "グループ: {groupName}（手動で設定）"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Grouped"
 msgstr ""
 
@@ -18377,7 +18377,7 @@ msgstr "あなたに近い読者の割合が最も高い"
 msgid "Historical"
 msgstr "歴史"
 
-#: src/pages/activity/ActivityPage.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FixedPanel.tsx
 #: src/pages/health/HealthPage.tsx
 #: src/pages/series/DetailsTab.tsx
@@ -23888,11 +23888,6 @@ msgstr "グループ化なし"
 msgid "No hidden notices yet"
 msgstr "非表示の注記はまだありません"
 
-#: src/pages/activity/HistoryTab.tsx
-#, fuzzy
-msgid "No history yet"
-msgstr "履歴はまだありません"
-
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
 msgid "No index yet, the prebuilt vectors download automatically."
@@ -25417,7 +25412,7 @@ msgstr "一致するものはありません"
 msgid "Nothing matches \"{title}\" or its creators."
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Nothing matches these filters"
 msgstr "このフィルターに一致するものはありません"
@@ -25945,7 +25940,7 @@ msgid "OK"
 msgstr "OK"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Old copy gone"
@@ -30262,8 +30257,8 @@ msgid "Repeats"
 msgstr "繰り返し"
 
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Replace"
 msgstr "置き換え"
@@ -30983,7 +30978,7 @@ msgid "Revert anyway"
 msgstr "それでも元に戻す"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Revert this upgrade"
@@ -30994,7 +30989,7 @@ msgstr "このアップグレードを元に戻す"
 msgid "Revert to the previous version"
 msgstr "以前のバージョンに戻す"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Reverted"
@@ -32239,7 +32234,7 @@ msgstr ""
 msgid "Search and filter files"
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Search and filter the history"
 msgstr ""
 
@@ -32396,7 +32391,7 @@ msgid "Search section"
 msgstr "検索のセクション"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Search series"
 msgstr "シリーズを検索"
@@ -32849,7 +32844,7 @@ msgstr "続編"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #: src/nav.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
 #: src/pages/health/FilesTab.tsx
@@ -34470,7 +34465,7 @@ msgstr ""
 #: src/components/series/CoverPicker.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/SourceReliability.tsx
@@ -34908,7 +34903,7 @@ msgstr "統計、Rewind、XP"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/SeriesFilesSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileRows.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -38950,8 +38945,8 @@ msgstr "アップデートは手動です：{howToUpdate}。"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrade"
 msgstr "アップグレード"
@@ -39001,7 +38996,7 @@ msgstr "アップグレード, upgrade, 品質プロファイル, quality profil
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/activity/ActivityPage.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrades"
 msgstr "アップグレード"

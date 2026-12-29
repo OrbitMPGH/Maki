@@ -5,11 +5,11 @@ description: Where downloads show up, what Wanted means for a chapter, and how t
 
 ## Activity
 
-The **Activity** page (`/activity`) has four tabs.
+The **Activity** page (`/activity`) has three tabs.
 
 - **Queue** shows what is downloading and which series wait. The figures on top are **Downloading**,
-  **Waiting**, **Need you** and **Time left**, and lead to their part of the page.
-- **History** lists finished and cancelled downloads.
+  **Waiting**, **Need you** and **Time left**, and lead to their part of the page. **History**, below,
+  lists finished and cancelled downloads.
 - **Upgrades** lists files that fall short of the quality cutoff in their profile. When none do, it
   says **Every file meets its cutoff**. Volume releases waiting for you are listed first. Each
   recent upgrade has a **Revert this upgrade** button while its replaced file is still in the trash.
@@ -45,7 +45,7 @@ chapters. Press one to see what it waits for, to retry it or to remove it.
 - **Stopped** lists series with nothing left in line, only failed downloads or releases to review.
 - **Clear queue** removes everything still pending and cancels downloads in progress.
 
-**Just finished**, beside the queue, has a **Read** button for each series. When the queue is empty, the
+**Just finished**, beside the queue on a wide screen, has a **Read** button for each series. When the queue is empty, the
 page says when Maki next checks for chapters and what is expected this week.
 
 ![Queue tab with counters for In progress, Queued, Needs review and Failed above a table of two downloading rows and one queued row with move to top, up, down, pause and remove buttons](../../../../assets/ui/activity/queue-torrent.webp)
@@ -68,7 +68,7 @@ Some rows wait instead of downloading:
 - **Waiting for disk space**: the root folder's drive is below the free space it keeps (5 GB by
   default, under **Settings → Library → Folders**). Other folders keep downloading.
 
-Finished and cancelled downloads move to the **History** tab. A batch of chapters from one
+Finished and cancelled downloads move to **History**, under the queue. A batch of chapters from one
 series folds into one row, such as "Ch. 109–119, 11 chapters". Press a row for its details beside the
 list: when it was queued and finished, its source, and its chapters, which open in the reader. A dashed
 chapter came from a different source. Filter the history by

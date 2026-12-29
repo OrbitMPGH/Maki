@@ -1,13 +1,14 @@
-import { Fragment, memo, useCallback, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import { ActionIcon, Badge, Group, Pagination, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ListToolbar } from '../../components/ui/ListToolbar'
 import { FilterMenuButton, FilterToggleButton } from '../../components/ListControls'
-import { IconArrowBackUp, IconChevronDown, IconChevronRight, IconListCheck, IconStack } from '../../lib/icons'
+import { IconArrowBackUp, IconChevronDown, IconChevronRight, IconHistory, IconListCheck, IconStack } from '../../lib/icons'
 import type { QueueHistoryEntryDto, QueueHistoryStatusFilter, QueueItemDto } from '../../api/types'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { SectionHeader } from '../../components/ui/SectionHeader'
 import { SeriesLine } from '../../components/ui/SeriesLine'
 import { Panel } from '../../components/ui/Panel'
 import { SkeletonSwap } from '../../components/ui/SkeletonSwap'
@@ -15,7 +16,6 @@ import { TableSkeleton } from '../../components/ui/TableSkeleton'
 import { TimeAgo } from '../../components/ui/TimeAgo'
 import { StatusDot } from '../../components/ui/StatusDot'
 import { TagChip } from '../../components/ui/TagChip'
-import { WorkColumns } from '../../components/ui/WorkColumns'
 import { queueStatusVisual, statusToken } from '../../components/ui/status'
 import { queueItemLabel, queueOriginOrUnknown } from '../../api/queue'
 import { useLabel } from '../../i18n-context'
@@ -259,8 +259,19 @@ const HistoryRunRow = memo(function HistoryRunRow({
 
 const NO_ENTRIES: QueueHistoryEntryDto[] = []
 
-/** Everything the queue has finished, one row per run of chapters or one per chapter. A picked row opens beside it. */
-export function HistoryTab({ list, revert: revertState }: { list: HistoryListState; revert: RevertUpgrades }) {
+/**
+ * Everything the queue has finished, one row per run of chapters or one per chapter. A picked row opens in the
+ * side column. Left out until something has finished.
+ */
+export function QueueHistory({
+  ref,
+  list,
+  revert: revertState,
+}: {
+  ref: RefObject<HTMLElement | null>
+  list: HistoryListState
+  revert: RevertUpgrades
+}) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const {
@@ -320,9 +331,13 @@ export function HistoryTab({ list, revert: revertState }: { list: HistoryListSta
   const entry = at >= 0 ? entries[at] : last && historyKey(last) === picked ? last : null
   if (entry && entry !== last) setLast(entry)
 
+  // Rows from before a cleared filter are no answer yet.
+  if (history?.total === 0 && !historyFiltered && !historyQuery.isPlaceholderData) return null
+
   return (
-    <WorkColumns>
-      <Stack gap="sm">
+    <>
+      <section ref={ref} className="activity-target queue-history">
+        <SectionHeader icon={IconHistory} title={t`History`} />
         <SkeletonSwap
           loading={!history && !historyQuery.isError}
           skeleton={
@@ -395,14 +410,7 @@ export function HistoryTab({ list, revert: revertState }: { list: HistoryListSta
                   setHistoryPage(1)
                 }}
               />
-            ) : (
-              <EmptyState
-                compact
-                framed
-                mood="asleep"
-                title={t`No history yet`}
-              />
-            )
+            ) : null
           ) : (
             <>
               <Panel p={0} className="table-panel">
@@ -453,7 +461,7 @@ export function HistoryTab({ list, revert: revertState }: { list: HistoryListSta
           )}
           </Stack>
         </SkeletonSwap>
-      </Stack>
+      </section>
       <HistoryPane
         ref={pane}
         entry={entry}
@@ -468,6 +476,6 @@ export function HistoryTab({ list, revert: revertState }: { list: HistoryListSta
           onStep: keysOfList.step,
         }}
       />
-    </WorkColumns>
+    </>
   )
 }

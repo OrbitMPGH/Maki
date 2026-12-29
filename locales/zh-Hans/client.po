@@ -355,7 +355,7 @@ msgstr ""
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter} other {# chapters}}"
@@ -779,7 +779,7 @@ msgid "{0, plural, one {# result} other {# results}}"
 msgstr "{0, plural, other {# 个结果}}"
 
 #. placeholder {0}: history.total
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
 msgstr ""
 
@@ -2050,7 +2050,7 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, other {# 个想要的章节}}"
 
 #: src/components/needsYou/describe.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, other {# 章}}"
@@ -3573,12 +3573,12 @@ msgstr ""
 msgid "{label}, {rules}"
 msgstr "{label}，{rules}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}"
 msgstr "{label}，{source}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}, {time}"
 msgstr "{label}，{source}，{time}"
@@ -4163,7 +4163,7 @@ msgstr ""
 msgid "{n, plural, one {# file} other {# files}}"
 msgstr "{n, plural, other {# 个文件}}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{n, plural, one {# from {name}} other {# from {name}}}"
 msgstr "{n, plural, other {来自 {name} 的 # 个}}"
@@ -7867,7 +7867,7 @@ msgstr "规则 {number} 的操作"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/components/SourceMappingsSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -8330,7 +8330,7 @@ msgstr "聚合站"
 #: src/components/library/LibraryShelves.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -10529,7 +10529,7 @@ msgstr "取消此请求？"
 
 #: src/components/CatalogueFilters.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/shared.ts
 #: src/pages/stats/labels.ts
 #, fuzzy
@@ -11262,7 +11262,7 @@ msgstr ""
 msgid "chapters not read yet"
 msgstr "尚未阅读的章节"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
 msgstr "{runTitle} 的章节"
@@ -11727,7 +11727,7 @@ msgstr "清除默认设置"
 msgid "Clear everything"
 msgstr "全部清除"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -12183,7 +12183,7 @@ msgstr "已完结，不超过 50 章"
 #: src/components/CatalogueFilters.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/shared.ts
@@ -17897,7 +17897,7 @@ msgstr "组：{groupName}，来自章节"
 msgid "Group: {groupName}, set by you"
 msgstr "组：{groupName}，由你设置"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Grouped"
 msgstr ""
 
@@ -18377,7 +18377,7 @@ msgstr "与你相似的读者中读完比例最高"
 msgid "Historical"
 msgstr "历史"
 
-#: src/pages/activity/ActivityPage.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FixedPanel.tsx
 #: src/pages/health/HealthPage.tsx
 #: src/pages/series/DetailsTab.tsx
@@ -23888,11 +23888,6 @@ msgstr "不分组"
 msgid "No hidden notices yet"
 msgstr "尚无已隐藏的提示"
 
-#: src/pages/activity/HistoryTab.tsx
-#, fuzzy
-msgid "No history yet"
-msgstr "暂无历史记录"
-
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
 msgid "No index yet, the prebuilt vectors download automatically."
@@ -25417,7 +25412,7 @@ msgstr "没有匹配项"
 msgid "Nothing matches \"{title}\" or its creators."
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Nothing matches these filters"
 msgstr "没有内容符合这些筛选条件"
@@ -25945,7 +25940,7 @@ msgid "OK"
 msgstr "正常"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Old copy gone"
@@ -30262,8 +30257,8 @@ msgid "Repeats"
 msgstr "重复"
 
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Replace"
 msgstr "替换"
@@ -30983,7 +30978,7 @@ msgid "Revert anyway"
 msgstr "仍然还原"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Revert this upgrade"
@@ -30994,7 +30989,7 @@ msgstr "还原此次升级"
 msgid "Revert to the previous version"
 msgstr "还原到之前的版本"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Reverted"
@@ -32239,7 +32234,7 @@ msgstr ""
 msgid "Search and filter files"
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Search and filter the history"
 msgstr ""
 
@@ -32396,7 +32391,7 @@ msgid "Search section"
 msgstr "搜索部分"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Search series"
 msgstr "搜索系列"
@@ -32849,7 +32844,7 @@ msgstr "续篇"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #: src/nav.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
 #: src/pages/health/FilesTab.tsx
@@ -34470,7 +34465,7 @@ msgstr ""
 #: src/components/series/CoverPicker.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/SourceReliability.tsx
@@ -34908,7 +34903,7 @@ msgstr "统计、回顾、经验值"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/SeriesFilesSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileRows.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -38950,8 +38945,8 @@ msgstr "更新需手动进行：{howToUpdate}。"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrade"
 msgstr "升级"
@@ -39001,7 +38996,7 @@ msgstr "升级，质量配置，默认配置，自动升级"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/activity/ActivityPage.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrades"
 msgstr "升级"

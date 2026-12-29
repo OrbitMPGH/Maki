@@ -355,7 +355,7 @@ msgstr ""
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter} other {# chapters}}"
@@ -779,7 +779,7 @@ msgid "{0, plural, one {# result} other {# results}}"
 msgstr "{0, plural, other {결과 #개}}"
 
 #. placeholder {0}: history.total
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
 msgstr ""
 
@@ -2050,7 +2050,7 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, other {원하는 챕터 #개}}"
 
 #: src/components/needsYou/describe.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, other {챕터 #개}}"
@@ -3573,12 +3573,12 @@ msgstr ""
 msgid "{label}, {rules}"
 msgstr "{label}, {rules}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}"
 msgstr "{label}, {source}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{label}, {source}, {time}"
 msgstr "{label}, {source}, {time}"
@@ -4163,7 +4163,7 @@ msgstr ""
 msgid "{n, plural, one {# file} other {# files}}"
 msgstr "{n, plural, other {파일 #개}}"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "{n, plural, one {# from {name}} other {# from {name}}}"
 msgstr "{n, plural, other {{name}에서 #개}}"
@@ -7867,7 +7867,7 @@ msgstr "규칙 {number}의 동작"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/components/SourceMappingsSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -8330,7 +8330,7 @@ msgstr "애그리게이터"
 #: src/components/library/LibraryShelves.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -10529,7 +10529,7 @@ msgstr "이 요청을 취소할까요?"
 
 #: src/components/CatalogueFilters.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/shared.ts
 #: src/pages/stats/labels.ts
 #, fuzzy
@@ -11262,7 +11262,7 @@ msgstr ""
 msgid "chapters not read yet"
 msgstr "아직 읽지 않은 챕터"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Chapters of {runTitle}"
 msgstr "{runTitle}의 챕터"
@@ -11727,7 +11727,7 @@ msgstr "기본값 지우기"
 msgid "Clear everything"
 msgstr "모두 지우기"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -12183,7 +12183,7 @@ msgstr "완결, 챕터 50개 이하"
 #: src/components/CatalogueFilters.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ui/status.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/shared.ts
@@ -17897,7 +17897,7 @@ msgstr "그룹: {groupName}, 챕터에서"
 msgid "Group: {groupName}, set by you"
 msgstr "그룹: {groupName}, 직접 설정함"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Grouped"
 msgstr ""
 
@@ -18377,7 +18377,7 @@ msgstr "나와 비슷한 독자 비율이 가장 높음"
 msgid "Historical"
 msgstr "과거"
 
-#: src/pages/activity/ActivityPage.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FixedPanel.tsx
 #: src/pages/health/HealthPage.tsx
 #: src/pages/series/DetailsTab.tsx
@@ -23888,11 +23888,6 @@ msgstr "묶지 않음"
 msgid "No hidden notices yet"
 msgstr "아직 숨긴 고지가 없습니다"
 
-#: src/pages/activity/HistoryTab.tsx
-#, fuzzy
-msgid "No history yet"
-msgstr "아직 기록 없음"
-
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
 msgid "No index yet, the prebuilt vectors download automatically."
@@ -25417,7 +25412,7 @@ msgstr "일치하는 항목 없음"
 msgid "Nothing matches \"{title}\" or its creators."
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Nothing matches these filters"
 msgstr "이 필터에 맞는 항목이 없습니다"
@@ -25945,7 +25940,7 @@ msgid "OK"
 msgstr "정상"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Old copy gone"
@@ -30262,8 +30257,8 @@ msgid "Repeats"
 msgstr "반복"
 
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Replace"
 msgstr "교체"
@@ -30983,7 +30978,7 @@ msgid "Revert anyway"
 msgstr "그래도 되돌리기"
 
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Revert this upgrade"
@@ -30994,7 +30989,7 @@ msgstr "이 업그레이드 되돌리기"
 msgid "Revert to the previous version"
 msgstr "이전 버전으로 되돌리기"
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #, fuzzy
 msgid "Reverted"
@@ -32239,7 +32234,7 @@ msgstr ""
 msgid "Search and filter files"
 msgstr ""
 
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 msgid "Search and filter the history"
 msgstr ""
 
@@ -32396,7 +32391,7 @@ msgid "Search section"
 msgstr "검색 섹션"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Search series"
 msgstr "시리즈 검색"
@@ -32849,7 +32844,7 @@ msgstr "후편"
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #: src/nav.ts
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/activity/UpgradesTab.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
 #: src/pages/health/FilesTab.tsx
@@ -34470,7 +34465,7 @@ msgstr ""
 #: src/components/series/CoverPicker.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/HistoryPane.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/SourceReliability.tsx
@@ -34908,7 +34903,7 @@ msgstr "통계, Rewind, XP"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/SeriesFilesSection.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/FileRows.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -38950,8 +38945,8 @@ msgstr "업데이트는 수동입니다: {howToUpdate}."
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/pages/activity/DownloadingNow.tsx
-#: src/pages/activity/HistoryTab.tsx
 #: src/pages/activity/QueueChips.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrade"
 msgstr "업그레이드"
@@ -39001,7 +38996,7 @@ msgstr "업그레이드, 품질 프로필, 기본 프로필, 자동 업그레이
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/activity/ActivityPage.tsx
-#: src/pages/activity/HistoryTab.tsx
+#: src/pages/activity/QueueHistory.tsx
 #, fuzzy
 msgid "Upgrades"
 msgstr "업그레이드"

@@ -13,7 +13,6 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { SurfaceFrame } from '../../components/ui/SurfaceFrame'
 import { TabStage } from '../../components/ui/TabStage'
 import { UpcomingView } from '../../components/releases/UpcomingView'
-import { HistoryTab } from './HistoryTab'
 import { QueueTab } from './QueueTab'
 import { useHistoryList } from './useHistoryList'
 import { useUpgradesTab } from './useUpgradesTab'
@@ -33,7 +32,7 @@ export default function ActivityPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const tab: ActivityTab =
-    requestedTab === 'history' || requestedTab === 'upgrades' || requestedTab === 'upcoming' ? requestedTab : 'queue'
+    requestedTab === 'upgrades' || requestedTab === 'upcoming' ? requestedTab : 'queue'
   const [marked, press] = useTabPress(tab)
   const changeTab = (value: string | null) => {
     if (!value) return
@@ -45,7 +44,7 @@ export default function ActivityPage() {
   const [near, nearTab] = useTabNear<ActivityTab>()
 
   const revert = useRevertUpgrades()
-  const history = useHistoryList(tab === 'history' || near === 'history')
+  const history = useHistoryList(tab === 'queue')
   const upgrades = useUpgradesTab(tab === 'upgrades' || near === 'upgrades')
   const { pendingProposals } = upgrades
   const list = useQueueTab(tab)
@@ -59,7 +58,6 @@ export default function ActivityPage() {
         title={t`Activity`}
         tabs={[
           { value: 'queue', label: t`Queue` },
-          { value: 'history', label: t`History` },
           { value: 'upgrades', label: t`Upgrades`, count: pendingProposals > 0 ? pendingProposals : undefined },
           { value: 'upcoming', label: t`Upcoming` },
         ]}
@@ -95,7 +93,6 @@ export default function ActivityPage() {
       >
         <Tabs.List ref={tabRow}>
           <Tabs.Tab value="queue"><Trans>Queue</Trans></Tabs.Tab>
-          <Tabs.Tab value="history" {...nearTab('history')}><Trans>History</Trans></Tabs.Tab>
           <Tabs.Tab value="upgrades" {...nearTab('upgrades')}>
             <Trans>Upgrades</Trans>
             {pendingProposals > 0 && <span className="series-tab-count tnum">{pendingProposals}</span>}
@@ -106,12 +103,10 @@ export default function ActivityPage() {
         <TabStage panel value={tab}>
           {tab === 'upcoming' ? (
             <UpcomingView />
-          ) : tab === 'history' ? (
-            <HistoryTab list={history} revert={revert} />
           ) : tab === 'upgrades' ? (
             <UpgradesTab list={upgrades} revert={revert} />
           ) : (
-            <QueueTab list={list} queuePause={queuePause} onTab={changeTab} />
+            <QueueTab list={list} history={history} revert={revert} queuePause={queuePause} onTab={changeTab} />
           )}
         </TabStage>
       </Tabs>
