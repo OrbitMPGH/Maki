@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -49,6 +49,7 @@ import { NextPageSkeleton, PosterSkeletons } from './PosterSkeletons'
 import { EmptyState } from './ui/EmptyState'
 import { RecommendationCard, RecommendationRow, type OpenItem } from './ui/DiscoverRail'
 import { CATALOGUE_SOURCE, SEARCH_SOURCE, type ShortlistSource } from '../api/shortlist'
+import { Reflow } from './ui/Reflow'
 import { useWindowedRows, WINDOW_MIN_ITEMS } from './ui/useWindowedRows'
 import {
   ViewPrefsControls,
@@ -740,46 +741,66 @@ export function Results({
   seriesIdFor,
   onOpen,
   savedFrom,
+  suggested = false,
 }: {
   items: RecommendationItem[]
   prefs: ViewPrefs
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
   savedFrom?: ShortlistSource
+  /** Maki chose these, so each can be passed on. Results the reader asked for can only be saved. */
+  suggested?: boolean
 }) {
+  const inner = useRef<HTMLDivElement | null>(null)
   // Same windowing as Library; all three callers page up to the 600-item ceiling in the window scroll.
   const windowed = useWindowedRows(items.length, items.length >= WINDOW_MIN_ITEMS)
   const slice = items.slice(windowed.start, windowed.end)
+  const { innerRef } = windowed
+  const setInner = useCallback(
+    (el: HTMLDivElement | null) => {
+      inner.current = el
+      innerRef(el)
+    },
+    [innerRef],
+  )
 
   return prefs.viewMode === 'grid' ? (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      <SimpleGrid ref={windowed.innerRef} cols={prefs.cols} spacing="md">
-        {slice.map((item) => (
-          <RecommendationCard
-            key={item.providerId}
-            item={item}
-            inLibrarySeriesId={seriesIdFor(item)}
-            onOpen={onOpen}
-            reasonOverride={null}
-            savedFrom={savedFrom}
-          />
-        ))}
+      <SimpleGrid ref={setInner} cols={prefs.cols} spacing="md">
+        <Reflow within={inner} kind="card">
+          {slice.map((item) => (
+            <RecommendationCard
+              key={item.providerId}
+              item={item}
+              inLibrarySeriesId={seriesIdFor(item)}
+              onOpen={onOpen}
+              reasonOverride={null}
+              savedFrom={savedFrom}
+              saveOnly={!suggested}
+              reflow
+            />
+          ))}
+        </Reflow>
       </SimpleGrid>
     </div>
   ) : (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      <Stack ref={windowed.innerRef} gap="xs">
-        {slice.map((item) => (
-          <RecommendationRow
-            key={item.providerId}
-            item={item}
-            inLibrarySeriesId={seriesIdFor(item)}
-            density={prefs.density}
-            onOpen={onOpen}
-            reasonOverride={null}
-            savedFrom={savedFrom}
-          />
-        ))}
+      <Stack ref={setInner} gap="xs">
+        <Reflow within={inner} kind="row">
+          {slice.map((item) => (
+            <RecommendationRow
+              key={item.providerId}
+              item={item}
+              inLibrarySeriesId={seriesIdFor(item)}
+              density={prefs.density}
+              onOpen={onOpen}
+              reasonOverride={null}
+              savedFrom={savedFrom}
+              saveOnly={!suggested}
+              reflow
+            />
+          ))}
+        </Reflow>
       </Stack>
     </div>
   )

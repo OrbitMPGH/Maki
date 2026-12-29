@@ -13,6 +13,7 @@ import {
   type FeedbackState,
   type UndoFeedbackCommand,
 } from '../../api/recommendationFeedback'
+import { executeRestoreShortlistEntry } from '../../api/shortlist'
 import { IconThumbDown, IconThumbUp } from '../../lib/icons'
 import { forget, willLeave, willReturn } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
@@ -26,6 +27,7 @@ export interface FeedbackTitle {
 }
 
 interface FeedbackCaller {
+  client: QueryClient
   /** What it throws ends in a toast with Retry. */
   send: (command: FeedbackCommand) => Promise<FeedbackMutation>
   undo: (command: UndoFeedbackCommand) => Promise<unknown>
@@ -46,7 +48,7 @@ export const knownRevision = (client: QueryClient, id: number, fallback?: Feedba
 export async function sendFeedback(
   { id, title, cover }: FeedbackTitle,
   command: FeedbackCommand,
-  { send, undo, again, superseded }: FeedbackCaller,
+  { client, send, undo, again, superseded }: FeedbackCaller,
 ): Promise<number | null> {
   // Where the title may be on screen: the rails, and the reader's shortlist.
   const listed = [`title:${id}`, `shortlist:${id}`]
@@ -78,6 +80,8 @@ export async function sendFeedback(
       notifications.show({ message: did, autoClose: 8000 })
       return revision
     }
+    // One id for every try: an Undo pressed again, after a shortlist entry failed to come back, is answered again.
+    const undoing = { eventId, expectedRevision: revision, clientMutationId: randomUUID() }
     notifications.undo({
       autoClose: 8000,
       name: title ?? result.state.title ?? t`This title`,
@@ -94,16 +98,22 @@ export async function sendFeedback(
               did: (count) =>
                 plural(count, { one: '# hidden from recommendations', other: '# hidden from recommendations' }),
             }
-          : undefined,
+          : command.action === 'dislike'
+            ? {
+                action: 'feedback-dislike',
+                did: (count) => plural(count, { one: '# hidden. Fewer like this', other: '# hidden. Fewer like these' }),
+              }
+            : undefined,
       also: offerOpinion
         ? [
             { label: t`Liked it`, icon: IconThumbUp, onClick: () => opinion('like') },
             { label: t`Disliked it`, icon: IconThumbDown, onClick: () => opinion('dislike') },
           ]
         : undefined,
-      onUndo: () => {
+      onUndo: async () => {
         if (removes) willReturn(...listed)
-        return undo({ eventId, expectedRevision: revision, clientMutationId: randomUUID() })
+        await undo(undoing)
+        for (const entry of result.shortlistEntries ?? []) await executeRestoreShortlistEntry(client, entry)
       },
     })
     return revision
@@ -128,23 +138,28 @@ export async function sendFeedback(
   }
 }
 
-/** Titles whose thumbs down is on its way, so a second press before the card goes sends nothing. */
+/** Titles with a press on its way, so a second one before the card goes sends nothing. */
 const sending = new Set<number>()
 
-function dislike(client: QueryClient, entry: FeedbackTitle, retry?: FeedbackCommand) {
+function takeOut(client: QueryClient, entry: FeedbackTitle, action: 'dislike' | 'hide', retry?: FeedbackCommand) {
   const { id } = entry
   if (sending.has(id) || !Number.isSafeInteger(id) || id <= 0) return
   sending.add(id)
-  const command = retry ?? {
-    id, action: 'dislike', expectedRevision: knownRevision(client, id), clientMutationId: randomUUID(),
-  }
+  const command = retry ?? { id, action, expectedRevision: knownRevision(client, id), clientMutationId: randomUUID() }
   void sendFeedback(entry, command, {
+    client,
     // A card has no feedback state to read a revision from, so a conflict is settled on the way.
     send: (sent) => executeFeedback(client, sent, true),
     undo: (sent) => executeUndoFeedback(client, sent),
-    again: (_action, _medium, sent) => dislike(client, entry, sent),
+    again: (_action, _medium, sent) => takeOut(client, entry, action, sent),
   }).finally(() => sending.delete(id))
 }
+
+/** Hides a title and pushes titles like it down, with Undo. */
+export const notForMe = (client: QueryClient, entry: FeedbackTitle) => takeOut(client, entry, 'dislike')
+
+/** Hides a title and nothing else, with Undo. */
+export const hideTitle = (client: QueryClient, entry: FeedbackTitle) => takeOut(client, entry, 'hide')
 
 /**
  * "Not for me" for a title wherever it is shown: the thumbs down that hides it and pushes titles like
@@ -154,7 +169,7 @@ function dislike(client: QueryClient, entry: FeedbackTitle, retry?: FeedbackComm
  */
 export function useNotForMe(): (entry: FeedbackTitle) => void {
   const client = useQueryClient()
-  return useCallback((entry) => dislike(client, entry), [client])
+  return useCallback((entry) => notForMe(client, entry), [client])
 }
 
 function describe(feedbackEffect: string, queueEffect: string): string {
@@ -162,7 +177,7 @@ function describe(feedbackEffect: string, queueEffect: string): string {
     case 'positive-title':
       return t`Thumbs up, so it steers your recommendations`
     case 'negative-taste':
-      return t`Thumbs down, so titles close to it rank lower`
+      return t`Hidden. Fewer like this`
     case 'negative-title':
       return t`Hidden from recommendations`
     case 'temporary':

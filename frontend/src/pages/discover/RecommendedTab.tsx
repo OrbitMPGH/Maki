@@ -49,10 +49,11 @@ import {
   type FilterSlot,
 } from '../../components/CatalogueFilterBar'
 import { RecommenderDials } from '../../components/discover/RecommenderDials'
+import { useLeads } from '../../components/discover/useLeads'
 import { LazyDiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { LuckyButton } from '../../components/LuckyButton'
 import { pickRandom } from '../../lib/lucky'
-import { EngineCard, engineReason, useSeedCover, RecommendationRow } from '../../components/ui/DiscoverRail'
+import { EngineCard, engineReason, rowReason, useSeedCover, RecommendationRow } from '../../components/ui/DiscoverRail'
 import { NextPageSkeleton, PosterSkeletons } from '../../components/PosterSkeletons'
 import { useTermFilters } from '../../components/CatalogueRules'
 import { PresetMenu } from '../../components/DiscoverPresets'
@@ -514,6 +515,14 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
   const seriesIdFor = (item: RecommendationItem) =>
     seriesIdByMangaBaka.get(Number(item.providerId)) ?? null
   const seedCover = useSeedCover()
+  // The picks on screen are still the last request's while the next one loads.
+  const [seededOnScreen, setSeededOnScreen] = useState(appliedSeeded)
+  if (!isPlaceholderData && seededOnScreen !== appliedSeeded) setSeededOnScreen(appliedSeeded)
+  const leadOf = useLeads(similar, !seededOnScreen)
+  // Stays on just below the limit: passing on one title must not mount the whole grid.
+  const [windowed, setWindowed] = useState(false)
+  if (!windowed && similarCount >= RECOMMENDED_WINDOW_MIN) setWindowed(true)
+  else if (windowed && similarCount < RECOMMENDED_WINDOW_MIN / 2) setWindowed(false)
 
   const luckyItems = useMemo(() => {
     const source = activeSection === 'related' ? visibleRelated : similar
@@ -781,7 +790,7 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
         {activeSection === 'similar' && similarCount > 0 && (
           <>
             {viewMode === 'grid' ? (
-              <WindowedItems items={similar} enabled={similar.length >= RECOMMENDED_WINDOW_MIN}>
+              <WindowedItems items={similar} enabled={windowed}>
                 {(slice, innerRef) => (
                   <SimpleGrid ref={innerRef} cols={POSTER_COLS_BY_DENSITY[density]} spacing="md">
                     {slice.map((item) => (
@@ -791,13 +800,15 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
                         inLibrarySeriesId={seriesIdFor(item)}
                         onOpen={setDetailItem}
                         seedCoverUrl={seedCover(item)}
+                        lead={leadOf(item)}
+                        reflow
                       />
                     ))}
                   </SimpleGrid>
                 )}
               </WindowedItems>
             ) : (
-              <WindowedItems items={similar} enabled={similar.length >= RECOMMENDED_WINDOW_MIN}>
+              <WindowedItems items={similar} enabled={windowed} reflow="row">
                 {(slice, innerRef) => (
                   <Stack ref={innerRef} gap="xs">
                     {slice.map((item) => (
@@ -807,7 +818,8 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
                         inLibrarySeriesId={seriesIdFor(item)}
                         density={density}
                         onOpen={setDetailItem}
-                        reasonOverride={engineReason(item)?.text}
+                        reasonOverride={rowReason(item, leadOf(item))}
+                        reflow
                       />
                     ))}
                   </Stack>
@@ -857,13 +869,14 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
                       inLibrarySeriesId={seriesIdFor(item)}
                       onOpen={setDetailItem}
                       seedCoverUrl={seedCover(item)}
+                      reflow
                     />
                   ))}
                 </SimpleGrid>
               )}
             </WindowedItems>
           ) : (
-            <WindowedItems items={visibleRelated} enabled={visibleRelated.length >= RECOMMENDED_WINDOW_MIN}>
+            <WindowedItems items={visibleRelated} enabled={visibleRelated.length >= RECOMMENDED_WINDOW_MIN} reflow="row">
               {(slice, innerRef) => (
                 <Stack ref={innerRef} gap="xs">
                   {slice.map((item) => (
@@ -874,6 +887,7 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
                       density={density}
                       onOpen={setDetailItem}
                       reasonOverride={engineReason(item)?.text}
+                      reflow
                     />
                   ))}
                 </Stack>

@@ -3771,6 +3771,8 @@ img[data-fade] {
   max-width: min(260px, calc(100vw - 16px));
   padding: 5px 10px;
   overflow-wrap: break-word;
+  /* A `data-tip` can hold a second line. */
+  white-space: pre-line;
 }
 /* `data-tip-mono` (MonoValue): a path or hash, in the monospace face, allowed a wider bubble. */
 .tip[data-mono] .tip-body {

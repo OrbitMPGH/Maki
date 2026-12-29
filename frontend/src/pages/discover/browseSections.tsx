@@ -95,7 +95,7 @@ export const RecentSection = memo(function RecentSection({
       {itemsPending ? (
         <RailSkeleton engine />
       ) : (
-        <EngineRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('recent')} />
+        <EngineRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('recent')} fromShelf={seed == null} />
       )}
     </div>
   )

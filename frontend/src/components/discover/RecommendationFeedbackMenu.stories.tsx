@@ -80,7 +80,7 @@ export const ThumbsDownLeavesTheShortlist: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await ready(canvas, 'Thumbs down'))
-    await expect(await body(canvasElement).findByText('Thumbs down, so titles close to it rank lower · Left your shortlist')).toBeVisible()
+    await expect(await body(canvasElement).findByText('Hidden. Fewer like this · Left your shortlist')).toBeVisible()
   },
 }
 

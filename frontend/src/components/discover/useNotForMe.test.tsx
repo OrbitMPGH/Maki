@@ -78,7 +78,8 @@ it('hides the title at once, and Undo asks for it back', async () => {
   expect(rail()).toEqual(['4', '6'])
   expect(puts()).toEqual([expect.objectContaining({ action: 'dislike', expectedRevision: 0 })])
   const shown = toast.undo.mock.calls[0][0]
-  expect(shown).toMatchObject({ name: 'Salt', cover: '/salt.webp', did: 'Thumbs down, so titles close to it rank lower' })
+  expect(shown).toMatchObject({ name: 'Salt', cover: '/salt.webp', did: 'Hidden. Fewer like this', join: { action: 'feedback-dislike' } })
+  expect([1, 3].map(shown.join.did)).toEqual(['1 hidden. Fewer like this', '3 hidden. Fewer like these'])
 
   answers = [took(2)]
   await shown.onUndo()
@@ -86,6 +87,23 @@ it('hides the title at once, and Undo asks for it back', async () => {
   expect(sent.at(-1)).toMatchObject({
     method: 'POST', path: '/recommendations/feedback/events/40/undo', body: { expectedRevision: 1 },
   })
+})
+
+it('gives Undo the shortlist entry back, on a second try as well', async () => {
+  const entry = { providerId: '5', title: 'Salt', note: 'After the exams' }
+  answers = [async () => json({ ...(await took()().json()), shortlistRemoved: true, shortlistEntries: [entry] })]
+  press()
+  await vi.waitFor(() => expect(toast.undo).toHaveBeenCalledOnce())
+  const { onUndo } = toast.undo.mock.calls[0][0]
+
+  answers = [took(2), refused(500)]
+  await expect(onUndo()).rejects.toThrow()
+  answers = [took(2), () => json(entry)]
+  await onUndo()
+  const undone = sent.filter((s) => s.path.endsWith('/undo')).map((s) => s.body.clientMutationId)
+  expect(undone).toHaveLength(2)
+  expect(undone[1]).toBe(undone[0])
+  expect(sent.filter((s) => s.method !== 'GET').at(-1)!.body).toMatchObject({ note: 'After the exams' })
 })
 
 it('sends again against the current revision after a conflict, and the title stays hidden', async () => {

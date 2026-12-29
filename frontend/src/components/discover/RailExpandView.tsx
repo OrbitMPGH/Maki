@@ -22,13 +22,15 @@ import { FilterMatchCount } from '../CatalogueRules'
 import { PresetMenu } from '../DiscoverPresets'
 import { Results } from '../CatalogueBrowser'
 import { NextPageSkeleton, PosterSkeletons } from '../PosterSkeletons'
-import { EngineCard, engineReason, RecommendationRow, useSeedCover, type OpenItem } from '../ui/DiscoverRail'
+import { EngineCard, RecommendationRow, rowReason, useSeedCover, type OpenItem } from '../ui/DiscoverRail'
 import { PageHeader } from '../ui/PageHeader'
 import { EmptyState } from '../ui/EmptyState'
+import { Reflow } from '../ui/Reflow'
 import { Callout } from '../ui/Callout'
 import { ListError } from '../ui/ListState'
 import { ViewPrefsControls, useViewPrefs } from '../ui/viewPrefs'
 import { cohortGenres, useCohortName } from './discoverBrowse'
+import { useLeads } from './useLeads'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { pageScroller } from '../../lib/pageScroll'
 import { useModalHistory } from '../../lib/useModalHistory'
@@ -40,6 +42,7 @@ const PAGE_SIZE = 60
 /** The server's own ceilings: the catalogue feed answers up to 600, the cohort endpoint 120. */
 const FEED_MAX = 600
 const COHORT_MAX = 120
+const NOTHING: RecommendationItem[] = []
 
 /**
  * "Show all" on a Discover rail: the same feed as a page of its own, drawn in place of Discover's
@@ -221,13 +224,24 @@ export function RailExpandView({
     : cohort
       ? cohortQuery.isPlaceholderData
       : feedQuery.isPlaceholderData
+  // Passing on a title leaves the list one short of what was asked for, which is not its end.
+  const asked = JSON.stringify([railKey, group, pages, applied])
+  const [most, setMost] = useState({ asked: '', count: 0 })
+  if (settled && answered && (most.asked !== asked || most.count < answered.length)) {
+    setMost({ asked, count: answered.length })
+  }
+  const reached = most.asked === asked ? most.count : shown
   const ceiling = cohort ? COHORT_MAX : FEED_MAX
-  const loadingMore = personalised ? recQuery.isFetchingNextPage : isFetching && shown > 0 && shown < PAGE_SIZE * pages
+  const loadingMore = personalised ? recQuery.isFetchingNextPage : isFetching && shown > 0 && reached < PAGE_SIZE * pages
   const stale = placeholder && !loadingMore
   const hasMore = personalised
     ? !placeholder && recQuery.hasNextPage && !recQuery.isFetchNextPageError
-    : !error && !placeholder && shown >= PAGE_SIZE * pages && shown < ceiling
-  const complete = items != null && shown > 0 && !isFetching && !error && !hasMore && (personalised || shown < ceiling)
+    : !error && !placeholder && reached >= PAGE_SIZE * pages && reached < ceiling
+  const complete = items != null && shown > 0 && !isFetching && !error && !hasMore && (personalised || reached < ceiling)
+
+  // One seed is a title the reader chose; several are their own latest reading.
+  const leadOf = useLeads(items ?? NOTHING, rail.feed === 'RecentActivity' && (seedIds?.length ?? 0) > 1)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const loadMore = personalised ? recQuery.fetchNextPage : null
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null)
@@ -318,35 +332,42 @@ export function RailExpandView({
               share the Add page's results. */}
           {personalised ? (
             prefs.viewMode === 'grid' ? (
-              <SimpleGrid cols={prefs.cols} spacing="md">
-                {items.map((item) => (
-                  <EngineCard
-                    key={item.providerId}
-                    item={item}
-                    inLibrarySeriesId={seriesIdFor(item)}
-                    onOpen={onOpenItem}
-                    seedCoverUrl={seedCover(item)}
-                    savedFrom={expandSource}
-                  />
-                ))}
+              <SimpleGrid ref={listRef} cols={prefs.cols} spacing="md">
+                <Reflow within={listRef} kind="card">
+                  {items.map((item) => (
+                    <EngineCard
+                      key={item.providerId}
+                      item={item}
+                      inLibrarySeriesId={seriesIdFor(item)}
+                      onOpen={onOpenItem}
+                      seedCoverUrl={seedCover(item)}
+                      savedFrom={expandSource}
+                      lead={leadOf(item)}
+                      reflow
+                    />
+                  ))}
+                </Reflow>
               </SimpleGrid>
             ) : (
-              <Stack gap="xs">
-                {items.map((item) => (
-                  <RecommendationRow
-                    key={item.providerId}
-                    item={item}
-                    inLibrarySeriesId={seriesIdFor(item)}
-                    density={prefs.density}
-                    onOpen={onOpenItem}
-                    savedFrom={expandSource}
-                    reasonOverride={engineReason(item)?.text}
-                  />
-                ))}
+              <Stack ref={listRef} gap="xs">
+                <Reflow within={listRef} kind="row">
+                  {items.map((item) => (
+                    <RecommendationRow
+                      key={item.providerId}
+                      item={item}
+                      inLibrarySeriesId={seriesIdFor(item)}
+                      density={prefs.density}
+                      onOpen={onOpenItem}
+                      savedFrom={expandSource}
+                      reasonOverride={rowReason(item, leadOf(item))}
+                      reflow
+                    />
+                  ))}
+                </Reflow>
               </Stack>
             )
           ) : (
-            <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={onOpenItem} savedFrom={expandSource} />
+            <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={onOpenItem} savedFrom={expandSource} suggested />
           )}
         </div>
       )}

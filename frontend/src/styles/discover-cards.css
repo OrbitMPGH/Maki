@@ -28,6 +28,14 @@
 .discover-card {
   cursor: pointer;
 }
+/* A long press opens the card's menu, not the browser's own for text and pictures. */
+@media (pointer: coarse) {
+  .discover-card {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
 /* Horizontal catalogue-browse rail: fixed-width posters scrolling sideways.
    Containment goes on the rail, not on the cards inside it: a size-contained *flex item* in a
    horizontal scroller measures wrong and shifts the rail as it scrolls, whereas the rail itself
@@ -119,74 +127,46 @@
   background: transparent;
 }
 
-/* Quick-add / owned cue, top-right of the poster. The poster's full-card button owns the action,
-   so this is a visual cue without a second focus stop. */
+/* What is so about the title, in the top corner: in the library, on its way there, on the shortlist.
+   The poster's full-card button owns the action, so this is no focus stop. */
 .discover-corner {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-end: 8px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
   pointer-events: none;
-  color: var(--ok-on);
-  background: var(--ok);
+  color: var(--brand-on);
+  background: var(--brand);
   box-shadow: var(--shadow-chip);
 }
-/* In library: the accent with a check, so it never reads as a Library status disc. */
-.discover-corner[data-owned='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
+.discover-corner[data-kind='coming'] {
+  color: var(--info-on);
+  background: var(--info);
 }
-.discover-corner[data-add='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  /* The anime rail's unadded cards carry both the add hint and the menu in the top right. On touch
-     the menu sits in the meta row, so the hint keeps the corner. */
-  .reading-card > .discover-card .discover-corner[data-add='true'] {
-    right: 40px;
-  }
-}
-
-.discover-card:hover .discover-corner[data-add='true'],
-.discover-card:has(:focus-visible) .discover-corner[data-add='true'] {
-  opacity: 1;
-}
-@media (hover: none), (pointer: coarse) {
-  .discover-corner[data-add='true'] {
-    opacity: 1;
-  }
-}
-/* On the shortlist: the plus becomes the filled bookmark and stays, since it is a fact about the title. */
-.discover-corner[data-saved='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-}
-/* The one real control besides the poster button. It follows `.discover-card-action` in the DOM and
-   sits above that overlay, or the overlay would swallow the click. Drawn only where a pointer can
-   hover; a touch screen saves from the detail modal, where the button is large. Focus shows it too,
-   so it is reachable by keyboard everywhere else. */
-.discover-card-save {
+/* The controls besides the poster button. They follow `.discover-card-action` in the DOM and sit above
+   that overlay, or it would swallow the click. The one at the edge is centred on the saved mark, which it
+   covers and turns into the remove control. */
+.discover-card-tools {
   position: absolute;
-  top: 8px;
-  right: 36px;
+  top: 6px;
+  inset-inline-end: 6px;
   z-index: 3;
+  display: flex;
+  gap: 4px;
+}
+.discover-card-tool {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -194,34 +174,66 @@
   color: #fff;
   background: var(--on-art-scrim);
   box-shadow: var(--shadow-chip);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    background var(--dur-base) var(--ease-move),
+    color var(--dur-base) var(--ease-move),
+    scale var(--dur-fast) var(--ease);
 }
-.discover-card-save:hover {
+.discover-card-tool:hover {
   background: var(--on-art-scrim-strong);
 }
-/* Saved: the corner badge already shows the bookmark, so the button sits on top of it instead of
-   beside it, turning the badge into the remove control on hover. */
-.discover-card-save[aria-pressed='true'] {
-  right: 8px;
+.discover-card-tool:active {
+  scale: 0.97;
+}
+.discover-card-tool[aria-pressed='true'] {
   color: var(--brand-on);
   background: var(--brand);
 }
-.discover-card-save:focus-visible {
-  opacity: 1;
+.discover-card-tool:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .discover-card:hover .discover-card-save,
-  .discover-card:has(:focus-visible) .discover-card-save {
+  .discover-card-tool {
+    opacity: 0;
+  }
+  .discover-card:hover .discover-card-tool,
+  .discover-card:has(:focus-visible) .discover-card-tool {
     opacity: 1;
   }
 }
+/* A finger has no hover: Save stands there all the time, on the score's plate until it is on. */
 @media (hover: none), (pointer: coarse) {
-  .discover-card-save {
+  .discover-card-tool {
+    width: 36px;
+    height: 36px;
+  }
+  .discover-card-tool:not([aria-pressed='true']) {
+    background: rgba(6, 7, 11, 0.62);
+  }
+  .discover-card-tool::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+  .discover-card-tool[data-pass],
+  .discover-corner[data-kind='saved'] {
     display: none;
   }
+}
+/* Too narrow for the score and both. */
+@container (max-width: 130px) {
+  .discover-card-tool[data-pass] {
+    display: none;
+  }
+}
+/* Where a card was pressed: what its menu opens from. */
+.card-menu-point {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
 .row-shortlist {
   display: inline-flex;
@@ -275,7 +287,7 @@
 .discover-rating {
   position: absolute;
   top: 8px;
-  left: 8px;
+  inset-inline-start: 8px;
   z-index: 1;
   gap: 3px;
   padding: 0 6px 0 5px;
@@ -443,7 +455,17 @@
   flex: none;
   margin-top: 1px;
 }
-/* Two shapes of about the same height. A sentence reason (author, taste, the anonymous crowd) takes
+/* The tag the reader likes, over the reader signal: up to two lines each, in the height of a sentence
+   with its chips. */
+.engine-why[data-lead] {
+  gap: 2px;
+  padding-block: 6px;
+}
+.engine-why-line[data-second] {
+  font-weight: var(--fw-regular);
+  color: var(--ink-3);
+}
+/* Shapes of about the same height. A sentence reason (author, taste, the anonymous crowd) takes
    two lines over the matched-tag chips. A reason naming one of the reader's series sits centred
    beside its cover: the kind on its own line, so an ellipsis never eats it, then the series on up
    to two lines, which together are exactly the cover's height; the chips go, since the seed

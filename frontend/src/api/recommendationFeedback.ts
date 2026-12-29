@@ -5,6 +5,7 @@ import { apiPost, apiPut, useApiQuery } from './apiHelpers'
 import { ApiError, api } from './client'
 import { randomUUID } from '../lib/uuid'
 import type { RabbitHole } from './rabbitHole'
+import type { RemovedShortlistEntry } from './shortlist'
 
 export interface FeedbackState {
   mangaBakaId: number
@@ -109,6 +110,8 @@ export interface FeedbackMutation {
   feedbackEffect: string
   /** A hide or thumbs down took the title off the caller's shortlist. */
   shortlistRemoved: boolean
+  /** The entries it took, for Undo to put back. */
+  shortlistEntries?: RemovedShortlistEntry[] | null
 }
 
 export interface FranchiseFeedbackResult {

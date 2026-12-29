@@ -98,6 +98,7 @@ export function RecommendationFeedbackMenu({
     let nextRevision: number | null = null
     try {
       nextRevision = await sendFeedback({ id, title, cover }, command, {
+        client: queryClient,
         send: (sent) => executeFeedback(queryClient, sent),
         undo: undo.mutateAsync,
         again: (next, nextMedium, sent) => void submit(next, nextMedium, sent),

@@ -379,6 +379,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
             seriesIdFor={seriesIdFor}
             onOpen={openDetail}
             savedFrom={homeSectionSource('recommended')}
+            fromShelf
           />
         </>
       )
