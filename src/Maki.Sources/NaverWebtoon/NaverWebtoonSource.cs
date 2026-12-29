@@ -103,7 +103,8 @@ public class NaverWebtoonSource(IHttpClientFactory httpClientFactory) : ISource
         var status = rest ? "Hiatus" : finished ? "Completed" : "Ongoing";
 
         return new SourceSeriesDetail(
-            sourceSeriesId, title, $"{BaseUrl}/webtoon/list?titleId={sourceSeriesId}", cover, description, status);
+            sourceSeriesId, title, $"{BaseUrl}/webtoon/list?titleId={sourceSeriesId}", cover, description, status,
+            SourceCredits.Of(SourceCredits.Names(root, "communityArtists")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

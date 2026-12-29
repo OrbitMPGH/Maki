@@ -4,6 +4,7 @@ import { IconBookFilled } from '../../lib/icons'
 import type { HomeRecentSeriesItem } from '../../api/hooks'
 import { Rail } from '../ui/Rail'
 import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { coverChapterLabel } from '../../lib/chapterLabel'
 import { relativeTime } from '../ui/time'
 import { useLingui } from '@lingui/react/macro'
@@ -54,7 +55,7 @@ const RecentCard = memo(function RecentCard({ item }: { item: HomeRecentSeriesIt
 
   return (
     <Link to={`/series/${item.seriesId}`} className="cover-card">
-      <div className="cover-poster">
+      <div className="cover-poster" style={coverWaitStyle(item.coverUrl)}>
         {item.coverUrl ? (
           <img
             {...fadeInImage}

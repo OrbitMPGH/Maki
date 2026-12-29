@@ -168,6 +168,11 @@ export function formatDayRange(start: string | number | Date, end: string | numb
   return from.toDateString() === to.toDateString() ? weekdayDate().format(from) : weekdayDate().formatRange(from, to)
 }
 
+/** "Dec 28 – 30", for a label with little room beside the range written out. */
+export function formatShortDayRange(start: number, end: number): string {
+  return start === end ? dayAndMonth().format(start) : dayAndMonth().formatRange(start, end)
+}
+
 /** A yyyy-MM-dd day as a local date, so no zone moves it to the day before. */
 export function parseDay(day: string): Date {
   const [y, m, d] = day.split('-').map(Number)

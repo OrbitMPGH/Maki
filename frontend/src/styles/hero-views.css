@@ -1315,7 +1315,7 @@ button.run-c {
   background: var(--surface-hover);
   color: var(--ink-hi);
 }
-.home-pill[aria-expanded='true'] {
+.home-pill:is([aria-expanded='true'], [aria-pressed='true']) {
   border-color: color-mix(in srgb, var(--brand) 60%, var(--border-strong));
   background: color-mix(in srgb, var(--brand) 18%, var(--surface-2));
   color: var(--ink-hi);

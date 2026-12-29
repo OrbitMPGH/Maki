@@ -1848,6 +1848,16 @@ msgstr "Series has no root folder"
 msgid "error.series.notArchived"
 msgstr "This series is not archived."
 
+#. Shown when a Relink is confirmed and a folder of the series can no longer be read.
+#: src/Maki.Api/Controllers/SeriesController.cs
+msgid "error.series.relinkFoldersUnread"
+msgstr "The series' folders could not be read, so nothing was changed. Look at the plan again."
+
+#. Shown when Read again is pressed on a finished series whose files are all gone.
+#: src/Maki.Api/Controllers/SeriesRereadController.cs
+msgid "error.series.nothingToReadAgain"
+msgstr "No chapter of this series is on disk, so there is nothing to read again."
+
 #. Shown when a series create/move request names a root folder id that doesn't exist.
 #: src/Maki.Api/Controllers/SeriesController.cs
 msgid "error.series.rootFolderNotFound"

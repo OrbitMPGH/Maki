@@ -107,7 +107,8 @@ public partial class Manhwa18NetSource(IHtmlFetcher htmlFetcher) : ISource
             JsonRead.Property(manga, "name") ?? sourceSeriesId,
             $"{BaseUrl}/manga/{sourceSeriesId}",
             CoverUrl(manga),
-            BodyText.Plain(description));
+            BodyText.Plain(description),
+            Authors: SourceCredits.Of(SourceCredits.Names(manga, "artists")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

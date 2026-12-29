@@ -27,7 +27,7 @@ import { MetaList } from '../ui/MetaList'
 import { SeriesLine } from '../ui/SeriesLine'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
-import { useTabFade } from '../../lib/useTabSwitch'
+import { TabStage } from '../ui/TabStage'
 import { Tooltip } from '../ui/Tooltip'
 
 const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'sourceRemoval', 'seriesDelete', 'seriesArchive']
@@ -142,7 +142,6 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
   const empty = useEmptyRecycleBin()
 
   const [reason, setReason] = useState<RecycleReason | null>(null)
-  const tabFade = useTabFade(reason ?? 'all')
   const [query, setQuery] = useState('')
   // Groups the user opened or closed, against each group's default.
   const [toggled, setToggled] = useState<Set<number>>(new Set())
@@ -249,7 +248,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
             />
           </div>
 
-          <div className="tab-panel-stage" {...tabFade}>
+          <TabStage value={reason ?? 'all'}>
             {groups.length === 0 ? (
               <EmptyState compact mood="asking" title={t`Nothing matches`} />
             ) : (
@@ -269,7 +268,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
                 ))}
               </div>
             )}
-          </div>
+          </TabStage>
         </>
       )}
 

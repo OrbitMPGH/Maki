@@ -1,6 +1,7 @@
 import { Menu } from '../../components/ui/Menu'
 import { Modal } from '../../components/ui/Modal'
 import { SearchInput } from '../../components/ui/SearchInput'
+import { TabStage } from '../../components/ui/TabStage'
 import { errorText } from '../../api/errorText'
 import { useEffect, useMemo, useState } from 'react'
 import { randomUUID } from '../../lib/uuid'
@@ -82,11 +83,11 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
 
   const labQuery = useFeedbackLab()
   const lab = labQuery.data
-  const [tabSwitched, setTabSwitched] = useState(false)
-  useEffect(() => {
+  const [openedOn, setOpenedOn] = useState(opened && initialTab)
+  if (openedOn !== (opened && initialTab)) {
+    setOpenedOn(opened && initialTab)
     if (opened) setTab(initialTab)
-    else setTabSwitched(false)
-  }, [opened, initialTab])
+  }
   const statesQuery = useFeedbackStates(cursor, 'recent')
   const states = statesQuery.data
   const { data: overrides } = useSignalOverrides()
@@ -237,14 +238,8 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
       title={<ModalHeading title={<Trans>Manage signals</Trans>} />}
     >
       <Tabs
-        className="tab-stage"
-        data-tab-switched={tabSwitched || undefined}
         value={tab}
-        onChange={(value) => {
-          const next = value === 'anime' ? 'anime' : 'titles'
-          if (next !== tab) setTabSwitched(true)
-          setTab(next)
-        }}
+        onChange={(value) => setTab(value === 'anime' ? 'anime' : 'titles')}
         variant="unstyled"
         classNames={{ list: 'series-tabs sub-tabs', tab: 'series-tab' }}
       >
@@ -255,87 +250,85 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
           )}
         </Tabs.List>
 
-        <Tabs.Panel value="titles">
-          <Stack gap="sm">
-            <Group gap="sm" align="center" justify="space-between" wrap="wrap">
-              <SearchInput
-                value={search} onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch('')}
-                placeholder={t`Search titles`}
-                w={240} aria-label={t`Search titles`}
-              />
-              <SortControl
-                value={sort}
-                onChange={setSort}
-                options={[
-                  { value: 'recent', label: t`Recently changed`, direction: 'desc' },
-                  { value: 'title', label: t`Title`, direction: 'asc' },
-                ]}
-              />
-            </Group>
-            <SegmentFilters
-              value={filter}
-              onChange={(value) => setFilter(value as Filter)}
-              items={filters}
-              pending={titlesPhase !== 'ready' && titlesPhase !== 'empty'}
-            />
-
-            {actionError && (
-              <Callout tone="danger" role="alert">
-                <Trans>{actionError} Refresh the page and try again.</Trans>
-              </Callout>
-            )}
-
-            <ListState
-              query={titlesQuery}
-              skeleton={<SkeletonRows rows={5} height={62} gap={18} />}
-              errorTitle={t`Couldn't load your signals`}
-              empty={
-                total === 0 ? (
-                  <EmptyState
-                    compact
-                    framed
-                    mood="asleep"
-                    title={t`No titles yet`}
-                    description={t`Rate, thumb or hide a title and it shows here.`}
-                  />
-                ) : (
-                  <EmptyState
-                    compact
-                    framed
-                    mood="asking"
-                    title={search.trim() ? t`No titles match "${search}"` : t`No titles under ${filterLabel}`}
-                    actionLabel={t`Clear filters`}
-                    onAction={clearFilters}
-                  />
-                )
-              }
-            >
-              <Stack gap={0}>
-                {visible.map((row) => (
-                  <SignalRow
-                    key={row.id} row={row} busy={pending.has(row.id)}
-                    onClear={clear} onExclude={setExcluded} onHide={(target) => clear(target, 'hide')}
-                  />
-                ))}
-              </Stack>
-            </ListState>
-
-            <ModalFooter status={titlesPhase === 'ready' && <Trans>Showing {shown} of {total}</Trans>}>
-              {(titlesPhase === 'ready' || titlesPhase === 'empty') && states?.nextCursor && (
-                <Button variant="default" onClick={() => setCursor(states.nextCursor!)}>
-                  <Trans>Load more</Trans>
-                </Button>
-              )}
-              <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
-            </ModalFooter>
-          </Stack>
-        </Tabs.Panel>
-
-        {lab?.capabilities.animeSignals && (
-          <Tabs.Panel value="anime">
+        <TabStage panel keep value={tab}>
+          {tab === 'anime' ? (
             <AnimeSignalsPanel onClose={onClose} />
-          </Tabs.Panel>
-        )}
+          ) : (
+            <Stack gap="sm">
+              <Group gap="sm" align="center" justify="space-between" wrap="wrap">
+                <SearchInput
+                  value={search} onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch('')}
+                  placeholder={t`Search titles`}
+                  w={240} aria-label={t`Search titles`}
+                />
+                <SortControl
+                  value={sort}
+                  onChange={setSort}
+                  options={[
+                    { value: 'recent', label: t`Recently changed`, direction: 'desc' },
+                    { value: 'title', label: t`Title`, direction: 'asc' },
+                  ]}
+                />
+              </Group>
+              <SegmentFilters
+                value={filter}
+                onChange={(value) => setFilter(value as Filter)}
+                items={filters}
+                pending={titlesPhase !== 'ready' && titlesPhase !== 'empty'}
+              />
+
+              {actionError && (
+                <Callout tone="danger" role="alert">
+                  <Trans>{actionError} Refresh the page and try again.</Trans>
+                </Callout>
+              )}
+
+              <ListState
+                query={titlesQuery}
+                skeleton={<SkeletonRows rows={5} height={62} gap={18} />}
+                errorTitle={t`Couldn't load your signals`}
+                empty={
+                  total === 0 ? (
+                    <EmptyState
+                      compact
+                      framed
+                      mood="asleep"
+                      title={t`No titles yet`}
+                      description={t`Rate, thumb or hide a title and it shows here.`}
+                    />
+                  ) : (
+                    <EmptyState
+                      compact
+                      framed
+                      mood="asking"
+                      title={search.trim() ? t`No titles match "${search}"` : t`No titles under ${filterLabel}`}
+                      actionLabel={t`Clear filters`}
+                      onAction={clearFilters}
+                    />
+                  )
+                }
+              >
+                <Stack gap={0}>
+                  {visible.map((row) => (
+                    <SignalRow
+                      key={row.id} row={row} busy={pending.has(row.id)}
+                      onClear={clear} onExclude={setExcluded} onHide={(target) => clear(target, 'hide')}
+                    />
+                  ))}
+                </Stack>
+              </ListState>
+
+              <ModalFooter status={titlesPhase === 'ready' && <Trans>Showing {shown} of {total}</Trans>}>
+                {(titlesPhase === 'ready' || titlesPhase === 'empty') && states?.nextCursor && (
+                  <Button variant="default" onClick={() => setCursor(states.nextCursor!)}>
+                    <Trans>Load more</Trans>
+                  </Button>
+                )}
+                <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+              </ModalFooter>
+            </Stack>
+          )}
+        </TabStage>
       </Tabs>
     </Modal>
   )

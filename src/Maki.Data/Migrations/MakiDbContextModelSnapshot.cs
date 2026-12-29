@@ -4190,6 +4190,9 @@ namespace Maki.Data.Migrations
                     b.Property<int?>("ReadingProfileId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("RereadStartedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("SeriesId")
                         .HasColumnType("INTEGER");
 

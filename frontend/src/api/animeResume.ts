@@ -53,6 +53,10 @@ export interface HomeAnimeResumeItem {
   resumeChapterId: number | null
   resumeChapterLabel: string | null
   catalogue: RecommendationItem | null
+  /** The last chapter known, or null: how much there is to read after the anime is unknown then. */
+  lastChapter: number | null
+  /** Whether the resume chapter can be read now. */
+  resumeDownloaded: boolean
 }
 
 export const seriesAnimeResumeKey = (seriesId: number) => ['anime-resume', 'series', seriesId]

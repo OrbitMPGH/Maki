@@ -10,6 +10,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from '../../components/ui/status'
 import type { CardProgressMode } from '../../lib/cardProgress'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { IconCheck } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { useImageReveal } from '../../lib/useImageReveal'
@@ -76,7 +77,7 @@ function CoverSample({ cover, mode }: { cover: string | null; mode: CardProgress
   const Glyph = seriesStatusGlyph('Ongoing')
   const reading = mode === 'reading'
   return (
-    <span className="cover-poster">
+    <span className="cover-poster" style={coverWaitStyle(cover)}>
       {src ? <img {...reveal} src={src} alt="" /> : <span className="cover-placeholder" />}
       <span className="cover-scrim" />
       <span className="cover-meta">

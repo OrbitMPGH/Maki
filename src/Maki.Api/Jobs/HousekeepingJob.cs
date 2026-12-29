@@ -289,6 +289,8 @@ public class HousekeepingJob(
             ReaderPageCache.Trim(paths.ReaderCacheDir);
         }
 
+        VolumeCoverService.Sweep(paths);
+
         // Credit edge strips: a file whose edge key no stored answer names, a week after it was written,
         // and any strip of an older strip version.
         var creditStrips = CreditStrips.RootOf(paths);

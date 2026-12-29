@@ -20,6 +20,7 @@ const READ_ALLOWLIST: RegExp[] = [
   /^series\/\d+\/page$/,
   /^series\/\d+\/chapter-summary$/,
   /^series\/\d+\/files\/summary$/,
+  /^series\/\d+\/volume-covers(?:\/sites)?$/,
   /^chapter$/,
   /^reader\/used$/,
   /^reader\/series\/\d+\/(?:progress|continue)$/,

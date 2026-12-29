@@ -19,6 +19,7 @@ import { formatNumber } from '../../format'
 import { IconChevronDown, IconChevronUp, IconX, type Icon } from '../../lib/icons'
 import { DUR, pacedMs } from '../../lib/motion'
 import { useBottomEdgeReader } from '../../lib/pageEdges'
+import { useTabState } from '../../lib/tabStage'
 import type { ListKey, ListPane } from '../../lib/useListKeys'
 import { forgetTyping, isTextField, trackTyping, UnsavedContext, wouldLose } from './closeGuard'
 import { DiscardQuestion } from './DiscardQuestion'
@@ -414,7 +415,8 @@ export function DetailPane({ ref, ...props }: DetailPaneProps) {
   )
 
   // On the document, so it comes before the selection bar, which listens on the window and lets a used key be.
-  const escapes = opened && beside === true
+  const here = useTabState() === 'here'
+  const escapes = opened && here && beside === true
   useEffect(() => {
     if (!escapes) return
     const onKeyDown = (event: KeyboardEvent) => {

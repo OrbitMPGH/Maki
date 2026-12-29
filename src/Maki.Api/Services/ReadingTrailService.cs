@@ -117,11 +117,18 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             .AsNoTracking()
             .OwnedByScopeUser(db)
             .Where(p => p.SeriesId == seriesId && p.UnreadAt == null && !p.Watched && !p.BulkMarked)
-            .Select(p => new { p.ChapterId, p.PageIndex, p.PageOffset, p.Completed, p.UpdatedAt })
+            .Select(p => new { p.ChapterId, p.PageIndex, p.PageOffset, p.PageCount, p.Completed, p.CompletedAt, p.UpdatedAt })
             .ToListAsync(ct);
         if (rows.Count == 0)
         {
             return null;
+        }
+
+        if (await RereadPass.StartAsync(db, seriesId, ct) is { } reread)
+        {
+            rows = [.. rows.Select(p => RereadPass.IsPartRead(p.Completed, p.CompletedAt, p.PageIndex, p.PageCount, p.UpdatedAt, reread)
+                ? p with { Completed = false }
+                : p)];
         }
 
         var chapters = await db.Chapters
@@ -340,14 +347,16 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             return null;
         }
 
+        // Read again: the map starts over with the count beside it.
+        var pass = await RereadPass.StartAsync(db, seriesId, ct);
         var completed = (await db.ChapterProgress
                 .AsNoTracking()
                 .OwnedByScopeUser(db)
-                .Where(p => p.SeriesId == seriesId && p.Completed && p.UnreadAt == null)
+                .Where(p => p.SeriesId == seriesId && p.Completed && p.UnreadAt == null && (pass == null || p.CompletedAt > pass))
                 .Select(p => p.ChapterId)
                 .ToListAsync(ct))
             .ToHashSet();
-        var unread = (await continueReading.NextForAsync(seriesId, ct))?.UnreadChapterIds ?? new HashSet<int>();
+        var unread = (await continueReading.NextForAsync(seriesId, ct, followPass: true))?.UnreadChapterIds ?? new HashSet<int>();
 
         var chapters = await db.Chapters
             .AsNoTracking()

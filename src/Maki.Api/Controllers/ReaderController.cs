@@ -284,7 +284,7 @@ public class ReaderController(
         var userState = await db.UserSeriesStates.AsNoTracking()
             .OwnedByScopeUser(db)
             .Where(s => s.SeriesId == slice.Series.Id)
-            .Select(s => new { s.ReaderPrefsJson, s.ReadingProfileId, s.ReaderPageWidth })
+            .Select(s => new { s.ReaderPrefsJson, s.ReadingProfileId, s.ReaderPageWidth, s.RereadStartedAt })
             .FirstOrDefaultAsync(ct);
         var resolved = await profiles.ResolveForAsync(
             slice.Series.Type, userState?.ReaderPrefsJson, userState?.ReadingProfileId, ct);
@@ -346,8 +346,8 @@ public class ReaderController(
             readingPace = pace is null
                 ? null
                 : new { chapterSeconds = (int)Math.Round(pace.MedianSeconds), style = pace.Style, totalChapters = paceTotal },
-            resumePage = ReaderService.ResumePageFor(saved, slice.PageCount),
-            resumeOffset = ReaderService.ResumeOffsetFor(saved, slice.PageCount),
+            resumePage = ReaderService.ResumePageFor(saved, slice.PageCount, userState?.RereadStartedAt),
+            resumeOffset = ReaderService.ResumeOffsetFor(saved, slice.PageCount, userState?.RereadStartedAt),
             completed = saved?.Completed ?? false,
             previousChapterId = previous,
             nextChapterId = next,
@@ -1334,9 +1334,13 @@ public class ReaderController(
         // Tombstones excluded: a chapter the user just marked unread is the most recently touched
         // incomplete row, and resuming into it would hijack "Continue reading". It is still unread,
         // so the ordered fallback below picks it up in its proper place.
+        // While the series is read again, a chapter finished before that and left partway since counts too.
+        var pass = await RereadPass.StartAsync(db, seriesId, ct);
         var inProgress = await db.ChapterProgress
             .AsNoTracking()
-            .Where(p => p.SeriesId == seriesId && !p.Completed && p.UnreadAt == null && p.PageIndex > 0 &&
+            .Where(p => p.SeriesId == seriesId && p.UnreadAt == null && p.PageIndex > 0 &&
+                        (!p.Completed || (pass != null && p.CompletedAt <= pass && p.UpdatedAt > pass &&
+                                          p.PageIndex < p.PageCount - 1)) &&
                         db.Chapters.Any(c => c.Id == p.ChapterId && c.ChapterFileId != null))
             .OrderByDescending(p => p.UpdatedAt)
             .FirstOrDefaultAsync(ct);
@@ -1345,7 +1349,7 @@ public class ReaderController(
             return Ok(new ContinuePointDto(inProgress.ChapterId, inProgress.PageIndex));
         }
 
-        var next = await continueReading.NextForAsync(seriesId, ct);
+        var next = await continueReading.NextForAsync(seriesId, ct, followPass: true);
 
         return next is null
             ? this.NotFoundMessage(localizer, "error.reader.nothingToRead")

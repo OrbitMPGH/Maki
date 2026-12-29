@@ -92,7 +92,7 @@ public class OlympusSource : ISource
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _logger?.LogWarning(ex, "Olympus catalog fetch failed while resolving {Url}", url);
-            return null;
+            throw;
         }
     }
 

@@ -68,13 +68,14 @@ public enum ExternalIdVerdict
 /// </summary>
 public static partial class SourceExternalIds
 {
-    [GeneratedRegex(@"myanimelist\.net/manga/(\d+)", RegexOptions.IgnoreCase)]
+    // A number has to end the segment: "kitsu.app/manga/20th-century-boys" is a name, not id 20.
+    [GeneratedRegex(@"myanimelist\.net/manga/(\d+)(?![\w-])", RegexOptions.IgnoreCase)]
     private static partial Regex MalLink();
 
-    [GeneratedRegex(@"anilist\.co/manga/(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"anilist\.co/manga/(\d+)(?![\w-])", RegexOptions.IgnoreCase)]
     private static partial Regex AniListLink();
 
-    [GeneratedRegex(@"kitsu\.(?:io|app)/manga/(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"kitsu\.(?:io|app)/manga/(\d+)(?![\w-])", RegexOptions.IgnoreCase)]
     private static partial Regex KitsuLink();
 
     // The base36 slug form only ("/series/pb8uwds/one-piece"), which is what MangaBaka stores.
@@ -85,7 +86,7 @@ public static partial class SourceExternalIds
         RegexOptions.IgnoreCase)]
     private static partial Regex MangaDexLink();
 
-    [GeneratedRegex(@"mangabaka\.(?:org|dev)/(?:series/|manga/)?(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"mangabaka\.(?:org|dev)/(?:series/|manga/)?(\d+)(?![\w-])", RegexOptions.IgnoreCase)]
     private static partial Regex MangaBakaLink();
 
     private static readonly (string Service, Regex Pattern)[] LinkPatterns =

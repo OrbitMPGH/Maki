@@ -13,6 +13,7 @@ import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatPercent } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../../lib/thumbhash'
 import { SeriesLink, SeriesThumb } from '../../stats/SeriesLink'
 import { fadeInImage } from '../../../lib/useImageReveal'
 
@@ -114,7 +115,7 @@ function ThemeStage({
           // The library card's poster, scrim and title, without its status and download marks:
           // a theme member carries none of that, only what the card needs to be named.
           <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="cover-card">
-            <div className="cover-poster">
+            <div className="cover-poster" style={coverWaitStyle(m.coverUrl)}>
               {m.coverUrl ? (
                 <img {...fadeInImage} src={smallCoverUrl(m.coverUrl)} srcSet={coverSrcSet(m.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
               ) : (

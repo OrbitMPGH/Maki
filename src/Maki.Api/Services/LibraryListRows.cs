@@ -395,7 +395,7 @@ internal static class LibraryListRows
     /// Recently added rail shows. Series with nothing new are absent.
     /// <para>
     /// Decides unread for the batch chapters only, by the rule
-    /// <see cref="ContinueReadingService.NextForAsync(IReadOnlyCollection{int}, CancellationToken)"/>
+    /// <see cref="ContinueReadingService.NextForAsync(IReadOnlyCollection{int}, CancellationToken, bool)"/>
     /// applies (completed, or another chapter of the series in the same
     /// <see cref="ContinueReadingService.SlotOf"/> completed), rather than resolving "what's next"
     /// over every chapter of every series. After an import a batch is a whole series, so the chapters

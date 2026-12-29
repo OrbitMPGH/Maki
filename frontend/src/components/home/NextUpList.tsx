@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { IconBookFilled } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -18,7 +18,17 @@ import { Reflow } from '../ui/Reflow'
  * hero, with a fade at whichever end has more. Each row opens its chapter in the reader, like
  * every other reading card.
  */
-export function NextUpList({ items }: { items: HomeReadingItem[] }) {
+export function NextUpList({
+  items,
+  filters,
+  foot,
+}: {
+  items: HomeReadingItem[]
+  /** On a line of their own under the heading. They hold the counts, so the heading's own goes. */
+  filters?: ReactNode
+  /** Under the list, outside its scroll. */
+  foot?: ReactNode
+}) {
   const { t } = useLingui()
   const listRef = useRef<HTMLDivElement>(null)
   const frame = useRef(0)
@@ -57,8 +67,9 @@ export function NextUpList({ items }: { items: HomeReadingItem[] }) {
         <h2 className="next-up-title">
           <Trans>Next up</Trans>
         </h2>
-        <span className="next-up-count">{items.length}</span>
+        {!filters && <span className="next-up-count">{items.length}</span>}
       </div>
+      {filters}
       <div
         ref={listRef}
         className="next-up-list"
@@ -71,6 +82,7 @@ export function NextUpList({ items }: { items: HomeReadingItem[] }) {
           ))}
         </Reflow>
       </div>
+      {foot}
     </section>
   )
 }

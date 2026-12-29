@@ -86,7 +86,7 @@ export const IntegrationsTab: Story = {
 export const UsersTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=users'] } },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Noa')).toBeVisible()
+    await waitFor(() => expect(canvas.getByText('Noa')).toBeVisible())
   },
 }
 

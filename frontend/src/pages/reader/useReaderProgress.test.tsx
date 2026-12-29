@@ -12,8 +12,8 @@ import { setProgressDebounceForTest, useReaderProgress } from './useReaderProgre
 
 const clock = { take: () => 0, pending: () => 0 }
 
-function Probe({ page }: { page: number }) {
-  useReaderProgress(1, 7, page, 20, undefined, true, clock)
+function Probe({ page, onFlushed }: { page: number; onFlushed?: () => void }) {
+  useReaderProgress(1, 7, page, 20, undefined, true, clock, onFlushed)
   return null
 }
 
@@ -43,6 +43,22 @@ describe('useReaderProgress', () => {
 })
 
 describe('useReaderProgress, a write still in flight when the reader leaves', () => {
+  it('tells the pages to ask again once it is written, with nothing left to flush', async () => {
+    setProgressDebounceForTest(0, 0)
+    let written: () => void = () => {}
+    vi.mocked(saveProgress).mockReturnValueOnce(new Promise((resolve) => (written = resolve)))
+    const onFlushed = vi.fn()
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<Probe page={0} onFlushed={onFlushed} />))
+    await act(async () => root.render(<Probe page={3} onFlushed={onFlushed} />))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    await act(async () => root.unmount())
+    expect(onFlushed).not.toHaveBeenCalled()
+    await act(async () => written())
+    expect(onFlushed).toHaveBeenCalledTimes(1)
+    expect(flushProgress).not.toHaveBeenCalled()
+  })
+
   it('is sent again by the closing flush once it fails', async () => {
     setProgressDebounceForTest(0, 0)
     let fail: (error: unknown) => void = () => {}

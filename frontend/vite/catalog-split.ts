@@ -94,7 +94,7 @@ function sliceForOrigin(file: string): CatalogSlice {
     return 'discover'
   }
   if (
-    norm === 'src/pages/SeriesDetailPage.tsx' ||
+    norm.startsWith('src/pages/series/') ||
     norm === 'src/components/SourceMappingsSection.tsx' ||
     norm === 'src/components/SourceCompareModal.tsx' ||
     norm === 'src/components/RelinkFilesModal.tsx' ||

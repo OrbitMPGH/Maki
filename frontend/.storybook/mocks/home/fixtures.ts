@@ -272,7 +272,7 @@ export const recommendationsResult: RecommendationsResult = {
   poolVersion: 'story-pool',
 }
 
-function animeLibrary(seriesId: number, coveredTo: number, animeTitle: string): HomeAnimeResumeItem {
+function animeLibrary(seriesId: number, coveredTo: number, animeTitle: string, overrides: Partial<HomeAnimeResumeItem> = {}): HomeAnimeResumeItem {
   const entry = catalogue.find((s) => s.id === seriesId)!
   return {
     seriesId,
@@ -282,10 +282,13 @@ function animeLibrary(seriesId: number, coveredTo: number, animeTitle: string): 
     animeTitle,
     score: 8.1,
     coveredTo,
-    coveredLabel: `Ch. ${coveredTo}`,
+    coveredLabel: 'S1',
     resumeChapterId: seriesId * 1000 + coveredTo + 1,
     resumeChapterLabel: `Ch. ${coveredTo + 1}`,
     catalogue: null,
+    lastChapter: coveredTo + 87,
+    resumeDownloaded: true,
+    ...overrides,
   }
 }
 
@@ -299,17 +302,19 @@ function animeCatalogue(n: number, coveredTo: number): HomeAnimeResumeItem {
     animeTitle: `${item.title} (TV)`,
     score: 7.6,
     coveredTo,
-    coveredLabel: `Ch. ${coveredTo}`,
+    coveredLabel: 'S1',
     resumeChapterId: null,
     resumeChapterLabel: null,
     catalogue: item,
+    lastChapter: item.totalChapters ?? null,
+    resumeDownloaded: false,
   }
 }
 
 export const animeResumeItems: HomeAnimeResumeItem[] = [
   animeLibrary(7, 24, 'Clockwork Tea House: The Animation'),
-  animeLibrary(11, 36, 'Neon Shrine Maiden Season 1'),
-  animeLibrary(1, 60, 'Lanterns Over Kasumi'),
+  animeLibrary(11, 36, 'Neon Shrine Maiden Season 1', { resumeDownloaded: false }),
+  animeLibrary(1, 60, 'Lanterns Over Kasumi', { coveredLabel: 'S3P1', lastChapter: null }),
   animeCatalogue(2, 18),
   animeCatalogue(6, 42),
 ]

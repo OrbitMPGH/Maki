@@ -40,7 +40,7 @@ export function CatalogueSearchField({
     {
       value: 'smart',
       label: t`Smart`,
-      tip: t`Finds a title, a creator, or a story you describe. Write "no magic" to rank magic lower.`,
+      tip: t`Finds a title, a creator, or a story you describe, and reads a pasted series link. Write "no magic" to rank magic lower.`,
     },
     { value: 'title', label: t`Title`, tip: t`Plain title search. Matches from just two characters.` },
   ]

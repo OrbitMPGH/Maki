@@ -3,7 +3,6 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { useGroupedQueueHistory, useQueueHistory } from '../../api/hooks'
 import type { QueueHistoryStatusFilter } from '../../api/types'
 import { readStored, writeStored } from '../../components/ui/viewPrefs'
-import type { ActivityTab } from './shared'
 
 export const HISTORY_PAGE_SIZE = 25
 
@@ -11,8 +10,11 @@ const HISTORY_GROUP_KEY = 'maki.activity.historyGrouped'
 
 const HISTORY_GROUP_VALUES = ['on', 'off'] as const
 
-/** The history's filters and page. The page calls it, so all of it stays while another tab is open. */
-export function useHistoryList(tab: ActivityTab) {
+/**
+ * The history's filters and page. The page calls it, so all of it stays while another tab is open.
+ * `active` is for the open tab, or one about to be: the others neither fetch nor poll it.
+ */
+export function useHistoryList(active: boolean) {
   const [historyPage, setHistoryPage] = useState(1)
   const [historyStatus, setHistoryStatus] = useState<QueueHistoryStatusFilter>('all')
   const [historySearch, setHistorySearch] = useState('')
@@ -25,8 +27,6 @@ export function useHistoryList(tab: ActivityTab) {
     setHistoryPage(1)
     writeStored(HISTORY_GROUP_KEY, on ? 'on' : 'off')
   }
-  // The other tabs neither fetch nor poll it.
-  const active = tab === 'history'
   const groupedHistoryQuery = useGroupedQueueHistory(
     historyPage,
     HISTORY_PAGE_SIZE,

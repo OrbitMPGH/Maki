@@ -31,6 +31,7 @@ import { relativeTime } from '../../components/ui/time'
 import { SelectionBar } from '../../components/ui/SelectionBar'
 import { CASE_LABEL, FINDING_LABEL, FINDING_STATES, STATUS_LABEL } from './shared'
 import { ListPager } from './parts'
+import { useTabState } from '../../lib/tabStage'
 import type { FilesTabState } from './useFilesTab'
 import { useFileDetails } from './useFileDetails'
 import { FileReview } from './FileReview'
@@ -70,15 +71,12 @@ export function FilesTab({
   list,
   overview,
   setAddress,
-  active,
 }: {
   /** Where the page's figure leads. */
   top: Ref<HTMLDivElement>
   list: FilesTabState
   overview: { data: HealthOverview | undefined }
   setAddress: (changes: Record<string, string>, replace?: boolean) => void
-  /** The tab is the open one. */
-  active: boolean
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -127,6 +125,7 @@ export function FilesTab({
     bulkActions,
     bulkMore,
   } = list
+  const active = useTabState() !== 'gone'
   const details = useFileDetails(list, active)
   const seriesView = view === 'series'
   const seriesRows = series.data ? series.data.items.length + (series.data.loose ? 1 : 0) : 0

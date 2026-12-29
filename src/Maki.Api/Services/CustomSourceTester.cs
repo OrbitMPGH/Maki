@@ -48,7 +48,7 @@ public static class CustomSourceTester
         steps.Add(await RunStep("series", ct, async () =>
         {
             var series = await source.GetSeriesAsync(seriesId, ct);
-            return (null, new { id = seriesId, series.Title, series.CoverUrl, series.Status, description = series.Description?.Length > 200 ? series.Description[..200] : series.Description });
+            return (null, new { id = seriesId, series.Title, series.CoverUrl, series.Status, series.Authors, description = series.Description?.Length > 200 ? series.Description[..200] : series.Description });
         }));
 
         IReadOnlyList<CustomSource.ListedChapter> listed = [];

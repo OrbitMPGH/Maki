@@ -340,6 +340,17 @@ export const Skeleton: StoryObj<typeof SeriesHeroSkeleton> = {
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
 }
 
+/** Opened from a card: the page before had the cover, so it stands here from the first frame. */
+export const SkeletonWithHandedCover: StoryObj<typeof SeriesHeroSkeleton> = {
+  render: () => <SeriesHeroSkeleton handed={{ src: seriesDto(1).coverUrl ?? null, title: seriesDto(1).title }} />,
+  parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
+  play: async ({ canvasElement }) => {
+    const poster = canvasElement.querySelector('.series-hero-poster')
+    await expect(poster?.tagName).toBe('IMG')
+    await expect(poster).toHaveAttribute('src', seriesDto(1).coverUrl)
+  },
+}
+
 /** The Progress card's chapter map: the Map chip swaps the bars for one cell per chapter. */
 export const ChapterMap: Story = {
   args: { map: { continueAt: { chapterId: chaptersFor(1)[11].id, page: 4 }, onShowChapter: fn() } },

@@ -26,6 +26,9 @@ import { HeroBackdrop } from '../series/HeroBackdrop'
 import { heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { useImageReveal } from '../../lib/useImageReveal'
+import { appHistory, coverFlightDue } from '../../lib/pageTransition'
+import { useSharperCover } from '../../lib/useSharperCover'
+import { growInto, pressedCover, shrinkInto, type PressedCover } from '../../lib/windowGrow'
 import { HeroChips } from '../series/HeroChips'
 import { HeroLength } from './HeroLength'
 import { engineReason } from '../ui/DiscoverRail'
@@ -169,6 +172,7 @@ export function DiscoverDetailModal({
   const posterReveal = useImageReveal(item?.providerId, false, posterRef)
   const heroRowRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  const actionColRef = useRef<HTMLDivElement | null>(null)
   const prevShownIdRef = useRef<string | null>(null)
 
   const actions: TrailActions = {
@@ -375,6 +379,41 @@ export function DiscoverDetailModal({
       for (const a of animations) a.cancel()
     }
   }, [shownId, scroller])
+
+  // The cover that was pressed grows into the poster, and closing sends it back to its card, unless
+  // another title was opened in here since.
+  const [grown, setGrown] = useState<{ id: string; opening: number; path: string; cover: PressedCover } | null>(null)
+  useLayoutEffect(() => {
+    const pressed = isOpen && openedItem ? pressedCover(openedItem) : null
+    if (isOpen) {
+      setGrown(
+        pressed && openedItem
+          ? { id: openedItem.providerId, opening: openCount, path: appHistory.location.pathname, cover: pressed }
+          : null,
+      )
+    }
+    // Only the press that opens the window counts, not the dice or a hop inside it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, openCount])
+  useLayoutEffect(() => {
+    const poster = posterRef.current
+    const frame = poster?.closest<HTMLElement>('.mantine-Modal-content')
+    if (!isOpen || grown?.opening !== openCount || !scroller || !poster || !frame) return
+    const words = [heroRowRef.current?.querySelector('.hero-column') ?? null, actionColRef.current, bodyRef.current]
+    return growInto({ cover: grown.cover, poster, frame, words })
+  }, [isOpen, openCount, grown, scroller])
+  const closeState = useRef({ grown, home: false })
+  useLayoutEffect(() => {
+    if (isOpen) {
+      closeState.current = { grown, home: !hopped && grown?.id === shownId }
+      return
+    }
+    const { grown: from, home } = closeState.current
+    closeState.current = { grown: null, home: false }
+    // Closed because the page changes: that flight is lib/pageTransition's, or nobody's.
+    if (!from || !home || !posterRef.current || coverFlightDue() || appHistory.location.pathname !== from.path) return
+    shrinkInto(from.cover, posterRef.current)
+  }, [isOpen, grown, hopped, shownId])
   useEffect(() => {
     if (open) return
     window.clearTimeout(rerollTimer.current)
@@ -418,7 +457,11 @@ export function DiscoverDetailModal({
   }, [detail, detailId])
   // The card's 334x500 thumbnail stands in until the detail row's full-size art arrives: it is
   // already in the browser's image cache, so the modal opens with a cover rather than a hole.
-  const cover = preferWebpCover(detail?.coverUrl) ?? (item ? heroCoverUrl(item) : null)
+  // Opened from a cover on the page, that very picture comes first.
+  const cover = useSharperCover(
+    grown && grown.id === shownId ? grown.cover.src : null,
+    preferWebpCover(detail?.coverUrl) ?? (item ? heroCoverUrl(item) : null),
+  )
 
   // Every one of these is on the card's own row as well as the detail response, so the band is
   // complete from the first frame and the detail request fills in rather than rearranges.
@@ -753,7 +796,7 @@ export function DiscoverDetailModal({
                 {/* One card for everything there is to do with the series: the add settings, the
                     add itself last, and the lighter actions as the card's footer. Top-aligned with
                     the poster, so the band has one top line. */}
-                <div className="discover-action-col">
+                <div className="discover-action-col" ref={actionColRef}>
                   <div className="discover-action-slot">
                     <div className="discover-action-card" ref={setActionCard}>
                       {/* Keyed by provider id: a half-filled request belongs to the series it was

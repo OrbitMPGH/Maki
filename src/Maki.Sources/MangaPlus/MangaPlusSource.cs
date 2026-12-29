@@ -2,6 +2,7 @@
 using System.Text;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.MangaPlus;
 
@@ -130,7 +131,8 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
             title?.String(TitleName) ?? sourceSeriesId,
             $"{BaseUrl}/titles/{sourceSeriesId}",
             title?.String(TitlePortraitImageUrl),
-            WithLanguage(view?.String(DetailOverview), MangaPlusLanguages.Code(title?.Number(TitleLanguage))));
+            WithLanguage(view?.String(DetailOverview), MangaPlusLanguages.Code(title?.Number(TitleLanguage))),
+            Authors: SourceCredits.Of(SourceCredits.Split(title?.String(TitleAuthor))));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

@@ -79,16 +79,19 @@ import {
 } from '../api/upgrades'
 import { offersPermanentDelete } from '../api/recycleBin'
 import { useAuth } from '../auth/AuthProvider'
-import { formatDateTime, formatRecentDate } from '../format'
+import { usePhoneWidth } from '../lib/phoneWidth'
+import { formatDateTime, formatDecimal, formatRecentDate } from '../format'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
 import { Menu } from './ui/Menu'
+import { MetaList } from './ui/MetaList'
 import { Modal } from './ui/Modal'
 import { ConfirmDialog, type ConfirmItem } from './ui/ConfirmDialog'
 import { BinNote } from './BinNote'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { Note } from './ui/Note'
+import { OverflowButton } from './ui/OverflowButton'
 import { Panel } from './ui/Panel'
 import { Reflow } from './ui/Reflow'
 import { SearchInput } from './ui/SearchInput'
@@ -229,6 +232,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const [compareOpen, setCompareOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
   const hintId = useId()
+  const phone = usePhoneWidth()
   const [sourceName, setSourceName] = useState<string | null>(null)
   const [query, setQuery] = useState(seriesTitle)
   const otherEnglishTitles = useMemo(() => englishSearchTitles(altTitles, seriesTitle), [altTitles, seriesTitle])
@@ -851,6 +855,31 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               const volumesLabel = volumesText(volumes) ?? plural(volumes.length, { one: '# release', other: '# releases' })
               const discoveredOn = m.discoveredAt ? formatDateTime(m.discoveredAt) : ''
               const detailsId = `${hintId}-details-${m.id}`
+              const askRemove = () => {
+                setRemoving(m)
+                setDeleteFiles(false)
+                setBinRefused(false)
+              }
+              const languages = (
+                <MappingLanguages
+                  mapping={m}
+                  supported={sources?.find((s) => s.name === m.sourceName)?.supportsLanguageFilter ?? false}
+                  onChange={(languageFilter) => updateMapping.mutate({ ...m, languageFilter })}
+                />
+              )
+              const measuring = scoutProgressFor(m.id)
+              const scoutCell = measuring && measuring.state !== 'done' && (
+                <ScoutCell
+                  progress={measuring}
+                  needsFlareSolverr={sources?.find((s) => s.name === m.sourceName)?.needsFlareSolverr ?? false}
+                />
+              )
+              const quality = scoutCell || (
+                <MappingQuality
+                  quality={qualities?.find((q) => q.mappingId === m.id)}
+                  tier={sourceOrder?.tiers[m.id]}
+                />
+              )
               return (
               <Fragment key={m.sourceName}>
               <Table.Tr data-source={m.sourceName} data-reflow={`source:${m.sourceName}`} {...(byQuality ? {} : reorder.rowProps(index))}>
@@ -911,7 +940,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                             <Trans>Source off</Trans>
                           </StatusDot>
                         )}
-                        {m.origin && m.origin != "Unknown" && <HoverTooltip label={m.origin == "CrossId" ? t`Resolved using ID. High accuracy` : m.origin == "TitleSearch" ? t`Resolved using fuzzy title search. Medium accuracy` : t`Added manually`}>
+                        {!phone && m.origin && m.origin != "Unknown" && <HoverTooltip label={m.origin == "CrossId" ? t`Resolved using ID. High accuracy` : m.origin == "TitleSearch" ? t`Resolved using fuzzy title search. Medium accuracy` : t`Added manually`}>
                           <LightBadge data-settle="" color={ORIGIN_COLORS[m.origin] ?? 'var(--neutral)'} style={{ flexShrink: 0 }}>
                             {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
                           </LightBadge>
@@ -929,7 +958,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                             </button>
                           </HoverTooltip>
                         )}
-                        {m.discoveredAt && (
+                        {!phone && m.discoveredAt && (
                           <HoverTooltip label={t`Found by the background search for new sources on ${discoveredOn}`}>
                             <LightBadge data-settle="" color="var(--neutral)" style={{ flexShrink: 0 }}>
                               <Trans>Found later</Trans>
@@ -971,34 +1000,22 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                             </LightBadge>
                           </HoverTooltip>
                         )}
+                        {phone && (
+                          <div className="source-facts">
+                            {scoutCell || (
+                              <SourceFacts
+                                off={!m.enabled}
+                                tier={sourceOrder?.tiers[m.id]}
+                                last={sourceOrder?.lastChapters?.[m.id]}
+                              />
+                            )}
+                          </div>
+                        )}
                     </Group>
                   </Group>
                 </Table.Td>
-                <Table.Td>
-                  <MappingLanguages
-                    mapping={m}
-                    supported={
-                      sources?.find((s) => s.name === m.sourceName)?.supportsLanguageFilter ?? false
-                    }
-                    onChange={(languageFilter) => updateMapping.mutate({ ...m, languageFilter })}
-                  />
-                </Table.Td>
-                <Table.Td>
-                  {(() => {
-                    const progress = scoutProgressFor(m.id)
-                    return progress && progress.state !== 'done' ? (
-                      <ScoutCell
-                        progress={progress}
-                        needsFlareSolverr={sources?.find((s) => s.name === m.sourceName)?.needsFlareSolverr ?? false}
-                      />
-                    ) : (
-                      <MappingQuality
-                        quality={qualities?.find((q) => q.mappingId === m.id)}
-                        tier={sourceOrder?.tiers[m.id]}
-                      />
-                    )
-                  })()}
-                </Table.Td>
+                {!phone && <Table.Td>{languages}</Table.Td>}
+                {!phone && <Table.Td>{quality}</Table.Td>}
                 <Table.Td ta="center" data-stack="end">
                   <HoverTooltip
                     label={t`${sourceName} is switched off in Settings → Downloads → Sources. This series' setting is kept and applies again once it's back on.`}
@@ -1019,8 +1036,18 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       />
                     </Box>
                   </HoverTooltip>
+                  {phone && (
+                    <SourceRowMenu
+                      name={sourceName}
+                      open={open}
+                      onDetails={toggleDetails}
+                      up={byQuality ? null : reorder.moveButton(m.id, index, -1, sourceName)}
+                      down={byQuality ? null : reorder.moveButton(m.id, index, 1, sourceName)}
+                      onRemove={askRemove}
+                    />
+                  )}
                 </Table.Td>
-                <Table.Td className="sources-row-actions">
+                {!phone && <Table.Td className="sources-row-actions">
                   <Group gap={0} wrap="nowrap" justify="flex-end">
                   {!byQuality && (
                     <span className="sources-moves">
@@ -1051,22 +1078,34 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       color="var(--danger)"
                       data-row-action="danger"
                       data-reflow-focus
-                      onClick={() => {
-                        setRemoving(m)
-                        setDeleteFiles(false)
-                        setBinRefused(false)
-                      }}
+                      onClick={askRemove}
                       aria-label={t`Remove mapping for ${sourceName}`}
                     >
                       <IconTrash size={19} />
                     </ActionIcon>
                   </HoverTooltip>
                   </Group>
-                </Table.Td>
+                </Table.Td>}
               </Table.Tr>
               {open && (
                 <Table.Tr id={detailsId} className="sources-table-details" data-reflow={`source-details:${m.sourceName}`}>
                   <Table.Td colSpan={6}>
+                    {phone && (
+                      <Group gap="md" mb="xs">
+                        {languages}
+                        {quality}
+                        {m.origin && m.origin !== 'Unknown' && (
+                          <LightBadge color={ORIGIN_COLORS[m.origin] ?? 'var(--neutral)'}>
+                            {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
+                          </LightBadge>
+                        )}
+                        {m.discoveredAt && (
+                          <Text size="xs" c="var(--ink-3)">
+                            <Trans>Found by the background search for new sources on {discoveredOn}</Trans>
+                          </Text>
+                        )}
+                      </Group>
+                    )}
                     <SourceMappingDetails mapping={m} />
                     {volumes.length > 0 && (
                       <Box mt="xs">
@@ -1136,21 +1175,21 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       </Group>
                     </Group>
                   </Table.Td>
-                  <Table.Td>
+                  {!phone && <Table.Td>
                     <Skeleton height={12} width={28} radius="sm" animate={state === 'Searching'} />
-                  </Table.Td>
-                  <Table.Td>
+                  </Table.Td>}
+                  {!phone && <Table.Td>
                     <Skeleton height={20} width={72} radius="sm" animate={state === 'Searching'} />
-                  </Table.Td>
+                  </Table.Td>}
                   <Table.Td ta="center" data-stack="end">
                     <Skeleton height={16} width={30} radius="xl" mx="auto" animate={state === 'Searching'} />
                   </Table.Td>
-                  <Table.Td className="sources-row-actions">
+                  {!phone && <Table.Td className="sources-row-actions">
                     <Group gap={6} wrap="nowrap" justify="flex-end" pr={3}>
                       <Skeleton height={22} width={22} radius="sm" animate={state === 'Searching'} />
                       <Skeleton height={22} width={22} radius="sm" animate={state === 'Searching'} />
                     </Group>
-                  </Table.Td>
+                  </Table.Td>}
                 </Table.Tr>
               ))}
               </Reflow>
@@ -1494,6 +1533,67 @@ const NO_MATCH_MS = 1000
 function LeavesOnceRead({ onRead }: { onRead: () => void }) {
   useTimeout(onRead, NO_MATCH_MS, { autoInvoke: true })
   return null
+}
+
+/** A source's one line on a phone: its kind, and the last chapter it lists. */
+function SourceFacts({ off, tier, last }: { off: boolean; tier: QualityTierName | undefined; last: number | undefined }) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  const chapter = last === undefined ? null : formatDecimal(last)
+  return (
+    <MetaList
+      inline
+      items={[off ? t`Off` : tier && renderLabel(QUALITY_TIER_LABELS[tier]), chapter !== null && t`to ch. ${chapter}`]}
+    />
+  )
+}
+
+type MoveButton = ReturnType<ReturnType<typeof useRowReorder>['moveButton']>
+
+/** What a source's row offers on a phone, where it has room for its switch and one button. */
+function SourceRowMenu({
+  name,
+  open,
+  onDetails,
+  up,
+  down,
+  onRemove,
+}: {
+  name: string
+  open: boolean
+  onDetails: () => void
+  /** Null while downloads go by quality, when there is no order to set. */
+  up: MoveButton | null
+  down: MoveButton | null
+  onRemove: () => void
+}) {
+  const { t } = useLingui()
+  return (
+    <Menu position="bottom-end" withinPortal sheetTitle={name}>
+      <Menu.Target>
+        <OverflowButton data-reflow-focus aria-label={t`Actions for ${name}`} />
+      </Menu.Target>
+      <Menu.Dropdown>
+        {up && (
+          <Menu.Item leftSection={<IconArrowUp size={16} />} disabled={up['data-disabled']} onClick={up.onClick}>
+            <Trans>Move up</Trans>
+          </Menu.Item>
+        )}
+        {down && (
+          <Menu.Item leftSection={<IconArrowDown size={16} />} disabled={down['data-disabled']} onClick={down.onClick}>
+            <Trans>Move down</Trans>
+          </Menu.Item>
+        )}
+        <Menu.Item leftSection={open ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />} onClick={onDetails}>
+          {open ? <Trans>Hide details</Trans> : <Trans>Details</Trans>}
+        </Menu.Item>
+        <Menu.Divider />
+        <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={onRemove}>
+          <Trans>Remove mapping</Trans>
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  )
 }
 
 /** What a row keeps out of its own line: the id on the source, when its chapters were last checked, and the last error. */

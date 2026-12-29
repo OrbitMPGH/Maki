@@ -20,9 +20,11 @@ import {
   IconPencil,
   IconPhoto,
   IconPhotoCog,
+  IconPlayerStop,
   IconRefresh,
   IconScan,
   IconSearch,
+  IconSend,
   IconCircleArrowUp,
   IconTrash,
   IconTrashX,
@@ -167,6 +169,9 @@ export function SeriesActionsMenu({
                                       prepareAhead,
                                       onSetPrepareAhead,
                                       onScanlationGroups,
+                                      onStopReread,
+                                      onSearchReleases,
+                                      onRequestChapters,
                                       title,
                                   }: {
     monitorMode: string
@@ -233,6 +238,11 @@ export function SeriesActionsMenu({
     onSetPrepareAhead?: (chapters: number | null) => void
     /** Set when a source of this series lists several groups' uploads and the user may manage sources. */
     onScanlationGroups?: () => void
+    /** Set while the series is being read again. */
+    onStopReread?: () => void
+    /** On a finished series, whose buttons are about reading: what is a button of its own otherwise. */
+    onSearchReleases?: () => void
+    onRequestChapters?: () => void
     /** The series, as the title of the sheet on a phone. */
     title?: string
 }) {
@@ -495,9 +505,27 @@ export function SeriesActionsMenu({
             case 'root':
                 return (
                     <>
+                        {onStopReread && (
+                            <>
+                                <Menu.Item leftSection={<IconPlayerStop size={16} />} onClick={onStopReread}>
+                                    <Trans>Stop reading again</Trans>
+                                </Menu.Item>
+                                <Menu.Divider />
+                            </>
+                        )}
+                        {(canEdit || onSearchReleases || onRequestChapters) && reason}
+                        {onSearchReleases && (
+                            <Menu.Item leftSection={<IconSearch size={16} />} onClick={whenOn(onSearchReleases)} {...offProps}>
+                                <Trans>Search releases</Trans>
+                            </Menu.Item>
+                        )}
+                        {onRequestChapters && (
+                            <Menu.Item leftSection={<IconSend size={16} />} onClick={whenOn(onRequestChapters)} {...offProps}>
+                                <Trans>Request chapters</Trans>
+                            </Menu.Item>
+                        )}
                         {canEdit && (
                             <>
-                                {reason}
                                 <Menu.Item
                                     leftSection={<IconRefresh size={16} />}
                                     rightSection={refreshingChapters ? workingDot : undefined}

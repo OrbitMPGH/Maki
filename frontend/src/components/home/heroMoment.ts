@@ -17,3 +17,8 @@ export function heroMoment(item: Pick<HomeReadingItem, 'page' | 'lastReadAt' | '
   if (item.arrivedAt && Date.parse(item.arrivedAt) > lastRead) return 'new'
   return now - lastRead >= AWAY_MS ? 'away' : 'next'
 }
+
+/** Nothing read for a month, though there was a chapter to read all that time. */
+export function leftAWhile(item: Pick<HomeReadingItem, 'lastReadAt' | 'arrivedAt'>, now = Date.now()): boolean {
+  return now - Math.max(Date.parse(item.lastReadAt), item.arrivedAt ? Date.parse(item.arrivedAt) : 0) >= AWAY_MS
+}

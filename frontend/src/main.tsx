@@ -18,7 +18,7 @@ import './lib/pageScrolling'
 import './lib/coverFallback'
 import './lib/scrollFades'
 import './lib/tabIndicator'
-import { appHistory, holdCaptureWhile, PageTransitionCommit } from './lib/pageTransition'
+import { appHistory, holdCaptureWhile, nameSeriesWith, PageTransitionCommit } from './lib/pageTransition'
 import { mindModalEntries } from './lib/useModalHistory'
 import { preloadRouteAsync, reloadForChunkError } from './lib/routePreload'
 import { AppThemeProvider } from './theme-context'
@@ -27,7 +27,8 @@ import { i18n, loadLocale, resolveInitialLocale } from './i18n'
 import App from './App.tsx'
 import { ApiError, isOfflineUnavailable, UnauthorizedError } from './api/client'
 import { hydratePreloadedBoot } from './api/bundles'
-import type { MetadataSettings, UiSettings } from './api/hooks'
+import { SERIES_LIST_KEY, seriesDetailKey, type MetadataSettings, type UiSettings } from './api/hooks'
+import type { SeriesDto } from './api/types'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
@@ -142,6 +143,14 @@ holdCaptureWhile(
         Boolean(q.meta?.transitionCritical),
     }) > 0,
   (onChange) => queryClient.getQueryCache().subscribe(onChange),
+)
+
+nameSeriesWith(
+  (id) =>
+    (
+      queryClient.getQueryData<SeriesDto>(seriesDetailKey(id)) ??
+      queryClient.getQueryData<SeriesDto[]>(SERIES_LIST_KEY)?.find((s) => s.id === id)
+    )?.displayTitle,
 )
 
 if (import.meta.env.PROD) {

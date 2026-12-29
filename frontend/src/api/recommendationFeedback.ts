@@ -132,7 +132,7 @@ const affectedKeys = [
   'feedback-lab', 'feedback-states', 'feedback-state', 'feedback-activity', 'signal-overrides',
   'recommendations', 'discover-recent-activity', 'discover-side-interests',
   'discover-cohort', 'discover-rails', 'discover-feed', 'discover-genres',
-  'taste-insights', 'taste-profile', 'series-related', 'series-similar', 'home',
+  'taste-insights', 'taste-profile', 'series-story', 'series-similar', 'home',
   'anime-signals', 'custom-rail-items', 'shortlist-ids', 'shortlist', 'rabbit-hole', 'discover-weekly',
   'creator',
 ]
@@ -146,7 +146,7 @@ const stateKeys = [
 const outputKeys = [
   'recommendations', 'discover-recent-activity', 'discover-side-interests',
   'discover-cohort', 'discover-rails', 'discover-feed', 'discover-genres',
-  'taste-insights', 'series-related', 'series-similar', 'custom-rail-items', 'rabbit-hole',
+  'taste-insights', 'series-story', 'series-similar', 'custom-rail-items', 'rabbit-hole',
 ]
 const restoresTitle = (action: string) =>
   action === 'clear-suppression' || action === 'clear-exposure' || action === 'clear-sentiment'

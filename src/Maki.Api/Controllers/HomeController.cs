@@ -130,8 +130,18 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Where(p => !p.Watched && (p.Completed || p.UnreadAt == null))
             .OrderByDescending(p => p.UpdatedAt)
             .Take(RecentProgressScan)
-            .Select(p => new { p.SeriesId, p.ChapterId, p.Completed, p.UnreadAt, p.PageIndex, p.PageCount, p.UpdatedAt })
+            .Select(p => new { p.SeriesId, p.ChapterId, p.Completed, p.UnreadAt, p.PageIndex, p.PageCount, p.UpdatedAt, p.CompletedAt })
             .ToListAsync(ct);
+
+        // A series being read again resumes the chapter left partway this time, which its row calls finished.
+        if (await RereadPass.StartsAsync(db, ct) is { Count: > 0 } rereads)
+        {
+            recent = [.. recent.Select(p =>
+                rereads.TryGetValue(p.SeriesId, out var start) &&
+                RereadPass.IsPartRead(p.Completed, p.CompletedAt, p.PageIndex, p.PageCount, p.UpdatedAt, start)
+                    ? p with { Completed = false }
+                    : p)];
+        }
 
         // On hold, Dropped and hidden-from-home rows in one pass over UserSeriesStates.
         var stateRows = await db.UserSeriesStates
@@ -223,7 +233,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         var items = new List<HomeReadingItem>();
         foreach (var chunk in candidates.Chunk(Math.Min(candidates.Count, limit + 24)))
         {
-            var next = await continueReading.NextForAsync(chunk.Select(c => c.SeriesId).ToList(), ct);
+            var next = await continueReading.NextForAsync(chunk.Select(c => c.SeriesId).ToList(), ct, followPass: true);
             foreach (var latest in chunk)
             {
                 if (!titles.TryGetValue(latest.SeriesId, out var series))
@@ -250,6 +260,8 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 }
 
                 var started = resumable.GetValueOrDefault(chapterId);
+                // Before the address below, which carries the blur this may have to work out first.
+                var accent = accents.AccentFor(series.Id);
                 items.Add(new HomeReadingItem(
                     series.Id,
                     series.Title,
@@ -260,7 +272,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                     started?.PageCount ?? 0,
                     latest.UpdatedAt,
                     upNext?.UnreadChapters ?? 0,
-                    accents.AccentFor(series.Id),
+                    accent,
                     series.ContentRating,
                     PreviousChapterId: chapterId == upNext?.ChapterId ? upNext.Previous?.ChapterId : null,
                     PreviousChapterLabel: chapterId == upNext?.ChapterId ? upNext.Previous?.Label : null));
@@ -433,6 +445,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
 
                 var newest = chapterById[unread.OrderBy(c => c.Number is null ? 1 : 0).ThenByDescending(c => c.Number).First().Id];
 
+                var accent = accents.AccentFor(series.Id);
                 items.Add(new HomeRecentSeriesItem(
                     series.Id,
                     series.Title,
@@ -441,7 +454,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                     unread.Count,
                     ChapterLabel.For(newest.Number, newest.Volume, newest.Title, newest.IsOneShot),
                     upNext.ChapterId,
-                    accents.AccentFor(series.Id)));
+                    accent));
 
                 if (items.Count == limit)
                 {
@@ -591,7 +604,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             : Task.FromResult<object?>(null);
         var popularTask = dumpPresent && On(HomeSections.Popular)
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(false, "popular", bgCt), bgCt)
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(false, "popular", unowned: true, bgCt), bgCt)
             : Task.FromResult<object?>(null);
         var recommendedTask = dumpPresent && On(HomeSections.Recommended)
             ? ScopedBundleRunner.RunAsync<RecommendationController>(

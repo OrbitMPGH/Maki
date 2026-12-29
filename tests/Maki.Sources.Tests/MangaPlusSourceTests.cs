@@ -80,6 +80,7 @@ public class MangaPlusSourceTests
     {
         var detail = await WithDetail().GetSeriesAsync("100020");
 
+        Assert.Equal(["Eiichiro Oda"], detail.Authors!);
         Assert.Equal("One Piece", detail.Title);
         // Only the non-English editions are labelled in the description; English stays unmarked.
         Assert.StartsWith("As a child, Monkey D. Luffy", detail.Description);

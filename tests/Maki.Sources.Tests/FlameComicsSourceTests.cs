@@ -73,6 +73,7 @@ public class FlameComicsSourceTests
     {
         var detail = await WithSeries().GetSeriesAsync("2");
 
+        Assert.Equal(["Sing-Shong", "Sleepy-C", "Redice Studio"], detail.Authors!);
         Assert.Equal("Omniscient Reader's Viewpoint", detail.Title);
         Assert.Equal("Hiatus", detail.Status);
         Assert.Equal("https://flamecomics.xyz/series/2", detail.Url);

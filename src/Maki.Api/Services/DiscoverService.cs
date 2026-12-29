@@ -178,6 +178,9 @@ public record DiscoverSearchRequest(
     /// <summary>Only ever a response mode: the query was answered as a description.</summary>
     public const string DescribeMode = "describe";
 
+    /// <summary>Only ever a response mode: the query was a link (<see cref="CatalogueLinkService"/>).</summary>
+    public const string LinkMode = "link";
+
     /// <summary>True when the caller explicitly asked for plain title matching.</summary>
     public bool WantsTitleOnly =>
         string.Equals(Engine, TitleEngine, StringComparison.OrdinalIgnoreCase);
@@ -198,6 +201,7 @@ public record DiscoverSearchRequest(
 /// Why the title index answered a query that asked for meaning, one of the
 /// <see cref="SemanticSearchState"/> reasons. Null when nothing fell back.
 /// </param>
+/// <param name="Link">What the pasted link was, when the query was one.</param>
 public record DiscoverSearchResponse(
     string Mode,
     IReadOnlyList<MangaBakaRecommendation> Items,
@@ -206,7 +210,8 @@ public record DiscoverSearchResponse(
     string? Fallback = null,
     IReadOnlyList<InferredTrope>? Tropes = null,
     IReadOnlyList<string>? ExcludedTerms = null,
-    bool CanRefine = false);
+    bool CanRefine = false,
+    CatalogueLink? Link = null);
 
 /// <summary>
 /// Builds the Discover page's catalogue-browse rails from the local MangaBaka dump: the main

@@ -270,6 +270,7 @@ export function SeriesPageSection() {
         />
         <SettingRow
           label={t`Related series`}
+          hint={t`Called The whole story when there is a prequel, a sequel or a main story.`}
           cue={related.cue}
           disabled={!ui}
           control={<Switch checked={related.value} onChange={(e) => related.change(e.currentTarget.checked)} />}

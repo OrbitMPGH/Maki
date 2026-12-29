@@ -41,19 +41,25 @@ export const Linked: Story = {
   },
 }
 
-/** On a phone the Source column is narrow, so the badges and the error wrap below the name. */
+/** On a phone a source is one row: its kind and last chapter under the name, a switch, and a menu with the rest. */
 export const Narrow: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Comick')).toBeVisible()
     await expect(await canvas.findByText('Error')).toBeVisible()
-    // Stacked rows: the switch and the row actions sit inside the screen, with nothing to scroll to.
+    await expect((await canvas.findAllByText(/^to ch\. /))[0]).toBeVisible()
+    // Stacked rows: the switch and the row menu sit inside the screen, with nothing to scroll to.
     const controls = [
       ...(await canvas.findAllByRole('switch', { name: / enabled$/ })),
-      ...canvas.getAllByRole('button', { name: /^Remove mapping for / }),
+      ...canvas.getAllByRole('button', { name: /^Actions for / }),
     ]
     for (const control of controls) await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    await userEvent.click(canvas.getByRole('button', { name: 'Actions for MangaDex' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: 'Move down' })).toBeVisible()
+    await userEvent.click(body.getByRole('menuitem', { name: 'Remove mapping' }))
+    await expect(await body.findByRole('dialog', { name: 'Remove MangaDex?' })).toBeVisible()
   },
 }
 

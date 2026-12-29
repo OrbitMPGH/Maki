@@ -295,10 +295,14 @@ public class SettingsController(
     /// Read-only. What "auto" resolves to for this user right now, so the cards draw the right bar
     /// on first load. Ignored on write.
     /// </param>
+    /// <param name="ChapterView">
+    /// How the chapter list is drawn. Null on write leaves the stored value, like
+    /// <paramref name="DiscoverLayout"/>.
+    /// </param>
     public record UiSettings(
         string StartPage, HomeLayoutSpec HomeLayout, SeriesSectionsSpec? SeriesSections = null,
         string? TitleLanguage = null, string? Language = null, DiscoverLayoutSpec? DiscoverLayout = null,
-        string? CardProgress = null, string? CardProgressAuto = null);
+        string? CardProgress = null, string? CardProgressAuto = null, ChapterViewSpec? ChapterView = null);
 
     /// <param name="Language">
     /// Whether this user still has the one-off "Maki speaks your language now" notice waiting.
@@ -662,7 +666,7 @@ public class SettingsController(
             [
                 SettingKeys.UiStartPage, SettingKeys.UiHomeSections, SettingKeys.UiSeriesSections,
                 SettingKeys.UiTitleLanguage, SettingKeys.UiLanguage, SettingKeys.UiDiscoverSections,
-                SettingKeys.UiCardProgress
+                SettingKeys.UiCardProgress, SettingKeys.UiChapterView
             ], ct);
         var stored = rows.GetValueOrDefault(SettingKeys.UiStartPage);
         var (homeRails, discoverRails) = await RailIdsAsync(ct);
@@ -678,7 +682,8 @@ public class SettingsController(
             SupportedLanguages.Match(rows.GetValueOrDefault(SettingKeys.UiLanguage)),
             discoverLayout,
             Maki.Api.Services.CardProgress.Normalize(rows.GetValueOrDefault(SettingKeys.UiCardProgress)),
-            await CardProgressAutoAsync(ct)));
+            await CardProgressAutoAsync(ct),
+            ChapterViewSpec.Parse(rows.GetValueOrDefault(SettingKeys.UiChapterView))));
     }
 
     /// <summary>What "auto" picks for the series cards right now, counted in the user's own days.</summary>
@@ -753,12 +758,22 @@ public class SettingsController(
                 SettingKeys.UiCardProgress, cardProgress == Maki.Api.Services.CardProgress.Auto ? "" : cardProgress, ct);
         }
 
+        var chapterView = request.ChapterView is null
+            ? ChapterViewSpec.Parse(await userSettings.GetAsync(SettingKeys.UiChapterView, ct))
+            : request.ChapterView.Normalize();
+        if (request.ChapterView is not null)
+        {
+            await userSettings.SetAsync(
+                SettingKeys.UiChapterView,
+                chapterView == ChapterViewSpec.Default ? "" : ChapterViewSpec.Serialize(chapterView), ct);
+        }
+
         // Anything rendered outside a request (a webhook, a pushed notification) reads this through a
         // short cache, so without this a language change would not reach it for up to five minutes.
         userLocales.Forget(currentUser.UserId);
         return Ok(new UiSettings(
             startPage, layout, seriesSections, titleLanguage, language, discoverLayout, cardProgress,
-            await CardProgressAutoAsync(ct)));
+            await CardProgressAutoAsync(ct), chapterView));
     }
 
     /// <summary>

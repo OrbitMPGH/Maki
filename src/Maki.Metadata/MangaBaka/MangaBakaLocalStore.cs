@@ -970,6 +970,48 @@ public class MangaBakaLocalStore(
         return titles;
     }
 
+    /// <summary>
+    /// Every title the readable series among <paramref name="ids"/> go by, with their popularity rank:
+    /// merged entries, novels and ratings outside <paramref name="allowed"/> are left out.
+    /// </summary>
+    internal async Task<IReadOnlyList<(long Id, IReadOnlyList<string> Titles, int? Popularity)>> GetTitledSeriesAsync(
+        IReadOnlyCollection<long> ids, IReadOnlyList<string> allowed, CancellationToken ct = default)
+    {
+        var found = new List<(long, IReadOnlyList<string>, int?)>(ids.Count);
+        if (ids.Count == 0)
+        {
+            return found;
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        var rated = allowed.Count == ContentRating.All.Length
+            ? ""
+            : $"AND content_rating IN ({string.Join(",", allowed.Select((_, i) => $"$allow{i}"))})";
+        cmd.CommandText = $"""
+            SELECT id, title, romanized_title, native_title, titles, popularity_global_current FROM series
+            WHERE id IN (SELECT value FROM json_each($ids)) AND state = 'active' AND type != 'novel' {rated}
+            """;
+        cmd.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(ids));
+        for (var i = 0; rated.Length > 0 && i < allowed.Count; i++)
+        {
+            cmd.Parameters.AddWithValue($"$allow{i}", allowed[i]);
+        }
+
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var titles = new[] { GetString(reader, 1), GetString(reader, 2), GetString(reader, 3) }
+                .OfType<string>()
+                .Concat(ParseAllTitles(GetString(reader, 4)))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            found.Add((reader.GetInt64(0), titles, GetInt(reader, 5)));
+        }
+
+        return found;
+    }
+
     private static int Letters(string normalized) => normalized.Count(c => c != ' ');
 
     /// <summary>Typo candidates verified against a complete title, never just matching words.</summary>
@@ -1810,6 +1852,166 @@ public class MangaBakaLocalStore(
         }
 
         return results.OrderByDescending(r => r.Rating ?? 0).ToList();
+    }
+
+    /// <summary>A bound for a franchise linked in a web instead of a line.</summary>
+    private const int MaxStoryWorks = 60;
+
+    /// <summary>
+    /// The whole story around a series in reading order (<see cref="StoryOrder"/>), the series itself
+    /// included. Prequel and sequel links are followed up to <see cref="StoryOrder.MaxSteps"/> away, through
+    /// novels and works the caller may not see, so a place left out never breaks the order; those come back
+    /// without a <see cref="MangaBakaStoryItem.Pick"/>. Empty when the dump has no row for the series.
+    /// </summary>
+    public virtual async Task<IReadOnlyList<MangaBakaStoryItem>> GetStoryAsync(
+        long id, IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default)
+    {
+        if (!await IsAvailableAsync(ct))
+        {
+            return [];
+        }
+
+        using var conn = Open();
+        var raw = new Dictionary<long, StoryWork>();
+        var picks = new Dictionary<long, MangaBakaRecommendation>();
+        // Every id met, merged ones too, with the row it stands for.
+        var canonical = new Dictionary<long, long>();
+
+        await LoadAsync([id]);
+        if (Resolve(id) is not { } self)
+        {
+            return [];
+        }
+
+        var chain = new Dictionary<long, string>();
+        var frontier = StoryOrder.Next(raw[self], null).ToList();
+        for (var step = 0; step < StoryOrder.MaxSteps && frontier.Count > 0 && raw.Count < MaxStoryWorks; step++)
+        {
+            await LoadAsync(frontier.Select(x => x.Id));
+            var reached = new List<(long Id, string Relation)>();
+            foreach (var (link, relation) in frontier)
+            {
+                if (Resolve(link) is { } work && work != self && chain.TryAdd(work, relation))
+                {
+                    reached.AddRange(StoryOrder.Next(raw[work], relation));
+                }
+            }
+
+            frontier = reached;
+        }
+
+        await LoadAsync(raw[self].SideStories.Concat(raw[self].SpinOffs));
+        var works = raw.ToDictionary(x => x.Key, x => x.Value with
+        {
+            Prequels = Canonical(x.Value.Prequels),
+            Sequels = Canonical(x.Value.Sequels),
+            MainStories = Canonical(x.Value.MainStories),
+            SideStories = Canonical(x.Value.SideStories),
+            SpinOffs = Canonical(x.Value.SpinOffs),
+        });
+        var ids = canonical.Keys.Where(x => Resolve(x) is not null).ToLookup(x => Resolve(x)!.Value);
+        return StoryOrder.Arrange(self, works, chain)
+            .Select(p => new MangaBakaStoryItem(
+                [.. ids[p.Id]], p.Relation, p.Id == self, picks.GetValueOrDefault(p.Id) is { } pick ? pick with { RelationKind = p.Relation } : null))
+            .ToList();
+
+        long? Resolve(long link)
+        {
+            for (var hop = 0; hop < 4 && canonical.TryGetValue(link, out var to); hop++)
+            {
+                if (to == link)
+                {
+                    return raw.ContainsKey(link) ? link : null;
+                }
+
+                link = to;
+            }
+
+            return null;
+        }
+
+        List<long> Canonical(IReadOnlyList<long> links) =>
+            links.Select(Resolve).OfType<long>().Distinct().ToList();
+
+        async Task LoadAsync(IEnumerable<long> wanted)
+        {
+            var pending = wanted.Where(x => !canonical.ContainsKey(x)).Distinct().Take(MaxStoryWorks).ToList();
+            for (var hop = 0; hop < 3 && pending.Count > 0; hop++)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = $"""
+                    SELECT id, state, merged_with, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating,
+                           total_chapters, content_rating, type, cover_x250_x1, cover_x250_x2, {ThumbHashSql(conn)},
+                           relationships_prequel, relationships_sequel, relationships_main_story,
+                           relationships_side_story, relationships_spin_off
+                    FROM series WHERE id IN ({string.Join(",", pending)})
+                    """;
+                pending = [];
+                using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    var row = reader.GetInt64(0);
+                    if (GetString(reader, 1) == "merged" && long.TryParse(GetString(reader, 2), out var target))
+                    {
+                        canonical[row] = target;
+                        if (target != row && !canonical.ContainsKey(target))
+                        {
+                            pending.Add(target);
+                        }
+
+                        continue;
+                    }
+
+                    canonical[row] = row;
+                    raw[row] = new StoryWork(
+                        row, GetInt(reader, 5), ParseIdArray(GetString(reader, 14)), ParseIdArray(GetString(reader, 15)),
+                        ParseIdArray(GetString(reader, 16)), ParseIdArray(GetString(reader, 17)), ParseIdArray(GetString(reader, 18)));
+
+                    // The rule of GetRelatedAsync for what may be offered.
+                    var rating = GetString(reader, 9);
+                    var allowed = contentRatings is { Count: > 0 }
+                        ? ContentRating.CoversAll(contentRatings) || contentRatings.Contains(rating, StringComparer.OrdinalIgnoreCase)
+                        : rating != "pornographic";
+                    if (GetString(reader, 1) != "active" || !allowed || GetString(reader, 10) == "novel")
+                    {
+                        continue;
+                    }
+
+                    picks[row] = new MangaBakaRecommendation(
+                        row.ToString(CultureInfo.InvariantCulture),
+                        GetString(reader, 3) ?? string.Empty,
+                        GetString(reader, 4),
+                        GetInt(reader, 5),
+                        null,
+                        MangaBakaProvider.MapStatus(GetString(reader, 6)),
+                        reader.IsDBNull(7) ? null : reader.GetDouble(7),
+                        ParseCount(GetString(reader, 8)),
+                        [], [], false, null, null,
+                        ThumbUrl: GetString(reader, 11),
+                        ThumbUrlHiDpi: GetString(reader, 12),
+                        ThumbHash: GetString(reader, 13));
+                }
+            }
+        }
+    }
+
+    /// <summary>The year the dump says a series ended, or null when it doesn't say.</summary>
+    public virtual async Task<int?> GetEndYearAsync(long id, CancellationToken ct = default)
+    {
+        if (!await IsAvailableAsync(ct))
+        {
+            return null;
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT published_end_date FROM series WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        // yyyy-MM-dd, or only the year.
+        return await cmd.ExecuteScalarAsync(ct) is string { Length: >= 4 } date &&
+               int.TryParse(date.AsSpan(0, 4), CultureInfo.InvariantCulture, out var year)
+            ? year
+            : null;
     }
 
     /// <summary>

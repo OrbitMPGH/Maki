@@ -7,6 +7,7 @@ import { forget, willLeave, willReturn } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
 import { announce } from '../../lib/announce'
 import { goToOnPage } from '../../lib/pageScroll'
+import { whenTabShown } from '../../lib/tabStage'
 import {
   useClearQueue,
   usePauseSeriesQueue,
@@ -294,7 +295,7 @@ export function useQueueTab(tab: ActivityTab) {
     if (!target || !page) return
     if (location.key !== arrivedBy.current) {
       shownFor.current = location.key
-      goToOnPage(target)
+      whenTabShown(target, () => goToOnPage(target))
       return
     }
     // The page is still filling: what opens above would push the rows away, so it goes there again until someone acts.

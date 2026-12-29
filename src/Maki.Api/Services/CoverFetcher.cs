@@ -1,8 +1,8 @@
 using System.Net;
 using Maki.Api.Controllers;
+using Maki.Api.Http;
 using Maki.Core.Http;
 using Maki.Core.Http.Proxy;
-using Maki.Sources.Common;
 
 namespace Maki.Api.Services;
 
@@ -54,7 +54,7 @@ public class CoverFetcher(IHttpClientFactory httpClientFactory, ILogger<CoverFet
                 request.Headers.Referrer = referer;
             }
 
-            request.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent.Value);
+            request.Headers.TryAddWithoutValidation("User-Agent", CoverUserAgent.For(current));
 
             HttpResponseMessage response;
             try

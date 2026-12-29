@@ -730,7 +730,7 @@ public partial class KomgaCatalogService(
             .OrderByDescending(g => g.Max(p => p.UpdatedAt))
             .Select(g => g.Key)
             .ToList();
-        var next = await continueReading.NextForAsync(seriesOrder, ct);
+        var next = await continueReading.NextForAsync(seriesOrder, ct, followPass: true);
         var chapterIds = seriesOrder.Select(id => next.GetValueOrDefault(id)?.ChapterId).OfType<int>().ToList();
 
         var cut = KomgaPage<int>.Of(chapterIds, page, size);

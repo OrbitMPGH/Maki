@@ -664,7 +664,7 @@ export const SwitchToUpgrades: Story = {
   parameters: { msw: upgradesData },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('tab', { name: /Upgrades/ }))
-    await expect(await canvas.findByText('Recent upgrades')).toBeVisible()
+    await waitFor(() => expect(canvas.getByText('Recent upgrades')).toBeVisible())
   },
 }
 

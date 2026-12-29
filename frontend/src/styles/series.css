@@ -54,7 +54,7 @@
 
 /* --- Chapter table anime spans ------------------------------------------- */
 /* A season's run is drawn as an overlay ON TOP of the table, measured in
-   SeriesDetailPage from the start and end badges' own DOM rects. Nothing about
+   pages/series/useAnimeSpans.ts from the start and end badges' own DOM rects. Nothing about
    it participates in table layout, which is the point: earlier attempts that
    did, a merged <td rowSpan>, per-cell borders, inset box-shadows, each
    distorted the rows they crossed (broken row heights, the read-state tint
@@ -119,7 +119,7 @@
 
 /* The marker badges sit in a fixed slot at the right of the Chapter cell, and
    EVERY Chapter cell reserves that slot as padding, not just the handful that
-   carry a badge. The width is measured in SeriesDetailPage (the labels are free
+   carry a badge. The width is measured in pages/series (the labels are free
    text from MangaBaka, so "S1" and "Film + OVA" differ wildly) and fed in as
    --chapter-marker-slot. Reserving it only where a badge exists is what let the
    chapter labels on every other row grow out under the line. */
@@ -143,7 +143,8 @@
   min-width: 3.75rem;
 }
 /* The list reads as a table of contents: the number in the display face, the date beside it. */
-.chapter-table .chapter-number {
+.chapter-table .chapter-number,
+.chapter-widest .chapter-number {
   font-family: var(--font-display);
 }
 .chapter-table thead th {
@@ -179,6 +180,159 @@
   pointer-events: auto;
 }
 
+/* --- Chapter range bar (components/series/ChapterRangeBar.tsx) ----------- */
+.chapter-range {
+  --range-gap: 3px;
+}
+.chapter-range-track {
+  position: relative;
+  display: flex;
+  gap: var(--range-gap);
+  height: 24px;
+  border-radius: var(--radius-2xs);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.chapter-range[data-empty] .chapter-range-track {
+  background-color: var(--surface-2);
+  cursor: default;
+}
+.chapter-range-track:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 7px;
+}
+.chapter-range-track > i {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: var(--radius-2xs);
+  background:
+    linear-gradient(
+      to top,
+      var(--brand) var(--range-read),
+      var(--anime) var(--range-read) var(--range-watched),
+      color-mix(in srgb, var(--ok) 60%, var(--surface-2)) var(--range-watched) var(--range-disk),
+      var(--warn) var(--range-disk) var(--range-missing),
+      transparent var(--range-missing)
+    ),
+    var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition:
+    --range-read var(--dur-slide) var(--ease-move),
+    --range-watched var(--dur-slide) var(--ease-move),
+    --range-disk var(--dur-slide) var(--ease-move),
+    --range-missing var(--dur-slide) var(--ease-move);
+  pointer-events: none;
+}
+/* Nothing of the list here: a filter left it out, or the series has no such numbers. */
+.chapter-range-track > i[data-none] {
+  background: none;
+}
+/* What is on screen. */
+.chapter-range-frame {
+  position: absolute;
+  inset-block: -5px;
+  min-width: 10px;
+  border: 2px solid var(--ink-hi);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+.chapter-range-frame[data-off] {
+  visibility: hidden;
+}
+.chapter-range-tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  z-index: 1;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-chip);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chapter-range-tip > b {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+/* Clear of the thumb that holds it. */
+.chapter-range-tip[data-thumb] {
+  bottom: calc(100% + 16px);
+  border-color: transparent;
+  background: var(--ink-hi);
+  color: var(--app-bg);
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-semibold);
+}
+.chapter-range-marks {
+  position: relative;
+  height: 1.25rem;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+}
+.chapter-range-marks > span {
+  position: absolute;
+  translate: -50%;
+}
+[dir='rtl'] .chapter-range-marks > span {
+  translate: 50%;
+}
+.chapter-range-marks > span[data-edge='start'] {
+  translate: none;
+}
+.chapter-range-marks > span[data-edge='end'] {
+  translate: -100%;
+}
+[dir='rtl'] .chapter-range-marks > span[data-edge='end'] {
+  translate: 100%;
+}
+@media (max-width: 47.9375em) {
+  .chapter-range {
+    --range-gap: 1px;
+  }
+  /* The thumb needs the height, the strip doesn't: the numbers stand in the rest of it. */
+  .chapter-range-track {
+    height: 44px;
+    padding-bottom: 20px;
+    background-clip: content-box;
+  }
+  .chapter-range-frame {
+    inset-block: -5px 15px;
+  }
+  .chapter-range-marks {
+    height: 14px;
+    margin-top: -14px;
+    line-height: 14px;
+    pointer-events: none;
+  }
+}
+/* A phone on its side: with the bar, the pinned part would leave the list one line. */
+@media (max-height: 30em) {
+  .chapter-range {
+    display: none;
+  }
+}
+
+/* Under the counts: chapters left out by "Hide chapters you don't want". */
+.chapter-hidden-count {
+  color: var(--ink-2);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chapter-hidden-count:hover {
+  color: var(--brand);
+}
+
 /* Every marker sits in a slot as wide as the widest one in the series and is
    centred in it, so "S1" and "Film + OVA" share a centre line rather than only
    a right edge. That shared centre is where the season lines run.
@@ -201,6 +355,15 @@
 .chapter-span-marker {
   flex: 0 0 auto;
 }
+/* The widest names and pills in the list, only there to be measured. */
+.chapter-widest {
+  position: absolute;
+  inset-inline: 0;
+  visibility: hidden;
+}
+.chapter-widest-names {
+  width: max-content;
+}
 .chapter-span-badge {
   cursor: pointer;
 }
@@ -219,6 +382,8 @@
    the toolbar while its chapters scroll beneath it. Sticky on the row: a sticky cell can't leave its
    row. The row sticks for the whole table, so each heading slides over the one before it. */
 .chapter-table {
+  /* useChapterTableWindow keeps the rows still while their heights become known. */
+  overflow-anchor: none;
   --chapter-band: color-mix(in srgb, var(--volume) 18%, var(--surface-2));
   --chapter-band-hover: color-mix(in srgb, var(--volume) 23%, var(--surface-2));
 }
@@ -247,6 +412,15 @@
   height: 56px;
   border-bottom: 0;
   box-shadow: inset 0 1px 0 var(--border-strong), inset 0 -1px 0 var(--border-strong);
+}
+/* Folded because it is finished: one line, and quieter than a volume still to read. */
+.chapter-table tbody tr.chapter-volume-row[data-done] > td {
+  height: 48px;
+  padding-block: 0;
+}
+.chapter-volume-done {
+  font-size: var(--type-meta);
+  color: var(--ink-3);
 }
 .chapter-table tbody tr.chapter-volume-gap,
 .chapter-table tbody tr.chapter-volume-gap:hover {
@@ -341,7 +515,6 @@
    downloaded never rely on hue alone (an emerald accent sits right next to the green). */
 .volume-strip {
   display: flex;
-  align-items: flex-end;
   gap: 2px;
   /* Shrinks in a narrow column rather than pushing the actions out of the panel, which doesn't scroll. */
   flex: 0 1 150px;
@@ -351,16 +524,19 @@
 .volume-strip > i {
   flex: 1 1 0;
   min-width: 2px;
-  height: 6px;
-  border-radius: var(--radius-2xs);
+  /* Clipped rather than shorter, so a mark that becomes read grows without a layout. */
+  clip-path: inset(4px 0 0 round var(--radius-2xs));
   background: var(--neutral);
+  transition:
+    clip-path var(--dur-slide) var(--ease-move),
+    background-color var(--dur-slide) var(--ease-move);
 }
 .volume-strip > i[data-kind='read'] {
-  height: 10px;
+  clip-path: inset(0 round var(--radius-2xs));
   background: var(--brand);
 }
 .volume-strip > i[data-kind='watched'] {
-  height: 10px;
+  clip-path: inset(0 round var(--radius-2xs));
   background: var(--anime);
 }
 .volume-strip > i[data-kind='downloaded'] {
@@ -377,6 +553,9 @@
 }
 .volume-strip > i[data-kind='removed'],
 .volume-strip > i[data-kind='unwanted'] {
+  height: 6px;
+  margin-top: 4px;
+  clip-path: none;
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--neutral);
 }
@@ -425,7 +604,7 @@
 /* When the panel is narrower than the columns need even without Released (a phone, the 800px
    pane, a small laptop with the sidebar open), each chapter becomes a two-line list row instead of a table that scrolls the title
    down to a few characters: switch, number, title and actions on top, then date, source and status
-   wrapping underneath. SeriesDetailPage measures the panel and sets the class. The cells stay the
+   wrapping underneath. pages/series/useChapterTable.ts measures the panel and sets the class. The cells stay the
    same so every action survives; `order` plus a full-width ::before is what forces the line break. */
 .chapter-rows-list .chapter-table,
 .chapter-rows-list .chapter-table tbody {
@@ -524,27 +703,64 @@
   order: 3;
   flex: 1 1 100%;
 }
-/* A volume heading in list rows: name and actions on top, the strip and counts underneath. */
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row {
+/* A volume heading in list rows: name and actions on top, the strip with the seasons under it, then the
+   counts. It stays pinned over the list, so its parts share lines instead of each taking one. */
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row:not([data-done]) {
+  /* The second line starts under the title, past the chevron. */
+  --chapter-volume-indent: 24px;
   padding-block: 4px 10px;
+  padding-inline-start: calc(10px + var(--chapter-lead) + 8px + var(--chapter-volume-indent));
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row:not([data-done]) > td:first-child {
+  margin-inline-start: calc(-1 * (var(--chapter-lead) + 8px + var(--chapter-volume-indent)));
 }
 .chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td {
   height: auto;
 }
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-name {
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row:not([data-done])
+  :is(.chapter-volume-name, .chapter-volume-name-row, .chapter-volume-progress, .chapter-volume-progress-inner) {
+  display: contents;
+}
+.chapter-rows-list .chapter-volume-row:not([data-done]) .chapter-volume-toggle {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.chapter-rows-list .chapter-volume-row .volume-strip {
+  order: 3;
+}
+.chapter-rows-list .chapter-volume-row .chapter-volume-season {
+  order: 4;
+}
+.chapter-rows-list .chapter-volume-row .chapter-volume-counts {
+  order: 5;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row[data-done] > td.chapter-volume-name {
   order: 1;
   flex: 0 1 auto;
   min-width: 0;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-progress {
-  order: 3;
-  flex: 1 1 100%;
-  padding-inline-start: 24px !important;
 }
 .chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-actions {
   order: 1;
   flex: none;
   margin-inline-start: auto;
+}
+/* A finished volume keeps to one line: its name, its count and its actions. */
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row[data-done] {
+  flex-wrap: nowrap;
+  padding-block: 2px;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row[data-done]::before {
+  display: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row[data-done] > td.chapter-volume-progress {
+  order: 1;
+  flex: 1 1 auto;
+  padding-inline-start: 0 !important;
+  white-space: nowrap;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row[data-done] :is(.chapter-volume-range, .chapter-volume-season) {
+  display: none;
 }
 .chapter-rows-list .chapter-table tbody tr.chapter-volume-gap {
   display: block;
@@ -690,5 +906,464 @@
   }
   .scrobble-review-input {
     width: 100%;
+  }
+}
+
+/* --- next chapter: the last release days on a line to scale (components/releases) --- */
+.series-next-headline {
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  color: var(--ink-hi);
+}
+.series-next-line,
+.series-next-check {
+  font-size: var(--type-meta);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.series-next-line {
+  margin-top: 2px;
+}
+.series-next-check {
+  margin-top: 12px;
+}
+.release-line {
+  container-type: inline-size;
+  margin-top: 16px;
+  padding-inline: 8px;
+}
+/* The labels are laid out twice (WIDE in timelineLayout.ts), for a phone and for a wide panel. */
+.release-line [data-fit='wide'] {
+  display: none;
+}
+@container (min-width: 600px) {
+  .release-line [data-fit='wide'] {
+    display: block;
+  }
+  .release-line [data-fit='narrow'] {
+    display: none;
+  }
+}
+.release-line-track {
+  position: relative;
+  height: 32px;
+}
+.release-line-track::before {
+  content: '';
+  position: absolute;
+  inset: 50% -8px auto;
+  border-top: 1px solid var(--border-strong);
+}
+.release-line-track > span {
+  position: absolute;
+  inset-inline-start: var(--at);
+}
+.release-line-mark {
+  top: 50%;
+  height: 6px;
+  border-inline-start: 1px solid var(--border-strong);
+}
+.release-line-dot {
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  margin-inline-start: -4px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.release-line-dot:hover {
+  background: var(--ink-hi);
+}
+.release-line-today {
+  inset-block: 0;
+  width: 2px;
+  margin-inline-start: -1px;
+  background: var(--ink-hi);
+}
+/* The span and the diamond of the Upcoming list, at this line's size. */
+.release-line-span {
+  top: 9px;
+  height: 14px;
+  width: max(10px, var(--len));
+  border-radius: var(--radius-pill);
+  background: var(--info);
+}
+.release-line-span[data-level='medium'] {
+  background: color-mix(in srgb, var(--info) 45%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 70%, transparent);
+}
+.release-line-announced {
+  top: 10px;
+  width: 12px;
+  height: 12px;
+  margin-inline-start: -6px;
+  rotate: 45deg;
+  border-radius: var(--radius-2xs);
+  background: var(--mantine-color-white);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+[data-theme='light'] .release-line-announced {
+  box-shadow: inset 0 0 0 2px var(--ink-2), 0 0 0 2px var(--surface);
+}
+.release-line-labels {
+  position: relative;
+  height: 20px;
+  margin-top: 4px;
+  font-size: var(--type-meta);
+  line-height: 20px;
+  color: var(--ink-3);
+}
+.release-line-labels > span {
+  position: absolute;
+  inset-inline-start: var(--at);
+  white-space: nowrap;
+}
+.release-line-labels > :is([data-kind='today'], [data-kind='last']) {
+  color: var(--ink-hi);
+}
+.release-line-labels > :is([data-kind='span'], [data-kind='announced']) {
+  color: var(--info);
+}
+.release-line-labels > [data-align='center'] {
+  translate: -50%;
+}
+.release-line-labels > [data-align='end'] {
+  translate: -100%;
+}
+[dir='rtl'] .release-line-labels > [data-align='center'] {
+  translate: 50%;
+}
+[dir='rtl'] .release-line-labels > [data-align='end'] {
+  translate: 100%;
+}
+
+/* --- the whole story: this series and the works linked to it, in reading order --- */
+.discover-rail.story-rail {
+  /* A handful of cards, and the rail starts at the one you are on, which needs their real places. */
+  content-visibility: visible;
+}
+.story-card {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 14px;
+  width: min(340px, 82vw);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+.story-card[data-here] {
+  border-color: var(--brand);
+}
+.story-card:not([data-here]):hover {
+  border-color: var(--border-strong);
+}
+.story-card:has(.story-card-open:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.story-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.story-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--brand-fg);
+}
+.story-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
+  color: var(--ink-hi);
+}
+/* The title opens the card and stretches over it; what else can be pressed lies above that. */
+.story-card-open {
+  all: unset;
+  cursor: pointer;
+}
+.story-card-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.story-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: var(--type-meta);
+  color: var(--ink-3);
+}
+.story-card-foot[data-progress] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.story-card-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Narrow enough on a phone that the cards on both sides of yours show past the rail's fades. */
+@media (max-width: 30em) {
+  .story-card {
+    width: 236px;
+  }
+  .story-card-head,
+  .story-card-foot {
+    flex-wrap: wrap;
+  }
+  .story-card-head {
+    gap: 4px 8px;
+    padding-bottom: 4px;
+  }
+  .story-card-actions {
+    width: 100%;
+  }
+  .story-card-actions > :last-child {
+    flex: 1;
+  }
+}
+
+/* --- relink: how many chapters have a file, now and after --- */
+.relink-bars {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 8px 14px;
+  font-size: var(--type-body);
+  color: var(--ink-3);
+}
+.relink-bar {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.relink-bar .progress-bar {
+  height: 14px;
+}
+.relink-bar-figures {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  font-weight: var(--fw-semibold);
+}
+.relink-bar-figures > [data-tone='ok'] {
+  color: var(--ok);
+}
+.relink-bar-figures > [data-tone='warn'] {
+  color: var(--warn);
+}
+@media (max-width: 30em) {
+  .relink-bar {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 4px 14px;
+  }
+  .relink-bar .progress-bar {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+}
+.relink-problem-folder {
+  margin-bottom: 4px;
+  color: var(--ink-hi);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--type-meta);
+  overflow-wrap: anywhere;
+}
+
+/* ── The volumes on a shelf ── */
+.volume-shelf {
+  --volume-ground: color-mix(in srgb, var(--series-accent, var(--surface-2)) 24%, var(--surface-2));
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 26px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.volume-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.volume-card-cover {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-cover);
+}
+/* A volume waits under its number, and one without a cover stays there. */
+.volume-card-number {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--volume-ground);
+  color: color-mix(in srgb, var(--series-accent, var(--ink-3)) 30%, var(--ink-hi));
+  font-family: var(--font-display);
+  font-size: var(--type-hero-phone);
+  font-weight: var(--fw-heavy);
+}
+.volume-card-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.volume-card-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--cover-rim);
+  pointer-events: none;
+}
+/* Nothing of it is on disk. */
+.volume-card[data-away] > .volume-card-cover::after {
+  background: color-mix(in srgb, var(--app-bg) 58%, transparent);
+}
+.volume-card[data-away] .volume-card-cover:not(:has(> img))::after {
+  background: none;
+}
+.volume-card:is([data-next], [data-picked]) > .volume-card-cover {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.volume-card-open {
+  all: unset;
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.volume-card-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.volume-card-pick,
+.volume-card-read {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  pointer-events: none;
+}
+.volume-card-pick {
+  inset-inline-start: 8px;
+}
+.volume-card-read {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  inset-inline-end: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.volume-card-book {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  bottom: 8px;
+  inset-inline-end: 8px;
+  border-radius: var(--radius-control);
+  background: var(--on-art-button);
+  color: var(--on-art-ink);
+}
+.volume-card[data-next] .volume-card-book {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.volume-card-book:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.volume-card-head {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.volume-card-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-weight: var(--fw-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.volume-card-next {
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--brand) 60%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface-2));
+  color: var(--ink-hi);
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+}
+.volume-card-head > [data-row-action] {
+  flex: none;
+  margin-inline-end: -6px;
+}
+.volume-card-range,
+.volume-card-state {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.volume-card-range:empty {
+  display: none;
+}
+.volume-card > .volume-strip {
+  flex: none;
+  margin: 6px 0;
+}
+.volume-card-state[data-kind='failed'] {
+  color: var(--danger-fg);
+}
+.volume-card-state[data-kind='fileMissing'] {
+  color: var(--warn-fg);
+}
+@media (max-width: 47.9375em) {
+  .volume-shelf {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .volume-card-next {
+    display: none;
+  }
+  .volume-card-book {
+    bottom: 4px;
+    inset-inline-end: 4px;
   }
 }

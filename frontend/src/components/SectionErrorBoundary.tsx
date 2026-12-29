@@ -11,6 +11,7 @@ export class SectionErrorBoundary extends Component<
   {
     /** The section's name, so the notice says which one failed. */
     label?: string
+    onError?: () => void
     children: ReactNode
   },
   { failed: boolean }
@@ -23,6 +24,7 @@ export class SectionErrorBoundary extends Component<
 
   componentDidCatch(error: unknown) {
     console.error('Section render failed', error)
+    this.props.onError?.()
   }
 
   render() {

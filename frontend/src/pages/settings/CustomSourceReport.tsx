@@ -32,6 +32,14 @@ function ChapterExtras({ detail }: { detail: Record<string, unknown> }) {
   )
 }
 
+function CreditExtras({ detail }: { detail: Record<string, unknown> }) {
+  const { t } = useLingui()
+  const names = Array.isArray(detail.authors) ? detail.authors.filter((n): n is string => typeof n === 'string') : []
+  if (names.length === 0) return null
+  const nameList = names.join(', ')
+  return <div className="report-row-extra">{t`Author and artist: ${nameList}`}</div>
+}
+
 function StepRow({ step }: { step: CustomSourceTestStep }) {
   const { t } = useLingui()
   const label = {
@@ -59,6 +67,7 @@ function StepRow({ step }: { step: CustomSourceTestStep }) {
           <span className="report-row-name">{label}</span>
           {summary && <span className="report-row-summary">{summary}</span>}
         </div>
+        {step.name === 'series' && step.detail && <CreditExtras detail={step.detail} />}
         {step.name === 'chapters' && step.detail && <ChapterExtras detail={step.detail} />}
         {step.error && <div className="report-row-error">{step.error}</div>}
       </div>

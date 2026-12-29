@@ -14,6 +14,18 @@ specials out.
 
 ![Automation menu on a series with Monitor choices All, Smart, Main only and None, plus Notify and Incognito choices and a Scanlation groups entry](../../../assets/ui/series/automation.webp)
 
+The table holds every chapter in one list and opens at your next one. From 100 chapters a bar above
+it stands for the whole series: what is read, on disk, missing its file or not there. Press or drag
+it to go to a chapter, or use the arrow keys, Page Up, Page Down, Home and End. A phone held
+sideways has no room for the bar.
+
+**View** holds the order, grouping by volume and the columns, and two switches. **Fold finished
+volumes** makes one line of each volume you have read. **Hide chapters you don't want** leaves out
+those with **Wanted** off and no file, and a count above the list brings them back. For a series
+whose chapters name their volumes, **Show as** has a **Shelf** with a card and a cover for each
+volume. The cover is the first page of the volume's file. For volumes that are not on disk as one
+file, Maki asks MangaBaka, then MangaDex.
+
 ## Release-aware refresh
 
 A series with a new chapter in the last six hours is checked every 30 minutes. One with a chapter
@@ -32,8 +44,12 @@ check everything every 30 minutes.
 
 The Upcoming tab in Activity shows each series' likely next chapter on a five-week grid, as a span
 with a confidence rather than a date. Release times a source announces (MANGA Plus) are shown on
-the day, and Maki checks again just after them. The series page shows the same estimate and when
-the next check is due.
+the day, and Maki checks again just after them.
+
+The **Next chapter** panel under Details on the series page shows the same estimate with the usual
+gap between releases, a line with the past release days, today and the expected days, and when the
+next check is due. It says so when a chapter is late, when the releases have no steady rhythm, and
+when a series has gone quiet or is finished.
 
 ## Automatic source matching
 
@@ -120,7 +136,9 @@ has** is on by default once an indexer and a download client are set up. See
 ![Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, and Minimum seeders, Auto-grab size limit, Approve automatically and Search limits rows](../../../assets/ui/settings/volume-releases.webp)
 
 A chapter whose file has gone from disk says **File missing**, with a count in the chapter heading,
-a filter and a **Relink files** button. Downloaded counts leave these chapters out. See
+a filter and a **Relink files** button. Relink shows how many chapters are on disk now and how many
+will be afterwards. When it can't read the folder it names the folder and the likely cause.
+Downloaded counts leave these chapters out. See
 [Health checks](/Maki/guides/running/health-checks/#missing-files-that-moved).
 
 ## Stray chapter numbers

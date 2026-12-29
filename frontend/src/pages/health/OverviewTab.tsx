@@ -8,6 +8,7 @@ import { NeedsYouGroup } from '../../components/needsYou/NeedsYouGroup'
 import { WorkColumns } from '../../components/ui/WorkColumns'
 import { placeOf } from '../../lib/healthAreas'
 import { checkIdsOf } from '../../lib/healthHide'
+import { useTabState } from '../../lib/tabStage'
 import { AffectedSeries, AllChecksButton, ChecksWindow, HideMenu, OpenChecks } from './ChecksPanel'
 import { useHide } from './useHide'
 import { HealthVerdict, type AreaTarget } from './HealthVerdict'
@@ -22,7 +23,6 @@ const NO_NEEDS: NeedsYouEntry[] = []
 export function OverviewTab({
   checksRef,
   overview,
-  active,
   run,
   refresh,
   notes,
@@ -38,8 +38,6 @@ export function OverviewTab({
     error: unknown
     refetch: () => unknown
   }
-  /** The tab is the open one. */
-  active: boolean
   run: (path: string, body?: object) => void
   refresh: { run: () => void; pending: boolean }
   /** What the last scan could not look at. */
@@ -49,6 +47,7 @@ export function OverviewTab({
 }) {
   const { t } = useLingui()
   const { pathname, search } = useLocation()
+  const active = useTabState() !== 'gone'
   // What the group draws, so the checks under it are the ones it leaves out. It can hold back a new one.
   const needsYou = useNeedsYou('health', active)
   const [drawn, setDrawn] = useState<NeedsYouEntry[] | undefined>(needsYou.data)

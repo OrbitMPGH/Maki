@@ -143,7 +143,7 @@ One `ExecuteUpdateAsync` setting `DelistedAt` to null for the given ids, restric
 - `LightBadge` with `IconLinkOff`, label `Delisted`. Colour `var(--warn)` when the row has a file (someone should look at it), `var(--neutral)` when it does not.
 - Tooltip with the date (`formatCalendarDate`): "No source has listed this chapter since {date}. A source may have filed it here by mistake, so check the file. Sources also drop chapters after a licence takedown, and then the file is fine."
 
-**Filter chip** (`SeriesDetailPage.tsx`). Add `'delisted'` to `CHAPTER_FILTERS` and `delisted: (c) => c.delistedAt != null` to `chapterFilters`. The chip `Delisted ({count})` shows only when the count is above zero, like Skipped. The filter is remembered across series, and `rememberedFilterMatchesNothing` already falls back to All on a series with no delisted chapter, so the effective-filter expression needs no new line.
+**Filter chip** (`pages/series/chapterFilters.ts`). Add `'delisted'` to `CHAPTER_FILTERS` and `delisted: (c) => c.delistedAt != null` to `chapterFilters`. The chip `Delisted ({count})` shows only when the count is above zero, like Skipped. The filter is remembered across series, and `rememberedFilterMatchesNothing` already falls back to All on a series with no delisted chapter, so the effective-filter expression needs no new line.
 
 **Series alert**, in the source panel directly under the numbering-clash `Alert`, shown when at least one delisted chapter has a file:
 

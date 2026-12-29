@@ -147,6 +147,12 @@ public class AntiforgeryTokenMiddleware(RequestDelegate next, IAntiforgery antif
             return false;
         }
 
+        if (path.StartsWithSegments("/api/v1/series", StringComparison.OrdinalIgnoreCase) &&
+            (path.Value ?? string.Empty).Contains("/volume-cover/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         if (path.StartsWithSegments("/api/v1/reader/chapter", StringComparison.OrdinalIgnoreCase))
         {
             var value = path.Value ?? string.Empty;

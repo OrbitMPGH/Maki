@@ -10,6 +10,7 @@ import { onScrollRestored } from '../../lib/navHistory'
 import { pageTopEdge } from '../../lib/pageEdges'
 import { goToOnPage, pageScroller } from '../../lib/pageScroll'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { LOADING, TAB_SHOWN } from '../../lib/tabStage'
 import { Tooltip } from './Tooltip'
 
 export interface PageBarTab {
@@ -28,9 +29,6 @@ function isAway(watched: Element, edge: number): boolean {
   const box = watched.getBoundingClientRect()
   return box.height > 0 && box.bottom <= edge + 1
 }
-
-/** The placeholders a tab draws until its data is there, which are often shorter than what replaces them. */
-const LOADING = '.mantine-Skeleton-root, [aria-busy="true"]'
 
 /**
  * Keeps `start` tall enough to stay scrolled to its beginning while it loads, then calls `done`.
@@ -147,13 +145,15 @@ export function PageBar({
     }
   }, [watch])
 
+  const contentStart = () => {
+    const own = watch.current?.querySelector(OWN_TAB)
+    return content?.current ?? (own?.id ? document.querySelector<HTMLElement>(`[role="tabpanel"][aria-labelledby="${own.id}"]`) : null)
+  }
   const goToContent = () => {
     const bar = host.current
     const watched = watch.current
     if (!bar || !watched) return
-    const own = watched.querySelector(OWN_TAB)
-    const start =
-      content?.current ?? (own?.id ? document.querySelector<HTMLElement>(`[role="tabpanel"][aria-labelledby="${own.id}"]`) : null)
+    const start = contentStart()
     // The new content can be too short to stay scrolled this far, and then the page's own tabs are back.
     const settle = () => {
       // Only while the focus is still where the choice left it.
@@ -167,9 +167,26 @@ export function PageBar({
   }
   useEffect(() => () => held.current?.(), [])
 
+  const latest = useRef(goToContent)
+  useLayoutEffect(() => {
+    latest.current = goToContent
+  })
   // After the page has drawn the tab that was chosen here, so there is a place to go to.
   useLayoutEffect(() => {
-    if (value === undefined || going.current !== value) return
+    const frame = host.current?.closest('.surface-frame')
+    if (!frame) return
+    const onShown = (event: Event) => {
+      if (going.current === null || going.current !== (event as CustomEvent<string>).detail) return
+      going.current = null
+      latest.current()
+    }
+    frame.addEventListener(TAB_SHOWN, onShown)
+    return () => frame.removeEventListener(TAB_SHOWN, onShown)
+  }, [])
+  // A page whose tabs aren't in a TabStage says nothing, and has drawn it by now.
+  useLayoutEffect(() => {
+    if (value === undefined || going.current !== value || !contentStart()) return
+    if (host.current?.closest('.surface-frame')?.querySelector('[data-tab-stage]')) return
     going.current = null
     goToContent()
     // eslint-disable-next-line react-hooks/exhaustive-deps

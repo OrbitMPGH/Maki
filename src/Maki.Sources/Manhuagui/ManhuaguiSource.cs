@@ -115,7 +115,8 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var status = ParseStatus(FirstStatusRedText(doc));
 
         return new SourceSeriesDetail(
-            sourceSeriesId, title, $"{BaseUrl}/comic/{sourceSeriesId}/", NormalizeCoverUrl(cover), description, status);
+            sourceSeriesId, title, $"{BaseUrl}/comic/{sourceSeriesId}/", NormalizeCoverUrl(cover), description, status,
+            SourceCredits.Of(SourceCredits.TextsOf(doc, ".detail-list a[href^='/author/']")));
     }
 
     // ── Chapters ──────────────────────────────────────────────────────

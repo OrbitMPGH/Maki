@@ -663,15 +663,18 @@ public class ReaderService(
     /// Where the reader opens: the saved page, or the start for a finished chapter. A position past
     /// the end belongs to an earlier, longer file that was since replaced; handing it back would
     /// open on page one while the write-back clamps it to the last page and marks the chapter read.
+    /// A finished chapter left partway in the pass that began at <paramref name="reread"/> resumes too.
     /// </summary>
-    public static int ResumePageFor(ChapterProgress? saved, int pageCount) =>
-        saved is null || saved.Completed || saved.PageIndex < 0 || saved.PageIndex >= pageCount
+    public static int ResumePageFor(ChapterProgress? saved, int pageCount, DateTime? reread = null) =>
+        saved is null || (saved.Completed && !RereadPass.IsPartRead(saved, reread)) || !IsPageInRange(saved.PageIndex, pageCount)
             ? 0
             : saved.PageIndex;
 
     /// <summary>How far down the resume page the strip opens, only where <see cref="ResumePageFor"/> keeps the saved page.</summary>
-    public static double ResumeOffsetFor(ChapterProgress? saved, int pageCount) =>
-        saved is { Completed: false } && IsPageInRange(saved.PageIndex, pageCount) ? ClampOffset(saved.PageOffset) : 0;
+    public static double ResumeOffsetFor(ChapterProgress? saved, int pageCount, DateTime? reread = null) =>
+        saved is not null && (!saved.Completed || RereadPass.IsPartRead(saved, reread)) && IsPageInRange(saved.PageIndex, pageCount)
+            ? ClampOffset(saved.PageOffset)
+            : 0;
 
     /// <summary>A reported offset within a page, as stored: a share from 0 to 1, and 0 for anything unusable.</summary>
     public static double ClampOffset(double? offset) =>
@@ -811,10 +814,21 @@ public class ReaderService(
         // Only the save that flipped the row gets here, and only once its write has committed.
         if (written.JustCompleted)
         {
-            var last = await CompleteSamePagesAsync(slice, written.At, CancellationToken.None);
+            var last = await CompleteSamePagesAsync(slice, written.At, written.Reread, CancellationToken.None);
             await OnChapterCompletedAsync(slice.Series, last, written.At, CancellationToken.None);
             await ArmRatingCheckpointAsync(slice.Series, last);
             prepareAhead?.Nudge();
+        }
+        else if (written.ReadAgain)
+        {
+            var last = await CompleteSamePagesAsync(slice, written.At, written.Reread, CancellationToken.None);
+            await OnChapterReadAgainAsync(slice.Series, last, written.At, CancellationToken.None);
+            prepareAhead?.Nudge();
+        }
+
+        if (written is { Reread: { } start } && (written.JustCompleted || written.ReadAgain))
+        {
+            await EndRereadAsync(chapter.SeriesId, start, CancellationToken.None);
         }
 
         return written.JustCompleted;
@@ -823,10 +837,11 @@ public class ReaderService(
     /// <summary>
     /// Reading a volume whose page names don't say where each chapter starts reads every chapter on it,
     /// so the others are finished with the one that was open. They are ticked off in bulk: one sitting,
-    /// one read counted. Returns the furthest chapter read. A failure costs the others their tick and
-    /// nothing else.
+    /// one read counted. In a pass begun at <paramref name="reread"/> the ones read before it are read
+    /// again with it and only their date moves. Returns the furthest chapter read. A failure costs the
+    /// others their tick and nothing else.
     /// </summary>
-    private async Task<Chapter> CompleteSamePagesAsync(ChapterSlice slice, DateTime at, CancellationToken ct)
+    private async Task<Chapter> CompleteSamePagesAsync(ChapterSlice slice, DateTime at, DateTime? reread, CancellationToken ct)
     {
         var chapter = slice.Chapter;
         if (!slice.IsWholeFile)
@@ -852,6 +867,12 @@ public class ReaderService(
                 {
                     row = new ChapterProgress { SeriesId = other.SeriesId, ChapterId = other.Id, StartedAt = at };
                     db.ChapterProgress.Add(row);
+                }
+                else if (row is { Completed: true, Watched: false } && reread is not null && at > reread &&
+                         !RereadPass.Counts(row.CompletedAt, reread))
+                {
+                    row.CompletedAt = at;
+                    continue;
                 }
                 else if (row is { Completed: true, Watched: false } || row.UpdatedAt > at)
                 {
@@ -881,7 +902,9 @@ public class ReaderService(
         }
     }
 
-    private readonly record struct WrittenProgress(DateTime At, bool Stale, bool JustCompleted);
+    /// <param name="Reread">When the pass this finish belongs to began, or null outside one.</param>
+    /// <param name="ReadAgain">A chapter finished before that pass was finished again in it.</param>
+    private readonly record struct WrittenProgress(DateTime At, bool Stale, bool JustCompleted, DateTime? Reread, bool ReadAgain);
 
     /// <summary>
     /// Reads, changes and commits the progress row in one write transaction. Null when the op id was
@@ -973,7 +996,9 @@ public class ReaderService(
 
         // Set here rather than left to MakiDbContext: a queued write dates the read to when it
         // happened, and a watched row's Completed never went false for the context to notice.
-        if (justCompleted)
+        var reread = applies && finishing ? await RereadPass.StartAsync(db, chapter.SeriesId, ct) : null;
+        var readAgain = wasCompleted && reread is not null && at > reread && !RereadPass.Counts(row.CompletedAt, reread);
+        if (justCompleted || readAgain)
         {
             row.CompletedAt = at;
         }
@@ -998,7 +1023,7 @@ public class ReaderService(
         // threshold assumes another report is coming. On the write that says the sitting is over,
         // none is: a chapter left unfinished would otherwise hold its last few minutes until it
         // was completed, which for an abandoned one is never.
-        if (justCompleted || time.Final || row.ReadSeconds - row.ReportedSeconds >= ReadingTimeFlushSeconds)
+        if (justCompleted || readAgain || time.Final || row.ReadSeconds - row.ReportedSeconds >= ReadingTimeFlushSeconds)
         {
             // A replay dates only its own seconds: whatever else is banked was read live, after `at`.
             StageReadingTime(row, slice.Series, at, clientTime is null ? null : reportedSeconds);
@@ -1011,7 +1036,7 @@ public class ReaderService(
             await transaction.CommitAsync(ct);
         }
 
-        return new WrittenProgress(at, stale, justCompleted);
+        return new WrittenProgress(at, stale, justCompleted, reread, readAgain);
     }
 
     /// <summary>
@@ -1557,6 +1582,43 @@ public class ReaderService(
         {
             logger.LogWarning(e, "Completion side effects failed for chapter {ChapterId}", chapter.Id);
             db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>
+    /// A chapter read before was finished again in a running pass. It was counted and pushed the first
+    /// time, so all that is left to ask is whether it closes the pass.
+    /// </summary>
+    private async Task OnChapterReadAgainAsync(Series series, Chapter chapter, DateTime at, CancellationToken ct)
+    {
+        if (chapter.Number is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (maxChapter, maxVolume) = await RecomputeMarksAsync(series.Id, ct);
+            await progress.TrackNativeAsync(UserId, series.Id, series.Title, maxChapter, maxVolume, ct, at,
+                counted: await SeriesFinishRule.NumbersRestartAsync(db, series.Id, ct));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not check whether chapter {ChapterId} closes a reread", chapter.Id);
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>A failure leaves the pass running, and the next chapter finished asks again.</summary>
+    private async Task EndRereadAsync(int seriesId, DateTime start, CancellationToken ct)
+    {
+        try
+        {
+            await RereadPass.EndIfReadAsync(db, seriesId, start, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not check whether series {SeriesId} is read again to its end", seriesId);
         }
     }
 

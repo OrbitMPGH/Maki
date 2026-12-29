@@ -190,6 +190,12 @@ public class AppPaths
     public string ConversionPreviewDir => Path.Combine(CacheDir, "conversion-preview");
 
     /// <summary>
+    /// Volume covers for the series page's shelf, one folder per MangaDex title with its list and the
+    /// pictures somebody looked at. Regenerable; HousekeepingJob keeps it under a size.
+    /// </summary>
+    public string VolumeCoverDir => Path.Combine(CacheDir, "volume-covers");
+
+    /// <summary>
     /// A chapter's pages while they are hashed, one folder per chapter. Not the system temp folder, which is
     /// often memory in a container. HousekeepingJob drops what a killed run leaves.
     /// </summary>

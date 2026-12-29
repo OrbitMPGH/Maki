@@ -1,6 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { SourceMappingRemovalPreview } from '../../src/api/hooks'
-import type { ArchivePreview, SeriesDto, SeriesRemovalPreview } from '../../src/api/types'
+import type { RecommendationItem, SeriesAfter, SourceMappingRemovalPreview } from '../../src/api/hooks'
+import type { ArchivePreview, SeriesDto, SeriesEnding, SeriesRemovalPreview } from '../../src/api/types'
 import type { ChapterShape } from './series/fixtures'
 import {
   chaptersFor,
@@ -14,7 +14,6 @@ import {
   mappingsFor,
   progressFor,
   providerDetail,
-  relatedItems,
   rootFolders,
   scanStatusDone,
   scrobble,
@@ -23,11 +22,12 @@ import {
   similarItems,
   sourceInfos,
   sourceOrderFor,
+  storyFor,
   tags,
   undoRestored,
   upgradeProfiles,
 } from './series/fixtures'
-import { api, daysAgo, failWith, hoursAgo, NOW } from './api'
+import { api, cover, daysAgo, failWith, hoursAgo, NOW } from './api'
 import type { SeriesReadingStats } from '../../src/api/seriesReadingStats'
 import { catalogue, seriesLookupHandler } from './shared'
 import { notesHandlers } from './notes'
@@ -64,6 +64,34 @@ export const archivedSeriesDto = (id = 1) =>
 
 /** A completed series every reader has finished, so the page offers to archive it. */
 export const hintedSeriesDto = (id = 2) => ({ ...seriesFor(id), archiveHintEligible: true, finished: true })
+
+/** Series `id` finished, as Maki saw it read: 142 chapters from October 17 to November 6. */
+export const finishedEnding: SeriesEnding = {
+  state: 'finished',
+  last: { startedAt: '2026-10-17T18:00:00Z', finishedAt: '2026-11-06T21:00:00Z' },
+  seconds: 19_260,
+  sittings: 15,
+  first: null,
+  reread: null,
+}
+export const finishedSeriesDto = (id = 2, ending: Partial<SeriesEnding> = {}) => ({
+  ...hintedSeriesDto(id),
+  ending: { ...finishedEnding, ...ending },
+})
+
+/** What to read after it: the next of its story, one by the same author that is yours, and the closest in feel. */
+export const afterPicks = (id = 2): SeriesAfter => {
+  const [story, author, feel] = similarItems(id)
+  const notYours = (item: RecommendationItem) => ({ ...item, providerId: `9${item.providerId}` })
+  return {
+    picks: [
+      { kind: 'story', item: { ...notYours(story), relationKind: 'Side story' }, seriesId: null, chapterId: null },
+      { kind: 'author', item: author, seriesId: 1, chapterId: 1390 },
+      { kind: 'feel', item: notYours(feel), seriesId: null, chapterId: null },
+    ],
+    canArchive: true,
+  }
+}
 
 const notFound = () => failWith(404, 'Series not found', 'error.series.notFound')
 
@@ -275,10 +303,22 @@ export const seriesHandlers: HttpHandler[] = [
   http.get(api('/series/:id/reading-stats'), ({ params }) =>
     idOf(params) === 1 ? HttpResponse.json(seriesReadingStats) : noContent(),
   ),
-  http.get(api('/series/:id/related'), ({ params }) => HttpResponse.json(relatedItems(idOf(params)))),
+  http.get(api('/series/:id/story'), ({ params }) => HttpResponse.json(storyFor(idOf(params)))),
   http.get(api('/series/:id/similar'), ({ params }) => HttpResponse.json(similarItems(idOf(params)))),
+  http.get(api('/series/:id/after'), ({ params }) => HttpResponse.json(afterPicks(idOf(params)))),
+  http.post(api('/series/:id/reread'), async ({ request }) =>
+    HttpResponse.json({ startedAt: (await bodyOf(request)).startedAt ?? '2026-12-01T18:00:00Z', chapterId: 1390 }),
+  ),
+  http.delete(api('/series/:id/reread'), () => HttpResponse.json({ startedAt: '2026-12-01T18:00:00Z' })),
   http.get(api('/series/:id/scrobble'), () => HttpResponse.json(scrobble)),
   http.get(api('/series/:id/anime-resume'), () => noContent()),
+  // The first are volume files, the next come from a site, and the last have none, as for a volume that is not out yet.
+  http.get(api('/series/:id/volume-covers'), () =>
+    HttpResponse.json({ covers: Object.fromEntries([1, 2, 3].map((v) => [v, cover(`volume-${v}`)])), more: true }),
+  ),
+  http.get(api('/series/:id/volume-covers/sites'), () =>
+    HttpResponse.json({ covers: Object.fromEntries([4, 5, 6].map((v) => [v, cover(`volume-${v}`)])), more: false }),
+  ),
   http.get(api('/series/:id/outlook'), ({ params }) => HttpResponse.json(outlookFor(idOf(params)))),
   http.get(api('/series/:id/metadata/history'), () => HttpResponse.json([])),
   http.get(api('/series/:id/rename/preview'), ({ params }) => HttpResponse.json(renamePlan(idOf(params)))),

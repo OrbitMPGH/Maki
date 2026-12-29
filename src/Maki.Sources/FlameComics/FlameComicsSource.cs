@@ -62,7 +62,8 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/series/{sourceSeriesId}",
             CoverUrl(sourceSeriesId, series),
             BodyText.Plain(JsonRead.Property(series, "description")),
-            JsonRead.Property(series, "status"));
+            JsonRead.Property(series, "status"),
+            SourceCredits.Of(SourceCredits.Names(series, "author"), SourceCredits.Names(series, "artist")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

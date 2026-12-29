@@ -1,5 +1,4 @@
 import { errorText } from '../api/errorText'
-import { useTabFade } from '../lib/useTabSwitch'
 import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -46,6 +45,7 @@ import { Panel } from '../components/ui/Panel'
 import { okButtonVars } from '../components/ui/status'
 import { useLabel } from '../i18n-context'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { TabStage } from '../components/ui/TabStage'
 import { SeriesLine } from '../components/ui/SeriesLine'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
@@ -218,8 +218,6 @@ export default function RequestsPage() {
     editing?.originalChapterEnd ?? editing?.chapterEnd ?? null,
   )
 
-  const tabFade = useTabFade(filter)
-
   return (
     <SurfaceFrame pageStyle="operational">
       <PageHeader
@@ -253,7 +251,7 @@ export default function RequestsPage() {
         </Callout>
       )}
 
-      <div className="tab-panel-stage" {...tabFade}>
+      <TabStage value={filter}>
         <StaleNote query={requestsQuery} />
         {phase === 'pending' ? (
           <Stack gap="xs" aria-hidden>
@@ -462,7 +460,7 @@ export default function RequestsPage() {
             })}
           </Stack>
         )}
-      </div>
+      </TabStage>
 
       <Modal
         opened={approving !== null}

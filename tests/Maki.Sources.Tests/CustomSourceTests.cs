@@ -56,6 +56,7 @@ public class CustomSourceTests
     {
         var series = await Source().GetSeriesAsync(SeriesId);
 
+        Assert.Equal(["Satou Shio"], series.Authors!);
         Assert.Equal("Thus, the Seasons Learn of Blue", series.Title);
         Assert.StartsWith("https://silentquill.net/img/og/thus-the-seasons-learn-of-blue.jpg", series.CoverUrl);
         Assert.StartsWith("Natsuki Sano is a high school boy", series.Description);

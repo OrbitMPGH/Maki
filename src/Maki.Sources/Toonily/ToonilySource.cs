@@ -138,7 +138,8 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/serie/{seriesId}/",
             info.CoverUrl,
             info.Description,
-            MapStatus(info.Status));
+            MapStatus(info.Status),
+            info.Authors);
     }
 
     /// <summary>"OnGoing" -> Ongoing, "Completed"/"Ended" -> Completed, anything else -> null.</summary>

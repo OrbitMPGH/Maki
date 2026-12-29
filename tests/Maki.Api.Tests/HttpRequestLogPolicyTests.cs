@@ -97,6 +97,7 @@ public class HttpRequestLogPolicyTests
     [InlineData("/api/v1/mediacover/1036/cover.jpg")]
     [InlineData("/api/v1/reader/chapter/12/page/3")]
     [InlineData("/api/v1/reader/chapter/12/thumb/3")]
+    [InlineData("/api/v1/series/12/volume-cover/3")]
     [InlineData("/assets/index-a91f.js")]
     public void Bulk_reads_drop_below_debug(string path)
     {

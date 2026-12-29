@@ -275,6 +275,7 @@ export const uiSettings: UiSettings = {
   titleLanguage: '',
   language: 'en',
   discoverLayout: { sections: DISCOVER_SECTIONS.map((key) => ({ key, enabled: true })) },
+  chapterView: { foldFinished: false, hideUnwanted: false, showAs: 'list' },
 }
 
 export const metadataSettings: MetadataSettings = {

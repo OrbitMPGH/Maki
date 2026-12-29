@@ -144,7 +144,8 @@ public static partial class CustomSourceValidator
 
             Template(baseUri, d.Series.Url, "series.url", [CustomTemplate.SeriesId], Add);
             PageFields(Add, ("series.title", d.Series.Title), ("series.cover", d.Series.Cover),
-                ("series.description", d.Series.Description), ("series.status", d.Series.Status));
+                ("series.description", d.Series.Description), ("series.status", d.Series.Status),
+                ("series.author", d.Series.Author), ("series.artist", d.Series.Artist));
 
             if (d.Chapters.ListUrl is { } listUrl)
             {

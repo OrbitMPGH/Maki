@@ -12,7 +12,7 @@ public class ReleaseOutlookController(ReleaseOutlookService outlooks, IUserSetti
 {
     [HttpGet("series/{id:int}/outlook")]
     public async Task<IActionResult> ForSeries(int id, CancellationToken ct) =>
-        await outlooks.ForSeriesAsync(id, ct) is { } outlook ? Ok(outlook) : NotFound();
+        await outlooks.WithReleasesAsync(id, ct) is { } outlook ? Ok(outlook) : NotFound();
 
     [HttpGet("upcoming")]
     public async Task<IActionResult> Upcoming(CancellationToken ct)

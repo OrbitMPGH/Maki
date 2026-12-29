@@ -83,6 +83,7 @@ public interface ISource
     /// <summary>
     /// Async form of <see cref="ResolveSeriesIdFromUrl"/>, for a source whose URL does not carry
     /// the id and has to be looked up (e.g. in a fetched catalog). Defaults to the sync method.
+    /// Null means no such series; a lookup the site did not answer throws.
     /// </summary>
     ValueTask<string?> ResolveSeriesIdFromUrlAsync(Uri url, CancellationToken ct = default) =>
         ValueTask.FromResult(ResolveSeriesIdFromUrl(url));
@@ -267,13 +268,20 @@ public record SourceSeriesResult(
     string? Language = null);
 
 /// <summary>Full series info as the source presents it.</summary>
+/// <param name="Authors">Writers and artists the page credits, one name each; null when it names nobody.</param>
+/// <param name="ExternalIds">
+/// Tracker ids the detail response already carries. A source that needs another request for them answers
+/// <see cref="ISource.GetExternalIdsAsync"/> instead.
+/// </param>
 public record SourceSeriesDetail(
     string SourceSeriesId,
     string Title,
     string Url,
     string? CoverUrl = null,
     string? Description = null,
-    string? Status = null);
+    string? Status = null,
+    IReadOnlyList<string>? Authors = null,
+    IReadOnlyDictionary<string, string>? ExternalIds = null);
 
 /// <summary>
 /// A chapter as listed by the source.

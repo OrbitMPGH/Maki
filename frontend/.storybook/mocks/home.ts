@@ -31,6 +31,11 @@ export const homeHandlers: HttpHandler[] = [
     HttpResponse.json({ continueReading } satisfies HomeReadingResponse),
   ),
   http.post(api('/home/reading/:seriesId/hide'), noContent),
+  http.post(api('/home/reading/hold'), async ({ request }) => {
+    const { seriesIds } = (await request.json()) as { seriesIds: number[] }
+    return HttpResponse.json({ held: seriesIds.map((seriesId) => ({ seriesId, status: 'Reading', auto: true })) })
+  }),
+  http.post(api('/home/reading/hold/undo'), noContent),
   http.delete(api('/home/reading/:seriesId/hide'), noContent),
   http.get(api('/home/recently-added'), () => HttpResponse.json(recentlyAdded)),
   http.get(api('/home/from-anime'), ({ request }) => {

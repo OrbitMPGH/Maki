@@ -214,7 +214,8 @@ public partial class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISou
             Meta("og:url") ?? $"{BaseUrl}/{ListUrl(locale, path, titleNo)}",
             FullSizeImage(Meta("og:image")),
             description,
-            status);
+            status,
+            SourceCredits.Of(SourceCredits.Split(Meta("com-linewebtoon:webtoon:author"))));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

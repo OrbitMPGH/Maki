@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { Group, Tabs } from '@mantine/core'
 import { useSearchParams } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useTabSwitched } from '../../lib/useTabSwitch'
+import { useTabNear, useTabPress } from '../../lib/tabStage'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { useQueuePause } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
@@ -11,6 +11,7 @@ import { QueuePauseButton, QueuePauseState } from '../../components/QueuePause'
 import { PageBar, PageBarSearch } from '../../components/ui/PageBar'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SurfaceFrame } from '../../components/ui/SurfaceFrame'
+import { TabStage } from '../../components/ui/TabStage'
 import { UpcomingView } from '../../components/releases/UpcomingView'
 import { HistoryTab } from './HistoryTab'
 import { QueueTab } from './QueueTab'
@@ -27,27 +28,28 @@ export default function ActivityPage() {
   const { can } = useAuth()
   const canManageQueue = can('ManageDownloadQueue')
 
-  // URL-synced like SeriesDetailPage's chapters/files/details tabs, so a link to Activity can point
+  // URL-synced like the series page's chapters/files/details tabs, so a link to Activity can point
   // straight at Upgrades and a refresh doesn't bounce back to Queue.
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const tab: ActivityTab =
     requestedTab === 'history' || requestedTab === 'upgrades' || requestedTab === 'upcoming' ? requestedTab : 'queue'
+  const [marked, press] = useTabPress(tab)
   const changeTab = (value: string | null) => {
     if (!value) return
     const next = new URLSearchParams(searchParams)
     if (value === 'queue') next.delete('tab')
     else next.set('tab', value)
-    setSearchParams(next, { replace: true })
+    press(value, () => setSearchParams(next, { replace: true }))
   }
+  const [near, nearTab] = useTabNear<ActivityTab>()
 
   const revert = useRevertUpgrades()
-  const history = useHistoryList(tab)
-  const upgrades = useUpgradesTab(tab)
+  const history = useHistoryList(tab === 'history' || near === 'history')
+  const upgrades = useUpgradesTab(tab === 'upgrades' || near === 'upgrades')
   const { pendingProposals } = upgrades
   const list = useQueueTab(tab)
   const { clearable, setClearConfirmOpen } = list
-  const tabSwitched = useTabSwitched(tab)
   const tabRow = useRef<HTMLDivElement>(null)
   const phone = usePhoneWidth()
 
@@ -61,7 +63,7 @@ export default function ActivityPage() {
           { value: 'upgrades', label: t`Upgrades`, count: pendingProposals > 0 ? pendingProposals : undefined },
           { value: 'upcoming', label: t`Upcoming` },
         ]}
-        value={tab}
+        value={marked}
         onChange={changeTab}
         watch={tabRow}
         meta={<QueuePauseState />}
@@ -86,39 +88,32 @@ export default function ActivityPage() {
       />
 
       <Tabs
-        value={tab}
+        value={marked}
         variant="unstyled"
-        className="tab-stage"
-        data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         onChange={changeTab}
-        keepMounted={false}
       >
         <Tabs.List ref={tabRow}>
           <Tabs.Tab value="queue"><Trans>Queue</Trans></Tabs.Tab>
-          <Tabs.Tab value="history"><Trans>History</Trans></Tabs.Tab>
-          <Tabs.Tab value="upgrades">
+          <Tabs.Tab value="history" {...nearTab('history')}><Trans>History</Trans></Tabs.Tab>
+          <Tabs.Tab value="upgrades" {...nearTab('upgrades')}>
             <Trans>Upgrades</Trans>
             {pendingProposals > 0 && <span className="series-tab-count tnum">{pendingProposals}</span>}
           </Tabs.Tab>
           <Tabs.Tab value="upcoming"><Trans>Upcoming</Trans></Tabs.Tab>
         </Tabs.List>
 
-        <Tabs.Panel value="upcoming">
-          <UpcomingView />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="queue">
-          <QueueTab list={list} queuePause={queuePause} onTab={changeTab} />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="history">
-          <HistoryTab list={history} revert={revert} />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="upgrades">
-          <UpgradesTab list={upgrades} revert={revert} />
-        </Tabs.Panel>
+        <TabStage panel value={tab}>
+          {tab === 'upcoming' ? (
+            <UpcomingView />
+          ) : tab === 'history' ? (
+            <HistoryTab list={history} revert={revert} />
+          ) : tab === 'upgrades' ? (
+            <UpgradesTab list={upgrades} revert={revert} />
+          ) : (
+            <QueueTab list={list} queuePause={queuePause} onTab={changeTab} />
+          )}
+        </TabStage>
       </Tabs>
     </SurfaceFrame>
   )
