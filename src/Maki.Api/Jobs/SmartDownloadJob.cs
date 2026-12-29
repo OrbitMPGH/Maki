@@ -390,14 +390,7 @@ public class SmartDownloadJob(
             .Select(g => new { SeriesId = g.Key, Max = g.Max(s => s.MaxChapter), MaxVolume = g.Max(s => s.MaxVolume) })
             .ToDictionaryAsync(x => x.SeriesId, ct);
 
-        var restarting = (await db.Chapters
-                .Where(c => ids.Contains(c.SeriesId) && c.Number == 1 && c.Volume != null)
-                .Select(c => new { c.SeriesId, c.Number, c.Volume, c.Language })
-                .ToListAsync(ct))
-            .GroupBy(c => c.SeriesId)
-            .Where(g => VolumeNumbering.Restarts(g.Select(c => (c.Number, c.Volume, c.Language))))
-            .Select(g => g.Key)
-            .ToHashSet();
+        var restarting = await SeriesFinishRule.RestartingAsync(db, ids, ct);
 
         var due = new List<TopUp>();
         foreach (var series in smartSeries)

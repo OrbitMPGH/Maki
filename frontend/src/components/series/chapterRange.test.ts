@@ -35,6 +35,7 @@ describe('the scale of the range bar', () => {
     expect(rangeScale(run(1, 99))).toBeNull()
     expect(rangeScale([...run(1, 99), chapter(null), chapter(null)])).toBeNull()
     expect(rangeScale(run(1, 100))).not.toBeNull()
+    expect(rangeScale([...run(1, 60, { volume: 1 }), ...run(1, 60, { volume: 2 })])).toBeNull()
   })
 
   it('has equal buckets, at most sixty, over the whole series', () => {

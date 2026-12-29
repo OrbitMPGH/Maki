@@ -25,12 +25,12 @@ public sealed class LibrarySkippedCountTests : IDisposable
 
     private int AddChapter(
         int seriesId, decimal? number, bool read = false, string language = "en", bool wanted = true,
-        bool oneShot = false, DateTime? unreadAt = null, int userId = UserId)
+        bool oneShot = false, DateTime? unreadAt = null, int userId = UserId, int? volume = null)
     {
         using var db = _db.NewContext();
         var chapter = new Chapter
         {
-            SeriesId = seriesId, Number = number, Language = language, Wanted = wanted, IsOneShot = oneShot,
+            SeriesId = seriesId, Number = number, Volume = volume, Language = language, Wanted = wanted, IsOneShot = oneShot,
         };
         db.Chapters.Add(chapter);
         db.SaveChanges();
@@ -66,6 +66,20 @@ public sealed class LibrarySkippedCountTests : IDisposable
         AddChapter(series, 5, oneShot: true);
         AddChapter(series, 6, read: true);
         AddChapter(series, 7);
+
+        Assert.Equal(2, await SkippedAsync(series));
+    }
+
+    [Fact]
+    public async Task Where_the_numbers_start_over_the_volume_tells_what_was_passed()
+    {
+        var series = AddSeries();
+        AddChapter(series, 1, read: true, volume: 1);
+        AddChapter(series, 2, volume: 1);
+        AddChapter(series, 3, read: true, volume: 1);
+        AddChapter(series, 1, volume: 2);
+        AddChapter(series, 2, read: true, volume: 2);
+        AddChapter(series, 3, volume: 2);
 
         Assert.Equal(2, await SkippedAsync(series));
     }

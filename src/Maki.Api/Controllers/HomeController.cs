@@ -3,6 +3,7 @@ using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Core.Recommendations;
 using Maki.Core.Security;
@@ -437,13 +438,17 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                     continue;
                 }
 
-                var unread = NewChapterBatch.UnreadChapters(candidate.Batch, id => chaptersByFile[id], upNext.UnreadChapterIds);
+                var unread = NewChapterBatch.UnreadChapters(candidate.Batch, id => chaptersByFile[id], upNext.UnreadChapterIds, upNext.ByVolume);
                 if (unread.Count == 0)
                 {
                     continue;
                 }
 
-                var newest = chapterById[unread.OrderBy(c => c.Number is null ? 1 : 0).ThenByDescending(c => c.Number).First().Id];
+                var newest = chapterById[unread
+                    .OrderBy(c => c.Number is null ? 1 : 0)
+                    .ThenByDescending(c => VolumeNumbering.PartOf(c.Number, c.Volume, upNext.ByVolume))
+                    .ThenByDescending(c => c.Number)
+                    .First().Id];
 
                 var accent = accents.AccentFor(series.Id);
                 items.Add(new HomeRecentSeriesItem(

@@ -734,6 +734,35 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Where_the_numbers_start_over_a_tracker_update_stays_in_its_volume()
+    {
+        var seeded = SeedSeries("Restarts", 1m, 2m, 3m, 4m);
+        using (var db = _db.NewContext())
+        {
+            foreach (var (id, i) in seeded.Chapters.Select((id, i) => (id, i)))
+            {
+                var chapter = db.Chapters.Single(c => c.Id == id);
+                (chapter.Volume, chapter.Number) = ((i / 2) + 1, (i % 2) + 1);
+            }
+
+            // Known but not downloaded, and still counted before volume 2.
+            db.Chapters.Add(new Chapter { SeriesId = seeded.SeriesId, Volume = 1, Number = 3, Language = "en" });
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+        var books = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.SeriesBooks(
+            seeded.SeriesId.ToString(), null, null))).Content;
+        Assert.Equal(seeded.Chapters.Select(id => id.ToString()), books.Select(b => b.Id));
+        Assert.Equal([1, 2, 4, 5], books.Select(b => b.Metadata.NumberSort));
+
+        await controller.SetTachiyomiProgressV2(seeded.SeriesId.ToString(), new KomgaTachiyomiUpdateV2(4), default);
+        using var read = _db.NewContext();
+        Assert.Equal(seeded.Chapters.Take(3), read.ChapterProgress.Where(p => p.Completed).Select(p => p.ChapterId).Order());
+    }
+
+    [Fact]
     public async Task One_series_books_come_in_reading_order_from_the_list_api_as_well()
     {
         var seeded = SeedSeries("Specials", 1m, 2m, 3m);

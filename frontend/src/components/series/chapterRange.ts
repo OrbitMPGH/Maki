@@ -1,7 +1,7 @@
 import type { ChapterProgressDto } from '../../api/reader'
 import type { ChapterDto } from '../../api/types'
 import type { RenderedRow } from './ChapterTableBody'
-import { readStateOf } from './chapterTable'
+import { numbersRestart, readStateOf } from './chapterTable'
 
 /** Fewer numbered chapters than this need no bar. */
 export const RANGE_MIN_CHAPTERS = 100
@@ -21,7 +21,8 @@ export interface RangeScale {
 
 /**
  * The scale for a whole series, or null when a bar of its numbers says nothing: too few chapters, or
- * numbers so far apart (dates, a stray 9999) that most of the bar would stand for none.
+ * numbers so far apart (dates, a stray 9999) that most of the bar would stand for none, or numbers that
+ * start over in each volume and name no one place in the list.
  */
 export function rangeScale(chapters: readonly ChapterDto[]): RangeScale | null {
   const whole = new Set<number>()
@@ -31,7 +32,7 @@ export function rangeScale(chapters: readonly ChapterDto[]): RangeScale | null {
     numbered++
     whole.add(Math.floor(c.number))
   }
-  if (numbered < RANGE_MIN_CHAPTERS) return null
+  if (numbered < RANGE_MIN_CHAPTERS || numbersRestart(chapters)) return null
   let first = Infinity
   let last = -Infinity
   for (const n of whole) {

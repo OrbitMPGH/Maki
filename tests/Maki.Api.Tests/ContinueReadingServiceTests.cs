@@ -57,6 +57,43 @@ public class ContinueReadingServiceTests : IDisposable
         return chapter.Id;
     }
 
+    // Chapter 1 to 3 in volume 1 and again in volume 2, and a newer one without a volume.
+    [Fact]
+    public async Task Numbers_that_start_over_are_read_one_volume_after_the_other()
+    {
+        var seriesId = _db.SeedSeries();
+        var second = new[] { Seed(seriesId, 1, 2), Seed(seriesId, 2, 2), Seed(seriesId, 3, 2) };
+        var newest = Seed(seriesId, 1, null);
+        var first = new[] { Seed(seriesId, 1, 1), Seed(seriesId, 2, 1), Seed(seriesId, 3, 1) };
+
+        foreach (var chapter in first.Concat(second).Append(newest))
+        {
+            Assert.Equal(chapter, await Next(seriesId));
+            Read(seriesId, chapter);
+        }
+
+        Assert.Null(await Next(seriesId));
+    }
+
+    [Fact]
+    public async Task Numbers_that_start_over_go_on_from_the_furthest_volume_and_count_what_was_passed()
+    {
+        var seriesId = _db.SeedSeries();
+        Seed(seriesId, 1, 1);
+        Seed(seriesId, 2, 1);
+        var one = Seed(seriesId, 1, 2);
+        var two = Seed(seriesId, 2, 2);
+        var copy = Seed(seriesId, 1, 2, language: "de");
+        Read(seriesId, one);
+
+        var next = await new ContinueReadingService(_db.NewContext()).NextForAsync(seriesId, CancellationToken.None);
+
+        // Volume 1's chapter 1 is not read, the German copy of volume 2's is.
+        Assert.Equal((two, 3), (next!.ChapterId, next.UnreadChapters));
+        Assert.DoesNotContain(copy, next.UnreadChapterIds);
+        Assert.Contains(next.Previous!.ChapterId, new[] { one, copy });
+    }
+
     [Fact]
     public async Task Starting_at_a_later_whole_volume_goes_on_from_there()
     {

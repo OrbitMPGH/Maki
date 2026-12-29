@@ -1433,6 +1433,27 @@ public sealed class ReaderServiceTests : IDisposable
         Assert.Equal(third, next);
     }
 
+    // Every page turn past the end asks for these, so volume 1's chapter 1 must not lead to volume 2's.
+    [Fact]
+    public async Task NeighboursGoVolumeByVolumeWhereTheNumbersStartOver()
+    {
+        var (seriesId, _) = SeedFromCbz("v1.cbz", ["001.jpg"], [(1m, 1)]);
+        LinkChapters(seriesId, WriteCbz("v2.cbz", "001.jpg"), [(1m, 2)]);
+        LinkChapters(seriesId, WriteCbz("v1b.cbz", "001.jpg"), [(2m, 1)]);
+        LinkChapters(seriesId, WriteCbz("v2b.cbz", "001.jpg"), [(2m, 2)]);
+        using var db = _db.NewContext();
+        var ordered = db.Chapters.Where(c => c.SeriesId == seriesId).ToList().OrderBy(c => c.Volume).ThenBy(c => c.Number).ToList();
+
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            Assert.Equal(
+                (i > 0 ? ordered[i - 1].Id : null, i + 1 < ordered.Count ? ordered[i + 1].Id : (int?)null),
+                await Reader().NeighboursAsync(ordered[i], CancellationToken.None));
+        }
+
+        Assert.Equal(ordered.Select(c => c.Id), await Reader().ReadingOrderAsync(seriesId, ordered[0].Language, CancellationToken.None));
+    }
+
     [Fact]
     public async Task NeighboursSkipChaptersOnDiskWithWantedOff()
     {

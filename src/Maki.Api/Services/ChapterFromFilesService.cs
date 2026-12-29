@@ -240,7 +240,7 @@ public class ChapterFromFilesService(
         {
             var takers = ChapterOrder.Sort(
                 chapters.Where(c => c.Number != null && c.ChapterFileId == entry.ChapterFileId),
-                c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id);
+                c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, Chapter.NumbersRestart(chapters));
             var places = rows.Any(p => p.ChapterId == entry.Id && !p.Completed && p.UnreadAt is null) ||
                          bookmarks.Any(b => b.ChapterId == entry.Id)
                 ? await PlacesAsync(series, entry, takers, ct)

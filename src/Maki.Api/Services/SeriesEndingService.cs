@@ -99,7 +99,7 @@ public class SeriesEndingService(MakiDbContext db)
 
         // A chapter on disk in two languages is one to read, so both figures count it once.
         int Count(Func<int, bool, bool> of) => chapters.Where(c => of(c.Id, c.Read))
-            .Select(c => ContinueReadingService.SlotOf(c.Number, c.Volume) is { } slot ? (slot.Number, slot.Volume, 0) : (0m, null, c.Id))
+            .Select(c => ContinueReadingService.SlotOf(c.Number, c.Volume, next.ByVolume) is { } slot ? (slot.Number, slot.Volume, 0) : (0m, null, c.Id))
             .Distinct().Count();
         var read = Count((_, read) => read);
         var left = Count((id, _) => next.UnreadChapterIds.Contains(id));

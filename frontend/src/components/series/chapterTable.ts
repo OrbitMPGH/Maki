@@ -75,32 +75,72 @@ export function readLanguagesOf(
 }
 
 /**
- * What `isSkipped` needs from the finished chapters: the highest finished number per language
- * (lower-cased code), and every finished number in any language.
+ * Whether the numbers start over in each volume: chapter 1 is in two volumes of one language. The same
+ * rule as `VolumeNumbering.Restarts` on the server, which then orders the list by volume first.
+ */
+export function numbersRestart(chapters: readonly ChapterDto[]): boolean {
+  const first = new Map<string, number>()
+  return chapters.some((c) => {
+    if (c.number !== 1 || c.volume === null) return false
+    const seen = first.get(c.language) ?? c.volume
+    first.set(c.language, seen)
+    return seen !== c.volume
+  })
+}
+
+/**
+ * What language copies of one chapter share, null without a number. A volume's chapter 0 repeats in every
+ * series, so it always keeps its volume; the other numbers only where they start over (`byVolume`).
+ */
+export function slotOf(c: ChapterDto, byVolume: boolean): string | null {
+  if (c.number === null) return null
+  return c.number > 0 && !byVolume ? `${c.number}` : `${c.number}/${c.volume ?? ''}`
+}
+
+type Place = { volume: number; number: number }
+
+const isBefore = (a: Place, b: Place) => a.volume < b.volume || (a.volume === b.volume && a.number < b.number)
+
+/**
+ * What `isSkipped` needs from the finished chapters: the furthest finished one per language
+ * (lower-cased code), and every finished one in any language.
  */
 export type FinishedHighWater = {
-  byLanguage: ReadonlyMap<string, number>
-  numbers: ReadonlySet<number>
+  byLanguage: ReadonlyMap<string, Place>
+  finished: ReadonlySet<string>
+  byVolume: boolean
 }
+
+/** Everything is in one volume unless the numbers start over in each; a chapter without one is then the newest, or a prologue. */
+const placeOf = (volume: number | null, number: number, byVolume: boolean): Place => ({
+  volume: byVolume ? (volume ?? (number < 1 ? -Infinity : Infinity)) : 0,
+  number,
+})
+
+const placeKey = ({ volume, number }: Place) => `${volume}/${number}`
 
 export function finishedHighWater(
   chapters: readonly ChapterDto[],
   progress: ReadonlyMap<number, ChapterProgressDto>,
 ): FinishedHighWater {
-  const byLanguage = new Map<string, number>()
-  const numbers = new Set<number>()
+  const byVolume = numbersRestart(chapters)
+  const byLanguage = new Map<string, Place>()
+  const finished = new Set<string>()
   for (const c of chapters) {
     if (c.isOneShot || c.number === null || !readStateOf(progress.get(c.id)).read) continue
     const language = c.language.toLowerCase()
-    numbers.add(c.number)
-    if (c.number > (byLanguage.get(language) ?? -Infinity)) byLanguage.set(language, c.number)
+    const place = placeOf(c.volume, c.number, byVolume)
+    finished.add(placeKey(place))
+    const furthest = byLanguage.get(language)
+    if (!furthest || isBefore(furthest, place)) byLanguage.set(language, place)
   }
-  return { byLanguage, numbers }
+  return { byLanguage, finished, byVolume }
 }
 
 /**
  * A chapter the reader walked past: numbered, wanted, unfinished, in a language they read, while a
- * higher-numbered chapter in that same language is finished. Volume entries and one-shots have no
+ * later chapter in that same language is finished: a higher number, or a later volume where the numbers
+ * start over in each. Volume entries and one-shots have no
  * number to be passed, and a chapter whose number was finished in another language was read, not
  * skipped. `readLanguages` of null means any language reads. The archived list's count applies the
  * same rule on the server (`LibraryListRows.SkippedCountsAsync`).
@@ -115,8 +155,9 @@ export function isSkipped(
   const language = chapter.language.toLowerCase()
   if (readLanguages !== null && !readLanguages.has(language)) return false
   if (readStateOf(progress.get(chapter.id)).read) return false
-  if (highWater.numbers.has(chapter.number)) return false
-  return chapter.number < (highWater.byLanguage.get(language) ?? -Infinity)
+  const place = placeOf(chapter.volume, chapter.number, highWater.byVolume)
+  const furthest = highWater.byLanguage.get(language)
+  return furthest !== undefined && !highWater.finished.has(placeKey(place)) && isBefore(place, furthest)
 }
 
 /**
@@ -136,7 +177,7 @@ export const isReleaseSort = (sort: ChapterSort) => sort === 'releasedAsc' || so
 export const isDescendingSort = (sort: ChapterSort) => sort === 'desc' || sort === 'releasedDesc'
 
 /**
- * The chapter list in the requested order. The API sends numbered chapters ascending with
+ * The chapter list in the requested order. The API sends it in reading order, numbered chapters first with
  * unnumbered one-shots after them; descending by number flips only the numbered run, so a pile of
  * one-shots doesn't bury the latest chapter. Release date sorts keep chapters without a date at
  * the end in either direction, and break ties (a batch released the same day) by number in the
@@ -203,12 +244,14 @@ export function finishedVolumes(
   chapters: readonly ChapterDto[],
   progress: ReadonlyMap<number, ChapterProgressDto>,
 ): ReadonlySet<string> {
-  const { numbers } = finishedHighWater(chapters, progress)
+  const highWater = finishedHighWater(chapters, progress)
+  const readElsewhere = (c: ChapterDto) =>
+    c.number !== null && !c.isOneShot && highWater.finished.has(placeKey(placeOf(c.volume, c.number, highWater.byVolume)))
   const finished = new Set<string>()
   const open = new Set<string>()
   for (const c of chapters) {
     if (volumeOf(c) === null) continue
-    const read = readStateOf(progress.get(c.id)).read || (c.number !== null && !c.isOneShot && numbers.has(c.number))
+    const read = readStateOf(progress.get(c.id)).read || readElsewhere(c)
     if (read) finished.add(volumeKeyOf(c))
     else if (c.wanted || c.hasFile) open.add(volumeKeyOf(c))
   }

@@ -1,9 +1,15 @@
 using System.Runtime.InteropServices;
+using Maki.Core.Parsing;
 
 namespace Maki.Core.Reading;
 
 /// <summary>
 /// Reading order for a series' chapters: by number, one-shots last.
+/// <para>
+/// Where the numbers start over in each volume (<see cref="VolumeNumbering"/>) the volume
+/// comes first, or volume 2's chapter 1 would sit beside volume 1's. A chapter without a volume then
+/// comes after the volumes, a prologue before them, and a whole volume opens its own. The rest of this is for every other series.
+/// </para>
 /// <para>
 /// A chapter 0 that belongs to a volume other than the one chapter 1 is in is a volume-level
 /// entry, not a prologue. MangaFire lists whole-volume uploads as "Ch. 0" titled "Volume 9", and
@@ -25,8 +31,13 @@ namespace Maki.Core.Reading;
 /// </summary>
 public static class ChapterOrder
 {
+    /// <param name="byVolume">
+    /// Whether the numbers of the series start over in each volume. Asked of the caller, since the chapters
+    /// passed are often only some of the series and cannot show it.
+    /// </param>
     public static List<T> Sort<T>(
-        IEnumerable<T> chapters, Func<T, decimal?> number, Func<T, int?> volume, Func<T, bool> oneShot, Func<T, int> id)
+        IEnumerable<T> chapters, Func<T, decimal?> number, Func<T, int?> volume, Func<T, bool> oneShot, Func<T, int> id,
+        bool byVolume)
     {
         List<T> list = [.. chapters];
         Dictionary<int, (decimal Start, decimal End)>? volumes = null;
@@ -113,20 +124,23 @@ public static class ChapterOrder
         {
             var c = list[i];
             var unnumbered = number(c) is null && !VolumeEntry(c);
-            var (key, side) = unnumbered ? (0m, 0) : Position(c);
-            keys[i] = new SortKey(unnumbered, key, side, volume(c), id(c), i);
+            var (key, side) = unnumbered ? (0m, 0)
+                : !byVolume ? Position(c)
+                : number(c) is { } n ? (n, 0) : (decimal.MinValue, 0);
+            keys[i] = new SortKey(unnumbered, VolumeNumbering.PartOf(number(c), volume(c), byVolume), key, side, volume(c), id(c), i);
         }
 
         keys.AsSpan().Sort(CollectionsMarshal.AsSpan(list));
         return list;
     }
 
-    private readonly record struct SortKey(bool Unnumbered, decimal Key, int Side, int? Volume, int Id, int Index)
+    private readonly record struct SortKey(bool Unnumbered, int Part, decimal Key, int Side, int? Volume, int Id, int Index)
         : IComparable<SortKey>
     {
         public int CompareTo(SortKey other)
         {
             var order = Unnumbered.CompareTo(other.Unnumbered);
+            if (order == 0) order = Part.CompareTo(other.Part);
             if (order == 0) order = Key.CompareTo(other.Key);
             if (order == 0) order = Side.CompareTo(other.Side);
             if (order == 0) order = Nullable.Compare(Volume, other.Volume);

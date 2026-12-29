@@ -46,9 +46,17 @@ public static class SeriesFinishRule
 
     /// <summary>Whether the chapter numbers of a series start over in each volume or season.</summary>
     public static async Task<bool> NumbersRestartAsync(MakiDbContext db, int seriesId, CancellationToken ct) =>
-        VolumeNumbering.Restarts((await db.Chapters.IgnoreQueryFilters()
-                .Where(c => c.SeriesId == seriesId && c.Number == 1 && c.Volume != null)
-                .Select(c => new { c.Number, c.Volume, c.Language })
-                .ToListAsync(ct))
-            .Select(c => (c.Number, c.Volume, c.Language)));
+        (await RestartingAsync(db, [seriesId], ct)).Count > 0;
+
+    /// <summary>The series among <paramref name="seriesIds"/> whose chapter numbers start over in each volume or season.</summary>
+    public static async Task<HashSet<int>> RestartingAsync(
+        MakiDbContext db, IReadOnlyCollection<int> seriesIds, CancellationToken ct) =>
+        (await db.Chapters.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => EF.Parameter(seriesIds).Contains(c.SeriesId) && c.Number == 1 && c.Volume != null)
+            .Select(c => new { c.SeriesId, c.Number, c.Volume, c.Language })
+            .ToListAsync(ct))
+        .GroupBy(c => c.SeriesId)
+        .Where(g => VolumeNumbering.Restarts(g.Select(c => (c.Number, c.Volume, c.Language))))
+        .Select(g => g.Key)
+        .ToHashSet();
 }

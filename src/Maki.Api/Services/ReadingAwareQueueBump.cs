@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Maki.Api.Hubs;
 using Maki.Core.Entities;
+using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -102,6 +103,11 @@ public class ReadingAwareQueueBump(
             return 0;
         }
 
+        // Where the numbers start over in each volume, a chapter's volume comes before its number.
+        var byVolume = VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume, c.Language)));
+        (int Volume, decimal Number) Place(int? volume, decimal number) => (VolumeNumbering.PartOf(number, volume, byVolume), number);
+        var here = Place(reading.Volume, place);
+
         // Another language's copies are other chapters to the reader (ReaderService.NeighboursAsync).
         chapters = chapters.Where(c => c.Language == reading.Language).ToList();
 
@@ -118,8 +124,9 @@ public class ReadingAwareQueueBump(
 
         var byId = chapters.ToDictionary(c => c.Id);
         var nextRows = ChapterOrder.Sort(
-                candidates.Where(q => byId.TryGetValue(q.ChapterId, out var c) && !c.HasFile && c.Number > place),
-                q => byId[q.ChapterId].Number, q => byId[q.ChapterId].Volume, _ => false, q => q.Id)
+                candidates.Where(q => byId.TryGetValue(q.ChapterId, out var c) && !c.HasFile && c.Number is { } n &&
+                                      Place(c.Volume, n).CompareTo(here) > 0),
+                q => byId[q.ChapterId].Number, q => byId[q.ChapterId].Volume, _ => false, q => q.Id, byVolume)
             .Take(BumpCount)
             .ToList();
         if (nextRows.Count == 0)
@@ -128,11 +135,13 @@ public class ReadingAwareQueueBump(
         }
 
         // Only what the reader can get through before the first queued gap counts as ahead, and
-        // distinct numbers, so two copies of one chapter count once.
-        var gap = byId[nextRows[0].ChapterId].Number!.Value;
+        // distinct places, so two copies of one chapter count once.
+        var first = byId[nextRows[0].ChapterId];
+        var gap = Place(first.Volume, first.Number!.Value);
         var ahead = chapters
-            .Where(c => c.HasFile && c.Number is { } n && n > place && n < gap)
-            .Select(c => c.Number!.Value)
+            .Where(c => c.HasFile && c.Number is not null)
+            .Select(c => Place(c.Volume, c.Number!.Value))
+            .Where(p => p.CompareTo(here) > 0 && p.CompareTo(gap) < 0)
             .Distinct()
             .Count();
         if (ahead > DownloadsAhead)

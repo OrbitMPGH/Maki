@@ -310,7 +310,8 @@ public sealed class UpscalePrepareService(
                 .Select(c => new { c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFile!.Tier })
                 .ToListAsync(ct))
             .GroupBy(c => c.SeriesId)
-            .ToDictionary(g => g.Key, g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id).ToList());
+            .ToDictionary(g => g.Key, g => ChapterOrder.Sort(
+                g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, next.GetValueOrDefault(g.Key)?.ByVolume ?? false));
         var resume = await db.ChapterProgress.AsNoTracking()
             .OwnedByScopeUser(db)
             .Where(p => unreadIds.Contains(p.ChapterId) && !p.Completed && p.UnreadAt == null)

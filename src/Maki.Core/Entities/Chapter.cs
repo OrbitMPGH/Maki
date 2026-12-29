@@ -158,9 +158,9 @@ public class Chapter
         VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume, c.Language)));
 
     /// <summary>
-    /// Where a chapter comes in a series whose numbers start over in each volume. One without a volume is
-    /// newer than the volumes, unless its number says it comes before chapter 1; a whole volume ends its own.
+    /// Where a chapter comes in a series whose numbers start over in each volume (<see cref="VolumeNumbering.PartOf"/>).
+    /// A whole volume ends its own.
     /// </summary>
     public static (int Volume, decimal Number) PlaceByVolume(Chapter c) =>
-        (c.Volume ?? (c.Number < 1 ? int.MinValue : int.MaxValue), c.Number ?? decimal.MaxValue);
+        (VolumeNumbering.PartOf(c.Number, c.Volume), c.Number ?? decimal.MaxValue);
 }

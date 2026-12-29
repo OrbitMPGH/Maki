@@ -37,11 +37,13 @@ public static class NewChapterBatch
     /// two languages' copies of one chapter count once.
     /// </summary>
     /// <param name="unreadChapterIds">From <see cref="NextChapter.UnreadChapterIds"/>; null when nothing is left to read.</param>
+    /// <param name="byVolume">Whether the numbers of the series start over in each volume.</param>
     public static List<Chapter> UnreadChapters(
-        IEnumerable<int> batch, Func<int, IEnumerable<Chapter>> chaptersOf, IReadOnlySet<int>? unreadChapterIds) =>
+        IEnumerable<int> batch, Func<int, IEnumerable<Chapter>> chaptersOf, IReadOnlySet<int>? unreadChapterIds,
+        bool byVolume) =>
         unreadChapterIds is null
             ? []
             : [.. batch.SelectMany(chaptersOf)
                 .Where(c => unreadChapterIds.Contains(c.Id))
-                .DistinctBy(c => (Slot: ContinueReadingService.SlotOf(c.Number, c.Volume), Id: c.Number is null ? c.Id : 0))];
+                .DistinctBy(c => (Slot: ContinueReadingService.SlotOf(c.Number, c.Volume, byVolume), Id: c.Number is null ? c.Id : 0))];
 }

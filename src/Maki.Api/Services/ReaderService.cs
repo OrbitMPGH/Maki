@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
+using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Core.Security;
 using Maki.Data;
@@ -534,7 +535,8 @@ public class ReaderService(
             .ToList();
         var samePages = await SamePagesAsync(chapter.Id, sharing, ct);
         var ordered = ChapterOrder.Sort(
-                siblings.Where(c => !samePages.Contains(c.Id)), c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id)
+                siblings.Where(c => !samePages.Contains(c.Id)), c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id,
+                await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct))
             .Select(c => c.Id)
             .ToList();
         var at = ordered.IndexOf(chapter.Id);
@@ -644,7 +646,8 @@ public class ReaderService(
             .Select(c => new { c.Id, c.Number, c.Volume, c.IsOneShot })
             .ToListAsync(ct);
 
-        return [.. ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id).Select(c => c.Id)];
+        var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, seriesId, ct);
+        return [.. ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, byVolume).Select(c => c.Id)];
     }
 
     /// <summary>
@@ -891,8 +894,9 @@ public class ReaderService(
             }
 
             await db.SaveChangesAsync(ct);
+            var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct);
             return sharing.Where(c => same.Contains(c.Id)).Append(chapter)
-                .MaxBy(c => (c.Number ?? decimal.MinValue, c.Volume ?? int.MinValue))!;
+                .MaxBy(c => (VolumeNumbering.PartOf(c.Number, c.Volume, byVolume), c.Number ?? decimal.MinValue, c.Volume ?? int.MinValue))!;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

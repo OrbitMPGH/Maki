@@ -35,5 +35,12 @@ public static class VolumeNumbering
         .GroupBy(c => c.Language)
         .Any(g => Restarts(g.Select(c => (c.Number, c.Volume))));
 
+    /// <summary>
+    /// What a chapter sorts by before its number where the numbers start over: its volume. One without a volume is
+    /// newer than the volumes, unless its number says it comes before chapter 1. Zero for every other series.
+    /// </summary>
+    public static int PartOf(decimal? number, int? volume, bool byVolume = true) =>
+        !byVolume ? 0 : volume ?? (number < 1 ? int.MinValue : int.MaxValue);
+
     public static bool SameVolume(int? a, int? b) => a is null || b is null || a == b;
 }

@@ -313,9 +313,10 @@ public class OpdsCatalogService(
                 .Join(db.Chapters, p => p.ChapterId, c => c.Id, (_, c) => c.Language)
                 .FirstOrDefaultAsync(ct)
             : null;
+        var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, seriesId, ct);
         var ordered = all.GroupBy(c => c.Language)
             .OrderByDescending(g => g.Key == lastRead).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .SelectMany(g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id))
+            .SelectMany(g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, byVolume))
             .ToList();
 
         var slice = ordered.Skip(page * ChapterPageSize).Take(ChapterPageSize).ToList();

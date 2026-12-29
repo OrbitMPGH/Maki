@@ -169,14 +169,7 @@ public class TrackerProgressImportService(
 
         // Where the numbers start over in each volume, a tracker's "10" can mean any volume's chapter 10, or the
         // tenth of them all, so nothing is taken from it.
-        var restarting = (await db.Chapters.IgnoreQueryFilters().AsNoTracking()
-                .Where(c => seriesIds.Contains(c.SeriesId) && c.Number == 1 && c.Volume != null)
-                .Select(c => new { c.SeriesId, c.Number, c.Volume, c.Language })
-                .ToListAsync(ct))
-            .GroupBy(c => c.SeriesId)
-            .Where(g => VolumeNumbering.Restarts(g.Select(c => (c.Number, c.Volume, c.Language))))
-            .Select(g => g.Key)
-            .ToHashSet();
+        var restarting = await SeriesFinishRule.RestartingAsync(db, seriesIds, ct);
         var ids = seriesIds.Where(id => !restarting.Contains(id)).ToList();
 
         // Numbers are compared by the caller: EF's SQLite provider cannot compare decimals.

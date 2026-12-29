@@ -903,9 +903,10 @@ public partial class KomgaCatalogService(
     {
         var chapters = db.Chapters.AsNoTracking().Active()
             .Where(c => EF.Parameter(seriesIds).Contains(c.SeriesId) && c.ChapterFileId != null);
+        var volumes = await VolumesOfRestartingAsync(seriesIds, ct);
         if (only is null)
         {
-            return Place(await ChapterRows(chapters).ToListAsync(ct), r => r.SeriesId, r => r.Id, r => r.Number,
+            return Place(volumes, await ChapterRows(chapters).ToListAsync(ct), r => r.SeriesId, r => r.Id, r => r.Number,
                 r => r.Volume, r => r.IsOneShot, r => r.Language, r => r);
         }
 
@@ -913,20 +914,39 @@ public partial class KomgaCatalogService(
             .Select(c => new PlaceKey(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.Language))
             .ToListAsync(ct);
         var rows = await ChapterRows(chapters.Where(c => EF.Parameter(only).Contains(c.Id))).ToDictionaryAsync(r => r.Id, ct);
-        return Place(keys, k => k.SeriesId, k => k.Id, k => k.Number, k => k.Volume, k => k.IsOneShot, k => k.Language,
+        return Place(volumes, keys, k => k.SeriesId, k => k.Id, k => k.Number, k => k.Volume, k => k.IsOneShot, k => k.Language,
             k => rows.GetValueOrDefault(k.Id));
     }
 
+    /// <summary>The highest chapter number of each volume, for the series whose numbers start over in each.</summary>
+    private async Task<Dictionary<int, Dictionary<int, decimal>>> VolumesOfRestartingAsync(
+        IReadOnlyCollection<int> seriesIds, CancellationToken ct)
+    {
+        var restarting = await SeriesFinishRule.RestartingAsync(db, seriesIds, ct);
+        return restarting.Count == 0
+            ? []
+            : (await db.Chapters.AsNoTracking()
+                .Where(c => EF.Parameter(restarting).Contains(c.SeriesId) && c.Number != null && c.Volume != null)
+                .Select(c => new { c.SeriesId, Volume = c.Volume!.Value, Number = c.Number!.Value })
+                .ToListAsync(ct))
+            .GroupBy(c => c.SeriesId)
+            .ToDictionary(g => g.Key, g => g.GroupBy(c => c.Volume).ToDictionary(v => v.Key, v => v.Max(c => c.Number)));
+    }
+
     /// <summary>Orders each series' chapters and numbers them, keeping those <paramref name="row"/> answers for.</summary>
-    private static Dictionary<int, List<Placed>> Place<T>(List<T> chapters, Func<T, int> seriesId, Func<T, int> id,
+    private static Dictionary<int, List<Placed>> Place<T>(
+        Dictionary<int, Dictionary<int, decimal>> volumes, List<T> chapters, Func<T, int> seriesId, Func<T, int> id,
         Func<T, decimal?> number, Func<T, int?> volume, Func<T, bool> oneShot, Func<T, string> language,
         Func<T, ChapterRow?> row)
     {
         var result = new Dictionary<int, List<Placed>>();
         foreach (var group in chapters.GroupBy(seriesId))
         {
-            var ordered = ChapterOrder.Sort(group, number, volume, oneShot, id);
-            var sorts = KomgaNumbering.NumberSorts(ordered.Select(number).ToList());
+            var lastOf = volumes.GetValueOrDefault(group.Key);
+            var ordered = ChapterOrder.Sort(group, number, volume, oneShot, id, lastOf is not null);
+            var sorts = KomgaNumbering.NumberSorts(lastOf is null
+                ? ordered.Select(number).ToList()
+                : KomgaNumbering.Continued(ordered.Select(c => (number(c), volume(c))), lastOf));
             var ambiguous = ordered
                 .GroupBy(c => (number(c), volume(c), oneShot(c)))
                 .Where(g => g.Select(language).Distinct().Count() > 1)

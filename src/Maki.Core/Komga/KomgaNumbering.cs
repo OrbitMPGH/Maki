@@ -1,3 +1,5 @@
+using Maki.Core.Parsing;
+
 namespace Maki.Core.Komga;
 
 /// <summary>
@@ -11,6 +13,10 @@ namespace Maki.Core.Komga;
 /// value, so the sequence stays monotonic. Where plus one would reach the next chapter's own number, the
 /// unnumbered one goes halfway: volume 11 between chapters 80 and 81 is 80.5, or reading either would
 /// mark both.
+/// </para>
+/// <para>
+/// Where the numbers start over in each volume they would fall back at every volume, so each volume goes on
+/// from the one before it (<see cref="Continued"/>): volume 2's chapter 1 after twelve chapters is 13.
 /// </para>
 /// </summary>
 public static class KomgaNumbering
@@ -33,6 +39,29 @@ public static class KomgaNumbering
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The chapter numbers of a series whose numbers start over in each volume, counted on through the volumes, for
+    /// <see cref="NumberSorts"/>. A later volume's chapter 0 has none, or it would share the last chapter's before it.
+    /// </summary>
+    /// <param name="chapters">Number and volume, in reading order.</param>
+    /// <param name="lastOf">
+    /// The highest number of each volume over every chapter Maki knows, on disk or not, so a download into an
+    /// earlier volume does not renumber the later ones.
+    /// </param>
+    public static List<decimal?> Continued(
+        IEnumerable<(decimal? Number, int? Volume)> chapters, IReadOnlyDictionary<int, decimal> lastOf)
+    {
+        var before = new Dictionary<int, decimal>();
+        decimal Before(int volume) => before.TryGetValue(volume, out var known)
+            ? known
+            : before[volume] = lastOf.Where(v => v.Key < volume).Sum(v => Math.Floor(v.Value));
+
+        return [.. chapters.Select(c =>
+            c.Number is { } n && Before(VolumeNumbering.PartOf(c.Number, c.Volume)) is var earlier && (n > 0 || earlier == 0)
+                ? n + earlier
+                : (decimal?)null)];
     }
 
     private static double After(double last, decimal? next) =>

@@ -240,6 +240,13 @@ public sealed class RereadPassTests : IDisposable
         await ReadAsync(_chapters);
 
         Assert.Equal((6, 1), (ChaptersRead(), Events(StatsEventType.SeriesFinished)));
+        Assert.Equal(second[0], await NextAsync());
+        Assert.Equal((3, 6), (await EndingAsync())!.Reread is { } r ? (r.Read, r.Total) : default);
+
+        await ReadAsync(second);
+
+        Assert.Null(Started());
+        Assert.Equal((6, 2), (ChaptersRead(), Events(StatsEventType.SeriesFinished)));
 
         int ChaptersRead() => _db.NewContext().StatsEvents.Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => e.Value);
     }

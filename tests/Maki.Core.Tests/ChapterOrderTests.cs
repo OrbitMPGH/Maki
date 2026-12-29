@@ -7,7 +7,20 @@ public class ChapterOrderTests
     private record Row(int Id, decimal? Number, int? Volume, bool OneShot = false);
 
     private static int[] Order(params Row[] rows) =>
-        [.. ChapterOrder.Sort(rows, r => r.Number, r => r.Volume, r => r.OneShot, r => r.Id).Select(r => r.Id)];
+        [.. ChapterOrder.Sort(rows, r => r.Number, r => r.Volume, r => r.OneShot, r => r.Id, byVolume: false).Select(r => r.Id)];
+
+    [Fact]
+    public void The_volume_comes_first_where_the_numbers_start_over_in_each()
+    {
+        Row[] rows =
+        [
+            new(9, null, 1, OneShot: true), new(8, 1m, null), new(7, 2m, 2), new(6, 1m, 2), new(5, 0m, 2),
+            new(4, null, 2), new(3, 10m, 1), new(2, 2m, 1), new(1, 1m, 1), new(0, 0m, null),
+        ];
+
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            ChapterOrder.Sort(rows, r => r.Number, r => r.Volume, r => r.OneShot, r => r.Id, byVolume: true).Select(r => r.Id));
+    }
 
     [Fact]
     public void Chapter_zero_of_a_later_volume_sorts_at_the_start_of_that_volume()
