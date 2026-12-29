@@ -16,7 +16,7 @@ namespace Maki.Api.Services;
 /// <para>
 /// Same scoping as <see cref="ActivityStatsService"/>: per-user rows are read with filters off and an
 /// explicit user, while the <c>Series</c> join keeps the caller's filter, so a series outside their root
-/// folders keeps only the title the event carries. A removed one keeps its cover too, from MangaBaka.
+/// folders keeps only the title the event carries. A removed one keeps its genres and a MangaBaka cover too.
 /// </para>
 /// </summary>
 public class RewindService(
@@ -154,7 +154,7 @@ public class RewindService(
             .ToHashSet();
         var finished = events.Where(e => e.Type == StatsEventType.SeriesFinished).Select(e => e.GroupKey).ToHashSet();
 
-        var removedCovers = await RemovedCoversAsync(groups, ct);
+        var removed = await RemovedAsync(groups, ct);
 
         var result = new List<RewindSeriesDto>(groups.Count);
         foreach (var group in groups)
@@ -191,10 +191,11 @@ public class RewindService(
             }
             else
             {
+                var gone = removed.GetValueOrDefault(group.Key);
                 var payload = group.Select(e => e.PayloadJson).LastOrDefault(p => p != null);
                 result.Add(new RewindSeriesDto(
-                    null, named.SeriesTitle, removedCovers.GetValueOrDefault(group.Key), null,
-                    ActivityStatsService.SnapshotGenres(payload), null,
+                    null, named.SeriesTitle, gone?.CoverUrl, null,
+                    gone?.Genres ?? ActivityStatsService.SnapshotGenres(payload), null,
                     finished.Contains(group.Key), !earlier.Contains(group.Key), null, null));
             }
         }
@@ -203,11 +204,11 @@ public class RewindService(
     }
 
     /// <summary>
-    /// MangaBaka covers for the series that have left the library, whose poster files went with them.
-    /// The removal snapshot says which series it was and which folder it was in. An event that still has
-    /// a series id is one the caller may not see, so its group is never looked up here.
+    /// Genres and MangaBaka covers for the series that have left the library, whose rows and poster files
+    /// are gone. Both come by the removal snapshot, which also says which folder it was in. An event that
+    /// still has a series id is one the caller may not see, so its group is never looked up here.
     /// </summary>
-    private async Task<Dictionary<string, string>> RemovedCoversAsync(
+    private async Task<Dictionary<string, RemovedSeries>> RemovedAsync(
         List<IGrouping<string, EventRow>> groups, CancellationToken ct)
     {
         var keys = groups
@@ -243,17 +244,13 @@ public class RewindService(
             ? (await mangaBaka.GetByIdsAsync(ids, ct: ct)).ToDictionary(m => m.ProviderId, m => m.ThumbUrlHiDpi)
             : [];
 
-        var covers = new Dictionary<string, string>();
-        foreach (var (key, snapshot) in snapshots)
-        {
-            if ((small.GetValueOrDefault(snapshot!.ProviderId ?? "") ?? snapshot.CoverUrl) is { Length: > 0 } url)
-            {
-                covers[key] = url;
-            }
-        }
-
-        return covers;
+        return snapshots.ToDictionary(
+            s => s.Key,
+            s => new RemovedSeries(
+                s.Snapshot!.Genres, small.GetValueOrDefault(s.Snapshot.ProviderId ?? "") ?? s.Snapshot.CoverUrl));
     }
+
+    private sealed record RemovedSeries(IReadOnlyList<string>? Genres, string? CoverUrl);
 
     private async Task<Dictionary<string, double>> CommunityAsync(List<long> ids, CancellationToken ct)
     {

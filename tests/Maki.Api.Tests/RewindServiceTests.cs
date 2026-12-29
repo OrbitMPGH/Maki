@@ -204,17 +204,18 @@ public sealed class RewindServiceTests : IDisposable
         Read(null, at, type: StatsEventType.SeriesRemoved, key: key, title: "Gone", userId: null, payload: payload);
 
     [Fact]
-    public async Task A_removed_series_keeps_the_cover_its_removal_saved()
+    public async Task A_removed_series_keeps_the_cover_and_genres_its_removal_saved()
     {
         Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
-        Removed("mb:7", Utc(6, 1), """{"providerId":"7","coverUrl":"https://covers/old","rootFolderId":1}""");
+        Removed("mb:7", Utc(6, 1), """{"providerId":"7","coverUrl":"https://covers/old","genres":["Action"],"rootFolderId":1}""");
         // Removed, added and removed again: the last time counts.
-        Removed("mb:7", Utc(8, 1), """{"providerId":"7","coverUrl":"https://covers/raw","rootFolderId":1}""");
+        Removed("mb:7", Utc(8, 1), """{"providerId":"7","coverUrl":"https://covers/raw","genres":["Drama","Comedy"],"rootFolderId":1}""");
 
         var series = Assert.Single((await YearAsync()).Series);
 
         Assert.Null(series.SeriesId);
         Assert.Equal("https://covers/raw", series.CoverUrl);
+        Assert.Equal(["Drama", "Comedy"], series.Genres);
     }
 
     [Fact]
@@ -241,16 +242,19 @@ public sealed class RewindServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, "https://covers/raw")]
-    [InlineData(2, null)]
-    public async Task A_removed_series_shows_its_cover_only_to_those_who_could_see_its_folder(int folder, string? cover)
+    [InlineData(1, "https://covers/raw", new[] { "Drama" })]
+    [InlineData(2, null, new string[0])]
+    public async Task A_removed_series_shows_more_than_its_title_only_to_those_who_could_see_its_folder(
+        int folder, string? cover, string[] genres)
     {
         Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
-        Removed("mb:7", Utc(6, 1), $$"""{"providerId":"7","coverUrl":"https://covers/raw","rootFolderId":{{folder}}}""");
+        Removed("mb:7", Utc(6, 1), $$"""{"providerId":"7","coverUrl":"https://covers/raw","genres":["Drama"],"rootFolderId":{{folder}}}""");
 
         var year = await Service(folders: new HashSet<int> { 1 }).GetAsync(Reader, 2026, 0, CancellationToken.None);
 
-        Assert.Equal(cover, Assert.Single(year.Series).CoverUrl);
+        var series = Assert.Single(year.Series);
+        Assert.Equal(cover, series.CoverUrl);
+        Assert.Equal(genres, series.Genres);
     }
 
     [Fact]
