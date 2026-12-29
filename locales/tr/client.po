@@ -395,6 +395,8 @@ msgid "{0, plural, one {# debounced} other {# debounced}}"
 msgstr "{0, plural, one {# elendi} other {# elendi}}"
 
 #. placeholder {0}: entry.count
+#. placeholder {0}: failed.length
+#: src/components/discover/followAdds.tsx
 #: src/components/needsYou/describe.ts
 msgid "{0, plural, one {# download failed} other {# downloads failed}}"
 msgstr ""
@@ -824,6 +826,11 @@ msgstr "{0, plural, one {# seri kendi ayarına sahip, bu ayar kendi menüsünded
 msgid "{0, plural, one {# series has no source} other {# series have no source}}"
 msgstr ""
 
+#. placeholder {0}: adds.length
+#: src/components/discover/followAdds.tsx
+msgid "{0, plural, one {# series in your library} other {# series in your library}}"
+msgstr ""
+
 #. placeholder {0}: entry.count
 #: src/components/needsYou/describe.ts
 msgid "{0, plural, one {# series is behind} other {# series are behind}}"
@@ -887,7 +894,7 @@ msgid "{0, plural, one {# tag} other {# tags}}"
 msgstr "{0, plural, one {# etiket} other {# etiket}}"
 
 #. placeholder {0}: sideInterests.length
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/BrowseTab.tsx
 #, fuzzy
 msgid "{0, plural, one {# theme right now} other {# themes right now}}"
 msgstr "{0, plural, one {Şu anda # tema} other {Şu anda # tema}}"
@@ -1154,6 +1161,11 @@ msgstr "{0, plural, one {sıradakinin silinmesine # gün kaldı} other {sıradak
 #, fuzzy
 msgid "{0, plural, one {No longer want # chapter} other {No longer want # chapters}}"
 msgstr "{0, plural, one {# bölüm artık istenmiyor} other {# bölüm artık istenmiyor}}"
+
+#. placeholder {0}: lost.length
+#: src/components/discover/followAdds.tsx
+msgid "{0, plural, one {No source has # of them yet} other {No source has # of them yet}}"
+msgstr ""
 
 #. placeholder {0}: d.of
 #: src/pages/rewind/scenes/dates.tsx
@@ -1647,6 +1659,10 @@ msgstr "{archiveCount, plural, one {# seri} other {# seri}}"
 msgid "{ariaLabel}: {shown}"
 msgstr "{ariaLabel}: {shown}"
 
+#: src/components/discover/followAdds.tsx
+msgid "{asked, plural, one {Found on {found} of # source} other {Found on {found} of # sources}}"
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 msgid "{atOnce, plural, one {# chapter at once} other {# chapters at once}}"
 msgstr ""
@@ -1851,6 +1867,7 @@ msgstr "{chapters, plural, one {{series} serisinde # bölüm} other {{series} se
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/pages/activity/UpNext.tsx
@@ -2090,7 +2107,7 @@ msgstr "{count, plural, one {# gün} other {# gün}}"
 msgid "{count, plural, one {# deletion} other {# deletions}}"
 msgstr "{count, plural, one {# silme} other {# silme}}"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 msgstr ""
 
@@ -2123,12 +2140,16 @@ msgstr "{count, plural, one {# dosya, {totalSize}} other {# dosya, {totalSize}}}
 msgid "{count, plural, one {# file} other {# files}}"
 msgstr "{count, plural, one {# dosya} other {# dosya}}"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "{count, plural, one {# hidden from recommendations} other {# hidden from recommendations}}"
 msgstr ""
 
 #: src/components/home/AnimeResumeRail.tsx
 msgid "{count, plural, one {# hidden until a new season} other {# hidden until a new season}}"
+msgstr ""
+
+#: src/components/discover/feedbackActions.tsx
+msgid "{count, plural, one {# hidden. Fewer like this} other {# hidden. Fewer like these}}"
 msgstr ""
 
 #: src/components/import/IgnoredFoldersModal.tsx
@@ -2248,6 +2269,10 @@ msgstr ""
 #, fuzzy
 msgid "{count, plural, one {# series is failing to refresh from its source} other {# series are failing to refresh from their sources}}"
 msgstr "{count, plural, one {# serinin kaynağından yenilenmesi başarısız oluyor} other {# serinin kaynaklarından yenilenmesi başarısız oluyor}}"
+
+#: src/components/discover/followAdds.tsx
+msgid "{count, plural, one {# series is ready} other {# series are ready}}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -3061,7 +3086,7 @@ msgstr ""
 msgid "{firstDate}. You did not stop there."
 msgstr ""
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "{firstSeedTitle} +{extraSeeds}"
 msgstr "{firstSeedTitle} +{extraSeeds}"
@@ -4006,6 +4031,7 @@ msgstr "{monitorShort}, {profileName}"
 msgid "{more, plural, one {{english} and # more} other {{english} and # more}}"
 msgstr ""
 
+#: src/components/discover/followAdds.tsx
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/home/NextUpFilters.tsx
 #: src/components/ui/hiddenPicks.tsx
@@ -4277,6 +4303,10 @@ msgstr ""
 #, fuzzy
 msgid "{name} is reachable"
 msgstr "{name} erişilebilir"
+
+#: src/components/discover/followAdds.tsx
+msgid "{name} is ready"
+msgstr ""
 
 #: src/components/needsYou/describe.ts
 msgid "{name} no longer has {title}"
@@ -4791,6 +4821,7 @@ msgstr "{owned} sahipten {read} okundu"
 msgid "{readChapterCount} of {have} downloaded read"
 msgstr "İndirilen {have} bölümden {readChapterCount} tanesi okundu"
 
+#: src/components/discover/WhyThisPick.tsx
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "{readCount, plural, one {# chapter read} other {# chapters read}}"
@@ -5379,7 +5410,7 @@ msgstr ""
 msgid "{shownCount, plural, one {# series} other {# series}}"
 msgstr "{shownCount, plural, one {# seri} other {# seri}}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "{similarCount, plural, one {All # pick shown} other {All # picks shown}}"
 msgstr "{similarCount, plural, one {Tüm # öneri gösteriliyor} other {Tüm # öneri gösteriliyor}}"
@@ -5643,7 +5674,7 @@ msgstr "{target, plural, one {# seri bitirildi} other {# seri bitirildi}}"
 msgid "{target} is back to its default keys"
 msgstr "{target} varsayılan tuşlarına döndü"
 
-#: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/weeklyReason.ts
 #, fuzzy
 msgid "{term}, like {title}"
 msgstr "{term}, {title} gibi"
@@ -5939,8 +5970,8 @@ msgstr "{totalChapters, plural, one {MangaBaka'da # bölüm listeleniyor.} other
 msgid "{totalChapters, plural, one {You set the total to # chapter.} other {You set the total to # chapters.}}"
 msgstr "{totalChapters, plural, one {Toplamı # bölüm olarak ayarladınız.} other {Toplamı # bölüm olarak ayarladınız.}}"
 
-#: src/components/RelatedSeriesSection.tsx
 #: src/components/ui/DiscoverRail.tsx
+#: src/components/ui/WideCard.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "{totalChapters} ch."
@@ -5970,6 +6001,14 @@ msgstr "Aksiyon ve romans dışında {type}"
 #, fuzzy
 msgid "{typeLabel} (another profile)"
 msgstr "{typeLabel} (başka bir profil)"
+
+#: src/components/discover/followAdds.tsx
+msgid "{under, plural, one {# on its way, {count} ready} other {# on their way, {count} ready}}"
+msgstr ""
+
+#: src/components/discover/followAdds.tsx
+msgid "{under, plural, one {# series on its way} other {# series on their way}}"
+msgstr ""
 
 #: src/components/import/RecentImports.tsx
 #, fuzzy
@@ -6730,6 +6769,10 @@ msgstr "Doğaüstü güçleri olan, şekil değiştirebilen bir kedi."
 #, fuzzy
 msgid "A change reaches readers once Maki has searched its chapters again in the background."
 msgstr "Bir değişiklik, Maki bölümleri arka planda yeniden aradıktan sonra okuyuculara ulaşır."
+
+#: src/components/discover/followAdds.tsx
+msgid "A chapter is already on disk."
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -7947,10 +7990,10 @@ msgid "Adaptive scrolling"
 msgstr "Uyarlamalı kaydırma"
 
 #: src/components/home/AnimeResumeRail.tsx
-#: src/components/RelatedSeriesSection.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/settings/RatingCategoriesModal.tsx
 #: src/components/TagManagerModal.tsx
+#: src/components/ui/WideCard.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -7968,8 +8011,8 @@ msgstr "Bölümleri ayırt etmek için bölüm biçimine {chapterLanguageToken} 
 msgid "Add {name}"
 msgstr "{name} ekle"
 
-#: src/components/RelatedSeriesSection.tsx
 #: src/components/series/AfterThisPanel.tsx
+#: src/components/ui/WideCard.tsx
 msgid "Add {title}"
 msgstr ""
 
@@ -8099,7 +8142,7 @@ msgstr "Kural ekle"
 msgid "Add series"
 msgstr "Seri ekle"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Add some series to your library first and Maki will suggest more like them."
 msgstr "Önce kitaplığınıza birkaç seri ekleyin, Maki de onlara benzer olanları önersin."
@@ -8115,6 +8158,7 @@ msgid "Add title"
 msgstr "Başlık ekle"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/discover/PreviewEnd.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Add to library"
@@ -8141,6 +8185,7 @@ msgid "added"
 msgstr "eklendi"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/discover/PreviewEnd.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -8153,7 +8198,7 @@ msgstr "Eklendi"
 msgid "Added {label} and linked it to {fileName}"
 msgstr "{label} eklendi ve {fileName} dosyasına bağlandı"
 
-#: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/discover/followAdds.tsx
 #, fuzzy
 msgid "Added {title}"
 msgstr "{title} eklendi"
@@ -8324,6 +8369,7 @@ msgstr "Toplayıcı"
 
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
+#: src/components/discover/DiscoverSeedStrip.tsx
 #: src/components/discover/RailExpandView.tsx
 #: src/components/home/NextUpFilters.tsx
 #: src/components/import/MihonReview.tsx
@@ -8333,8 +8379,8 @@ msgstr "Toplayıcı"
 #: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #: src/pages/discover/ShortlistTab.tsx
-#: src/pages/DiscoverPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/NotificationsPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -8373,6 +8419,7 @@ msgstr "Tümü ({total})"
 msgid "All {allColumns}"
 msgstr ""
 
+#: src/components/ui/RailEndCard.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "All {total}"
@@ -8945,7 +8992,7 @@ msgid "Another reader"
 msgstr "Başka bir okuyucu"
 
 #: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/browseSections.tsx
 #, fuzzy
 msgid "Another side of your library"
 msgstr "Kitaplığınızın başka bir yüzü"
@@ -9737,6 +9784,7 @@ msgstr "Kitaplığa dön"
 msgid "Back to the list"
 msgstr ""
 
+#: src/components/discover/PreviewEnd.tsx
 #: src/components/discover/SeriesPreviewReader.tsx
 #, fuzzy
 msgid "Back to the series"
@@ -9917,12 +9965,13 @@ msgstr "Temel kimlik doğrulama"
 msgid "Bearer token"
 msgstr "Bearer belirteci"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Because of what you collect"
 msgstr "Topladıklarınız nedeniyle"
 
 #: src/components/discover/DiscoverSeedStrip.tsx
+#: src/components/discover/RailExpandView.tsx
 #, fuzzy
 msgid "Because you read"
 msgstr "Şunu okuduğunuz için"
@@ -10271,7 +10320,7 @@ msgstr "Diskten getirildi, Maki tarafından indirilmedi"
 
 #: src/components/settings/RootFolderPathModal.tsx
 #: src/components/SetupWizard.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/DiscoverPage.tsx
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -10302,8 +10351,8 @@ msgstr "Dahil edilecek etiketlere göz at"
 
 #: src/api/hooks.ts
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/pages/discover/browseSections.tsx
 #: src/pages/discover/ShortlistTab.tsx
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Browse the catalogue"
 msgstr "Kataloğa göz at"
@@ -10413,7 +10462,7 @@ msgstr "Önbellek boyutu (MB)"
 msgid "Called The whole story when there is a prequel, a sequel or a main story."
 msgstr ""
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "Can be recommended again"
 msgstr ""
 
@@ -10570,11 +10619,10 @@ msgid "Catalogue fallback is active. Personal add weights need semantic ranking.
 msgstr "Katalog geri dönüşü etkin. Kişisel ekleme ağırlıkları anlamsal sıralama gerektirir."
 
 #: src/components/discover/DiscoverCatalogue.tsx
-#, fuzzy
 msgid "Catalogue feeds"
 msgstr "Katalog beslemeleri"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Catalogue filters apply to recommendations, not direct relations."
 msgstr "Katalog filtreleri doğrudan ilişkilere değil, önerilere uygulanır."
@@ -10585,7 +10633,7 @@ msgstr "Katalog filtreleri doğrudan ilişkilere değil, önerilere uygulanır."
 msgid "Catalogue title {id}"
 msgstr "Katalog başlığı {id}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/browseSections.tsx
 #, fuzzy
 msgid "Catalogue unavailable"
 msgstr "Katalog kullanılamıyor"
@@ -11629,6 +11677,7 @@ msgstr "Kök klasör seçin"
 msgid "Choose a root folder first"
 msgstr "Önce bir kök klasör seçin"
 
+#: src/components/discover/followAdds.tsx
 #: src/pages/health/FileReview.tsx
 msgid "Choose a source"
 msgstr ""
@@ -11850,6 +11899,7 @@ msgstr "İstemci gizli anahtarı"
 
 #: src/components/CommandPalette.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/followAdds.tsx
 #: src/components/discover/FollowingRail.tsx
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ContinueHeroViews.tsx
@@ -11907,7 +11957,7 @@ msgstr "Rewind'i kapat"
 msgid "Close rule {number}"
 msgstr "{number} numaralı kuralı kapat"
 
-#: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/weeklyReason.ts
 #, fuzzy
 msgid "Close to what you read"
 msgstr "Okuduklarınıza yakın"
@@ -11917,6 +11967,8 @@ msgstr "Okuduklarınıza yakın"
 msgid "Close to what you read."
 msgstr "Okuduklarınıza yakın."
 
+#: src/components/discover/useBriefWhy.ts
+#: src/components/discover/whyParts.ts
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Close to your taste"
@@ -12735,7 +12787,7 @@ msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Kavita kitaplıkları yüklenemedi: {kavitaLibrariesErrorMessage}"
 
 #: src/components/discover/RailExpandView.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
 msgstr "Daha fazla öneri yüklenemedi."
@@ -12819,6 +12871,7 @@ msgstr ""
 msgid "Could not update {seriesTitle}: {reason}"
 msgstr "{seriesTitle} güncellenemedi: {reason}"
 
+#: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -12925,7 +12978,7 @@ msgstr "Kalite biçimleri yüklenemedi"
 msgid "Couldn't load quality profiles"
 msgstr "Kalite profilleri yüklenemedi"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Couldn't load recommendations"
 msgstr "Öneriler yüklenemedi"
@@ -13331,6 +13384,11 @@ msgstr "İndirmeler duraklatılamadı"
 #, fuzzy
 msgid "Couldn't preview the renames"
 msgstr "Yeniden adlandırmalar önizlenemedi"
+
+#. placeholder {0}: shortlisted.title
+#: src/components/discover/followAdds.tsx
+msgid "Couldn't put {0} back on your shortlist"
+msgstr ""
 
 #: src/pages/activity/useQueueTab.ts
 #, fuzzy
@@ -13929,7 +13987,7 @@ msgid "Default Case"
 msgstr "Varsayılan Büyük/Küçük Harf"
 
 #: src/components/CatalogueBrowser.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Default cleared"
 msgstr "Varsayılan temizlendi"
@@ -14299,6 +14357,7 @@ msgid "Detailed"
 msgstr "Ayrıntılı"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/ErrorMessage.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/components/ui/DetailPane.tsx
@@ -14437,7 +14496,7 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 #: src/components/SetupWizard.tsx
 #: src/nav.ts
 #: src/pages/CreatorPage.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/DiscoverPage.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Discover"
@@ -14508,7 +14567,7 @@ msgstr "Kullanılan disk"
 msgid "Disliked"
 msgstr "Beğenilmedi"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 #, fuzzy
 msgid "Disliked it"
 msgstr "Beğenmedim"
@@ -14556,7 +14615,7 @@ msgstr "Bildirimi kapat"
 msgid "Dismissed"
 msgstr "Kapatıldı"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "Dismissed for 30 days"
 msgstr ""
 
@@ -14889,6 +14948,7 @@ msgstr "{source} kaynağından indirildi"
 msgid "Downloaded the prebuilt index"
 msgstr "Hazır dizin indirildi"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SetupWizard.tsx
 #: src/components/ui/status.tsx
 #: src/pages/activity/QueueTab.tsx
@@ -14909,10 +14969,18 @@ msgstr "{label} indiriliyor, %{percent}."
 msgid "Downloading {label}."
 msgstr "{label} indiriliyor."
 
+#: src/components/discover/followAdds.tsx
+msgid "Downloading {name}"
+msgstr ""
+
 #: src/components/ui/status.tsx
 #, fuzzy
 msgid "Downloading {outstanding}"
 msgstr "{outstanding} indiriliyor"
+
+#: src/components/discover/followAdds.tsx
+msgid "Downloading a volume"
+msgstr ""
 
 #: src/pages/health/RunningPanel.tsx
 #, fuzzy
@@ -15299,7 +15367,7 @@ msgstr "Bölümü düzenle"
 msgid "Edit custom source"
 msgstr "Özel kaynağı düzenle"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/DiscoverPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -15786,7 +15854,7 @@ msgid "Every folder in this root is already in the library, ignored, or holds no
 msgstr "Bu kök klasördeki her klasör zaten kitaplıkta, yoksayılmış ya da çizgi roman içermiyor."
 
 #: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/browseSections.tsx
 #, fuzzy
 msgid "Every genre"
 msgstr "Her tür"
@@ -16208,7 +16276,7 @@ msgid "Failed to rename filter: {detail}"
 msgstr "Filtre yeniden adlandırılamadı: {detail}"
 
 #: src/components/CatalogueBrowser.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Failed to save default: {detail}"
 msgstr "Varsayılan kaydedilemedi: {detail}"
@@ -16274,6 +16342,10 @@ msgstr "Yedek"
 msgid "Fans of"
 msgstr "Hayranlarına:"
 
+#: src/components/discover/weeklyReason.ts
+msgid "Fans of {title}"
+msgstr ""
+
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Fantasy"
@@ -16325,17 +16397,18 @@ msgstr "Şansımı dene"
 msgid "Feels like"
 msgstr "Benzeri:"
 
+#: src/components/discover/whyParts.ts
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Feels like {becauseOfTitle}"
 msgstr "{becauseOfTitle} gibi hissettiriyor"
 
-#: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/weeklyReason.ts
 #, fuzzy
 msgid "Feels like {title}"
 msgstr "{title} gibi hissettiriyor"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Feels like your seeds"
 msgstr "Tohumlarınız gibi hissettiriyor"
@@ -17353,6 +17426,7 @@ msgid "From their names"
 msgstr "Dosya adlarından"
 
 #: src/components/discover/DiscoverThemeCards.tsx
+#: src/components/discover/RailExpandView.tsx
 #, fuzzy
 msgid "From your library"
 msgstr "Kitaplığınızdan"
@@ -17591,11 +17665,6 @@ msgstr "Geri dön"
 msgid "Go back to {name}"
 msgstr ""
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Go back to the series to add or request it."
-msgstr "Eklemek veya istemek için seriye geri dönün."
-
 #: src/pages/series/ChaptersTab.tsx
 msgid "Go to {nextLabel}"
 msgstr ""
@@ -17626,10 +17695,14 @@ msgstr ""
 msgid "Go to Import"
 msgstr ""
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Go to library"
 msgstr "Kitaplığa git"
+
+#: src/components/discover/followAdds.tsx
+msgid "Go to Library"
+msgstr ""
 
 #: src/components/notes/NoteThread.tsx
 #: src/pages/reader/PageStrip.tsx
@@ -17661,6 +17734,8 @@ msgid "Go to Scrobble"
 msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/discover/followAdds.tsx
+#: src/components/discover/PreviewEnd.tsx
 #, fuzzy
 msgid "Go to series"
 msgstr "Seriye git"
@@ -18154,13 +18229,13 @@ msgstr ""
 msgid "Hidden from Home. It stays on the Stats page"
 msgstr ""
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Hidden from recommendations"
 msgstr "Önerilerden gizlendi"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Hidden gems"
 msgstr "Gizli cevherler"
@@ -18196,6 +18271,10 @@ msgstr ""
 #, fuzzy
 msgid "Hidden while progression is switched off."
 msgstr "İlerleme takibi kapalıyken gizlenir."
+
+#: src/components/discover/feedbackActions.tsx
+msgid "Hidden. Fewer like this"
+msgstr ""
 
 #: src/components/home/RewindCard.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -18298,6 +18377,7 @@ msgstr "Bunu ve serinin tamamını gizle"
 msgid "Hide this problem"
 msgstr ""
 
+#: src/components/discover/CardMenu.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -18308,6 +18388,10 @@ msgstr "Bu başlığı gizle"
 #, fuzzy
 msgid "Hide until a new season"
 msgstr "Yeni sezona kadar gizle"
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "Hides it and shows fewer like it"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -18983,6 +19067,7 @@ msgid "In Continuous. Drag the bar on the right edge."
 msgstr "Sürekli modda. Sağ kenardaki çubuğu sürükleyin."
 
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -19079,6 +19164,8 @@ msgid "in your library"
 msgstr "kitaplığınızda"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/discover/PreviewEnd.tsx
+#: src/components/discover/WhyThisPick.tsx
 #: src/components/SourceReleases.tsx
 #, fuzzy
 msgid "In your library"
@@ -20111,6 +20198,7 @@ msgstr ""
 msgid "Last download failed: {lastError}. The next scheduled run retries."
 msgstr "Son indirme başarısız oldu: {lastError}. Bir sonraki zamanlanmış çalıştırma yeniden dener."
 
+#: src/components/home/RecentlyAddedRail.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Last downloaded"
@@ -20451,7 +20539,7 @@ msgstr "soldan sağa"
 msgid "Left to right"
 msgstr "Soldan sağa"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "Left your shortlist"
 msgstr ""
 
@@ -20614,7 +20702,7 @@ msgstr "{from} gibi, daha az bilinen"
 msgid "Liked"
 msgstr "Beğenildi"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 #, fuzzy
 msgid "Liked it"
 msgstr "Beğendim"
@@ -21038,6 +21126,10 @@ msgstr "Kaynak aranıyor…"
 msgid "Looking for a volume release before downloading from sources."
 msgstr "Kaynaklardan indirmeden önce bir cilt sürümü arıyor."
 
+#: src/components/discover/followAdds.tsx
+msgid "Looking for chapters"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Looking up {looked} of {total}"
@@ -21219,7 +21311,7 @@ msgstr "Yalnızca Main"
 msgid "Main only, no specials"
 msgstr "Yalnızca Main, özel bölüm yok"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Main stories"
 msgstr "Ana hikayeler"
@@ -21239,7 +21331,7 @@ msgstr "Ana hikâyesi:"
 msgid "Main story of {relatedTo}"
 msgstr "{relatedTo} ana hikâyesi"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Mainstream"
 msgstr "Ana akım"
@@ -21816,7 +21908,7 @@ msgstr "Okunmadı işaretle"
 msgid "Mark watched"
 msgstr "İzlendi işaretle"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "Marked as read or seen"
 msgstr ""
 
@@ -21931,6 +22023,10 @@ msgstr "Adlandırma biçimlerinizle eşleşir. Yalnızca vurgulanan kısımlar d
 #, fuzzy
 msgid "Matches your rating"
 msgstr "Puanınızla eşleşiyor"
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "Matches your taste"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -22429,7 +22525,7 @@ msgstr ""
 msgid "More"
 msgstr "Çok"
 
-#: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/weeklyReason.ts
 #, fuzzy
 msgid "More {term}"
 msgstr "Daha fazla {term}"
@@ -22619,12 +22715,12 @@ msgstr ""
 
 #: src/api/customRails.ts
 #: src/api/hooks.ts
+#: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Most popular"
 msgstr "En popüler"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
-#, fuzzy
 msgid "Most popular first"
 msgstr "Önce en popüler"
 
@@ -23397,6 +23493,7 @@ msgstr "yeni sürüm, güncellemeleri kontrol et, sürüm, github"
 msgid "Newest"
 msgstr "En yeni"
 
+#: src/components/discover/FollowingRail.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
@@ -23593,12 +23690,12 @@ msgstr "Engellenen grup yok."
 msgid "No change: the whole franchise was already hidden."
 msgstr "Değişiklik yok: serinin tamamı zaten gizlenmiş."
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "Değişiklik yok: bu başlık zaten bu durumdaydı."
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 #, fuzzy
 msgid "No change: this title was already in that state. It also left your shortlist."
 msgstr "Değişiklik yok: bu başlık zaten bu durumdaydı. Kısa listenizden de çıkarıldı."
@@ -23702,7 +23799,7 @@ msgstr "Bu arama ve filtreyle eşleşen bölüm yok."
 msgid "no chapters matched"
 msgstr "eşleşen bölüm yok"
 
-#: src/components/RelatedSeriesSection.tsx
+#: src/components/ui/WideCard.tsx
 msgid "No chapters on disk"
 msgstr ""
 
@@ -24002,7 +24099,7 @@ msgstr "Eşleşme bulunamadı."
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "No matches"
@@ -24362,6 +24459,14 @@ msgstr "Hiçbir kaynak ilk bölümü sunamadı."
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "No source goes through it yet."
+msgstr ""
+
+#: src/components/discover/followAdds.tsx
+msgid "No source has {lostName} yet"
+msgstr ""
+
+#: src/components/discover/followAdds.tsx
+msgid "No source has it yet"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -24849,11 +24954,18 @@ msgstr "Her kaynak {chapterNumber} numaralı bölüme sahip değil, bu yüzden b
 msgid "not finished"
 msgstr ""
 
+#: src/components/discover/CardMenu.tsx
+#: src/components/discover/PreviewEnd.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Not for me"
 msgstr "Bana göre değil"
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "Not for me: {title}"
+msgstr ""
 
 #: src/components/import/MihonReview.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -25276,6 +25388,10 @@ msgstr "Bu kaynaktan henüz bir şey indirilmedi veya örneklenmedi."
 msgid "Nothing downloaded yet."
 msgstr "Henüz bir şey indirilmedi."
 
+#: src/components/discover/followAdds.tsx
+msgid "Nothing downloads by itself"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Nothing enabled"
@@ -25337,7 +25453,6 @@ msgid "Nothing in the library yet."
 msgstr "Kitaplıkta henüz hiçbir şey yok."
 
 #: src/components/discover/DiscoverCatalogue.tsx
-#, fuzzy
 msgid "Nothing in this feed right now"
 msgstr "Bu akışta şu an bir şey yok"
 
@@ -25513,7 +25628,7 @@ msgstr "Hiçbir şey eşitlenmiyor"
 msgid "Nothing syncs until the API client is set up."
 msgstr "API istemcisi kurulana kadar hiçbir şey eşitlenmiyor."
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/browseSections.tsx
 #, fuzzy
 msgid "Nothing to browse yet"
 msgstr "Henüz göz atılacak bir şey yok"
@@ -25566,7 +25681,7 @@ msgstr "Henüz profillenecek bir şey yok"
 msgid "Nothing to queue, those chapters are already on disk"
 msgstr "Kuyruğa alınacak bir şey yok, o bölümler zaten diskte"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Nothing to recommend yet"
 msgstr "Henüz önerilecek bir şey yok"
@@ -25756,11 +25871,6 @@ msgstr "Şimdi ve sonra"
 #: src/components/settings/RatingPromptsSection.tsx
 msgid "Now and then"
 msgstr ""
-
-#: src/components/discover/DiscoverLibraryRail.tsx
-#, fuzzy
-msgid "Now in your library. Matching sources in the background."
-msgstr "Artık kitaplığınızda. Kaynaklar arka planda eşleştiriliyor."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -26055,6 +26165,11 @@ msgstr ""
 msgid "On hold at ch. {at}"
 msgstr "{at}. bölümde beklemede"
 
+#: src/components/ui/DiscoverRail.tsx
+#: src/components/ui/WideCard.tsx
+msgid "On its way"
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "On shelf"
@@ -26143,7 +26258,6 @@ msgid "One side goes back, the other goes forward."
 msgstr "Bir yan geri, diğer yan ileri gider."
 
 #: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
 msgid "One tile per genre, each opening its most popular titles."
 msgstr "Her tür için en popüler başlıkları açan bir kutucuk."
 
@@ -26241,6 +26355,10 @@ msgstr "Yalnızca korumalı konular için gerekli."
 msgid "Only needed when Kavita sees the library under a different path, e.g. in Docker."
 msgstr "Yalnızca Kavita kitaplığı farklı bir yolda gördüğünde gerekir, örneğin Docker'da."
 
+#: src/components/discover/followAdds.tsx
+msgid "Only new chapters download"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Only notify services with this tag."
@@ -26251,7 +26369,7 @@ msgstr "Yalnızca bu etikete sahip hizmetlere bildirim gönder."
 msgid "Only one indexer is used at a time. Switching makes release suggestions you dismissed earlier stop matching, because Prowlarr and Jackett number releases differently."
 msgstr "Aynı anda yalnızca bir dizinleyici kullanılır. Değiştirmek, daha önce reddettiğiniz sürüm önerilerinin artık eşleşmemesine yol açar; çünkü Prowlarr ve Jackett sürümleri farklı numaralandırır."
 
-#. placeholder {0}: s.displayTitle
+#. placeholder {0}: s.title
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
 msgid "Only picks from {0}"
@@ -26369,6 +26487,7 @@ msgstr ""
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #: src/components/series/ChapterMap.tsx
+#: src/components/ui/WideCard.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/shared.ts
@@ -26397,6 +26516,7 @@ msgid "Open {pageChapter} at page {pageNumber}"
 msgstr "{pageChapter} bölümünü {pageNumber}. sayfada aç"
 
 #: src/components/series/AfterThisPanel.tsx
+#: src/components/ui/WideCard.tsx
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Open {title}"
@@ -26575,6 +26695,7 @@ msgid "Open search"
 msgstr "Aramayı aç"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -26592,6 +26713,7 @@ msgstr "Seriyi aç"
 
 #. placeholder {0}: item.title
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #, fuzzy
 msgid "Open series: {0}"
 msgstr "Seriyi aç: {0}"
@@ -26738,6 +26860,7 @@ msgstr "İsteğe bağlı"
 msgid "Optional, but the guess is far better with one."
 msgstr "İsteğe bağlı, ama bir tanesiyle tahmin çok daha iyi olur."
 
+#: src/components/discover/CardMenu.tsx
 #: src/components/library/LibraryShelves.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -26816,7 +26939,7 @@ msgstr "Özgünlük"
 #: src/api/readingProfiles.ts
 #: src/components/CatalogueFilters.tsx
 #: src/components/TagBuckets.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #: src/pages/health/FileMap.tsx
 #: src/pages/stats/charts/SplitBar.tsx
 #, fuzzy
@@ -27462,6 +27585,10 @@ msgstr "Telefonlar ve diğer bilgisayarlar Maki'yi bu bilgisayarın adresinde, {
 msgid "Phones and other computers can open Maki at this computer's address, port {port}. Off means only this computer can."
 msgstr "Telefonlar ve diğer bilgisayarlar Maki'yi bu bilgisayarın adresinde, {port} numaralı bağlantı noktasından açabilir. Kapalıyken yalnızca bu bilgisayar açabilir."
 
+#: src/components/discover/WeeklySwipe.tsx
+msgid "Pick {number} of {count}"
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 #, fuzzy
 msgid "Pick a chapter"
@@ -27587,6 +27714,7 @@ msgstr "En son okuduğunuz serilere göre öneriler."
 
 #. placeholder {0}: formatWeekRange(issue.week, true)
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #, fuzzy
 msgid "Picks for {0}"
 msgstr "{0} için öneriler"
@@ -27620,7 +27748,7 @@ msgstr "Bir seriye, Kalite profili menüsünden bir tane sabitleyin."
 msgid "Pin to page {pageNumber}"
 msgstr "{pageNumber}. sayfaya sabitle"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/browseSections.tsx
 #, fuzzy
 msgid "Places climbed this month"
 msgstr "Bu ay yükselen sıralar"
@@ -27832,7 +27960,7 @@ msgstr "Öncesi:"
 msgid "Prequel to {relatedTo}"
 msgstr "{relatedTo} öncesini anlatan seri"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Prequels"
 msgstr "Ön hikayeler"
@@ -28536,6 +28664,7 @@ msgstr ""
 msgid "read"
 msgstr "okundu"
 
+#: src/components/home/RecentlyAddedRail.tsx
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
@@ -28552,6 +28681,7 @@ msgstr "okundu"
 msgid "Read"
 msgstr "Oku"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/NotificationBell.tsx
 #: src/components/series/AfterThisPanel.tsx
@@ -28564,7 +28694,10 @@ msgctxt "open to read"
 msgid "Read"
 msgstr ""
 
+#. placeholder {0}: about.title
+#. placeholder {0}: chapterLabel(number)
 #. placeholder {0}: read.label
+#: src/components/discover/followAdds.tsx
 #: src/lib/toast.tsx
 msgid "Read {0}"
 msgstr ""
@@ -28601,7 +28734,7 @@ msgstr "{nextChapter} oku"
 msgid "Read {nextChapterLabel}"
 msgstr "{nextChapterLabel} bölümünü oku"
 
-#: src/components/RelatedSeriesSection.tsx
+#: src/components/ui/WideCard.tsx
 msgid "Read {read} of {readable}"
 msgstr ""
 
@@ -28643,7 +28776,7 @@ msgstr "Birkaç bölüm okuyun, bu dolacaktır."
 msgid "Read again"
 msgstr ""
 
-#: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/weeklyReason.ts
 #, fuzzy
 msgid "Read by people with a shelf like yours"
 msgstr "Sizinkine benzer bir rafa sahip kişiler tarafından okunur"
@@ -28901,7 +29034,7 @@ msgstr "{from} okurları bunu da bitirdi"
 msgid "Readers of {from} recommend this"
 msgstr "{from} okurları bunu öneriyor"
 
-#: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/weeklyReason.ts
 #, fuzzy
 msgid "Readers of {title} also read this"
 msgstr "{title} okuyanlar bunu da okudu"
@@ -28921,10 +29054,14 @@ msgstr "{finished} bitirenler bunları da bitirdi"
 msgid "Readers who finished {finished} also finished this"
 msgstr "{finished} serisini bitirenler bunu da bitirdi"
 
-#: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/weeklyReason.ts
 #, fuzzy
 msgid "Readers who finished {title} finished this too"
 msgstr "{title} serisini bitirenler bunu da bitirdi"
+
+#: src/components/discover/whyParts.ts
+msgid "Readers whose lists overlap with yours."
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -29131,6 +29268,7 @@ msgstr "Hazır"
 msgid "Ready to import"
 msgstr "İçe aktarmaya hazır"
 
+#: src/components/discover/followAdds.tsx
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy
 msgid "Ready to read"
@@ -29232,6 +29370,7 @@ msgstr "Son yükseltmeler"
 
 #: src/api/customRails.ts
 #: src/api/hooks.ts
+#: src/components/home/RecentlyAddedRail.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -29266,7 +29405,7 @@ msgstr "Son kaydedilenler"
 msgid "Recommend from this"
 msgstr "Bundan öner"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Recommendation views"
 msgstr "Öneri görüntülemeleri"
@@ -29297,7 +29436,7 @@ msgid "Recommendations you took up"
 msgstr "Benimsediğiniz öneriler"
 
 #: src/components/pageconversion/TargetSheet.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/DiscoverPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29408,7 +29547,7 @@ msgid "Reduced"
 msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #: src/pages/health/ChecksPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -29446,7 +29585,8 @@ msgstr "Meta veriyi yeniler, ComicInfo'yu yeniden yazar, izlemeyi değiştirir"
 msgid "Refresh now"
 msgstr "Şimdi yenile"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Refresh picks"
 msgstr "Önerileri yenile"
@@ -29574,17 +29714,17 @@ msgstr "İlişkili:"
 msgid "Related to {relatedTo}"
 msgstr "{relatedTo} ile ilgili"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Related to your library"
 msgstr "Kitaplığınızla ilgili"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Related to your seeds"
 msgstr "Tohumlarınızla ilgili"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Relation type"
 msgstr "İlişki türü"
@@ -29813,8 +29953,9 @@ msgid "Remove {text}"
 msgstr "{text} kaldır"
 
 #: src/components/discover/RabbitHoleTrail.tsx
-#: src/components/RelatedSeriesSection.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/ui/DiscoverRail.tsx
+#: src/components/ui/WideCard.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Remove {title} from your shortlist"
@@ -29915,8 +30056,9 @@ msgstr "Kitaplıktan kaldır"
 msgid "Remove from queue"
 msgstr ""
 
-#: src/components/RelatedSeriesSection.tsx
+#: src/components/discover/CardMenu.tsx
 #: src/components/ui/DiscoverRail.tsx
+#: src/components/ui/WideCard.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Remove from shortlist"
@@ -30338,15 +30480,17 @@ msgstr "Depo adresi"
 
 #: src/components/discover/DiscoverTrendingChart.tsx
 #: src/components/discover/DiscoverWeekly.tsx
-#: src/components/RelatedSeriesSection.tsx
+#: src/components/discover/PreviewEnd.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/series/AfterThisPanel.tsx
+#: src/components/ui/WideCard.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Request"
 msgstr "İste"
 
-#: src/components/RelatedSeriesSection.tsx
 #: src/components/series/AfterThisPanel.tsx
+#: src/components/ui/WideCard.tsx
 msgid "Request {title}"
 msgstr ""
 
@@ -30399,6 +30543,7 @@ msgstr "İstek gönderildi"
 
 #. placeholder {0}: item.title
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #, fuzzy
 msgid "Request: {0}"
 msgstr "İstek: {0}"
@@ -30901,6 +31046,7 @@ msgstr "Yeniden denemeler"
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueLinkAnswer.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/import/ManualImport.tsx
@@ -31750,7 +31896,7 @@ msgid "Saved {when} from {source}"
 msgstr "{source} kaynağından {when} kaydedildi"
 
 #: src/components/CatalogueBrowser.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Saved as your default"
 msgstr "Varsayılanınız olarak kaydedildi"
@@ -32569,7 +32715,7 @@ msgid "Seeding time (minutes)"
 msgstr "Tohumlama süresi (dakika)"
 
 #: src/components/ReleaseSearchModal.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Seeds"
 msgstr "Seed"
@@ -32834,7 +32980,7 @@ msgstr "{relatedTo} devam serisi"
 msgid "sequel, prequel, spin-off, side story, related works, catalogue"
 msgstr "devam, önceki hikaye, yan hikaye, ilgili yapımlar, katalog"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Sequels"
 msgstr "Devam hikayeleri"
@@ -33435,6 +33581,10 @@ msgstr "Bir dosyayı başka bir bölümle paylaşıyor"
 msgid "Shares memory with the CPU. Maki never chooses integrated graphics on its own."
 msgstr "Belleği CPU ile paylaşır. Maki tümleşik grafiği kendi başına hiçbir zaman seçmez."
 
+#: src/components/discover/WhyThisPick.tsx
+msgid "Shares what you like"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Sharpen soft pages. Auto does it only when a page is shown larger than its source or looks blurry."
@@ -33492,18 +33642,21 @@ msgstr "Kısa, bitmiş seriler"
 msgid "Shortcut: Alt+Shift+D"
 msgstr "Kısayol: Alt+Shift+D"
 
+#: src/components/discover/CardMenu.tsx
+#: src/components/discover/PreviewEnd.tsx
 #: src/components/discover/ShortlistButton.tsx
-#: src/components/RelatedSeriesSection.tsx
 #: src/components/ui/DiscoverRail.tsx
+#: src/components/ui/WideCard.tsx
+#: src/pages/discover/DiscoverPage.tsx
 #: src/pages/discover/ShortlistTab.tsx
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Shortlist"
 msgstr "Kısa liste"
 
 #: src/components/discover/RabbitHoleTrail.tsx
-#: src/components/RelatedSeriesSection.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/ui/DiscoverRail.tsx
+#: src/components/ui/WideCard.tsx
 #, fuzzy
 msgid "Shortlist {title}"
 msgstr "{title} kısa listeye ekle"
@@ -33514,7 +33667,9 @@ msgid "Shortlist trail ({count})"
 msgstr "Kısa liste izi ({count})"
 
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/PreviewEnd.tsx
 #: src/components/discover/ShortlistButton.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #, fuzzy
 msgid "Shortlisted"
 msgstr "Kısa listede"
@@ -33570,9 +33725,10 @@ msgstr "Yeniden göster"
 #: src/components/needsYou/NeedsYouGroup.tsx
 #: src/components/NotificationBell.tsx
 #: src/components/rails/CustomRailSection.tsx
+#: src/components/ui/RailEndCard.tsx
+#: src/pages/discover/browseSections.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
-#: src/pages/DiscoverPage.tsx
 #: src/pages/health/FilesTab.tsx
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -33876,7 +34032,7 @@ msgstr "Sunucunun sayfası hazır olana ve sunucu kullanılamadığında bu ciha
 msgid "Shown to whoever asked"
 msgstr "İsteyen kişiye gösterilir"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Side stories"
 msgstr "Yan hikayeler"
@@ -33999,11 +34155,17 @@ msgstr "Diğer her tarayıcının ve cihazın oturumunu kapatır. Bu cihaz oturu
 msgid "Similar feel"
 msgstr "Benzer his"
 
+#: src/components/discover/whyParts.ts
+msgid "Similar readers finished and recommend it"
+msgstr ""
+
+#: src/components/discover/whyParts.ts
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Similar readers finished it"
 msgstr "Benzer okuyucular bunu bitirdi"
 
+#: src/components/discover/whyParts.ts
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Similar readers recommend it"
@@ -34667,7 +34829,7 @@ msgstr "Spin-off'u:"
 msgid "Spin-off of {relatedTo}"
 msgstr "{relatedTo} yan ürünü"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Spin-offs"
 msgstr "Spin-off'lar"
@@ -34923,7 +35085,7 @@ msgstr "Durum değişikliği"
 msgid "Status changed since you saved it"
 msgstr "Kaydettiğinizden beri durum değişti"
 
-#: src/components/discover/SeriesPreviewReader.tsx
+#: src/components/discover/PreviewEnd.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
 msgid "Stay here"
@@ -34959,7 +35121,7 @@ msgstr "klasörde kalır, seri klasörü zaten bu adda bir dosya içeriyor"
 msgid "Stays one page at this height."
 msgstr "Bu yükseklikte tek sayfa olarak kalır."
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "Stays out of recommendations"
 msgstr ""
 
@@ -35846,7 +36008,7 @@ msgstr "Katalog için yerel MangaBaka veritabanı gerekli (Ayarlar, ardından Me
 msgid "The catalogue no longer lists this title. You can still remove it."
 msgstr "Katalog bu başlığı artık listelemiyor. Yine de kaldırabilirsiniz."
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/browseSections.tsx
 #, fuzzy
 msgid "The catalogue rails need the local MangaBaka database (Settings → Library → Metadata database)."
 msgstr "Katalog şeritleri yerel MangaBaka veritabanına ihtiyaç duyar (Ayarlar → Kitaplık → Meta veri veritabanı)."
@@ -36002,6 +36164,10 @@ msgstr "İndirme istemcisindeki yol eşlemesi eski yola işaret ediyor. Kaydetti
 msgid "The download client reports an error on this torrent"
 msgstr "İndirme istemcisi bu torrent için bir hata bildiriyor"
 
+#: src/components/discover/followAdds.tsx
+msgid "The download failed"
+msgstr ""
+
 #. placeholder {0}: progress.lastError
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -36026,6 +36192,10 @@ msgstr ""
 #, fuzzy
 msgid "The download is no longer in the download client"
 msgstr "İndirme artık indirme istemcisinde değil"
+
+#: src/components/discover/followAdds.tsx
+msgid "The download of {failedName} failed"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 msgid "The drive or network share it is on is probably off or not mounted."
@@ -37370,6 +37540,7 @@ msgstr "Bu sayfada bir hata oluştu"
 msgid "This page is kept as it is."
 msgstr "Bu sayfa olduğu gibi bırakılır."
 
+#: src/components/discover/cardPress.ts
 #: src/components/LazyOverlay.tsx
 #, fuzzy
 msgid "This part of Maki didn't load. Check the connection and open it again."
@@ -37507,7 +37678,7 @@ msgstr "Bu etiket"
 msgid "This takes a minute or two and only happens once per snapshot."
 msgstr "Bu bir iki dakika sürer ve her anlık görüntü için yalnızca bir kez gerçekleşir."
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "This title"
 msgstr ""
 
@@ -37593,10 +37764,6 @@ msgstr "Beğeni işaretleri"
 msgid "Thumbs down"
 msgstr "Beğenmedim"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
-msgid "Thumbs down, so titles close to it rank lower"
-msgstr ""
-
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
@@ -37613,7 +37780,7 @@ msgstr "Beğendim"
 msgid "Thumbs up / down"
 msgstr "Beğen / beğenme"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
+#: src/components/discover/feedbackActions.tsx
 msgid "Thumbs up, so it steers your recommendations"
 msgstr ""
 
@@ -37966,7 +38133,6 @@ msgid "Top rated"
 msgstr "En yüksek puanlı"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
-#, fuzzy
 msgid "Top rated first"
 msgstr "Önce en yüksek puanlılar"
 
@@ -38191,6 +38357,7 @@ msgstr "Güvenilen proxy'ler"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/DiscoverReviews.tsx
+#: src/components/discover/followAdds.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/discover/RailExpandView.tsx
 #: src/components/home/OfflineHome.tsx
@@ -38200,7 +38367,8 @@ msgstr "Güvenilen proxy'ler"
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/lib/toast.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/browseSections.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #: src/pages/reader/ContinuousView.tsx
 #: src/pages/reader/PagedView.tsx
 #: src/pages/reader/ReaderPage.tsx
@@ -38226,7 +38394,7 @@ msgstr "{name} indirmeyi yeniden dene"
 msgid "Try the preview again"
 msgstr "Önizlemeyi yeniden dene"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Tuning"
 msgstr "Ayar"
@@ -38471,6 +38639,7 @@ msgstr ""
 msgid "Underscore (_)"
 msgstr "Alt çizgi (_)"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/import/RecentImports.tsx
 #: src/components/series/UndoConversionModal.tsx
 #: src/components/settings/SaveCue.tsx
@@ -38496,6 +38665,7 @@ msgstr "Dönüşümü geri al"
 msgid "Undo conversion..."
 msgstr "Dönüşümü geri al..."
 
+#: src/components/discover/followAdds.tsx
 #: src/lib/toast.tsx
 #, fuzzy
 msgid "Undo failed: {reason}"
@@ -39385,7 +39555,7 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "Burada ayarladığınız değerler, siz sıfırlayana kadar sağlayıcının önüne geçer."
 
 #: src/components/discover/RecommenderDials.tsx
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/RecommendedTab.tsx
 #, fuzzy
 msgid "Varied"
 msgstr "Çeşitli"
@@ -39504,11 +39674,16 @@ msgstr "Görünüm"
 msgid "View {0}"
 msgstr "{0} görüntüle"
 
+#: src/components/discover/WhyThisPick.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "View {title}"
 msgstr "{title} adlı seriyi görüntüle"
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "View {title}, on its way"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -39517,7 +39692,7 @@ msgstr "{title} başlığını görüntüle, kısa listenizde"
 
 #: src/components/discover/DiscoverTrendingChart.tsx
 #: src/components/discover/DiscoverWeekly.tsx
-#: src/components/ui/DiscoverRail.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #, fuzzy
 msgid "View and add"
 msgstr "Görüntüle ve ekle"
@@ -39527,6 +39702,7 @@ msgid "View and add {seriesTitle}"
 msgstr ""
 
 #: src/components/discover/DiscoverWeekly.tsx
+#: src/components/discover/WeeklySwipe.tsx
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "View and add {title}"
@@ -39750,6 +39926,10 @@ msgstr "Disk alanı bekleniyor"
 msgid "Waiting for release"
 msgstr "Sürüm bekleniyor"
 
+#: src/components/discover/followAdds.tsx
+msgid "Waiting for Smart download"
+msgstr ""
+
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
 msgid "Waiting for the MangaBaka snapshot to download first."
@@ -39778,6 +39958,10 @@ msgstr ""
 #, fuzzy
 msgid "Waiting in the drop folder"
 msgstr "Bırakma klasöründe bekliyor"
+
+#: src/components/discover/followAdds.tsx
+msgid "Waiting in the queue"
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -39823,6 +40007,10 @@ msgstr "İste"
 #, fuzzy
 msgid "Want {chapterLbl}"
 msgstr "{chapterLbl} iste"
+
+#: src/components/discover/PreviewEnd.tsx
+msgid "Want the rest?"
+msgstr ""
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 #, fuzzy
@@ -40328,6 +40516,10 @@ msgstr "Tüm yıl"
 msgid "Whole-series pack, needs your call"
 msgstr "Tüm seri paketi, kararınız gerekiyor"
 
+#: src/components/discover/WhyThisPick.tsx
+msgid "Why this pick"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -40662,6 +40854,10 @@ msgstr "{animeTitle} animesini bitirdin ({coveredLabel}). Muhtemelen {coveredTo}
 msgid "You finished {animeTitle}. The anime covers up to ch. {coveredTo}. Start reading at ch. {resumeAt}."
 msgstr "{animeTitle} animesini bitirdin. Anime {coveredTo}. bölüme kadarını kapsıyor. {resumeAt}. bölümden okumaya başla."
 
+#: src/components/discover/WhyThisPick.tsx
+msgid "You finished it"
+msgstr ""
+
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
 msgid "You finished the series"
@@ -40701,6 +40897,10 @@ msgstr ""
 
 #: src/pages/rewind/scenes/dates.tsx
 msgid "You left on {day}, {time}. {left, plural, one {The other # is still waiting.} other {The other # are still waiting.}}"
+msgstr ""
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "You like {tag}"
 msgstr ""
 
 #: src/api/hooks.ts
@@ -41033,7 +41233,7 @@ msgstr "Kaynaklarınız yalnızca {highest}. bölüme kadar ulaşıyor, ama ayar
 msgid "Your tags"
 msgstr "Etiketleriniz"
 
-#: src/pages/DiscoverPage.tsx
+#: src/pages/discover/DiscoverPage.tsx
 #, fuzzy
 msgid "Your taste"
 msgstr "Zevkiniz"
