@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -14,8 +15,8 @@ namespace Maki.Sources.MangaDex;
 /// Page URLs come from the at-home network and expire after ~15 minutes,
 /// so GetPagesAsync must be called at download time.
 /// </summary>
-public class MangaDexSource(IHttpClientFactory httpClientFactory)
-    : IScanlationGroupSource, IChapterVolumeSource, IPublisherNumberingSource
+public partial class MangaDexSource(IHttpClientFactory httpClientFactory)
+    : IScanlationGroupSource, IChapterVolumeSource, IPublisherNumberingSource, IVolumeCoverSource
 {
     public const string HttpClientName = "source-mangadex";
 
@@ -464,6 +465,45 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     {
         return Decode(localized.TryGetValue("en", out var en) ? en : localized.Values.FirstOrDefault());
     }
+
+    /// <summary>The list endpoint takes 100 at most; ten pages is more volumes in more languages than any series has.</summary>
+    private const int CoverPageSize = 100;
+    private const int MaxCoverPages = 10;
+
+    public async Task<IReadOnlyList<SourceVolumeCover>> ListVolumeCoversAsync(
+        string sourceSeriesId, CancellationToken ct = default)
+    {
+        var covers = new List<SourceVolumeCover>();
+        for (var page = 0; page < MaxCoverPages; page++)
+        {
+            var response = await Client.GetFromJsonAsync<MdCollectionResponse<MdCover>>(
+                $"cover?manga[]={Uri.EscapeDataString(sourceSeriesId)}&limit={CoverPageSize}&offset={page * CoverPageSize}&order[volume]=asc",
+                ct);
+            if (response is null || response.Data.Count == 0)
+            {
+                break;
+            }
+
+            covers.AddRange(response.Data
+                .Select(c => c.Attributes)
+                .Where(a => !string.IsNullOrWhiteSpace(a.Volume) && a.FileName is not null)
+                .Select(a => new SourceVolumeCover(a.Volume!, a.Locale ?? "", a.FileName!)));
+            if ((page + 1) * CoverPageSize >= response.Total)
+            {
+                break;
+            }
+        }
+
+        return covers;
+    }
+
+    public Uri? VolumeCoverUrl(string sourceSeriesId, string fileName) =>
+        Guid.TryParseExact(sourceSeriesId, "D", out var id) && CoverFileName().IsMatch(fileName)
+            ? new Uri($"https://uploads.mangadex.org/covers/{id:D}/{fileName}.256.jpg")
+            : null;
+
+    [GeneratedRegex(@"\A[A-Za-z0-9-]{1,64}\.(jpg|jpeg|png|gif|webp)\z")]
+    private static partial Regex CoverFileName();
 
     private string? CoverUrlFor(MdManga manga)
     {

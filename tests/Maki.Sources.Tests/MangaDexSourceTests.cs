@@ -463,4 +463,12 @@ public class MangaDexSourceTests
         Assert.Equal(31, Assert.Single(chapters).PageCount);
         Assert.Equal([10.1m, 10.2m], source.PublisherNumbers("2bc33c69"));
     }
+
+    [Theory]
+    [InlineData("a1c7c817-4e59-43b7-9365-09675a149a6f", "0c36f337-b503.png", "https://uploads.mangadex.org/covers/a1c7c817-4e59-43b7-9365-09675a149a6f/0c36f337-b503.png.256.jpg")]
+    [InlineData("a1c7c817-4e59-43b7-9365-09675a149a6f", "../../other.png", null)]
+    [InlineData("a1c7c817-4e59-43b7-9365-09675a149a6f", "x.png?to=y", null)]
+    [InlineData("../a1c7c817", "0c36f337-b503.png", null)]
+    public void A_volume_cover_address_takes_nothing_but_an_id_and_a_file_name(string id, string file, string? address) =>
+        Assert.Equal(address, new MangaDexSource(new FakeHttpClientFactory(new())).VolumeCoverUrl(id, file)?.ToString());
 }
