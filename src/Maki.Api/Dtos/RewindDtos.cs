@@ -24,6 +24,7 @@ public record RewindDto(
     IReadOnlyList<int[]> Reads);
 
 /// <param name="SeriesId">Null once the series has left the library, or when the caller cannot see it.</param>
+/// <param name="CoverUrl">On MangaBaka's servers once the series has left the library. Null when the caller cannot see it.</param>
 /// <param name="Left">Chapters Maki knows of that the reader has not read. Null for a series that is gone.</param>
 /// <param name="Mature">
 /// Erotica or pornographic. Null while no rating is known: before the first metadata refresh, and once the

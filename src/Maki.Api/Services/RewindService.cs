@@ -16,13 +16,14 @@ namespace Maki.Api.Services;
 /// <para>
 /// Same scoping as <see cref="ActivityStatsService"/>: per-user rows are read with filters off and an
 /// explicit user, while the <c>Series</c> join keeps the caller's filter, so a series outside their root
-/// folders keeps only the title the event carries.
+/// folders keeps only the title the event carries. A removed one keeps its cover too, from MangaBaka.
 /// </para>
 /// </summary>
 public class RewindService(
     MakiDbContext db,
     IUserSettingsStore userSettings,
     MangaBakaLocalStore mangaBaka,
+    ICurrentUser currentUser,
     TimeProvider clock)
 {
     /// <summary>Below this a year is too thin to offer on Home. Stats still plays it.</summary>
@@ -153,6 +154,8 @@ public class RewindService(
             .ToHashSet();
         var finished = events.Where(e => e.Type == StatsEventType.SeriesFinished).Select(e => e.GroupKey).ToHashSet();
 
+        var removedCovers = await RemovedCoversAsync(groups, ct);
+
         var result = new List<RewindSeriesDto>(groups.Count);
         foreach (var group in groups)
         {
@@ -190,12 +193,66 @@ public class RewindService(
             {
                 var payload = group.Select(e => e.PayloadJson).LastOrDefault(p => p != null);
                 result.Add(new RewindSeriesDto(
-                    null, named.SeriesTitle, null, null, ActivityStatsService.SnapshotGenres(payload), null,
+                    null, named.SeriesTitle, removedCovers.GetValueOrDefault(group.Key), null,
+                    ActivityStatsService.SnapshotGenres(payload), null,
                     finished.Contains(group.Key), !earlier.Contains(group.Key), null, null));
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// MangaBaka covers for the series that have left the library, whose poster files went with them.
+    /// The removal snapshot says which series it was and which folder it was in. An event that still has
+    /// a series id is one the caller may not see, so its group is never looked up here.
+    /// </summary>
+    private async Task<Dictionary<string, string>> RemovedCoversAsync(
+        List<IGrouping<string, EventRow>> groups, CancellationToken ct)
+    {
+        var keys = groups
+            .Where(g => g.All(e => e.SeriesId == null) && g.Last().SeriesKey != null)
+            .Select(g => g.Key)
+            .ToList();
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        var removals = await db.VisibleStatsEvents().AsNoTracking().IgnoreQueryFilters()
+            .Where(e => e.Type == StatsEventType.SeriesRemoved && e.SeriesKey != null &&
+                        keys.Contains(e.SeriesKey) && e.PayloadJson != null)
+            .OrderBy(e => e.Timestamp).ThenBy(e => e.Id)
+            .Select(e => new { Key = e.SeriesKey!, e.PayloadJson })
+            .ToListAsync(ct);
+        // A snapshot from before folders were recorded stays visible, as in StatsInsightsService.
+        var snapshots = removals
+            .GroupBy(r => r.Key)
+            .Select(g => (g.Key, Snapshot: ActivityStatsService.ParseSnapshot(g.Last().PayloadJson)))
+            .Where(s => s.Snapshot != null && (currentUser.AllRootFolders ||
+                s.Snapshot.RootFolderId is not int folder || currentUser.RootFolderIds.Contains(folder)))
+            .ToList();
+
+        // The snapshot keeps the original picture, which can be several megabytes; the catalogue has a small one.
+        var ids = snapshots
+            .Select(s => long.TryParse(s.Snapshot!.ProviderId, CultureInfo.InvariantCulture, out var id) ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+        var small = ids.Count > 0 && await mangaBaka.IsAvailableAsync(ct)
+            ? (await mangaBaka.GetByIdsAsync(ids, ct: ct)).ToDictionary(m => m.ProviderId, m => m.ThumbUrlHiDpi)
+            : [];
+
+        var covers = new Dictionary<string, string>();
+        foreach (var (key, snapshot) in snapshots)
+        {
+            if ((small.GetValueOrDefault(snapshot!.ProviderId ?? "") ?? snapshot.CoverUrl) is { Length: > 0 } url)
+            {
+                covers[key] = url;
+            }
+        }
+
+        return covers;
     }
 
     private async Task<Dictionary<string, double>> CommunityAsync(List<long> ids, CancellationToken ct)

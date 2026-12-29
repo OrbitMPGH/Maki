@@ -5,6 +5,8 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Metadata.MangaBaka;
+using Maki.Metadata.Tests;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -45,9 +47,23 @@ public sealed class RewindServiceTests : IDisposable
         }
     }
 
-    private RewindService Service(DateTime? now = null, MakiDbContext? db = null) => new(
+    private sealed class Caller(IReadOnlySet<int>? folders) : ICurrentUser
+    {
+        public bool IsAuthenticated => true;
+        public int UserId => Reader;
+        public string UserName => "reader";
+        public MakiPermission Permissions => MakiPermission.None;
+        public bool AllRootFolders => folders is null;
+        public IReadOnlySet<int> RootFolderIds => folders ?? new HashSet<int>();
+        public string MaxContentRating => "pornographic";
+    }
+
+    /// <param name="folders">The root folders the caller may see, or null for all of them.</param>
+    private RewindService Service(DateTime? now = null, MakiDbContext? db = null, IReadOnlySet<int>? folders = null,
+        MangaBakaLocalStore? catalogue = null) => new(
         db ?? _db.NewContext(Reader), _settings,
-        new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance),
+        catalogue ?? new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance),
+        new Caller(folders),
         new StoppedClock(new DateTimeOffset(now ?? Christmas)));
 
     private Task<RewindDto> YearAsync(int year = 2026, DateTime? now = null) =>
@@ -182,6 +198,72 @@ public sealed class RewindServiceTests : IDisposable
         Assert.Equal(["Drama"], series.Genres);
         Assert.Null(series.Left);
         Assert.Null(series.Mature);
+    }
+
+    private void Removed(string key, DateTime at, string payload) =>
+        Read(null, at, type: StatsEventType.SeriesRemoved, key: key, title: "Gone", userId: null, payload: payload);
+
+    [Fact]
+    public async Task A_removed_series_keeps_the_cover_its_removal_saved()
+    {
+        Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
+        Removed("mb:7", Utc(6, 1), """{"providerId":"7","coverUrl":"https://covers/old","rootFolderId":1}""");
+        // Removed, added and removed again: the last time counts.
+        Removed("mb:7", Utc(8, 1), """{"providerId":"7","coverUrl":"https://covers/raw","rootFolderId":1}""");
+
+        var series = Assert.Single((await YearAsync()).Series);
+
+        Assert.Null(series.SeriesId);
+        Assert.Equal("https://covers/raw", series.CoverUrl);
+    }
+
+    [Fact]
+    public async Task A_removed_series_takes_the_small_cover_when_the_catalogue_has_it()
+    {
+        using var dump = new DumpDbBuilder();
+        dump.AddSeries(7, "Gone");
+        using (var conn = new SqliteConnection($"Data Source={dump.Path};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE series SET cover_x250_x2 = 'https://covers/small'";
+            cmd.ExecuteNonQuery();
+        }
+
+        Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
+        Removed("mb:7", Utc(6, 1), """{"providerId":"7","coverUrl":"https://covers/raw","rootFolderId":1}""");
+        var catalogue = new MangaBakaLocalStore(
+            new MangaBakaDumpOptions(dump.Path, ""), NullLogger<MangaBakaLocalStore>.Instance);
+
+        var year = await Service(catalogue: catalogue).GetAsync(Reader, 2026, 0, CancellationToken.None);
+
+        Assert.Equal("https://covers/small", Assert.Single(year.Series).CoverUrl);
+    }
+
+    [Theory]
+    [InlineData(1, "https://covers/raw")]
+    [InlineData(2, null)]
+    public async Task A_removed_series_shows_its_cover_only_to_those_who_could_see_its_folder(int folder, string? cover)
+    {
+        Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
+        Removed("mb:7", Utc(6, 1), $$"""{"providerId":"7","coverUrl":"https://covers/raw","rootFolderId":{{folder}}}""");
+
+        var year = await Service(folders: new HashSet<int> { 1 }).GetAsync(Reader, 2026, 0, CancellationToken.None);
+
+        Assert.Equal(cover, Assert.Single(year.Series).CoverUrl);
+    }
+
+    [Fact]
+    public async Task A_series_added_again_where_the_caller_cannot_see_it_gets_no_cover_from_its_removal()
+    {
+        var id = _db.SeedSeries("Hidden");
+        Read(id, Utc(4, 1), key: "mb:7", title: "Hidden");
+        Removed("mb:7", Utc(3, 1), """{"providerId":"7","coverUrl":"https://covers/raw"}""");
+
+        var year = await Service(db: _db.NewContext(Reader, allRootFolders: false), folders: new HashSet<int>())
+            .GetAsync(Reader, 2026, 0, CancellationToken.None);
+
+        Assert.Null(Assert.Single(year.Series).CoverUrl);
     }
 
     [Fact]
