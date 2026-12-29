@@ -73,6 +73,7 @@ import { serverChapterLabel } from '../../format'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, pacedMs } from '../../lib/motion'
+import { noteReading } from '../../lib/shownProgress'
 import { useAutoScroll, useAutoScrollLevel } from './useAutoScroll'
 import { useLinger } from './useLinger'
 import ProgressRail from './ProgressRail'
@@ -196,6 +197,9 @@ export default function ReaderPage() {
   } = useReaderManifest(chapterId)
   const back = useReaderBack(manifest?.seriesId)
   useHoldSeriesPage(manifest?.seriesId)
+  useEffect(() => {
+    if (manifest) noteReading(manifest.seriesId)
+  }, [manifest])
   useDocumentTitle(manifest ? `${manifest.seriesTitle} - ${serverChapterLabel(manifest.label)}` : null)
   const { prefs, update, keepForSeries, selection, setSelection, source, autoProfileId, profiles } =
     useReaderPrefs(manifest, !isFetching && !isError)
@@ -596,6 +600,7 @@ export default function ReaderPage() {
       invalidateKeys(queryClient, [
         ['reader-progress', seriesId],
         ['reader-continue', seriesId],
+        ['chapters', seriesId, 'summary'],
         'series',
         ['home', 'reading'],
         'progress',

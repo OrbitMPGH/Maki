@@ -15,6 +15,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { SearchInput } from '../components/ui/SearchInput'
 import { Tooltip } from '../components/ui/Tooltip'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { TabStage } from '../components/ui/TabStage'
 import {
   SETTINGS_ENTRY_ALIASES,
   SETTINGS_TAB_ALIASES,
@@ -34,7 +35,7 @@ import { SettingsFind, SettingsFindHeld } from '../components/settings/SettingsF
 import { SettingsPhoneList, cameFromList, type PhoneListTab } from '../components/settings/SettingsPhoneList'
 import { useFind } from '../components/settings/useFind'
 import { useLeaveGuard, type LeaveTarget } from '../lib/useLeaveGuard'
-import { useTabSwitched } from '../lib/useTabSwitch'
+import { useTabPress } from '../lib/tabStage'
 import { SettingsIndex, SettingsStrip, centerInStrip, type SettingsPlaceLink } from '../components/settings/SettingsIndex'
 import { onPageScroll, pageScrollTop, pageScroller, scrollPageTo } from '../lib/pageScroll'
 import { usePhoneWidth } from '../lib/phoneWidth'
@@ -201,8 +202,7 @@ export default function SettingsPage() {
     centerInStrip(tabListRef.current, tabListRef.current?.querySelector<HTMLElement>('[data-active]'))
   }, [activeTab])
 
-  // Panels unmount on a tab change (`keepMounted={false}`), which used to drop half-typed edits
-  // without a word. Cards report through SettingsSection; a switch away from unsaved edits asks first.
+  // A tab's body unmounts when another opens, which used to drop half-typed edits without a word. Cards report through SettingsSection; a switch away from unsaved edits asks first.
   const unsaved = useRef(new Set<string>())
   /** The entries of the cards that do (`UnsavedOf`). */
   const [unsavedCards, setUnsavedCards] = useState<readonly string[]>([])
@@ -212,12 +212,19 @@ export default function SettingsPage() {
     const cards = [...new Set([...unsaved.current].map((each) => each.split('/')[0]))]
     setUnsavedCards((now) => (now.join() === cards.join() ? now : cards))
   }, [])
+  // The tab that was left still fades out, and what was typed there is given up already.
+  useLayoutEffect(() => {
+    unsaved.current.clear()
+    setUnsavedCards((now) => (now.length > 0 ? [] : now))
+  }, [activeTab])
   const unsavedCount = unsavedCards.length
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
 
   const find = useFind({ place: listed ? LIST : activeTab, linked: target !== null, unsaved: unsavedCount > 0 })
   const matches = useMemo(() => findSettings(visible, find.query, _), [visible, find.query, _, i18n.locale])
   const view = find.open ? FIND : listed ? LIST : activeTab
+
+  const [marked, press] = useTabPress(activeTab)
 
   const field = useRef<HTMLInputElement>(null)
   /** On a phone a tab has a button for the field, which then stands under the header until it is left empty. */
@@ -251,7 +258,7 @@ export default function SettingsPage() {
   }
   const switchTab = (value: string) => {
     if (find.open && !listed && value === activeTab) leaveFind()
-    else setSearchParams({ tab: value })
+    else press(value, () => setSearchParams({ tab: value }))
   }
 
   // "/" goes to the field, unless a field or a window has the keys, or the reader gave the key to the search over everything.
@@ -498,7 +505,6 @@ export default function SettingsPage() {
   const countOn = (tab: string) =>
     tab === NEW_TAB ? 0 : countSettings(matches.filter((m) => m.card.tab === tab))
 
-  const tabSwitched = useTabSwitched(view)
   useWarmSettingsTabs()
 
   return (
@@ -509,7 +515,7 @@ export default function SettingsPage() {
           const count = find.open ? countOn(tab.key) : 0
           return { value: tab.key, label: renderLabel(tab.label), count: count || undefined, quiet: find.open && !count }
         })}
-        value={find.open ? '' : activeTab}
+        value={find.open ? '' : marked}
         onChange={switchTab}
         actions={openField}
         watch={tabListRef}
@@ -546,15 +552,12 @@ export default function SettingsPage() {
       </div>
       {fieldUnder && searchField}
       <Tabs
-        value={find.open || listed ? null : activeTab}
+        value={find.open || listed ? null : marked}
         variant="unstyled"
-        className="tab-stage"
-        data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         onChange={(value) => {
-          if (value && value !== (find.open ? null : activeTab)) switchTab(value)
+          if (value && value !== (find.open ? null : marked)) switchTab(value)
         }}
-        keepMounted={false}
       >
         <Tabs.List ref={tabListRef}>
           {tabs.map((tab) => {
@@ -588,24 +591,24 @@ export default function SettingsPage() {
                 <SettingsFind query={find.query} matches={matches} unsaved={unsavedCards} onOpenTab={switchTab} />
               </div>
             )}
-            {tabs.map((tab) => (
+            {!find.open && !listed && (
               // On a phone there are no tabs to see: it is a part of the page with the name of its tab.
-              <Tabs.Panel key={tab.key} value={tab.key} {...(phone && { role: 'region' })}>
+              <TabStage panel={phone ? 'region' : true} value={activeTab} enter={view !== lastView.current}>
                 <div className="settings-layout">
                   <SettingsStrip places={places} />
                   <Stack className="settings-content" gap="xl">
-                    {Layout && tab.key === activeTab ? (
+                    {Layout ? (
                       <SettingsShownContext value={shown}>
                         <Layout shown={shown} />
                       </SettingsShownContext>
-                    ) : tab.key === activeTab && inSections ? (
+                    ) : inSections ? (
                       <SettingsTabWait tab={activeTab as SettingsTabKey} sections={parts.sections} entries={parts.cards} />
                     ) : (
                       tabEntries.map((entry) => (
                         <div key={entry.id} id={`setting-${entry.id}`} className="settings-entry">
-                          {tab.key === NEW_TAB && <NewSettingHome card={entry} jumpTo={newCards.get(entry.id)?.jumpTo ?? entry} />}
+                          {activeTab === NEW_TAB && <NewSettingHome card={entry} jumpTo={newCards.get(entry.id)?.jumpTo ?? entry} />}
                           <UnsavedOf entry={entry.id}>
-                            {tab.key === NEW_TAB && !newIds.has(entry.id) ? (
+                            {activeTab === NEW_TAB && !newIds.has(entry.id) ? (
                               <NewSettingFocus newIds={newIds} nested={newCards.get(entry.id)?.nested ?? []}>
                                 <SettingsEntrySection entry={entry} />
                               </NewSettingFocus>
@@ -619,8 +622,8 @@ export default function SettingsPage() {
                   </Stack>
                   <SettingsIndex places={places} />
                 </div>
-              </Tabs.Panel>
-            ))}
+              </TabStage>
+            )}
           </NewSettingsContext>
         </UnsavedSettingsContext>
       </Tabs>

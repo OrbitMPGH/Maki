@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiPut, useApiQuery } from '../api/apiHelpers'
 import { currentSession } from '../api/client'
+import { useTabState } from './tabStage'
 
 /**
  * Every rebindable key in the app, its default keys, and how a key press becomes a stored string.
@@ -359,8 +360,9 @@ export function useShortcut(id: ShortcutActionId, handler: () => void, { inField
   const keys = useShortcutBindings()[id]
   const latest = useRef(handler)
   latest.current = handler
+  const here = useTabState() === 'here'
   useEffect(() => {
-    if (keys.length === 0) return
+    if (keys.length === 0 || !here) return
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return
       const combo = comboFromEvent(event)
@@ -372,5 +374,5 @@ export function useShortcut(id: ShortcutActionId, handler: () => void, { inField
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [inFields, keys])
+  }, [here, inFields, keys])
 }

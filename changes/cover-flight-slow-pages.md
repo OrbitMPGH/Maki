@@ -1,5 +1,5 @@
 ---
-type: fix
+type: improvement
 section: Interface
 ---
-Opening a series now moves its cover into the series page on slower phones and computers too. There the page often just appeared, because the cover only moved when the page was ready within about a tenth of a second.
+A cover starts moving the moment you press it, on slow phones and computers too, and the series page fades in around it. Back sends it home the same way, and in the sidebar the mark glides to the page you open.

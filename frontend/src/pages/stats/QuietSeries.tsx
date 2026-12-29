@@ -8,6 +8,7 @@ import type { BehaviourSeries } from '../../api/hooks'
 import { readerContinueKey } from '../../api/reader'
 import { formatRecentDate } from '../../format'
 import { coverSrcSet } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 
 /** Covers shown before "Show all": two rows on a wide screen. */
@@ -36,7 +37,7 @@ function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: Be
   return (
     <li className="stats-quiet-item">
       <Link to={`/series/${seriesId}`} className="cover-card" onClick={(e) => void openChapter(e)}>
-        <div className="cover-poster" data-series-cover={seriesId}>
+        <div className="cover-poster" data-series-cover={seriesId} style={coverWaitStyle(coverUrl)}>
           {coverUrl ? (
             <img
               {...fadeInImage}

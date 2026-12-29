@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, neverResolve } from '../../../.storybook/mocks/api'
 import { librarySeries } from '../../../.storybook/mocks/home'
 import { setCardProgress } from '../../lib/cardProgress'
 import { CoverCard } from './CoverCard'
@@ -42,6 +42,19 @@ export const UnreadButNothingNew: Story = {
     await expect(canvas.queryByText(/new$/)).toBeNull()
     await expect(await canvas.findByText(/^\d+ of \d+$/)).toBeVisible()
     await expect(await canvas.findByRole('img', { name: /downloaded read$/ })).toHaveAttribute('data-read', 'part')
+  },
+}
+
+/** On its way: the blur its address carries, else its colour mixed into the surface. */
+export const Waiting: Story = {
+  parameters: { msw: [http.get(api('/mediacover/:id/:file'), () => neverResolve())] },
+  args: {
+    series: { ...lanterns, coverAccent: '#3f8f9b', coverUrl: '/api/v1/mediacover/1/cover.jpg?v=1#n_gJ3Qx4eHCIiIioiIhoeIhwhwiH' },
+  },
+  play: async ({ canvasElement }) => {
+    const poster = canvasElement.querySelector<HTMLElement>('.cover-poster')
+    await expect(poster?.style.backgroundImage).toMatch(/^url\("data:image\/png/)
+    await expect(poster?.querySelector('img')?.getAttribute('src')).not.toContain('data:')
   },
 }
 

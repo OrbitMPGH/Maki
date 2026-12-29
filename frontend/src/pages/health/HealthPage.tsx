@@ -5,12 +5,13 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Menu } from '../../components/ui/Menu'
 import '../../styles/health.css'
-import { useTabSwitched } from '../../lib/useTabSwitch'
+import { useTabNear, useTabPress } from '../../lib/tabStage'
 import { IconRefresh, IconScan, IconSettings } from '../../lib/icons'
 import { useHealthAction, useHealthData, type HealthOverview, type OperationGroup as OperationGroupData } from '../../api/health'
 import { PageBar, PageBarSearch } from '../../components/ui/PageBar'
 import { HeaderActionButton, PageHeader, type HeaderAction } from '../../components/ui/PageHeader'
 import { Panel } from '../../components/ui/Panel'
+import { TabStage } from '../../components/ui/TabStage'
 import { Callout } from '../../components/ui/Callout'
 import { Note } from '../../components/ui/Note'
 import { StatusDot } from '../../components/ui/StatusDot'
@@ -108,6 +109,8 @@ export default function HealthPage() {
   const renderLabel = useLabel()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') ?? 'overview'
+  const [marked, press] = useTabPress(tab)
+  const [near, nearTab] = useTabNear<'files' | 'repairs' | 'history'>()
   // Quick while a scan is in flight so its progress moves; otherwise only a slow check for scans
   // that started elsewhere.
   const overview = useHealthData<HealthOverview>('', true, (data) =>
@@ -118,17 +121,17 @@ export default function HealthPage() {
   const [historyPage, setHistoryPage] = useState(1)
   const [repairPage, setRepairPage] = useState(1)
 
-  const list = useFilesTab({ tab, params, scanning })
+  const list = useFilesTab({ active: tab === 'files' || near === 'files', params, scanning })
   const { action, root, refilter, setSearch, setRoot, setKind, setFileCase, deleteTargets, setDeleteTargets, deleting } = list
   const operations = useHealthData<{ items: OperationGroupData[]; total: number }>(
     `/operations?page=${repairPage}`,
-    tab === 'repairs',
+    tab === 'repairs' || near === 'repairs',
     (data) => (data?.items.some((g) => RUNNING_STATES.includes(g.status)) ? 5000 : false),
     true,
   )
   const history = useHealthData<{ items: HistoryEntry[]; total: number }>(
     `/history?page=${historyPage}`,
-    tab === 'history',
+    tab === 'history' || near === 'history',
     false,
     true,
   )
@@ -150,6 +153,7 @@ export default function HealthPage() {
       },
       { replace },
     )
+  const openTab = (value: string) => press(value, () => setAddress({ tab: value }))
   // A cell of the Overview leads to a place on this page, which may first have to open its tab.
   const checksRef = useRef<HTMLDivElement>(null)
   const filesRef = useRef<HTMLDivElement>(null)
@@ -159,11 +163,11 @@ export default function HealthPage() {
     if (tab === next && target.current) goToOnPage(target.current)
     else goingTo.current = next
   }
-  useEffect(() => {
-    const target = tab === 'files' ? filesRef : checksRef
-    if (goingTo.current === tab && target.current) goToOnPage(target.current)
+  const onTabShown = (shown: string) => {
+    const target = shown === 'files' ? filesRef : checksRef
+    if (goingTo.current === shown && target.current) goToOnPage(target.current)
     goingTo.current = null
-  }, [tab])
+  }
   const showOpenFiles = () => {
     goToTab('files')
     refilter(() => {
@@ -179,7 +183,6 @@ export default function HealthPage() {
   const queryError = overviewError ?? operations.error ?? history.error
   const error = queryError ?? action.error ?? quick.error ?? refresh.error
   const { openFiles = 0 } = overview.data ?? {}
-  const tabSwitched = useTabSwitched(tab)
   const tabRow = useRef<HTMLDivElement>(null)
   const checkNow = () => refresh.mutate({ path: '/refresh', body: {} })
   const scanAction: HeaderAction = {
@@ -227,8 +230,8 @@ export default function HealthPage() {
           { value: 'repairs', label: t`Repairs` },
           { value: 'history', label: t`History` },
         ]}
-        value={tab}
-        onChange={(value) => setAddress({ tab: value })}
+        value={marked}
+        onChange={openTab}
         watch={tabRow}
         actions={
           <>
@@ -315,60 +318,50 @@ export default function HealthPage() {
           )
         })}
       <Tabs
-        value={tab}
-        onChange={(value) => setAddress({ tab: value ?? 'overview' })}
+        value={marked}
+        onChange={(value) => openTab(value ?? 'overview')}
         variant="unstyled"
-        className="tab-stage"
-        data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
       >
         <Tabs.List ref={tabRow}>
           <Tabs.Tab value="overview">
             <Trans>Overview</Trans>
           </Tabs.Tab>
-          <Tabs.Tab value="files">
+          <Tabs.Tab value="files" {...nearTab('files')}>
             <Trans>Files</Trans>
             {openFiles > 0 && <span className="series-tab-count tnum">{formatNumber(openFiles)}</span>}
           </Tabs.Tab>
-          <Tabs.Tab value="repairs">
+          <Tabs.Tab value="repairs" {...nearTab('repairs')}>
             <Trans>Repairs</Trans>
           </Tabs.Tab>
-          <Tabs.Tab value="history">
+          <Tabs.Tab value="history" {...nearTab('history')}>
             <Trans>History</Trans>
           </Tabs.Tab>
         </Tabs.List>
-        {tab !== 'overview' && <HealthNotes overview={overview.data} files={tab === 'files'} />}
-
-        <Tabs.Panel value="overview">
-          <OverviewTab
-            checksRef={checksRef}
-            overview={overview}
-            active={tab === 'overview'}
-            run={run}
-            refresh={{ run: checkNow, pending: refresh.isPending }}
-            notes={tab === 'overview' && <HealthNotes overview={overview.data} files={false} />}
-            showChecks={() => goToTab('overview')}
-            showOpenFiles={showOpenFiles}
-          />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="files">
-          <FilesTab
-            top={filesRef}
-            list={list}
-            overview={overview}
-            setAddress={setAddress}
-            active={tab === 'files'}
-          />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="repairs">
-          <RepairsTab operations={operations} page={repairPage} setPage={setRepairPage} onReview={setOperationId} />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="history">
-          <HistoryTab history={history} page={historyPage} setPage={setHistoryPage} />
-        </Tabs.Panel>
+        <TabStage panel keep value={tab} onShown={onTabShown}>
+          {tab === 'overview' ? (
+            <OverviewTab
+              checksRef={checksRef}
+              overview={overview}
+              run={run}
+              refresh={{ run: checkNow, pending: refresh.isPending }}
+              notes={<HealthNotes overview={overview.data} files={false} />}
+              showChecks={() => goToTab('overview')}
+              showOpenFiles={showOpenFiles}
+            />
+          ) : (
+            <>
+              <HealthNotes overview={overview.data} files={tab === 'files'} />
+              {tab === 'files' ? (
+                <FilesTab top={filesRef} list={list} overview={overview} setAddress={setAddress} />
+              ) : tab === 'repairs' ? (
+                <RepairsTab operations={operations} page={repairPage} setPage={setRepairPage} onReview={setOperationId} />
+              ) : (
+                tab === 'history' && <HistoryTab history={history} page={historyPage} setPage={setHistoryPage} />
+              )}
+            </>
+          )}
+        </TabStage>
       </Tabs>
 
       {operationId != null && (

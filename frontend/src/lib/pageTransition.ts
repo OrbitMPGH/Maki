@@ -1,10 +1,13 @@
 import { useLayoutEffect } from 'react'
 import { UNSAFE_createBrowserHistory, useLocation } from 'react-router-dom'
+import type { HandedCover } from '../components/series/HeroPoster'
+import { copyCover, farApart, placeOf, type CoverCopy, type CoverPlace } from './coverCopy'
 import { holdTint, tintSettled } from './coverTint'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, PAGE, pacedMs } from './motion'
 import { motionEnabled, prefersReducedMotion, syncMotionPace } from './motionPrefs'
 import { reapplyPendingScroll } from './navHistory'
-import { pageScroller } from './pageScroll'
+import { pageScrollTop } from './pageScroll'
+import { noteRoute } from './shownProgress'
 import { webkit } from './webkit'
 
 /**
@@ -17,11 +20,12 @@ import { webkit } from './webkit'
  * The scroll reset in ScrollMemory happens inside that window too, so the old page fades out where
  * the reader left it rather than jumping to the top first.
  *
- * Opening a series from a cover grows that cover into the series page's poster, and going back
- * shrinks the poster into the same cover if it is on screen. The pairing is found in the DOM (the
- * clicked link's image, the visible link to that series) rather than wired into each card, and the
- * flight is a copy of the cover laid out in the page itself (see flyCover). A cover that is not a
- * link to its series takes `data-series-cover={id}` to join in.
+ * Opening a series from a cover flies a copy of that cover into the series page's poster, and going
+ * back flies the poster into the same cover if it is on screen. A flight goes without a view transition,
+ * in every browser: one freezes the screen until the new page has rendered, and the copy has to move
+ * from the press on (see "The cover flight" below). The pairing is found in the DOM (the clicked
+ * link's image, the visible link to that series) rather than wired into each card. A cover that is not
+ * a link to its series takes `data-series-cover={id}` to join in.
  *
  * Only a change of path animates. Filters, tabs and modals ride on search and state, and those
  * stay instant. Both the fade and the flying cover can be switched off per device under Settings >
@@ -30,8 +34,8 @@ import { webkit } from './webkit'
 
 export const appHistory = UNSAFE_createBrowserHistory({ v5Compat: true })
 
-// A lazy route can hold the commit back while its chunk loads, and the series poster waits on its
-// data. Past this the transition gives up waiting and the new page arrives whenever it is ready.
+// A lazy route can hold the commit back while its chunk loads. Past this the transition gives up
+// waiting and the new page arrives whenever it is ready.
 const COMMIT_TIMEOUT_MS = 120
 
 const disabled = () => !motionEnabled('pageTransitions') || prefersReducedMotion()
@@ -46,7 +50,11 @@ const isDiscover = (path: string) => path === '/discover' || path.startsWith('/d
 const seriesId = (path: string) => /^\/series\/(\d+)\/?$/.exec(path)?.[1] ?? null
 
 let shownPath = appHistory.location.pathname
-let settle: (() => void) | null = null
+let shownKey = appHistory.location.key
+/** The entry React last drew. A change taken back before it was drawn never commits again. */
+let committedKey = shownKey
+/** Called with the key of the entry React just drew, or without one to let go of an older change. */
+let settle: ((key?: string) => void) | null = null
 let navToken = 0
 let activeTransition: ViewTransition | null = null
 
@@ -60,19 +68,38 @@ document.addEventListener(
 )
 
 interface CoverSnapshot {
-  rect: DOMRect
+  /** The cover it was taken of. */
+  el: HTMLElement
+  at: CoverPlace
   src: string | null
-  borderRadius: string
+  title: string
 }
 
-let rememberedCover: { id: string; el: HTMLElement; snapshot: CoverSnapshot; at: number } | null = null
+let rememberedCover: { id: string; snapshot: CoverSnapshot; at: number } | null = null
 
-function snapshotCover(cover: HTMLElement): CoverSnapshot | null {
-  const rect = cover.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) return null
-  const img = cover instanceof HTMLImageElement ? cover : cover.querySelector('img')
-  const src = img?.currentSrc || img?.src || null
-  return { rect, src, borderRadius: getComputedStyle(cover).borderTopLeftRadius }
+let nameOf: (id: number) => string | undefined = () => undefined
+/** Where a series' title is known before its page is there (main.tsx). */
+export function nameSeriesWith(lookUp: (id: number) => string | undefined) {
+  nameOf = lookUp
+}
+
+/** What the card around `cover` calls the series, for one that no list in memory holds. */
+function titleNear(id: string, cover: HTMLElement): string {
+  for (let el: HTMLElement | null = cover, level = 0; el && level < 7; el = el.parentElement, level++) {
+    const link = [...el.querySelectorAll<HTMLElement>(`a[href^="/series/${id}"]`)].find(
+      (a) => seriesId(linkPath(a)) === id && !a.querySelector('img') && a.textContent?.trim(),
+    )
+    const title = (el.querySelector('.cover-title, .series-title, .series-hero-title') ?? link)?.textContent?.trim()
+    if (title) return title
+  }
+  return ''
+}
+
+function snapshotCover(id: string, el: HTMLElement): CoverSnapshot | null {
+  const at = placeOf(el)
+  if (at.width <= 0 || at.height <= 0) return null
+  const img = el instanceof HTMLImageElement ? el : el.querySelector('img')
+  return { el, at, src: img?.currentSrc || img?.src || null, title: nameOf(Number(id)) ?? titleNear(id, el) }
 }
 
 /**
@@ -82,11 +109,12 @@ function snapshotCover(cover: HTMLElement): CoverSnapshot | null {
  */
 export function rememberCoverFlight(id: number | string, el: HTMLElement | null) {
   if (!el) return
-  const cover = coverIn(el) ?? el
-  const snapshot = snapshotCover(cover)
-  if (!snapshot) return
-  rememberedCover = { id: String(id), el: cover, snapshot, at: performance.now() }
+  const snapshot = snapshotCover(String(id), coverIn(el) ?? el)
+  if (snapshot) rememberedCover = { id: String(id), snapshot, at: performance.now() }
 }
+
+/** Whether a cover was just remembered, so a window that closes leaves it to the page change. */
+export const coverFlightDue = () => rememberedCover !== null && performance.now() - rememberedCover.at < 1000
 
 /**
  * Finds the visible cover for `id` nearest `anchor` (walking up the card wrapper) and remembers it
@@ -109,13 +137,11 @@ function consumeRememberedCover(id: string): CoverSnapshot | null {
   const entry = rememberedCover
   rememberedCover = null
   if (!entry || entry.id !== id || performance.now() - entry.at > 1000) return null
-  if (entry.el.isConnected && onScreen(entry.el)) {
-    return snapshotCover(entry.el) ?? entry.snapshot
-  }
-  return entry.snapshot
+  const { el } = entry.snapshot
+  return el.isConnected && onScreen(el) ? (snapshotCover(id, el) ?? entry.snapshot) : entry.snapshot
 }
 
-function onScreen(el: Element): boolean {
+export function onScreen(el: Element): boolean {
   const r = el.getBoundingClientRect()
   return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
 }
@@ -124,7 +150,7 @@ function onScreen(el: Element): boolean {
  * The box a cover inside `link` occupies: the nearest clipping ancestor with rounded corners, which
  * is the card's visible shape rather than its image, whose hover zoom overflows it.
  */
-function coverIn(link: HTMLElement): HTMLElement | null {
+export function coverIn(link: HTMLElement): HTMLElement | null {
   const img = link instanceof HTMLImageElement ? link : link.querySelector('img')
   if (!img) return null
   let fallback: HTMLElement | null = null
@@ -160,8 +186,15 @@ const linkedCover = (id: string) => visibleCover(coversFor(id, document))
 
 // Every match, not the first: a kept Discover page (KeptPages) holds a hidden one ahead of the series page's.
 function heroPoster(): HTMLImageElement | null {
-  return [...document.querySelectorAll<HTMLImageElement>('img.series-hero-poster')].find(onScreen) ?? null
+  return (
+    [...document.querySelectorAll<HTMLImageElement>('img.series-hero-poster')].find(
+      (el) => onScreen(el) && !el.closest('[role="dialog"]'),
+    ) ?? null
+  )
 }
+
+/** What was pressed within the last second. */
+export const pressedElement = () => (lastClick && performance.now() - lastClick.at < 1000 ? lastClick.target : null)
 
 /**
  * The cover to grow from when leaving for `/series/id`: the one just clicked, or the cover for that
@@ -169,10 +202,11 @@ function heroPoster(): HTMLImageElement | null {
  * or menu item, and rows that navigate from script.
  */
 function clickedCover(id: string): HTMLElement | null {
-  if (!lastClick || performance.now() - lastClick.at > 1000) return null
-  const link = lastClick.target.closest('a[href]')
+  const pressed = pressedElement()
+  if (!pressed) return null
+  const link = pressed.closest('a[href]')
   if (link && seriesId(linkPath(link)) !== id) return null
-  for (let el = lastClick.target.parentElement; el; el = el.parentElement) {
+  for (let el = pressed.parentElement; el; el = el.parentElement) {
     const cover = visibleCover(coversFor(id, el))
     if (cover) return cover
   }
@@ -254,32 +288,14 @@ function holdFadeUntilCalm(then: () => void) {
   requestAnimationFrame(step)
 }
 
-// A poster or a flight's copy that is there but not decoded yet gets this much past the deadline.
-const DECODE_GRACE_MS = 50
-
-/**
- * Waits for the series poster to render and decode, so the cover lands on a real image. Looks once
- * even past the deadline: rendering the page can use it all up, and then the poster is just there.
- */
-async function posterReady(deadline: number): Promise<HTMLImageElement | null> {
-  for (;;) {
-    const img = heroPoster()
-    if (img) {
-      await Promise.race([img.decode().catch(() => {}), tick(Math.max(DECODE_GRACE_MS, deadline - performance.now()))])
-      return img.complete ? img : null
-    }
-    if (performance.now() >= deadline) return null
-    await tick(16)
-  }
-}
-
 /**
  * Rails and list rows skip layout while off screen (`content-visibility: auto`) and stand in at a
  * guessed height until the browser first decides whether they are on screen. It decides at the next
  * rendering, which a transition holds back until the new page is captured, so everything measured
  * meanwhile (the restored scroll offset, where the cover lands) and the capture itself used the
- * guesses, and Home then collapsed by the difference. The attribute lays them out for real until a
- * frame after the capture; after that each remembers its real height when it is skipped again.
+ * guesses, and Home then collapsed by the difference. A flight measures its landing just as early. The
+ * attribute lays them out for real until a frame after the capture; after that each remembers its real
+ * height when it is skipped again.
  */
 let settling = 0
 function settleLayout(): number {
@@ -291,11 +307,7 @@ function unsettleLayout(token: number) {
   if (token === settling) delete document.documentElement.dataset.pageSettling
 }
 
-/**
- * The new page drifts up into place while it fades in, alongside the view transition's cross-fade.
- * A flying cover measures where it lands at the start, so beside one the page only fades. The page's
- * children animate rather than <main>, since a flight's copy can sit in <main> (see flyCover).
- */
+/** The new page drifts up into place while it fades in, alongside the view transition's cross-fade. */
 function rise(fade: boolean, drift = true) {
   const main = document.getElementById('main')
   if (!main) return
@@ -314,152 +326,147 @@ function rise(fade: boolean, drift = true) {
   }
 }
 
-/**
- * The installed iOS app scrolls <main>, so a flight's copy sits in <main> and <main> has to be its
- * containing block. Held until the last copy is gone: dropped while a copy was still fading out, the
- * copy re-anchored outside the scroller and jumped by the scroll offset.
+/*
+ * The cover flight.
+ *
+ * 1. The press: a copy of the cover takes off at once for where it will land, and the page under it
+ *    fades. Where that is, is known from the last time: the poster's place in this layout, or the card
+ *    this series was opened from.
+ * 2. A frame later React gets the new address, so the movement is under way before it starts to render.
+ * 3. The new page is drawn (a series page as its skeleton, with the picture and title handed to it):
+ *    the copy bends to the real place if that is another.
+ * 4. The copy lands and scrolls along with the page, the cover under it shows, and the copy fades off it.
  */
-let anchors = 0
-let anchorSet = false
-function anchorIn(scroller: HTMLElement): () => void {
-  if (anchors++ === 0 && getComputedStyle(scroller).position === 'static') {
-    scroller.style.position = 'relative'
-    anchorSet = true
-  }
-  let released = false
-  return () => {
-    if (released) return
-    released = true
-    if (--anchors === 0 && anchorSet) {
-      scroller.style.removeProperty('position')
-      anchorSet = false
-    }
+
+interface Flight {
+  id: string
+  src: string
+  copy: CoverCopy
+  /** The page it took off from has been replaced, or is wanted back (`restore`). */
+  left: (restore?: boolean) => void
+  /** Shows everything it hid. The copy itself is the caller's. */
+  end: () => void
+  /** Runs with `end`. */
+  shows: (() => void)[]
+}
+let air: Flight | null = null
+
+let handed: { id: string; cover: HandedCover } | null = null
+/** What the page before this one showed of the series, for its poster and title while it loads. */
+export const handedCover = (id: string | undefined): HandedCover | null => (handed && handed.id === id ? handed.cover : null)
+
+const POSTER_PLACE = 'maki-poster-place'
+const MAX_PLACES = 6
+/** Whatever moves the poster: the window, the sidebar, the reading direction, the text size. */
+function layoutNow(): string {
+  const root = document.documentElement
+  const main = document.getElementById('main')
+  const sidebar = main ? getComputedStyle(main).getPropertyValue('--app-shell-navbar-offset').trim() : ''
+  return [window.innerWidth, sidebar, root.dir, getComputedStyle(root).fontSize].join('|')
+}
+function readPlaces(): [string, CoverPlace][] {
+  try {
+    return JSON.parse(localStorage.getItem(POSTER_PLACE) ?? '[]') as [string, CoverPlace][]
+  } catch {
+    return []
   }
 }
-
-/**
- * Flies a copy of the cover from `from` (where it was on screen) into `target`, which stays hidden
- * until it lands.
- *
- * The copy lives in the page, not in the view transition's layer. That layer sits above everything
- * and is pinned to the viewport, so a flying snapshot covered the top bar and the sticky toolbars
- * and had to be chased from script as the page scrolled under it. Positioned in page coordinates at
- * z-index 1, the copy scrolls with the content for free, passes under the bars, and moves on a
- * transform alone, which the compositor keeps running while the new page is busy rendering.
- *
- * Built inside the update callback so the new page is captured with the copy at its start, and
- * started from the returned function once the transition is ready.
- */
-function flyCover(
-  from: DOMRect,
-  target: HTMLElement,
-): { decoded: Promise<unknown>; start: () => void; cancel: () => void } | null {
-  const img = target instanceof HTMLImageElement ? target : target.querySelector('img')
-  // A lazy card that has just remounted hasn't asked for its image yet, so currentSrc is still empty.
-  const src = img?.currentSrc || img?.src
-  if (!src) return null
-  // The installed iOS app scrolls <main> rather than the window (lib/pageScroll.ts), so the copy has
-  // to sit in <main> to move with it.
-  const scroller = pageScroller()
-  const host = scroller ?? document.body
-  const unanchor = scroller ? anchorIn(scroller) : () => {}
-  const origin = scroller
-    ? (() => {
-        const r = scroller.getBoundingClientRect()
-        return { left: r.left - scroller.scrollLeft, top: r.top - scroller.scrollTop }
-      })()
-    : { left: -window.scrollX, top: -window.scrollY }
-
-  const to = target.getBoundingClientRect()
-  const ghost = document.createElement('img')
-  ghost.className = 'cover-ghost'
-  ghost.src = src
-  ghost.alt = ''
-  Object.assign(ghost.style, {
-    left: `${to.left - origin.left}px`,
-    top: `${to.top - origin.top}px`,
-    width: `${to.width}px`,
-    height: `${to.height}px`,
-    borderRadius: getComputedStyle(target).borderTopLeftRadius,
-  })
-  const launch = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`
-  ghost.style.transform = launch
-  host.append(ghost)
-  target.style.visibility = 'hidden'
-
-  let ended = false
-  const end = () => {
-    if (ended) return
-    ended = true
-    target.style.removeProperty('visibility')
-    // The card underneath carries its title and badges, which the copy doesn't; a short fade hands over.
-    const cleanup = () => {
-      ghost.remove()
-      unanchor()
-    }
-    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS }).finished.then(cleanup, cleanup)
-  }
+/** Before the first series was opened in this layout: close enough to set off, and bent to the real place later. */
+function likelyPlace(): CoverPlace {
+  const sidebar = document.querySelector('.mantine-AppShell-navbar')?.getBoundingClientRect()
+  const bar = document.querySelector('.mantine-AppShell-header')?.getBoundingClientRect()
+  const taken = sidebar && sidebar.right > 0 && sidebar.left < window.innerWidth ? sidebar.width : 0
+  const start = taken + Math.max(20, (window.innerWidth - taken - 1600) / 2)
+  const phone = window.innerWidth < 768
+  const width = phone ? 104 : window.innerWidth <= 1100 ? 176 : 224
   return {
-    decoded: ghost.decode().catch(() => {}),
-    start: () => {
-      ghost.style.transform = 'none'
-      ghost.animate([{ transform: launch }, { transform: 'none' }], { duration: pacedMs(PAGE.coverFlight), easing: EASE_MOVE_CSS }).finished.then(end, end)
-    },
-    cancel: () => {
-      ghost.remove()
-      ended = true
-      target.style.removeProperty('visibility')
-      unanchor()
-    },
+    left: document.documentElement.dir === 'rtl' ? window.innerWidth - start - width : start,
+    top: Math.max(0, bar?.bottom ?? 0) + (phone ? 70 : 66),
+    width,
+    height: width * 1.5,
+    radius: 'var(--radius-hero)',
+  }
+}
+const posterPlace = () => readPlaces().find(([layout]) => layout === layoutNow())?.[1] ?? likelyPlace()
+function keepPosterPlace(place: CoverPlace) {
+  const layout = layoutNow()
+  const known = readPlaces()
+  const same = known.find(([key]) => key === layout)
+  if (same && !farApart(same[1], place)) return
+  try {
+    localStorage.setItem(
+      POSTER_PLACE,
+      JSON.stringify([[layout, place], ...known.filter(([key]) => key !== layout)].slice(0, MAX_PLACES)),
+    )
+  } catch { /* storage unavailable; the likely place has to do */ }
+}
+
+/** The cards series were opened from, for the way back to that history entry. */
+const openedFrom = new Map<string, { key: string; layout: string; at: CoverPlace }>()
+
+const opacityOf = (el: Element) => Number(getComputedStyle(el).opacity)
+
+function fadePage(): (restore: boolean) => void {
+  const parts = [...(document.getElementById('main')?.children ?? [])].filter(
+    (el) => !el.classList.contains('cover-ghost') && el.getClientRects().length > 0,
+  )
+  const timing = { easing: EASE_MOVE_CSS, fill: 'forwards' as const }
+  const fades = parts.map((el) => el.animate({ opacity: [opacityOf(el), 0] }, { ...timing, duration: pacedMs(PAGE.rise) }))
+  return (restore) => {
+    const reached = restore ? parts.map(opacityOf) : []
+    for (const fade of fades) fade.cancel()
+    if (restore) parts.forEach((el, i) => el.animate({ opacity: [reached[i], 1] }, { ...timing, fill: 'none', duration: pacedMs(DUR.fast) }))
   }
 }
 
-/**
- * The page change without a view transition, once the new page has committed. No fade: a page held
- * back for its fade showed blank for as long as its first frame took, and a fade started at the
- * commit was over before anything was drawn. Until the commit the old page stays up, since React
- * renders the new one as a transition. The cover flies once the poster has rendered and decoded.
- * Also the path of a page that committed too late for its view transition.
- */
-async function reveal(
-  from: DOMRect | undefined,
-  opening: string | null,
-  leaving: string | null,
-  release: ((fade: boolean) => void) | null,
-  token: number,
-) {
-  const needsCoverLayout = Boolean(from && release)
-  const settled = needsCoverLayout ? settleLayout() : 0
-  // ScrollMemory's restore runs in the commit's passive effects, and the landing spot depends on it.
-  await tick()
-  if (from && release) {
-    let incoming: HTMLElement | null = opening ? await posterReady(performance.now() + COMMIT_TIMEOUT_MS) : null
-    if (!opening && leaving) {
-      if (reapplyPendingScroll()) await tick()
-      incoming = linkedCover(leaving)
-      if (!incoming) {
-        await tick()
-        reapplyPendingScroll()
-        incoming = linkedCover(leaving)
-      }
-    }
-    const flight = incoming && token === navToken ? flyCover(from, incoming) : null
-    if (flight) {
-      await Promise.race([flight.decoded, tick(100)])
-      // The flight's copy starts on the same spot, so the held one can go in the same frame.
-      release(false)
-      flight.start()
-    } else release(true)
+// Past this the copy gives up on a page that doesn't come, and the old one shows again.
+const FLIGHT_PATIENCE_MS = 1500
+
+function takeOff(id: string, src: string, at: CoverPlace, from: HTMLElement | null, expected: CoverPlace | null): Flight {
+  const copy = copyCover(src, at)
+  const img = from instanceof HTMLImageElement ? from : from?.querySelector('img')
+  if (img) img.dataset.coverLanding = ''
+  if (expected) copy.flyTo(expected)
+  const showPage = fadePage()
+  let away = false
+  const flight: Flight = {
+    id,
+    src,
+    copy,
+    shows: [],
+    left: (restore = false) => {
+      if (away) return
+      away = true
+      window.clearTimeout(patience)
+      showPage(restore)
+      if (img) delete img.dataset.coverLanding
+    },
+    end: () => {
+      flight.left(true)
+      if (air === flight) air = null
+      for (const show of flight.shows) show()
+      flight.shows = []
+    },
   }
-  if (settled) requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
+  const patience = window.setTimeout(() => {
+    flight.end()
+    copy.fade()
+  }, FLIGHT_PATIENCE_MS)
+  air = flight
+  return flight
 }
 
+const nextFrame = () => new Promise<void>((resolve) => {
+  requestAnimationFrame(() => resolve())
+  // A tab in the background has no frames.
+  window.setTimeout(resolve, 100)
+})
+
 /**
- * Hides the cover the flight will land on while the held copy waits, so the new page doesn't show
- * the same cover twice before the flight hides its target. The page that holds it may not have
- * rendered yet, so covers are marked as they arrive. Marks rather than a `<style>`: adding one, and
- * removing it, restyled the whole page in Safari, 230 to 250 ms each time on a library of 550.
- * Returns its removal; it also lifts itself in case the flight never starts.
+ * Hides the cover the copy will land on. Its page may not have rendered yet, or render again on the
+ * way, so covers are marked as they arrive. Marks rather than a `<style>`: adding one, and removing it,
+ * restyled the whole page in Safari, 230 to 250 ms each time on a library of 550.
+ * Returns its removal; it also lifts itself in case the flight never ends.
  */
 function hideLanding(opening: string | null, leaving: string | null): () => void {
   const root = document.documentElement
@@ -469,7 +476,7 @@ function hideLanding(opening: string | null, leaving: string | null): () => void
       window.clearTimeout(timer)
       delete root.dataset.coverLanding
     }
-    const timer = window.setTimeout(show, 1500)
+    const timer = window.setTimeout(show, FLIGHT_PATIENCE_MS)
     return show
   }
   if (!leaving) return () => {}
@@ -491,99 +498,177 @@ function hideLanding(opening: string | null, leaving: string | null): () => void
     observer.disconnect()
     for (const img of hidden) delete img.dataset.coverLanding
   }
-  const timer = window.setTimeout(show, 1500)
+  const timer = window.setTimeout(show, FLIGHT_PATIENCE_MS)
   return show
 }
 
-/** Removes the held cover, while there is one. */
-let releaseHeld: ((fade: boolean) => void) | null = null
+// How long the copy looks for its place on the new page. A list left scrolled needs a few frames to
+// mount the row again; a card that a filter took away never comes.
+const LANDING_MS = { opening: 1000, returning: 250 }
 
-/**
- * Without a view transition the old page is gone the moment the route changes, so a copy of the cover
- * stays where it was until the new page has somewhere for it to fly. Returns its removal, which the
- * next page change calls if this one never got that far.
- */
-function holdCover(
-  snapshot: CoverSnapshot,
-  opening: string | null,
-  leaving: string | null,
-): (fade: boolean) => void {
-  if (!snapshot.src) return () => {}
-  const at = snapshot.rect
-  const held = document.createElement('img')
-  held.className = 'cover-ghost'
-  held.src = snapshot.src
-  held.alt = ''
-  Object.assign(held.style, {
-    position: 'fixed',
-    left: `${at.left}px`,
-    top: `${at.top}px`,
-    width: `${at.width}px`,
-    height: `${at.height}px`,
-    borderRadius: snapshot.borderRadius,
-  })
-  document.body.append(held)
-  const showLanding = hideLanding(opening, leaving)
-  const release = (fade: boolean) => {
-    if (releaseHeld !== release) return
-    releaseHeld = null
-    showLanding()
-    if (!fade) return held.remove()
-    const removeHeld = () => held.remove()
-    held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS }).finished.then(removeHeld, removeHeld)
+/** The new page is drawn, but not painted yet. */
+async function touchDown(flight: Flight, opening: string | null, leaving: string | null, expected: CoverPlace | null) {
+  const { copy } = flight
+  flight.left()
+  flight.shows.push(hideLanding(opening, leaving))
+  // Safari shows a page as heavy as the Library blank until it has painted it once, so there it just stands.
+  if (opening || !webkit) rise(true, false)
+  const settled = settleLayout()
+  const find = () => {
+    if (opening) return heroPoster()
+    reapplyPendingScroll()
+    return linkedCover(leaving!)
   }
-  releaseHeld = release
-  return release
+  const deadline = performance.now() + (opening ? LANDING_MS.opening : LANDING_MS.returning)
+  let target = find()
+  while (!target && air === flight && performance.now() < deadline) {
+    await nextFrame()
+    if (air === flight) target = find()
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
+  if (air !== flight) return
+  if (target) {
+    const place = placeOf(target)
+    if (opening && pageScrollTop() === 0) keepPosterPlace(place)
+    if (!expected || farApart(expected, place)) copy.flyTo(place)
+    await copy.landed()
+    if (air !== flight) return
+    copy.anchor()
+    // The page may have loaded, or its rows found their real height, since.
+    target = target.isConnected ? target : find()
+    if (target && onScreen(target) && farApart(copy.place(), placeOf(target))) {
+      copy.flyTo(placeOf(target))
+      await copy.landed()
+    }
+    const img = target instanceof HTMLImageElement ? target : target?.querySelector('img')
+    await Promise.race([img?.decode().catch(() => {}), tick(300)])
+    if (air !== flight) return
+  }
+  flight.end()
+  // The card underneath carries its title and badges, which the copy doesn't; a short fade hands over.
+  copy.fade()
+}
+
+/** Another press on the same series while its page is on the way: the address it left, for the page to go to. */
+let onTheWay: ((update: Update) => void) | null = null
+type Update = Parameters<Parameters<typeof appHistory.listen>[0]>[0]
+
+const push = appHistory.push
+// The link still stands on the page it leads away from, so to React Router the second press is a new
+// place, and Back would have to be pressed twice.
+appHistory.push = (to, state) => {
+  const here = appHistory.location
+  if (onTheWay && state == null && appHistory.createHref(to) === appHistory.createHref(here)) appHistory.replace(to, here.state)
+  else push(to, state)
 }
 
 const listen = appHistory.listen
 appHistory.listen = (listener) =>
   listen((update) => {
-    const token = ++navToken
     const from = shownPath
     const to = update.location.pathname
+    const fromKey = shownKey
     shownPath = to
+    shownKey = update.location.key
+    if (from === to && onTheWay) {
+      onTheWay(update)
+      return
+    }
+    const token = ++navToken
+    onTheWay = null
+    noteRoute(from, to)
     // Another tab may have flipped "Faster animations" since; the fade's length in theme.css keys off it.
     syncMotionPace()
-    if (from === to || (isReader(from) && isReader(to)) || (isDiscover(from) && isDiscover(to)) || disabled()) {
+    const inside = from === to || (isReader(from) && isReader(to)) || (isDiscover(from) && isDiscover(to))
+    const opening = inside ? null : seriesId(to)
+    const leaving = inside || opening ? null : seriesId(from)
+    const id = opening ?? leaving
+    const before = air
+    const again = before && before.id === id ? before : null
+    const remembered = opening ? consumeRememberedCover(opening) : null
+    if (!inside) rememberedCover = null
+    const cover = again || !id || remembered ? null : opening ? clickedCover(opening) : heroPoster()
+    const outgoing = remembered ?? (cover ? snapshotCover(id!, cover) : null)
+    if (!inside && !(again && opening)) {
+      handed = opening && outgoing ? { id: opening, cover: { src: outgoing.src, title: outgoing.title } } : null
+    }
+    const src = again?.src ?? outgoing?.src
+
+    const flies = id !== null && src && !disabled() && motionEnabled('coverMorph')
+    if (!flies && before) {
+      before.end()
+      before.copy.fade()
+    }
+    if (inside || disabled() || flies) {
       try {
         activeTransition?.skipTransition()
       } catch {
         // Already settled.
       }
       activeTransition = null
+    }
+    if (inside || disabled()) {
       listener(update)
       return
     }
-    releaseHeld?.(true)
-    const opening = seriesId(to)
-    const leaving = seriesId(from)
-    const morph = motionEnabled('coverMorph')
-    const remembered = morph && opening ? consumeRememberedCover(opening) : null
-    if (!remembered) rememberedCover = null
-    const outgoingEl = !morph || remembered ? null : opening ? clickedCover(opening) : leaving ? heroPoster() : null
-    const outgoing = remembered ?? (outgoingEl ? snapshotCover(outgoingEl) : null)
-    const fromRect = outgoing?.rect
 
-    // WebKit's view transitions show the new page as a still rather than live, so nothing that moves in
-    // the page during the cross-fade is seen: the flying cover sat still and jumped once the fade ended
-    // (issue #150), and the drift came out as a jump. A page change with a flying cover takes the path
-    // for browsers without the API, and the drift is left out of the cross-fade.
-    if (!document.startViewTransition || (webkit && outgoing && fromRect)) {
-      const release = outgoing && fromRect ? holdCover(outgoing, opening, leaving) : null
-      listener(update)
-      settle = () => {
-        settle = null
-        void reveal(fromRect, opening, leaving, release, token)
+    if (flies) {
+      const main = document.getElementById('main')
+      if (opening && outgoing) {
+        if (main?.contains(outgoing.el)) openedFrom.set(opening, { key: fromKey, layout: layoutNow(), at: outgoing.at })
+        else openedFrom.delete(opening)
       }
+      const card = leaving ? openedFrom.get(leaving) : undefined
+      const expected = opening
+        ? posterPlace()
+        : update.action === 'POP' && card?.key === update.location.key && card.layout === layoutNow()
+          ? card.at
+          : null
+      const flight = takeOff(id, src, again ? again.copy.place() : outgoing!.at, outgoing?.el ?? null, expected)
+      if (before) {
+        before.left()
+        before.end()
+        if (again) before.copy.remove()
+        else before.copy.fade()
+        air = flight
+      }
+      let latest = update
+      let sent = false
+      onTheWay = (next) => {
+        latest = next
+        if (sent) listener(next)
+      }
+      settle = (key) => {
+        // Another page, drawn late.
+        if (key !== undefined && key !== latest.location.key) return
+        settle = null
+        onTheWay = null
+        // After the commit's own layout effects, which scroll the page to where it belongs.
+        queueMicrotask(() => {
+          if (token !== navToken) return
+          if (air === flight) void touchDown(flight, opening, leaving, expected)
+          else rise(true)
+        })
+      }
+      const send = () => {
+        if (sent || token !== navToken) return
+        sent = true
+        listener(latest)
+        // Taken back before the page it left was drawn: that page still stands, and won't commit again.
+        if (latest.location.key === committedKey) settle?.(committedKey)
+      }
+      // The movement's first frame goes out before React takes the thread.
+      requestAnimationFrame(() => tick().then(send))
+      window.setTimeout(send, 100)
       return
     }
 
-    let flight: ReturnType<typeof flyCover> = null
+    if (!document.startViewTransition) {
+      listener(update)
+      return
+    }
+
     let settled = 0
-    // Set once the browser skips the transition: a hidden tab, or another navigation cutting in. The
-    // skip can land before the callback has built the flight, which would then never start or clear.
-    let skipped = false
     // Set when the new page did not commit in time, so the transition plays on the old one.
     let late = false
 
@@ -591,10 +676,7 @@ appHistory.listen = (listener) =>
     const transition = document.startViewTransition(() => {
       // A newer navigation (including one that bypassed transitions) already committed; do not
       // replay this older route over it.
-      if (token !== navToken) {
-        skipped = true
-        return
-      }
+      if (token !== navToken) return
       releaseTint = holdTint()
       listener(update)
       settle?.()
@@ -606,77 +688,46 @@ appHistory.listen = (listener) =>
           resolve()
         }
         // Out of patience: the transition plays with the old page standing, so the new one fades in
-        // when it does commit rather than popping in. Its cover was on screen until then, so it flies
-        // from there.
+        // when it does commit rather than popping in.
         const timer = window.setTimeout(() => {
           late = true
           done()
           settle = () => {
             settle = null
-            if (token !== navToken) return
-            const release = outgoing ? holdCover(outgoing, opening, leaving) : null
-            rise(true, !release)
-            if (release) void reveal(fromRect, opening, leaving, release, token)
+            if (token === navToken) rise(true)
           }
         }, COMMIT_TIMEOUT_MS)
         settle = done
       })
       return committed.then(async () => {
-        if (token !== navToken) {
-          skipped = true
-          return
-        }
-        if (late) return
-        const needsCoverLayout = Boolean(outgoing && (opening || leaving))
-        if (needsCoverLayout) settled = settleLayout()
+        if (late || token !== navToken) return
+        if (opening || leaving) settled = settleLayout()
         // Lets the commit's passive effects run first, ScrollMemory's restore among them, so the
         // new page is captured where it will sit.
         await tick()
         await pageDataReady(deadline)
-        let incoming: HTMLElement | null = null
-        if (outgoing && opening) incoming = await posterReady(deadline)
-        else if (outgoing && leaving && token === navToken) {
-          if (reapplyPendingScroll() && performance.now() < deadline) await tick()
-          incoming = linkedCover(leaving)
-          if (!incoming && token === navToken && performance.now() < deadline) {
-            await tick()
-            if (token === navToken && reapplyPendingScroll() && performance.now() < deadline) await tick()
-            incoming = linkedCover(leaving)
-          }
-        }
-        if (fromRect && incoming && !skipped && token === navToken) flight = flyCover(fromRect, incoming)
-        // The flight's image, and the new cover's tint so it can ease in with the cross-fade.
-        await Promise.race([
-          Promise.all([flight?.decoded, tintSettled()]),
-          tick(Math.max(0, deadline - performance.now())),
-        ])
-        if (flight) await Promise.race([flight.decoded, tick(DECODE_GRACE_MS)])
-        if (skipped || token !== navToken) flight?.cancel()
+        // The new cover's tint, so it can ease in with the cross-fade.
+        await Promise.race([tintSettled(), tick(Math.max(0, deadline - performance.now()))])
       })
     })
     activeTransition = transition
     transition.ready.then(
       () => {
         if (token !== navToken) {
-          flight?.cancel()
           releaseTint()
           return
         }
-        // The drift starts with the cross-fade so the two land together.
+        // The drift starts with the cross-fade so the two land together. WebKit's view transitions show the
+        // new page as a still, so there the drift came out as a jump.
         const go = () => {
           if (token !== navToken) return
-          if (flight) flight.start()
-          else if (!webkit && !late) rise(false)
+          if (!webkit && !late) rise(false)
           releaseTint()
         }
         if (fadeOnMainThread) holdFadeUntilCalm(go)
         else go()
       },
-      () => {
-        skipped = true
-        flight?.cancel()
-        releaseTint()
-      },
+      () => releaseTint(),
     )
     const finishTransition = () => {
       if (activeTransition === transition) activeTransition = null
@@ -691,7 +742,8 @@ appHistory.listen = (listener) =>
 export function PageTransitionCommit() {
   const { key } = useLocation()
   useLayoutEffect(() => {
-    settle?.()
+    committedKey = key
+    settle?.(key)
   }, [key])
   return null
 }

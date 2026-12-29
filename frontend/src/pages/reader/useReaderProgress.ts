@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { ApiError } from '../../api/client'
 import { flushProgress, saveProgress } from '../../api/reader'
+import { noteReaderExit } from '../../lib/readerExit'
 import type { ReadingClock } from './useReadingClock'
 
 const DEBOUNCE_MS = 1500
@@ -193,7 +194,11 @@ export function useReaderProgress(
       clearTimeout(timer.current)
       const run = () => {
         // Checked when it runs: on unmount that is after the save in flight, which may have failed.
-        if (!pending.current && clock.pending() === 0) return
+        if (!pending.current && clock.pending() === 0) {
+          // A save before this one wrote it all, but only this flush says that the pages may ask again.
+          if (!direct && opened.current?.written) flushedHandler.current?.()
+          return
+        }
         pending.current = false
         const seconds = clock.take()
         if (opened.current?.chapterId === id) opened.current.written = true
@@ -232,6 +237,7 @@ export function useReaderProgress(
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onPageHide)
       flush(false)
+      noteReaderExit(inflight.current)
     }
   }, [enabled, clock, holding])
 

@@ -46,6 +46,7 @@ import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, READING_PATHS, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
+import { useNavMark } from './lib/navMark'
 import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
@@ -105,9 +106,10 @@ const SourceDiscoveryAnnouncementModal = retryableLazy(() => import('./component
 const SeriesDetailPage = lazyRoute(
   () =>
     Promise.all([
-      import('./pages/SeriesDetailPage'),
+      import('./pages/series/SeriesDetailPage'),
       import('./styles/series.css'),
       import('./styles/hero-views.css'),
+      import('./styles/series-phone.css'),
       ensureCatalogGroup('series').catch(() => {}),
       ensureCatalogGroup('glossary').catch(() => {}),
       ensureCatalogGroup('ops').catch(() => {}),
@@ -259,8 +261,10 @@ function NavLinks({
 }) {
   const { pathname } = useLocation()
   const { _ } = useLinguiReact()
+  const { list, mark } = useNavMark(pathname, sections.flatMap((s) => s.items.map((item) => item.path)).join())
   return (
-    <Stack gap={22} className="nav-sections">
+    <Stack gap={22} className="nav-sections" ref={list}>
+      <span className="nav-mark" ref={mark} aria-hidden />
       {sections.map((section) => (
         <Stack key={section.label.id} gap={2}>
           <Text className="nav-section-label" mb={2}>

@@ -1,7 +1,7 @@
 import '../styles/discover.css'
 import { errorText } from '../api/errorText'
 import { smallCoverUrl } from '../lib/coverSrcSet'
-import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ActionIcon, Button, Group, SimpleGrid, Skeleton, Stack, Tabs, Text } from '@mantine/core'
@@ -112,8 +112,8 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Menu } from '../components/ui/Menu'
 import { PageHeader } from '../components/ui/PageHeader'
 import { RailSkeleton } from '../components/ui/RailSkeleton'
-import { DelayedLoader } from '../components/ui/DelayedLoader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { TabStage } from '../components/ui/TabStage'
 import { usePageState } from '../lib/pageState'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import {
@@ -129,7 +129,7 @@ import {
   type Density,
   type DensityPref,
 } from '../components/ui/viewPrefs'
-import { useTabFade } from '../lib/useTabSwitch'
+import { useTabPress, useTabState } from '../lib/tabStage'
 import { Callout } from '../components/ui/Callout'
 import { ListError } from '../components/ui/ListState'
 import { useShownInline } from '../lib/inlineErrors'
@@ -247,6 +247,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   const { t } = useLingui()
   const renderLabel = useLabel()
   const tabsId = useId()
+  const tabState = useTabState()
   const { data: library } = useSeriesLookup()
   const coverFor = useLibraryCoverLookup()
   const { data: rootFolders } = useRootFolders()
@@ -731,6 +732,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   return (
     <div className="discover-tab-body">
       {toolsTarget &&
+        tabState !== 'gone' &&
         createPortal(
           <>
             <ViewModeToggle value={prefs.viewMode} onChange={prefs.setViewMode} />
@@ -1583,7 +1585,7 @@ export default function DiscoverPage() {
     if (moved && !opened && expanded) setExpanded(null)
   }, [location.key, expanded])
 
-  const tabFade = useTabFade(expanded ? 'expanded' : active)
+  const [marked, press] = useTabPress(active)
   // Fetched once the page settles, so switching to either tab does not blank while its chunk loads.
   useEffect(
     () =>
@@ -1654,8 +1656,8 @@ export default function DiscoverPage() {
       {!expanded && (
         <Tabs
           className="discover-page-tabs"
-          value={active}
-          onChange={(v) => navigate(TAB_PATHS[(v as DiscoverTab) ?? 'browse'])}
+          value={marked}
+          onChange={(v) => v && press(v, () => navigate(TAB_PATHS[v as DiscoverTab]))}
           variant="unstyled"
           classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         >
@@ -1678,17 +1680,13 @@ export default function DiscoverPage() {
         </Tabs>
       )}
 
-      <div className="tab-panel-stage" {...tabFade}>
+      <TabStage value={active} again={expanded != null}>
         {active === 'recommended' ? (
           <RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />
         ) : active === 'taste' ? (
-          <Suspense fallback={<DelayedLoader />}>
-            <TasteTab />
-          </Suspense>
+          <TasteTab />
         ) : active === 'shortlist' ? (
-          <Suspense fallback={<DelayedLoader />}>
-            <ShortlistTab />
-          </Suspense>
+          <ShortlistTab />
         ) : (
           <DiscoverBrowseTab
             refreshNonce={refreshNonce}
@@ -1701,7 +1699,7 @@ export default function DiscoverPage() {
             onCloseExpanded={closeExpanded}
           />
         )}
-      </div>
+      </TabStage>
     </SurfaceFrame>
   )
 }

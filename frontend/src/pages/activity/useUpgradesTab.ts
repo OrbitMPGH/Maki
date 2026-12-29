@@ -16,7 +16,6 @@ import {
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
-import type { ActivityTab } from './shared'
 
 const UPGRADES_PAGE_SIZE = 25
 
@@ -50,7 +49,7 @@ function groupUpgradeHistory(rows: UpgradeHistoryRowDto[]): UpgradeHistoryEntry[
 }
 
 /** What the Upgrades tab holds. The page calls it, so all of it stays while another tab is open. */
-export function useUpgradesTab(tab: ActivityTab) {
+export function useUpgradesTab(active: boolean) {
   const renderLabel = useLabel()
   const { can } = useAuth()
   const isAdmin = can('Admin')
@@ -59,13 +58,12 @@ export function useUpgradesTab(tab: ActivityTab) {
   const canDownload = can('DownloadChapters')
 
   const [upgradesPage, setUpgradesPage] = useState(1)
-  const upgradesTabActive = tab === 'upgrades'
-  // Gated on the tab being open: an instance-wide cutoff evaluation is real work, and Queue is the
+  // Gated on the tab being open, or about to be: an instance-wide cutoff evaluation is real work, and Queue is the
   // tab most people leave open, so it shouldn't keep re-running one in the background.
-  const upgradesSummaryQuery = useUpgradesSummary(upgradesTabActive)
+  const upgradesSummaryQuery = useUpgradesSummary(active)
   const upgradesSummary = upgradesSummaryQuery.data
   const { data: upgradeSettings } = useUpgradeSettings(isAdmin)
-  const cutoffUnmetQuery = useCutoffUnmet(upgradesPage, UPGRADES_PAGE_SIZE, undefined, upgradesTabActive)
+  const cutoffUnmetQuery = useCutoffUnmet(upgradesPage, UPGRADES_PAGE_SIZE, undefined, active)
   const cutoffUnmet = cutoffUnmetQuery.data
   const upgradesPageCount = cutoffUnmet ? Math.ceil(cutoffUnmet.total / UPGRADES_PAGE_SIZE) : 0
 
@@ -74,7 +72,7 @@ export function useUpgradesTab(tab: ActivityTab) {
     upgradeHistoryPage,
     UPGRADE_HISTORY_PAGE_SIZE,
     undefined,
-    upgradesTabActive,
+    active,
   )
   const upgradeHistory = upgradeHistoryQuery.data
   const upgradeHistoryPageCount = upgradeHistory ? Math.ceil(upgradeHistory.total / UPGRADE_HISTORY_PAGE_SIZE) : 0

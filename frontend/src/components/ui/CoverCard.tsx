@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 import type { SeriesDto } from '../../api/types'
 import { seriesDownloadStateVisual, seriesProgressVisual, seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
 import { coverSrcSet, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { useLabel } from '../../i18n-context'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -179,7 +180,7 @@ export const CoverCard = memo(function CoverCard({
         }
       }}
     >
-      <div className="cover-poster">
+      <div className="cover-poster" style={coverWaitStyle(series.coverUrl)}>
         {series.coverUrl ? (
           <img
             {...coverReveal}

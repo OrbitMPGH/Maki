@@ -29,6 +29,7 @@ import {
   IconPackages,
 } from '../../lib/icons'
 import { OverflowButton } from '../../components/ui/OverflowButton'
+import { TabStage } from '../../components/ui/TabStage'
 import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { FilterMenuButton, FilterMultiMenuButton } from '../../components/ListControls'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -45,7 +46,6 @@ import { DelayedLoader } from '../../components/ui/DelayedLoader'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { useAuth } from '../../auth/AuthProvider'
-import { useTabFade } from '../../lib/useTabSwitch'
 import { errorText } from '../../api/errorText'
 import { fetchCustomSourceExport, useCustomSources, useDeleteCustomSource, type CustomSourceDefinition } from '../../api/customSources'
 import { CustomSourceWizard, type WizardMode } from './CustomSourceWizard'
@@ -601,7 +601,6 @@ export function ManageSourcesModal({
   const [refreshState, setRefreshState] = useState<'idle' | 'running' | 'done'>('idle')
   const [refreshGaveUp, setRefreshGaveUp] = useState(false)
   const [pane, setPane] = useState<Pane>('catalogue')
-  const paneFade = useTabFade(pane)
   const [search, setSearch] = useState('')
   const [stateFilter, setStateFilter] = useState<StateFilter>('all')
   const [contentFilter, setContentFilter] = useState<SourceContent[]>([])
@@ -1273,10 +1272,11 @@ export function ManageSourcesModal({
             </Tabs.List>
           </Tabs>
         )}
-        <div className="source-manager-body tab-panel-stage" {...paneFade}>
+        {/* Side by side in a wide window, where there are no tabs. */}
+        <TabStage value={narrow ? pane : 'catalogue'} className="source-manager-stage" bodyClassName="source-manager-body">
           {(!narrow || pane === 'catalogue') && catalogue}
           {(!narrow || pane === 'priority') && priorityRail}
-        </div>
+        </TabStage>
         <ModalFooter status={<DirtySummary turnedOn={turnedOn} turnedOff={turnedOff} orderChanged={orderChanged} />}>
           <Button variant="subtle" color="var(--neutral)" onClick={resetToDefaults} disabled={!sources}>
             <Trans>Reset to defaults</Trans>
