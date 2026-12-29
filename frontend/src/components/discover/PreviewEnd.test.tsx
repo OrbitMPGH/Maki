@@ -5,7 +5,7 @@ import { I18nProvider } from '@lingui/react'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const list = vi.hoisted(() => ({ saved: false, toggle: vi.fn() }))
+const list = vi.hoisted(() => ({ saved: false, toggle: vi.fn(async () => true) }))
 vi.mock('./shortlistActions', () => ({ useShortlistToggle: () => ({ saved: list.saved, usable: true, toggle: list.toggle }) }))
 const notForMe = vi.hoisted(() => vi.fn())
 vi.mock('./feedbackActions', () => ({ useNotForMe: () => notForMe }))
@@ -124,8 +124,17 @@ it('saves, says so, and closes', async () => {
   expect(calls.leave).toHaveBeenCalledOnce()
 })
 
+it('stays when the save is refused', async () => {
+  list.toggle.mockResolvedValueOnce(false)
+  await open()
+  await press('Shortlist')
+  await wait(700)
+  expect(calls.leave).not.toHaveBeenCalled()
+})
+
 it('stays when a title is taken off the shortlist', async () => {
   list.saved = true
+  list.toggle.mockResolvedValueOnce(false)
   await open()
   await press('Shortlisted')
   await wait(700)

@@ -156,7 +156,8 @@ export function useAddToLibrary(
         monitored: choices.monitorMode !== 'None',
         // Unset leaves the instance's default to the server.
         monitorNewItems: choices.monitorMode ?? undefined,
-        incognito,
+        // Unset leaves the content rating rules to the server, which knows the rating before this window does.
+        incognito: choices.incognito ?? undefined,
         addedFrom,
         clientMutationId: mutationId.current.id,
         upgradeProfileId: choices.upgradeProfileId ? Number(choices.upgradeProfileId) : null,
@@ -178,8 +179,7 @@ export function useAddToLibrary(
       return 'archived'
     }
     change({ adding: false, addedSeriesId: series.id })
-    if (animeResume && choices.markAnimeWatched) applyAnimeResume.mutate({ seriesId: series.id })
-    followAdd(
+    const mine = followAdd(
       ticket,
       series,
       { providerId: item.providerId, title, cover: item.thumbUrl ?? item.coverUrl },
@@ -191,6 +191,7 @@ export function useAddToLibrary(
       },
       queryClient,
     )
+    if (mine && animeResume && choices.markAnimeWatched) applyAnimeResume.mutate({ seriesId: series.id })
     return 'added'
   }
 

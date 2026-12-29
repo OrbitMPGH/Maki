@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · absent du disque"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} est masqué de vos recommandations et a quitté votre sélection."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "Impossible de mettre à jour {seriesTitle} : {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "Impossible de mettre à jour votre avis : {reason}"
@@ -23694,11 +23688,6 @@ msgstr "Aucun changement : toute la franchise était déjà masquée."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "Aucun changement : ce titre était déjà dans cet état."
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "Aucun changement : ce titre était déjà dans cet état. Il a aussi quitté votre sélection."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "Certaines vérifications ont échoué"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "Certains chapitres retirés n'ont pas été mis en file d'attente : {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "Pouce"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "Pouce vers le bas"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "Pouce baissé. {title} est sorti de vos recommandations et a quitté votre sélection."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

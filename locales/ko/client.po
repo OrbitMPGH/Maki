@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · 디스크에 없음"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title}은(는) 추천에서 숨겨졌고 찜 목록에서도 빠졌습니다."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "{seriesTitle}을(를) 업데이트할 수 없습니다: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "피드백을 업데이트하지 못했습니다: {reason}"
@@ -23694,11 +23688,6 @@ msgstr "변경 없음: 프랜차이즈 전체가 이미 숨겨져 있습니다."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "변경 없음: 이 작품은 이미 해당 상태였습니다."
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "변경 없음: 이 작품은 이미 그 상태였습니다. 찜 목록에서도 빠졌습니다."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "일부 검사에 실패했습니다"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "삭제했던 일부 챕터를 대기열에 넣지 못했습니다: {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "좋아요/싫어요"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "싫어요"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "싫어요. {title}은(는) 추천에서 빠졌고 찜 목록에서도 빠졌습니다."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

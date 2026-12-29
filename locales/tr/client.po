@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · diskte yok"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} önerilerinizden gizlendi ve kısa listenizden çıktı."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "{seriesTitle} güncellenemedi: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "Geri bildirim güncellenemedi: {reason}"
@@ -23694,11 +23688,6 @@ msgstr "Değişiklik yok: serinin tamamı zaten gizlenmiş."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "Değişiklik yok: bu başlık zaten bu durumdaydı."
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "Değişiklik yok: bu başlık zaten bu durumdaydı. Kısa listenizden de çıkarıldı."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "Bazı kontroller başarısız oldu"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "Kaldırılan bölümlerin bir kısmı kuyruğa alınamadı: {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "Beğeni işaretleri"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "Beğenmedim"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "Beğenilmedi. {title} önerilerinizden çıktı ve kısa listenizden kaldırıldı."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

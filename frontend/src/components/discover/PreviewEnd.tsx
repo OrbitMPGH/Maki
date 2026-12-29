@@ -168,8 +168,7 @@ export function PreviewEnd({
             }
             onClick={() => {
               if (leaving) return
-              if (!saved) setLeaving(true)
-              toggle()
+              void toggle().then((done) => done && setLeaving(true))
             }}
           >
             {saved ? <Trans>Shortlisted</Trans> : <Trans>Shortlist</Trans>}

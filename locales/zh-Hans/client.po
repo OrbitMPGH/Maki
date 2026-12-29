@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · 不在磁盘上"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} 已从你的推荐中隐藏，并已移出待读清单。"
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "无法更新 {seriesTitle}：{reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "无法更新反馈：{reason}"
@@ -23694,11 +23688,6 @@ msgstr "没有变化：整个系列已经隐藏。"
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "没有变化：此标题已经处于该状态。"
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "未作更改：此作品已处于该状态。也已移出待读清单。"
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "部分检查失败"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "部分已移除的章节未能加入队列：{queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "点赞/点踩"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "点踩"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "不喜欢。{title} 已不再出现在你的推荐中，并已移出待读清单。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

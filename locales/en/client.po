@@ -5002,10 +5002,6 @@ msgstr "{title} · {spokenState} · not on disk"
 msgid "{title} has no source"
 msgstr "{title} has no source"
 
-#: src/pages/discover/ShortlistTab.tsx
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} is hidden from your recommendations and left your shortlist."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr "{title} is next"
@@ -10982,7 +10978,6 @@ msgstr "Could not update {seriesTitle}: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 msgid "Could not update feedback: {reason}"
 msgstr "Could not update feedback: {reason}"
 
@@ -20065,10 +20060,6 @@ msgstr "No change: the whole franchise was already hidden."
 #: src/components/discover/feedbackActions.tsx
 msgid "No change: this title was already in that state."
 msgstr "No change: this title was already in that state."
-
-#: src/components/discover/feedbackActions.tsx
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "No change: this title was already in that state. It also left your shortlist."
 
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "No changes recorded yet."
@@ -29167,6 +29158,7 @@ msgstr "Some checks failed"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "Some removed chapters were not queued: {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "Some sources could not be searched"
 msgstr "Some sources could not be searched"
@@ -31895,10 +31887,6 @@ msgstr "Thumbs"
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "Thumbs down"
 msgstr "Thumbs down"
-
-#: src/pages/discover/ShortlistTab.tsx
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "Thumbs down. {title} is out of your recommendations and left your shortlist."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

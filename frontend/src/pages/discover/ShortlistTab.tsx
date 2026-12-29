@@ -31,7 +31,6 @@ import {
 } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
 import { errorText } from '../../api/errorText'
-import { currentFeedbackRevision, useMutateFeedback } from '../../api/recommendationFeedback'
 import { useSeriesRequests } from '../../api/requests'
 import {
   useAcknowledgeShortlistChange,
@@ -45,6 +44,7 @@ import { SortControl, type SortOption } from '../../components/ListControls'
 import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
+import { hideTitle, notForMe } from '../../components/discover/feedbackActions'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
 import { useAddToLibrary } from '../../components/discover/useAddToLibrary'
 import { Disclosure } from '../../components/ui/Disclosure'
@@ -61,9 +61,7 @@ import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { relativeTime } from '../../components/ui/time'
 import { useLabel } from '../../i18n-context'
 import { usePageState } from '../../lib/pageState'
-import { forget, useLastExit, willLeave } from '../../lib/reflow'
-import { notifications } from '../../lib/toast'
-import { randomUUID } from '../../lib/uuid'
+import { useLastExit } from '../../lib/reflow'
 import { Callout } from '../../components/ui/Callout'
 import { Tooltip } from '../../components/ui/Tooltip'
 
@@ -155,7 +153,6 @@ function ShortlistRow({
   const removeWithUndo = useRemoveWithUndo()
   const acknowledge = useAcknowledgeShortlistChange()
   const updateNote = useUpdateShortlistNote()
-  const feedback = useMutateFeedback()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const cancelled = useRef(false)
@@ -180,24 +177,7 @@ function ShortlistRow({
     if (draft.trim() !== (note ?? '').trim()) updateNote.mutate({ id: entry.mangaBakaId, note: draft })
   }
 
-  const leave = async (action: 'dislike' | 'hide') => {
-    const listed = [`shortlist:${feedbackId}`, `title:${feedbackId}`]
-    willLeave(...listed)
-    try {
-      const expectedRevision = await currentFeedbackRevision(queryClient, feedbackId)
-      await feedback.mutateAsync({ id: feedbackId, action, expectedRevision, clientMutationId: randomUUID() })
-      notifications.show({
-        message:
-          action === 'dislike'
-            ? t`Thumbs down. ${title} is out of your recommendations and left your shortlist.`
-            : t`${title} is hidden from your recommendations and left your shortlist.`,
-      })
-    } catch (error) {
-      forget(...listed)
-      const reason = errorText(error)
-      notifications.show({ color: 'var(--danger)', message: t`Could not update feedback: ${reason}` })
-    }
-  }
+  const leaving = { id: feedbackId, title, cover: item?.thumbUrl ?? item?.coverUrl }
 
   const change = statusChange ? seriesStatusVisual(statusChange.to) : null
   const totalChapters = item?.totalChapters ?? null
@@ -398,10 +378,10 @@ function ShortlistRow({
                 <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => (editAfterMenu.current = true)}>
                   <Trans>Edit note</Trans>
                 </Menu.Item>
-                <Menu.Item leftSection={<IconThumbDown size={16} />} onClick={() => void leave('dislike')}>
+                <Menu.Item leftSection={<IconThumbDown size={16} />} onClick={() => notForMe(queryClient, leaving)}>
                   <Trans>Not for me</Trans>
                 </Menu.Item>
-                <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => void leave('hide')}>
+                <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => hideTitle(queryClient, leaving)}>
                   <Trans>Hide this title</Trans>
                 </Menu.Item>
                 <Menu.Divider />
@@ -573,8 +553,7 @@ function ShortlistPreview({
         onOpen(item)
         onClose()
       }}
-      // The content rating decides whether it goes in as incognito, so without it the window asks instead.
-      add={detail ? add : { ...add, add: async () => 'skipped' }}
+      add={add}
       shortlistSource={null}
       onLeave={onClose}
     />

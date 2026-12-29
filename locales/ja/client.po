@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · ディスク上にありません"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title}はおすすめから非表示になり、ショートリストからも外れました。"
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "{seriesTitle}を更新できませんでした: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "フィードバックを更新できませんでした：{reason}"
@@ -23694,11 +23688,6 @@ msgstr "変更なし: シリーズ全体はすでに非表示になっていま�
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "変更なし: このタイトルはすでにその状態です。"
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "変更なし: この作品はすでにその状態でした。ショートリストからも外れました。"
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "一部の確認に失敗しました"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "削除した章の一部はキューに追加されませんでした：{queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "評価"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "低評価"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "低評価。{title}はおすすめから外れ、ショートリストからも外れました。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

@@ -125,7 +125,9 @@ it('sends no monitor mode that was not chosen, and starts over with the next tit
   expect(flow.monitorMode).toBe('Future')
   await add()
   expect(posted[0]).not.toHaveProperty('monitorNewItems')
-  expect(posted[0]).toMatchObject({ monitored: true, incognito: 'Off', upgradeProfileId: null })
+  // The rating isn't known here yet, and an "Off" would beat the rule the server has for it.
+  expect(posted[0]).not.toHaveProperty('incognito')
+  expect(posted[0]).toMatchObject({ monitored: true, upgradeProfileId: null })
   expect(flow).toMatchObject({ addedSeriesId: 70, seriesId: 70, adding: false })
   expect(await add()).toBe('skipped')
 

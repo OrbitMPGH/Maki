@@ -59,12 +59,25 @@ export async function sendFeedback(
     const result = await send(command)
     const revision = result.state.revision
     if (superseded?.()) return revision
+    const restoreEntries = async () => {
+      for (const entry of result.shortlistEntries ?? []) await executeRestoreShortlistEntry(client, entry)
+    }
     // A press that changes nothing still answers, or it looks like a dead button.
     if (!result.changed) {
-      notifications.show({
-        message: result.shortlistRemoved
-          ? t`No change: this title was already in that state. It also left your shortlist.`
-          : t`No change: this title was already in that state.`,
+      if (!result.shortlistRemoved) {
+        notifications.show({ message: t`No change: this title was already in that state.` })
+        return revision
+      }
+      // Hidden before and saved again since: what it did is take the title off the shortlist.
+      notifications.undo({
+        autoClose: 8000,
+        name: title ?? result.state.title ?? t`This title`,
+        cover: cover ?? result.state.coverUrl,
+        did: t`Left your shortlist`,
+        onUndo: () => {
+          willReturn(`shortlist:${id}`)
+          return restoreEntries()
+        },
       })
       return revision
     }
@@ -113,7 +126,7 @@ export async function sendFeedback(
       onUndo: async () => {
         if (removes) willReturn(...listed)
         await undo(undoing)
-        for (const entry of result.shortlistEntries ?? []) await executeRestoreShortlistEntry(client, entry)
+        await restoreEntries()
       },
     })
     return revision

@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · nie ma na dysku"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} jest ukryty w rekomendacjach i zniknął z Twojej krótkiej listy."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "Nie udało się zaktualizować {seriesTitle}: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "Nie udało się zaktualizować opinii: {reason}"
@@ -23694,11 +23688,6 @@ msgstr "Bez zmian: całe uniwersum było już ukryte."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "Bez zmian: ten tytuł był już w tym stanie."
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "Bez zmian: ten tytuł już był w tym stanie. Zniknął też z krótkiej listy."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "Niektóre sprawdzenia się nie powiodły"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "Niektórych usuniętych rozdziałów nie dodano do kolejki: {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "Kciuki"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "Kciuk w dół"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "Kciuk w dół. {title} nie pojawi się w rekomendacjach i zniknął z krótkiej listy."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

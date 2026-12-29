@@ -106,6 +106,19 @@ it('gives Undo the shortlist entry back, on a second try as well', async () => {
   expect(sent.filter((s) => s.method !== 'GET').at(-1)!.body).toMatchObject({ note: 'After the exams' })
 })
 
+it('offers Undo for a title that was hidden before and only leaves the shortlist', async () => {
+  const entry = { mangaBakaId: 5, title: 'Salt', note: 'After the exams' }
+  answers = [async () => json({ ...(await took()().json()), changed: false, eventId: null, shortlistRemoved: true, shortlistEntries: [entry] }), () => json(entry)]
+  press()
+  await vi.waitFor(() => expect(toast.undo).toHaveBeenCalledOnce())
+  expect(toast.show).not.toHaveBeenCalled()
+  const shown = toast.undo.mock.calls[0][0]
+  expect(shown.did).toBe('Left your shortlist')
+  await shown.onUndo()
+  expect(sent.at(-1)).toMatchObject({ method: 'POST', path: '/shortlist/5/restore', body: { note: 'After the exams' } })
+  expect(sent.some((s) => s.path.endsWith('/undo'))).toBe(false)
+})
+
 it('sends again against the current revision after a conflict, and the title stays hidden', async () => {
   revision = 7
   const seen: string[][] = []

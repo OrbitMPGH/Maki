@@ -4,8 +4,8 @@ description: Thumbs, hiding, the Manage signals list, and the never-show list th
 ---
 
 Each recommendation can be changed from its detail panel, which opens when you select its card.
-**Not for me** and **Hide this title** are also on the card itself: point at it, right-click it, or press
-and hold it on a phone.
+On the card itself, point at it for **Not for me**. Right-click it, or press and hold it on a phone,
+for a menu with **Hide this title** as well.
 For how the ranking works, see [How recommendations work](/Maki/guides/recommendations/how-it-works/).
 
 ## Thumbs up and thumbs down

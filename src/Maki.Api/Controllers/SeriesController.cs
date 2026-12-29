@@ -1145,11 +1145,12 @@ public class SeriesController(
             : CreatedAtAction(nameof(Get), new { id = result.Series.Id }, response);
     }
 
+    /// <param name="onlyWithoutFiles">Refuse once a chapter file has landed: what Undo of an add asks for.</param>
     [Authorize(Policy = Policies.DeleteSeries)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(
         int id, [FromQuery] bool deleteFiles, [FromServices] ChapterFileDeletion deletion, CancellationToken ct,
-        [FromQuery] bool permanent = false)
+        [FromQuery] bool permanent = false, [FromQuery] bool onlyWithoutFiles = false)
     {
         var bin = deletion.Bin;
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
@@ -1165,6 +1166,11 @@ public class SeriesController(
         if (await SeriesLocks.InFlight(db.DownloadQueue).AnyAsync(q => q.SeriesId == id, ct))
         {
             return this.Conflict(localizer, "error.series.activeDownloadDelete");
+        }
+
+        if (onlyWithoutFiles && await db.ChapterFiles.AnyAsync(f => f.SeriesId == id, ct))
+        {
+            return this.Conflict(localizer, "error.series.chapterOnDisk");
         }
 
         // Worked out while the rows that say what to delete still exist, and carried out after the
@@ -1539,6 +1545,12 @@ public class SeriesController(
             {
                 logger.LogWarning(ex, "Could not delete {Path} for removed series {SeriesId}", path, seriesId);
             }
+        }
+
+        // Somebody may have put a cover of their own there since the plan was made.
+        if (plan.MakiCover is { } planned && !coverService.IsMakiLibraryCover(seriesId, planned))
+        {
+            plan = plan with { MakiCover = null };
         }
 
         var stuck = new List<RecycleBinEntry>();

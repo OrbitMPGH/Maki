@@ -2047,8 +2047,16 @@ export function useAddSeries() {
 }
 
 /** Removes a series. Resolves to how many of its files could not be deleted. */
-export async function deleteSeriesRequest(id: number, deleteFiles: boolean, permanent = false): Promise<number> {
-  const answer = await apiDelete<{ failedFiles: number } | undefined>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`)
+export async function deleteSeriesRequest(
+  id: number,
+  deleteFiles: boolean,
+  permanent = false,
+  /** Has the server refuse once a chapter file has landed. */
+  onlyWithoutFiles = false,
+): Promise<number> {
+  const answer = await apiDelete<{ failedFiles: number } | undefined>(
+    `/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}${onlyWithoutFiles ? '&onlyWithoutFiles=true' : ''}`,
+  )
   followedAddsNews.removed(id)
   return answer?.failedFiles ?? 0
 }

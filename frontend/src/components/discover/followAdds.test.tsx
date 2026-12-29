@@ -28,7 +28,8 @@ vi.mock('../../api/signalr', () => ({
 
 import { followedAddsNews } from '../../lib/followedAdds'
 import { AppThemeProvider } from '../../theme-context'
-import { AppToaster } from '../../lib/toast'
+import { AppToaster, notifications } from '../../lib/toast'
+import { clearTabState } from '../../lib/pageState'
 import type { SeriesDto } from '../../api/types'
 import { beginAdd, followAdd, followedAdds, type Follower } from './followAdds'
 
@@ -131,6 +132,16 @@ it('says when nothing of what is there downloads', async () => {
   expect(button('Go to series')).toBeDefined()
 })
 
+it('looks at the queue as well when the match was over before the add answered', async () => {
+  answers['GET /queue'] = { items: [] }
+  const ticket = beginAdd('p1')
+  await send('sourceMatchFinished', { seriesId: 1, mappedCount: 2 })
+  await wait(3000)
+  followAdd(ticket, { id: 1, monitorNewItems: 'All' } as SeriesDto, { providerId: 'p1', title: 'Series 1', cover: null }, ADMIN, new QueryClient())
+  await wait(3000)
+  expect(words()).toEqual([['Added Series 1', 'Only new chapters download']])
+})
+
 it('asks a member nothing about the queue, and names the chapter when it is there', async () => {
   answers['GET /chapter'] = [
     { id: 8, number: 2, hasFile: true }, { id: 7, number: 1, hasFile: true }, { id: 6, number: 0.5, hasFile: false },
@@ -184,12 +195,13 @@ it('stops the downloads before it removes the series, and lets go of the queue',
   await press('Undo')
   await wait(1000)
   expect(asked).toEqual([
+    'GET /series/1',
     'GET /queue?page=1&pageSize=200&seriesId=1',
+    'GET /queue/pause',
     'PUT /queue/pause/series',
     'GET /queue?page=1&pageSize=200&seriesId=1',
     'DELETE /queue/1?blockRelease=false',
-    'GET /series/1',
-    'DELETE /series/1?deleteFiles=false&permanent=false',
+    'DELETE /series/1?deleteFiles=false&permanent=false&onlyWithoutFiles=true',
     'DELETE /queue/pause/series/1',
   ])
   expect(toasts()).toHaveLength(0)
@@ -217,17 +229,111 @@ it('puts the title back on the shortlist it was taken from', async () => {
   await add(1, ADMIN, { shortlistEntry: { mangaBakaId: 7, title: 'Series 1', note: 'from Kaya' } as SeriesDto['shortlistEntry'] })
   await press('Undo')
   await wait(1000)
-  expect(asked.slice(-2)).toEqual(['DELETE /series/1?deleteFiles=false&permanent=false', 'POST /shortlist/7/restore'])
+  expect(asked.slice(-2)).toEqual(['DELETE /series/1?deleteFiles=false&permanent=false&onlyWithoutFiles=true', 'POST /shortlist/7/restore'])
   expect(toasts()).toHaveLength(0)
 })
 
 it('never removes a series that has a file', async () => {
-  answers['GET /queue'] = { items: [] }
+  answers['GET /queue'] = { items: [queueRow(1, 'Downloading')] }
   answers['GET /series/1'] = { chapterFileCount: 1 }
   await add(1)
   await press('Undo')
   expect(words()).toEqual([['Series 1', 'Undo failed: A chapter is already on disk.']])
-  expect(asked.some((call) => call.startsWith('DELETE /series'))).toBe(false)
+  expect(asked).toEqual(['GET /series/1'])
+})
+
+it('takes a release off last, and not when a chapter landed meanwhile', async () => {
+  let files = 0
+  answers['GET /queue/pause'] = { series: [] }
+  answers['GET /queue'] = { items: [{ ...queueRow(1, 'Downloading'), protocol: 'torrent' }, queueRow(2, 'Downloading')] }
+  answers['GET /series/1'] = () => json({ chapterFileCount: files })
+  answers['DELETE /queue/2'] = () => {
+    files = 1
+    return json({})
+  }
+  await add(1)
+  await press('Undo')
+  expect(words()).toEqual([['Series 1', 'Undo failed: A chapter is already on disk.']])
+  expect(asked.filter((call) => /^(DELETE|POST)/.test(call))).toEqual([
+    'DELETE /queue/2?blockRelease=false', 'POST /queue/2/restore', 'DELETE /queue/pause/series/1',
+  ])
+})
+
+it('leaves a hold alone that was there before', async () => {
+  answers['GET /queue/pause'] = { series: [{ seriesId: 1, title: 'Series 1', until: null }] }
+  answers['GET /queue'] = { items: [queueRow(1, 'Queued')] }
+  answers['GET /series/1'] = { chapterFileCount: 0 }
+  answers['DELETE /series/1'] = () => json({ error: 'A download is running.' }, 409)
+  await add(1)
+  await press('Undo')
+  expect(words()).toEqual([['Series 1', 'Undo failed: A download is running.']])
+  expect(asked.some((call) => /^(PUT|DELETE) .queue.pause/.test(call))).toBe(false)
+})
+
+it('goes on when a row left the queue by itself', async () => {
+  answers['GET /queue/pause'] = { series: [] }
+  answers['GET /queue'] = { items: [queueRow(1, 'Downloading')] }
+  answers['DELETE /queue/1'] = () => json({ error: 'Not found' }, 404)
+  answers['GET /series/1'] = { chapterFileCount: 0 }
+  answers['DELETE /series/1'] = () => json({ error: 'A download is running.' }, 409)
+  await add(1)
+  await press('Undo')
+  expect(followedAdds.wasRemoved(1)).toBe(false)
+  expect(words()).toEqual([['Series 1', 'Undo failed: A download is running.']])
+  expect(asked.some((call) => call.endsWith('/restore'))).toBe(false)
+})
+
+it('drops an add whose answer comes after somebody else signed in', async () => {
+  const ticket = beginAdd('p1')
+  clearTabState()
+  const shortlistEntry = { mangaBakaId: 7, title: 'Series 1', note: 'from Kaya' } as SeriesDto['shortlistEntry']
+  expect(
+    followAdd(ticket, { id: 1, monitorNewItems: 'All', shortlistEntry, warnings: ['No folder.'] } as SeriesDto,
+      { providerId: 'p1', title: 'Series 1', cover: null }, ADMIN, new QueryClient()),
+  ).toBe(false)
+  await wait()
+  expect(document.querySelector('.maki-toast')).toBeNull()
+  expect(followedAdds.all()).toEqual([])
+})
+
+it('writes nothing more for an Undo once somebody else signed in', async () => {
+  answers['GET /series/1'] = () => {
+    clearTabState()
+    return json({ chapterFileCount: 0 })
+  }
+  await add(1)
+  await press('Undo')
+  expect(asked).toEqual(['GET /series/1'])
+})
+
+it('stays when a second add comes while another toast is in front', async () => {
+  await add(1)
+  await act(async () => void notifications.show({ message: 'Something else', autoClose: false }))
+  await wait()
+  await add(2)
+  await wait(1000)
+  expect(words()).toEqual([['2 series on their way', 'Series 1 and 1 more']])
+  expect(followedAdds.shown()).toHaveLength(2)
+})
+
+it('tells sources that could not be searched from sources without it', async () => {
+  await add(1)
+  await send('sourceMatchFinished', { seriesId: 1, mappedCount: 0, failedSources: ['mangadex'] })
+  expect(words()).toEqual([['Series 1', 'Some sources could not be searched']])
+  await send('sourceMatchFinished', { seriesId: 1, mappedCount: 0, failedSources: [] })
+  expect(words()).toEqual([['Series 1', 'No source has it yet']])
+})
+
+it('stops saying it downloads once its rows are off the queue', async () => {
+  answers['GET /queue'] = { items: [] }
+  await add(1)
+  await send('sourceMatchFinished', { seriesId: 1, mappedCount: 2 })
+  await send('queueUpdated', queueRow(1, 'Downloading'))
+  expect(words()).toEqual([['Series 1', 'Downloading Ch. 1']])
+  await send('queueUpdated', queueRow(1, 'Cancelled'))
+  await wait(3000)
+  expect(followedAdds.get(1)?.step).toBe('idle')
+  expect(followedAdds.marks().size).toBe(0)
 })
 
 it('reads each series once after a lost connection', async () => {
@@ -243,6 +349,17 @@ it('reads each series once after a lost connection', async () => {
   expect(followedAdds.get(1)?.step).toBe('noSource')
   expect(followedAdds.get(2)).toMatchObject({ step: 'ready', chapter: { number: '1' } })
   expect(followedAdds.get(3)).toBeUndefined()
+})
+
+it('forgets a download that ended while the connection was down', async () => {
+  answers['GET /series/1'] = { chapterFileCount: 0, sourceMatchPending: false }
+  answers['GET /queue'] = { items: [queueRow(1, 'Failed')] }
+  await add(1)
+  await send('sourceMatchFinished', { seriesId: 1, mappedCount: 2 })
+  await send('queueUpdated', queueRow(1, 'Downloading'))
+  hub.up()
+  await wait()
+  expect(words()).toEqual([['Series 1', 'The download failed']])
 })
 
 it('shows nothing over the reader, and the right state after it', async () => {
@@ -270,6 +387,9 @@ it('keeps the inbox from saying it again', async () => {
   expect(push('downloadFailed', 1)).toBe(false)
   expect(push('newChapterAvailable', 1)).toBe(false)
   expect(push('sourceMatchFinished', 2)).toBe(false)
+  followedAdds.leave()
+  // Nothing on screen says it any more.
+  expect(push('sourceMatchFinished', 1)).toBe(false)
   followedAdds.landed(1, { id: 7, number: '1', title: null })
   followedAdds.leave()
   expect(push('chapterDownloaded', 1, 7)).toBe(true)

@@ -9,7 +9,7 @@ import { deleteSeriesRequest, seriesRemoved, type SourceMatchState } from '../..
 import type { InboxPush } from '../../api/inbox'
 import { executeRestoreShortlistEntry } from '../../api/shortlist'
 import { onHubEvent, onHubUp, quietInboxToast } from '../../api/signalr'
-import type { ChapterDto, QueueHistoryDto, QueueItemDto, SeriesDto } from '../../api/types'
+import type { ChapterDto, QueueHistoryDto, QueueItemDto, QueuePauseDto, SeriesDto } from '../../api/types'
 import { chapterLabel } from '../../format'
 import { announce } from '../../lib/announce'
 import { listenForFollowedAdds, setFollowedMarks, shownPathname } from '../../lib/followedAdds'
@@ -49,6 +49,8 @@ export interface Follower {
 
 let who: Follower = { hearsQueue: false, mayRemove: false, mayStopQueue: false, mayChooseSource: false }
 let client: QueryClient | null = null
+/** Goes up when somebody else signs in, so nothing begun before is finished in their name. */
+let session = 0
 
 /* --- What it is fed from -------------------------------------------------- */
 
@@ -109,9 +111,11 @@ async function catchUp({ seriesId, found }: FollowedAdd) {
     if (found === null && who.mayChooseSource) {
       followedAdds.matchFinished(seriesId, (await api<unknown[]>(`/sourcemapping?seriesId=${seriesId}`)).length)
     }
-    lookSoon(seriesId)
+    // What it remembers may be long over, so the queue is read even if a row seemed to run.
+    if (who.hearsQueue) followedAdds.queue(seriesId, (await queueRows(seriesId)).map(followRow))
+    else lookSoon(seriesId)
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) followedAdds.forget(seriesId)
+    if (isGone(error)) followedAdds.forget(seriesId)
   }
 }
 
@@ -122,10 +126,13 @@ function listen() {
     onHubEvent('sourceMatchProgress', (event: { seriesId: number; sourceName: string; state: SourceMatchState }) =>
       followedAdds.source(event.seriesId, event.sourceName, event.state),
     ),
-    onHubEvent('sourceMatchFinished', ({ seriesId, mappedCount }: { seriesId: number; mappedCount: number }) => {
-      followedAdds.matchFinished(seriesId, mappedCount)
-      if (mappedCount > 0) lookSoon(seriesId)
-    }),
+    onHubEvent(
+      'sourceMatchFinished',
+      ({ seriesId, mappedCount, failedSources }: { seriesId: number; mappedCount: number; failedSources?: string[] }) => {
+        followedAdds.matchFinished(seriesId, mappedCount, failedSources?.length)
+        if (mappedCount > 0) lookSoon(seriesId)
+      },
+    ),
     onHubEvent('queueUpdated', (item: QueueItemDto) => {
       followedAdds.row(item.seriesId, followRow(item))
       if (isQuiet(followedAdds.get(item.seriesId))) lookSoon(item.seriesId)
@@ -138,6 +145,7 @@ function listen() {
     }),
     followedAdds.subscribe(refresh),
     onTabStateCleared(() => {
+      session++
       stop?.()
       followedAdds.clear()
       refresh()
@@ -160,14 +168,14 @@ function listen() {
   }
 }
 
-/** The match and the first chapters are what the toast of an add is about. */
+/** What the toast of an add says itself. Once it is gone, the inbox has the word on how the match went. */
 function saysAgain(item: InboxPush): boolean {
   const add = item.seriesId === null ? undefined : followedAdds.get(item.seriesId)
   if (!add) return false
   const inToast = followedAdds.shown().includes(add)
   switch (item.type) {
     case 'sourceMatchFinished':
-      return true
+      return inToast
     case 'smartDownloadQueued':
     case 'chapterDownloaded':
       return !add.over || inToast || (item.chapterId !== null && item.chapterId === add.chapter?.id)
@@ -191,6 +199,7 @@ export const dropAdd = (ticket: object) => followedAdds.drop(ticket)
 /**
  * Says that a title is in the library now, and follows it until it can be read. A series is created even
  * when its folder could not be: that is a success with a warning, which stays until it is closed.
+ * False when somebody else has signed in since the press, who must hear nothing of it.
  */
 export function followAdd(
   ticket: object,
@@ -198,7 +207,8 @@ export function followAdd(
   shown: { providerId: string; title: string; cover: string | null },
   by: Follower,
   queryClient: QueryClient,
-): void {
+): boolean {
+  if (!followedAdds.expects(ticket)) return false
   who = by
   client = queryClient
   const warnings = series.warnings ?? []
@@ -207,33 +217,61 @@ export function followAdd(
     notifications.show({ title: t`Added ${title}`, message: warnings.join(' '), color: 'var(--warn)', autoClose: false })
   }
   followedAdds.follow(ticket, { ...shown, seriesId: series.id, mode: series.monitorNewItems, shortlistEntry: series.shortlistEntry }, warnings.length > 0)
+  // The match can be over before the answer is here, and nothing else would ask the queue then.
+  if (isQuiet(followedAdds.get(series.id))) lookSoon(series.id)
+  return true
 }
+
+const isGone = (error: unknown) => error instanceof ApiError && error.status === 404
 
 /**
  * Takes the series out of the library again, and never a file. The server refuses while a worker holds one
  * of its downloads, so those are stopped first, with the rest of its queue held so that none takes their place.
+ * A release can't be put back, so it goes last, when nothing else speaks against the Undo.
  */
 async function undoAdd(seriesId: number): Promise<void> {
+  const mine = session
+  const mayGoOn = () => {
+    if (session !== mine) throw new Error('Somebody else signed in')
+  }
+  const refuseFiles = async () => {
+    const series = await api<SeriesDto>(`/series/${seriesId}`)
+    if (series.chapterFileCount > 0) throw new Error(t`A chapter is already on disk.`)
+    mayGoOn()
+  }
   const shortlisted = followedAdds.get(seriesId)?.shortlistEntry
   followedAdds.undoing(seriesId)
   const cancelled: number[] = []
   let held = false
   try {
+    await refuseFiles()
     if (who.mayStopQueue && (await queueRows(seriesId)).length > 0) {
-      await apiPut('/queue/pause/series', { seriesId })
-      held = true
+      // A hold somebody set before stays theirs.
+      const { series: paused } = await api<QueuePauseDto>('/queue/pause')
+      mayGoOn()
+      if (!paused?.some((one) => one.seriesId === seriesId)) {
+        await apiPut('/queue/pause/series', { seriesId })
+        held = true
+      }
+      const rows = (await queueRows(seriesId)).map(followRow)
+      for (const row of rows.filter((one) => !one.release && isRunning(one))) {
+        mayGoOn()
+        if (await takeOffQueue(row.id)) cancelled.push(row.id)
+      }
       // A torrent would go on in its client without its row.
-      for (const row of (await queueRows(seriesId)).map(followRow).filter((one) => one.release || isRunning(one))) {
-        await apiDelete(`/queue/${row.id}?blockRelease=false`)
-        if (!row.release) cancelled.push(row.id)
+      const releases = rows.filter((one) => one.release)
+      if (releases.length > 0) await refuseFiles()
+      for (const row of releases) {
+        mayGoOn()
+        await takeOffQueue(row.id)
       }
     }
-    const series = await api<SeriesDto>(`/series/${seriesId}`)
-    if (series.chapterFileCount > 0) throw new Error(t`A chapter is already on disk.`)
-    await deleteSeriesRequest(seriesId, false)
+    mayGoOn()
+    // The server looks for a file once more, under its own lock.
+    await deleteSeriesRequest(seriesId, false, false, true)
     if (client) {
       seriesRemoved(client, seriesId)
-      if (shortlisted) {
+      if (shortlisted && session === mine) {
         // The series is gone either way, so this failing doesn't make it a failed Undo.
         await executeRestoreShortlistEntry(client, shortlisted).catch((error: unknown) =>
           notifications.show({
@@ -245,7 +283,7 @@ async function undoAdd(seriesId: number): Promise<void> {
       }
     }
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
+    if (isGone(error)) {
       followedAdds.forget(seriesId)
       return
     }
@@ -254,6 +292,17 @@ async function undoAdd(seriesId: number): Promise<void> {
   } finally {
     // The hold is kept by id, so it goes with a removed series too.
     if (held) await apiDelete(`/queue/pause/series/${seriesId}`).catch(() => {})
+  }
+}
+
+/** False when the row had left the queue by itself. */
+async function takeOffQueue(rowId: number): Promise<boolean> {
+  try {
+    await apiDelete(`/queue/${rowId}?blockRelease=false`)
+    return true
+  } catch (error) {
+    if (isGone(error)) return false
+    throw error
   }
 }
 
@@ -338,7 +387,7 @@ function viewOfOne(add: FollowedAdd): View {
         action: 'series',
       }
     case 'noSource':
-      return { ...view, line: t`No source has it yet`, tone: 'warn', action: who.mayChooseSource ? 'sources' : 'series' }
+      return { ...view, line: add.unsearched > 0 ? t`Some sources could not be searched` : t`No source has it yet`, tone: 'warn', action: who.mayChooseSource ? 'sources' : 'series' }
     case 'failed':
       return { ...view, line: t`The download failed`, tone: 'danger', action: 'series' }
     case 'ready': {
@@ -404,6 +453,8 @@ interface Up {
   /** What it was about when it was drawn last. */
   adds: readonly FollowedAdd[]
   topic: string
+  /** The toast it stands in now. A copy in front takes over, and the old one going is no answer from anybody. */
+  drawn: object
 }
 
 let up: Up | null = null
@@ -444,7 +495,7 @@ function refresh() {
   const joined = !up || adds.some((add) => !up?.adds.some((one) => one.seriesId === add.seriesId))
   const said = up?.topic
   if (!up) {
-    const mine: Up = { id: null, adds, topic, clock: new UndoClock(actionTime(), () => gone(mine)) }
+    const mine: Up = { id: null, adds, topic, drawn: {}, clock: new UndoClock(actionTime(), () => gone(mine)) }
     up = mine
   } else {
     up.adds = adds
@@ -455,15 +506,13 @@ function refresh() {
   else up.clock.release('undo')
   if (said !== topic) {
     const mine = up
-    // A copy under a new id leaves the old one to go, which is no answer from anybody.
-    let drawing = true
+    const drawn = (mine.drawn = {})
     mine.id = notifications.own(mine.id, <FollowToast clock={mine.clock} onClose={() => gone(mine)} />, {
       front: joined,
       onDismiss: () => {
-        if (!drawing) gone(mine)
+        if (mine.drawn === drawn) gone(mine)
       },
     })
-    drawing = false
     announce(`${title}. ${line}`)
   }
 }

@@ -30,7 +30,9 @@
 }
 /* A long press opens the card's menu, not the browser's own for text and pictures. */
 @media (pointer: coarse) {
-  .discover-card {
+  .discover-card,
+  .discover-row,
+  .wide-card {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
@@ -195,12 +197,15 @@
   outline-offset: 2px;
 }
 @media (hover: hover) and (pointer: fine) {
+  /* Out of reach too: a finger on a touchscreen laptop would press a button it can't see. */
   .discover-card-tool {
     opacity: 0;
+    pointer-events: none;
   }
   .discover-card:hover .discover-card-tool,
   .discover-card:has(:focus-visible) .discover-card-tool {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 /* A finger has no hover: Save stands there all the time, on the score's plate until it is on. */

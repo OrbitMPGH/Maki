@@ -28,10 +28,9 @@ To be told when a new week arrives, turn on **Discover Weekly is ready** in the 
 
 ## Based on your recent activity
 
-Under **Because you read**, it shows covers of up to six series you read most recently, each
-linking to its series page. Series in full incognito are skipped, and titles you thumbed down,
-rated low or ignored as a seed are left out. **Show all** keeps the covers on top, and pressing one
-shows only its picks.
+Under **Because you read**, it shows covers of up to six series you read most recently. Press
+one to see only its picks, here and under **Show all**. Series in full incognito are skipped, and titles
+you thumbed down, rated low or ignored as a seed are left out.
 
 ![The Based on your recent activity rail with Because you read chips for recent series above cards that name each pick's link, such as Spin-off of or Sequel to](../../../../assets/ui/discover/rail.webp)
 

@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · nicht auf der Festplatte"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} ist aus deinen Empfehlungen ausgeblendet und von deiner Merkliste entfernt."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "{seriesTitle} konnte nicht aktualisiert werden: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "Feedback konnte nicht aktualisiert werden: {reason}"
@@ -23694,11 +23688,6 @@ msgstr "Keine Änderung: Das gesamte Franchise war bereits ausgeblendet."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "Keine Änderung: Dieser Titel hatte diesen Status bereits."
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "Keine Änderung: Dieser Titel war schon in diesem Zustand. Er ist auch von deiner Merkliste verschwunden."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "Einige Prüfungen sind fehlgeschlagen"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "Einige entfernte Kapitel wurden nicht in die Warteschlange gestellt: {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "Daumen"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "Daumen runter"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "Daumen runter. {title} ist aus deinen Empfehlungen und von deiner Merkliste verschwunden."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

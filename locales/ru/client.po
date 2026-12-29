@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · нет на диске"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} скрыт из рекомендаций и убран из шорт-листа."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "Не удалось обновить {seriesTitle}: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "Не удалось обновить отзыв: {reason}"
@@ -23694,11 +23688,6 @@ msgstr "Без изменений: вся франшиза уже была ск�
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "Без изменений: это название уже было в этом состоянии."
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "Без изменений: это название уже было в таком состоянии. Также удалено из шорт-листа."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "Некоторые проверки не пройдены"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "Некоторые удалённые главы не попали в очередь: {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "Лайки"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "Дизлайк"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "Не нравится. {title} исключён из рекомендаций и убран из шорт-листа."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx

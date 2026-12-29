@@ -55,6 +55,8 @@ export interface FollowedAdd extends NewFollow {
   sources: Readonly<Record<string, SourceMatchState>>
   /** How many sources have it. Null until the match is over. */
   found: number | null
+  /** Sources that could not be searched, so "none has it" would claim too much. */
+  unsearched: number
   rows: ReadonlyMap<number, FollowRow>
   /** The row a download step is about. */
   current: FollowRow | null
@@ -197,14 +199,20 @@ export class FollowedAdds {
     this.emit()
   }
 
+  /** Whether the ticket still counts. It doesn't once somebody else signed in. */
+  expects(ticket: object): boolean {
+    return this.adding.has(ticket)
+  }
+
   /** The series is in the library. `quiet` follows it without a toast until a chapter is ready. */
   follow(ticket: object, series: NewFollow, quiet = false): void {
-    this.adding.delete(ticket)
+    if (!this.adding.delete(ticket)) return
     let add: FollowedAdd = {
       ...series,
       step: 'added',
       sources: {},
       found: null,
+      unsearched: 0,
       rows: new Map(),
       current: null,
       landed: [],
@@ -227,11 +235,11 @@ export class FollowedAdds {
     })
   }
 
-  matchFinished(seriesId: number, found: number): void {
+  matchFinished(seriesId: number, found: number, unsearched = 0): void {
     this.change(seriesId, (add) => {
       const open = add.step === 'added' || add.step === 'matching' || add.step === 'noSource'
       const step = !open ? add.step : found === 0 ? 'noSource' : add.mode === 'None' ? 'idle' : 'matching'
-      return { ...add, found, step }
+      return { ...add, found, unsearched, step }
     })
   }
 
@@ -245,10 +253,12 @@ export class FollowedAdds {
       // A finished row is off the queue but still says which number its chapter has.
       const done = [...add.rows.values()].filter((row) => row.status === 'Completed')
       const next = this.withRows(add, new Map([...done, ...rows].map((row) => [row.id, row])))
-      if (next.current && isRunning(next.current)) return next
+      if (runningRow(next)) return next
       if (next.step === 'ready' || next.step === 'idle' || next.found === 0) return next
       if (rows.some((row) => HELD.has(row.status))) return next.step === 'downloading' ? next : { ...next, step: 'waiting' }
       if (rows.length > 0) return { ...next, step: 'failed' }
+      // It had rows and none of them finished, so somebody took them off the queue.
+      if (add.rows.size > 0 && done.length === 0) return { ...next, step: 'idle', current: null }
       if (next.step !== 'matching' || next.found === null) return next
       // Smart queues its first chapters once the sources are measured. The other modes queue only what is
       // released from now on, so the chapters that are there wait for somebody to press Download.

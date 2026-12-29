@@ -5750,11 +5750,6 @@ msgstr "{title} · {spokenState} · no está en el disco"
 msgid "{title} has no source"
 msgstr ""
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "{title} is hidden from your recommendations and left your shortlist."
-msgstr "{title} está oculto de tus recomendaciones y salió de tu lista corta."
-
 #: src/pages/activity/useQueueTab.ts
 msgid "{title} is next"
 msgstr ""
@@ -12873,7 +12868,6 @@ msgstr "No se pudo actualizar {seriesTitle}: {reason}"
 
 #: src/components/discover/feedbackActions.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
-#: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Could not update feedback: {reason}"
 msgstr "No se pudo guardar la valoración: {reason}"
@@ -23694,11 +23688,6 @@ msgstr "Sin cambios: toda la franquicia ya estaba oculta."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "Sin cambios: este título ya estaba en ese estado."
-
-#: src/components/discover/feedbackActions.tsx
-#, fuzzy
-msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr "Sin cambios: este título ya estaba así. También salió de tu lista corta."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -34524,6 +34513,7 @@ msgstr "Algunas comprobaciones han fallado"
 msgid "Some removed chapters were not queued: {queueError}"
 msgstr "Algunos capítulos eliminados no se pusieron en cola: {queueError}"
 
+#: src/components/discover/followAdds.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Some sources could not be searched"
@@ -37763,11 +37753,6 @@ msgstr "Pulgares"
 #, fuzzy
 msgid "Thumbs down"
 msgstr "Pulgar hacia abajo"
-
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Thumbs down. {title} is out of your recommendations and left your shortlist."
-msgstr "No me gusta. {title} sale de tus recomendaciones y de tu lista corta."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
