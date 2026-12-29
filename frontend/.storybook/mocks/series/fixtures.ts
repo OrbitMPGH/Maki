@@ -20,6 +20,7 @@ import type {
   SourceSearchResult,
 } from '../../../src/api/hooks'
 import type { ChapterProgressDto } from '../../../src/api/reader'
+import type { SeriesStory, SeriesStoryItem, StoryRelation } from '../../../src/api/seriesStory'
 import type { DirectReleaseDto } from '../../../src/api/directReleases'
 import type { SeriesAnimeResume } from '../../../src/api/animeResume'
 import type {
@@ -434,6 +435,7 @@ export function sourceOrderFor(id: number): SourceOrderDto {
     qualityOrder: enabled.map((r) => r.id),
     tiers: Object.fromEntries(rows.map((r, i) => [r.id, i === 0 ? 'official' : 'aggregator'])) as SourceOrderDto['tiers'],
     demoted: {},
+    lastChapters: Object.fromEntries(rows.map((r, i) => [r.id, 142 - i])),
   }
 }
 
@@ -573,14 +575,43 @@ export function recommendationItem(entry: CatalogueEntry, extra: Partial<Recomme
   }
 }
 
-export function relatedItems(id: number): RecommendationItem[] {
+/** A prequel you own, this series, then a sequel, a side story and a spin-off you don't. */
+export function storyFor(id: number): SeriesStory {
   const others = catalogue.filter((s) => s.id !== id)
-  const from = seriesById(id).title
-  return [
-    recommendationItem(others[2], { relationKind: 'Sequel', relatedToTitle: from }),
-    recommendationItem(others[5], { relationKind: 'Spin-off', relatedToTitle: from }),
-    recommendationItem(others[8], { relationKind: 'Side story', relatedToTitle: from }),
-  ]
+  const offer = (index: number, relation: StoryRelation, order: number): SeriesStoryItem => ({
+    order,
+    relation,
+    here: false,
+    owned: false,
+    item: recommendationItem(others[index]),
+  })
+  const owned = (entry: CatalogueEntry, relation: StoryRelation, order: number, here: boolean): SeriesStoryItem => ({
+    order,
+    relation,
+    here,
+    owned: true,
+    seriesId: entry.id,
+    title: entry.title,
+    coverUrl: cover(entry.id),
+    read: 12,
+    readable: 48,
+  })
+  return {
+    whole: true,
+    items: [
+      owned(others[0], 'Prequel', 1, false),
+      owned(seriesById(id), 'Main story', 2, true),
+      offer(8, 'Sequel', 3),
+      offer(9, 'Side story', 4),
+      offer(10, 'Spin-off', 5),
+    ],
+  }
+}
+
+/** Side stories alone: no order to read in. */
+export function sideStoriesFor(id: number): SeriesStory {
+  const { items } = storyFor(id)
+  return { whole: false, items: items.filter((item) => item.here || item.relation === 'Side story' || item.relation === 'Spin-off') }
 }
 
 export function similarItems(id: number): RecommendationItem[] {
@@ -800,6 +831,8 @@ export function relinkPlan(seriesId: number): RelinkPlan {
     supersededCount: 1,
     supersededBytes: 124_000_000,
     unrecognized: 1,
+    problem: null,
+    emptyFolders: [],
     files: [
       {
         relativePath: `${title} v01.cbz`,
@@ -827,7 +860,7 @@ export function relinkPlan(seriesId: number): RelinkPlan {
         isVolume: false,
         recognized: true,
         confidence: 'fileName',
-        chapters: ['1'],
+        chapters: [],
         gains: [],
         loses: [{ id: 1010, label: 'Ch.1' }],
         superseded: true,
@@ -851,9 +884,11 @@ export function relinkPlan(seriesId: number): RelinkPlan {
     chapters: [
       { id: 1010, label: 'Ch.1', number: 1, state: 'movesToVolume', toLabel: 'Vol.1' },
       { id: 1020, label: 'Ch.2', number: 2, state: 'becomesReadable', toLabel: 'Vol.1' },
-      { id: 1030, label: 'Ch.3', number: 3, state: 'unchanged', toLabel: null },
-      { id: 1040, label: 'Ch.4', number: 4, state: 'availableNotLinked', toLabel: null },
-      { id: 1050, label: 'Ch.5', number: 5, state: 'missing', toLabel: null },
+      { id: 1030, label: 'Ch.3', number: 3, state: 'becomesReadable', toLabel: 'Vol.1' },
+      ...[4, 5, 6, 7, 8, 9].map((n) => ({ id: 1000 + n * 10, label: `Ch.${n}`, number: n, state: 'unchanged' as const, toLabel: null })),
+      { id: 1100, label: 'Ch.10', number: 10, state: 'availableNotLinked', toLabel: null },
+      { id: 1110, label: 'Ch.11', number: 11, state: 'missing', toLabel: null },
+      { id: 1120, label: 'Ch.12', number: 12, state: 'missing', toLabel: null },
     ],
   }
 }

@@ -389,6 +389,16 @@ export const VolumeHeader = volumeStory({ volume: 1, chapters: chapters.slice(0,
 
 export const VolumeHeaderCollapsed = volumeStory({ volume: 1, chapters: chapters.slice(0, 9) }, { collapsed: true })
 
+/** Folded because it is finished: one line with its count. */
+export const VolumeHeaderFinished = volumeStory(
+  { volume: 1, chapters: chapters.slice(0, 9) },
+  {
+    collapsed: true,
+    done: true,
+    readProgress: new Map(progressFor(1, chapters.slice(0, 9).map((c) => ({ ...c, hasFile: true })), 9).map((p) => [p.chapterId, p])),
+  },
+)
+
 export const VolumeHeaderMixedWantedAndMissing = volumeStory({
   volume: 2,
   chapters: chapters.slice(9, 18).map((c, i) => (i % 3 === 0 ? { ...c, wanted: false, hasFile: false } : c)),

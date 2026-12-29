@@ -6,6 +6,7 @@ import { IconChevronDown, IconTrash, IconX, type Icon } from '../../lib/icons'
 import { announce } from '../../lib/announce'
 import { DUR, pacedMs } from '../../lib/motion'
 import { useBottomEdge } from '../../lib/pageEdges'
+import { useTabState } from '../../lib/tabStage'
 import { OVERLAYS, TEXT_FIELDS } from './escapeClaims'
 import { OverflowButton } from './OverflowButton'
 import '../../styles/selection-bar.css'
@@ -296,7 +297,10 @@ const BarContent = memo(
  *
  * Escape closes it, unless a text field, a window or a menu owns the key.
  */
-export function SelectionBar({ column = 'wide', escapeOff, ...content }: SelectionBarProps) {
+export function SelectionBar({ column = 'wide', escapeOff, ...props }: SelectionBarProps) {
+  // The bar goes with its tab, before the tab's body has faded out.
+  const here = useTabState() === 'here'
+  const content = { ...props, open: props.open && here }
   const { open, count, countLabel, hidden = 0, busy, onClose } = content
   const { t } = useLingui()
   const dock = useRef<HTMLDivElement>(null)

@@ -132,6 +132,11 @@ get a notification that opens it in Discover. Turn it off under Discover in your
 settings. Series already in your library before the update, and series you add later, don't
 announce the related works they already had.
 
+A series page shows them too. With a prequel, a sequel or a main story the row is called **The whole
+story**: every linked title in reading order, with "You are here", how far you have read the ones you
+own, and **Add** for the rest. With only side stories or spin-offs it is called **Related series**.
+**Related series** under Settings, Preferences turns the row off.
+
 ## Metadata
 
 One MangaBaka search identifies a series and brings along its MyAnimeList, AniList, MangaUpdates

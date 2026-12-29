@@ -536,11 +536,12 @@ public class ReadingProgressService(
     }
 
     /// <summary>
-    /// Whether every read chapter of the series was completed again since its last finish, so the
-    /// completion just saved closes a new pass. Re-marking only the last chapter leaves the rest
-    /// dated before that finish and does not count. Chapters whose file was removed on purpose stay
-    /// in the set, so cleaning up read files cannot shrink a pass to its last chapter. Duplicate
-    /// chapters sharing a number count once, by their latest completion.
+    /// Whether every read chapter of the series was completed again since its last finish, or since the
+    /// reader began reading it again when that is later, so the completion just saved closes a new pass.
+    /// Re-marking only the last chapter leaves the rest dated before that finish and does not count.
+    /// Chapters whose file was removed on purpose stay in the set, so cleaning up read files cannot
+    /// shrink a pass to its last chapter, except one removed during the pass: nobody could read that
+    /// again. Duplicate chapters sharing a number count once, by their latest completion.
     /// <para>
     /// A series finished without an event (an import, a first sighting, legacy incognito) has no date to
     /// compare against, so the pass has to be a genuine read in Maki throughout instead.
@@ -551,22 +552,28 @@ public class ReadingProgressService(
         var lastFinish = await db.StatsEvents.IgnoreQueryFilters()
             .Where(e => e.UserId == userId && e.SeriesId == seriesId && e.Type == StatsEventType.SeriesFinished)
             .MaxAsync(e => (DateTime?)e.Timestamp, ct);
+        var reread = await db.UserSeriesStates.IgnoreQueryFilters()
+            .Where(s => s.UserId == userId && s.SeriesId == seriesId)
+            .Select(s => s.RereadStartedAt)
+            .FirstOrDefaultAsync(ct);
+        var since = reread is null || lastFinish > reread ? lastFinish : reread;
 
         var rows = await (
                 from p in db.ChapterProgress.IgnoreQueryFilters()
                 join c in db.Chapters.IgnoreQueryFilters() on p.ChapterId equals c.Id
                 where p.UserId == userId && p.SeriesId == seriesId && p.Completed && c.Number != null &&
                       (c.ChapterFileId != null || c.FileRemovedAt != null)
-                select new { c.Number, p.CompletedAt, p.Watched, p.External, p.BulkMarked, p.PageCount })
+                select new { c.Number, p.CompletedAt, p.Watched, p.External, p.BulkMarked, p.PageCount, c.FileRemovedAt })
             .AsNoTracking()
             .ToListAsync(ct);
+        rows.RemoveAll(r => r.FileRemovedAt > reread && !(r.CompletedAt > since));
 
         if (rows.Count == 0)
         {
             return false;
         }
 
-        return rows.GroupBy(r => r.Number).All(g => lastFinish is DateTime last
+        return rows.GroupBy(r => r.Number).All(g => since is DateTime last
             ? g.Max(r => r.CompletedAt) > last
             : g.Any(r => !r.Watched && !r.External && !r.BulkMarked && r.PageCount > 0));
     }

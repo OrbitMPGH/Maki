@@ -18,10 +18,10 @@ import { useHomeFromAnime } from '../api/animeResume'
 import { useHomeBundle } from '../api/bundles'
 import { isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
+import { useHomePopular } from '../api/home'
 import {
   HOME_HERO_DEFAULTS,
   HOME_SECTION_OPTIONS,
-  useDiscover,
   useProgressSummary,
   useHomeReading,
   useHomeRecentlyAdded,
@@ -55,7 +55,7 @@ import { ContinueHero, ContinueHeroEmpty, ContinueHeroSkeleton, type HeroQueue }
 import { ContinueRail } from '../components/home/ContinueRail'
 import { DiscoverZone, type HomeSeparation } from '../components/home/HomeZones'
 import { OfflineHome } from '../components/home/OfflineHome'
-import { AnimeResumeExpandModal, AnimeResumeRail } from '../components/home/AnimeResumeRail'
+import { AnimeResumeExpandModal, AnimeResumeRail, AnimeTicketsSkeleton } from '../components/home/AnimeResumeRail'
 import { ReadingWeeks, ReadingWeeksPlaceholder, rollingWeeks } from '../components/home/ReadingWeeks'
 import { RecentlyAddedRail } from '../components/home/RecentlyAddedRail'
 import { RewindCard } from '../components/home/RewindCard'
@@ -75,6 +75,8 @@ import { useOfflineChapters } from '../pwa/offlineChapters'
 
 /** How many catalogue picks each borrowed Discover rail shows before "Show all". */
 const RAIL_SIZE = 20
+/** Fewer popular titles than this don't fill a row, so the section goes. */
+const POPULAR_LEAST = 4
 
 /** Opens the rail's own longer list, the same place Discover's "Show all" for that rail goes. */
 function ShowAllLink({ to, state }: { to: string; state?: { catalogueSeed: CatalogueSeed } }) {
@@ -165,7 +167,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   const showFromAnime = useLastExit(fromAnime?.items.length ?? 0)
   const fromAnimeLoading = fromAnimeQueryLoading || (on('fromanime') && homeBundlePending)
   // list-state: the section hides when empty or failed, and a first-load failure toasts
-  const { data: rails, isLoading: railsQueryLoading } = useDiscover(0, needsDiscover && on('popular') && !homeBundlePending, 'popular')
+  const { data: rails, isLoading: railsQueryLoading } = useHomePopular(needsDiscover && on('popular') && !homeBundlePending)
   const railsLoading = railsQueryLoading || (needsDiscover && on('popular') && homeBundlePending)
   // An empty request object is deliberate: it hits the same server-side cache slot as Discover's
   // default Recommended tab, so this rail can never thrash that shared pool with different seeds.
@@ -200,7 +202,9 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
 
   const continueReading = reading?.continueReading ?? []
 
-  const popular = rails?.find((r) => r.key === 'popular')?.items ?? []
+  // The server left out what the library held; what was added since goes here.
+  const popularFresh = (rails?.find((r) => r.key === 'popular')?.items ?? []).filter((i) => seriesIdFor(i) === null)
+  const popular = popularFresh.length < POPULAR_LEAST ? [] : popularFresh.slice(0, RAIL_SIZE)
   // Memoized so the rail's memo holds when something unrelated re-renders the page.
   const similar = recommendations.data?.pages[0]?.similar
   const youMightLike = useMemo(() => similar?.slice(0, RAIL_SIZE) ?? [], [similar])
@@ -208,17 +212,18 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   // The glance belongs to Continue reading: in its hero card, or a strip above the rail when
   // the hero is switched off. Without read tracking every day would read as missed, so it waits for that.
   // Memoized because the hero card is: a fresh element each render would re-render it every time.
+  const leadId = continueReading[0]?.seriesId
   const glanceHosted = heroOn('continue') || continueReading.length === 0
   const glanceLoading = glanceOn && readTracking && (progressLoading || (progress?.enabled === true && heatmapLoading))
   // A brand-new reader would get a card of zeros, so the glance waits for the first day read.
   const glanceNode = useMemo(
     () =>
       glanceOn && readTracking && progress?.enabled && heatmap && rollingWeeks(heatmap).daysRead > 0 ? (
-        <ReadingWeeks days={heatmap} summary={progress} hosted={glanceHosted} />
+        <ReadingWeeks days={heatmap} summary={progress} hosted={glanceHosted} lead={leadId} />
       ) : glanceLoading ? (
         <ReadingWeeksPlaceholder hosted={glanceHosted} />
       ) : null,
-    [glanceOn, readTracking, progress, heatmap, glanceHosted, glanceLoading],
+    [glanceOn, readTracking, progress, heatmap, glanceHosted, glanceLoading, leadId],
   )
 
   // Home has no visible title row: the sidebar says where you are and the hero says what you are
@@ -326,7 +331,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     fromanime: fromAnimeLoading ? (
-      <RailSkeleton title titleWidth={210} />
+      <AnimeTicketsSkeleton />
     ) : (
       fromAnime && showFromAnime && (
         <>
@@ -380,16 +385,16 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     popular: railsLoading ? (
-      <RailSkeleton title titleWidth={170} />
+      <RailSkeleton title titleWidth={250} />
     ) : (
       popular.length > 0 && (
         <>
-          <SectionHeader icon={IconFlame} title={t`Currently popular`}
+          <SectionHeader icon={IconFlame} title={t`Popular and not on your shelf`}
             action={<ShowAllLink to="/add" state={{ catalogueSeed: { sort: 'popular', filters: {} } }} />}
             chevron
           />
           <DiscoverRailRow
-            items={popular.slice(0, RAIL_SIZE)}
+            items={popular}
             seriesIdFor={seriesIdFor}
             onOpen={openDetail}
             savedFrom={homeSectionSource('popular')}

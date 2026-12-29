@@ -168,6 +168,8 @@ export interface SeriesDto {
    * switched off, 0 when none. Null means no ask. Detail endpoint only.
    */
   completeHintLeftOut?: number | null
+  /** Set once the series is over for you, and while you read it again. Detail endpoint only. */
+  ending?: SeriesEnding | null
   /** Personal time left from comparable timed chapters in the built-in reader. Detail endpoint only. */
   readTimeEstimate?: {
     seconds: number
@@ -194,7 +196,7 @@ export interface SeriesDto {
    * added rail shows. 0 with nothing new. Library list endpoint only.
    */
   newChapterCount?: number
-  /** The colour the cover lends to the card's foot, as #rrggbb. Library list rows only; null when the art has no hue. */
+  /** The colour the cover lends to the card's foot, as #rrggbb. Library list and series page; null when the art has no hue. */
   coverAccent?: string | null
   /** The newest release date among the series' known chapters, or null with none dated. Library list endpoint only. */
   latestChapterAt?: string | null
@@ -1086,4 +1088,28 @@ export interface SeriesPrepareAhead {
   chapters: number | null
   defaultChapters: number
   days: number
+}
+
+/** From the first page to the last of one reading of a series. */
+export interface SeriesReadSpan {
+  startedAt: string
+  finishedAt: string
+}
+
+/**
+ * A series you finished (everything on disk read, nothing still to come), or one you are reading again.
+ * Each figure is null unless Maki saw the whole of it: chapters read elsewhere, in incognito or marked
+ * by hand carry no time and no true date.
+ */
+export interface SeriesEnding {
+  state: 'finished' | 'again'
+  /** The latest reading that reached the end. Null while reading again. */
+  last: SeriesReadSpan | null
+  /** Time spent reading in `last`, and the sittings it took. */
+  seconds: number | null
+  sittings: number | null
+  /** The first reading, once a later one has begun. */
+  first: SeriesReadSpan | null
+  /** The chapters on disk, and those finished since this reading began. */
+  reread: { startedAt: string; read: number; total: number } | null
 }

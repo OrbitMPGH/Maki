@@ -38,7 +38,7 @@ export const Filled: Story = {
     await expect(await canvas.findByText('+12 chapters')).toBeVisible()
     await expect(await canvas.findByText('Wait for the ending before starting.')).toBeVisible()
     await expect(await canvas.findByText('Saved 2 months ago from Trending now')).toBeVisible()
-    await expect(await canvas.findByText(/^Saved .* from Currently popular$/)).toBeVisible()
+    await expect(await canvas.findByText(/^Saved .* from Popular and not on your shelf$/)).toBeVisible()
     await expect(await canvas.findByText('2 titles have waited more than six months.')).toBeVisible()
     await expect((await canvas.findAllByText(removedEntry.title)).length).toBeGreaterThan(0)
     await expect(await canvas.findByRole('button', { name: `Remove ${removedEntry.title} from your shortlist` })).toBeVisible()

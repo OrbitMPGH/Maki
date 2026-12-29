@@ -136,10 +136,12 @@ public record QualitySnapshotDto(
 /// <param name="QualityOrder">Enabled mapping ids as best quality first would order them, whatever the mode.</param>
 /// <param name="Tiers">Per mapping id, the tier its copies count as. Best quality first compares it before the score.</param>
 /// <param name="Demoted">Per mapping id that best quality first tries last whatever its score: "unreliable" or "truncated".</param>
+/// <param name="LastChapters">Per mapping id, the highest chapter number it lists; a source that lists none is left out.</param>
 public record SourceOrderDto(
     string? SeriesMode, string DefaultMode, string Mode, IReadOnlyList<int> Order, IReadOnlyList<SourceQualityDto> Sources,
     ScoutSnapshot? Scout, IReadOnlyList<int> QualityOrder, IReadOnlyDictionary<int, string> Tiers,
-    IReadOnlyDictionary<int, string> Demoted, FoldCheckSnapshot? FoldCheck = null);
+    IReadOnlyDictionary<int, string> Demoted, FoldCheckSnapshot? FoldCheck = null,
+    IReadOnlyDictionary<int, decimal>? LastChapters = null);
 
 /// <summary>One source mapping's measured track record for a series.</summary>
 /// <param name="BitsPerPixel">JPG-equivalent median, see <see cref="MeasuredQuality"/>.</param>

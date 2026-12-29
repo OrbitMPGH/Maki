@@ -74,6 +74,7 @@ export function WindowedItems<T>({
   items,
   enabled,
   inView = 0,
+  upTo = 0,
   reflow = 'card',
   children,
 }: {
@@ -81,13 +82,16 @@ export function WindowedItems<T>({
   enabled: boolean
   /** How many items fill the window, so none of those wait for the second batch. */
   inView?: number
+  /** How many come before the place a switch of the view has to keep, so that place is there at once. */
+  upTo?: number
   /** How an item the user removes leaves, for items that carry `data-reflow`. */
   reflow?: 'card' | 'row'
   /** `start` is the slice's place in `items`. */
   children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void, start: number) => ReactNode
 }) {
   const windowed = useWindowedRows(items.length, enabled, inView || undefined)
-  const initial = Math.max(INITIAL_UNWINDOWED_ITEMS, inView)
+  const fill = Math.max(INITIAL_UNWINDOWED_ITEMS, inView)
+  const initial = upTo > 0 ? upTo + fill : fill
   const [expanded, setExpanded] = useState(enabled || items.length <= initial)
   useEffect(() => {
     if (expanded || enabled || items.length <= initial) return
@@ -115,7 +119,12 @@ export function WindowedItems<T>({
     [outerRef],
   )
   return (
-    <div ref={setOuter} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
+    <div
+      ref={setOuter}
+      // More rows are coming, which will push down what is below (the scroll restore in LibraryPage waits).
+      data-filling={!enabled && !expanded ? '' : undefined}
+      style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}
+    >
       <Reflow within={outer} kind={reflow}>
         {children(slice, windowed.innerRef, enabled ? windowed.start : 0)}
       </Reflow>

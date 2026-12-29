@@ -1,4 +1,5 @@
-const COVER_URL = /^(\/api\/v1\/mediacover\/\d+\/)cover\.jpg(\?.*)?$/
+// The part behind `#` is the blur (`coverBlur`), which no file needs in its address.
+const COVER_URL = /^(\/api\/v1\/mediacover\/\d+\/)cover\.jpg(\?[^#]*)?(?:#.*)?$/
 const MANGABAKA_IMGPROXY = /^(https:\/\/cdn\.mangabaka\.dev\/imgproxy\/plain\/)(x\d+@[123])(\/[A-Za-z0-9_-]+)$/
 
 /** The 240 px and 400 px posters of a library series, or undefined for an external URL. */
@@ -6,7 +7,7 @@ export function coverSrcSet(url: string): string | undefined {
   const m = COVER_URL.exec(url)
   if (!m) return undefined
   const query = m[2] ?? ''
-  return `${m[1]}cover-sm.jpg${query} 240w, ${url} 400w`
+  return `${m[1]}cover-sm.jpg${query} 240w, ${m[1]}cover.jpg${query} 400w`
 }
 
 /**

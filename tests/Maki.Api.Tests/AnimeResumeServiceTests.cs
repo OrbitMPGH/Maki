@@ -490,6 +490,28 @@ public sealed class AnimeResumeServiceTests : IDisposable
         Assert.Equal("Not added", items[1].SeriesTitle);
         Assert.Equal(500, items[1].MangaBakaId);
         Assert.Equal(12m, items[1].CoveredTo);
+        Assert.Equal(40m, items[1].LastChapter);
+    }
+
+    [Fact]
+    public async Task A_rail_card_knows_the_last_chapter_and_whether_the_next_one_is_here()
+    {
+        var seriesId = SeedWatchedSeries();
+        var chapters = AnimeResumeFixture.SeedChapters(_db, seriesId, 1, 2, 3, 4, 5, 6, 7);
+
+        var item = Assert.Single((await Service().RailAsync(CancellationToken.None)).Items);
+        Assert.Equal((7m, chapters[6], false), (item.LastChapter, item.ResumeChapterId, item.ResumeDownloaded));
+
+        using (var db = _db.NewContext())
+        {
+            var file = new ChapterFile { SeriesId = seriesId, RelativePath = "6.cbz", DateAdded = DateTime.UtcNow };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            db.Chapters.Single(c => c.Id == chapters[6]).ChapterFileId = file.Id;
+            db.SaveChanges();
+        }
+
+        Assert.True(Assert.Single((await Service().RailAsync(CancellationToken.None)).Items).ResumeDownloaded);
     }
 
     [Fact]

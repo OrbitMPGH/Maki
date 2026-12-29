@@ -32,6 +32,7 @@ import { Reflow } from '../components/ui/Reflow'
 import { relativeTime } from '../components/ui/time'
 import { formatNumber, formatTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { TabStage } from '../components/ui/TabStage'
 import { SwipeRow } from '../components/ui/SwipeRow'
 import { TagChip } from '../components/ui/TagChip'
 import { firstToRead, foldInbox, inboxDay, isFold, looseTail, useOpenFolds, type InboxFold } from '../lib/inboxFeed'
@@ -39,7 +40,7 @@ import { formatList } from '../lib/listFormat'
 import { forget, useLastExit, willLeave, willReturn } from '../lib/reflow'
 import { usePhoneWidth } from '../lib/phoneWidth'
 import { notifications } from '../lib/toast'
-import { useTabFade } from '../lib/useTabSwitch'
+import { useTabPress } from '../lib/tabStage'
 import { Tooltip } from '../components/ui/Tooltip'
 
 type NotificationDateGroup = {
@@ -154,7 +155,6 @@ export default function NotificationsPage() {
   )
 
   const all = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data])
-  const feedRef = useRef<HTMLDivElement>(null)
   const items = useMemo(
     () =>
       category === TO_READ
@@ -256,8 +256,9 @@ export default function NotificationsPage() {
     void fetchNextPage()
   }
 
-  const tabFade = useTabFade(category ?? 'all')
-  const changeCategory = (value: string | null) => setCategory(!value || value === 'all' ? null : value)
+  const [marked, press] = useTabPress(category ?? 'all')
+  const changeCategory = (value: string | null) =>
+    press(value ?? 'all', () => setCategory(!value || value === 'all' ? null : value))
   const markAllAction: HeaderAction = {
     id: 'read',
     label: category !== null ? t`Mark everything read` : t`Mark all read`,
@@ -281,7 +282,7 @@ export default function NotificationsPage() {
           { value: TO_READ, label: t`To read`, count: toRead > 0 ? toRead : undefined },
           ...categories.map((c) => ({ value: c.id, label: renderLabel(c.label) })),
         ]}
-        value={category ?? 'all'}
+        value={marked}
         onChange={changeCategory}
         watch={filterRail}
         content={stage}
@@ -346,7 +347,7 @@ export default function NotificationsPage() {
         <div className="notifications-filter-rail" ref={filterRail}>
           <Tabs
             className="notifications-filter-controls"
-            value={category ?? 'all'}
+            value={marked}
             onChange={changeCategory}
             variant="unstyled"
             classNames={{ list: 'series-tabs', tab: 'series-tab' }}
@@ -376,7 +377,7 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      <div className="tab-panel-stage" ref={stage} {...tabFade}>
+      <TabStage value={category ?? 'all'} ref={stage}>
         {phase === 'pending' ? (
           <FeedSkeleton />
         ) : phase === 'offline' ? (
@@ -406,52 +407,50 @@ export default function NotificationsPage() {
             data-stale={inbox.isPlaceholderData || undefined}
             aria-busy={inbox.isPlaceholderData || undefined}
           >
-            <Stack ref={feedRef} gap={0}>
-              <Reflow within={feedRef} kind="row">
-                {groups.map((group) => (
-                  <section
-                    className="notification-date-group"
-                    key={group.key}
-                    aria-labelledby={`notification-date-${group.key}`}
+            <Feed>
+              {groups.map((group) => (
+                <section
+                  className="notification-date-group"
+                  key={group.key}
+                  aria-labelledby={`notification-date-${group.key}`}
+                >
+                  <Text
+                    className="notification-date-label"
+                    component="h2"
+                    id={`notification-date-${group.key}`}
+                    data-reflow={`day:${group.key}`}
                   >
-                    <Text
-                      className="notification-date-label"
-                      component="h2"
-                      id={`notification-date-${group.key}`}
-                      data-reflow={`day:${group.key}`}
-                    >
-                      {group.label}
-                    </Text>
-                    {foldInbox(group.items).map((entry) => {
-                      const row = (item: InboxItem) => (
-                        <Row
-                          key={item.id}
-                          item={item}
-                          phone={phone}
-                          primary={item.id === primary}
-                          onOpen={open}
-                          onDismiss={() => remove(item, group)}
-                        />
-                      )
-                      return isFold(entry) ? (
-                        <FoldRow
-                          key={foldId(entry)}
-                          fold={entry}
-                          phone={phone}
-                          open={folds.isOpen(entry)}
-                          onToggle={() => folds.toggle(entry)}
-                          onDismiss={() => removeFold(entry, group)}
-                        >
-                          {entry.items.map(row)}
-                        </FoldRow>
-                      ) : (
-                        row(entry)
-                      )
-                    })}
-                  </section>
-                ))}
-              </Reflow>
-            </Stack>
+                    {group.label}
+                  </Text>
+                  {foldInbox(group.items).map((entry) => {
+                    const row = (item: InboxItem) => (
+                      <Row
+                        key={item.id}
+                        item={item}
+                        phone={phone}
+                        primary={item.id === primary}
+                        onOpen={open}
+                        onDismiss={() => remove(item, group)}
+                      />
+                    )
+                    return isFold(entry) ? (
+                      <FoldRow
+                        key={foldId(entry)}
+                        fold={entry}
+                        phone={phone}
+                        open={folds.isOpen(entry)}
+                        onToggle={() => folds.toggle(entry)}
+                        onDismiss={() => removeFold(entry, group)}
+                      >
+                        {entry.items.map(row)}
+                      </FoldRow>
+                    ) : (
+                      row(entry)
+                    )
+                  })}
+                </section>
+              ))}
+            </Feed>
           </Panel>
         )}
 
@@ -462,7 +461,7 @@ export default function NotificationsPage() {
             </Button>
           </Group>
         )}
-      </div>
+      </TabStage>
 
       <ConfirmDialog
         opened={clearing}
@@ -475,6 +474,18 @@ export default function NotificationsPage() {
         <Trans>Every notification goes, read and unread. This can't be undone.</Trans>
       </ConfirmDialog>
     </SurfaceFrame>
+  )
+}
+
+/** Each tab's list has its own, since two of them stand on the page while one takes over from the other. */
+function Feed({ children }: { children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null)
+  return (
+    <Stack ref={list} gap={0}>
+      <Reflow within={list} kind="row">
+        {children}
+      </Reflow>
+    </Stack>
   )
 }
 

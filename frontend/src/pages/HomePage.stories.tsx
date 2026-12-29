@@ -22,13 +22,13 @@ export const Default: Story = {
     await expect(await canvas.findByText('Continue reading')).toBeVisible()
     await expect(await canvas.findByRole('heading', { level: 2, name: /recently added/i })).toBeVisible()
     await expect(await canvas.findByRole('heading', { level: 2, name: /you might like/i })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: /currently popular/i })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { level: 2, name: /popular and not on your shelf/i })).toBeVisible()
   },
 }
 
 /**
  * Draft: telling what you can read now from what you would have to add. The catalogue sections
- * (Continue from the anime, Following, You might like, Currently popular, catalogue custom rails)
+ * (Continue from the anime, Following, You might like, Popular, catalogue custom rails)
  * move after the library ones under a heading on a full-width rule.
  */
 export const SeparationBreak: Story = {
@@ -46,7 +46,7 @@ export const SeparationWell: Story = {
   args: { separation: 'well' },
   play: async ({ canvas }) => {
     const zone = await canvas.findByRole('region', { name: 'Not in your library yet' })
-    const popular = await canvas.findByRole('heading', { level: 2, name: /currently popular/i })
+    const popular = await canvas.findByRole('heading', { level: 2, name: /popular and not on your shelf/i })
     await waitFor(() => expect(zone).toContainElement(popular))
   },
 }
@@ -55,7 +55,7 @@ export const SeparationWell: Story = {
 export const SeparationTagged: Story = {
   args: { separation: 'tagged' },
   play: async ({ canvas }) => {
-    await canvas.findByRole('heading', { level: 2, name: /currently popular/i })
+    await canvas.findByRole('heading', { level: 2, name: /popular and not on your shelf/i })
     await waitFor(() => expect(canvas.getAllByText('Not in your library').length).toBeGreaterThanOrEqual(3))
     await expect(canvas.queryByRole('region', { name: 'Not in your library yet' })).toBeNull()
   },
@@ -268,7 +268,7 @@ export const WithoutLocalDatabase: Story = {
   play: async ({ canvas }) => {
     // Only the library rail survives: the other sources need the MangaBaka dump.
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Unread favourites' })).toBeVisible()
-    await expect(canvas.queryByRole('heading', { level: 2, name: /currently popular/i })).toBeNull()
+    await expect(canvas.queryByRole('heading', { level: 2, name: /popular and not on your shelf/i })).toBeNull()
     await expect(canvas.queryByRole('heading', { level: 2, name: 'Cozy picks' })).toBeNull()
   },
 }

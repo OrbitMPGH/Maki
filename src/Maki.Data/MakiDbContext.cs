@@ -228,7 +228,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     /// Moves a series to <see cref="ReadingStatus.Reading"/> for its reader, creating the state row when
     /// there is none. An upsert after the save rather than a tracked entity before it: two first reads
     /// racing on a missing row would otherwise fail the unique index and take the progress write down
-    /// with them.
+    /// with them. A Completed series being read again stays Completed.
     /// </summary>
     private const string PromoteToReadingSql = """
         INSERT INTO "UserSeriesStates" ("UserId", "SeriesId", "Status", "StatusChangedAt", "StatusAuto", "UpdatedAt",
@@ -237,7 +237,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         ON CONFLICT ("UserId", "SeriesId") DO UPDATE SET
             "Status" = 1, "StatusChangedAt" = excluded."StatusChangedAt", "StatusAuto" = 0,
             "UpdatedAt" = excluded."UpdatedAt"
-        WHERE "Status" <> 1
+        WHERE "Status" <> 1 AND ("Status" <> 4 OR "RereadStartedAt" IS NULL)
         """;
 
     /// <summary>

@@ -72,6 +72,7 @@ public static class UserSettingKeys
         SettingKeys.UiHomeSections,
         SettingKeys.UiDiscoverSections,
         SettingKeys.UiSeriesSections,
+        SettingKeys.UiChapterView,
         SettingKeys.UiTitleLanguage,
         SettingKeys.UiLanguage,
         SettingKeys.UiLanguageAnnouncement,

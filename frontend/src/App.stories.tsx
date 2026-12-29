@@ -19,7 +19,7 @@ import * as NotificationsStories from './pages/NotificationsPage.stories'
 import * as ReaderStories from './pages/reader/ReaderPage.stories'
 import * as RequestsStories from './pages/RequestsPage.stories'
 import * as ScrobbleStories from './pages/ScrobblePage.stories'
-import * as SeriesStories from './pages/SeriesDetailPage.stories'
+import * as SeriesStories from './pages/series/SeriesDetailPage.stories'
 import * as SettingsStories from './pages/SettingsPage.stories'
 import * as StatsStories from './pages/StatsPage.stories'
 

@@ -80,6 +80,7 @@ public sealed class DumpDbBuilder : IDisposable
                         popularity_global_history_3mo INTEGER,
                         popularity_type_current INTEGER,
                         published_start_date TEXT,
+                        published_end_date TEXT,
                         anime TEXT,
                         has_anime INTEGER,
                         anime_start TEXT,
@@ -249,6 +250,22 @@ public sealed class DumpDbBuilder : IDisposable
                 conn.Dispose();
             }
         }
+        return this;
+    }
+
+    /// <summary>Fills further columns of a row <see cref="AddSeries"/> wrote, such as the other relation lists.</summary>
+    public DumpDbBuilder Set(long id, params (string Column, string Value)[] values)
+    {
+        using var conn = Open();
+        foreach (var (column, value) in values)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"UPDATE series SET {column} = $value WHERE id = $id";
+            cmd.Parameters.AddWithValue("$value", value);
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+
         return this;
     }
 

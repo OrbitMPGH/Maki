@@ -47,9 +47,14 @@ public class ContinueReadingService(MakiDbContext db)
     /// <summary>
     /// The next unread downloaded chapter per series. Series with nothing left to read are absent
     /// from the result rather than present with a null — callers drop them from their rails.
+    /// <para>
+    /// <paramref name="followPass"/> is for whatever offers the reader a chapter to go on with: while a
+    /// series is being read again (<see cref="RereadPass"/>) only the chapters finished since then count
+    /// as read. Everything that asks what was never read leaves it off.
+    /// </para>
     /// </summary>
     public async Task<Dictionary<int, NextChapter>> NextForAsync(
-        IReadOnlyCollection<int> seriesIds, CancellationToken ct)
+        IReadOnlyCollection<int> seriesIds, CancellationToken ct, bool followPass = false)
     {
         if (seriesIds.Count == 0)
         {
@@ -62,8 +67,13 @@ public class ContinueReadingService(MakiDbContext db)
             .AsNoTracking()
             .OwnedByScopeUser(db)
             .Where(p => seriesIds.Contains(p.SeriesId) && p.Completed)
-            .Select(p => new { p.ChapterId, p.Watched })
+            .Select(p => new { p.SeriesId, p.ChapterId, p.Watched, p.CompletedAt })
             .ToListAsync(ct);
+        if (followPass && await RereadPass.StartsAsync(db, ct, seriesIds) is { Count: > 0 } rereads)
+        {
+            completedRows.RemoveAll(p => rereads.TryGetValue(p.SeriesId, out var start) && !RereadPass.Counts(p.CompletedAt, start));
+        }
+
         var completed = completedRows.Select(p => p.ChapterId).ToHashSet();
         var watched = completedRows.Where(p => p.Watched).Select(p => p.ChapterId).ToHashSet();
 
@@ -146,7 +156,7 @@ public class ContinueReadingService(MakiDbContext db)
     }
 
     /// <summary>
-    /// The id <see cref="NextForAsync(IReadOnlyCollection{int}, CancellationToken)"/> would answer with, for
+    /// The id <see cref="NextForAsync(IReadOnlyCollection{int}, CancellationToken, bool)"/> would answer with, for
     /// several readers at once and without the labels. Two queries however many there are of either.
     /// </summary>
     public async Task<Dictionary<(int UserId, int SeriesId), int>> NextIdsForAsync(
@@ -378,6 +388,6 @@ public class ContinueReadingService(MakiDbContext db)
     private static bool IsWholeVolume(Row c) => c is { Number: null, IsOneShot: false, Volume: not null };
 
     /// <summary>Convenience wrapper for the single-series reader endpoint.</summary>
-    public async Task<NextChapter?> NextForAsync(int seriesId, CancellationToken ct) =>
-        (await NextForAsync(new[] { seriesId }, ct)).GetValueOrDefault(seriesId);
+    public async Task<NextChapter?> NextForAsync(int seriesId, CancellationToken ct, bool followPass = false) =>
+        (await NextForAsync(new[] { seriesId }, ct, followPass)).GetValueOrDefault(seriesId);
 }

@@ -322,6 +322,11 @@ public class SourceMappingController(
             ? order
             : await sourceOrder.OrderAsync(db, seriesId, usable, ct, SourceOrderMode.Quality);
         var rest = mappings.Except(usable).OrderBy(m => m.Priority).ThenBy(m => m.Id);
+        var lastChapters = await db.ChapterSourceLinks.AsNoTracking()
+            .Where(l => l.Chapter!.SeriesId == seriesId && l.Chapter.Number != null)
+            .GroupBy(l => l.SourceMappingId)
+            .Select(g => new { g.Key, Last = g.Max(l => (double)l.Chapter!.Number!) })
+            .ToDictionaryAsync(g => g.Key, g => (decimal)g.Last, ct);
         return Ok(new SourceOrderDto(
             order.SeriesMode is { } own ? SourceOrderService.Name(own) : null,
             SourceOrderService.Name(order.DefaultMode),
@@ -334,7 +339,8 @@ public class SourceMappingController(
                 qualityOrder.Scores.GetValueOrDefault(m.Id)?.Tier
                 ?? QualityTierResolver.Resolve(sourceRegistry.Find(m.SourceName)?.Kind, null, string.Empty, false))),
             qualityOrder.Demoted.ToDictionary(d => d.Key, d => d.Value == SourceDemotion.Unreliable ? "unreliable" : "truncated"),
-            foldChecks.Snapshot(seriesId)));
+            foldChecks.Snapshot(seriesId),
+            lastChapters));
     }
 
     public record ScoutRequest(int SeriesId);

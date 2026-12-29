@@ -293,3 +293,18 @@ export function thumbHashStyle(hash: string | null | undefined): CSSProperties |
   if (!hash) return undefined
   return decodeEntry(hash).style
 }
+
+/**
+ * The ThumbHash of an own cover. The server sends it behind the `#` of the cover's address
+ * (`SeriesDto.CoverUrlFor`), so whoever has the address has the blur. Null for any other address, and
+ * for a cover nobody has read yet.
+ */
+export function coverBlur(url: string | null | undefined): string | null {
+  const at = url?.startsWith('/api/v1/mediacover/') ? url.indexOf('#') : -1
+  return at < 0 ? null : url!.slice(at + 1).replaceAll('-', '+').replaceAll('_', '/')
+}
+
+/** The frame of an own cover while its picture is on the way. */
+export function coverWaitStyle(url: string | null | undefined): CSSProperties | undefined {
+  return thumbHashStyle(coverBlur(url))
+}

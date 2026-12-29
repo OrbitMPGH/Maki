@@ -1,0 +1,383 @@
+/* The series page on a phone (below 48em). Loaded after theme.css, series.css and hero-views.css. */
+
+@media (max-width: 47.9375em) {
+  /* --- The band ------------------------------------------------------------------------------------- */
+  .series-page .series-hero-back {
+    margin-bottom: 10px;
+  }
+  .series-page .series-hero:not([data-compact]) .series-hero-poster {
+    width: 104px;
+    height: 156px;
+    margin-block: 0 12px;
+    margin-inline-end: 14px;
+  }
+  /* About three lines beside the cover; a longer name goes on under it. */
+  .series-page .series-hero:not([data-compact]) .series-hero-title {
+    font-size: clamp(
+      var(--type-figure),
+      calc(6 * (100vw - 10rem) / var(--title-chars, 1)),
+      var(--type-section-title)
+    );
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  .series-page .hero-meta {
+    margin-top: 6px;
+  }
+  .series-page .series-hero:not([data-compact]) .hero-chips {
+    clear: none;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .series-page .hero-chips .series-hero-status {
+    height: 26px;
+    padding: 0 9px;
+  }
+  /* Rating and status, half the width each while both fit. */
+  .series-page .hero-yours {
+    clear: both;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+    grid-auto-rows: minmax(46px, auto);
+    margin-top: 14px;
+    padding: 0;
+  }
+  .series-page .hero-yours > .hero-rating {
+    justify-content: center;
+    padding: 0 4px;
+  }
+  .series-page .hero-yours > :only-child {
+    grid-column: 1 / -1;
+  }
+  .series-page .hero-reading-status {
+    width: 100%;
+    height: 100%;
+  }
+  .series-page .series-hero-actions {
+    gap: 8px;
+    margin-top: 12px;
+  }
+  /* What reads goes across the whole width; the rest shares one row under it. */
+  .series-page .series-hero-actions > * {
+    flex: 1 1 0;
+    min-width: max-content;
+  }
+  .series-page .series-hero-actions > .hero-read {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .series-page .series-hero-actions > .hero-read > .mantine-Button-root:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .series-page .series-hero-actions > .mantine-ActionIcon-root {
+    flex: none;
+    min-width: 0;
+  }
+  .series-page .series-hero-actions .mantine-Button-root:not(.hero-pages-seg) {
+    padding-inline: 12px;
+  }
+
+  /* --- The Progress panel --------------------------------------------------------------------------- */
+  /* Two bars that say what they are, so the heading is only read out, and its tools stand in the last line. */
+  .series-page .series-hero:not([data-compact]) .series-hero-aside {
+    margin-top: 0;
+    padding: 14px 16px;
+  }
+  .series-page .series-progress .hero-bars {
+    gap: 10px;
+    margin-top: 0;
+    padding-block: 0;
+  }
+  .series-page .series-progress[data-ending] .hero-bars {
+    margin-top: 6px;
+  }
+  .series-page .series-progress:not([data-map]) :is(.hero-bar-subline, .series-source-gap) {
+    display: none;
+  }
+  .series-page .series-progress[data-map] .series-map-removed {
+    display: block;
+  }
+  .series-page .series-progress:not([data-ending]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .series-page .series-progress:not([data-ending]) > * {
+    grid-column: 1 / -1;
+  }
+  .series-page .series-progress:not([data-ending]) > .series-progress-head {
+    display: contents;
+  }
+  .series-page .series-progress:not([data-ending]) > .series-progress-head > .panel-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .series-page .series-progress:not([data-ending]) .series-progress-tools {
+    order: 2;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--hairline);
+  }
+  .series-page .series-progress:not([data-ending]):has(> .series-progress-foot) .series-progress-tools {
+    grid-column: 2;
+  }
+  .series-page .series-progress > .series-progress-foot {
+    margin-top: 10px;
+    padding-top: 8px;
+  }
+  .series-page .series-progress:not([data-ending]) > .series-progress-foot {
+    order: 1;
+    grid-column: 1;
+    align-content: center;
+    padding-inline-end: 12px;
+  }
+  .series-page .series-progress .m-chip {
+    height: 32px;
+    padding: 0 10px;
+  }
+  .series-page .series-hero-tabs {
+    margin-top: 6px;
+  }
+
+  /* --- Details -------------------------------------------------------------------------------------- */
+  /* One column of cards in a phone's order. The parts of the wide page's two columns stand on their own
+     here: each can be read without the one before it, so the order they are read out in stays. */
+  .series-detail-overview {
+    --part-gap: 14px;
+    gap: var(--part-gap);
+    reading-flow: flex-visual;
+  }
+  .series-detail-overview > .series-split,
+  .series-detail-overview .series-split-row,
+  .series-detail-overview .series-detail-synopsis,
+  .series-detail-overview [data-part='facts'] {
+    display: contents;
+  }
+  .series-detail-synopsis > .mantine-Divider-root,
+  .series-detail-synopsis [data-part] > .mantine-Divider-root:first-child,
+  .series-detail-synopsis [data-part='facts'] > .mantine-Divider-root {
+    display: none;
+  }
+  .series-detail-synopsis [data-part]:not([data-part='facts']) {
+    padding: var(--mantine-spacing-lg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--surface);
+  }
+  .series-detail-overview > :is(.callout, .anime-notice) {
+    order: -100;
+  }
+  .series-detail-synopsis [data-part='scores'] {
+    order: -90;
+  }
+  .series-detail-synopsis [data-part='synopsis'] {
+    order: -89;
+  }
+  .series-detail-synopsis [data-part='anime'] {
+    order: -70;
+  }
+  .series-detail-reading-panel {
+    order: -60;
+  }
+  .series-detail-synopsis [data-part='genres'] {
+    order: -51;
+  }
+  .series-detail-synopsis [data-part='tags'] {
+    order: -50;
+  }
+  .series-detail-synopsis [data-part='own-tags'] {
+    order: -40;
+  }
+  .series-detail-source-panel {
+    order: -30;
+  }
+  .series-next-panel {
+    order: -25;
+  }
+  .series-trackers {
+    order: -20;
+  }
+  .series-detail-metadata-panel {
+    order: -10;
+  }
+  /* The score stands on the synopsis, and the genres on the tags, each pair as one card. */
+  .series-detail-synopsis:has([data-part='scores']) [data-part='synopsis'],
+  .series-detail-synopsis [data-part='genres'] + [data-part='tags'] {
+    margin-top: calc(-1 * var(--part-gap));
+    border-top: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+  .series-detail-synopsis [data-part='scores'],
+  .series-detail-synopsis [data-part='genres']:has(+ [data-part='tags']) {
+    border-bottom: 0;
+    padding-bottom: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .series-detail-overview .tag-chips {
+    gap: 5px;
+  }
+  .series-detail-overview .tag-chip {
+    gap: 5px;
+    padding: 2px 7px;
+  }
+  .series-detail-overview .tag-dot {
+    width: 5px;
+    height: 5px;
+  }
+
+  /* The anime notice in one line. */
+  .anime-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 4px 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: var(--type-meta);
+  }
+  .anime-notice > svg {
+    flex: none;
+    color: var(--anime);
+  }
+  .anime-notice-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* --- Sources: one row each ------------------------------------------------------------------------ */
+  .sources-table {
+    --stack-end: 4.75rem;
+  }
+  .sources-table.table-stack tbody tr {
+    padding: 10px 0;
+  }
+  .sources-table.table-stack tbody tr > td[data-stack='end'] {
+    align-items: center;
+    gap: 6px;
+  }
+  .sources-table td[data-stack='lead'] .mantine-Group-root {
+    row-gap: 2px;
+  }
+  .source-facts {
+    flex-basis: 100%;
+    color: var(--ink-3);
+    font-size: var(--type-meta);
+  }
+
+  /* --- Trackers: cells ------------------------------------------------------------------------------ */
+  .series-trackers {
+    min-width: 0;
+  }
+  .series-trackers .scrobble-table,
+  .series-trackers .scrobble-table tr {
+    display: block;
+  }
+  .series-trackers .scrobble-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .series-trackers .scrobble-table tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--hairline);
+  }
+  .series-trackers .scrobble-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: center;
+    gap: 2px 8px;
+    min-height: 58px;
+    padding: 10px 12px;
+    background: var(--surface);
+  }
+  .series-trackers .scrobble-table tbody tr:is(:has(.scrobble-review-input), :last-child:nth-child(odd)) {
+    grid-column: 1 / -1;
+  }
+  .series-trackers .scrobble-table tbody td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .series-trackers .scrobble-table tbody td:first-child {
+    flex-basis: 100%;
+  }
+  .series-trackers .scrobble-table tbody td:first-child .mantine-Group-root {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
+@media (min-width: 48em) {
+  .series-trackers {
+    display: contents;
+  }
+}
+/* Text at 175% and 200%: whole words on more lines before cut ones on one. */
+@media (max-width: 47.9375em) {
+  :root:is([data-text-scale='175'], [data-text-scale='200']) .series-page {
+    .series-hero:not([data-compact]) .hero-chips {
+      clear: both;
+    }
+    .series-hero-actions > :not(.hero-read, .mantine-ActionIcon-root) {
+      flex-basis: auto;
+      min-width: 0;
+    }
+    .series-hero-actions .mantine-Button-root {
+      height: auto;
+      min-height: 42px;
+      padding-block: 4px;
+    }
+    .series-hero-actions .mantine-Button-label {
+      height: auto;
+      line-height: 1.25;
+      white-space: normal;
+    }
+    .anime-notice {
+      flex-wrap: wrap;
+    }
+    .anime-notice-text {
+      flex-basis: 70%;
+      white-space: normal;
+    }
+  }
+}
+/* No room for their words and their icons both, and beside Download none for the word on Search. */
+@media (max-width: 22.5em) {
+  .series-page .hero-chips .series-hero-status {
+    padding: 0 6px;
+  }
+  .series-page .series-hero-actions > :not(.hero-read) ~ .hero-search-btn {
+    flex: none;
+    width: 42px;
+    min-width: 0;
+    padding: 0;
+  }
+  .series-page .series-hero-actions > :not(.hero-read) ~ .hero-search-btn .mantine-Button-label {
+    display: none;
+  }
+  .series-page .series-hero-actions > :not(.hero-read) ~ .hero-search-btn .mantine-Button-section {
+    margin: 0;
+  }
+  .series-page .series-hero-actions :is(.mantine-Button-root:not(.hero-search-btn), .hero-read + .hero-search-btn) .mantine-Button-section[data-position='left'] {
+    display: none;
+  }
+}

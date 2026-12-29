@@ -391,7 +391,13 @@ public class SeriesArchiveService(
             .Where(s => s.SeriesId == series.Id)
             .Select(s => s.ArchiveHintDismissedAt)
             .FirstOrDefaultAsync(ct);
-        if (dismissed != null)
+        return dismissed is null && await FinishedByAllAsync(db, series, ct);
+    }
+
+    /// <summary><see cref="FinishedHintAsync"/> whether or not the caller dismissed the hint.</summary>
+    public static async Task<bool> FinishedByAllAsync(MakiDbContext db, Series series, CancellationToken ct)
+    {
+        if (series.Status != SeriesStatus.Completed || series.ArchivedAt != null)
         {
             return false;
         }

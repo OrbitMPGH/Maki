@@ -365,6 +365,12 @@ public static class SettingKeys
     public const string UiSeriesSections = "ui.seriessections";
 
     /// <summary>
+    /// How this person likes the chapter list drawn, as a <see cref="ChapterViewSpec"/> JSON blob.
+    /// Unset = a plain list with every volume open and every chapter in it.
+    /// </summary>
+    public const string UiChapterView = "ui.chapterview";
+
+    /// <summary>
     /// Which language the UI prefers series titles in: an ordered comma-separated list of codes
     /// ("ja,en"), matched against <see cref="Maki.Core.Entities.Series.AltTitles"/>. The pseudo-code
     /// <c>native</c> selects <see cref="Maki.Core.Entities.Series.OriginalTitle"/>, which has no

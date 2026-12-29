@@ -614,6 +614,8 @@ export interface SourceOrderDto {
   tiers: Record<number, QualityTierName>
   /** Per mapping id that best quality first tries last whatever its score, and why. */
   demoted: Record<number, SourceDemotion>
+  /** Per mapping id, the highest chapter number it lists. Absent on an older server. */
+  lastChapters?: Record<number, number> | null
   /** Live progress of the post-match split-chapter fold check, or null. */
   foldCheck?: FoldCheckSnapshot | null
 }

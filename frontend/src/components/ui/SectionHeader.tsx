@@ -20,6 +20,7 @@ export function SectionHeader({
   icon: SectionIcon,
   title,
   count,
+  aside,
   action,
   chevron,
 }: {
@@ -27,6 +28,8 @@ export function SectionHeader({
   title: string
   /** A number, or a figure that says what it counts ("17 of 1,394 wanted"). */
   count?: number | string
+  /** Follows the title: filters of the list below. */
+  aside?: React.ReactNode
   action?: React.ReactNode
   chevron?: boolean
 }) {
@@ -43,6 +46,7 @@ export function SectionHeader({
         {count != null && <span className="section-header-count">{typeof count === 'number' ? formatNumber(count) : count}</span>}
         {tag && <span className="section-header-tag">{tag}</span>}
       </span>
+      {aside}
       <span className="section-header-rule" aria-hidden />
       <div className="section-header-end">
         <div className="section-header-arrows" />

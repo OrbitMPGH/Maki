@@ -92,11 +92,12 @@ interface BulkResult {
  * it stays while another tab is open.
  */
 export function useFilesTab({
-  tab,
+  active,
   params,
   scanning,
 }: {
-  tab: string
+  /** The tab is open, or about to be: it neither fetches nor polls otherwise. */
+  active: boolean
   params: URLSearchParams
   scanning: boolean
 }) {
@@ -179,13 +180,13 @@ export function useFilesTab({
   const grouped = kind === 'duplicate'
   const files = useHealthData<HealthFilesPage>(
     filesPath(view === 'files' ? page : 1),
-    tab === 'files' && (view === 'files' || (kind !== null && ANSWERED.includes(kind))),
+    active && (view === 'files' || (kind !== null && ANSWERED.includes(kind))),
     scanning ? 5000 : false,
     true,
   )
   const series = useHealthData<SeriesFilesPage>(
     seriesPath(page),
-    tab === 'files' && view === 'series',
+    active && view === 'series',
     scanning ? 5000 : false,
     true,
   )

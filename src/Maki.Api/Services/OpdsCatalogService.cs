@@ -405,7 +405,7 @@ public class OpdsCatalogService(
             .Take(ShelfSize)
             .ToList();
 
-        var next = await continueReading.NextForAsync(seriesOrder.Select(x => x.SeriesId).ToList(), ct);
+        var next = await continueReading.NextForAsync(seriesOrder.Select(x => x.SeriesId).ToList(), ct, followPass: true);
         var chapterIds = seriesOrder
             .Select(x => next.GetValueOrDefault(x.SeriesId)?.ChapterId)
             .OfType<int>()

@@ -500,3 +500,216 @@
     );
   }
 }
+
+/* ── Next up's filters, on the heading's line under the hero and on one of their own beside it ── */
+.next-up-filters {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+.next-up-filters > .home-pill {
+  flex: none;
+  height: 26px;
+  white-space: nowrap;
+}
+.next-up-filter-count {
+  color: var(--ink-4);
+}
+.home-pill[aria-pressed='true'] > .next-up-filter-count {
+  color: var(--ink-2);
+}
+.continue-tray > .next-up-hold {
+  display: none;
+}
+.next-up > .next-up-filters {
+  flex: none;
+  padding-bottom: 8px;
+}
+.next-up > .next-up-hold {
+  flex: none;
+  margin: 6px 6px 6px 0;
+}
+/* One line that scrolls. The last pill can be pulled clear of the fade. */
+.next-up > .next-up-filters {
+  overflow-x: auto;
+  scrollbar-width: none;
+  --line-fade: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  padding-inline-end: 24px;
+  -webkit-mask-image: var(--line-fade);
+  mask-image: var(--line-fade);
+}
+[dir='rtl'] .next-up > .next-up-filters {
+  --line-fade: linear-gradient(to left, #000 calc(100% - 24px), transparent);
+}
+@media (max-width: 47.9375em) {
+  .continue-tray > .section-header {
+    flex-wrap: wrap;
+  }
+  .continue-tray > .section-header > .next-up-filters {
+    --line-fade: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    order: 1;
+    flex: 1 0 100%;
+    padding-inline-end: 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: var(--line-fade);
+    mask-image: var(--line-fade);
+  }
+  [dir='rtl'] .continue-tray > .section-header > .next-up-filters {
+    --line-fade: linear-gradient(to left, #000 calc(100% - 24px), transparent);
+  }
+  .next-up-filters > .home-pill {
+    height: 36px;
+    padding: 0 13px;
+  }
+  .continue-tray .section-header-end:has(.mantine-Button-root) {
+    display: none;
+  }
+  .continue-tray > .next-up-hold {
+    display: block;
+    width: 100%;
+    height: 40px;
+    margin-bottom: 8px;
+  }
+}
+
+/* The old words and the new ones in one place while they change over (`ReturnText`). */
+.return-text {
+  display: inline-grid;
+}
+.return-text > * {
+  grid-area: 1 / 1;
+}
+
+/* ── Continue from the anime: a ticket for each title ── */
+.anime-tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+.anime-ticket {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  gap: 14px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+.anime-ticket-cover,
+.anime-ticket-title {
+  all: unset;
+  cursor: pointer;
+}
+.anime-ticket-cover {
+  display: block;
+  flex: none;
+  height: 126px;
+}
+.anime-ticket-body {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  gap: 4px;
+}
+.anime-ticket-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.anime-ticket-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anime-ticket-title:hover {
+  color: var(--brand-fg);
+}
+.anime-ticket-title:focus-visible {
+  border-radius: var(--radius-2xs);
+  outline: 2px solid var(--focus-ring);
+}
+.anime-ticket-menu {
+  position: relative;
+  flex: none;
+  margin: -4px;
+  margin-inline-end: -6px;
+}
+.anime-ticket-menu-target {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.anime-ticket-season {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anime-ticket-bar {
+  display: flex;
+  height: 8px;
+  gap: 3px;
+}
+.anime-ticket-bar > * {
+  border-radius: var(--radius-pill);
+  background: var(--anime);
+}
+.anime-ticket-bar > :last-child {
+  flex: 1;
+  background: color-mix(in srgb, var(--ink-3) 45%, transparent);
+}
+/* How much is left isn't known. */
+.anime-ticket-bar[data-open] > :last-child {
+  background: linear-gradient(to right, color-mix(in srgb, var(--ink-3) 45%, transparent), transparent);
+}
+[dir='rtl'] .anime-ticket-bar[data-open] > :last-child {
+  background: linear-gradient(to left, color-mix(in srgb, var(--ink-3) 45%, transparent), transparent);
+}
+.anime-ticket-foot {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 30px;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+}
+.anime-ticket-foot > .mantine-Button-root {
+  flex: none;
+  margin-inline-start: auto;
+}
+.anime-ticket-seen {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--anime);
+}
+/* Home's own six stand in whole rows. */
+@media (min-width: 75em) {
+  .anime-tickets[data-few] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 150em) {
+  .anime-tickets[data-few] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 47.9375em) {
+  .anime-tickets[data-few] > :nth-child(n + 4) {
+    display: none;
+  }
+}

@@ -151,13 +151,26 @@ public class RecommendationController(
     /// Cached per ceiling and shared by every reader at it, so <paramref name="refresh"/> rebuilds
     /// only for an admin.
     /// </summary>
+    /// <param name="unowned">
+    /// Leaves out what the caller already has, for Home. Goes by the series they can see, so a copy in a
+    /// folder closed to them does not go missing without a reason.
+    /// </param>
     [HttpGet("discover")]
     public async Task<IActionResult> Discover(
-        [FromQuery] bool refresh, [FromQuery] string? rail = null, CancellationToken ct = default)
+        [FromQuery] bool refresh, [FromQuery] string? rail = null, [FromQuery] bool unowned = false,
+        CancellationToken ct = default)
     {
         try
         {
             var suppressed = await feedback.SuppressedAsync(currentUser.UserId, ct);
+            if (unowned)
+            {
+                suppressed = [.. suppressed, .. await db.Series.AsNoTracking()
+                    .Where(s => s.MangaBakaId != null)
+                    .Select(s => (long)s.MangaBakaId!.Value)
+                    .ToListAsync(ct)];
+            }
+
             var rails = await discover.GetFeedsAsync(
                 SharedRefresh(refresh), currentUser.MaxContentRating, ct,
                 RailDepth(suppressed, await hidden.HasTermsAsync(ct)));
@@ -296,7 +309,7 @@ public class RecommendationController(
             : Task.FromResult<object?>(null);
         var railsTask = needDiscover
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(refresh, null, ct), ct)
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(refresh, ct: ct), ct)
             : Task.FromResult<object?>(null);
         var genresTask = needGenres
             ? ScopedBundleRunner.RunAsync<RecommendationController>(

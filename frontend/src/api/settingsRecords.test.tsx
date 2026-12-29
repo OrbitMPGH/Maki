@@ -70,6 +70,7 @@ const records: Record[] = [
       titleLanguage: 'ja',
       language: 'sv',
       cardProgress: 'reading',
+      chapterView: { foldFinished: true, hideUnwanted: false, showAs: 'list' },
     },
     first: { seriesSections: { related: true } },
     second: { seriesSections: { similar: false } },

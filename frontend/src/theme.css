@@ -287,12 +287,6 @@ html[dir='rtl'] {
     opacity: 0;
   }
 }
-/* The same Fade under a second name: an element that swaps one for the other starts it again. */
-@keyframes mv-fade-again {
-  from {
-    opacity: 0;
-  }
-}
 @keyframes mv-fade-out {
   to {
     opacity: 0;
@@ -1460,6 +1454,28 @@ body,
   inherits: true;
   initial-value: 0;
 }
+/* Where each colour of a bucket ends in the chapter list's range bar (styles/series.css), so a read chapter
+   grows into it. */
+@property --range-read {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@property --range-watched {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@property --range-disk {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@property --range-missing {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
 /* What an open keyboard covers of a sheet (components/ui/useWindowShell.tsx), written on that sheet alone. */
 @property --keyboard {
   syntax: '<length>';
@@ -1544,22 +1560,29 @@ html[data-theme-transition]::view-transition-group(root) {
 html[data-page-settling] :is(.discover-rail, .series-row) {
   content-visibility: visible;
 }
-/* The cover a flight is about to land on, while the copy still waits where it started (hideLanding in
-   lib/pageTransition.ts). */
+/* The cover a flight left or is about to land on (takeOff and hideLanding in lib/pageTransition.ts). */
 html[data-cover-landing] img.series-hero-poster,
 img[data-cover-landing] {
   visibility: hidden;
 }
-/* The copy of a cover flying into the series poster or back into its card (lib/pageTransition.ts).
+/* The copy of a cover on its way into a poster or back into its card (lib/coverCopy.ts).
    z-index 1 keeps it over the page's content and under the top bar and sticky toolbars. */
 .cover-ghost {
-  position: absolute;
   z-index: 1;
   object-fit: cover;
   transform-origin: 0 0;
   box-shadow: var(--shadow-cover);
   pointer-events: none;
   will-change: transform;
+}
+.library-view-switch {
+  display: contents;
+}
+/* A list's old view while the new one fades in over it (lib/viewSwitch.ts), placed in the window. */
+.view-switch-old {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
 }
 /* The padding changes with the page (the rule above, the series hero's top), and Mantine animates
    it, so leaving Settings drew the next page wide and then squeezed it into its gutters. Only
@@ -1923,6 +1946,24 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .nav-link[data-active='true'] {
   background: color-mix(in srgb, var(--brand) 13%, transparent);
   color: var(--ink-hi);
+}
+/* The sidebar's one mark (lib/navMark.ts) stands behind the open place's link and glides to the next. */
+.nav-sections {
+  position: relative;
+}
+.nav-mark {
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--brand) 13%, transparent);
+  pointer-events: none;
+}
+.nav-sections[data-marked] .nav-mark {
+  display: block;
+}
+.nav-sections[data-marked] .nav-link[data-active='true'] {
+  background: none;
 }
 /* A drawer list that runs past the footer fades out at its foot, so the rest reads as scrollable. */
 .nav-scroll {
@@ -2720,6 +2761,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     color-mix(in srgb, var(--brand) 10%, var(--app-bg))
   );
 }
+/* A cover on its way, not a missing one: its blur is drawn over this. */
+.thumb:not([data-empty]) {
+  background: var(--surface-2);
+}
 .thumb[data-size='sm'] {
   --thumb-w: 24px;
   --thumb-r: var(--mantine-radius-xs);
@@ -2800,11 +2845,6 @@ a.series-title:hover {
     flex-basis: 100%;
   }
 }
-/* An announced release in a release outlook (components/releases). */
-.release-announced {
-  color: var(--info);
-}
-
 /* Drag handle on a header cell's trailing edge (lib/useColumnWidths.ts). The
    hit area straddles the border; the visible rule only shows on hover, focus
    or while dragging. */
@@ -3072,7 +3112,8 @@ body.column-resizing * {
   height: 100%;
   aspect-ratio: 2 / 3;
   overflow: hidden;
-  background: linear-gradient(160deg, #1c2030, #10131b);
+  /* What a cover waits on: its own blur when the server sent one (`coverWaitStyle`), else its colour. */
+  background-color: color-mix(in srgb, var(--series-accent, var(--surface-2)) 24%, var(--surface-2));
 }
 /* `fadeInImage` and `FadeCover`: the ThumbHash sits on the frame behind the image, and the loaded
    image crosses over it slowly enough to read as one picture sharpening. Before `.cover-poster img`,
@@ -6041,6 +6082,16 @@ button.tag-chip.site-chip:hover {
   --rail-item-engine-w: 226px;
   --genre-tile-w: 300px;
 }
+/* The first section's space above is counted from the tabs, as it would be without a tab body between
+   them: the two gaps count as one. The pseudo-element puts the tabs' gap in here to take part in that. */
+.discover-page-tabs + .tab-stage .discover-density {
+  margin-top: calc(-1 * var(--mantine-spacing-lg));
+}
+.discover-page-tabs + .tab-stage .discover-density::before {
+  content: '';
+  display: block;
+  margin-bottom: var(--mantine-spacing-lg);
+}
 .discover-density[data-density='compact'] {
   --rail-item-w: 150px;
   --rail-item-engine-w: 180px;
@@ -6581,29 +6632,25 @@ button.tag-chip.site-chip:hover {
     border-bottom: 1px solid var(--hairline);
   }
 }
-.series-tab-stage[data-tab-switched] > .series-body,
-.tab-stage[data-tab-switched] > .mantine-Tabs-panel {
-  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+/* TabStage: the old body and the new one in one cell, so the page keeps the taller one's height until
+   both are done. One that isn't on show yet takes no height, or a scroll bar could come and go for it. */
+.tab-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
 }
-.tab-panel-stage[data-tab-fade='a'] {
-  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+.tab-body {
+  grid-area: 1 / 1;
+  min-width: 0;
 }
-.tab-panel-stage[data-tab-fade='b'] {
-  animation: mv-fade-again var(--dur-medium) var(--ease-move) backwards;
+.tab-stage > [data-tab-body='coming'],
+.tab-stage[data-alone] > [data-tab-body='gone'] {
+  height: 0;
+  min-height: 0 !important;
+  overflow: clip;
 }
-/* Firefox paints the frame after the switch only once the new tab's rows have rendered, about
-   60ms later; on --ease the fade was over by then and read as a cut. */
-@supports (-moz-appearance: none) {
-  .series-tab-stage[data-tab-switched] > .series-body,
-  .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
-  .tab-panel-stage[data-tab-fade] {
-    animation-timing-function: ease-out;
-  }
-}
-:root[data-reduce-motion] .series-tab-stage[data-tab-switched] > .series-body,
-:root[data-reduce-motion] .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
-:root[data-reduce-motion] .tab-panel-stage[data-tab-fade] {
-  animation: none;
+.tab-stage > [data-tab-body='coming'] {
+  opacity: 0;
 }
 
 .mantine-Spoiler-content {
@@ -6694,6 +6741,9 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   border-radius: var(--radius-hero);
 }
+.hero-poster-frame[data-own] {
+  align-self: flex-start;
+}
 .series-hero-poster {
   display: block;
   width: 224px;
@@ -6703,6 +6753,14 @@ button.tag-chip.site-chip:hover {
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 26px 58px -16px rgba(0, 0, 0, 0.9);
   flex-shrink: 0;
+  /* Always at the top of its row: a title taller than the poster used to push it down, away from
+     where the skeleton had it. */
+  align-self: flex-start;
+}
+/* While the series loads the slot is a box, not a picture. */
+.series-hero-poster[data-waiting] {
+  border-color: transparent;
+  box-shadow: none;
 }
 /* Anton is the only face that takes the distress. It is a poster face carrying the identity of the
    thing on screen, and a poster is printed; the text face has to stay legible at 12.5px and gets none of it.
@@ -9511,6 +9569,15 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
   .series-hero:not([data-compact]) .series-hero-row div:has(> .meta-list) {
     display: flow-root;
   }
+  .series-hero:not([data-compact]) .hero-poster-frame[data-own] {
+    float: inline-start;
+    margin-block: 4px 8px;
+    margin-inline-end: 14px;
+    border-radius: var(--radius-cover);
+  }
+  .series-hero:not([data-compact]) .hero-poster-frame[data-own] > .series-hero-poster {
+    margin: 0;
+  }
   .series-hero:not([data-compact]) .series-hero-poster {
     display: block;
     float: inline-start;
@@ -11226,6 +11293,8 @@ button.upscale-device:focus-visible {
    windowing hook can treat the body like the list: one fixed-height child per row. The frame
    scrolls sideways when the picked columns are wider than the page. */
 .library-table {
+  /* Holds the hidden texts of the far columns, which otherwise widen the page itself. */
+  position: relative;
   container: library-table / inline-size;
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -12102,21 +12171,11 @@ tr:hover .mono-value-copy {
 .sources-table tr[data-drop='after'] > td {
   box-shadow: inset 0 -2px 0 var(--brand);
 }
-/* Stacked on a phone: grip, source and its switch, then languages, quality and the row's actions
-   under the source name. */
+/* Stacked on a phone: grip, source, its switch and its menu (styles/series-phone.css). */
 @media (max-width: 47.9375em) {
   .sources-table {
     --stack-start: 1.75rem;
     --stack-end: 2.25rem;
-  }
-  .sources-table tbody td[data-stack='lead'] + td {
-    margin-inline-start: calc(var(--stack-start) + var(--stack-gap));
-  }
-  .sources-table tbody td.sources-row-actions {
-    margin-inline-start: auto;
-  }
-  .sources-table tbody td.sources-row-actions .mantine-Group-root {
-    flex-wrap: wrap;
   }
   .sources-table tr[data-drop] > td {
     box-shadow: none;
@@ -13587,6 +13646,7 @@ button.import-plan-folder-head:hover {
 /* --- series page (ported from redesignv2) --- */
 
 .series-detail-surface .series-detail-synopsis,
+.series-detail-surface .series-next-panel,
 .series-detail-surface .series-detail-source-panel,
 .series-detail-surface .series-detail-metadata-panel,
 .series-detail-surface .series-detail-reading-panel,
@@ -13685,6 +13745,17 @@ button.import-plan-folder-head:hover {
 }
 .relink-row.is-off {
   opacity: 0.55;
+}
+/* Name and basis in one line, what the file brings under them: side by side the name had 50 px. */
+@media (max-width: 36em) {
+  .relink-row:not(.import-review-row) {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .relink-row:not(.import-review-row) > :nth-child(3) {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
 }
 .relink-map {
   display: grid;
@@ -13889,7 +13960,7 @@ button.import-plan-folder-head:hover {
   margin-inline-start: auto;
   padding-bottom: 12px;
 }
-.notifications-surface .tab-panel-stage {
+.notifications-surface .tab-stage {
   scroll-margin-top: calc(var(--page-top-edge) + 6px);
 }
 .notifications-feed {
@@ -15555,10 +15626,15 @@ button.import-plan-folder-head:hover {
   flex: 1 1 auto;
   min-height: 0;
 }
+.source-manager-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
 .source-manager-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
-  flex: 1 1 auto;
   min-height: 0;
 }
 .source-manager[data-narrow] .source-manager-body {

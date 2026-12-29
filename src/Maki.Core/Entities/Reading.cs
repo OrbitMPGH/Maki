@@ -118,8 +118,9 @@ public class ChapterProgress : IUserOwned
 
     /// <summary>
     /// When <see cref="Completed"/> last went from false to true. Stamped and cleared by
-    /// <c>MakiDbContext</c> on save, so no writer has to remember it. A re-read leaves it alone,
-    /// unlike <see cref="UpdatedAt"/>. Rows completed before the column existed carry their
+    /// <c>MakiDbContext</c> on save, so no writer has to remember it. Opening a finished chapter again
+    /// leaves it alone, unlike <see cref="UpdatedAt"/>. Finishing it again moves it only while the
+    /// reader is reading the series again (<c>UserSeriesState.RereadStartedAt</c>). Rows completed before the column existed carry their
     /// <see cref="UpdatedAt"/>, which can only be later than the real completion.
     /// </summary>
     public DateTime? CompletedAt { get; set; }

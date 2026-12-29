@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Group, Skeleton } from '@mantine/core'
 import { IconBook, IconPlayerTrackNext } from '../../lib/icons'
@@ -7,14 +7,18 @@ import type { HomeReadingItem } from '../../api/hooks'
 import { warmReaderCredits } from '../../api/reader'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { useCoverTint } from '../../lib/coverTint'
 import { markOf, marksPending, useLastExit } from '../../lib/reflow'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
+import { peekReturn, rememberShown, useReturn } from '../../lib/shownProgress'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { relativeTime } from '../ui/time'
+import { HoldAll, NextUpFilters, useNextUp } from './NextUpFilters'
 import { NextUpList, NextUpListSkeleton } from './NextUpList'
+import { fillFrom, ReturnText, useReturnMove } from './returnMove'
 import { heroMoment } from './heroMoment'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { ReadingRail } from './ReadingRail'
@@ -22,6 +26,7 @@ import { serverChapterLabel } from '../../format'
 import { IconBrandMark } from '../IconBrandMark'
 import { HomeHeroPills, HomeHeroStage, useHomeHeroViews } from './ContinueHeroViews'
 import { ProgressBar } from '../ui/ProgressBar'
+import { progressLength } from '../ui/progressLength'
 
 /** Where the rest of the section goes: a tray of posters under the hero, or a list in a card beside it. */
 export type HeroQueue = 'tray' | 'beside'
@@ -53,25 +58,48 @@ export const ContinueHero = memo(function ContinueHero({
   glance?: ReactNode
   queue?: HeroQueue
 }) {
-  const [lead, ...rest] = items
+  const lead = items[0]
+  const rest = useMemo(() => items.slice(1), [items])
+  const next = useNextUp(rest)
+  const trayRef = useRef<HTMLDivElement>(null)
+  // The other filter's row starts at its first card.
+  useLayoutEffect(() => {
+    trayRef.current?.querySelector('.discover-rail')?.scrollTo({ left: 0 })
+  }, [next.filter])
   const { t } = useLingui()
   useCoverTint(lead?.coverUrl)
   const showRest = useLastExit(rest.length)
   if (!lead) return null
 
+  const filters = next.filtered ? <NextUpFilters next={next} /> : undefined
+  const leftOnly = next.filter === 'left'
   const lane =
     queue === 'beside' ? (
       <div className="continue-lead" data-queue="beside" data-solo={!showRest || undefined}>
         <ContinueHeroCard item={lead} next={rest[0]?.seriesId} glance={glance} />
-        {showRest && <NextUpList items={rest} />}
+        {showRest && (
+          <NextUpList
+            items={next.shown}
+            filters={filters}
+            foot={leftOnly && <HoldAll items={next.shown} className="next-up-hold" />}
+          />
+        )}
       </div>
     ) : (
       <div className="continue-lead">
         <ContinueHeroCard item={lead} next={rest[0]?.seriesId} glance={glance} />
         {showRest && (
-          <div className="continue-tray">
-            <SectionHeader icon={IconPlayerTrackNext} title={t`Next up`} count={rest.length} />
-            <ReadingRail items={rest} />
+          <div ref={trayRef} className="continue-tray">
+            <SectionHeader
+              icon={IconPlayerTrackNext}
+              title={t`Next up`}
+              count={filters ? undefined : rest.length || undefined}
+              aside={filters}
+              action={leftOnly && <HoldAll items={next.shown} />}
+            />
+            <ReadingRail items={next.shown} ago={leftOnly} />
+            {/* A phone has no room for it in the heading. One of the two is hidden by width. */}
+            {leftOnly && <HoldAll items={next.shown} className="next-up-hold" />}
           </div>
         )}
       </div>
@@ -257,6 +285,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
     return () => window.clearTimeout(timer)
   }, [posterLayer.entering, posterLayer.prev, posterLayer.shown, posterFadeMs])
 
+  const back = useReturn(item.seriesId, true)
   const copyRef = useRef<HTMLDivElement>(null)
   const prevLeadKeyRef = useRef<string | null>(null)
   const leadKey = `${item.seriesId}:${item.chapterId}`
@@ -264,6 +293,8 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
     const prev = prevLeadKeyRef.current
     prevLeadKeyRef.current = leadKey
     if (prev === null || prev === leadKey || reduceMotion()) return
+    // Read on in the same series: only what changed moves (`useReturnMove`).
+    if (prev.startsWith(`${item.seriesId}:`) && (back ?? peekReturn(item.seriesId, true))) return
     const copy = copyRef.current
     if (!copy) return
     // On phone widths `.continue-hero-copy` uses `display: contents`, so animate its direct children there.
@@ -289,7 +320,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
     return () => {
       for (const a of anims) a.cancel()
     }
-  }, [leadKey])
+  }, [leadKey, item.seriesId, back])
 
   // The menu the last lead was removed from went with it, so the focus goes to the new one's.
   const heroRef = useRef<HTMLDivElement>(null)
@@ -317,6 +348,15 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
   const pageNumber = item.page + 1
   const views = useHomeHeroViews(item)
 
+  const { chapterId, page, unreadChapters } = item
+  useEffect(() => {
+    rememberShown(item.seriesId, { read: 0, readable: unreadChapters, nextChapterId: chapterId, page }, true)
+  }, [item.seriesId, chapterId, page, unreadChapters])
+  const shownPart = hasProgress ? progressLength(pageNumber, pageCount) : 0
+  useReturnMove(item.seriesId, shownPart, (from) =>
+    fillFrom(heroRef.current?.querySelector('.continue-hero-bar'), from, shownPart),
+  )
+
   return (
     <div
       ref={heroRef}
@@ -332,6 +372,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
           to={`/read/${item.chapterId}`}
           className="continue-hero-poster"
           data-series-cover={item.seriesId}
+          style={coverWaitStyle(posterLayer.shown)}
           aria-label={
             started
               ? t`Resume ${seriesTitle}, ${chapterLabel}`
@@ -381,12 +422,12 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
           )}
 
           <div className="continue-hero-chapter">
-            <span>{chapterLabel}</span>
+            <span>
+              <ReturnText seriesId={item.seriesId} text={chapterLabel} />
+            </span>
             {hasProgress && (
               <span className="continue-hero-pages">
-                <Trans>
-                  Page {pageNumber} of {pageCount}
-                </Trans>
+                <ReturnText seriesId={item.seriesId} text={t`Page ${pageNumber} of ${pageCount}`} />
               </span>
             )}
           </div>

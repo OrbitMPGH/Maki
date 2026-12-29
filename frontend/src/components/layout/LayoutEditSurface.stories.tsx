@@ -77,7 +77,7 @@ export const Default: Story = {
     await expect((await canvas.findAllByRole('button', { name: /^Show / }))[0]).toBeVisible()
     // A section with nothing to show says so through its frame's empty body.
     const popular = await canvas.findByRole('region', {
-      name: 'Currently popular',
+      name: 'Popular and not on your shelf',
     })
     await expect(popular.querySelector('.layout-frame-inner')).toHaveAttribute(
       'data-empty',
@@ -146,7 +146,7 @@ export const KeyboardReorder: Story = {
 
 export const HideThenDone: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Hide Currently popular' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Hide Popular and not on your shelf' }))
     await expect(await canvas.findByText('1 change')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Done' }))
     await waitFor(() => expect(args.onExit).toHaveBeenCalledOnce())
@@ -212,12 +212,12 @@ export const DoneKeepsAddedRail: Story = {
 
 export const HideKeepsFocus: Story = {
   play: async ({ canvas, userEvent }) => {
-    const hide = await canvas.findByRole('button', { name: 'Hide Currently popular' })
+    const hide = await canvas.findByRole('button', { name: 'Hide Popular and not on your shelf' })
     hide.focus()
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Show Currently popular' })).toHaveFocus())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Show Popular and not on your shelf' })).toHaveFocus())
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Hide Currently popular' })).toHaveFocus())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Hide Popular and not on your shelf' })).toHaveFocus())
   },
 }
 

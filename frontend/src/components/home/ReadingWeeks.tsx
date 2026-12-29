@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo } from 'react'
+import { Fragment, useId, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { IconChevronRight, IconCircleCheck, IconFlame } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -7,7 +7,10 @@ import type { HeatmapDay, ProgressSummary, ReadingGoal } from '../../api/hooks'
 import { formatDate, formatNumber, formatTimeSpent, monthName, weekdayName } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { GOAL_LABELS, HEAT_SHADES, heatLevel, metricProgress } from '../../lib/readingMetrics'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { ProgressBar } from '../ui/ProgressBar'
+import { progressLength } from '../ui/progressLength'
+import { fillFrom, ReturnText, useReturnMove } from './returnMove'
 
 const WEEKS = 5
 
@@ -95,10 +98,13 @@ export function ReadingWeeks({
   summary,
   hosted,
   loading,
+  lead,
 }: {
   days: HeatmapDay[]
   summary: ProgressSummary
   hosted?: boolean
+  /** The series in the hero. Coming back from a chapter of it, the goal fills and today takes its colour. */
+  lead?: number
   /** Same markup with the content hidden, held in the slot while the real data loads so the hero does not grow when it lands. */
   loading?: boolean
 }) {
@@ -122,6 +128,24 @@ export function ReadingWeeks({
             other: 'Longest streak: # days',
           })
         : t`Read today to keep it going`
+  const cardRef = useRef<HTMLDivElement>(null)
+  const goalPart = goal ? progressLength(goal.progress, goal.target) : 0
+  useReturnMove(lead, goalPart, (from) =>
+    fillFrom(cardRef.current?.querySelector('.reading-weeks-bar'), from, goalPart, DUR.fast),
+  )
+  const todayCell = weeks.cells.find((c) => c.today)
+  const todayLevel = todayCell ? heatLevel(todayCell.chapters, todayCell.seconds) : 0
+  useReturnMove(lead, todayLevel, (from) => {
+    const cell = cardRef.current?.querySelector('[data-today]')
+    if (!cell || todayLevel < from) return
+    const delay = pacedMs(DUR.fast)
+    const shade = (level: number) => (level > 0 ? HEAT_SHADES[level] : 'var(--surface-hover)')
+    cell.animate(
+      { backgroundColor: [shade(from), shade(todayLevel)] },
+      { duration: pacedMs(DUR.medium), delay, easing: EASE_MOVE_CSS, fill: 'backwards' },
+    )
+    cell.animate({ scale: [1, 1.22, 1], offset: [0, 0.35, 1] }, { duration: pacedMs(DUR.slide), delay, easing: EASE_CSS })
+  })
   const currentStreakLabel = plural(currentStreak, { one: 'Current streak: # day', other: 'Current streak: # days' })
 
   return (
@@ -132,7 +156,7 @@ export function ReadingWeeks({
       aria-hidden={loading || undefined}
       aria-labelledby={loading ? undefined : headingId}
     >
-      <div className="reading-weeks-card">
+      <div ref={cardRef} className="reading-weeks-card">
         <div className="reading-weeks-head">
           <div className="reading-weeks-heading">
             <h2 id={headingId} className="reading-weeks-title">
@@ -255,7 +279,7 @@ export function ReadingWeeks({
         {goal && (
           <div className="reading-weeks-goal">
             <Link to={STATS_RHYTHM} className="reading-weeks-goal-t">
-              {renderLabel(GOAL_LABELS[goal.period])}: <b>{formatNumber(goal.progress)}</b> / {metricProgress(goal.metric, goal.target)}
+              {renderLabel(GOAL_LABELS[goal.period])}: <b><ReturnText seriesId={lead} text={formatNumber(goal.progress)} /></b> / {metricProgress(goal.metric, goal.target)}
               {goal.progress >= goal.target && <IconCircleCheck size={13} className="reading-weeks-done" aria-hidden />}
               <IconChevronRight size={12} className="reading-weeks-go" />
             </Link>

@@ -76,16 +76,18 @@ public class SeriesPageController(
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
                 scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Detail(mbId, ct), ct)
             : Task.FromResult<object?>(null);
-        var relatedTask = series.MangaBakaId is not null
-            ? ScopedBundleRunner.RunAsync<SeriesController>(
-                scopeFactory, HttpContext, currentUser, locale,
-                (c, s) => c.Related(id, s.GetRequiredService<HiddenContentService>(), ct), ct)
-            : Task.FromResult<object?>(Array.Empty<object>());
+        var storyTask = ScopedBundleRunner.RunAsync<SeriesStoryController>(
+            scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Get(id, ct), ct);
         var similarTask = series.MangaBakaId is not null
             ? ScopedBundleRunner.RunAsync<SeriesController>(
                 scopeFactory, HttpContext, currentUser, locale,
                 (c, s) => c.Similar(id, s.GetRequiredService<HiddenContentService>(), ct), ct)
             : Task.FromResult<object?>(Array.Empty<object>());
+        var afterTask = series is { MangaBakaId: not null, Ending: { State: SeriesEndingDto.Finished } ending }
+            ? ScopedBundleRunner.RunAsync<SeriesRereadController>(
+                scopeFactory, HttpContext, currentUser, locale,
+                (c, s) => c.After(id, s.GetRequiredService<SeriesAfterService>(), ct, ending.Last?.FinishedAt), ct)
+            : Task.FromResult<object?>(null);
 
         var sharedTask = ScopedBundleRunner.RunServiceAsync(
             scopeFactory, currentUser, locale,
@@ -163,7 +165,7 @@ public class SeriesPageController(
             ? await ScopedBundleRunner.RunInlineAsync<AnimeResumeController>(HttpContext, (c, _) => c.Get(id, ct))
             : null;
 
-        await Task.WhenAll(providerDetailTask, relatedTask, similarTask, sharedTask, mappingsTask);
+        await Task.WhenAll(providerDetailTask, storyTask, similarTask, afterTask, sharedTask, mappingsTask);
         var shared = sharedTask.Result;
         var mappings = mappingsTask.Result;
 
@@ -191,9 +193,10 @@ public class SeriesPageController(
             conversionHistory,
             animeResume,
             providerDetail = providerDetailTask.Result,
-            related = relatedTask.Result,
             similar = similarTask.Result,
             chapterSummary,
+            story = storyTask.Result,
+            after = afterTask.Result,
         });
     }
 

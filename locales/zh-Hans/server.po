@@ -2665,6 +2665,18 @@ msgstr "系列没有根文件夹"
 msgid "error.series.notArchived"
 msgstr "此系列未归档。"
 
+#. Shown when a Relink is confirmed and a folder of the series can no longer be read.
+#. English: The series' folders could not be read, so nothing was changed. Look at the plan again.
+#: src/Maki.Api/Controllers/SeriesController.cs
+msgid "error.series.relinkFoldersUnread"
+msgstr ""
+
+#. Shown when Read again is pressed on a finished series whose files are all gone.
+#. English: No chapter of this series is on disk, so there is nothing to read again.
+#: src/Maki.Api/Controllers/SeriesRereadController.cs
+msgid "error.series.nothingToReadAgain"
+msgstr ""
+
 #. Shown when a series create/move request names a root folder id that doesn't exist.
 #. English: Root folder not found
 #: src/Maki.Api/Controllers/SeriesController.cs

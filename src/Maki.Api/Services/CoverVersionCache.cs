@@ -41,5 +41,18 @@ internal static class CoverVersionCache
 
     public static void Set(string coverPath, long ticks) => Ticks[coverPath] = ticks;
 
-    public static void Remove(string coverPath) => Ticks.TryRemove(coverPath, out _);
+    public static void Remove(string coverPath)
+    {
+        Ticks.TryRemove(coverPath, out _);
+        Blurs.TryRemove(coverPath, out _);
+    }
+
+    /// <summary>What <see cref="CoverAccentCache"/> last read, so the static URL builder can send it along.</summary>
+    private static readonly ConcurrentDictionary<string, (long Ticks, string Hash)> Blurs = new();
+
+    /// <summary>The ThumbHash of the cover as it is now, or null while nobody has read it.</summary>
+    public static string? Blur(string coverPath, long ticks) =>
+        Blurs.TryGetValue(coverPath, out var blur) && blur.Ticks == ticks ? blur.Hash : null;
+
+    public static void SetBlur(string coverPath, long ticks, string hash) => Blurs[coverPath] = (ticks, hash);
 }

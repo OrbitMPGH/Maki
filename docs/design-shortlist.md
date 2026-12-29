@@ -61,8 +61,8 @@ Every per-user read goes through `OwnedByScopeUser` (`UserScopedQuery.cs`) so SQ
 
 `SavedFrom` is one of a fixed set, checked on write; anything else is stored as `other`:
 
-- `rail:{key}` for a Discover or Home rail, with `{key}` a `DISCOVER_SECTIONS` or `HOME_SECTIONS` key (Home's "You might like" saves as `rail:recommended`, "Currently popular" as `rail:popular`), `rail:{id}` for a custom rail
-- `search`, `catalogue`, `creator`, `series` (the series page's "More like this" and "Related" rails), `anime` (Home's "Continue from the anime"), `importlist`, `other`
+- `rail:{key}` for a Discover or Home rail, with `{key}` a `DISCOVER_SECTIONS` or `HOME_SECTIONS` key (Home's "You might like" saves as `rail:recommended`, "Popular and not on your shelf" as `rail:popular`), `rail:{id}` for a custom rail
+- `search`, `catalogue`, `creator`, `series` (the series page's "More like this" and "The whole story" or "Related series" rows), `anime` (Home's "Continue from the anime"), `importlist`, `other`
 
 `SavedFromDetail` carries what the label needs and the key cannot: the creator's name, the tracker label for `importlist`, the custom rail's title at save time. The client renders the label ("Saved 2 months ago from Trending") from `DISCOVER_SECTION_LABELS`, then `HOME_SECTION_LABELS`, then its own map, through `t`. A rail that has since been deleted still has its title in `SavedFromDetail`.
 
