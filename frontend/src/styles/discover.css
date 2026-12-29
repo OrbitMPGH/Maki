@@ -128,8 +128,9 @@
   grid-template-columns: repeat(var(--theme-posters), minmax(0, 1fr));
   gap: 12px;
 }
+/* A poster on its way out stands last for its fade (`inert`, ui/Reflow) and still has to be seen. */
 @container (width < 1040px) {
-  .discover-theme-grid > :nth-child(n + 5) {
+  .discover-theme-grid > :nth-child(n + 5):not([inert]) {
     display: none;
   }
 }
@@ -137,7 +138,7 @@
   .discover-theme-grid {
     --theme-posters: 5;
   }
-  .discover-theme-grid > :nth-child(n + 6) {
+  .discover-theme-grid > :nth-child(n + 6):not([inert]) {
     display: none;
   }
 }
@@ -145,7 +146,7 @@
   .discover-theme-grid {
     --theme-posters: 6;
   }
-  .discover-theme-grid > :nth-child(n + 7) {
+  .discover-theme-grid > :nth-child(n + 7):not([inert]) {
     display: none;
   }
 }
@@ -165,7 +166,7 @@
   .discover-theme-grid {
     --theme-posters: 2;
   }
-  .discover-theme-grid > :nth-child(n + 3) {
+  .discover-theme-grid > :nth-child(n + 3):not([inert]) {
     display: none;
   }
 }
@@ -365,6 +366,19 @@ button.page-back-link {
 }
 .rail-expand-bar > .discover-cohort-tabs {
   margin-bottom: var(--mantine-spacing-xs);
+}
+/* One line on a phone too: the filters fold into their menu sooner instead of pushing the view
+   buttons to a line of their own, which would cover twice as much of the page. */
+@media (max-width: 47.9375em) {
+  .rail-expand-bar > .filter-bar[data-end] {
+    flex-wrap: nowrap;
+  }
+  .rail-expand-bar > .filter-bar[data-end] .filter-bar-row {
+    flex-basis: 0;
+  }
+  .rail-expand-bar > .filter-bar[data-end] .filter-bar-end {
+    flex-wrap: nowrap;
+  }
 }
 .rail-expand-bar[data-stuck] {
   border-bottom-color: var(--hairline);
@@ -786,12 +800,27 @@ button.page-back-link {
   gap: 8px;
   min-width: 0;
 }
+/* More than a line of them in the full view scrolls sideways at any width, so its bar stays near the top. */
+.rail-expand .discover-seeds-row[data-many] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
 @media (max-width: 47.9375em) {
   .discover-seeds-row {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
+}
+/* The whole rail, before the series it was made from. */
+.discover-seed.discover-seed-all[data-selectable] {
+  display: flex;
+  min-height: 36px;
+  padding-inline: 14px;
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
 }
 .discover-seed {
   display: grid;
@@ -815,7 +844,7 @@ button.page-back-link {
 /* On Discover's recent-activity rail a seed is a toggle that narrows the rail to it. */
 .discover-seed[data-selectable] {
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .discover-seed[data-selectable][aria-pressed='true'] {

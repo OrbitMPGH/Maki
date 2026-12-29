@@ -9,8 +9,10 @@ using Maki.Core.Reading;
 using Maki.Core.Tags;
 using Maki.Data;
 using Maki.Data.Identity;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
@@ -47,8 +49,34 @@ public enum SeriesCreationError
     MutationIdReused,
 }
 
+/// <summary>What a repeated add answers again. Receipts written before it held the shortlist entry are the bare series id.</summary>
+internal sealed record AddReceipt(int SeriesId, ShortlistEntryDto? ShortlistEntry)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public string ToJson() => ShortlistEntry is null ? SeriesId.ToString(CultureInfo.InvariantCulture) : JsonSerializer.Serialize(this, Json);
+
+    public static AddReceipt? Parse(string json)
+    {
+        if (int.TryParse(json, CultureInfo.InvariantCulture, out var id))
+        {
+            return new AddReceipt(id, null);
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<AddReceipt>(json, Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
 public record SeriesCreationResult(Series? Series, SeriesCreationError? Error, List<string> Warnings,
-    bool Replayed = false, int? ExistingSeriesId = null, string? ExistingSeriesTitle = null)
+    bool Replayed = false, int? ExistingSeriesId = null, string? ExistingSeriesTitle = null,
+    ShortlistEntryDto? ShortlistEntry = null)
 {
     public static SeriesCreationResult Failed(SeriesCreationError error) => new(null, error, []);
 
@@ -163,7 +191,7 @@ public class SeriesCreationService(
 
             if (prior.Operation != "add" || prior.PayloadHash != payloadHash)
                 return SeriesCreationResult.Failed(SeriesCreationError.MutationIdReused);
-            if (int.TryParse(prior.ResultJson, out var priorSeriesId))
+            if (AddReceipt.Parse(prior.ResultJson) is { SeriesId: var priorSeriesId } receipt)
             {
                 // Scoped, not IgnoreQueryFilters. The receipt proves this caller made the add; it
                 // does not prove they can still reach where it landed, and replaying a series
@@ -171,7 +199,7 @@ public class SeriesCreationService(
                 var priorSeries = await db.Series.FirstOrDefaultAsync(x => x.Id == priorSeriesId, ct);
                 if (priorSeries is { ArchivedAt: not null })
                     return SeriesCreationResult.ArchivedInLibrary(priorSeries.Id, priorSeries.Title);
-                if (priorSeries is not null) return new SeriesCreationResult(priorSeries, null, [], Replayed: true);
+                if (priorSeries is not null) return new SeriesCreationResult(priorSeries, null, [], Replayed: true, ShortlistEntry: receipt.ShortlistEntry);
             }
             return SeriesCreationResult.Failed(SeriesCreationError.OperationResultGone);
         }
@@ -278,6 +306,7 @@ public class SeriesCreationService(
         }
         // Outside the incognito guard, unfiltered (approval runs under the admin's scope) and tracked,
         // so a failed insert keeps the entry. A direct read: this holds the provider lock already.
+        ShortlistEntryDto? shortlistEntry = null;
         if (attributedUserId is > 0 && series.MangaBakaId is int shortlisted)
         {
             var entry = await db.ShortlistEntries.IgnoreQueryFilters()
@@ -285,6 +314,7 @@ public class SeriesCreationService(
             if (entry is not null)
             {
                 db.ShortlistEntries.Remove(entry);
+                shortlistEntry = ShortlistEntryDto.From(entry);
             }
         }
         await db.SaveChangesAsync(ct);
@@ -301,7 +331,7 @@ public class SeriesCreationService(
             {
                 UserId = attributedUserId!.Value, ClientMutationId = mutationId, Operation = "add",
                 ProviderId = series.MangaBakaId ?? 0, PayloadHash = payloadHash,
-                ResultJson = series.Id.ToString(), ExpiresAtUtc = DateTime.UtcNow.AddDays(90)
+                ResultJson = new AddReceipt(series.Id, shortlistEntry).ToJson(), ExpiresAtUtc = DateTime.UtcNow.AddDays(90)
             });
             await db.SaveChangesAsync(ct);
             await creationTransaction.CommitAsync(ct);
@@ -405,7 +435,7 @@ public class SeriesCreationService(
             }
         }
 
-        return new SeriesCreationResult(series, null, warnings);
+        return new SeriesCreationResult(series, null, warnings, ShortlistEntry: shortlistEntry);
     }
 
     /// <summary>The folder the root folder rules pick, else the first usable one; null when none is usable.</summary>

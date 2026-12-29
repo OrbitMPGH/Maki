@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api } from '../../../.storybook/mocks/api'
-import { discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
+import { catalogueItem, discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
 import { LAST_WEEK, weeklyHandlers, weeklyIssue } from '../../../.storybook/mocks/discoverWeekly'
 import type { ShortlistIdsResponse } from '../../api/shortlist'
 import type { RecommendationItem } from '../../api/hooks'
@@ -103,5 +103,72 @@ export const Restricted: Story = {
   parameters: { msw: discoverPage(...weeklyHandlers(weeklyIssue(0))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Nothing left to show this week')).toBeVisible()
+  },
+}
+
+const phone = { viewport: { value: 'mobile1', isRotated: false } }
+const faceOf = (title: string) => ({ name: new RegExp(`^${title}\\.`) })
+
+/** On a phone: the dots and a neighbour's cover bring a pick to the middle; the middle one opens the window. */
+export const PhoneSwipe: Story = {
+  globals: phone,
+  play: async ({ args, canvas, userEvent }) => {
+    const [first, second, , fourth] = five.picks.map((p) => p.item.title)
+    await waitFor(() => expect(canvas.getByRole('button', faceOf(first))).toHaveAttribute('aria-current', 'true'))
+    await expect(await canvas.findByRole('heading', { name: first })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', faceOf(second)))
+    await waitFor(() => expect(canvas.getByRole('button', faceOf(second))).toHaveAttribute('aria-current', 'true'))
+    await expect(args.onOpen).not.toHaveBeenCalled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Pick 4 of 5' }))
+    await waitFor(() => expect(canvas.getByRole('heading', { name: fourth })).toBeVisible())
+    await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
+    await waitFor(() =>
+      expect(args.onOpen).toHaveBeenCalledWith(five.picks[3].item, expect.objectContaining({ savedFrom: 'rail:weekly' })),
+    )
+  },
+}
+
+/** One pick stands in the middle, without dots. */
+export const PhoneOnePick: Story = {
+  globals: phone,
+  parameters: { msw: discoverPage(...weeklyHandlers(weeklyIssue(1))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: `View and add ${five.picks[0].item.title}` })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^Pick 1/ })).toBeNull()
+  },
+}
+
+export const PhoneTwoPicks: Story = {
+  globals: phone,
+  parameters: { msw: discoverPage(...weeklyHandlers(weeklyIssue(2))) },
+}
+
+const odd = weeklyIssue(4)
+odd.picks[0] = { ...odd.picks[0], item: { ...odd.picks[0].item, title: catalogueItem(24).title } }
+odd.picks[1] = { ...odd.picks[1], item: { ...odd.picks[1].item, coverUrl: null, thumbUrl: null, thumbUrlHiDpi: null } }
+
+/** A title past two lines is cut, and a pick without a cover shows its name on the card. */
+export const PhoneLongTitleAndNoCover: Story = {
+  globals: phone,
+  parameters: { msw: discoverPage(...weeklyHandlers(odd)) },
+}
+
+export const PhoneOwnedAndShortlisted: Story = {
+  globals: phone,
+  parameters: { msw: discoverPage(saved([Number(five.picks[0].item.providerId)]), ...weeklyHandlers(five)) },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('5 picks, 1 shortlisted')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: `Remove ${five.picks[0].item.title} from your shortlist` })).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Pick 3 of 5' }))
+    await expect(await canvas.findByRole('button', { name: `Open series: ${five.picks[2].item.title}` })).toBeVisible()
+  },
+}
+
+/** Someone who may only ask gets Request in the same place. */
+export const PhoneRequestOnly: Story = {
+  globals: phone,
+  parameters: { auth: 'reader' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: `Request: ${five.picks[0].item.title}` })).toBeVisible()
   },
 }

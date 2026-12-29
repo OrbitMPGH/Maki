@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Notification, Portal } from '@mantine/core'
 import { plural, t } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type FocusEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type FocusEvent, type ReactElement, type ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
 import { Thumb } from '../components/ui/Thumb'
 import {
@@ -16,7 +16,7 @@ import {
 } from './icons'
 import { toastDuration, useReduceMotion } from './a11yPrefs'
 import { announce } from './announce'
-import { useBottomEdgePx, usePhoneBar } from './pageEdges'
+import { useBottomEdgePx, usePhoneBar, useWindowCovered } from './pageEdges'
 import { UndoClock } from './undoClock'
 import { coversOf, namesOf, UndoGroup, type KeptBy, type UndoEntry } from './undoGroup'
 
@@ -357,7 +357,7 @@ function UndoRing({ clock }: { clock: UndoClock }) {
 }
 
 /** The pointer or focus on the toast, or a hidden tab, stops its clock. */
-function useHeldClock(clock: UndoClock) {
+export function useHeldClock(clock: UndoClock) {
   // A toast redrawn in front is on screen twice for a moment, so each one lets go only of its own.
   const own = useId()
   useEffect(() => {
@@ -449,6 +449,30 @@ function UndoToast({ shown }: { shown: UndoShown }) {
   )
 }
 
+/**
+ * A toast its caller draws and closes, for one that changes while it is up. It keeps its own time (`actionTime`,
+ * `useHeldClock`). The same id draws it again, which Sonner needs to measure it. With `front` it comes up anew before
+ * the others if one lies over it, so the answer is the id it has from then on.
+ */
+function showOwn(id: string | null, node: ReactElement, { front, onDismiss }: { front?: boolean; onDismiss: () => void }): string {
+  const again = id !== null && onScreen.includes(id) && (!front || onScreen.at(-1) === id)
+  const now = again ? id : `toast-${++nextId}`
+  entered(now)
+  toast.custom(() => node, {
+    id: now,
+    duration: Infinity,
+    onDismiss: () => {
+      left(now)
+      onDismiss()
+    },
+  })
+  if (id !== null && !again) toast.dismiss(id)
+  return now
+}
+
+/** How long a toast with a button stays once nothing happens in it any more. */
+export const actionTime = () => toastDuration(TOAST_DURATION, ACTION_DURATION)
+
 /** Import this, never `sonner` directly, so every toast goes through the same look. */
 export const notifications = {
   show,
@@ -459,6 +483,7 @@ export const notifications = {
   },
   undo: showUndo,
   news: showNews,
+  own: showOwn,
   /** Dismisses every toast. */
   clean: () => {
     // Settled here: with no toaster mounted nothing answers the dismiss, and a later one would join them.
@@ -477,7 +502,8 @@ export function AppToaster() {
   const { t } = useLingui()
   const edge = useBottomEdgePx()
   const bar = usePhoneBar()
-  const below = bar === 'none' ? `${edge}px` : `max(var(--phone-bar-h), ${edge}px)`
+  const covered = useWindowCovered()
+  const below = covered ? '0px' : bar === 'none' ? `${edge}px` : `max(var(--phone-bar-h), ${edge}px)`
   return (
       <Portal>
         <Toaster

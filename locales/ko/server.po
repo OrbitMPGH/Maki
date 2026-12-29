@@ -2485,6 +2485,11 @@ msgstr "시리즈에 진행 중인 다운로드나 가져오기가 있습니다.
 msgid "error.series.activeDownloadDelete"
 msgstr "시리즈에 진행 중인 다운로드가 있습니다. 끝날 때까지 기다린 뒤 삭제하세요."
 
+#. English: A chapter is already on disk.
+#: src/Maki.Api/Controllers/SeriesController.cs
+msgid "error.series.chapterOnDisk"
+msgstr ""
+
 #. English: Series has an active download - wait for it to finish before moving
 #: src/Maki.Api/Controllers/SeriesController.cs
 #, fuzzy

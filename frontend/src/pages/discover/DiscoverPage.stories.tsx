@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import { metadataSettings } from '../../.storybook/mocks/shared'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { metadataSettings } from '../../../.storybook/mocks/shared'
 import {
   discoverPage,
   resetTabState,
   tasteProfileEmpty,
-} from '../../.storybook/mocks/discover'
-import { shortlistEntries, shortlistMock } from '../../.storybook/mocks/shortlist'
-import { pastTheClaimWindow, toastsSaying } from '../../.storybook/mocks/toasts'
+} from '../../../.storybook/mocks/discover'
+import { shortlistEntries, shortlistMock } from '../../../.storybook/mocks/shortlist'
+import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
 import DiscoverPage from './DiscoverPage'
 
 const route = (initial: string) => ({ path: '/discover/:tab?', initialEntries: [initial] })
@@ -117,7 +117,8 @@ export const DetailModal: Story = {
 
 /** Opens the first rail's Show all and returns its view. */
 async function openShowMore(canvas: ReturnType<typeof within>, canvasElement: HTMLElement, click: (el: Element) => Promise<void>) {
-  await click((await canvas.findAllByRole('button', { name: 'Show all' }))[0])
+  const heading = await canvas.findByRole('heading', { name: 'Because of what you read lately' })
+  await click(within(heading.closest('.section-header') as HTMLElement).getByRole('button', { name: 'Show all' }))
   return waitFor(() => {
     const view = canvasElement.querySelector<HTMLElement>('section.rail-expand')
     if (!view) throw new Error('Show all view not open')

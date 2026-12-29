@@ -36,6 +36,7 @@ import type { NavBadges } from './components/layout/PhoneMenu'
 import { UserMenu } from './components/UserMenu'
 import { NavHistoryProvider, ScrollMemory } from './lib/navHistory'
 import { TipLayer } from './components/ui/TipLayer'
+import { CardMenuHost } from './components/discover/CardMenuHost'
 import { EmptyState } from './components/ui/EmptyState'
 import { DelayedLoader } from './components/ui/DelayedLoader'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
@@ -139,7 +140,7 @@ const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests'
 const DiscoverPage = lazyRoute(
   () =>
     Promise.all([
-      import('./pages/DiscoverPage'),
+      import('./pages/discover/DiscoverPage'),
       ensureCatalogGroup('discover'),
       ensureCatalogGroup('glossary'),
     ]).then(([m]) => m),
@@ -310,6 +311,7 @@ function App() {
         <AuthGate />
         {/* Above the reader/shell split, so the sign-in page and the reader get the same tips. */}
         <TipLayer />
+        <CardMenuHost />
       </NavHistoryProvider>
     </AuthProvider>
   )

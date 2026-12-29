@@ -1,15 +1,18 @@
-import { memo, startTransition, useEffect, useState, type CSSProperties } from 'react'
+import { memo, startTransition, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   IconAffiliate,
   IconBookmark,
   IconBookmarkFilled,
   IconCheck,
+  IconDownload,
   IconFeather,
   IconHeartFilled,
-  IconPlus,
   IconIntersect,
   IconStarFilled,
+  IconTag,
+  IconThumbDown,
   IconUsers,
 } from '../../lib/icons'
 import type { Icon } from '../../lib/icons'
@@ -20,13 +23,17 @@ import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
 import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { useFollowedAdd } from '../../lib/followedAdds'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
+import { cardPress, passFromCard, warmNotForMe, type CardTitle } from '../discover/cardPress'
 import { useShortlistToggle } from '../discover/shortlistActions'
+import { useLeads } from '../discover/useLeads'
 import { useSeenCard } from '../../api/discoverWeekly'
 import { t as now } from '@lingui/core/macro'
+import { useLingui as useLanguage } from '@lingui/react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Thumb } from './Thumb'
 import { TagChip } from './TagChip'
@@ -115,30 +122,77 @@ function openWith(onOpen: OpenItem, item: RecommendationItem, savedFrom?: Shortl
   else onOpen(item)
 }
 
-function cardLabel(title: string, owned: boolean, saved: boolean): string {
+function cardLabel(title: string, owned: boolean, saved: boolean, onItsWay: boolean): string {
+  if (onItsWay) return now`View ${title}, on its way`
   if (owned) return now`View ${title}`
   return saved ? now`View ${title}, on your shortlist` : now`View and add ${title}`
 }
 
 /**
- * The poster's save control. A real button that comes after `.discover-card-action` in the DOM, so
- * it is the card's second keyboard stop, and stacks above that overlay with `z-index`. It is only
- * drawn under hover or focus on a device that hovers; a touch screen saves from the modal.
+ * What can be done with a title from its cover: pass on it, then save it. Real buttons that come after
+ * `.discover-card-action` in the DOM, so they are the card's next keyboard stops, and stack above that
+ * overlay with `z-index`. With a mouse they show under hover or focus. A touch screen always shows Save,
+ * and passes from the menu of a long press.
  */
-function CardSaveButton({ title, saved, onToggle }: { title: string; saved: boolean; onToggle: () => void }) {
-  const { t } = useLingui()
+function CardTools({
+  title,
+  saved,
+  onSave,
+  onPass,
+}: {
+  title: string
+  saved: boolean
+  onSave: () => void
+  onPass?: () => void
+}) {
   return (
-    <button
-      type="button"
-      className="discover-card-save"
-      aria-pressed={saved}
-      aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`}
-      data-tip={saved ? t`Remove from shortlist` : t`Shortlist`}
-      onClick={onToggle}
-    >
-      {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
-    </button>
+    <div className="discover-card-tools">
+      {onPass && (
+        <button
+          type="button"
+          className="discover-card-tool"
+          data-pass
+          // Reflow hands the focus on to the next card's, so one title after another can be passed with the keyboard.
+          data-reflow-focus
+          aria-label={now`Not for me: ${title}`}
+          data-tip={`${now`Not for me`}\n${now`Hides it and shows fewer like it`}`}
+          onPointerEnter={warmNotForMe}
+          onFocus={warmNotForMe}
+          onClick={onPass}
+        >
+          <IconThumbDown size={16} />
+        </button>
+      )}
+      <button
+        type="button"
+        className="discover-card-tool"
+        aria-pressed={saved}
+        aria-label={saved ? now`Remove ${title} from your shortlist` : now`Shortlist ${title}`}
+        data-tip={saved ? now`Remove from shortlist` : now`Shortlist`}
+        onClick={onSave}
+      >
+        {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
+      </button>
+    </div>
   )
+}
+
+/** Added during this visit, and nothing can be read yet. */
+export function useOnItsWay(providerId: string): boolean {
+  const mark = useFollowedAdd(providerId)
+  return mark === 'adding' || mark === 'onItsWay'
+}
+
+/** A fact about the title, in the corner where the buttons come up. */
+function cardMark(owned: boolean, onItsWay: boolean, saved: boolean) {
+  const mark = (tip: string, Glyph: Icon, kind?: 'coming' | 'saved') => (
+    <span className="discover-corner" data-kind={kind} data-tip={tip} aria-hidden="true">
+      <Glyph size={16} />
+    </span>
+  )
+  if (onItsWay) return mark(now`On its way`, IconDownload, 'coming')
+  if (owned) return mark(now`In library`, IconCheck)
+  return saved ? mark(now`On your shortlist`, IconBookmarkFilled, 'saved') : null
 }
 
 /** Status disc and word, then the year, on the left; "103 ch." on the right. The year drops out
@@ -172,96 +226,95 @@ function DiscoverSub({ item }: { item: RecommendationItem }) {
   )
 }
 
-/** Poster-forward Discover card. Cover art is the hero; a bottom scrim carries the
- *  reason line, title and meta, and a corner control quick-opens (or navigates when owned).
- *
- *  Memoized because Discover mounts hundreds of these at once: without it, any state change on
- *  an ancestor (a keystroke in the search box, say) reconciles every card on the page.
- *
- *  Built from plain elements + CSS classes rather than Mantine's Badge/Tooltip/ActionIcon/Text,
- *  for the same reason `CoverCard` is (see the note there): each Mantine component resolves its
- *  styles API per instance and each Tooltip mounts a floating-ui instance, and the Discover tab
- *  puts 240 of these on the page at once. Measured on that tab: 561 ms and a 138 ms long task to
- *  mount them the Mantine way. Tooltips come from the app-wide delegated `TipLayer` via `data-tip`. */
-export const RecommendationCard = memo(function RecommendationCard({
-  item,
-  inLibrarySeriesId,
-  onOpen,
-  reasonOverride,
-  savedFrom,
-  trackSeen = true,
-}: {
+interface CardProps {
   item: RecommendationItem
   /** Library series id if already owned (shows a persistent "in library" check); null otherwise. */
   inLibrarySeriesId: number | null
   onOpen: OpenItem
-  /** Overrides the reason line: a string replaces it, `null` hides it. Omit for the default. */
-  reasonOverride?: string | null
   /** Where this card is shown, kept with the title when it is shortlisted. Keep it referentially stable. */
   savedFrom?: ShortlistSource
+  /** For results the reader asked for (search, a creator): they can be saved, but "Not for me" answers a suggestion. */
+  saveOnly?: boolean
+  /** The card is itself the item of its grid, so `Reflow` moves it. In a rail the element around it is. */
+  reflow?: boolean
+}
+
+/**
+ * The poster both kinds of card share: cover art as the hero, title and meta on a scrim, the score, and
+ * the marks and buttons in the corner.
+ *
+ * Built from plain elements + CSS classes rather than Mantine's Badge/Tooltip/ActionIcon/Text, for the
+ * same reason `CoverCard` is (see the note there): each Mantine component resolves its styles API per
+ * instance and each Tooltip mounts a floating-ui instance, and the Discover tab puts 240 of these on the
+ * page at once. Measured on that tab: 561 ms and a 138 ms long task to mount them the Mantine way.
+ * Tooltips come from the app-wide delegated `TipLayer` via `data-tip`.
+ */
+function CatalogueCard({
+  item,
+  inLibrarySeriesId,
+  onOpen,
+  savedFrom,
+  saveOnly = false,
+  reflow = false,
+  trackSeen = true,
+  className = 'cover-card discover-card',
+  reason,
+  children,
+}: CardProps & {
   /** Records the card as seen once it has been on screen (see `useSeenCard`). Off for Discover Weekly's own picks. */
   trackSeen?: boolean
+  className?: string
+  /** A line above the title. */
+  reason?: string | null
+  /** Stands under the poster. */
+  children?: ReactNode
 }) {
-  const { t } = useLingui()
+  // The labels here are plain text, so a change of language has to draw the card again.
+  useLanguage()
+  const client = useQueryClient()
   const owned = inLibrarySeriesId != null
-  const reason = reasonOverride !== undefined ? reasonOverride : reasonFor(item)
-  const { title } = item
-  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom, posterUrl(item))
-  const seenRef = useSeenCard<HTMLDivElement>(item.providerId, trackSeen && !owned)
+  const { title, providerId } = item
+  const cover = posterUrl(item)
+  const onItsWay = useOnItsWay(providerId)
+  const { saved, usable, toggle } = useShortlistToggle(providerId, title, savedFrom, cover)
+  const seenRef = useSeenCard<HTMLDivElement>(providerId, trackSeen && !owned)
+  const offered = !owned && !onItsWay && usable
+  const passable = offered && !saveOnly
+  const card: CardTitle = { providerId, title, cover, savedFrom }
+  const coverProps = recommendationCoverProps(item)
 
   return (
-    <div ref={seenRef} className="cover-card discover-card">
-      {/* One native control owns the poster; the corner glyphs are status/intent cues, not
-          duplicate actions. The one exception is the save button after it, so an unowned card is
-          two keyboard stops: open, then shortlist. */}
+    <div
+      ref={seenRef}
+      className={className}
+      data-reflow={reflow ? `title:${providerId}` : undefined}
+      {...(passable && cardPress(card))}
+    >
+      {/* One native control owns the poster. The buttons after it are its siblings, so a title you
+          don't have is up to three keyboard stops: open, pass, save. */}
       <button
         type="button"
         className="discover-card-action"
-        aria-label={cardLabel(title, owned, saved)}
+        aria-label={cardLabel(title, owned, saved, onItsWay)}
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
-      {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
+      {offered && (
+        <CardTools title={title} saved={saved} onSave={toggle} onPass={passable ? () => passFromCard(client, card) : undefined} />
+      )}
       <div
         className="cover-poster"
         data-series-cover={inLibrarySeriesId ?? undefined}
         style={thumbHashStyle(item.thumbHash)}
       >
-        {(() => {
-          const coverProps = recommendationCoverProps(item)
-          return coverProps ? (
-            <img
-              {...coverProps}
-              {...fadeInImage}
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
-          ) : (
-            <div className="cover-placeholder" aria-hidden>{item.title}</div>
-          )
-        })()}
+        {coverProps ? (
+          <img {...coverProps} {...fadeInImage} alt="" loading="lazy" decoding="async" />
+        ) : (
+          <div className="cover-placeholder" aria-hidden>{title}</div>
+        )}
         <div className="cover-scrim" />
 
         {item.rating != null && <RatingChip rating={item.rating} />}
-
-        {owned ? (
-          <span className="discover-corner" data-owned="true" data-tip={t`In library`} aria-hidden="true">
-            <IconCheck size={16} />
-          </span>
-        ) : saved ? (
-          <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true">
-            <IconBookmarkFilled size={16} />
-          </span>
-        ) : (
-          <span
-            className="discover-corner"
-            data-add="true"
-            data-tip={t`View and add`}
-            aria-hidden="true"
-          >
-            <IconPlus size={16} />
-          </span>
-        )}
+        {cardMark(owned, onItsWay, saved)}
 
         <div className="discover-meta">
           {reason && (
@@ -269,14 +322,31 @@ export const RecommendationCard = memo(function RecommendationCard({
               {reason}
             </span>
           )}
-          <span className="cover-title" title={item.title}>
-            {item.title}
+          <span className="cover-title" title={title}>
+            {title}
           </span>
           <DiscoverSub item={item} />
         </div>
       </div>
+      {children}
     </div>
   )
+}
+
+/** Poster-forward Discover card.
+ *
+ *  Memoized because Discover mounts hundreds of these at once: without it, any state change on
+ *  an ancestor (a keystroke in the search box, say) reconciles every card on the page. */
+export const RecommendationCard = memo(function RecommendationCard({
+  reasonOverride,
+  ...card
+}: CardProps & {
+  /** Overrides the reason line: a string replaces it, `null` hides it. Omit for the default. */
+  reasonOverride?: string | null
+  trackSeen?: boolean
+}) {
+  useLanguage()
+  return <CatalogueCard {...card} reason={reasonOverride !== undefined ? reasonOverride : reasonFor(card.item)} />
 })
 
 /** List-view row for a catalogue item, mirroring `SeriesRow`'s layout/classes so grid/list toggle
@@ -289,6 +359,8 @@ export const RecommendationRow = memo(function RecommendationRow({
   onOpen,
   reasonOverride,
   savedFrom,
+  saveOnly = false,
+  reflow = false,
 }: {
   item: RecommendationItem
   inLibrarySeriesId: number | null
@@ -296,6 +368,9 @@ export const RecommendationRow = memo(function RecommendationRow({
   onOpen: OpenItem
   reasonOverride?: string | null
   savedFrom?: ShortlistSource
+  /** As on the card. */
+  saveOnly?: boolean
+  reflow?: boolean
 }) {
   const navigate = useNavigate()
   const { t } = useLingui()
@@ -304,22 +379,29 @@ export const RecommendationRow = memo(function RecommendationRow({
   const reason = reasonOverride !== undefined ? reasonOverride : reasonFor(item)
   const status = seriesStatusVisual(item.status)
   const thumbSize = density === 'compact' ? 48 : density === 'comfortable' ? 72 : 56
-  const { totalChapters, title } = item
-  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom, posterUrl(item))
+  const { totalChapters, title, providerId } = item
+  const cover = posterUrl(item)
+  const onItsWay = useOnItsWay(providerId)
+  const { saved, usable, toggle } = useShortlistToggle(providerId, title, savedFrom, cover)
+  const offered = !owned && !onItsWay && usable
 
   // Same shape as the card: one button covers the row and opens it, and the save button is a
   // sibling stacked above it, so no control sits inside another.
   return (
-    <div className={`series-row discover-row ${density}`}>
+    <div
+      className={`series-row discover-row ${density}`}
+      data-reflow={reflow ? `title:${providerId}` : undefined}
+      {...(offered && !saveOnly && cardPress({ providerId, title, cover, savedFrom }))}
+    >
       <button
         type="button"
         className="discover-row-action"
-        aria-label={cardLabel(title, owned, saved)}
+        aria-label={cardLabel(title, owned, saved, onItsWay)}
         onClick={() => (owned ? navigate(`/series/${inLibrarySeriesId}`) : openWith(onOpen, item, savedFrom))}
       />
       <Thumb
         className="row-cover"
-        src={posterUrl(item)}
+        src={cover}
         thumbHash={item.thumbHash}
         size="lg"
         width={thumbSize}
@@ -335,9 +417,13 @@ export const RecommendationRow = memo(function RecommendationRow({
           <LightBadge color={statusColor(status.color)} leftSection={<status.Icon size={12} />}>
             {label(status.label)}
           </LightBadge>
-          {owned && (
-            <span className="cover-badge cover-badge-circle" data-tip={t`In library`} style={{ flexShrink: 0 }}>
-              <IconCheck size={12} />
+          {(owned || onItsWay) && (
+            <span
+              className="cover-badge cover-badge-circle"
+              data-tip={onItsWay ? t`On its way` : t`In library`}
+              style={{ flexShrink: 0 }}
+            >
+              {onItsWay ? <IconDownload size={12} /> : <IconCheck size={12} />}
             </span>
           )}
         </div>
@@ -356,7 +442,7 @@ export const RecommendationRow = memo(function RecommendationRow({
         </div>
       </div>
 
-      {!owned && usable && (
+      {offered && (
         <button
           type="button"
           className="row-shortlist"
@@ -408,6 +494,8 @@ export type EngineWhy = {
   rail?: string
   /** A shorter form for the card's fixed-height footer. Falls back to `text`. */
   brief?: string
+  /** What it says as the second line, under the tag that leads. Falls back to `brief`. */
+  second?: string
 }
 
 /** The strongest thing the engine can say about one pick, and the icon that says which kind it is. */
@@ -472,7 +560,9 @@ function engineWhy(item: RecommendationItem): EngineWhy {
       brief: now`Similar readers recommend it`,
     }
   }
-  if (item.tasteMatch) return { Glyph: IconHeartFilled, text: now`Close to your taste` }
+  if (item.tasteMatch) {
+    return { Glyph: IconHeartFilled, text: now`Close to your taste`, second: now`Matches your taste` }
+  }
   return { Glyph: IconIntersect, text: now`Similar feel` }
 }
 
@@ -489,6 +579,14 @@ export function engineReason(item: RecommendationItem): Pick<EngineWhy, 'Glyph' 
     item.coRecommended ||
     item.tasteMatch
   return known ? engineWhy(item) : null
+}
+
+export const leadLine = (tag: string) => now`You like ${tag}`
+const secondLine = ({ second, brief, text }: EngineWhy) => second ?? brief ?? text
+
+/** The reason of a row in a list: what its card would say, on one line. `lead` is the tag from `useLeads`. */
+export function rowReason(item: RecommendationItem, lead: string | undefined): string | undefined {
+  return lead === undefined ? engineReason(item)?.text : `${leadLine(lead)} · ${secondLine(engineWhy(item))}`
 }
 
 /**
@@ -517,146 +615,100 @@ export function useSeedCover() {
   }
 }
 
-/**
- * Poster card for an engine rail: the catalogue card's poster, plus a footer carrying why this
- * pick is here: one reason line and the tags it matched on.
- *
- * Memoized and built from plain elements for the same reasons `RecommendationCard` is.
- */
-export const EngineCard = memo(function EngineCard({
+/** The footer of an engine card: why this pick is here, in one of four shapes of the same height. */
+function EngineFooter({
   item,
-  inLibrarySeriesId,
-  onOpen,
   seedCoverUrl,
-  savedFrom,
-  reasonInRail = false,
+  reasonInRail,
   why,
-}: {
-  item: RecommendationItem
-  inLibrarySeriesId: number | null
-  onOpen: OpenItem
-  /** Cover of the library series the reason names. It stays recognisable when a long title is cut off. */
-  seedCoverUrl?: string | null
-  savedFrom?: ShortlistSource
-  /** The rail already states this card's reason, so the footer carries only the matched tags. */
-  reasonInRail?: boolean
-  /** A reason the caller knows better than the item's own fields, shown as the footer's one line. */
-  why?: Pick<EngineWhy, 'Glyph' | 'text'>
-}) {
-  const { t } = useLingui()
-  const owned = inLibrarySeriesId != null
-  const resolved: EngineWhy = why ?? engineWhy(item)
-  const { Glyph, text, seed, brief } = resolved
-  const shown = brief ?? text
-  const { title } = item
-  const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom, posterUrl(item))
+  lead,
+}: Pick<EngineCardProps, 'item' | 'seedCoverUrl' | 'reasonInRail' | 'why' | 'lead'>) {
+  useLanguage()
   // Tags before genres: "Time Loop" says what a pick is, "Action" says what a third of the
   // catalogue is. The chip row is one line tall and wraps, so only chips that fit whole show.
   // matchedTags is filtered against this series' spoiler flags by both recommendation paths.
   // Keep using that display-safe list rather than the detail view's full tag collection.
   const chips = [...item.matchedTags, ...item.matchedGenres].slice(0, 3)
-  const seenRef = useSeenCard<HTMLDivElement>(item.providerId, !owned)
+  const chipRow = chips.length > 0 && (
+    <span className="engine-why-chips">
+      {chips.map((c) => (
+        <TagChip key={c} size="sm" title={c}>
+          {c}
+        </TagChip>
+      ))}
+    </span>
+  )
+  // Kept even with no chips, so every card in the rail ends at the same height.
+  if (reasonInRail) return <div className="engine-why">{chipRow}</div>
 
-  return (
-    <div ref={seenRef} className="cover-card discover-card engine-card">
-      <button
-        type="button"
-        className="discover-card-action"
-        aria-label={cardLabel(title, owned, saved)}
-        onClick={() => openWith(onOpen, item, savedFrom)}
-      />
-      {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div
-        className="cover-poster"
-        data-series-cover={inLibrarySeriesId ?? undefined}
-        style={thumbHashStyle(item.thumbHash)}
-      >
-        {(() => {
-          const coverProps = recommendationCoverProps(item)
-          return coverProps ? (
-            <img
-              {...coverProps}
-              {...fadeInImage}
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
-          ) : (
-            <div className="cover-placeholder" aria-hidden>{item.title}</div>
-          )
-        })()}
-        <div className="cover-scrim" />
-
-        {item.rating != null && <RatingChip rating={item.rating} />}
-
-        {owned ? (
-          <span className="discover-corner" data-owned="true" data-tip={t`In library`} aria-hidden="true">
-            <IconCheck size={16} />
+  const resolved: EngineWhy = why ?? engineWhy(item)
+  const { Glyph, text, seed, brief } = resolved
+  if (seed) {
+    return (
+      <div className="engine-why">
+        <span className="engine-why-seed-row" title={text}>
+          {seedCoverUrl && (
+            <img {...fadeInImage} className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
+          )}
+          <span className="engine-why-seed-body">
+            <span className="engine-why-kind">
+              <Glyph size={12} />
+              <span>{seed.label}</span>
+            </span>
+            <span className="engine-why-seed-title">{seed.title}</span>
           </span>
-        ) : saved ? (
-          <span className="discover-corner" data-saved="true" data-tip={t`On your shortlist`} aria-hidden="true">
-            <IconBookmarkFilled size={16} />
-          </span>
-        ) : (
-          <span className="discover-corner" data-add="true" data-tip={t`View and add`} aria-hidden="true">
-            <IconPlus size={16} />
-          </span>
-        )}
-
-        <div className="discover-meta">
-          <span className="cover-title" title={item.title}>
-            {item.title}
-          </span>
-          <DiscoverSub item={item} />
-        </div>
+        </span>
       </div>
-
-      {reasonInRail ? (
-        // Kept even with no chips, so every card in the rail ends at the same height.
-        <div className="engine-why">
-          {chips.length > 0 && (
-            <span className="engine-why-chips">
-              {chips.map((c) => (
-                <TagChip key={c} size="sm" title={c}>
-                  {c}
-                </TagChip>
-              ))}
-            </span>
-          )}
-        </div>
-      ) : (
-        <div className="engine-why">
-          {seed ? (
-            <span className="engine-why-seed-row" title={text}>
-              {seedCoverUrl && (
-                <img {...fadeInImage} className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
-              )}
-              <span className="engine-why-seed-body">
-                <span className="engine-why-kind">
-                  <Glyph size={12} />
-                  <span>{seed.label}</span>
-                </span>
-                <span className="engine-why-seed-title">{seed.title}</span>
-              </span>
-            </span>
-          ) : (
-            <span className="engine-why-line" title={text}>
-              <Glyph size={13} />
-              <span className="engine-why-text">{shown}</span>
-            </span>
-          )}
-          {!seed && chips.length > 0 && (
-            <span className="engine-why-chips">
-              {chips.map((c) => (
-                <TagChip key={c} size="sm" title={c}>
-                  {c}
-                </TagChip>
-              ))}
-            </span>
-          )}
-        </div>
-      )}
+    )
+  }
+  if (lead !== undefined && !why) {
+    const first = leadLine(lead)
+    return (
+      <div className="engine-why" data-lead>
+        <span className="engine-why-line" title={first}>
+          <IconTag size={13} />
+          <span className="engine-why-text">{first}</span>
+        </span>
+        <span className="engine-why-line" data-second title={text}>
+          <Glyph size={13} />
+          <span className="engine-why-text">{secondLine(resolved)}</span>
+        </span>
+      </div>
+    )
+  }
+  return (
+    <div className="engine-why">
+      <span className="engine-why-line" title={text}>
+        <Glyph size={13} />
+        <span className="engine-why-text">{brief ?? text}</span>
+      </span>
+      {chipRow}
     </div>
+  )
+}
+
+interface EngineCardProps extends CardProps {
+  /** Cover of the library series the reason names. It stays recognisable when a long title is cut off. */
+  seedCoverUrl?: string | null
+  /** The rail already states this card's reason, so the footer carries only the matched tags. */
+  reasonInRail?: boolean
+  /** A reason the caller knows better than the item's own fields, shown as the footer's one line. */
+  why?: Pick<EngineWhy, 'Glyph' | 'text'>
+  /** The tag its list lets it lead with, from `useLeads`. */
+  lead?: string
+}
+
+/**
+ * Poster card for an engine rail: the catalogue card's poster, plus a footer carrying why this
+ * pick is here.
+ *
+ * Memoized for the same reason `RecommendationCard` is.
+ */
+export const EngineCard = memo(function EngineCard({ seedCoverUrl, reasonInRail, why, lead, ...card }: EngineCardProps) {
+  return (
+    <CatalogueCard {...card} className="cover-card discover-card engine-card">
+      <EngineFooter item={card.item} seedCoverUrl={seedCoverUrl} reasonInRail={reasonInRail} why={why} lead={lead} />
+    </CatalogueCard>
   )
 })
 
@@ -689,13 +741,20 @@ export function EngineRailRow({
   seriesIdFor,
   onOpen,
   savedFrom,
+  fromShelf = false,
+  end,
 }: {
   items: RecommendationItem[]
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
   savedFrom?: ShortlistSource
+  /** The picks come from the reader's whole shelf, not from series chosen by hand: each leads with a tag. */
+  fromShelf?: boolean
+  /** Stands after the last card. */
+  end?: ReactNode
 }) {
   const seedCover = useSeedCover()
+  const leadOf = useLeads(items, fromShelf)
   const shared = sharedWhy(items)
   const sharedCover = shared ? seedCover(items[0]) : null
   const SharedGlyph = shared?.Glyph
@@ -709,7 +768,7 @@ export function EngineRailRow({
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>
       )}
-      <Rail engine>
+      <Rail engine end={visibleItems.length === items.length && end}>
         {visibleItems.map((item) => (
           <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
             <EngineCard
@@ -719,6 +778,7 @@ export function EngineRailRow({
               seedCoverUrl={seedCover(item)}
               savedFrom={savedFrom}
               reasonInRail={shared != null}
+              lead={leadOf(item)}
             />
           </div>
         ))}
@@ -735,6 +795,7 @@ export function DiscoverRailRow({
   showReason = false,
   savedFrom,
   reasonOf,
+  end,
 }: {
   items: RecommendationItem[]
   seriesIdFor: (item: RecommendationItem) => number | null
@@ -749,10 +810,12 @@ export function DiscoverRailRow({
   showReason?: boolean
   /** A reason line of the rail's own, per card, in place of the default one. */
   reasonOf?: (item: RecommendationItem) => string | null
+  /** Stands after the last card. */
+  end?: ReactNode
 }) {
   const visibleItems = useProgressiveItems(items)
   return (
-    <Rail>
+    <Rail end={visibleItems.length === items.length && end}>
       {visibleItems.map((item) => (
         <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
           <RecommendationCard

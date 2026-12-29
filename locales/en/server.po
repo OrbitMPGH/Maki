@@ -1724,6 +1724,10 @@ msgid "error.series.activeDownloadDelete"
 msgstr "Series has a download in progress. Wait for it to finish before deleting."
 
 #: src/Maki.Api/Controllers/SeriesController.cs
+msgid "error.series.chapterOnDisk"
+msgstr "A chapter is already on disk."
+
+#: src/Maki.Api/Controllers/SeriesController.cs
 msgid "error.series.activeDownloadMove"
 msgstr "Series has an active download - wait for it to finish before moving"
 

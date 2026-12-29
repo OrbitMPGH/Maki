@@ -165,6 +165,9 @@ public record SeriesDto(
     /// created, so these can't be errors, but silently returning 201 hid them entirely.
     /// </summary>
     public IReadOnlyList<string>? Warnings { get; init; }
+
+    /// <summary>What <c>Add</c> took off the caller's shortlist, for the client's Undo to put back. Null everywhere else.</summary>
+    public ShortlistEntryDto? ShortlistEntry { get; init; }
     public SeriesOperationDto? Operation { get; init; }
 
     /// <summary>

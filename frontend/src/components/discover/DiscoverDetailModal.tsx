@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ActionIcon, Box, Button, CloseButton, Divider, Group, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
 import {
   IconArrowDown,
@@ -42,12 +42,13 @@ import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { DiscoverGlance } from './DiscoverGlance'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
+import { useAddToLibrary } from './useAddToLibrary'
 import { DiscoverReviews } from './DiscoverReviews'
 import { ScoreFigure, scoreWord } from './ScoreFigure'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
 import { PreviewChapterButton } from './PreviewChapterButton'
 import { ShortlistButton, ShortlistNote } from './ShortlistButton'
-import { WHERE_NEXT_SOURCE, useIsShortlisted, type ShortlistSource } from '../../api/shortlist'
+import { OTHER_SOURCE, WHERE_NEXT_SOURCE, useIsShortlisted, type ShortlistSource } from '../../api/shortlist'
 import { useRabbitHole, type HopLens } from '../../api/rabbitHole'
 import { WhereNext, type LensChoice } from './WhereNext'
 import { hopReason } from './hopLens'
@@ -69,15 +70,20 @@ import { reduceMotion } from '../../lib/a11yPrefs'
 import { CINEMATIC, DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs, stepX } from '../../lib/motion'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
-import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
-import { glossName, keyboardFocus } from '../glossary/glossName'
-import type { GlossaryOptions } from '../../lib/glossary/match'
+import { GlossaryText } from '../glossary/Glossary'
+import { keyboardFocus } from '../glossary/glossName'
 import { useLabel } from '../../i18n-context'
 import { GENRE_LABELS, TYPE_LABELS } from '../CatalogueFilters'
 import { MetaList } from '../ui/MetaList'
-import { TagChip, TagChips } from '../ui/TagChip'
+import { TagChips } from '../ui/TagChip'
 import { useModalHistory } from '../../lib/useModalHistory'
 import { Tooltip } from '../ui/Tooltip'
+import { useMediaQuery } from '@mantine/hooks'
+import { useQueryClient } from '@tanstack/react-query'
+import { weeklyReasonFor } from '../../api/discoverWeekly'
+import { GlossedChip } from './GlossedChip'
+import { WhyThisPick } from './WhyThisPick'
+import { whyParts } from './whyParts'
 
 /** The collapsed bar's height; also how far above the top edge the add card must go to bring it in. */
 const BAR_HEIGHT = 64
@@ -479,6 +485,12 @@ export function DiscoverDetailModal({
   // The reader's own median, so the estimate is theirs rather than a site average. Null until the
   // native reader has timed enough chapters, and then the figure stays out rather than guessing.
   const { data: behaviour } = useReadingBehaviour(0, isOpen)
+  // After the requests above, so they still go first.
+  const add = useAddToLibrary(item, detail, {
+    inLibrarySeriesId,
+    rootFolders,
+    addedFrom: feedbackContext ? 'recommendation' : 'library',
+  })
   const pace = behaviour?.medianSecondsPerChapter ?? null
   const catchUpMinutes = pace != null && chapters ? Math.max(1, Math.round((pace * chapters) / 60)) : null
   const paceMinutes = pace != null ? Math.max(1, Math.round(pace / 60)) : 0
@@ -489,6 +501,26 @@ export function DiscoverDetailModal({
     ? hopReason(stop)
     : ((item ? engineReason(item) : null) ??
       (origin && trail?.at === 1 ? { Glyph: IconIntersect, text: t`More like ${origin}` } : null))
+  // Why this pick, for the title the window was opened on: a hop has its own reason in the line above the title.
+  const queryClient = useQueryClient()
+  const openedId = openedItem?.providerId
+  // Once per opening: a thumbs down fetches the week again without the pick, and the panel must not go with it.
+  const weeklyReason = useMemo(
+    () => weeklyReasonFor(queryClient, openedFrom, openedId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryClient, openedId, openCount],
+  )
+  const why = item && onOpenedStop ? whyParts(item, weeklyReason) : null
+  // One column, the width of `.detail-split`'s own: the panel follows the synopsis instead of the tags.
+  const oneColumn = useMediaQuery('(max-width: 56.25em)', false, { getInitialValueInEffect: false })
+  const whyPanel = why && (
+    <WhyThisPick
+      why={why}
+      seriesIdFor={seriesIdFor}
+      onLeave={onClose}
+      onOpen={(next) => actions.hopTo({ item: next, lens: null, from: null })}
+    />
+  )
   // The wire value picks the label and an unknown one falls through as itself, which is what
   // `useLabel` does with a plain string.
   const genreLabel = (g: string) => renderLabel(GENRE_LABELS[g] ?? g)
@@ -805,10 +837,8 @@ export function DiscoverDetailModal({
                         key={item.providerId}
                         item={item}
                         detail={detail}
-                        inLibrarySeriesId={inLibrarySeriesId}
-                        rootFolders={rootFolders}
+                        add={add}
                         onClose={onClose}
-                        addedFrom={feedbackContext ? 'recommendation' : 'library'}
                         barSlot={barSlot}
                         onDeepChange={onCardDeep}
                         posterRef={posterRef}
@@ -970,7 +1000,7 @@ export function DiscoverDetailModal({
                         <Divider color="var(--hairline)" />
                         <TagChips>
                           {detail.genres.map((g) => (
-                            <GlossedGenre key={g} name={g} label={genreLabel(g)} options={glossary} />
+                            <GlossedChip key={g} name={g} label={genreLabel(g)} options={glossary} />
                           ))}
                         </TagChips>
                       </>
@@ -978,16 +1008,23 @@ export function DiscoverDetailModal({
                   </Stack>
                 </Panel>
 
+                {oneColumn && whyPanel}
+
                 {detail && detail.tags.length > 0 && <DiscoverTags tags={detail.tags} />}
               </div>
 
               {/* The column beside the reading one: what other readers made of it, then the facts
                   about it. Mounted only once there is something to put in it, which is what lets
                   `.detail-split` drop the track and give the synopsis the whole width. */}
-              {detail && (
+              {(detail || (whyPanel && !oneColumn)) && (
                 <div className="detail-aside">
-                  <DiscoverReviews providerId={item?.providerId ?? detail.providerId} ids={detail} />
-                  <DiscoverGlance detail={detail} onNavigate={onClose} />
+                  {!oneColumn && whyPanel}
+                  {detail && (
+                    <>
+                      <DiscoverReviews providerId={item?.providerId ?? detail.providerId} ids={detail} />
+                      <DiscoverGlance detail={detail} onNavigate={onClose} />
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -1012,17 +1049,16 @@ export function DiscoverDetailModal({
               coverUrl={cover}
               seriesType={detail?.type ?? null}
               onClose={() => setPreviewFor(null)}
+              add={add}
+              shortlistSource={savedFrom ?? OTHER_SOURCE}
+              onLeave={() => {
+                setPreviewFor(null)
+                onClose()
+              }}
             />
           )}
         </div>
       )}
     </Modal>
   )
-}
-
-/** A genre chip; MangaBaka genres include loanwords such as Shounen and Isekai. */
-function GlossedGenre({ name, label, options }: { name: string; label: string; options: GlossaryOptions | null }) {
-  const glossed = glossName(name, options, label)
-  const chip = <TagChip>{glossed.label}</TagChip>
-  return glossed.entries.length > 0 ? <GlossaryTip entries={glossed.entries}>{chip}</GlossaryTip> : chip
 }

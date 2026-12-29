@@ -1,9 +1,16 @@
 /* The two icons in the header and the panels under them (ActivityButton.tsx, NotificationBell.tsx). */
+/* The ring keeps about 4px off the glyph's corners, so it grows with the glyph, past a small button's edge. */
 .activity-arc {
+  --activity-arc: 32px;
   position: absolute;
-  inset: 0;
-  margin: auto;
+  inset: calc(50% - var(--activity-arc) / 2);
   pointer-events: none;
+}
+.mantine-ActionIcon-root:has(.activity-arc) {
+  overflow: visible;
+}
+.nav-collapsed .app-header-actions .activity-arc {
+  --activity-arc: 36px;
 }
 /* Mantine's own loader turns: the ring stands still, and a short part of it goes round. */
 .activity-arc::before {

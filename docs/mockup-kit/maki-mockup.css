@@ -11,6 +11,7 @@
 @import url('../../frontend/src/fonts/bricolage-grotesque.css');
 @import url('../../design-system/preview.css');
 @import url('../../frontend/src/theme.css');
+@import url('../../frontend/src/styles/discover-cards.css');
 
 /* Variables Mantine writes at runtime from theme.ts. theme.css and preview.css read them; outside
    the app nothing sets them, so they are pinned here to the same values. */

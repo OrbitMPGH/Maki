@@ -87,10 +87,10 @@ public class HealthCheckService(
         }
 
         // Only worth flagging when the series is actually monitored — a "Monitor: none" series
-        // with no source isn't waiting on anything.
+        // with no source isn't waiting on anything. One whose first match still runs isn't without yet.
         var noMappings = await db.Series
             .Active()
-            .Where(s => s.MonitorNewItems != NewChapterMonitorMode.None &&
+            .Where(s => s.MonitorNewItems != NewChapterMonitorMode.None && !s.SourceMatchPending &&
                         !s.SourceMappings.Any(m => m.Enabled && !disabledSources.Contains(m.SourceName)))
             .Select(s => new { s.Id, s.Title })
             .ToListAsync(ct);

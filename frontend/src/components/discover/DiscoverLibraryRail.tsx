@@ -1,27 +1,15 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { randomUUID } from '../../lib/uuid'
 import { useNavigate } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
-import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
+import { IconArrowRight, IconBook, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
 import { rememberCoverFlight } from '../../lib/pageTransition'
-import {
-  useAddSeries,
-  useLibrarySettings,
-  type MangaBakaDetail,
-  type RecommendationItem,
-} from '../../api/hooks'
-import { ApiError, archivedExistsSeriesId } from '../../api/client'
-import { useUpgradeProfiles } from '../../api/upgrades'
-import { useRootFolderRoute } from '../../api/rootFolderRules'
+import type { MangaBakaDetail, RecommendationItem } from '../../api/hooks'
 import { useCreateSeriesRequest, useSeriesRequests, type SeriesRequest } from '../../api/requests'
-import { useApplyAnimeResumeAfterAdd } from '../../api/animeResume'
 import { useAuth } from '../../auth/AuthProvider'
-import type { RootFolder } from '../../api/types'
 import { RequestForm } from '../RequestForm'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useIncognitoOptions, type IncognitoMode } from '../ui/incognito'
@@ -34,6 +22,8 @@ import { formatBytes } from '../../format'
 import { RestoreArchivedButton, useIsArchivedSeries } from './ArchivedRestore'
 import { Callout } from '../ui/Callout'
 import { Tooltip } from '../ui/Tooltip'
+import { readLabel, useReadyChapter } from './followAdds'
+import type { AddToLibrary } from './useAddToLibrary'
 
 /** The add card's pages: Folder, Incognito and Automation open from the first; Quality from Automation. */
 type AddPage = 'main' | 'folder' | 'incognito' | 'automation' | 'quality'
@@ -51,29 +41,25 @@ const INSTANCE_DEFAULT = 'default'
  * take you to the copy you already have. One panel with three faces rather than three layouts, so
  * the rail keeps its footprint whichever one you get.
  *
- * Owns the add and request state outright. The modal mounts it keyed by provider id, so opening a
- * different card remounts it and a half-filled request can't survive into another series.
+ * The add belongs to the modal (`useAddToLibrary`); this draws it, and owns the request. The modal
+ * mounts it keyed by provider id, so opening a different card remounts it and a half-filled request
+ * can't survive into another series.
  */
 export function DiscoverLibraryRail({
   item,
   detail,
-  inLibrarySeriesId,
-  rootFolders,
+  add: flow,
   onClose,
-  addedFrom,
   barSlot,
   onDeepChange,
   posterRef,
   barPosterRef,
 }: {
   item: RecommendationItem
-  /** Undefined until the detail request lands; only the content rating is read from it. */
+  /** Undefined until the detail request lands. */
   detail: MangaBakaDetail | undefined
-  /** Library series id if already owned, null/undefined otherwise. */
-  inLibrarySeriesId: number | null | undefined
-  rootFolders: RootFolder[] | undefined
+  add: AddToLibrary
   onClose: () => void
-  addedFrom?: 'recommendation' | 'library'
   /** The modal's collapsed bar. When set, the panel's primary action is portalled into it too. */
   barSlot?: HTMLElement | null
   /** True while a page below the first is open, when the card hangs over the body below the band. */
@@ -88,95 +74,53 @@ export function DiscoverLibraryRail({
   const navigate = useNavigate()
   const { can } = useAuth()
   const incognitoOptions = useIncognitoOptions()
-  const queryClient = useQueryClient()
-  const addSeries = useAddSeries()
-  const addMutationId = useRef<string | null>(null)
   const createRequest = useCreateSeriesRequest()
-  const applyAnimeResume = useApplyAnimeResumeAfterAdd()
-  const { data: librarySettings } = useLibrarySettings()
-  const { data: upgradeProfiles } = useUpgradeProfiles()
+  const { canAdd, rootFolders, rootFolderId, upgradeProfiles, upgradeProfileId, incognito, animeResume, seriesId, addedSeriesId } = flow
 
   // Without AddSeries the same panel asks an admin for the title instead of adding it. The server
   // enforces both halves independently; this only decides which form to draw.
-  const canAdd = can('AddSeries')
   const { data: myRequests } = useSeriesRequests('all', !canAdd)
 
-  const [rootFolderId, setRootFolderId] = useState<string | null>(null)
-  /** Set once the reader picks a folder, so a route that answers late can't overwrite the choice. */
-  const [rootFolderPinned, setRootFolderPinned] = useState(false)
-  const { data: route } = useRootFolderRoute(
-    canAdd && inLibrarySeriesId == null ? item.providerId : null,
-    addedFrom ?? 'library',
-  )
-  const [upgradeProfileId, setUpgradeProfileId] = useState<string | null>(null)
-  /**
-   * Null until the reader picks a mode, and then nothing is sent, so the server applies the
-   * instance's default exactly as it did when this was a plain switch.
-   */
-  const [monitorMode, setMonitorMode] = useState<string | null>(null)
-  /** On by default: the modal only offers it when the reader finished the anime. */
-  const [markAnimeWatched, setMarkAnimeWatched] = useState(true)
-  /**
-   * Null until the content-rating rules have had their say. Choosing a value from the Select pins
-   * it, so a rule that resolves late (the detail request carries the rating) can't overwrite a
-   * deliberate choice a fast reader already made.
-   */
-  const [incognito, setIncognito] = useState<IncognitoMode | null>(null)
-  const [incognitoPinned, setIncognitoPinned] = useState(false)
   const [chapterStart, setChapterStart] = useState<number | ''>('')
   const [chapterEnd, setChapterEnd] = useState<number | ''>('')
   const [note, setNote] = useState('')
-  /**
-   * Series id from an add made here, so the button can flip to "Go to series" without navigating.
-   * The ['series'] invalidation eventually feeds the same id back via inLibrarySeriesId; this
-   * covers the gap until it refetches.
-   */
-  const [addedSeriesId, setAddedSeriesId] = useState<number | null>(null)
   /** Holds a brief "Added" confirmation beat on the button before smoothly collapsing to "In your library". */
   const [confirmingAdd, setConfirmingAdd] = useState(false)
-  const confirmTimerRef = useRef<number | undefined>(undefined)
+  const [seenAddedId, setSeenAddedId] = useState(addedSeriesId)
+  if (seenAddedId !== addedSeriesId) {
+    setSeenAddedId(addedSeriesId)
+    setConfirmingAdd(addedSeriesId != null && !reduceMotion())
+  }
   const prevHeightRef = useRef<number | null>(null)
-  /** The archived copy an add ran into; the series list refetches, then the panel offers Restore. */
-  const [archivedSeriesId, setArchivedSeriesId] = useState<number | null>(null)
-
-  useEffect(() => () => window.clearTimeout(confirmTimerRef.current), [])
+  const panelRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (rootFolders && rootFolders.length > 0 && !rootFolderId) {
-      setRootFolderId(String(rootFolders[0].id))
-    }
-  }, [rootFolders, rootFolderId])
+    if (!confirmingAdd) return
+    const timer = window.setTimeout(() => {
+      prevHeightRef.current = panelRef.current?.offsetHeight ?? null
+      setConfirmingAdd(false)
+    }, 650)
+    return () => window.clearTimeout(timer)
+  }, [confirmingAdd])
 
-  // A root folder rule that matches this series preselects its folder; the reader can still change it.
-  const routedFolderId = route?.rootFolderId
-  useEffect(() => {
-    if (!rootFolderPinned && routedFolderId != null && rootFolders?.some((f) => f.id === routedFolderId)) {
-      setRootFolderId(String(routedFolderId))
-    }
-  }, [routedFolderId, rootFolders, rootFolderPinned])
-
-  // Auto-fill from Settings → Library ("Incognito by content rating"). The rating only arrives with
-  // the detail response, so this can't be an initial state value.
-  const ratingRule = detail?.contentRating
-    ? librarySettings?.incognitoByRating?.[detail.contentRating]
-    : undefined
-  useEffect(() => {
-    if (!incognitoPinned) {
-      setIncognito(ratingRule ?? 'Off')
-    }
-  }, [ratingRule, incognitoPinned])
-
-  const seriesId = inLibrarySeriesId ?? addedSeriesId ?? archivedSeriesId
   const showOwned = seriesId != null && !confirmingAdd
+  // Its first chapter arrived while the window is open. The panel grows for the second button as it
+  // shrank after the add, so it is measured before the button is there.
+  const nowReady = useReadyChapter(seriesId)
+  const [ready, setReady] = useState(nowReady)
+  useEffect(() => {
+    if (nowReady === ready) return
+    if (showOwned) prevHeightRef.current = panelRef.current?.offsetHeight ?? null
+    setReady(nowReady)
+  }, [nowReady, ready, showOwned])
   const archived = useIsArchivedSeries(seriesId)
-  const shownMonitorMode = monitorMode ?? librarySettings?.newSeriesMonitorMode ?? 'All'
+  const shownMonitorMode = flow.monitorMode
   const myRequest = latestRequestFor(
     [...(myRequests ?? []), ...(createRequest.data ? [createRequest.data] : [])],
     item.providerId,
   )
   const resolutionNote = myRequest?.resolutionNote
   const title = detail?.title ?? item.title
-  const animeResume = detail?.animeResume ?? null
 
   const goToLibrary = (fromBar = false) => {
     if (seriesId != null) {
@@ -189,66 +133,10 @@ export function DiscoverLibraryRail({
     }
   }
 
-  const add = () => {
-    if (!rootFolderId || confirmingAdd || addSeries.isPending) return
-    addMutationId.current ??= randomUUID()
-    // Through the promise, not per-call callbacks: those are skipped once this card unmounts (closed
-    // or hopped away before the answer), and the toast and the watched-episodes step must still run.
-    void addSeries
-      .mutateAsync({
-        metadataProviderId: item.providerId,
-        rootFolderId: Number(rootFolderId),
-        monitored: monitorMode !== 'None',
-        monitorNewItems: monitorMode ?? undefined,
-        incognito: incognito ?? 'Off',
-        addedFrom: addedFrom ?? 'library',
-        clientMutationId: addMutationId.current,
-        upgradeProfileId: upgradeProfileId ? Number(upgradeProfileId) : null,
-      })
-      .then(
-        (series) => {
-          // Deliberately stay put: adding used to jump straight to the series page, throwing away
-          // the Discover filters the user had set up and making a second add a round trip. Show a
-          // brief "Added" beat, then settle smoothly into "In your library" / "Go to series".
-          setAddedSeriesId(series.id)
-          if (reduceMotion()) {
-            setConfirmingAdd(false)
-          } else {
-            setConfirmingAdd(true)
-            window.clearTimeout(confirmTimerRef.current)
-            confirmTimerRef.current = window.setTimeout(() => {
-              prevHeightRef.current = panelRef.current?.offsetHeight ?? null
-              setConfirmingAdd(false)
-            }, 650)
-          }
-          if (animeResume && markAnimeWatched) applyAnimeResume.mutate({ seriesId: series.id })
-
-          // The series was created either way, so this stays a success, but a failed folder has to
-          // be said out loud, not just logged server-side. Source matching is no longer among the
-          // warnings — it runs in the background now, and the series page reports on it.
-          const warnings = series.warnings ?? []
-          notifications.show({
-            title: t`Added ${title}`,
-            message:
-              warnings.length > 0
-                ? warnings.join(' ')
-                : t`Now in your library. Matching sources in the background.`,
-            color: warnings.length > 0 ? 'var(--warn)' : 'var(--ok)',
-            autoClose: warnings.length > 0 ? false : undefined,
-          })
-        },
-        (error: unknown) => {
-          // 410 means this mutation id belongs to an add that committed and was then deleted. The
-          // id is sticky so a retry cannot double-add; keeping it after a 410 would make every
-          // later press fail the same way, so adding again becomes a genuinely new operation.
-          if (error instanceof ApiError && error.status === 410) addMutationId.current = null
-          const archivedId = archivedExistsSeriesId(error)
-          if (archivedId != null) {
-            setArchivedSeriesId(archivedId)
-            void queryClient.invalidateQueries({ queryKey: ['series'] })
-          }
-        },
-      )
+  const read = () => {
+    if (!ready) return
+    onClose()
+    navigate(`/read/${ready.id}`)
   }
 
   const request = () => {
@@ -273,7 +161,6 @@ export function DiscoverLibraryRail({
   }
 
   const pages = useDrillPages<AddPage>('main', ADD_PARENTS)
-  const panelRef = useRef<HTMLDivElement>(null)
   const ownedContentRef = useRef<HTMLDivElement>(null)
   const deep = pages.depth > 0
   const pageBack = useEffectEvent(() => pages.back())
@@ -316,7 +203,7 @@ export function DiscoverLibraryRail({
       for (const a of anims) a.cancel()
       panel.style.removeProperty('overflow')
     }
-  }, [showOwned])
+  }, [showOwned, ready])
 
   // Layout, not passive: the modal has to know before the card starts growing, or it takes the first
   // frame of the new page's height for the band's.
@@ -345,14 +232,20 @@ export function DiscoverLibraryRail({
       window.removeEventListener('keydown', escape)
     }
   }, [deep])
-  const incognitoLabel = incognitoOptions.find((o) => o.value === (incognito ?? 'Off'))?.label
+  const incognitoLabel = incognitoOptions.find((o) => o.value === incognito)?.label
   const profileName = upgradeProfiles?.find((p) => String(p.id) === upgradeProfileId)?.name
   const monitorShort = renderLabel(MONITOR_SHORT[shownMonitorMode] ?? shownMonitorMode)
   const automationValue = profileName ? t`${monitorShort}, ${profileName}` : monitorShort
 
+  const add = () => void flow.add()
+
   // The bar repeats only a one-press action. A request needs its form, so it stays up in the card.
   const barAction =
-    showOwned ? (
+    showOwned && ready ? (
+      <Button size="sm" leftSection={<IconBook size={16} />} onClick={read}>
+        {readLabel(ready)}
+      </Button>
+    ) : showOwned ? (
       <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => goToLibrary(true)}>
         {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
       </Button>
@@ -373,7 +266,7 @@ export function DiscoverLibraryRail({
         size="sm"
         leftSection={<IconPlus size={16} />}
         onClick={add}
-        loading={addSeries.isPending}
+        loading={flow.adding}
         disabled={!rootFolderId}
       >
         <Trans>Add to library</Trans>
@@ -410,9 +303,14 @@ export function DiscoverLibraryRail({
           <PanelTitle order={2}>
             <Trans>In your library</Trans>
           </PanelTitle>
+          {ready && (
+            <Button fullWidth mb="xs" leftSection={<IconBook size={16} />} onClick={read}>
+              {readLabel(ready)}
+            </Button>
+          )}
           <Button
             fullWidth
-            variant="light"
+            variant={ready ? 'default' : 'light'}
             rightSection={<IconArrowRight size={16} />}
             onClick={() => goToLibrary(false)}
           >
@@ -492,8 +390,8 @@ export function DiscoverLibraryRail({
                     <div className="discover-add-switch">
                       <AnimeWatchedSwitch
                         coveredTo={animeResume.coveredTo}
-                        checked={markAnimeWatched}
-                        onChange={setMarkAnimeWatched}
+                        checked={flow.markAnimeWatched}
+                        onChange={flow.setMarkAnimeWatched}
                       />
                     </div>
                   )}
@@ -519,8 +417,7 @@ export function DiscoverLibraryRail({
                         }
                       })}
                       onPick={(value) => {
-                        setRootFolderId(value)
-                        setRootFolderPinned(true)
+                        flow.setRootFolderId(value)
                         pages.back()
                       }}
                     />
@@ -532,20 +429,19 @@ export function DiscoverLibraryRail({
                   <DrillBack ref={pages.backRef} title={<Trans>Incognito</Trans>} onBack={pages.back} />
                   <DrillChoices
                     label={t`Incognito`}
-                    value={incognito ?? 'Off'}
+                    value={incognito}
                     options={incognitoOptions.map(({ value, label }) => ({
                       value,
                       label,
                       hint: INCOGNITO_HELP[value] && renderLabel(INCOGNITO_HELP[value]),
                     }))}
                     onPick={(value) => {
-                      setIncognitoPinned(true)
-                      setIncognito(value as IncognitoMode)
+                      flow.setIncognito(value as IncognitoMode)
                       pages.back()
                     }}
                   />
                   {/* Said where the choice is made, so a pre-filled mode is not a mystery. */}
-                  {!incognitoPinned && ratingRule && ratingRule !== 'Off' && (
+                  {flow.incognitoByRule && (
                     <Text size="xs" c="var(--ink-3)" px={10} pt={4} pb={6}>
                       <Trans>Picked by your content rating rule in Settings.</Trans>
                     </Text>
@@ -565,7 +461,7 @@ export function DiscoverLibraryRail({
                       fullWidth
                       size="xs"
                       value={shownMonitorMode}
-                      onChange={setMonitorMode}
+                      onChange={flow.setMonitorMode}
                       data={MONITOR_OPTIONS.map(({ value }) => ({ value, label: renderLabel(MONITOR_SHORT[value]) }))}
                     />
                   </DrillField>
@@ -598,7 +494,7 @@ export function DiscoverLibraryRail({
                         })),
                       ]}
                       onPick={(value) => {
-                        setUpgradeProfileId(value === INSTANCE_DEFAULT ? null : value)
+                        flow.setUpgradeProfileId(value === INSTANCE_DEFAULT ? null : value)
                         pages.back()
                       }}
                     />
@@ -615,7 +511,7 @@ export function DiscoverLibraryRail({
             c={confirmingAdd ? 'var(--ok-on)' : undefined}
             leftSection={confirmingAdd ? <IconCheck size={18} /> : <IconPlus size={18} />}
             onClick={add}
-            loading={addSeries.isPending}
+            loading={flow.adding}
             disabled={!rootFolderId}
           >
             {confirmingAdd ? <Trans>Added</Trans> : <Trans>Add to library</Trans>}

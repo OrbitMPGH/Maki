@@ -14,6 +14,7 @@ import { AuthProvider } from '../src/auth/AuthProvider'
 import { NavHistoryProvider } from '../src/lib/navHistory'
 import { DocumentTitleProvider } from '../src/lib/documentTitle'
 import { TipLayer } from '../src/components/ui/TipLayer'
+import { CardMenuHost } from '../src/components/discover/CardMenuHost'
 
 let persistedStyleKey: string | undefined
 
@@ -110,6 +111,7 @@ export function StoryProviders({
               <NavHistoryProvider>
                 <DocumentTitleProvider>{content}</DocumentTitleProvider>
                 <TipLayer />
+                <CardMenuHost />
               </NavHistoryProvider>
             </AuthProvider>
           </MemoryRouter>

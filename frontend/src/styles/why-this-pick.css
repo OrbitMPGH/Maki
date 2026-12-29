@@ -1,0 +1,56 @@
+/* "Why this pick" in the Discover window (WhyThisPick.tsx): up to three reasons, each an icon beside its words. */
+
+/* The reviews under it bring their own gap below, and the column none (see `.review-panel`). */
+.detail-aside > .why-pick:has(+ .review-panel) {
+  margin-bottom: var(--mantine-spacing-lg);
+}
+.why-pick-parts {
+  display: grid;
+  gap: 14px;
+}
+.why-pick-part {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.why-pick-part > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--brand-fg);
+}
+.why-pick-text {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  min-width: 0;
+}
+.why-pick-title {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.why-pick-note {
+  min-height: 1.45em;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+.why-pick-text > .tag-chips {
+  margin-top: 6px;
+}
+.why-pick-cover {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+.why-pick-cover:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

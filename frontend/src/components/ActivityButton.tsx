@@ -25,7 +25,6 @@ import { SeriesLine } from './ui/SeriesLine'
 
 const WORKING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
 const MAX_ROWS = 4
-const ARC_PX = 28
 
 /**
  * The shell's Activity icon. An arc goes round it while something downloads, and it only counts what waits for
@@ -86,7 +85,7 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
     <>
       {paused ? <IconPlayerPause size={19} /> : <IconDownload size={19} />}
       {downloading > 0 && (
-        <Loader type="oval" size={ARC_PX} color="var(--info)" className="activity-arc mv-fade" aria-hidden />
+        <Loader type="oval" size="var(--activity-arc)" color="var(--info)" className="activity-arc mv-fade" aria-hidden />
       )}
     </>
   )

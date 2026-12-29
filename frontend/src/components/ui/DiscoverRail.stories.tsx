@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
+import { expect, fireEvent, fn, waitFor, within } from 'storybook/test'
 import { cover } from '../../../.storybook/mocks/api'
 import { catalogueItem, popularPicks, recommendedPicks } from '../../../.storybook/mocks/home'
 import { shortlistEntry, shortlistMock } from '../../../.storybook/mocks/shortlist'
+import { setFollowedMarks } from '../../lib/followedAdds'
 import { DiscoverRailRow, EngineCard, EngineRailRow, RecommendationCard, RecommendationRow } from './DiscoverRail'
 
 const item = catalogueItem(1)
@@ -109,11 +110,53 @@ export const SaveOnHover: Story = {
     // The test driver cannot raise :hover, so focus stands in: the card shows the button for both.
     await userEvent.tab()
     await userEvent.tab()
+    await expect(canvas.getByRole('button', { name: `Not for me: ${item.title}` })).toHaveFocus()
+    await userEvent.tab()
     await expect(save).toHaveFocus()
     await waitFor(() => expect(save).toBeVisible())
     await userEvent.click(save)
     await expect(await canvas.findByRole('button', { name: `View ${item.title}, on your shortlist` })).toBeVisible()
     await waitFor(() => expect(hoverCard.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
+    await expect(args.onOpen).not.toHaveBeenCalled()
+  },
+}
+
+/** For results the reader asked for: a creator's titles, a search. */
+export const SaveOnly: Story = {
+  args: { saveOnly: true },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: `Shortlist ${item.title}` })).toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: /^Not for me/ })).toBeNull()
+  },
+}
+
+/** Added, with nothing to read yet. */
+export const OnItsWay: Story = {
+  args: { inLibrarySeriesId: 3 },
+  beforeEach: () => {
+    setFollowedMarks(new Map([[item.providerId, 'onItsWay' as const]]))
+    return () => setFollowedMarks(new Map())
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole('button', { name: `View ${item.title}, on its way` })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^(Shortlist|Not for me)/ })).toBeNull()
+    await expect(canvasElement.querySelector('.discover-corner')).toHaveAttribute('data-kind', 'coming')
+    // Ready to read: from here on it is a title in the library like any other.
+    setFollowedMarks(new Map([[item.providerId, 'ready' as const]]))
+    await expect(await canvas.findByRole('button', { name: `View ${item.title}` })).toBeVisible()
+    await expect(canvasElement.querySelector('.discover-corner')).not.toHaveAttribute('data-kind')
+  },
+}
+
+export const MenuOnRightClick: Story = {
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    fireEvent.contextMenu(await canvas.findByRole('button', { name: `View and add ${item.title}` }), { clientX: 90, clientY: 120 })
+    const page = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(page.getByRole('menuitem', { name: 'Shortlist' })).toBeVisible())
+    await expect(page.getByRole('menuitem', { name: 'Not for me' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Hide this title' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(page.queryByRole('menuitem', { name: 'Shortlist' })).toBeNull())
     await expect(args.onOpen).not.toHaveBeenCalled()
   },
 }
@@ -273,5 +316,31 @@ export const EngineRailSharedReason: Story = {
     await expect(await canvas.findByText('Readers who finished Lanterns Over Kasumi also finished these')).toBeVisible()
     await expect(canvas.queryByText('Fans of')).toBeNull()
     await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-chips .tag-chip').length).toBeGreaterThan(0))
+  },
+}
+
+const plainPick = { becauseOfTitle: null, authorMatch: false, relationKind: null, coRead: false, coReadWithTitle: null, coRecommended: false, tasteMatch: false }
+const leadPicks = [
+  catalogueItem(51, { ...plainPick, coRead: true, matchedTags: ['Body Horror', 'Found Family'] }),
+  catalogueItem(52, { ...plainPick, coRecommended: true, matchedTags: ['Found Family'] }),
+  catalogueItem(53, { ...plainPick, tasteMatch: true, matchedTags: ['Protagonist Reincarnated as a Villainess', 'Found Family'] }),
+  catalogueItem(54, { ...plainPick, tasteMatch: true, matchedTags: [], matchedGenres: ['Mystery'] }),
+  catalogueItem(55, { ...plainPick, matchedTags: [], matchedGenres: [] }),
+  catalogueItem(56, { ...plainPick, authorMatch: true, matchedTags: ['Time Loop'] }),
+]
+
+/** Picks from the reader's own shelf lead with a tag they like. A long one takes two lines, and every card ends at the same height. */
+export const EngineRailLedByTags: Story = {
+  parameters: { layout: 'padded' },
+  decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
+  render: (args) => <EngineRailRow items={leadPicks} seriesIdFor={() => null} onOpen={args.onOpen} fromShelf />,
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('You like Body Horror')).toBeVisible()
+    await expect(canvas.getByText('Similar readers finished it')).toBeVisible()
+    await expect(canvas.getByText('You like Protagonist Reincarnated as a Villainess')).toBeVisible()
+    await expect(canvas.getByText('You like Mystery')).toBeVisible()
+    await expect(canvas.getByText('By an author you read')).toBeVisible()
+    const heights = [...canvasElement.querySelectorAll('.engine-why')].map((el) => Math.round(el.getBoundingClientRect().height))
+    await expect(new Set(heights).size).toBe(1)
   },
 }

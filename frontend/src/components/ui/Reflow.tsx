@@ -181,6 +181,10 @@ export class Reflow extends Component<ReflowProps> {
     const back = [...now.keys()].filter((id) => !had.has(id) && (live || this.out.has(id) || this.markFor(id, 'return')))
     if (left.length === 0 && back.length === 0 && !live) return
 
+    // What a list that shows only so many fills up with, once something has left it.
+    const last = [...now.keys()].findLastIndex((id) => had.has(id))
+    const fill = left.length > 0 && !live ? [...now.keys()].slice(last + 1).filter((id) => !had.has(id) && !back.includes(id)) : []
+
     const tint: string[] = []
     const removed: string[] = []
     for (const id of left) {
@@ -198,7 +202,7 @@ export class Reflow extends Component<ReflowProps> {
       if (found.tint) tint.push(id)
     }
 
-    if (!reduceMotion() && before.boxes.size > 0) this.move(root, before, now, left, back)
+    if (!reduceMotion() && before.boxes.size > 0) this.move(root, before, now, left, back, fill)
     for (const id of tint) this.point(now.get(id)!)
     if (before.focused && left.includes(before.focused)) this.keepFocus(root, before, left, before.focused)
     else if (removed.length > 0) this.keepFocus(root, before, left, removed[0])
@@ -231,7 +235,7 @@ export class Reflow extends Component<ReflowProps> {
     return found?.kind === kind && !this.used.has(found) ? found : undefined
   }
 
-  private move(root: HTMLElement, before: Before, now: Map<string, HTMLElement>, left: string[], back: string[]) {
+  private move(root: HTMLElement, before: Before, now: Map<string, HTMLElement>, left: string[], back: string[], fill: string[]) {
     const slides = left.length <= BULK && back.length <= BULK
     const row = this.props.kind === 'row'
     const leaving = left.filter((id) => before.boxes.has(id))
@@ -292,6 +296,10 @@ export class Reflow extends Component<ReflowProps> {
       const el = boxes.get(id)?.el
       if (!el) continue
       this.run(el, { opacity: [faded.get(id) ?? '0', '1'] }, pacedMs(DUR.medium), pacedMs(NEW_DELAY))
+    }
+    for (const id of slides ? fill : []) {
+      const el = boxes.get(id)?.el
+      if (el) this.run(el, { opacity: ['0', '1'] }, pacedMs(DUR.medium), pacedMs(DUR.fast + NEW_DELAY))
     }
   }
 
