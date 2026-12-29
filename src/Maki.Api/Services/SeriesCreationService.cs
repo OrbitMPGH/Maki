@@ -48,7 +48,8 @@ public enum SeriesCreationError
 }
 
 public record SeriesCreationResult(Series? Series, SeriesCreationError? Error, List<string> Warnings,
-    bool Replayed = false, int? ExistingSeriesId = null, string? ExistingSeriesTitle = null)
+    bool Replayed = false, int? ExistingSeriesId = null, string? ExistingSeriesTitle = null,
+    ShortlistEntryDto? ShortlistEntry = null)
 {
     public static SeriesCreationResult Failed(SeriesCreationError error) => new(null, error, []);
 
@@ -278,6 +279,7 @@ public class SeriesCreationService(
         }
         // Outside the incognito guard, unfiltered (approval runs under the admin's scope) and tracked,
         // so a failed insert keeps the entry. A direct read: this holds the provider lock already.
+        ShortlistEntryDto? shortlistEntry = null;
         if (attributedUserId is > 0 && series.MangaBakaId is int shortlisted)
         {
             var entry = await db.ShortlistEntries.IgnoreQueryFilters()
@@ -285,6 +287,7 @@ public class SeriesCreationService(
             if (entry is not null)
             {
                 db.ShortlistEntries.Remove(entry);
+                shortlistEntry = ShortlistEntryDto.From(entry);
             }
         }
         await db.SaveChangesAsync(ct);
@@ -405,7 +408,7 @@ public class SeriesCreationService(
             }
         }
 
-        return new SeriesCreationResult(series, null, warnings);
+        return new SeriesCreationResult(series, null, warnings, ShortlistEntry: shortlistEntry);
     }
 
     /// <summary>The folder the root folder rules pick, else the first usable one; null when none is usable.</summary>

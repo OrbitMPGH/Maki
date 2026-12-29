@@ -1130,6 +1130,7 @@ public class SeriesController(
         var response = SeriesDto.FromEntity(result.Series, titleLanguage: await TitleLanguageAsync(ct)) with
               {
                   Warnings = result.Warnings.Count > 0 ? result.Warnings : null,
+                  ShortlistEntry = result.ShortlistEntry,
                   Operation = new SeriesOperationDto(
                       clientMutationId,
                       result.Warnings.Count > 0 ? "committed-with-warnings" :
@@ -1399,7 +1400,7 @@ public class SeriesController(
     /// <param name="Folder">The series' own folder, when it resolves without passing a link.</param>
     /// <param name="RemoveFolderWhole">Bin everything in <paramref name="Folder"/>, then prune it.</param>
     /// <param name="Files">Single files to bin, for folders the series does not own outright.</param>
-    /// <param name="PruneIfEmpty">Folders removed only if nothing is left in them.</param>
+    /// <param name="PruneIfEmpty">Folders removed only if nothing but <paramref name="MakiCover"/> is left in them.</param>
     /// <param name="MakiCover">The folder's cover.jpg when Maki wrote it, deleted rather than binned.</param>
     private sealed record SeriesDiskPlan(
         string? Folder, bool RemoveFolderWhole, List<string> Files, List<string> PruneIfEmpty, string? Trash,
@@ -1449,6 +1450,12 @@ public class SeriesController(
             prune.Add(folder);
         }
 
+        // Read now: the hash record goes with the poster folder once the series is gone. Maki never
+        // writes a folder-level ComicInfo.xml, so that one is always the user's. A shared folder keeps
+        // its cover for the other series.
+        var cover = folder is null || shared ? null : Path.Combine(folder, "cover.jpg");
+        var makiCover = cover is not null && coverService.IsMakiLibraryCover(series.Id, cover) ? cover : null;
+
         // Replaced copies from upgrades, and a volume import's superseded originals. Their history
         // rows go with the series, so nothing could restore them afterwards; but they are still the
         // user's files, so "keep files" leaves them for the trash purge to age out.
@@ -1458,10 +1465,6 @@ public class SeriesController(
             prune.Add(trash);
         }
 
-        // Read now: the hash record goes with the poster folder once the series is gone. Maki never
-        // writes a folder-level ComicInfo.xml, so that one is always the user's.
-        var cover = folder is null ? null : Path.Combine(folder, "cover.jpg");
-        var makiCover = removeWhole && cover is not null && coverService.IsMakiLibraryCover(series.Id, cover) ? cover : null;
         return new SeriesDiskPlan(folder, removeWhole, files, prune, deleteFiles ? trash : null, makiCover);
     }
 
@@ -1557,7 +1560,7 @@ public class SeriesController(
 
         foreach (var dir in plan.PruneIfEmpty)
         {
-            Attempt(dir, () => SeriesFolders.RemoveIfEmpty(dir));
+            Attempt(dir, () => SeriesFolders.RemoveIfEmpty(dir, plan.MakiCover));
         }
 
         if (plan.Trash is { } trash && Directory.Exists(trash))

@@ -113,6 +113,7 @@ public sealed class ShortlistCleanupTests : IDisposable
             default, deferSourceMatching: true, incognito: incognito, attributedUserId: adder);
 
         Assert.Null(result.Error);
+        Assert.Equal(Canonical, result.ShortlistEntry?.MangaBakaId);
         Assert.Equal([(other, Canonical)], Entries());
     }
 
