@@ -106,12 +106,35 @@ export const WithRerollDice: Story = {
   },
 }
 
-/** Opened from a recommendation: the card's reason carries over as the header's kicker. */
+/** Opened from a recommendation: the card's reason carries over as the header's kicker, and leads the panel. */
 export const FromARecommendation: Story = {
   args: { item: { ...catalogueItem(0), becauseOfTitle: 'Iron Petal Academy' } },
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    await expect(await within(dialog).findByText('Feels like Iron Petal Academy')).toBeVisible()
+    await waitFor(() => expect(within(dialog).getAllByText('Feels like Iron Petal Academy')).toHaveLength(2))
+  },
+}
+
+/** The panel above the reviews: the reader's own series first, then what it shares, then similar readers. */
+export const WhyThisPick: Story = {
+  args: {
+    item: catalogueItem(0, { becauseOfTitle: 'Lanterns Over Kasumi', becauseOfId: '10001', coRecommended: true }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByRole('heading', { name: 'Why this pick' })).toBeVisible()
+    await expect(within(dialog).getByText('Shares what you like')).toBeVisible()
+    await expect(within(dialog).getByText('Similar readers recommend it')).toBeVisible()
+    await expect(await within(dialog).findByRole('link', { name: 'View Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1')
+  },
+}
+
+/** A title from the catalogue was not picked for anyone, so there is no panel. */
+export const NoReasonFromTheCatalogue: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByText('At a glance')).toBeVisible()
+    await expect(within(dialog).queryByRole('heading', { name: 'Why this pick' })).toBeNull()
   },
 }
 

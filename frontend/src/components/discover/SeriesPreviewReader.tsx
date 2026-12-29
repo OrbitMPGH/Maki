@@ -6,7 +6,8 @@ import { IconArrowLeft, IconX } from '../../lib/icons'
 import { MetaList } from '../ui/MetaList'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { previewPageUrl, useSeriesPreview } from '../../api/preview'
+import { holdSeriesPreview, previewPageUrl, useSeriesPreview } from '../../api/preview'
+import type { ShortlistSource } from '../../api/shortlist'
 import { useCoverColour } from '../../lib/coverTint'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useReaderSettings } from '../../api/reader'
@@ -17,6 +18,8 @@ import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 import { pagesFrom, usePreload } from '../../pages/reader/usePageUrls'
 import { useReaderGround } from '../../pages/reader/useEdgeBackground'
 import { useShownInline } from '../../lib/inlineErrors'
+import { PreviewEnd } from './PreviewEnd'
+import type { AddToLibrary } from './useAddToLibrary'
 
 const NATIVE_SCROLL_KEYS = new Set(['Space', 'Shift+Space', 'PageDown', 'PageUp'])
 
@@ -35,6 +38,9 @@ export function SeriesPreviewReader({
   seriesType,
   onClose,
   onBackToSeries = onClose,
+  add,
+  shortlistSource,
+  onLeave,
 }: {
   providerId: string
   title: string
@@ -43,8 +49,15 @@ export function SeriesPreviewReader({
   onClose: () => void
   /** The "Back to the series" buttons. Callers opened from a list, not the series modal, open the series here. */
   onBackToSeries?: () => void
+  /** The add flow of whoever opened this, so the last page adds with the folder and settings chosen there. */
+  add: AddToLibrary
+  /** What a save from the last page counts as. Null for a title opened from the shortlist. */
+  shortlistSource: ShortlistSource | null
+  /** Closes this and the window it stands over, back to where the title was found. */
+  onLeave: () => void
 }) {
   const { t } = useLingui()
+  useEffect(() => holdSeriesPreview(providerId), [providerId])
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
   useShownInline(lostError)
 
@@ -92,6 +105,7 @@ export function SeriesPreviewReader({
   const [seekVersion, setSeekVersion] = useState(0)
   const [atEnd, setAtEnd] = useState(false)
   const endTint = useCoverColour(atEnd ? coverUrl : null)
+  const endCover = useRef<HTMLImageElement>(null)
   const seekToPage = useCallback((index: number) => {
     setPage(index)
     setSeekVersion((v) => v + 1)
@@ -225,7 +239,7 @@ export function SeriesPreviewReader({
       >
         <div className="reader-end-body">
           <div className="reader-end-finished">
-            {coverUrl && <img className="reader-end-cover" src={coverUrl} alt="" />}
+            {coverUrl && <img ref={endCover} className="reader-end-cover" src={coverUrl} alt="" />}
             <div className="reader-end-heading">
               <span className="reader-end-eyebrow">
                 <Trans>End of the preview</Trans>
@@ -234,19 +248,17 @@ export function SeriesPreviewReader({
               <span className="reader-end-series">{title}</span>
             </div>
           </div>
-          <div className="reader-end-next">
-            <span className="reader-end-note">
-              <Trans>Go back to the series to add or request it.</Trans>
-            </span>
-            <Group gap="xs" mt="md">
-              <Button onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}>
-                <Trans>Back to the series</Trans>
-              </Button>
-              <Button variant="subtle" color="var(--neutral)" className="reader-end-quiet" onClick={() => setAtEnd(false)}>
-                <Trans>Stay here</Trans>
-              </Button>
-            </Group>
-          </div>
+          <PreviewEnd
+            providerId={providerId}
+            title={title}
+            coverUrl={coverUrl}
+            coverRef={endCover}
+            add={add}
+            shortlistSource={shortlistSource}
+            onLeave={onLeave}
+            onBackToSeries={onBackToSeries}
+            onStay={() => setAtEnd(false)}
+          />
         </div>
       </div>
     )

@@ -1,5 +1,6 @@
 import '../../styles/discover-weekly.css'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -23,7 +24,6 @@ import {
   useDiscoverWeeklyHistory,
   type WeeklyIssue,
   type WeeklyPick,
-  type WeeklyReason,
 } from '../../api/discoverWeekly'
 import type { RecommendationItem } from '../../api/hooks'
 import { useShortlistIds, type ShortlistSource } from '../../api/shortlist'
@@ -41,6 +41,8 @@ import { Menu } from '../ui/Menu'
 import { TagChip } from '../ui/TagChip'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
+import { WeeklySwipe } from './WeeklySwipe'
+import { weeklyReasonText } from './weeklyReason'
 
 // ---------------------------------------------------------------- shared week
 
@@ -97,29 +99,6 @@ function useSelectedIssue(enabled: boolean) {
 }
 
 const weeklySource = (week: string): ShortlistSource => ({ savedFrom: 'rail:weekly', savedFromDetail: week })
-
-// ---------------------------------------------------------------- reasons
-
-/** One line saying why, in the reader's language. Never names ranking or seeds. */
-export function useWeeklyReasonText() {
-  const { t } = useLingui()
-  return (reason: WeeklyReason | null): string => {
-    if (!reason) return t`Close to what you read`
-    const { title, term } = reason
-    switch (reason.key) {
-      case 'feel':
-        return title ? t`Feels like ${title}` : t`Close to what you read`
-      case 'coread':
-        return title ? t`Readers who finished ${title} finished this too` : t`Close to what you read`
-      case 'theme':
-        return term && title ? t`${term}, like ${title}` : term ? t`More ${term}` : t`Close to what you read`
-      case 'readers':
-        return title ? t`Readers of ${title} also read this` : t`Read by people with a shelf like yours`
-      default:
-        return t`Close to what you read`
-    }
-  }
-}
 
 // ---------------------------------------------------------------- heading and week menu
 
@@ -378,7 +357,6 @@ function PickInfo({
   const label = useLabel()
   const navigate = useNavigate()
   const { can } = useAuth()
-  const reasonText = useWeeklyReasonText()
   const { item } = pick
   const { title } = item
   const typeLabel = pick.type ? (TYPE_LABELS[pick.type] ? label(TYPE_LABELS[pick.type]) : pick.type) : null
@@ -389,7 +367,7 @@ function PickInfo({
     <div className="weekly-info">
       <div className="weekly-why">
         <IconIntersect size={16} aria-hidden />
-        <span>{reasonText(pick.reason)}</span>
+        <span>{weeklyReasonText(pick.reason)}</span>
       </div>
       <h3 className="weekly-title">{item.title}</h3>
       <div className="weekly-pills">
@@ -512,6 +490,27 @@ function Spine({
   )
 }
 
+/** Up to this width of the section, the picks are covers to swipe. */
+const SWIPE_BELOW = 560
+
+/** Whether the stage is as narrow as a phone. By its own width: the layout editor shrinks the section. */
+function useSwipes(stage: RefObject<HTMLElement | null>): boolean {
+  // The page leaves 20 px on either side of the section, so this is right before anything is measured.
+  const [narrow, setNarrow] = useState(() => window.innerWidth <= SWIPE_BELOW + 40)
+  useLayoutEffect(() => {
+    const el = stage.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      const width = el.offsetWidth
+      // No width: a kept page that is out of sight. At once, or a wrong first guess is on screen for a frame.
+      if (width > 0) flushSync(() => setNarrow(width <= SWIPE_BELOW))
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [stage])
+  return narrow
+}
+
 function WeeklyStage({
   issue,
   seriesIdFor,
@@ -524,11 +523,12 @@ function WeeklyStage({
   onOpen: OpenItem
 }) {
   const { t } = useLingui()
-  const reasonText = useWeeklyReasonText()
   const picks = issue.picks
   const [selection, setSelection] = useState<Record<string, number>>({})
   const sel = Math.min(selection[issue.week] ?? 0, picks.length - 1)
   const pick = picks[sel]
+  const stage = useRef<HTMLDivElement>(null)
+  const swipes = useSwipes(stage)
   const spines = useRef<(HTMLButtonElement | null)[]>([])
   const tint = useCoverColour(pick ? smallCoverUrl(pick.item.thumbUrl ?? pick.item.coverUrl) ?? pick.item.coverUrl : null)
   const source = useMemo(() => weeklySource(issue.week), [issue.week])
@@ -547,7 +547,24 @@ function WeeklyStage({
   const pickedOn = formatDay(issue.week)
   const picksText = plural(picks.length, { one: '# pick', other: '# picks' })
   return (
-    <div className="weekly-stage" style={tint ? ({ '--weekly-tint': tint } as CSSProperties) : undefined}>
+    <div
+      className="weekly-stage"
+      ref={stage}
+      data-swipe={swipes || undefined}
+      style={tint ? ({ '--weekly-tint': tint } as CSSProperties) : undefined}
+    >
+      {swipes ? (
+        <WeeklySwipe
+          key={issue.week}
+          issue={issue}
+          selected={sel}
+          onSelect={select}
+          seriesIdFor={seriesIdFor}
+          shortlisted={shortlisted}
+          source={source}
+          onOpen={open}
+        />
+      ) : (
       <div className="weekly-stage-grid">
         <div className="weekly-shelf-wrap" style={{ '--n': picks.length } as CSSProperties}>
           <div className="weekly-shelf" role="group" aria-label={t`Picks for ${formatWeekRange(issue.week, true)}`}>
@@ -559,7 +576,7 @@ function WeeklyStage({
                 selected={i === sel}
                 owned={seriesIdFor(p.item) != null}
                 saved={shortlisted?.has(Number(p.item.providerId)) ?? false}
-                reason={reasonText(p.reason)}
+                reason={weeklyReasonText(p.reason)}
                 onSelect={select}
                 onOpen={open}
                 onKeyDown={onKeyDown}
@@ -572,10 +589,11 @@ function WeeklyStage({
           <PickInfo key={pick.item.providerId} pick={pick} ownedId={seriesIdFor(pick.item)} source={source} onDetails={() => open(sel)} />
         )}
       </div>
+      )}
       <div className="weekly-foot">
         {issue.isCurrent ? (
           <>
-            <WeekTicks monday={issue.week} />
+            {!swipes && <WeekTicks monday={issue.week} />}
             <span>
               <Trans>New picks every Monday</Trans>
             </span>
@@ -607,7 +625,7 @@ function useWeekFromUrl(setWeek: (week: string | null) => void) {
   }, [linked, params, setParams, setWeek])
 }
 
-/** Discover's Discover Weekly: covers on the left, the chosen pick on the right, the week underneath. */
+/** Discover's Discover Weekly: covers on the left, the chosen pick on the right, the week underneath. A phone swipes. */
 export function DiscoverWeeklySection({
   enabled,
   seriesIdFor,
@@ -689,7 +707,7 @@ function WeeklyStageSkeleton() {
   return (
     <section className="weekly" aria-busy>
       <WeeklyPlainHeading loading />
-      <div className="weekly-stage-skeleton" aria-hidden>
+      <div className="weekly-stage-skeleton" aria-hidden inert>
         <WeeklyStage issue={FILLER_ISSUE} seriesIdFor={() => null} shortlisted={null} onOpen={() => {}} />
       </div>
     </section>

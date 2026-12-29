@@ -24,10 +24,12 @@ import type { MessageDescriptor } from '@lingui/core'
 import {
   DISCOVER_SECTION_LABELS,
   HOME_SECTION_LABELS,
+  useRecommendationDetail,
   useRootFolders,
   useSeriesIdLookup,
   type RecommendationItem,
 } from '../../api/hooks'
+import type { RootFolder } from '../../api/types'
 import { errorText } from '../../api/errorText'
 import { currentFeedbackRevision, useMutateFeedback } from '../../api/recommendationFeedback'
 import { useSeriesRequests } from '../../api/requests'
@@ -44,6 +46,7 @@ import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components
 import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
+import { useAddToLibrary } from '../../components/discover/useAddToLibrary'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Menu } from '../../components/ui/Menu'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -514,19 +517,85 @@ function ShortlistSkeleton() {
 
 /** Discover's fourth tab: titles kept for later, with what changed since they were saved. */
 export function ShortlistTab() {
+  const { data: rootFolders } = useRootFolders()
+  const seriesIdFor = useSeriesIdLookup()
+  const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
+  const [preview, setPreview] = useState<ShortlistEntry | null>(null)
+  // Beside the list, not in it: adding the last title or passing on it empties the list under them.
+  return (
+    <>
+      <ShortlistList onOpen={setDetailItem} onPreview={setPreview} />
+      <DiscoverDetailModal
+        item={detailItem}
+        inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
+        rootFolders={rootFolders}
+        onClose={() => setDetailItem(null)}
+      />
+      {preview?.item && (
+        <ShortlistPreview
+          item={preview.item}
+          type={preview.type}
+          inLibrarySeriesId={seriesIdFor(preview.item)}
+          rootFolders={rootFolders}
+          onClose={() => setPreview(null)}
+          onOpen={setDetailItem}
+        />
+      )}
+    </>
+  )
+}
+
+function ShortlistPreview({
+  item,
+  type,
+  inLibrarySeriesId,
+  rootFolders,
+  onClose,
+  onOpen,
+}: {
+  item: RecommendationItem
+  type: string | null
+  inLibrarySeriesId: number | null
+  rootFolders: RootFolder[] | undefined
+  onClose: () => void
+  onOpen: (item: RecommendationItem) => void
+}) {
+  const { data: detail } = useRecommendationDetail(item.providerId, true)
+  const add = useAddToLibrary(item, detail, { inLibrarySeriesId, rootFolders })
+  return (
+    <SeriesPreviewReader
+      providerId={item.providerId}
+      title={item.title}
+      coverUrl={heroCoverUrl(item)}
+      seriesType={type}
+      onClose={onClose}
+      onBackToSeries={() => {
+        onOpen(item)
+        onClose()
+      }}
+      // The content rating decides whether it goes in as incognito, so without it the window asks instead.
+      add={detail ? add : { ...add, add: async () => 'skipped' }}
+      shortlistSource={null}
+      onLeave={onClose}
+    />
+  )
+}
+
+function ShortlistList({
+  onOpen,
+  onPreview,
+}: {
+  onOpen: (item: RecommendationItem) => void
+  onPreview: (entry: ShortlistEntry) => void
+}) {
   const { t, i18n } = useLingui()
   const { can } = useAuth()
   const canAdd = can('AddSeries')
   const { data, isPending, isError, error, refetch } = useShortlist()
   const entries = data?.entries
   const { data: requests } = useSeriesRequests('all', !canAdd)
-  const { data: rootFolders } = useRootFolders()
-  const seriesIdFor = useSeriesIdLookup()
   const [filter, setFilter] = usePageState<Filter>('shortlist:filter', 'all')
   const [sort, setSort] = usePageState<Sort>('shortlist:sort', 'recent')
-  const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
-  const [preview, setPreview] = useState<ShortlistEntry | null>(null)
-  const previewItem = preview?.item ?? null
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = useLastExit(entries?.length ?? 0)
 
@@ -622,8 +691,8 @@ export function ShortlistTab() {
     entry: e,
     canAdd,
     requested: e.item != null && requestedIds.has(e.item.providerId),
-    onOpen: setDetailItem,
-    onPreview: setPreview,
+    onOpen,
+    onPreview,
   })
 
   return (
@@ -702,26 +771,6 @@ export function ShortlistTab() {
             <Trans>Show the oldest</Trans>
           </Button>
         </div>
-      )}
-
-      <DiscoverDetailModal
-        item={detailItem}
-        inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
-        rootFolders={rootFolders}
-        onClose={() => setDetailItem(null)}
-      />
-      {previewItem && (
-        <SeriesPreviewReader
-          providerId={previewItem.providerId}
-          title={previewItem.title}
-          coverUrl={heroCoverUrl(previewItem)}
-          seriesType={preview?.type ?? null}
-          onClose={() => setPreview(null)}
-          onBackToSeries={() => {
-            setDetailItem(previewItem)
-            setPreview(null)
-          }}
-        />
       )}
     </Stack>
   )
