@@ -1356,8 +1356,8 @@ msgid "{a} readers"
 msgstr "{a} readers"
 
 #: src/pages/reader/ChapterDivider.tsx
-msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
-msgstr "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgid "{aboveLabel} read"
+msgstr "{aboveLabel} read"
 
 #: src/pages/stats/charts/LeanBars.tsx
 msgid "{abs} pt"
@@ -4084,15 +4084,12 @@ msgstr "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page}
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "{pages, plural, one {# page below} other {# pages below}}"
-msgstr "{pages, plural, one {# page below} other {# pages below}}"
-
 #: src/components/pageconversion/ComparePicker.tsx
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/pages/reader/ChapterDivider.tsx
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# page} other {# pages}}"
 
@@ -5723,6 +5720,10 @@ msgstr "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {da
 #: src/components/palette/PaletteFoot.tsx
 msgid "<0>{ctrlEnter}</0> opens the series"
 msgstr "<0>{ctrlEnter}</0> opens the series"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> reads"
+msgstr "<0>{ctrlEnter}</0> reads"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "<0>{downloadedCount}/{total}</0> downloaded"
@@ -10926,7 +10927,6 @@ msgstr "Continue from the anime"
 
 #: src/api/hooks.ts
 #: src/components/home/ContinueHero.tsx
-#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/MetadataGatePage.tsx
@@ -13502,6 +13502,10 @@ msgstr "Encoding the page"
 #: src/lib/shortcutLabels.ts
 msgid "End"
 msgstr "End"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "End of {aboveLabel}"
+msgstr "End of {aboveLabel}"
 
 #: src/pages/reader/ReaderSettings.tsx
 msgid "End of the last page hidden in this chapter"
@@ -17089,6 +17093,10 @@ msgstr "jpeg xl, jxl, colour pages, color pages, banding, gradients, webp"
 msgid "JPEG, PNG, GIF or WebP, up to 10 MB."
 msgstr "JPEG, PNG, GIF or WebP, up to 10 MB."
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Jump to a series, page or setting…"
+msgstr "Jump to a series, page or setting…"
+
 #: src/pages/activity/QueueSide.tsx
 msgid "Just finished"
 msgstr "Just finished"
@@ -18091,10 +18099,6 @@ msgstr "Load more"
 msgid "Loading"
 msgstr "Loading"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "Loading {chapterLabel}…"
-msgstr "Loading {chapterLabel}…"
-
 #: src/components/LinkFileToChaptersModal.tsx
 msgid "Loading chapters…"
 msgstr "Loading chapters…"
@@ -18120,6 +18124,7 @@ msgstr "Loading weeks"
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
 #: src/pages/reader/ChapterBanner.tsx
+#: src/pages/reader/ChapterDivider.tsx
 msgid "Loading…"
 msgstr "Loading…"
 
@@ -24909,10 +24914,6 @@ msgstr "Read today to keep it going"
 msgid "Read within (days)"
 msgstr "Read within (days)"
 
-#: src/components/palette/PaletteBody.tsx
-msgid "Read, find or do anything"
-msgstr "Read, find or do anything"
-
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
 msgid "Read, not on disk"
@@ -27910,6 +27911,10 @@ msgstr "Search missing"
 #: src/components/CatalogueSearchField.tsx
 msgid "Search mode"
 msgstr "Search mode"
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Search or jump to…"
+msgstr "Search or jump to…"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Search or paste a series URL"

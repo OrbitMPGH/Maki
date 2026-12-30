@@ -156,7 +156,7 @@ const toEndOf5 = async () => {
 describe('the joined strip', () => {
   it('finishes the chapter above and opens the next where the middle is', async () => {
     await toEndOf5()
-    expect(host.querySelector('.reader-divider')?.textContent).toBe(`Ch. 6Ch. 5 read, ${PAGES} pages below`)
+    expect(host.querySelector('.reader-divider')?.textContent).toBe(`Ch. 5 readCh. 6${PAGES} pages`)
     const strip = surface()
     seen.bank = 42
     writes = []

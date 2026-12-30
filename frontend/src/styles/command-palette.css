@@ -56,8 +56,7 @@
   flex: 1;
   min-width: 0;
 }
-.command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'],
-.palette-cover[data-active='true'] {
+.command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
   background: color-mix(in srgb, var(--brand) 14%, transparent);
 }
 .palette-icon {
@@ -115,39 +114,7 @@
   font-size: var(--type-meta);
 }
 
-/* Continue reading. */
-.palette-covers,
-.palette-loading {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-}
-.palette-cover-cell {
-  display: block;
-  height: 100%;
-}
-.palette-cover {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  height: 100%;
-  padding: 6px;
-  border-radius: var(--radius-thumb);
-  color: inherit;
-  text-decoration: none;
-}
-.palette-cover > .thumb {
-  --thumb-w: 100%;
-  margin-bottom: 3px;
-}
-.palette-loading {
-  padding: 40px var(--mantine-spacing-md) 0;
-}
-.palette-loading > * {
-  height: 236px;
-}
-
-/* The series Enter reads: larger, with its buttons. */
+/* The first series: larger, with its buttons. */
 .command-palette-item[data-look='best'] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -295,15 +262,6 @@
 }
 .command-palette-window[data-phone] .command-palette-list {
   height: auto;
-}
-.command-palette-window[data-phone] .palette-covers {
-  grid-template-columns: none;
-  grid-auto-columns: 112px;
-  grid-auto-flow: column;
-  margin-inline: calc(-1 * var(--mantine-spacing-xs));
-  padding-inline: var(--mantine-spacing-xs);
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .command-palette-window[data-phone] .palette-best-cover {
   --thumb-w: 64px;

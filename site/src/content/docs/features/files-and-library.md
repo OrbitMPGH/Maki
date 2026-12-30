@@ -140,9 +140,9 @@ bulk. See [Archiving a series](/Maki/guides/library/archiving/).
 ## Search and do
 
 `Ctrl` + `K` (`⌘` + `K` on a Mac), or the search button at the top, opens one window for the whole app.
-With nothing typed it shows five series from Continue reading. Type to find a series, a page or a
-setting. The best match has **Read**, **Open series** and **Chapters**: `Enter` presses the first, `Tab`
-goes to the next.
+With nothing typed it lists every page. Type to find a series, a page or a setting. The best match has
+**Open series**, **Read** and **Chapters**: `Enter` presses the first and `Tab` goes to the next.
+`Ctrl` + `Enter` on a series starts reading.
 
 It also does things:
 

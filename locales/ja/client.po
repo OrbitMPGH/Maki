@@ -1515,7 +1515,7 @@ msgid "{a} readers"
 msgstr "{a}の読者"
 
 #: src/pages/reader/ChapterDivider.tsx
-msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgid "{aboveLabel} read"
 msgstr ""
 
 #: src/pages/stats/charts/LeanBars.tsx
@@ -4650,16 +4650,13 @@ msgstr "{pageCount, plural, other {{source}から取得中、{readyPages} / #ペ
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {取得中、#ページ中{readyPages}ページ}}"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "{pages, plural, one {# page below} other {# pages below}}"
-msgstr ""
-
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, other {#ページ、{name}}}"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {#ページ}}"
@@ -6574,6 +6571,10 @@ msgstr "<0>{chapters, plural, other {# 章}}</0>を{days, plural, other {# 日�
 
 #: src/components/palette/PaletteFoot.tsx
 msgid "<0>{ctrlEnter}</0> opens the series"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> reads"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -12748,7 +12749,6 @@ msgstr "アニメの続きから読む"
 
 #: src/api/hooks.ts
 #: src/components/home/ContinueHero.tsx
-#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/MetadataGatePage.tsx
@@ -15829,6 +15829,10 @@ msgstr "ページをエンコード中"
 #, fuzzy
 msgid "End"
 msgstr "最後"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "End of {aboveLabel}"
+msgstr ""
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -20072,6 +20076,10 @@ msgstr "jpeg xl, jxl, カラーページ, color pages, バンディング, グ�
 msgid "JPEG, PNG, GIF or WebP, up to 10 MB."
 msgstr "JPEG、PNG、GIF、WebP。10 MBまで。"
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Jump to a series, page or setting…"
+msgstr "シリーズ、ページ、設定へ移動…"
+
 #: src/pages/activity/QueueSide.tsx
 msgid "Just finished"
 msgstr ""
@@ -21270,10 +21278,6 @@ msgstr "さらに読み込む"
 msgid "Loading"
 msgstr "読み込み中"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "Loading {chapterLabel}…"
-msgstr ""
-
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Loading chapters…"
@@ -21304,6 +21308,7 @@ msgstr "週を読み込んでいます"
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
 #: src/pages/reader/ChapterBanner.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "Loading…"
 msgstr "読み込み中…"
@@ -29358,10 +29363,6 @@ msgstr "今日読んで続けましょう"
 msgid "Read within (days)"
 msgstr "読書からの日数（日）"
 
-#: src/components/palette/PaletteBody.tsx
-msgid "Read, find or do anything"
-msgstr ""
-
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #, fuzzy
@@ -32946,6 +32947,10 @@ msgstr "不足分を検索"
 
 #: src/components/CatalogueSearchField.tsx
 msgid "Search mode"
+msgstr ""
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Search or jump to…"
 msgstr ""
 
 #: src/components/SourceMappingsSection.tsx

@@ -1515,7 +1515,7 @@ msgid "{a} readers"
 msgstr "{a} 的读者"
 
 #: src/pages/reader/ChapterDivider.tsx
-msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgid "{aboveLabel} read"
 msgstr ""
 
 #: src/pages/stats/charts/LeanBars.tsx
@@ -4650,16 +4650,13 @@ msgstr "{pageCount, plural, other {正在从 {source} 获取，已就绪 {readyP
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {正在获取，已就绪 {readyPages}/# 页}}"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "{pages, plural, one {# page below} other {# pages below}}"
-msgstr ""
-
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, other {# 页，{name}}}"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
@@ -6574,6 +6571,10 @@ msgstr "{days, plural, other {持续 # 天，阅读}}<0>{chapters, plural, other
 
 #: src/components/palette/PaletteFoot.tsx
 msgid "<0>{ctrlEnter}</0> opens the series"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> reads"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -12748,7 +12749,6 @@ msgstr "根据动画继续阅读"
 
 #: src/api/hooks.ts
 #: src/components/home/ContinueHero.tsx
-#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/MetadataGatePage.tsx
@@ -15829,6 +15829,10 @@ msgstr "正在编码页面"
 #, fuzzy
 msgid "End"
 msgstr "End"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "End of {aboveLabel}"
+msgstr ""
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -20072,6 +20076,10 @@ msgstr "jpeg xl、jxl、彩色页、色带、渐变、webp"
 msgid "JPEG, PNG, GIF or WebP, up to 10 MB."
 msgstr "JPEG、PNG、GIF 或 WebP，最大 10 MB。"
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Jump to a series, page or setting…"
+msgstr "跳转到系列、页面或设置……"
+
 #: src/pages/activity/QueueSide.tsx
 msgid "Just finished"
 msgstr ""
@@ -21270,10 +21278,6 @@ msgstr "加载更多"
 msgid "Loading"
 msgstr "加载中"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "Loading {chapterLabel}…"
-msgstr ""
-
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Loading chapters…"
@@ -21304,6 +21308,7 @@ msgstr "正在加载各周"
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
 #: src/pages/reader/ChapterBanner.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "Loading…"
 msgstr "加载中……"
@@ -29358,10 +29363,6 @@ msgstr "今天读一章，让记录继续下去"
 msgid "Read within (days)"
 msgstr "阅读于（天内）"
 
-#: src/components/palette/PaletteBody.tsx
-msgid "Read, find or do anything"
-msgstr ""
-
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #, fuzzy
@@ -32946,6 +32947,10 @@ msgstr "搜索缺失项"
 
 #: src/components/CatalogueSearchField.tsx
 msgid "Search mode"
+msgstr ""
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Search or jump to…"
 msgstr ""
 
 #: src/components/SourceMappingsSection.tsx

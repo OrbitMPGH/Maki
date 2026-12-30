@@ -50,7 +50,7 @@ export function useAskedRow(
       section: null,
       ...look,
       parts: [{ id: 'do', label: look.title, ...part }],
-      ctrl: { to: `/series/${series.id}` },
+      ctrl: { does: 'series', press: { to: `/series/${series.id}` } },
       reads,
     })
 

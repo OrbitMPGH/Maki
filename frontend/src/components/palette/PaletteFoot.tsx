@@ -26,9 +26,13 @@ export function PaletteFoot({ row, part, step }: { row: Row | undefined; part: n
           )}
         </span>
       )}
-      {row?.ctrl && does !== 'series' && (
+      {row?.ctrl && row.ctrl.does !== does && (
         <span>
-          <Trans><kbd>{ctrlEnter}</kbd> opens the series</Trans>
+          {row.ctrl.does === 'read' ? (
+            <Trans><kbd>{ctrlEnter}</kbd> reads</Trans>
+          ) : (
+            <Trans><kbd>{ctrlEnter}</kbd> opens the series</Trans>
+          )}
         </span>
       )}
       {row && row.parts.length > 1 && (

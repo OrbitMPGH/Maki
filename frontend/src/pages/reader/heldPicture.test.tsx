@@ -81,7 +81,7 @@ it('copies the heading between two chapters, and a page cut at its top from ther
   page.className = 'reader-root'
   const image = (style: string) =>
     `<img class="reader-page" data-loaded alt="" src="${PIXEL}" style="display:block;width:400px;height:600px;${style}">`
-  page.innerHTML = `<div class="reader-surface" style="position:absolute;top:0;left:0;width:500px;height:700px;overflow:auto"><div class="reader-continuous" style="display:block;width:400px">${image('')}<div class="reader-divider" style="width:300px;height:100px;padding:0">Ch. 2</div><div data-cut="true" style="display:flow-root;height:500px;overflow:clip">${image('margin-top:-100px')}</div></div></div>`
+  page.innerHTML = `<div class="reader-surface" style="position:absolute;top:0;left:0;width:500px;height:700px;overflow:auto"><div class="reader-continuous" style="display:block;width:400px">${image('')}<div class="reader-divider" style="width:300px;height:100px;min-height:0;border:0;padding:0">Ch. 2</div><div data-cut="true" style="display:flow-root;height:500px;overflow:clip">${image('margin-top:-100px')}</div></div></div>`
   document.body.append(page)
   const surface = page.querySelector<HTMLElement>('.reader-surface')!
   await Promise.all([...page.querySelectorAll('img')].map((img) => img.decode()))

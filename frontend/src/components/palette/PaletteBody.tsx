@@ -1,4 +1,4 @@
-import { ActionIcon, ScrollArea, Skeleton } from '@mantine/core'
+import { ActionIcon, ScrollArea } from '@mantine/core'
 import { useLingui as useLinguiRender } from '@lingui/react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -59,7 +59,7 @@ interface Typed extends MoveKey {
 
 const pathOf = (path: string) => new URL(path, window.location.origin).pathname
 
-/** Loads the first pages of the chosen row's chapter once the choice has rested on it. */
+/** Loads the first pages of the chapter that Enter reads, once the choice has rested on it. */
 function useWarmChoice(chapterId: number | undefined) {
   const cancel = useRef<() => void>(undefined)
   useEffect(() => {
@@ -211,10 +211,10 @@ export function PaletteBody({
           early.current = own || unsettled ? keys.slice(i) : []
           break
         }
-        press((key.ctrl && own.ctrl) || own.parts[place.part].press)
+        press((key.ctrl && own.ctrl?.press) || own.parts[place.part].press)
         return
       }
-      place = moved(rows, place, key, { rtl: document.dir === 'rtl', empty: text === '' }) ?? place
+      place = moved(rows, place, key) ?? place
     }
     const own = rows[place.row]
     if (!own || (place.row === at.row && place.part === at.part)) return
@@ -239,9 +239,9 @@ export function PaletteBody({
     const settled = searched === text
     if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-    } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      // Past the last button Tab goes on as it does anywhere, and Left and Right stay with the text.
-      if (!settled || !moved(rows, at, key, { rtl: document.dir === 'rtl', empty: text === '' })) return
+    } else if (e.key === 'Tab') {
+      // Past the last button Tab goes on as it does anywhere.
+      if (!settled || !moved(rows, at, key)) return
       e.preventDefault()
     } else return
     if (settled) follow([key])
@@ -284,7 +284,7 @@ export function PaletteBody({
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [at])
 
-  useWarmChoice(opened ? chosen?.reads : undefined)
+  useWarmChoice(opened && chosen?.parts[part]?.does === 'read' ? chosen.reads : undefined)
   // The chosen page's code loads ahead, so picking it lands with its page transition.
   const chosenPress = chosen?.parts[part]?.press
   const chosenPath = opened && chosenPress && 'to' in chosenPress ? chosenPress.to : undefined
@@ -320,7 +320,7 @@ export function PaletteBody({
     <div className="palette">
       <SearchInput
         ref={inputRef}
-        aria-label={stepTitle ?? t`Read, find or do anything`}
+        aria-label={stepTitle ?? t`Jump to a series, page or setting…`}
         autoFocus
         data-autofocus
         value={text}
@@ -330,7 +330,7 @@ export function PaletteBody({
           inputRef.current?.focus()
         }}
         onKeyDown={onKeyDown}
-        placeholder={step ? t`Type to narrow the list` : t`Read, find or do anything`}
+        placeholder={step ? t`Type to narrow the list` : phone ? t`Search or jump to…` : t`Jump to a series, page or setting…`}
         role="combobox"
         aria-expanded
         aria-controls={listId}
@@ -368,13 +368,6 @@ export function PaletteBody({
                 <IconArrowLeft size={18} />
               </ActionIcon>
               <span>{stepTitle}</span>
-            </div>
-          )}
-          {!step && !typed && unsettled && (
-            <div className="palette-loading" aria-busy>
-              {Array.from({ length: 5 }, (_, i) => (
-                <Skeleton key={i} radius="sm" className="delayed-fallback" />
-              ))}
             </div>
           )}
           {rows.length === 0 && phase !== 'pending' && phase !== 'error' && (

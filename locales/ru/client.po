@@ -1515,7 +1515,7 @@ msgid "{a} readers"
 msgstr "Читатели {a}"
 
 #: src/pages/reader/ChapterDivider.tsx
-msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgid "{aboveLabel} read"
 msgstr ""
 
 #: src/pages/stats/charts/LeanBars.tsx
@@ -4650,16 +4650,13 @@ msgstr "{pageCount, plural, one {Загрузка из {source}, {readyPages} и
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {Загрузка, {readyPages} из # страницы} few {Загрузка, {readyPages} из # страниц} many {Загрузка, {readyPages} из # страниц} other {Загрузка, {readyPages} из # страницы}}"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "{pages, plural, one {# page below} other {# pages below}}"
-msgstr ""
-
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, one {# страница, {name}} few {# страницы, {name}} many {# страниц, {name}} other {# страницы, {name}}}"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# страница} few {# страницы} many {# страниц} other {# страницы}}"
@@ -6574,6 +6571,10 @@ msgstr "<0>{chapters, plural, one {# глава} few {# главы} many {# гл
 
 #: src/components/palette/PaletteFoot.tsx
 msgid "<0>{ctrlEnter}</0> opens the series"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> reads"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -12748,7 +12749,6 @@ msgstr "Продолжить после аниме"
 
 #: src/api/hooks.ts
 #: src/components/home/ContinueHero.tsx
-#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/MetadataGatePage.tsx
@@ -15829,6 +15829,10 @@ msgstr "Кодирование страницы"
 #, fuzzy
 msgid "End"
 msgstr "Конец"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "End of {aboveLabel}"
+msgstr ""
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -20072,6 +20076,10 @@ msgstr "jpeg xl, jxl, цветные страницы, color pages, полоса
 msgid "JPEG, PNG, GIF or WebP, up to 10 MB."
 msgstr "JPEG, PNG, GIF или WebP, до 10 МБ."
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Jump to a series, page or setting…"
+msgstr "Перейти к серии, странице или настройке…"
+
 #: src/pages/activity/QueueSide.tsx
 msgid "Just finished"
 msgstr ""
@@ -21270,10 +21278,6 @@ msgstr "Загрузить ещё"
 msgid "Loading"
 msgstr "Загрузка"
 
-#: src/pages/reader/ChapterDivider.tsx
-msgid "Loading {chapterLabel}…"
-msgstr ""
-
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Loading chapters…"
@@ -21304,6 +21308,7 @@ msgstr "Загружаем недели"
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
 #: src/pages/reader/ChapterBanner.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "Loading…"
 msgstr "Загрузка…"
@@ -29358,10 +29363,6 @@ msgstr "Прочитайте что-нибудь сегодня, чтобы пр
 msgid "Read within (days)"
 msgstr "Прочитано за последние (дни)"
 
-#: src/components/palette/PaletteBody.tsx
-msgid "Read, find or do anything"
-msgstr ""
-
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #, fuzzy
@@ -32946,6 +32947,10 @@ msgstr "Поиск отсутствующих"
 
 #: src/components/CatalogueSearchField.tsx
 msgid "Search mode"
+msgstr ""
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Search or jump to…"
 msgstr ""
 
 #: src/components/SourceMappingsSection.tsx

@@ -74,7 +74,7 @@ export const NextChapterBelow: Story = {
     const divider = await scrollTo(canvasElement, '.reader-divider[data-state="next"]')
     await expect(within(divider).getByRole('heading', { name: 'Ch. 41' })).toBeVisible()
     await expect(within(divider).getByText('A lamp at the ferry landing')).toBeVisible()
-    await expect(divider).toHaveTextContent('Ch. 40 read, 18 pages below')
+    await expect(divider).toHaveTextContent(/^Ch\. 40 read.*18 pages$/)
     await expect(canvasElement.querySelector('.reader-next-chapter-hint')).toBeNull()
   },
 }
@@ -86,6 +86,15 @@ export const ScrolledIntoTheNext: Story = {
     await scrollTo(canvasElement, '.reader-strip-part[data-chapter="3041"] img[data-page="1"]')
     await expect(await canvas.findByText('Page 2 of 18')).toBeInTheDocument()
     if (surface) await expect(canvasElement.querySelector('.reader-surface')).toBe(surface)
+  },
+}
+
+/** Gone by before it could be read, the heading leaves its news to the card. */
+export const ScrolledPastTheHeading: Story = {
+  parameters: { msw: reading({ ...above, prefs: { ...above.prefs, chapterBanner: true } }) },
+  play: async ({ canvasElement }) => {
+    await scrollTo(canvasElement, '.reader-strip-part[data-chapter="3041"] img[data-page="3"]')
+    await waitFor(() => expect(canvasElement.querySelector('.reader-chapter-banner')).toHaveTextContent('Ch. 41'))
   },
 }
 
@@ -108,7 +117,8 @@ export const LateNextChapter: Story = {
   },
   play: async ({ canvasElement }) => {
     const divider = await scrollTo(canvasElement, '.reader-divider[data-state="loading"]')
-    await expect(divider).toHaveTextContent('Loading Ch. 41…')
+    await expect(within(divider).getByRole('heading', { name: 'Ch. 41' })).toBeVisible()
+    await expect(within(divider).getByRole('status')).toHaveTextContent('Loading…')
   },
 }
 

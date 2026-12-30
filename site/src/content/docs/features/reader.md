@@ -18,8 +18,8 @@ series page estimates time to finish from comparable chapters.
 - **Enhance** sharpens soft pages, with browser shaders or server upscaling. See
   [Page enhance](/Maki/features/page-enhance/).
 - Chapters with very tall pages open in continuous mode on their own.
-- In continuous mode the next chapter follows below the last page, with a line that names it. Chapters
-  missing in between still stop you with a notice.
+- In continuous mode the next chapter follows below the last page, after a wide break with its name.
+  Chapters missing in between still stop you with a notice.
 - The **chapter list** (`L`, or the series name at the top) shows what you have read, finds a chapter by
   number or title and goes there.
 - On a phone the controls have names: **Chapters**, **Pages**, **Bookmark**, **Notes** and **View**, which

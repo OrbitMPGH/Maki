@@ -4,31 +4,42 @@ import { Link } from 'react-router-dom'
 import { IconCheck } from '../../lib/icons'
 
 /**
- * The heading between two chapters of one continuous strip, below the last page of the one above.
+ * The break between two chapters of one continuous strip, below the last page of the one above. It fills
+ * the screen from side to side, or it would pass for one more gap between two panels.
  * `pages` is null until the next chapter has its place below; a chapter that cannot be opened says why.
  */
 export default function ChapterDivider({
   label: chapterLabel,
   title = null,
-  aboveLabel = null,
+  aboveLabel,
+  aboveRead = false,
   pages = null,
   failed = null,
 }: {
   label: string
   /** The chapter's own title, when it has one the label does not already say. */
   title?: string | null
-  /** The chapter above, named only where finishing it is recorded. */
-  aboveLabel?: string | null
+  aboveLabel: string
+  /** Finishing the chapter above is recorded. */
+  aboveRead?: boolean
   pages?: number | null
   failed?: { hasFile: boolean; seriesId: number } | null
 }) {
   const { t } = useLingui()
   return (
     <div className="reader-divider reader-ground-text" data-state={failed ? 'failed' : pages === null ? 'loading' : 'next'}>
+      <span className="reader-divider-line">
+        {aboveRead ? (
+          <>
+            <IconCheck size={16} aria-hidden />
+            <Trans>{aboveLabel} read</Trans>
+          </>
+        ) : (
+          <Trans>End of {aboveLabel}</Trans>
+        )}
+      </span>
       <h2 className="reader-divider-heading">
-        <span>
-          {!failed ? chapterLabel : failed.hasFile ? t`${chapterLabel} can't be opened` : t`${chapterLabel} has no file here`}
-        </span>
+        {!failed ? chapterLabel : failed.hasFile ? t`${chapterLabel} can't be opened` : t`${chapterLabel} has no file here`}
       </h2>
       {title && !failed && <span className="reader-divider-title">{title}</span>}
       {failed ? (
@@ -50,22 +61,11 @@ export default function ChapterDivider({
         </>
       ) : pages === null ? (
         <span className="reader-divider-line" role="status">
-          <Trans>Loading {chapterLabel}…</Trans>
+          <Trans>Loading…</Trans>
         </span>
       ) : (
         <span className="reader-divider-line">
-          {aboveLabel ? (
-            <>
-              <IconCheck size={16} aria-hidden />
-              <span>
-                <Trans>
-                  {aboveLabel} read, <Plural value={pages} one="# page" other="# pages" /> below
-                </Trans>
-              </span>
-            </>
-          ) : (
-            <Plural value={pages} one="# page below" other="# pages below" />
-          )}
+          <Plural value={pages} one="# page" other="# pages" />
         </span>
       )}
     </div>

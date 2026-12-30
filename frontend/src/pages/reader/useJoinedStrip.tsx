@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../api/client'
 import {
@@ -28,6 +28,8 @@ import { usePageUrls } from './usePageUrls'
 
 /** On the last page, how long the next chapter still waits for its credit pages and recap. */
 const JOIN_WAIT_MS = 1200
+/** How long the heading has to stay on the screen after the crossing to have been read. */
+const HEADING_READ_MS = 600
 /** Sources often name a chapter by its number, alone or before the real title. The heading has it already. */
 const NUMBER_IN_TITLE = /^\s*(?:chapter|ch\.?|episode|ep\.?)\s*\d+(?:\.\d+)?\s*[:\-–]?\s*/i
 
@@ -297,19 +299,22 @@ export function useJoinedStrip({
   // ---- What stands below a chapter's last page ----
   const headed = link && (lowerIsNext ? link.manifest : manifest)
   const headedPages = lowerIsNext ? (lower?.urls.length ?? 0) : core.urls.length
-  const aboveManifest = link && (lowerIsNext ? manifest : kept.current.get(link.upper)?.manifest)
+  const aboveManifest = link && !lowerIsNext ? kept.current.get(link.upper)?.manifest : manifest
   // Opened at its last page and not moved in since, it is passed through without being finished.
   const passed = visit.peekFor === chapterId && visit.resumedAt?.chapterId === chapterId && visit.resumedAt.page >= core.first + core.urls.length - 1
   const aboveRead =
-    aboveManifest && (aboveManifest.completed || finished.current.has(aboveManifest.chapterId) || (lowerIsNext && !incognito && !passed))
-  const aboveLabel = aboveRead ? serverChapterLabel(aboveManifest.label) : null
+    aboveManifest !== undefined &&
+    (aboveManifest.completed || finished.current.has(aboveManifest.chapterId) || (lowerIsNext && !incognito && !passed))
+  const aboveLabel = aboveManifest ? serverChapterLabel(aboveManifest.label) : ''
   const headedLabel = headed ? serverChapterLabel(headed.label) : ''
   const ownTitle = headed?.title?.replace(NUMBER_IN_TITLE, '')
   const headedTitle = ownTitle && !headedLabel.includes(ownTitle) ? ownTitle : null
   const between = useMemo<ReactNode>(
     () =>
-      headedLabel ? <ChapterDivider label={headedLabel} title={headedTitle} aboveLabel={aboveLabel} pages={headedPages} /> : null,
-    [headedLabel, headedTitle, aboveLabel, headedPages],
+      headedLabel ? (
+        <ChapterDivider label={headedLabel} title={headedTitle} aboveLabel={aboveLabel} aboveRead={aboveRead} pages={headedPages} />
+      ) : null,
+    [headedLabel, headedTitle, aboveLabel, aboveRead, headedPages],
   )
   const failed = known?.state === 'failed' ? known : null
   // A sitting goes on with its next series instead, from the end screen.
@@ -320,9 +325,13 @@ export function useJoinedStrip({
   const loading = wanted && !lowerIsNext && known?.state !== 'refused' && !failed && target !== null
   const comingLabel = failed ? failed.label : loading ? (ahead?.label ?? null) : null
   const failedInfo = failed?.info ?? null
+  const presentLabel = manifest ? serverChapterLabel(manifest.label) : ''
   const tail = useMemo<ReactNode>(
-    () => (comingLabel ? <ChapterDivider label={serverChapterLabel(comingLabel)} failed={failedInfo} /> : null),
-    [comingLabel, failedInfo],
+    () =>
+      comingLabel ? (
+        <ChapterDivider label={serverChapterLabel(comingLabel)} aboveLabel={presentLabel} failed={failedInfo} />
+      ) : null,
+    [comingLabel, presentLabel, failedInfo],
   )
 
   const letGo = useCallback(() => setLink(null), [])
@@ -417,4 +426,28 @@ export function useStripCrossing({
     else entering.current = null
   }
   return useCallback((id: number, page: number, offset: number) => latest.current(id, page, offset), [])
+}
+
+/**
+ * True when the present chapter was scrolled into so fast that its heading was gone before it could be
+ * read. It then gets the card that a chapter opened any other way has.
+ */
+export function useMissedHeading(chapterId: number, crossed: boolean, root: RefObject<HTMLElement | null>): boolean {
+  const [missed, setMissed] = useState<number | null>(null)
+  useEffect(() => {
+    const heading = crossed && root.current?.querySelector('.reader-divider[data-state="next"]')
+    if (!heading) return
+    const since = performance.now()
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.at(-1)?.isIntersecting) return
+      observer.disconnect()
+      if (performance.now() - since < HEADING_READ_MS) setMissed(chapterId)
+    })
+    observer.observe(heading)
+    return () => {
+      observer.disconnect()
+      setMissed(null)
+    }
+  }, [chapterId, crossed, root])
+  return missed === chapterId
 }

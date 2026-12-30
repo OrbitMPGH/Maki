@@ -177,6 +177,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Catalogue search is one full-width field with the Smart / Describe / Title selector set into its trailing end, the same place in every mode; Describe grows the field downward with Find series inside it (2026-12-21).
 - One toolbar with fixed places (search, filters, then count, sort, view, "...") and one selection bar at the bottom. The toolbar stays while selecting, and the bar says how many picks a filter hides.
 - One settings row for every control. Switches, short choices and order save at once with Saved and Undo beside them; text, numbers and passwords wait for Save in their own card, whose heading names them.
+- Ctrl K is for getting around with the keyboard: pages first with nothing typed, and Enter on a series opens it. Read is there as the second button, never the one already chosen.
 - "Show all" opens a full list, "Show more" unfolds text or adds rows in place, "View and add" opens the window of a series you don't have. Never "See all".
 - The Home hero's bar shows only inside a chapter. The pill says "114 left" in every state, never "37 of 151 read".
 - A message about missing content under content of the same kind (reviews) is a tinted `Callout`, never plain text: it read as part of the review above.
@@ -186,6 +187,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Rebuildable single items go with an Undo toast; the user's own writing asks to confirm; a delete names what can't be undone.
 - A confirm with several consequences lists them as "goes", "stays" and "your choice", not as prose (decided).
 - Problems that need the reader's action stand in one "Needs you" group on the work pages, the worst one also in the top bar. Nobody gets a row they can't act on (decided).
+- Passing into another chapter has to be plain to see: in Continuous a break as wide as the screen with the chapter's name in large type.
 - Lists: skeleton, then danger `Callout` with Retry on failure, then `EmptyState` only when the list is truly empty.
 
 ## 5. Before handing a mockup over

@@ -2,7 +2,7 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { t } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
 import { HOME_RAIL_LIMIT, useHomeReading, useSeries, type RecommendationItem } from '../../api/hooks'
 import { continueReadingQuery } from '../../api/reader'
@@ -21,11 +21,10 @@ import type { ActionDone, PaletteAction } from './paletteActions'
 import { findPages, findSettingRows, NOTIFICATIONS, pageRows, type Waiting } from './placeRows'
 import { FIT, hasGoodMatch, mergeRanked, MOST_SERIES, rankSeries } from './rank'
 import type { Press, Row } from './rows'
-import { bestRow, coverRow, otherTitle, seriesRow, useNextChapter } from './seriesRows'
+import { bestRow, otherTitle, seriesRow, useNextChapter } from './seriesRows'
 import type { Doer } from './useDoer'
 import { vocabulary } from './words'
 
-const MOST_COVERS = 5
 /** One series is asked about once the typing has rested this long. */
 const REST = 150
 
@@ -51,8 +50,7 @@ export function useRows(typed: string, navItems: readonly NavItem[], waiting: Wa
 
   const seriesQuery = useSeries()
   const library = seriesQuery.data
-  const readingQuery = useHomeReading(HOME_RAIL_LIMIT, true, true)
-  const reading = readingQuery.data?.continueReading
+  const reading = useHomeReading(HOME_RAIL_LIMIT, true, true).data?.continueReading
   const readingOf = useMemo(() => new Map((reading ?? []).map((item) => [item.seriesId, item])), [reading])
   const titlesOf = useMemo(
     () =>
@@ -88,6 +86,15 @@ export function useRows(typed: string, navItems: readonly NavItem[], waiting: Wa
   const actions = useActions(doer, library, go, i18n)
   const settings = useVisibleSettingsEntries()
 
+  const readNext = useCallback(
+    (of: SeriesDto) =>
+      work(`series-${of.id}`, async () => {
+        const found = await queryClient.fetchQuery(continueReadingQuery(of.id))
+        go({ to: found ? `/read/${found.chapterId}` : `/series/${of.id}` })
+      }),
+    [work, go, queryClient],
+  )
+
   const merged = useMemo(() => {
     if (!typed) return []
     const render = i18n._.bind(i18n)
@@ -95,7 +102,7 @@ export function useRows(typed: string, navItems: readonly NavItem[], waiting: Wa
     const rows = mergeRanked<Row>({
       series: series.found
         .slice(0, MOST_SERIES)
-        .map(({ item, fit }) => ({ fit, row: seriesRow(item, readingOf.get(item.id), otherTitle(item, series.by)) })),
+        .map(({ item, fit }) => ({ fit, row: seriesRow(item, readingOf.get(item.id), otherTitle(item, series.by), readNext) })),
       page: findPages(navItems, typed, i18n, waiting),
       setting: places.found,
       action: [
@@ -106,7 +113,7 @@ export function useRows(typed: string, navItems: readonly NavItem[], waiting: Wa
     // "frieren 12" asks for that chapter, however well "frieren" fits. "Mob Psycho 100" is a title first.
     if (askedRow && !series.isTitle) rows.unshift(askedRow)
     return places.more ? [...rows, places.more] : rows
-  }, [typed, series, readingOf, navItems, i18n, i18n.locale, waiting, settings, askedRow, actions, start])
+  }, [typed, series, readingOf, navItems, i18n, i18n.locale, waiting, settings, askedRow, actions, start, readNext])
 
   const first = merged[0]
   const best = first?.look === 'series' ? first : undefined
@@ -118,21 +125,13 @@ export function useRows(typed: string, navItems: readonly NavItem[], waiting: Wa
 
   const rows = useMemo((): Row[] => {
     if (!typed) {
-      const isAdd = (item: NavItem) => item.path === '/add'
       const offer = (id: string) => actions.filter((a) => a.id === id).map((a) => actionRow(a, 'do', start))
       return [
-        ...(reading ?? []).slice(0, MOST_COVERS).map(coverRow),
+        ...pageRows([...navItems, NOTIFICATIONS], i18n, 'pages', waiting),
         ...offer('resume'),
-        ...pageRows(navItems.filter(isAdd), i18n, 'do', waiting),
         ...offer('pick'),
-        ...pageRows([...navItems.filter((item) => !isAdd(item)), NOTIFICATIONS], i18n, 'pages', waiting),
       ]
     }
-    const readNext = (of: SeriesDto) =>
-      work(`series-${of.id}`, async () => {
-        const found = await queryClient.fetchQuery(continueReadingQuery(of.id))
-        go({ to: found ? `/read/${found.chapterId}` : `/series/${of.id}` })
-      })
     const shown = new Set(merged.flatMap((row) => (row.look === 'series' ? [row.series.id] : [])))
     const list = [
       ...(best ? [bestRow(best.series, bestReading, best.alt, next, readNext), ...merged.slice(1)] : merged),
@@ -165,15 +164,15 @@ export function useRows(typed: string, navItems: readonly NavItem[], waiting: Wa
       },
     ]
   }, [
-    typed, navItems, reading, actions, start, i18n, i18n.locale, waiting, merged, best, bestReading, next, answers,
-    ownedBy, openTitle, wait, mayAdd, can, work, go, queryClient,
+    typed, navItems, actions, start, i18n, i18n.locale, waiting, merged, best, bestReading, next, answers,
+    ownedBy, openTitle, wait, mayAdd, can, readNext,
   ])
 
   const seriesPhase = listState(seriesQuery)
   return {
     rows,
     /** The list's first row isn't known yet, so nothing is chosen and Enter waits. */
-    unsettled: typed ? seriesPhase === 'pending' : readingQuery.isPending && readingQuery.fetchStatus === 'fetching',
+    unsettled: typed !== '' && seriesPhase === 'pending',
     /** What the series' titles are marked with. */
     marks: series.by,
     library,

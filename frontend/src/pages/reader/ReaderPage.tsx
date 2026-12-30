@@ -62,7 +62,7 @@ import { useChapterVisit } from './useChapterVisit'
 import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useHoldSeriesPage } from './useHoldSeriesPage'
 import { useIdleCursor } from './useIdleCursor'
-import { useJoinedStrip, useStripCrossing, type AskedEnding, type JoinedStarts, type StripCore } from './useJoinedStrip'
+import { useJoinedStrip, useMissedHeading, useStripCrossing, type AskedEnding, type JoinedStarts, type StripCore } from './useJoinedStrip'
 import { useLinger } from './useLinger'
 import { useNextStop } from './useNextStop'
 import { useNotesEscape } from './useNotesEscape'
@@ -289,6 +289,7 @@ export default function ReaderPage() {
   const adopted = visit?.adopted === true
   const webtoon = useWebtoonGuess(urls, autoWanted && !adopted, manifest?.resumePage ?? 0, manifest?.pageSizes)
   const autoVertical = autoWanted && (adopted || webtoon === true)
+  const missedHeading = useMissedHeading(chapterId, adopted, rootRef)
   const mode = autoVertical ? 'vertical' : prefs.mode
   // Only the strip can end part way down a page; the paged layouts show the last page whole.
   const lastCut = mode === 'vertical' ? tailCut(pageCount, credits, pageWindow, Boolean(visit?.tail && visit.cut !== false)) : 0
@@ -1246,8 +1247,8 @@ export default function ReaderPage() {
     />
   ) : (
     manifest &&
-    // The heading in the strip has just said it.
-    !adopted &&
+    // Scrolled into, the heading in the strip says it, unless it went by too fast.
+    (!adopted || missedHeading) &&
     (prefs.chapterBanner || held !== null) && (
       <ChapterBanner
         key={`banner-${manifest.chapterId}`}

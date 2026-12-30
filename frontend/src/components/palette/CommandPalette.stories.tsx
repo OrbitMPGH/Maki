@@ -10,7 +10,7 @@ import { ALL_ITEMS } from '../../nav'
 import { useThemeChoice } from '../../theme-context'
 import CommandPalette from './CommandPalette'
 
-const INPUT_NAME = 'Read, find or do anything'
+const INPUT_NAME = 'Jump to a series, page or setting…'
 
 const reading: HomeReadingItem[] = paletteSeries.filter((s) => s.displayTitle !== 'Paper Moon Detective').slice(0, 5).map((s, i) => ({
   ...continueReading[0],
@@ -61,15 +61,14 @@ export const Opened: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const input = await body.findByRole('combobox', { name: INPUT_NAME })
     await waitFor(() => expect(input).toHaveFocus())
-    // The covers first, the first of them chosen, and every page below, Notifications included.
-    const first = await body.findByRole('option', { name: 'Lanterns Over Kasumi, Ch. 40, page 5 of 18' })
+    // Every page, Notifications included, with the first one chosen, and what the window can do below.
+    const first = await body.findByRole('option', { name: 'Home' })
     await waitFor(() => expect(first).toHaveAttribute('aria-selected', 'true'))
-    await expect(body.getByRole('option', { name: 'The Ninth Kitchen, Ch. 41, new today' })).toBeVisible()
+    await expect(input).toHaveAttribute('aria-activedescendant', first.id)
     await expect(body.getByRole('option', { name: 'Library' })).toBeInTheDocument()
     await expect(body.getByRole('option', { name: 'Notifications' })).toBeInTheDocument()
-    await expect(input).toHaveAttribute('aria-activedescendant', first.id)
-    await userEvent.keyboard('{ArrowRight}')
-    await waitFor(() => expect(first).toHaveAttribute('aria-selected', 'false'))
+    await expect(await body.findByRole('option', { name: /Pick something for me/ })).toBeInTheDocument()
+    await expect(body.queryByText('Continue reading')).toBeNull()
   },
 }
 
@@ -105,7 +104,7 @@ export const SearchSeries: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'moon')
     await waitFor(async () => expect(await body.findByRole('option', { name: /Paper Moon Detective/ })).toBeVisible())
-    // Everything is read, so its first button opens it. The last row hands the text to Add series.
+    // The last row hands the text to Add series.
     await expect(await body.findByRole('option', { name: 'Open series, Paper Moon Detective, 61 chapters, all read' })).toBeVisible()
     await expect(await body.findByRole('option', { name: /Search for “moon”/ })).toBeVisible()
   },
@@ -298,14 +297,14 @@ async function openWith({ canvas, canvasElement, userEvent }: Canvas, text: stri
 export const BestSeriesButtons: Story = {
   play: async (context) => {
     const { body, input } = await openWith(context, 'lantern')
-    const read = await body.findByRole('option', { name: 'Read Ch. 40, Lanterns Over Kasumi, Ch. 40, page 5 of 18' })
-    await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant', read.id))
-    await context.userEvent.keyboard('{Tab}')
-    const open = body.getByRole('option', { name: 'Open series' })
+    const open = await body.findByRole('option', { name: 'Open series, Lanterns Over Kasumi, Ch. 40, page 5 of 18' })
     await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant', open.id))
+    await context.userEvent.keyboard('{Tab}')
+    const read = body.getByRole('option', { name: 'Read Ch. 40' })
+    await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant', read.id))
     await expect(input).toHaveFocus()
     await context.userEvent.keyboard('{Shift>}{Tab}{/Shift}')
-    await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant', read.id))
+    await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant', open.id))
   },
 }
 

@@ -33,39 +33,39 @@
 .reader-strip-end {
   height: 1px;
 }
-/* The heading between two chapters of one strip (ChapterDivider). It stands straight on the ground, so
-   its lines are shades of whatever ink the ground asks for (.reader-ground-text). */
+/* The break between two chapters of one strip (ChapterDivider), as wide as the screen whatever the page
+   width. It stands on the reader's ground, so its fill and lines are shades of whatever ink the ground
+   asks for (.reader-ground-text). */
 .reader-divider {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  width: min(100%, var(--reader-page-max, 100%), 640px);
-  padding: 28px 16px;
+  justify-content: center;
+  align-self: stretch;
+  gap: 10px;
+  min-height: clamp(280px, 42dvh, 460px);
+  padding: 40px 24px;
+  border-block: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
   text-align: center;
 }
 .reader-divider-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
+  max-width: 100%;
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--type-section-title);
-  font-weight: var(--fw-semibold);
-  letter-spacing: -0.01em;
+  font-size: var(--type-display);
+  font-weight: var(--fw-bold);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.reader-divider-heading::before,
-.reader-divider-heading::after {
-  content: '';
-  flex: 1;
-  min-width: 16px;
-  height: 1px;
-  background: color-mix(in srgb, currentColor 16%, transparent);
+.reader-divider[data-state='failed'] .reader-divider-heading {
+  font-size: var(--type-page-title);
 }
 .reader-divider-title {
-  max-width: 100%;
-  font-size: var(--type-body);
+  max-width: min(100%, 40rem);
+  font-size: var(--type-section);
   overflow-wrap: anywhere;
 }
 .reader-divider-line {

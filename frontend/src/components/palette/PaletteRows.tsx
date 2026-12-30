@@ -7,10 +7,8 @@ import { SERIES_TYPE_LABELS } from '../../api/readingProfiles'
 import { useLabel } from '../../i18n-context'
 import { useFollowedAdd } from '../../lib/followedAdds'
 import { IconBooks, IconCheck, IconSearch, IconStar, type Icon } from '../../lib/icons'
-import { serverChapterLabel } from '../../format'
 import { useThemeChoice } from '../../theme-context'
 import { MarkedText } from '../settings/MarkedText'
-import { ProgressBar } from '../ui/ProgressBar'
 import { SeriesLine } from '../ui/SeriesLine'
 import { Thumb } from '../ui/Thumb'
 import { optionId, type Part, type Place, type Row, type Section } from './rows'
@@ -183,30 +181,13 @@ function Best({ row, index, marks, busy, part, chosen }: {
             part={p}
             // The first one also says what the row is: a screen reader hears only the chosen option.
             props={part(row, index, p, i, i === 0 ? `${p.label}, ${said}` : p.label)}
-            main={i === 0}
+            main={i === Math.max(0, chosen)}
             chosen={chosen === i}
-            loading={busy && i === 0}
+            loading={busy && p.does === 'read'}
           />
         ))}
       </span>
     </>
-  )
-}
-
-function Cover({ row, active, props }: { row: Extract<Row, { look: 'cover' }>; active: boolean; props: PartProps }) {
-  const { item } = row
-  const chapter = serverChapterLabel(item.chapterLabel)
-  const part = row.parts[0]
-  return (
-    <span className="palette-cover-cell">
-      <Whole part={part} props={props} className="palette-cover" data-active={active}>
-        <Thumb src={item.coverUrl} size="lg" aria-hidden />
-        <span className="palette-title">{item.seriesTitle}</span>
-        <span className="palette-line">{chapter}</span>
-        <ProgressBar kind="read" value={item.page > 0 ? item.page + 1 : 0} max={Math.max(1, item.pageCount)} size={3} />
-        <span className="palette-line">{row.line.startsWith(`${chapter}, `) ? row.line.slice(chapter.length + 2) : row.line}</span>
-      </Whole>
-    </span>
   )
 }
 
@@ -258,9 +239,8 @@ export const PaletteRows = memo(function PaletteRows(list: ListProps) {
   const pointer = useRef<{ x: number; y: number } | null>(null)
 
   const headings: Record<Exclude<Section, null>, string> = {
-    reading: t`Continue reading`,
-    do: t({ message: 'Do', context: 'heading over things the search window can do' }),
     pages: t`Pages`,
+    do: t({ message: 'Do', context: 'heading over things the search window can do' }),
     catalogue: t`In the catalogue`,
   }
   const sections = useMemo(() => {
@@ -344,14 +324,6 @@ export const PaletteRows = memo(function PaletteRows(list: ListProps) {
 
   const draw = (row: Row, index: number) => {
     const active = index === at.row
-    if (row.look === 'cover') {
-      const name = `${row.item.seriesTitle}, ${row.line}`
-      return (
-        <span key={row.key} data-row={index} role="presentation">
-          <Cover row={row} active={active} props={partProps(row, index, row.parts[0], 0, name)} />
-        </span>
-      )
-    }
     if (row.look === 'catalogue') {
       return (
         <div key={row.key} data-row={index} role="presentation">
@@ -425,7 +397,7 @@ export const PaletteRows = memo(function PaletteRows(list: ListProps) {
         return (
           <div key={section} role="group" aria-label={headings[section]}>
             <div className="palette-heading" aria-hidden>{headings[section]}</div>
-            {section === 'reading' ? <div className="palette-covers">{drawn}</div> : drawn}
+            {drawn}
           </div>
         )
       })}

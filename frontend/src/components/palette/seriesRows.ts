@@ -9,7 +9,7 @@ import { prepareQuery, prepareTitle, scoreTitle } from '../../lib/fuzzySearch'
 import { IconBook } from '../../lib/icons'
 import { isArchived } from '../../lib/series'
 import { nameFit } from './rank'
-import type { Part, Press, Row } from './rows'
+import type { Part, Row } from './rows'
 
 const isToday = (at: string | null | undefined) =>
   at != null && new Date(at).toDateString() === new Date().toDateString()
@@ -55,7 +55,18 @@ const openPart = (series: SeriesDto): Part => ({
 export const readLabel = (chapter: string | null) =>
   chapter ? t`Read ${chapter}` : t({ message: 'Read', context: 'open to read' })
 
-export function seriesRow(series: SeriesDto, reading: HomeReadingItem | undefined, alt: string | null): Row {
+/** Finds out what there is to read, then goes there. */
+type ReadNext = (series: SeriesDto) => void
+
+/** Something unread is on disk, as far as the library list knows. */
+const hasUnread = (series: SeriesDto) => (series.readChapterCount ?? 0) < obtainedCount(series)
+
+export function seriesRow(
+  series: SeriesDto,
+  reading: HomeReadingItem | undefined,
+  alt: string | null,
+  readNext: ReadNext,
+): Row {
   return {
     look: 'series',
     key: `series-${series.id}`,
@@ -64,6 +75,11 @@ export function seriesRow(series: SeriesDto, reading: HomeReadingItem | undefine
     alt,
     line: seriesLine(series, reading),
     parts: [{ ...openPart(series), label: series.displayTitle }],
+    ctrl: reading
+      ? { does: 'read', press: { to: `/read/${reading.chapterId}` } }
+      : hasUnread(series)
+        ? { does: 'read', press: { act: () => readNext(series) } }
+        : undefined,
   }
 }
 
@@ -87,8 +103,7 @@ export function bestRow(
   reading: HomeReadingItem | undefined,
   alt: string | null,
   next: NextChapter,
-  /** Finds out what there is to read, then goes there. */
-  readNext: (series: SeriesDto) => void,
+  readNext: ReadNext,
 ): Row {
   const chapters: Part = { id: 'chapters', label: t`Chapters`, does: 'open', press: { to: chaptersPath(series.id) } }
   const open = openPart(series)
@@ -113,24 +128,10 @@ export function bestRow(
     series,
     alt,
     line,
-    parts: read ? [read, open, chapters] : [open, chapters],
-    ctrl: open.press,
+    // The window is for getting around: Enter opens the series, and reading is one key further.
+    parts: read ? [open, read, chapters] : [open, chapters],
+    ctrl: read ?? undefined,
     reads: next?.chapterId,
-  }
-}
-
-/** The covers of Continue reading. */
-export function coverRow(item: HomeReadingItem): Row {
-  const press: Press = { to: `/read/${item.chapterId}` }
-  return {
-    look: 'cover',
-    key: `reading-${item.seriesId}`,
-    section: 'reading',
-    item,
-    line: readingLine(item),
-    parts: [{ id: 'read', label: item.seriesTitle, does: 'read', press }],
-    ctrl: { to: `/series/${item.seriesId}` },
-    reads: item.chapterId,
   }
 }
 
