@@ -234,6 +234,7 @@ public class PageConversionUndoService(
             logger.LogDebug(ex, "Could not delete {Aside}; the tmp sweep takes it", aside);
         }
 
+        PageConversionPreviewService.InvalidateSamples();
         return null;
 
         // Nothing here may be cancelled: the files have changed.

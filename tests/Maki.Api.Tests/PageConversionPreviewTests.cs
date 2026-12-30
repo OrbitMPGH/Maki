@@ -7,6 +7,7 @@ using Maki.Core.Quality;
 using Maki.Core.Tests;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -19,8 +20,11 @@ public sealed partial class PageConversionPreviewTests : IDisposable
 
     public void Dispose() => _world.Dispose();
 
-    private PageConversionPreviewService Service() =>
-        new(_world.Db.NewContext(), _world.Paths, NullLogger<PageConversionPreviewService>.Instance);
+    private PageConversionPreviewService Service(IMemoryCache? cache = null, Action? onQualifyMiss = null) =>
+        new(_world.Db.NewContext(), _world.Paths, NullLogger<PageConversionPreviewService>.Instance, cache)
+        {
+            OnQualifyMiss = onQualifyMiss
+        };
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> GreyCache = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> ColourCache = new();
@@ -420,5 +424,65 @@ public sealed partial class PageConversionPreviewTests : IDisposable
         var sample = await Service().SampleAsync(fileId, CancellationToken.None);
 
         Assert.Equal(("custom", 3, 9), (sample!.Reason, sample.Page, sample.PageCount));
+    }
+
+    [Fact]
+    public async Task Samples_hit_cache_and_invalidate_on_file_mtime_or_size_change()
+    {
+        var manga = AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        var manhwaId = AddSeries("Strip", SeriesTypes.Manhwa);
+        AddFile(manhwaId, "Strip", 1, QualityTier.Aggregator, Colour);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var probes = 0;
+
+        var first = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        var coldProbes = probes;
+        Assert.True(coldProbes > 0);
+
+        // Repeat call hits the cached sample list with zero archive probes.
+        var second = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        Assert.Equal(first, second);
+        Assert.Equal(coldProbes, probes);
+
+        // Touching a chosen file's mtime invalidates the cached sample list and re-probes only that changed archive.
+        File.SetLastWriteTimeUtc(manga.Path, DateTime.UtcNow.AddMinutes(-5));
+        var afterTouch = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        Assert.Equal(first, afterTouch);
+        Assert.Equal(coldProbes + 1, probes);
+
+        // Adding another series changes the library fingerprint, but unchanged archives hit the qualification cache.
+        var extraId = AddSeries("Extra", SeriesTypes.Manga);
+        AddFile(extraId, "Extra", 1, QualityTier.Aggregator, Grey);
+        var beforeAddProbes = probes;
+        var afterAdd = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        Assert.Equal(first.Count, afterAdd.Count);
+        Assert.Equal(beforeAddProbes, probes);
+    }
+
+    [Fact]
+    public async Task Concurrent_samples_requests_single_flight_cold_probing()
+    {
+        AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probes = 0;
+
+        var firstTask = Task.Run(() => Service(cache, () =>
+        {
+            Interlocked.Increment(ref probes);
+            entered.TrySetResult();
+            release.Task.GetAwaiter().GetResult();
+        }).SamplesAsync(CancellationToken.None));
+
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var secondTask = Task.Run(() => Service(cache, () => Interlocked.Increment(ref probes))
+            .SamplesAsync(CancellationToken.None));
+        await Task.Delay(50);
+        release.SetResult();
+
+        var results = await Task.WhenAll(firstTask, secondTask);
+        Assert.Equal(results[0], results[1]);
+        Assert.Equal(1, probes);
     }
 }
