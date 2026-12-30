@@ -6771,20 +6771,36 @@ button.tag-chip.site-chip:hover {
   margin: 0;
   overflow-wrap: anywhere;
 }
-
-/* Wide enough, the short facts go two to a row and the titles keep a row each. */
+/* At a glance in three lists: who made it, its dates and numbers, and its titles. Stacked they read as
+   one list; wide enough, the first two stand side by side with a rule between and the titles go below. */
 .glance-panel {
   container-type: inline-size;
 }
+.glance-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
 @container (min-width: 32rem) {
-  .glance-panel > .detail-records {
-    grid-template-columns: 7.5rem minmax(0, 1fr) fit-content(8rem) minmax(0, 1fr);
+  .glance-groups {
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    gap: 14px 20px;
   }
-  .detail-record[data-wide] > dt {
-    grid-column: 1;
+  .glance-groups > .detail-records {
+    grid-template-columns: 6.75rem minmax(0, 1fr);
+    align-content: start;
   }
-  .detail-record[data-wide] > dd {
-    grid-column: 2 / -1;
+  .glance-groups > .detail-records + .detail-records:not(.glance-titles) {
+    grid-template-columns: auto minmax(0, auto);
+    padding-inline-start: 20px;
+    border-inline-start: 1px solid var(--hairline);
+  }
+  .glance-groups > .glance-titles {
+    grid-column: 1 / -1;
+  }
+  .glance-groups > .detail-records + .glance-titles {
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
   }
 }
 

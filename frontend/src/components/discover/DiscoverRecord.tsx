@@ -2,13 +2,10 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Anchor, Text } from '@mantine/core'
 
-/**
- * One labelled fact, label beside value. Goes inside a `<dl className="detail-records">`. `wide` keeps
- * a long value on a row of its own where the short facts pair up.
- */
-export function DetailRecord({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+/** One labelled fact, label beside value. Goes inside a `<dl className="detail-records">`. */
+export function DetailRecord({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="detail-record" data-wide={wide || undefined}>
+    <div className="detail-record">
       <Text component="dt" size="xs" c="var(--ink-3)">
         {label}
       </Text>
