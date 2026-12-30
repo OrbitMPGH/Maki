@@ -953,4 +953,67 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
         Assert.Equal(first, await inFlight);
         Assert.True(_reader.ShrinkArenaIfIdle());
     }
+
+    [Fact]
+    public async Task ReleaseIfIdle_and_Dispose_flush_env_arena_before_unloading_while_keeping_active_arena_enabled()
+    {
+        using (var options = PageTextReader.CreateSessionOptions(
+            intraOpThreads: 1, useEnvAllocator: true, GraphOptimizationLevel.ORT_ENABLE_ALL, optimizedPath: null))
+        {
+            Assert.True(options.EnableCpuMemArena);
+        }
+
+        var credit = Fixture("ocr-credit-page.png");
+        using var src = ImageCodec.Load(credit);
+        using var standard = src.Resize(1000.0 / src.Width, vscale: 1435.0 / src.Height, kernel: Enums.Kernel.Lanczos3).Cast(Enums.BandFormat.Uchar);
+        var standardBytes = standard.JpegsaveBuffer(q: 88);
+
+        using var reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
+        var first = await reader.ReadAsync(standardBytes, 1, default);
+        Assert.NotNull(first);
+        Assert.True(reader.HasRetainedArena);
+        var shrinksBeforeUnload = reader.ArenaShrinkCount;
+
+        // ReleaseIfIdle flushes the shared CPU arena once before disposing sessions and arena lease.
+        Assert.True(reader.ReleaseIfIdle(TimeSpan.Zero));
+        Assert.Equal(shrinksBeforeUnload + 1, reader.ArenaShrinkCount);
+        Assert.False(reader.HasRetainedArena);
+        Assert.False(reader.HasScratch);
+
+        // Repeated calls are no-ops and do not flush again.
+        Assert.False(reader.ReleaseIfIdle(TimeSpan.Zero));
+        Assert.Equal(shrinksBeforeUnload + 1, reader.ArenaShrinkCount);
+
+        // Concurrent ReleaseIfIdle during an in-flight read returns false without racing or deadlocking.
+        Assert.Equal(first, await reader.ReadAsync(standardBytes, 1, default));
+        var shrinksBeforeConcurrent = reader.ArenaShrinkCount;
+        using var enforceGate = ImageWorkGate.EnforceGateScope();
+        var gateHeld = await ImageWorkGate.HoldAsync(ImageWorkGate.BudgetMegapixels);
+        Task<string?> inFlight;
+        try
+        {
+            inFlight = reader.ReadAsync(standardBytes, 1, default);
+            var concurrentResults = await Task.WhenAll(
+                Task.Run(() => reader.ReleaseIfIdle(TimeSpan.Zero)),
+                Task.Run(() => reader.ReleaseIfIdle(TimeSpan.Zero)));
+            Assert.All(concurrentResults, released => Assert.False(released));
+            Assert.Equal(shrinksBeforeConcurrent, reader.ArenaShrinkCount);
+        }
+        finally
+        {
+            gateHeld.Dispose();
+        }
+
+        Assert.Equal(first, await inFlight);
+
+        // Dispose also flushes the shared arena before tearing down sessions.
+        var shrinksBeforeDispose = reader.ArenaShrinkCount;
+        reader.Dispose();
+        Assert.Equal(shrinksBeforeDispose + 1, reader.ArenaShrinkCount);
+        Assert.False(reader.HasRetainedArena);
+
+        // Repeated Dispose is a safe no-op.
+        reader.Dispose();
+        Assert.Equal(shrinksBeforeDispose + 1, reader.ArenaShrinkCount);
+    }
 }

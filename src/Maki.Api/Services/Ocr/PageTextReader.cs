@@ -359,14 +359,15 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         try
         {
             if (Volatile.Read(ref _disposed) != 0 ||
-                _models is null ||
+                _models is not { } models ||
                 (idleFor > TimeSpan.Zero && DateTime.UtcNow - _lastUsedUtc < idleFor))
             {
                 return false;
             }
 
-            _models.Dispose();
             _models = null;
+            TryFlushArenaForDispose(models);
+            models.Dispose();
             _scratch?.Dispose();
             _scratch = null;
             _readSinceShrink = false;
@@ -400,14 +401,38 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         _gate.Wait();
         try
         {
-            _models?.Dispose();
+            var models = _models;
             _models = null;
+            if (models is not null)
+            {
+                TryFlushArenaForDispose(models);
+                models.Dispose();
+            }
+
             _scratch?.Dispose();
             _scratch = null;
+            _readSinceShrink = false;
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private void TryFlushArenaForDispose(Models models)
+    {
+        if (!models.UsesEnvArena || !models.TryMarkFlushedForDispose())
+        {
+            return;
+        }
+
+        try
+        {
+            FlushArena(models);
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or ObjectDisposedException)
+        {
+            _logger.LogDebug(ex, "Could not flush the OCR CPU arena before unloading models");
         }
     }
 
@@ -459,7 +484,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             return new Models(
                 det, det.InputMetadata.Keys.First(),
                 rec, rec.InputMetadata.Keys.First(),
-                characters, normalRunOptions, shrinkRunOptions, arenaLease);
+                characters, normalRunOptions, shrinkRunOptions, arenaLease, TryFlushArenaForDispose);
         }
         catch (Exception e)
         {
@@ -578,7 +603,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return new InferenceSession(sourcePath, fallbackOptions);
     }
 
-    private static Microsoft.ML.OnnxRuntime.SessionOptions CreateSessionOptions(
+    internal static Microsoft.ML.OnnxRuntime.SessionOptions CreateSessionOptions(
         int intraOpThreads, bool useEnvAllocator, GraphOptimizationLevel optimizationLevel, string? optimizedPath)
     {
         var options = OnnxMemoryOptions.Create(intraOpThreads: intraOpThreads, fixedShapes: false);
@@ -2643,9 +2668,13 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         string[] characters,
         RunOptions normalRunOptions,
         RunOptions shrinkRunOptions,
-        OrtCpuArena? arenaLease)
+        OrtCpuArena? arenaLease,
+        Action<Models>? flushBeforeDispose = null)
         : IDisposable
     {
+        private int _flushedForDispose;
+        private int _disposed;
+
         public InferenceSession Detection { get; } = detection;
         public string[] DetectionInputNames { get; } = [detectionInput];
         public string[] DetectionOutputNames { get; } = [.. detection.OutputNames];
@@ -2661,8 +2690,26 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         public bool HasArenaAllocations { get; set; }
         public bool NeedsShrink { get; set; }
 
+        public bool TryMarkFlushedForDispose() => Interlocked.Exchange(ref _flushedForDispose, 1) == 0;
+
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            if (UsesEnvArena)
+            {
+                try
+                {
+                    flushBeforeDispose?.Invoke(this);
+                }
+                catch (Exception)
+                {
+                }
+            }
+
             Detection.Dispose();
             Recognition.Dispose();
             NormalRunOptions.Dispose();
