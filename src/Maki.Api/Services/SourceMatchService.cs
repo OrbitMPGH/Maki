@@ -1313,6 +1313,8 @@ public partial class SourceMatchService(
         if (added.Count > 0)
         {
             ChapterFoldPreviewService.Invalidate();
+            ReleaseOutlookService.Invalidate();
+            SeriesPageSharedCache.InvalidateSources();
         }
 
         await SaveSearchStatesAsync(series, outcomes, mapped, ct);

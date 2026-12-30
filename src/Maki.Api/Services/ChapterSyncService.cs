@@ -927,6 +927,7 @@ public partial class ChapterSyncService(
         series.LastCheckAt = now;
         series.NextCheckAt = now + plan.Interval;
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
     }
 
     /// <summary>

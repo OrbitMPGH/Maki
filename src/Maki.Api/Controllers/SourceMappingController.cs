@@ -148,6 +148,7 @@ public class SourceMappingController(
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
         ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
 
         // Only the new mapping: the others keep their own schedule. An archived series does not
         // talk to its sources, and its restore refresh lists this one with the rest.
@@ -395,6 +396,7 @@ public class SourceMappingController(
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
         ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return NoContent();
     }
 
@@ -496,6 +498,7 @@ public class SourceMappingController(
         }
 
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
         return Ok(ranked.Select(id => byId[id]).ToList());
     }
 
@@ -558,6 +561,7 @@ public class SourceMappingController(
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
         ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return Ok(mapping);
     }
 
@@ -631,6 +635,7 @@ public class SourceMappingController(
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
         ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return NoContent();
     }
 }

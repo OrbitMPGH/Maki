@@ -37,11 +37,15 @@ public sealed class DataScope
     /// <summary>Whether the series filter is satisfied by any root folder rather than a granted one.</summary>
     public bool AllRootFolders { get; private set; } = true;
 
+    /// <summary>Granted root folder ids for restricted callers when known from the request snapshot, or null when only the DB holds them.</summary>
+    public IReadOnlySet<int>? RootFolderIds { get; private set; }
+
     /// <summary>Narrows to one user and the root folders they were granted.</summary>
-    public void SetUser(int userId, bool allRootFolders)
+    public void SetUser(int userId, bool allRootFolders, IReadOnlySet<int>? rootFolderIds = null)
     {
         UserId = userId;
         AllRootFolders = allRootFolders;
+        RootFolderIds = allRootFolders ? null : rootFolderIds;
         Unrestricted = false;
     }
 
@@ -49,5 +53,5 @@ public sealed class DataScope
     /// Narrows to nobody: no user-owned rows, no series. What an anonymous request gets, so an
     /// allow-anonymous endpoint cannot read library data even by accident.
     /// </summary>
-    public void SetNobody() => SetUser(0, allRootFolders: false);
+    public void SetNobody() => SetUser(0, allRootFolders: false, rootFolderIds: Array.Empty<int>().ToHashSet());
 }

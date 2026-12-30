@@ -168,7 +168,7 @@ public partial class PageConversionPreviewService(
     {
         if (cache is null)
         {
-            return (await ComputeSamplesAsync(default, ct)).Samples;
+            return (await ComputeSamplesAsync(default, ct)).Samples.Samples;
         }
 
         var fingerprint = await FingerprintAsync(ct);
@@ -186,11 +186,14 @@ public partial class PageConversionPreviewService(
                 return cached;
             }
 
-            var computed = await ComputeSamplesAsync(fingerprint, ct);
-            cache.Set(SamplesCacheKey(), computed, new MemoryCacheEntryOptions
+            var (computed, hadTransientFailure) = await ComputeSamplesAsync(fingerprint, ct);
+            if (!hadTransientFailure && (computed.Entries.Count > 0 || fingerprint.Count == 0))
             {
-                AbsoluteExpirationRelativeToNow = SamplesCacheTtl
-            });
+                cache.Set(SamplesCacheKey(), computed, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = SamplesCacheTtl
+                });
+            }
             return computed.Samples;
         }
         finally
@@ -202,9 +205,7 @@ public partial class PageConversionPreviewService(
     private async Task<LibraryFingerprint> FingerprintAsync(CancellationToken ct)
     {
         var version = Volatile.Read(ref _samplesVersion);
-        var stats = await db.ChapterFiles.IgnoreQueryFilters()
-            .Where(f => f.OriginalImageFormat == null && f.PageCount >= 3 &&
-                        (f.ImageFormat == "jpg" || f.ImageFormat == "png" || f.ImageFormat == "mixed"))
+        var stats = await Candidates()
             .GroupBy(_ => 1)
             .Select(g => new
             {
@@ -256,10 +257,17 @@ public partial class PageConversionPreviewService(
         return true;
     }
 
-    private async Task<CachedSamples> ComputeSamplesAsync(LibraryFingerprint fingerprint, CancellationToken ct)
+    private sealed class ProbeRunState
+    {
+        public bool HadTransientFailure { get; set; }
+    }
+
+    private async Task<(CachedSamples Samples, bool HadTransientFailure)> ComputeSamplesAsync(
+        LibraryFingerprint fingerprint, CancellationToken ct)
     {
         var budget = MaxProbes;
         var usedSeries = new HashSet<int>();
+        var probeState = new ProbeRunState();
         CachedSampleEntry? heaviest = null, colour = null, greyscale = null;
 
         var tiers = await Candidates()
@@ -276,7 +284,7 @@ public partial class PageConversionPreviewService(
             foreach (var candidate in median)
             {
                 if (budget-- <= 0) break;
-                if (await ProbeAsync(candidate, PageKind.Any, ct) is { } probe)
+                if (await ProbeAsync(candidate, PageKind.Any, ct, probeState) is { } probe)
                 {
                     heaviest = ToCachedEntry(await SampleAsync(candidate, probe, "heaviest", ct), probe);
                     usedSeries.Add(candidate.SeriesId);
@@ -297,7 +305,7 @@ public partial class PageConversionPreviewService(
         foreach (var candidate in colourFiles)
         {
             budget--;
-            if (await ProbeAsync(candidate, PageKind.Colour, ct) is { } probe)
+            if (await ProbeAsync(candidate, PageKind.Colour, ct, probeState) is { } probe)
             {
                 colour = ToCachedEntry(await SampleAsync(candidate, probe, "colour", ct), probe);
                 usedSeries.Add(candidate.SeriesId);
@@ -317,7 +325,7 @@ public partial class PageConversionPreviewService(
         foreach (var candidate in greyFiles)
         {
             if (budget-- <= 0) break;
-            if (await ProbeAsync(candidate, PageKind.Grey, ct) is { } probe)
+            if (await ProbeAsync(candidate, PageKind.Grey, ct, probeState) is { } probe)
             {
                 greyscale = ToCachedEntry(await SampleAsync(candidate, probe, "greyscale", ct), probe);
                 break;
@@ -326,7 +334,7 @@ public partial class PageConversionPreviewService(
 
         var entries = new[] { greyscale, colour, heaviest }.OfType<CachedSampleEntry>().ToList();
         var samples = entries.Select(e => e.Sample).ToList();
-        return new CachedSamples(fingerprint, entries, samples);
+        return (new CachedSamples(fingerprint, entries, samples), probeState.HadTransientFailure);
     }
 
     private static CachedSampleEntry ToCachedEntry(PageConversionSample sample, Probe probe) =>
@@ -531,10 +539,14 @@ public partial class PageConversionPreviewService(
     /// blank page converts, the most detailed page of that kind stands in for it. Its original and High
     /// encode go into the preview cache, so the wizard's first preview is a hit.
     /// </summary>
-    private async Task<Probe?> ProbeAsync(Candidate candidate, PageKind? kind, CancellationToken ct)
+    private async Task<Probe?> ProbeAsync(Candidate candidate, PageKind? kind, CancellationToken ct, ProbeRunState? state = null)
     {
         if (LibraryPaths.Resolve(candidate.Root, candidate.RelativePath) is not { } path || !File.Exists(path))
         {
+            if (state is not null)
+            {
+                state.HadTransientFailure = true;
+            }
             return null;
         }
 
@@ -547,20 +559,33 @@ public partial class PageConversionPreviewService(
                 return names.Count == 0 ? null : new Probe(SuggestPage(zip, names), names.Count);
             }
 
-            return await QualifyAsync(candidate.Id, path, wanted, ct);
+            return await QualifyAsync(candidate.Id, path, wanted, ct, state);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (state is not null)
+            {
+                state.HadTransientFailure = true;
+            }
+            logger.LogDebug(ex, "Could not read {Path} for a conversion sample", path);
+            return null;
+        }
+        catch (InvalidDataException ex)
         {
             logger.LogDebug(ex, "Could not read {Path} for a conversion sample", path);
             return null;
         }
     }
 
-    private async Task<Probe?> QualifyAsync(int fileId, string path, PageKind kind, CancellationToken ct)
+    private async Task<Probe?> QualifyAsync(int fileId, string path, PageKind kind, CancellationToken ct, ProbeRunState? state = null)
     {
         var info = new FileInfo(path);
         if (!info.Exists)
         {
+            if (state is not null)
+            {
+                state.HadTransientFailure = true;
+            }
             return null;
         }
 

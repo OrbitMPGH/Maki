@@ -141,7 +141,7 @@ public class ChapterFoldPreviewService(
         var disabledKey = disabled.Count == 0
             ? string.Empty
             : string.Join('\0', disabled.Order(StringComparer.Ordinal));
-        var cacheKey = ("chapterfolds:library", ScopeCacheKey());
+        var cacheKey = ("chapterfolds:library", await ScopeCacheKeyAsync(ct));
         if (cache.TryGetValue(cacheKey, out CachedLibraryPreview? cached) &&
             cached is not null &&
             cached.Version == version &&
@@ -151,14 +151,36 @@ public class ChapterFoldPreviewService(
         }
 
         var dto = await PreviewAsync(null, disabled, ct);
-        cache.Set(cacheKey, new CachedLibraryPreview(version, disabledKey, dto), new MemoryCacheEntryOptions
+        var currentVersion = VersionSource?.Invoke() ?? Volatile.Read(ref _version);
+        if (currentVersion == version)
         {
-            AbsoluteExpirationRelativeToNow = LibraryCacheTtl
-        });
+            cache.Set(cacheKey, new CachedLibraryPreview(version, disabledKey, dto), new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = LibraryCacheTtl
+            });
+        }
         return dto;
     }
 
-    private int ScopeCacheKey() => db.Scope.Unrestricted || db.Scope.AllRootFolders ? -1 : db.Scope.UserId;
+    private async Task<string> ScopeCacheKeyAsync(CancellationToken ct)
+    {
+        if (db.Scope.Unrestricted || db.Scope.AllRootFolders)
+        {
+            return "-1";
+        }
+
+        if (db.Scope.RootFolderIds is { } folders)
+        {
+            return string.Join(",", folders.Order());
+        }
+
+        var granted = await db.UserRootFolders.AsNoTracking().IgnoreQueryFilters()
+            .Where(g => g.UserId == db.Scope.UserId)
+            .Select(g => g.RootFolderId)
+            .OrderBy(id => id)
+            .ToListAsync(ct);
+        return string.Join(",", granted);
+    }
 
     private async Task<ChapterFoldLibraryDto> PreviewAsync(int? seriesId, List<string>? disabled, CancellationToken ct)
     {

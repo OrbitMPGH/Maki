@@ -348,4 +348,64 @@ public class ReleaseOutlookServiceTests : IDisposable
         Assert.NotSame(first, refreshed);
         Assert.Single(refreshed, x => x.Series.Id == id);
     }
+
+    [Fact]
+    public async Task Chapter_sync_invalidates_cached_upcoming_after_scheduling_next_check()
+    {
+        var now = DateTime.UtcNow;
+        var dates = Enumerable.Range(0, 12).Select(i => now.AddDays(-2 - 7 * i)).Order().ToArray();
+        var id = SeedSeries("Weekly", dates);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var registry = new SourceRegistry([Source]);
+
+        using (var db1 = _db.NewContext())
+        {
+            var svc = new ReleaseOutlookService(db1, registry, Sources.AllEnabled, new FakeAppSettings(), TimeProvider.System, cache: cache);
+            var before = await svc.UpcomingAsync(CancellationToken.None);
+            var item = Assert.Single(before, x => x.Series.Id == id);
+            Assert.Null(item.Outlook.LastCheckAt);
+            Assert.Null(item.Outlook.NextCheckAt);
+        }
+
+        var listing = new FakeSource
+        {
+            Name = Source.Name,
+            OnListChapters = _ => dates
+                .Select((at, i) => new SourceChapter(Source.Name, "s-1", $"c-{i + 1}", $"{i + 1}", i + 1, null, null, "en", at, null))
+                .ToList()
+        };
+        using (var syncDb = _db.NewContext())
+        {
+            var sync = new ChapterSyncService(
+                syncDb,
+                new SourceRegistry([listing]),
+                new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance),
+                Sources.AllEnabled,
+                new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
+                new FakeAppSettings(),
+                NullLogger<ChapterSyncService>.Instance);
+            await sync.SyncSeriesAsync(id, CancellationToken.None);
+        }
+
+        using (var db2 = _db.NewContext())
+        {
+            var svc = new ReleaseOutlookService(db2, registry, Sources.AllEnabled, new FakeAppSettings(), TimeProvider.System, cache: cache);
+            var after = await svc.UpcomingAsync(CancellationToken.None);
+            var item = Assert.Single(after, x => x.Series.Id == id);
+            Assert.NotNull(item.Outlook.LastCheckAt);
+            Assert.NotNull(item.Outlook.NextCheckAt);
+        }
+    }
+
+    [Fact]
+    public async Task Upcoming_tie_breaks_deterministically_by_series_id()
+    {
+        var id1 = SeedSeries("Weekly A", Weekly());
+        var id2 = SeedSeries("Weekly B", Weekly());
+        using var db = _db.NewContext();
+        var upcoming = await Service(db).UpcomingAsync(CancellationToken.None);
+
+        var ids = upcoming.Select(x => x.Series.Id).ToList();
+        Assert.Equal([id1, id2], ids);
+    }
 }

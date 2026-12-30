@@ -35,11 +35,23 @@ public static class SeriesPageSharedCache
     public static void InvalidateSourcePriority() => Interlocked.Increment(ref _sourcePriorityVersion);
     public static void InvalidateTags() => Interlocked.Increment(ref _tagsVersion);
 
-    public static int ScopeKey(DataScope scope) =>
-        scope.Unrestricted || scope.AllRootFolders ? -1 : scope.UserId;
+    public static void InvalidateScopeDependent()
+    {
+        InvalidateQueuePause();
+        InvalidateTags();
+        InvalidateUpgradeProfiles();
+        InvalidateSources();
+    }
+
+    public static string ScopeKey(DataScope scope) =>
+        scope.Unrestricted || scope.AllRootFolders
+            ? "-1"
+            : scope.RootFolderIds is { } folders
+                ? string.Join(",", folders.Order())
+                : $"u:{scope.UserId}";
 
     public static async Task<object?> GetQueuePauseAsync(
-        IMemoryCache cache, int scopeKey, IReadOnlyList<DiskHold>? diskHolds, Func<Task<object?>> load)
+        IMemoryCache cache, string scopeKey, IReadOnlyList<DiskHold>? diskHolds, Func<Task<object?>> load)
     {
         // Disk holds change independently of DownloadPauseService, so skip caching while any hold is active.
         if (diskHolds is { Count: > 0 })
@@ -55,6 +67,11 @@ public static class SeriesPageSharedCache
         }
 
         var value = await load();
+        if (value is null)
+        {
+            return null;
+        }
+
         var ttl = QueuePauseTtl;
         if (value is QueuePauseDto dto)
         {
@@ -74,41 +91,50 @@ public static class SeriesPageSharedCache
             }
         }
 
-        cache.Set(key, new VersionedEntry(version, value), new MemoryCacheEntryOptions
+        if (Volatile.Read(ref _queuePauseVersion) == version)
         {
-            AbsoluteExpirationRelativeToNow = ttl
-        });
+            cache.Set(key, new VersionedEntry(version, value), new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = ttl
+            });
+        }
+
         return value;
     }
 
-    public static Task<object?> GetSourcesAsync(IMemoryCache cache, bool isAdmin, Func<Task<object?>> load) =>
-        GetOrLoadAsync(cache, ("seriespage:sources", isAdmin), Volatile.Read(ref _sourcesVersion), SourcesTtl, load);
+    public static Task<object?> GetSourcesAsync(IMemoryCache cache, bool isAdmin, string scopeKey, Func<Task<object?>> load) =>
+        GetOrLoadAsync(cache, ("seriespage:sources", isAdmin, scopeKey), static () => Volatile.Read(ref _sourcesVersion), SourcesTtl, load);
 
-    public static Task<object?> GetUpgradeProfilesAsync(IMemoryCache cache, int scopeKey, Func<Task<object?>> load) =>
-        GetOrLoadAsync(cache, ("seriespage:upgradeProfiles", scopeKey), Volatile.Read(ref _upgradeProfilesVersion), UpgradeProfilesTtl, load);
+    public static Task<object?> GetUpgradeProfilesAsync(IMemoryCache cache, string scopeKey, Func<Task<object?>> load) =>
+        GetOrLoadAsync(cache, ("seriespage:upgradeProfiles", scopeKey), static () => Volatile.Read(ref _upgradeProfilesVersion), UpgradeProfilesTtl, load);
 
     public static Task<object?> GetRatingsAsync(IMemoryCache cache, int userId, Func<Task<object?>> load) =>
-        GetOrLoadAsync(cache, ("seriespage:ratings", userId), Volatile.Read(ref _ratingsVersion), RatingsTtl, load);
+        GetOrLoadAsync(cache, ("seriespage:ratings", userId), static () => Volatile.Read(ref _ratingsVersion), RatingsTtl, load);
 
     public static Task<object?> GetSourcePriorityAsync(IMemoryCache cache, Func<Task<object?>> load) =>
-        GetOrLoadAsync(cache, "seriespage:sourcePriority", Volatile.Read(ref _sourcePriorityVersion), SourcePriorityTtl, load);
+        GetOrLoadAsync(cache, "seriespage:sourcePriority", static () => Volatile.Read(ref _sourcePriorityVersion), SourcePriorityTtl, load);
 
-    public static Task<object?> GetTagsAsync(IMemoryCache cache, int scopeKey, Func<Task<object?>> load) =>
-        GetOrLoadAsync(cache, ("seriespage:tags", scopeKey), Volatile.Read(ref _tagsVersion), TagsTtl, load);
+    public static Task<object?> GetTagsAsync(IMemoryCache cache, string scopeKey, Func<Task<object?>> load) =>
+        GetOrLoadAsync(cache, ("seriespage:tags", scopeKey), static () => Volatile.Read(ref _tagsVersion), TagsTtl, load);
 
     private static async Task<object?> GetOrLoadAsync(
-        IMemoryCache cache, object key, long version, TimeSpan ttl, Func<Task<object?>> load)
+        IMemoryCache cache, object key, Func<long> readVersion, TimeSpan ttl, Func<Task<object?>> load)
     {
+        var version = readVersion();
         if (cache.TryGetValue(key, out VersionedEntry? cached) && cached is not null && cached.Version == version)
         {
             return cached.Value;
         }
 
         var value = await load();
-        cache.Set(key, new VersionedEntry(version, value), new MemoryCacheEntryOptions
+        if (value is not null && readVersion() == version)
         {
-            AbsoluteExpirationRelativeToNow = ttl
-        });
+            cache.Set(key, new VersionedEntry(version, value), new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = ttl
+            });
+        }
+
         return value;
     }
 

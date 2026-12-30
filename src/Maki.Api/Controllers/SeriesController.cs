@@ -119,6 +119,9 @@ public class SeriesController(
             await transaction.CommitAsync(ct);
         }
 
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+
         await metadataRefresh.PublishChangesAsync(ct);
         if (series.RootFolder is { } rootFolder)
         {
@@ -1236,6 +1239,10 @@ public class SeriesController(
         await SeriesRemovalRecord.BumpRecommendationOwnersAsync(db, id, ct);
         db.Series.Remove(series);
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+        SeriesPageSharedCache.InvalidateScopeDependent();
+        PageConversionPreviewService.InvalidateSamples();
         foreach (var fileId in fileIds)
         {
             archives?.Invalidate(fileId);
@@ -1807,6 +1814,11 @@ public class SeriesController(
             ? 0
             : await db.Series.Where(s => ids.Contains(s.Id))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.MonitorNewItems, mode), ct);
+        if (updated > 0)
+        {
+            ReleaseOutlookService.Invalidate();
+        }
+
         return Ok(new { updated, skipped = wanted.Where(id => !visible.Contains(id)).ToList() });
     }
 
@@ -1876,6 +1888,7 @@ public class SeriesController(
 
         series.MonitorNewItems = mode;
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
         return Ok(new { mode = mode.ToString() });
     }
 
@@ -2004,6 +2017,11 @@ public class SeriesController(
         var updated = await db.Series
             .Where(s => wanted.Contains(s.Id))
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.UpgradeProfileId, request.UpgradeProfileId), ct);
+        if (updated > 0)
+        {
+            SeriesPageSharedCache.InvalidateUpgradeProfiles();
+        }
+
         return Ok(new { updated });
     }
 
@@ -2558,6 +2576,7 @@ public class SeriesController(
             series.UserTags.Clear();
             series.UserTags.AddRange(tags);
             await db.SaveChangesAsync(ct);
+            SeriesPageSharedCache.InvalidateTags();
             return Ok(new { tagIds = series.UserTags.Select(t => t.Id).ToList() });
         });
     }

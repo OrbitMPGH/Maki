@@ -301,6 +301,7 @@ public class SourceMappingRemovalService(
             await transaction.CommitAsync(CancellationToken.None);
             ChapterFoldPreviewService.Invalidate();
             ReleaseOutlookService.Invalidate();
+            SeriesPageSharedCache.InvalidateSources();
         }
 
         foreach (var (id, seriesIdOfRow) in cancelled)

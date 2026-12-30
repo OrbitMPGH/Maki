@@ -126,7 +126,7 @@ public class SeriesPageController(
                     async () => ScopedBundleRunner.UnwrapResult(
                         await ScopedBundleRunner.CreateInline<QueueController>(ctx).GetPause(ct)));
                 var sources = await SeriesPageSharedCache.GetSourcesAsync(
-                    cache, isAdmin,
+                    cache, isAdmin, scopeKey,
                     () => ScopedBundleRunner.RunInlineAsync<SearchController>(
                         ctx,
                         (c, sp2) => c.ListSources(

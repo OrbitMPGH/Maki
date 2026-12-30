@@ -1,7 +1,7 @@
 namespace Maki.Metadata.Embedding;
 
 /// <summary>
-/// Bounded sliding-TTL LRU cache of query embedding vectors keyed by normalized query text and model
+/// Bounded sliding-TTL LRU cache of query embedding vectors keyed by trimmed query text and model
 /// profile. Keeps repeat queries, filter changes, and pagination off ONNX Runtime while capping RAM.
 /// </summary>
 internal sealed class QueryEmbeddingCache(
@@ -115,5 +115,5 @@ internal sealed class QueryEmbeddingCache(
     }
 
     private static CacheKey KeyFor(string query, EmbeddingModelProfile model) =>
-        new(query.Trim().ToLowerInvariant(), model.Kind, model.Version, model.QueryPrefix);
+        new(query.Trim(), model.Kind, model.Version, model.QueryPrefix);
 }

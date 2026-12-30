@@ -96,8 +96,8 @@ public class ReleaseOutlookService(
         var refreshing = await RefreshMonitoredSeriesJob.Refreshable(db, disabled).AnyAsync(s => s.Id == series.Id, ct);
         var sightings = await ReleaseSightings.ForSeriesAsync(db, sources, [series.Id], ct);
         var seen = sightings.GetValueOrDefault(series.Id) ?? [];
-        var outlooks = await BuildFromPreloadedAsync([series], seen, refreshing ? [series.Id] : [], disabled, ct);
-        return (series, seen, outlooks[series.Id]);
+        var outlook = await BuildFromPreloadedAsync(series, seen, refreshing, disabled, ct);
+        return (series, seen, outlook);
     }
 
     /// <summary><see cref="ForSeriesAsync"/> plus what the series page draws: the release days, and the year a finished series ended.</summary>
@@ -162,7 +162,7 @@ public class ReleaseOutlookService(
             var disabledKey = disabled.Count == 0
                 ? string.Empty
                 : string.Join('\0', disabled.Order(StringComparer.Ordinal));
-            var cacheKey = ("releaseoutlook:upcoming", ScopeCacheKey());
+            var cacheKey = ("releaseoutlook:upcoming", await ScopeCacheKeyAsync(ct));
             if (cache.TryGetValue(cacheKey, out CachedUpcoming? cached) &&
                 cached is not null &&
                 cached.Version == version &&
@@ -173,17 +173,39 @@ public class ReleaseOutlookService(
             }
 
             var computed = await ComputeUpcomingAsync(disabled, adaptive, ct);
-            cache.Set(cacheKey, new CachedUpcoming(version, disabledKey, adaptive, computed), new MemoryCacheEntryOptions
+            var currentVersion = VersionSource?.Invoke() ?? Volatile.Read(ref _version);
+            if (currentVersion == version)
             {
-                AbsoluteExpirationRelativeToNow = UpcomingCacheTtl
-            });
+                cache.Set(cacheKey, new CachedUpcoming(version, disabledKey, adaptive, computed), new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = UpcomingCacheTtl
+                });
+            }
             return computed;
         }
 
         return await ComputeUpcomingAsync(disabled, adaptive, ct);
     }
 
-    private int ScopeCacheKey() => db.Scope.Unrestricted || db.Scope.AllRootFolders ? -1 : db.Scope.UserId;
+    private async Task<string> ScopeCacheKeyAsync(CancellationToken ct)
+    {
+        if (db.Scope.Unrestricted || db.Scope.AllRootFolders)
+        {
+            return "-1";
+        }
+
+        if (db.Scope.RootFolderIds is { } folders)
+        {
+            return string.Join(",", folders.Order());
+        }
+
+        var granted = await db.UserRootFolders.AsNoTracking().IgnoreQueryFilters()
+            .Where(g => g.UserId == db.Scope.UserId)
+            .Select(g => g.RootFolderId)
+            .OrderBy(id => id)
+            .ToListAsync(ct);
+        return string.Join(",", granted);
+    }
 
     private async Task<List<(UpcomingSeriesInfo Series, ReleaseOutlookDto Outlook)>> ComputeUpcomingAsync(
         List<string> disabled, bool adaptive, CancellationToken ct)
@@ -224,7 +246,12 @@ public class ReleaseOutlookService(
         }
 
         upcoming.Sort(static (a, b) =>
-            Nullable.Compare(a.Outlook.AnnouncedAt ?? a.Outlook.WindowStart, b.Outlook.AnnouncedAt ?? b.Outlook.WindowStart));
+        {
+            var cmp = Nullable.Compare(
+                a.Outlook.AnnouncedAt ?? a.Outlook.WindowStart,
+                b.Outlook.AnnouncedAt ?? b.Outlook.WindowStart);
+            return cmp != 0 ? cmp : a.Series.Id.CompareTo(b.Series.Id);
+        });
         return upcoming;
     }
 
@@ -233,22 +260,14 @@ public class ReleaseOutlookService(
         outlook is not null &&
         (outlook.AnnouncedAt is not null || outlook.State is CadenceState.Expected or CadenceState.Late);
 
-    private async Task<Dictionary<int, ReleaseOutlookDto>> BuildFromPreloadedAsync(
-        List<SeriesTimingRow> series, List<ChapterSighting> singleSeen, HashSet<int> refreshable,
+    private async Task<ReleaseOutlookDto> BuildFromPreloadedAsync(
+        SeriesTimingRow series, List<ChapterSighting> seen, bool refreshable,
         List<string> disabled, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var ids = series.Select(s => s.Id).ToList();
         var adaptive = await settings.GetAsync(SettingKeys.MonitoringAdaptiveRefresh, ct) != "false";
-        var announcements = await LoadAnnouncementsAsync(ids, disabled, now, ct);
-
-        var result = new Dictionary<int, ReleaseOutlookDto>(series.Count);
-        foreach (var s in series)
-        {
-            result[s.Id] = BuildOne(s, singleSeen, announcements, refreshable, now, adaptive);
-        }
-
-        return result;
+        var announcements = await LoadAnnouncementsAsync([series.Id], disabled, now, ct);
+        return BuildOne(series, seen, announcements, refreshable, now, adaptive);
     }
 
     private async Task<Dictionary<int, ReleaseOutlookDto>> BuildAsync(
@@ -274,14 +293,14 @@ public class ReleaseOutlookService(
                 continue;
             }
 
-            result[seriesId] = BuildOne(s, seen, announcements, refreshable, now, adaptive);
+            result[seriesId] = BuildOne(s, seen, announcements, refreshable.Contains(seriesId), now, adaptive);
         }
 
         foreach (var s in series)
         {
             if (!result.ContainsKey(s.Id))
             {
-                result[s.Id] = BuildOne(s, [], announcements, refreshable, now, adaptive);
+                result[s.Id] = BuildOne(s, [], announcements, refreshable.Contains(s.Id), now, adaptive);
             }
         }
 
@@ -320,7 +339,7 @@ public class ReleaseOutlookService(
         SeriesTimingRow s,
         IReadOnlyList<ChapterSighting> seen,
         Dictionary<int, AnnouncementRow> announcements,
-        HashSet<int> refreshable,
+        bool refreshable,
         DateTime now,
         bool adaptive)
     {
@@ -349,7 +368,7 @@ public class ReleaseOutlookService(
             cadence.Checked,
             announced?.At,
             announced is { } a ? sources.Find(a.SourceName)?.DisplayName ?? a.SourceName : null,
-            refreshable.Contains(s.Id),
+            refreshable,
             plan.Tier,
             s.LastCheckAt,
             s.NextCheckAt);

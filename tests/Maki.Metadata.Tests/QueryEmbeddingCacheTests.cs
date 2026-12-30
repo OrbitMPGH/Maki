@@ -14,19 +14,27 @@ public sealed class QueryEmbeddingCacheTests
     }
 
     [Fact]
-    public void Normalizes_query_whitespace_and_casing_and_separates_by_model_profile()
+    public void Trims_whitespace_preserves_casing_and_separates_by_model_profile()
     {
         var clock = new ManualTime(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
         var cache = new QueryEmbeddingCache(capacity: 128, slidingTtl: TimeSpan.FromMinutes(5), time: clock);
         var modelA = EmbeddingModelProfile.Base;
         var modelB = EmbeddingModelProfile.Base with { Version = EmbeddingModelProfile.Base.Version + "-alt" };
 
-        var vecA = new[] { 0.1f, 0.2f, 0.3f };
-        cache.Set("  Quiet Cooking Fantasy  ", modelA, vecA);
+        var vecUpper = new[] { 0.1f, 0.2f, 0.3f };
+        var vecLower = new[] { 0.4f, 0.5f, 0.6f };
+        cache.Set("  US history  ", modelA, vecUpper);
 
-        Assert.True(cache.TryGet("quiet cooking fantasy", modelA, out var hit));
-        Assert.Same(vecA, hit);
-        Assert.False(cache.TryGet("quiet cooking fantasy", modelB, out _));
+        Assert.True(cache.TryGet("US history", modelA, out var hit));
+        Assert.Same(vecUpper, hit);
+        Assert.False(cache.TryGet("us history", modelA, out _));
+        Assert.False(cache.TryGet("US history", modelB, out _));
+
+        cache.Set("us history", modelA, vecLower);
+        Assert.True(cache.TryGet("US history", modelA, out var upperAgain));
+        Assert.True(cache.TryGet("us history", modelA, out var lowerAgain));
+        Assert.Same(vecUpper, upperAgain);
+        Assert.Same(vecLower, lowerAgain);
     }
 
     [Fact]

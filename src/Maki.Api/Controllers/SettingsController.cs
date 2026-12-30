@@ -1482,6 +1482,7 @@ public class SettingsController(
             // Plans made under the old mode could be a day out; the next tick replans every series.
             await db.Series.Where(s => s.NextCheckAt != null)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.NextCheckAt, (DateTime?)null), ct);
+            ReleaseOutlookService.Invalidate();
         }
 
         return Ok(request with
@@ -2467,6 +2468,8 @@ public class SettingsController(
         }
 
         await settings.SetManyAsync(values, ct);
+        SeriesPageSharedCache.InvalidateSources();
+        SeriesPageSharedCache.InvalidateSourcePriority();
         return Ok(new MadokamiSettings(username, password));
     }
 
