@@ -71,6 +71,7 @@ import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
 import { useReaderBack } from './useReaderBack'
 import { useReaderKeys } from './useReaderKeys'
 import { useReaderProgress } from './useReaderProgress'
+import { useReaderSitting } from './useReaderSitting'
 import { useReaderTaps } from './useReaderTaps'
 import { useReadingClock } from './useReadingClock'
 import { PLAIN_SEEK, useResume } from './useResume'
@@ -513,7 +514,7 @@ export default function ReaderPage() {
     return stripRange.pages
   }, [serverModel, mode, preloadPages, spreads, spreadIndex, stripRange])
   // A window that runs past the last page carries on into the next chapter's first pages.
-  const nextChapterId = current ? aheadId : null
+  const nextChapterId = current && ahead?.sameSeries ? aheadId : null
   const beyondEnd =
     !serverModel || nextChapterId == null || resumedFor !== chapterId
       ? 0
@@ -649,7 +650,7 @@ export default function ReaderPage() {
   // whole instead of growing and re-centring when they land: the chapter's notes (a chapter with none
   // needs no list) and, with no next chapter, when the next one is likely.
   useChapterNotes(manifest?.chapterId ?? 0, nearEnd && (manifest?.noteCount ?? 0) > 0)
-  useSeriesOutlook(manifest?.seriesId ?? 0, nearEnd && manifest != null && ahead === null)
+  useSeriesOutlook(manifest?.seriesId ?? 0, nearEnd && manifest != null && manifest.nextChapterId === null)
   useWarmChapter(
     aheadId,
     resumedFor === manifest?.chapterId && nearEnd && prefs.preload > 0 && !joined.runsOn,
@@ -673,7 +674,7 @@ export default function ReaderPage() {
     [recapWanted, recapFound, pageCount],
   )
   const recapAhead =
-    mode === 'vertical' && resumedFor === manifest?.chapterId && nearEnd ? aheadId : null
+    mode === 'vertical' && resumedFor === manifest?.chapterId && nearEnd && ahead?.sameSeries ? aheadId : null
   useEffect(() => {
     if (recapAhead != null) void queryClient.prefetchQuery(readerRecapQuery(recapAhead))
   }, [recapAhead, queryClient])
@@ -1109,6 +1110,20 @@ export default function ReaderPage() {
     adopt,
   })
 
+  const sitting = useReaderSitting({
+    manifest,
+    chapterId,
+    besideId,
+    chapterOpen,
+    page: shownTo,
+    readThrough: finished || (recordedTo >= pageCount - 1 && !holdCompletion),
+    atEnd,
+    paused: notesOpen && phoneSheet,
+    autoScrolling,
+    incognito,
+    ahead,
+  })
+
   // What the bars are told. Each group is the same object until something in it changes, so the bars
   // are drawn only then.
   const act = useStableActions({
@@ -1311,6 +1326,8 @@ export default function ReaderPage() {
         autoScroll={barAutoScroll}
         settings={barSettings}
         tools={barTools}
+        status={sitting.status}
+        footStatus={sitting.footStatus}
         visible={chrome}
         onHold={setToolbarHeld}
         onReveal={showBars}
@@ -1354,8 +1371,8 @@ export default function ReaderPage() {
                 seekOffset: seekAt.offset,
                 seekSmooth: seekAt.smooth,
                 onPastEnd: continuousPastEnd,
-                hasNext,
-                nextLabel: ahead?.label ? serverChapterLabel(ahead.label) : null,
+                hasNext: sitting.stripNext.hasNext,
+                nextLabel: sitting.stripNext.label,
                 fit,
                 scale: prefs.scale,
                 maxWidth: prefs.maxWidth,

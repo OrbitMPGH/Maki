@@ -23,6 +23,18 @@ public record NextChapter(int ChapterId, string Label, int UnreadChapters, Previ
 
     /// <summary>The chapters <see cref="UnreadChapters"/> counts, by id. Made into a set when first asked for: most callers want the count.</summary>
     public IReadOnlySet<int> UnreadChapterIds => _unreadChapterIds ??= Unread.ToHashSet();
+
+    /// <summary>
+    /// From this chapter on, in reading order, up to the first number that is missing: one copy of each, in
+    /// this one's language. Empty when a chapter is missing right before this one, or when it was not asked for.
+    /// </summary>
+    internal int[] Run { get; init; } = [];
+
+    /// <summary>Every unread chapter from this one on, past a missing number too.</summary>
+    internal IEnumerable<int> UnreadFromHere => Unread.SkipWhile(id => id != ChapterId);
+
+    /// <summary>The chapters <see cref="Run"/> was worked out against as read, with when each was finished.</summary>
+    internal IReadOnlyList<(int ChapterId, DateTime? CompletedAt)> Read { get; init; } = [];
 }
 
 /// <summary>The read chapter before the next one, for reading it again.</summary>
@@ -60,9 +72,10 @@ public class ContinueReadingService(MakiDbContext db)
     /// series is being read again (<see cref="RereadPass"/>) only the chapters finished since then count
     /// as read. Everything that asks what was never read leaves it off.
     /// </para>
+    /// <para><paramref name="withRun"/> also fills <see cref="NextChapter.Run"/> and <see cref="NextChapter.Read"/>.</para>
     /// </summary>
     public async Task<Dictionary<int, NextChapter>> NextForAsync(
-        IReadOnlyCollection<int> seriesIds, CancellationToken ct, bool followPass = false)
+        IReadOnlyCollection<int> seriesIds, CancellationToken ct, bool followPass = false, bool withRun = false)
     {
         if (seriesIds.Count == 0)
         {
@@ -84,6 +97,7 @@ public class ContinueReadingService(MakiDbContext db)
 
         var completed = completedRows.Select(p => p.ChapterId).ToHashSet();
         var watched = completedRows.Where(p => p.Watched).Select(p => p.ChapterId).ToHashSet();
+        var readRows = withRun ? completedRows.Where(p => !p.Watched).ToLookup(p => p.SeriesId, p => (p.ChapterId, p.CompletedAt)) : null;
 
         var unmonitoredSeries = (await db.Series
                 .AsNoTracking()
@@ -105,7 +119,7 @@ public class ContinueReadingService(MakiDbContext db)
             .Select(c => new Row(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId != null, c.Wanted, c.Language))
             .AsAsyncEnumerable();
 
-        var winners = new List<(int SeriesId, Row Next, int[] Unread, Row? Previous)>();
+        var winners = new List<(int SeriesId, Row Next, int[] Unread, Row? Previous, int[] Run)>();
         var series = new List<Row>();
         await foreach (var chapter in chapters.WithCancellation(ct))
         {
@@ -125,9 +139,9 @@ public class ContinueReadingService(MakiDbContext db)
 
         void Pick()
         {
-            if (Next(series, completed, watched, unmonitoredSeries.Contains(series[0].SeriesId)) is { } found)
+            if (Next(series, completed, watched, unmonitoredSeries.Contains(series[0].SeriesId), withRun) is { } found)
             {
-                winners.Add((series[0].SeriesId, found.Next, found.Unread, found.Previous));
+                winners.Add((series[0].SeriesId, found.Next, found.Unread, found.Previous, found.Run));
             }
         }
 
@@ -157,6 +171,8 @@ public class ContinueReadingService(MakiDbContext db)
                 w.Previous is { } previous ? new PreviousChapter(previous.Id, LabelOf(previous)) : null)
             {
                 Unread = w.Unread,
+                Run = w.Run,
+                Read = readRows is null ? [] : [.. readRows[w.SeriesId]],
             };
         }
 
@@ -215,8 +231,8 @@ public class ContinueReadingService(MakiDbContext db)
     /// The chapter to read next in one series, every unread one in reading order and the read one just
     /// before it, or null with nothing left.
     /// </summary>
-    private static (Row Next, int[] Unread, Row? Previous)? Next(
-        List<Row> chapters, HashSet<int> completed, HashSet<int> watched, bool unmonitored)
+    private static (Row Next, int[] Unread, Row? Previous, int[] Run)? Next(
+        List<Row> chapters, HashSet<int> completed, HashSet<int> watched, bool unmonitored, bool withRun = false)
     {
         HashSet<(decimal, int?)>? readSlots = null;
         foreach (var c in chapters)
@@ -319,7 +335,92 @@ public class ContinueReadingService(MakiDbContext db)
         }
 
         next = InTheLanguageRead(next);
-        return (ordered[next], [.. unread], Previous());
+        return (ordered[next], [.. unread], Previous(), withRun ? Run() : []);
+
+        // The unread chapters that follow on from it with nothing missing between them. A chapter on disk but
+        // switched off, or read without a file, is not missing. x.1 is x's first part, as the reader counts it.
+        int[] Run()
+        {
+            var numbers = new HashSet<decimal>();
+            var volumes = new HashSet<int>();
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                if (!read[i] && !(ordered[i].HasFile && InLanguage(i)))
+                {
+                    continue;
+                }
+
+                if (ordered[i].Number is { } n)
+                {
+                    numbers.Add(n % 1 <= 0.1m ? Math.Floor(n) : n);
+                }
+                else if (IsWholeVolume(ordered[i]))
+                {
+                    volumes.Add(ordered[i].Volume!.Value);
+                }
+            }
+
+            Row? before = null;
+            for (var i = next - 1; i >= 0 && before is null; i--)
+            {
+                before = read[i] ? ordered[i] : null;
+            }
+
+            var run = new List<int>();
+            var taken = new HashSet<(decimal, int?)>();
+            for (var i = next; i < ordered.Count; i++)
+            {
+                if (read[i])
+                {
+                    before = ordered[i];
+                    continue;
+                }
+
+                if (!IsUnread(i) || !InLanguage(i) || (SlotOf(ordered[i]) is { } slot && !taken.Add(slot)))
+                {
+                    continue;
+                }
+
+                if (before is { } last && Misses(last, ordered[i]))
+                {
+                    break;
+                }
+
+                run.Add(ordered[i].Id);
+                before = ordered[i];
+            }
+
+            return [.. run];
+
+            bool InLanguage(int i) => SourceLanguages.Same(ordered[i].Language, ordered[next].Language);
+
+            bool Misses(Row last, Row c)
+            {
+                if (last.Number is { } a && c.Number is { } b)
+                {
+                    var end = b % 1 > 0.1m ? Math.Floor(b) : Math.Floor(b) - 1;
+                    for (var n = Math.Floor(a) + 1; n <= end; n++)
+                    {
+                        if (!numbers.Contains(n))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                else if (IsWholeVolume(last) && IsWholeVolume(c))
+                {
+                    for (var v = last.Volume!.Value + 1; v < c.Volume; v++)
+                    {
+                        if (!volumes.Contains(v))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
 
         // With a chapter downloaded in several languages, the copy in the one last read.
         int InTheLanguageRead(int index)

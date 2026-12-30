@@ -7,6 +7,8 @@ import {
   animeResumeAllPage,
   animeResumePage,
   catalogueItem,
+  catchUp,
+  catchUpSeries,
   continueReading,
   customRails,
   homeUi,
@@ -28,8 +30,14 @@ const noContent = () => new HttpResponse(null, { status: 204 })
  */
 export const homeHandlers: HttpHandler[] = [
   http.get(api('/home/reading'), () =>
-    HttpResponse.json({ continueReading } satisfies HomeReadingResponse),
+    HttpResponse.json({ continueReading, catchUp } satisfies HomeReadingResponse),
   ),
+  http.get(api('/home/catch-up'), () => HttpResponse.json({ series: catchUpSeries })),
+  // Nothing was read elsewhere, and every chapter is still where it was left.
+  http.post(api('/home/catch-up/left'), async ({ request }) => {
+    const { chapterIds } = (await request.json()) as { chapterIds: number[] }
+    return HttpResponse.json({ left: chapterIds.map((chapterId) => ({ chapterId, page: 0, pageCount: 0 })), read: [] })
+  }),
   http.post(api('/home/reading/:seriesId/hide'), noContent),
   http.post(api('/home/reading/hold'), async ({ request }) => {
     const { seriesIds } = (await request.json()) as { seriesIds: number[] }

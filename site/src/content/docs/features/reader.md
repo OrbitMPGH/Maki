@@ -128,6 +128,19 @@ until you read them again.
 **Left a while** for those whose last read and newest chapter are both more than a month old.
 **Left a while** can put them all on hold at once, with one Undo.
 
+**Catch up** in the same row makes one sitting out of several series. Say how long you have, from 15
+minutes to everything new, or how many chapters while Maki doesn't know your pace yet. It fills that with
+new chapters first, then the chapter you are in the middle of in each series, then series with 20 chapters
+or fewer left. Drag the series into another order, leave some out or add chapters with the plus, then press
+**Start**.
+
+- The end screen leads from the last chapter of one series into the next. **Skip** passes a series over,
+  and **Back to** brings it back.
+- The reader's bars say which series you are at and about how long is left.
+- Leave at any time. The button then says **Go on** for a day, on that device.
+- A chapter is new when you had read everything on disk before it came in. With nothing new the button says
+  **Read for a while**.
+
 **Continue from the anime** shows the season, the chapter it ends at and how far into the manga that
 is, with a button for the first chapter after it. **Popular and not on your shelf** leaves out what
 you already have. **Recently added**, **You might like** and

@@ -67,28 +67,76 @@ public class ReadingTimeEstimateService(MakiDbContext db)
             .Select(x => x.ReadSeconds)
             .Take(MaximumSamples)
             .ToListAsync(ct);
-        var seriesSpecific = samples.Count >= MinimumSamples;
+        return PaceOf(samples, scrolling, seriesSpecific: true) ??
+               PaceOf(await CohortAsync(scrolling, ct), scrolling, seriesSpecific: false);
+    }
 
-        if (!seriesSpecific)
+    /// <summary>
+    /// <see cref="PaceAsync"/> for many series, each with the layout it is read in, in at most three queries.
+    /// A series without a pace is left out.
+    /// </summary>
+    public async Task<Dictionary<int, ReadingPace>> PacesAsync(
+        IReadOnlyDictionary<int, string> readerModes, CancellationToken ct = default)
+    {
+        if (readerModes.Count == 0)
         {
-            // Reader mode was not stored with old progress rows. Series type is the durable signal
-            // available for that history: manhua/manhwa are the long-strip cohort, while manga and
-            // the default/unknown types are paged. A current series override still chooses which
-            // cohort is used through the resolved readerMode above.
-            samples = await TimedChapters()
-                .Join(db.Series.Where(s => s.Incognito != IncognitoMode.Full),
-                    progress => progress.SeriesId,
-                    series => series.Id,
-                    (progress, series) => new { progress.ReadSeconds, progress.UpdatedAt, series.Type })
-                .Where(x => scrolling
-                    ? x.Type == SeriesTypes.Manhua || x.Type == SeriesTypes.Manhwa
-                    : x.Type != SeriesTypes.Manhua && x.Type != SeriesTypes.Manhwa)
-                .OrderByDescending(x => x.UpdatedAt)
-                .Select(x => x.ReadSeconds)
-                .Take(MaximumSamples)
-                .ToListAsync(ct);
+            return [];
         }
 
+        var seriesIds = readerModes.Keys.ToList();
+        var own = (await TimedChapters()
+                .Where(x => seriesIds.Contains(x.SeriesId))
+                .Select(x => new { x.SeriesId, x.UpdatedAt, x.ReadSeconds })
+                .ToListAsync(ct))
+            .ToLookup(x => x.SeriesId);
+        var paces = new Dictionary<int, ReadingPace>();
+        var general = new Dictionary<bool, ReadingPace?>();
+        foreach (var (seriesId, mode) in readerModes)
+        {
+            var scrolling = mode == ReaderPrefsSpec.ModeVertical;
+            var samples = own[seriesId].OrderByDescending(x => x.UpdatedAt).Take(MaximumSamples).Select(x => x.ReadSeconds).ToList();
+            if (PaceOf(samples, scrolling, seriesSpecific: true) is not { } pace)
+            {
+                if (!general.TryGetValue(scrolling, out var shared))
+                {
+                    general[scrolling] = shared = PaceOf(await CohortAsync(scrolling, ct), scrolling, seriesSpecific: false);
+                }
+
+                if (shared is null)
+                {
+                    continue;
+                }
+
+                pace = shared;
+            }
+
+            paces[seriesId] = pace;
+        }
+
+        return paces;
+    }
+
+    // Reader mode was not stored with old progress rows. Series type is the durable signal
+    // available for that history: manhua/manhwa are the long-strip cohort, while manga and
+    // the default/unknown types are paged. A current series override still chooses which
+    // cohort is used through the resolved reader mode.
+    private Task<List<int>> CohortAsync(bool scrolling, CancellationToken ct) =>
+        TimedChapters()
+            .Join(db.Series.Where(s => s.Incognito != IncognitoMode.Full),
+                progress => progress.SeriesId,
+                series => series.Id,
+                (progress, series) => new { progress.ReadSeconds, progress.UpdatedAt, series.Type })
+            .Where(x => scrolling
+                ? x.Type == SeriesTypes.Manhua || x.Type == SeriesTypes.Manhwa
+                : x.Type != SeriesTypes.Manhua && x.Type != SeriesTypes.Manhwa)
+            .OrderByDescending(x => x.UpdatedAt)
+            .Select(x => x.ReadSeconds)
+            .Take(MaximumSamples)
+            .ToListAsync(ct);
+
+    /// <summary>The median of the samples, or null with too few of them.</summary>
+    private static ReadingPace? PaceOf(List<int> samples, bool scrolling, bool seriesSpecific)
+    {
         if (samples.Count < MinimumSamples)
         {
             return null;

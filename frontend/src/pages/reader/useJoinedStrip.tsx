@@ -13,6 +13,7 @@ import {
 } from '../../api/reader'
 import { serverChapterLabel } from '../../format'
 import { announce } from '../../lib/announce'
+import { dropUnreadable, finishChapter } from '../../lib/sitting'
 import { settleQueuedProgress } from '../../pwa/progressQueue'
 import ChapterDivider from './ChapterDivider'
 import { CREDITS_MIN_PAGES, creditWindow, tailCut } from './creditWindow'
@@ -61,11 +62,13 @@ interface Link {
   edges: Edges
 }
 
-type Answer =
-  | { from: number; offline: boolean; state: 'ready'; manifest: ReaderManifest; resumePage: number }
-  | { from: number; offline: boolean; state: 'failed'; info: { hasFile: boolean; seriesId: number }; label: string }
+/** About the chapter `to`, asked for from the end of `from`. */
+type Answer = { from: number; to: number | null; offline: boolean } & (
+  | { state: 'ready'; manifest: ReaderManifest; resumePage: number }
+  | { state: 'failed'; info: { hasFile: boolean; seriesId: number }; label: string }
   /** Not joined: the pull at the end opens it, as it opens any chapter. */
-  | { from: number; offline: boolean; state: 'refused' }
+  | { state: 'refused' }
+)
 
 /** The end screen's answer about a chapter, asked for once when its last pages are near. */
 export interface AskedEnding {
@@ -157,10 +160,10 @@ export function useJoinedStrip({
   }, [chapterId, asked, setAsked])
 
   // ---- Making the next chapter ready ----
-  const known = answer?.from === chapterId && answer.offline === offline ? answer : null
+  const target = ahead && !ahead.skips && ahead.sameSeries ? ahead.chapterId : null
+  const known = answer?.from === chapterId && answer.to === target && answer.offline === offline ? answer : null
   const wanted = open && prefs.autoNextChapter && link?.upper !== chapterId && (near || known !== null)
   const wasAsked = asked?.chapterId === chapterId
-  const target = ahead && !ahead.skips && ahead.sameSeries ? ahead.chapterId : null
 
   // Asked live, so a chapter that has gone or landed since the page list was made is known.
   useEffect(() => {
@@ -183,7 +186,7 @@ export function useJoinedStrip({
     const answered = (next: Answer) => {
       if (!cancelled) setAnswer(next)
     }
-    const from = chapterId
+    const about = { from: chapterId, to: target, offline }
     void (async () => {
       // This device's own unsent progress for the chapter first, as opening it does.
       const { rows } = await settleQueuedProgress(target)
@@ -191,13 +194,13 @@ export function useJoinedStrip({
       const resumePage = rows.reduce((furthest, row) => Math.max(furthest, row.pageIndex), next.resumePage)
       const begun = (next.resumeOffset ?? 0) > 0 || rows.some((row) => (row.pageOffset ?? 0) > 0)
       const joins = next.pageCount > 0 && !begun && (!detects || webtoonFromSizes(next.pageSizes, 0) === true)
-      answered(joins ? { from, offline, state: 'ready', manifest: next, resumePage } : { from, offline, state: 'refused' })
+      answered(joins ? { ...about, state: 'ready', manifest: next, resumePage } : { ...about, state: 'refused' })
     })().catch((error: unknown) => {
       const info = infoOf(error)
       answered(
         error instanceof ApiError && error.status === 404 && info
-          ? { from, offline, state: 'failed', info: { hasFile: info.hasFile, seriesId: info.seriesId }, label: info.label }
-          : { from, offline, state: 'refused' },
+          ? { ...about, state: 'failed', info: { hasFile: info.hasFile, seriesId: info.seriesId }, label: info.label }
+          : { ...about, state: 'refused' },
       )
     })
     return () => {
@@ -244,7 +247,7 @@ export function useJoinedStrip({
     const found = credits !== undefined
     const window = creditWindow(next.pageCount, credits, found, true)
     if (ready.resumePage > window.first) {
-      setAnswer({ from: chapterId, offline, state: 'refused' })
+      setAnswer({ from: chapterId, to: id, offline, state: 'refused' })
       return
     }
     const recapEnd = skips && recap?.page != null && recap.page <= window.last ? recap : null
@@ -309,6 +312,11 @@ export function useJoinedStrip({
     [headedLabel, headedTitle, aboveLabel, headedPages],
   )
   const failed = known?.state === 'failed' ? known : null
+  // A sitting goes on with its next series instead, from the end screen.
+  const failedId = failed?.to ?? null
+  useEffect(() => {
+    if (failedId !== null) dropUnreadable(failedId)
+  }, [failedId])
   const loading = wanted && !lowerIsNext && known?.state !== 'refused' && !failed && target !== null
   const comingLabel = failed ? failed.label : loading ? (ahead?.label ?? null) : null
   const failedInfo = failed?.info ?? null
@@ -318,7 +326,10 @@ export function useJoinedStrip({
   )
 
   const letGo = useCallback(() => setLink(null), [])
-  const noRoom = useCallback(() => setAnswer({ from: chapterId, offline, state: 'refused' }), [chapterId, offline])
+  const noRoom = useCallback(
+    () => setAnswer({ from: chapterId, to: target, offline, state: 'refused' }),
+    [chapterId, target, offline],
+  )
 
   return {
     link,
@@ -392,6 +403,7 @@ export function useStripCrossing({
     void saveLeaving({ complete: down })
     const seriesReadCount = manifest.seriesReadCount + (finishes && !manifest.completed ? 1 : 0)
     if (finishes) finished.current.set(chapterId, seriesReadCount)
+    if (down && !holdingProgress()) finishChapter(chapterId)
     const adopted = adopt(
       id,
       {

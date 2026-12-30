@@ -46,7 +46,8 @@ public record HomeReadingItem(
     int? PreviousChapterId = null,
     string? PreviousChapterLabel = null);
 
-public record HomeReadingResponse(IReadOnlyList<HomeReadingItem> ContinueReading);
+/// <param name="CatchUp">Null when "Catch up" has nothing to play.</param>
+public record HomeReadingResponse(IReadOnlyList<HomeReadingItem> ContinueReading, HomeCatchUp? CatchUp = null);
 
 /// <summary>A series that recently gained chapter files it still has unread.</summary>
 /// <param name="AddedAt">Newest <c>ChapterFile.DateAdded</c> for this series.</param>
@@ -115,10 +116,31 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
     /// part-read chapter the reader has since read past counts as abandoned.
     /// </summary>
     [HttpGet("reading")]
-    public async Task<IActionResult> Reading([FromQuery] int limit = MaxRailItems, CancellationToken ct = default)
+    public async Task<IActionResult> Reading(
+        [FromQuery] int limit = MaxRailItems, CancellationToken ct = default, [FromServices] CatchUpService? catchUp = null)
     {
-        limit = Math.Clamp(limit, 1, MaxRailItems);
+        var list = await ReadingListAsync(Math.Clamp(limit, 1, MaxRailItems), withRun: catchUp is not null, ct);
+        return Ok(new HomeReadingResponse(list.Items, catchUp is null ? null : await catchUp.CountAsync(list, ct)));
+    }
 
+    /// <summary>What "Catch up" plays, from the series <see cref="Reading"/> offers.</summary>
+    [HttpGet("catch-up")]
+    public async Task<ActionResult<CatchUpResponse>> CatchUp([FromServices] CatchUpService catchUp, CancellationToken ct) =>
+        await catchUp.ListAsync(await ReadingListAsync(MaxRailItems, withRun: true, ct), ct);
+
+    public record CatchUpLeftRequest(List<int>? ChapterIds);
+
+    /// <summary>Which chapters of a list the client holds are still to be read.</summary>
+    [HttpPost("catch-up/left")]
+    public async Task<ActionResult<CatchUpLeft>> CatchUpLeft(
+        [FromBody] CatchUpLeftRequest request, [FromServices] CatchUpService catchUp, CancellationToken ct) =>
+        await catchUp.LeftAsync([.. (request.ChapterIds ?? []).Distinct().Take(MaxCatchUpChapters)], ct);
+
+    /// <summary>Far more than a list holds: the most new chapters the client may ask about at once.</summary>
+    private const int MaxCatchUpChapters = 5000;
+
+    private async Task<HomeReadingList> ReadingListAsync(int limit, bool withRun, CancellationToken ct)
+    {
         // One bounded, index-ordered pass over the newest progress rows, grouped in memory. The list
         // is "most recently read first", so the newest RecentProgressScan rows contain every series
         // it could show; see the constant for why this is not a GROUP BY. Watched ticks are not
@@ -133,7 +155,8 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .ToListAsync(ct);
 
         // A series being read again resumes the chapter left partway this time, which its row calls finished.
-        if (await RereadPass.StartsAsync(db, ct) is { Count: > 0 } rereads)
+        var rereads = await RereadPass.StartsAsync(db, ct);
+        if (rereads.Count > 0)
         {
             recent = [.. recent.Select(p =>
                 rereads.TryGetValue(p.SeriesId, out var start) &&
@@ -216,7 +239,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
 
         if (candidates.Count == 0)
         {
-            return Ok(new HomeReadingResponse([]));
+            return new HomeReadingList([], new Dictionary<int, NextChapter>(), new HashSet<int>());
         }
 
         var seriesIds = candidates.Select(c => c.SeriesId).ToList();
@@ -230,9 +253,10 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         // Resolved a chunk at a time, in the same newest-first order, so the chapter lists of the
         // later candidates are only read when the list is still short of `limit`.
         var items = new List<HomeReadingItem>();
+        var nextBySeries = new Dictionary<int, NextChapter>();
         foreach (var chunk in candidates.Chunk(Math.Min(candidates.Count, limit + 24)))
         {
-            var next = await continueReading.NextForAsync(chunk.Select(c => c.SeriesId).ToList(), ct, followPass: true);
+            var next = await continueReading.NextForAsync(chunk.Select(c => c.SeriesId).ToList(), ct, followPass: true, withRun);
             foreach (var latest in chunk)
             {
                 if (!titles.TryGetValue(latest.SeriesId, out var series))
@@ -241,6 +265,11 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 }
 
                 var upNext = next.GetValueOrDefault(latest.SeriesId);
+                if (upNext is not null)
+                {
+                    nextBySeries[latest.SeriesId] = upNext;
+                }
+
                 int chapterId;
                 string label;
                 if (!latest.Completed && resumable.ContainsKey(latest.ChapterId))
@@ -295,8 +324,10 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Join(db.Chapters.Where(c => chapterIds.Contains(c.Id)), f => f.Id, c => c.ChapterFileId, (f, c) => new { c.Id, f.DateAdded })
             .ToDictionaryAsync(f => f.Id, f => f.DateAdded, ct);
 
-        return Ok(new HomeReadingResponse(
-            [.. items.Select(i => arrivedAt.TryGetValue(i.ChapterId, out var at) ? i with { ArrivedAt = at } : i)]));
+        return new HomeReadingList(
+            [.. items.Select(i => arrivedAt.TryGetValue(i.ChapterId, out var at) ? i with { ArrivedAt = at } : i)],
+            nextBySeries,
+            rereads.Keys.ToHashSet());
     }
 
     /// <summary>Takes a series off this user's reading rails until they next read it.</summary>
@@ -624,7 +655,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 bgCt)
             : Task.FromResult<object?>(null);
 
-        var reading = continueOn ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct)) : null;
+        var reading = continueOn ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct, HttpContext.RequestServices.GetService<CatchUpService>())) : null;
         // The lead card's Last pages, so its pill draws with the card instead of a round trip later.
         var lead = (reading as HomeReadingResponse)?.ContinueReading.FirstOrDefault();
         var leadLastPages = lead is null

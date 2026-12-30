@@ -252,9 +252,9 @@ export function useChapterChange({
     if (manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
   }, [manifest, tracking, holdingProgress, lastTransitionRef, setAtEnd, setEndEarly, setEndChapter, setFinishedFor])
 
-  // Chapters missing between this one and the next on disk. Running off the last page then stops at
-  // the end screen even with auto-advance on, or the reader lands two chapters on without noticing.
-  const skipsAhead = ahead?.skips != null
+  // Chapters missing between this one and the next on disk, or another series. Running off the last page
+  // then stops at the end screen even with auto-advance on, or the reader lands there without noticing.
+  const skipsAhead = ahead != null && (ahead.skips != null || !ahead.sameSeries)
   const advances = autoAdvance && !skipsAhead
 
   const settling = useCallback(() => Date.now() - lastTransitionRef.current < CHAPTER_SETTLE_MS, [lastTransitionRef])

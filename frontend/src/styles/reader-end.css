@@ -117,6 +117,67 @@
   letter-spacing: -0.01em;
   color: var(--reader-ink);
 }
+/* What there is to say about the finished chapter's series, over the sitting's own part. */
+.reader-end-own {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.reader-end-own:empty {
+  display: none;
+}
+.reader-end-sitting {
+  column-gap: 24px;
+}
+.reader-end-sitting[data-cover] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.reader-end-sitting-text {
+  align-self: end;
+  min-width: 0;
+}
+.reader-end-sitting-name {
+  display: grid;
+  gap: 4px;
+}
+.reader-end-sitting-name > .reader-end-next-label {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.reader-end-sitting-rest {
+  display: grid;
+  grid-column: 1 / -1;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 12px;
+}
+/* The words of the quiet buttons stand on the text's edge, on every line they wrap to. */
+.reader-end-sitting-quiet {
+  gap: 4px 28px;
+  max-width: 100%;
+}
+.reader-end-sitting-quiet > .mantine-Button-root {
+  max-width: calc(100% + var(--button-padding-x));
+  margin-inline-start: calc(-1 * var(--button-padding-x));
+}
+/* A long title gives way, so the chapter after it is always read. */
+.reader-end-own-title {
+  display: inline-block;
+  overflow: hidden;
+  max-width: min(34ch, 44vw);
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.reader-end-skip {
+  --button-bg: transparent;
+  --button-hover: var(--reader-border);
+  --button-color: var(--reader-ink);
+  --button-bd: 1px solid var(--reader-border-strong);
+}
 .reader-end-note {
   max-width: 46ch;
   font-size: var(--type-body);
@@ -163,6 +224,52 @@
   }
   .reader-end-finished {
     gap: 16px;
+  }
+  .reader-end-sitting {
+    column-gap: 16px;
+  }
+}
+
+/* The sitting in the bars: "1 of 4 series, about 52 min left", with a part for each series. */
+.reader-sitting {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--reader-ink-2);
+  font-size: var(--type-meta);
+}
+.reader-sitting-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-sitting-parts {
+  --bar-track: var(--reader-border-strong);
+  display: flex;
+  flex: none;
+  gap: 4px;
+  width: 132px;
+}
+.reader-sitting-parts > .progress-bar {
+  flex: 1;
+}
+.reader-sitting-foot {
+  flex: 1 0 100%;
+  padding-top: 10px;
+  color: var(--reader-ink-2);
+  font-size: var(--type-meta);
+  text-align: center;
+}
+@media (max-width: 74.9375em) {
+  .reader-sitting-parts {
+    display: none;
+  }
+}
+@media (max-width: 47.9375em) {
+  .reader-sitting {
+    display: none;
   }
 }
 

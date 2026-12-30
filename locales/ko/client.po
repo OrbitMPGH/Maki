@@ -351,8 +351,9 @@ msgid "{0, plural, one {# chapter, {size}} other {# chapters, {size}}}"
 msgstr ""
 
 #. placeholder {0}: Math.round(row.value)
+#. placeholder {0}: Number(a.slice(1))
 #. placeholder {0}: g.chapters
-#. placeholder {0}: goal.target
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/palette/PaletteRows.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -1504,6 +1505,10 @@ msgstr ""
 msgid "{a} and {b} readers"
 msgstr "{a}, {b} 독자"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "{a} min"
+msgstr ""
+
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
 msgid "{a} readers"
@@ -1817,7 +1822,7 @@ msgstr "{chapter}, {pageCount}쪽 중 {page}쪽"
 
 #: src/components/palette/seriesRows.ts
 msgid "{chapter}, page {pageNumber} of {pageCount}"
-msgstr ""
+msgstr "{chapter}, {pageCount}쪽 중 {pageNumber}쪽"
 
 #: src/pages/health/FileReview.tsx
 msgid "{chapterCount, plural, one {{chapters} still reads from this file, so it shows as downloaded but cannot be opened.} other {{chapters} still read from this file, so they show as downloaded but cannot be opened.}}"
@@ -1861,7 +1866,7 @@ msgstr "{chapterLabel}, {pageNumber} 페이지, 높이 {pageHeight}px"
 
 #: src/pages/reader/ReaderFootPhone.tsx
 msgid "{chapterLeft} left"
-msgstr ""
+msgstr "{chapterLeft} 남음"
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -2099,7 +2104,9 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, other {원하는 챕터 #개}}"
 
 #: src/components/needsYou/describe.ts
+#: src/lib/sittingText.ts
 #: src/pages/activity/QueueHistory.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, other {챕터 #개}}"
@@ -2539,6 +2546,10 @@ msgstr ""
 #, fuzzy
 msgid "{count, plural, one {Show all # operation} other {Show all # operations}}"
 msgstr "{count, plural, other {작업 #개 모두 보기}}"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "{count, plural, one {Start, # chapter} other {Start, # chapters}}"
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -3189,10 +3200,12 @@ msgid "{formatName} {stopName}"
 msgstr "{formatName} {stopName}"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 msgid "{forwardKey} or Space opens it, Esc goes back to the page."
 msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{forwardKey} or Space opens it, Esc goes back to the series."
 msgstr "{forwardKey} 또는 스페이스로 열고, Esc를 눌러 시리즈로 돌아갑니다."
@@ -3215,6 +3228,10 @@ msgstr ""
 
 #: src/components/needsYou/describe.ts
 msgid "{free} free, {share}% of it"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "{fresh, plural, one {Catch up, # new} other {Catch up, # new}}"
 msgstr ""
 
 #: src/components/EditChaptersModal.tsx
@@ -3777,6 +3794,10 @@ msgstr "{left, plural, other {#개 남음}}, 약 {eta}"
 msgid "{left, plural, one {# more} other {# more}}"
 msgstr ""
 
+#: src/components/home/CatchUp.tsx
+msgid "{left, plural, one {Go on, # left} other {Go on, # left}}"
+msgstr ""
+
 #: src/pages/health/useFilesTab.ts
 msgid "{leftCount, plural, one {# is still there} other {# are still there}}"
 msgstr ""
@@ -3978,6 +3999,10 @@ msgstr "{minutes, plural, other {#분마다}}"
 
 #: src/pages/settings/ServerOverview.tsx
 msgid "{minutes, plural, one {Running for # minute} other {Running for # minutes}}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{minutes} min"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -4476,12 +4501,16 @@ msgstr "{newChapters, plural, other {+챕터 #개}}"
 #: src/components/palette/useDoer.ts
 #: src/pages/series/useSeriesPaletteActions.ts
 msgid "{newChapters, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
-msgstr ""
+msgstr "{newChapters, plural, other {새로 추가된 챕터 #개, 새로 고침 완료}}"
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "{newCount, plural, one {# new} other {# new}}"
 msgstr "{newCount, plural, other {새 항목 #개}}"
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{nextTitle}, {own}"
+msgstr "{nextTitle}, {own}"
 
 #: src/pages/rewind/scenes/time.tsx
 msgid "{nights, plural, one {full night of sleep} other {full nights of sleep}}"
@@ -4792,7 +4821,7 @@ msgstr ""
 
 #: src/components/palette/useDoer.ts
 msgid "{queued, plural, one {Queued # chapter} other {Queued # chapters}}"
-msgstr ""
+msgstr "{queued, plural, other {챕터 #개를 대기열에 추가함}}"
 
 #: src/components/series/restoreToast.tsx
 #, fuzzy
@@ -4866,6 +4895,10 @@ msgstr "{ratingName}, 페이지 숨김"
 #, fuzzy
 msgid "{ratio} times as fast as ONNX Runtime on this server."
 msgstr "이 서버에서 ONNX Runtime보다 {ratio}배 빠릅니다."
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{read} in {time}"
+msgstr ""
 
 #: src/components/palette/seriesRows.ts
 msgid "{read} of {have} chapters read"
@@ -5616,6 +5649,14 @@ msgstr "{sourceName}은(는) 시리즈마다 언어 하나만 게시하므로 �
 msgid "{sources, plural, one {Measuring # source on chapters {chapters}} other {Measuring # sources on chapters {chapters}}}"
 msgstr "{sources, plural, other {챕터 {chapters}에서 소스 #개 측정 중}}"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{span}, about {length}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{span}, from page {page}"
+msgstr ""
+
 #: src/pages/health/BulkDeleteModal.tsx
 msgid "{spareCount, plural, one {# spare copy} other {# spare copies}}"
 msgstr ""
@@ -5842,7 +5883,7 @@ msgstr ""
 
 #: src/components/palette/askedRows.ts
 msgid "{title}, page {page} of {pageCount}"
-msgstr ""
+msgstr "{title}, {pageCount}쪽 중 {page}쪽"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -5881,6 +5922,14 @@ msgstr "{total, plural, other {{completed} / 파일 #개 검사함}}"
 
 #: src/pages/health/SeriesRows.tsx
 msgid "{total, plural, one {{listed} of # file} other {{listed} of # files}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series, about {length} left} other {{position} of # series, about {length} left}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series} other {{position} of # series}}"
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -6712,6 +6761,10 @@ msgstr "1 (최저)부터 5 (최고)까지."
 
 #: src/components/needsYou/describe.ts
 msgid "1 download"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "1 hour"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -7854,6 +7907,10 @@ msgstr "변환 후 약 {expected}."
 msgid "about {hourPhrase} {restPhrase} left"
 msgstr "약 {hourPhrase} {restPhrase} 남음"
 
+#: src/components/home/CatchUp.tsx
+msgid "about {length}"
+msgstr ""
+
 #: src/components/series/SeriesReadingPanel.tsx
 #: src/pages/series/text.tsx
 #, fuzzy
@@ -8123,6 +8180,7 @@ msgstr "구분하려면 챕터 형식에 {chapterLanguageToken}을(를) 추가�
 msgid "Add {name}"
 msgstr "{name} 추가"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
 msgid "Add {title}"
@@ -8291,6 +8349,7 @@ msgstr "읽지 않은 시리즈를 읽을 예정으로 추가"
 msgid "Add user"
 msgstr "사용자 추가"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "add, new series"
 msgstr ""
@@ -9851,6 +9910,10 @@ msgstr "{previousTitle}(으)로 돌아가기"
 msgid "Back to {title} in your library"
 msgstr "라이브러리의 {title}(으)로 돌아가기"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Back to <0>{passedTitle}</0>"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Back to Discover"
@@ -9949,6 +10012,7 @@ msgstr ""
 msgid "Background changed"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "background, theme, dark, light, dark mode, light mode, night mode"
 msgstr ""
@@ -10003,6 +10067,7 @@ msgstr ""
 msgid "Backup taken"
 msgstr "백업 생성됨"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "backup, back up, back up now, save a backup"
 msgstr ""
@@ -10879,6 +10944,10 @@ msgstr "챕터 {firstFrom}–{covered} / {totalChapters}"
 msgid "ch. {firstFrom}+"
 msgstr "챕터 {firstFrom}+"
 
+#: src/lib/sittingText.ts
+msgid "Ch. {from} to {to}"
+msgstr "챕터 {from}~{to}"
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "ch. {from}–{to}"
@@ -11154,6 +11223,10 @@ msgstr "챕터 {chapterNumber}, {spokenState}"
 msgid "Chapter {gapFrom} isn't downloaded, so this skips it."
 msgstr "챕터 {gapFrom}은(는) 다운로드되지 않았습니다. 건너뜁니다."
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapter {gapFrom} of {seriesTitle} isn't downloaded."
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Chapter {n}"
@@ -11323,6 +11396,7 @@ msgstr "챕터 업그레이드됨"
 msgid "chapter, at {firstTime}"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "chapter 54".
 #: src/components/palette/words.ts
 msgid "chapter, ch, chap"
 msgstr ""
@@ -11372,6 +11446,10 @@ msgstr "챕터 {firstShown}~{lastShown}, 전체 {count}"
 #, fuzzy
 msgid "Chapters {gapFrom} to {gapTo} aren't downloaded, so this skips them."
 msgstr "챕터 {gapFrom}~{gapTo}은(는) 다운로드되지 않았습니다. 건너뜁니다."
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapters {gapFrom} to {gapTo} of {seriesTitle} aren't downloaded."
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -11668,6 +11746,7 @@ msgstr "저장하기 전에 새 경로를 확인하세요."
 msgid "check, refresh"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "check kubo".
 #: src/components/palette/words.ts
 msgid "check, refresh, check for chapters"
 msgstr ""
@@ -12967,6 +13046,10 @@ msgstr "추천을 더 불러오지 못했습니다."
 #, fuzzy
 msgid "Could not load more titles."
 msgstr "제목을 더 불러오지 못했습니다."
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Could not load the chapters to read"
+msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -15301,7 +15384,7 @@ msgstr "{time}까지 다운로드 일시 정지됨"
 
 #: src/components/palette/actions.ts
 msgid "Downloads paused until {until}"
-msgstr ""
+msgstr "{until}까지 다운로드 일시 정지됨"
 
 #: src/components/palette/useDoer.ts
 msgid "Downloads resumed"
@@ -16219,6 +16302,14 @@ msgstr "그 외 모든 항목"
 #, fuzzy
 msgid "Everything is passing"
 msgstr "모든 항목이 통과했습니다"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new, {newLength}"
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "Everything on the server"
@@ -17858,6 +17949,30 @@ msgstr "뒤로"
 msgid "Go back to {name}"
 msgstr ""
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "Go on where you stopped"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>, {ownLabel}"
+msgstr ""
+
+#: src/pages/reader/UnreadableChapter.tsx
+msgid "Go on with the next series"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on, about {length}"
+msgstr ""
+
 #: src/pages/series/ChaptersTab.tsx
 msgid "Go to {nextLabel}"
 msgstr ""
@@ -18691,6 +18806,7 @@ msgstr "길게 눌러 원본 페이지 보기"
 #: src/lib/shortcutLabels.ts
 #: src/nav.ts
 #: src/pages/HomePage.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Home"
@@ -18765,6 +18881,11 @@ msgstr "지금까지 어떤가요?"
 #, fuzzy
 msgid "How it was added"
 msgstr "추가된 방식"
+
+#: src/components/home/CatchUp.tsx
+#: src/components/home/CatchUpPanel.tsx
+msgid "How long have you got?"
+msgstr ""
 
 #: src/pages/series/SeriesWindows.tsx
 #, fuzzy
@@ -20690,6 +20811,10 @@ msgstr "비워 두면 권이 지워집니다."
 msgid "Leave out"
 msgstr ""
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Leave out {title}"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -21542,6 +21667,10 @@ msgstr "{relatedTo}의 본편"
 msgid "Mainstream"
 msgstr "대중적"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Make a new list"
+msgstr ""
+
 #: src/components/series/SeriesHero.tsx
 #, fuzzy
 msgid "Make this my rating"
@@ -22103,6 +22232,7 @@ msgstr ""
 msgid "Mark read up to here"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Between a series and a chapter: "kubo read to 54".
 #: src/components/palette/words.ts
 msgid "mark read, mark as read, mark read to, mark read up to, mark, read, read to, read up to, read until"
 msgstr ""
@@ -23023,6 +23153,10 @@ msgstr "{tierLabel} 아래로 이동"
 msgid "Move {tierLabel} up"
 msgstr "{tierLabel} 위로 이동"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Move {title}"
+msgstr "{title} 이동"
+
 #: src/components/layout/SectionSettings.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/UpNext.tsx
@@ -23794,6 +23928,10 @@ msgstr ""
 
 #: src/pages/activity/useQueueTab.ts
 msgid "Next in the queue"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Next in this sitting"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -24918,6 +25056,10 @@ msgstr "삭제했던 챕터 중 원함 상태인 것이 없으므로 다운로�
 #, fuzzy
 msgid "None of these chapters has a file on disk."
 msgstr "이 챕터들 중 디스크에 파일이 있는 것은 없습니다."
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "None of these chapters is saved on this device."
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "None of your series have gone quiet"
@@ -27725,6 +27867,7 @@ msgstr "실행 중인 작업을 멈출까요?"
 msgid "Pause this series"
 msgstr "이 시리즈 일시 정지"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "pause, pause downloads, hold downloads, stop downloads"
 msgstr ""
@@ -27932,6 +28075,7 @@ msgstr "파일 하나 고르기"
 msgid "Pick something for me"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "pick something, lucky, random, dice, surprise me, what to read"
 msgstr ""
@@ -28788,6 +28932,7 @@ msgstr "이 시리즈 평가하기"
 msgid "Rate this series so far"
 msgstr "지금까지 이 시리즈를 평가하세요"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "rate kubo".
 #: src/components/palette/words.ts
 msgid "rate, score"
 msgstr ""
@@ -29099,6 +29244,10 @@ msgstr "읽은 파일은 디스크에 남습니다."
 msgid "Read first chapter"
 msgstr "첫 챕터 읽기"
 
+#: src/components/home/CatchUp.tsx
+msgid "Read for a while"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Read from"
@@ -29219,6 +29368,7 @@ msgstr ""
 msgid "Read, not on disk"
 msgstr "읽음, 디스크에 없음"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series and a chapter: "read kubo 54".
 #: src/components/palette/words.ts
 msgid "read, open"
 msgstr ""
@@ -31312,6 +31462,7 @@ msgstr "이 시리즈의 다운로드 재개"
 msgid "Resume this series"
 msgstr "이 시리즈 재개"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "resume, resume downloads, start downloads, unpause"
 msgstr ""
@@ -32752,7 +32903,7 @@ msgstr "다음으로 검색"
 
 #: src/components/palette/useRows.ts
 msgid "Search for “{query}”"
-msgstr ""
+msgstr "“{query}” 검색"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -34614,6 +34765,10 @@ msgstr "Maki가 파일을 샘플링하면 크기가 여기에 나타납니다."
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "크기는 각 행의 파일 샘플을 인코딩해서 얻습니다. 아무것도 바뀌지 않습니다."
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Skip"
+msgstr ""
+
 #: src/components/layout/FooterParts.tsx
 #, fuzzy
 msgid "Skip {latestVersion}"
@@ -35231,6 +35386,7 @@ msgstr "가져온 파일 내부의 ComicInfo.xml 표준화 (권장)"
 msgid "Star on GitHub"
 msgstr "GitHub에서 별 누르기"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -35311,6 +35467,10 @@ msgstr ""
 
 #: src/pages/health/HealthVerdict.tsx
 msgid "Start with: {start}"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Start, about {length}"
 msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -35401,6 +35561,7 @@ msgstr "저장한 뒤 상태가 바뀜"
 
 #: src/components/discover/PreviewEnd.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "Stay here"
 msgstr "여기 머무르기"
@@ -36168,6 +36329,10 @@ msgstr "이 트래커는 지원하지 않습니다"
 msgid "That was {yearText}"
 msgstr ""
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "That was the last one in this sitting"
+msgstr ""
+
 #: src/components/home/RewindCard.tsx
 msgid "That was your {year}"
 msgstr ""
@@ -36523,6 +36688,10 @@ msgstr ""
 #, fuzzy
 msgid "The Edo period (1603 to 1868), when Japan was ruled from Edo, now Tokyo, and largely closed to foreigners."
 msgstr "에도 시대(1603~1868년). 에도(지금의 도쿄)에서 막부가 다스렸고 외국인에게 대체로 문을 닫았던 시기입니다."
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "The end of this sitting"
+msgstr ""
 
 #. Glossary: what the manga term "Dantian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -37533,6 +37702,10 @@ msgstr ""
 #, fuzzy
 msgid "There is no root folder to add series to yet. Add one in Settings, Library."
 msgstr "시리즈를 추가할 루트 폴더가 아직 없습니다. 설정의 라이브러리에서 하나 추가하세요."
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "There is nothing to read here right now."
+msgstr ""
 
 #: src/pages/rewind/scenes/year.tsx
 msgid "There is still time to make it worse."
@@ -38747,6 +38920,10 @@ msgstr "먼저 OPDS 카탈로그를 켜세요. KOReader는 토큰으로 로그�
 #, fuzzy
 msgid "Turn on upscaling"
 msgstr "업스케일링 켜기"
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Turn the page"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -40170,6 +40347,7 @@ msgstr "실행당 권 검색 횟수"
 msgid "Volume upgraded"
 msgstr "권 업그레이드됨"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "volume 3".
 #: src/components/palette/words.ts
 msgid "volume, vol, v"
 msgstr ""
@@ -41292,6 +41470,7 @@ msgid "You: ch. {readChapter}"
 msgstr "나: 챕터 {readChapter}"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "You're caught up"
 msgstr "읽을 항목이 없습니다"

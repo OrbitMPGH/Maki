@@ -160,7 +160,8 @@ export function useWarmChapter(chapterId: number | null, active: boolean, count:
         known.current = { chapterId, list }
       }
       const { pageCount, pageVersion } = list
-      const from = openingPage(list)
+      // The page before the one it opens on may share a spread with it.
+      const from = Math.max(0, openingPage(list) - 1)
       for (let i = from; i < Math.min(from + count, pageCount); i++) {
         const src = pageUrlNow(chapterId, i, false, pageVersion) ?? (await pageUrl(chapterId, i, false, pageVersion))
         if (cancelled) return

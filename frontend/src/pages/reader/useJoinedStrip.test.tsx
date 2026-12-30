@@ -6,6 +6,7 @@ import { i18n } from '@lingui/core'
 import { makeManifest } from '../../../.storybook/mocks/entry/fixtures'
 import { StoryProviders } from '../../../.storybook/StoryProviders'
 import type { ReaderManifest } from '../../api/reader'
+import { getSitting, resetSitting } from '../../lib/sitting'
 
 const seen = vi.hoisted(() => ({ bank: 0 }))
 vi.mock('./useReadingClock', async (original) => {
@@ -106,6 +107,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
   setProgressDebounceForTest(null)
+  resetSitting()
   vi.restoreAllMocks()
 })
 
@@ -230,6 +232,51 @@ describe('the joined strip', () => {
     await middleOn(5, 5)
     await until(() => expect(host.querySelector('.reader-divider[data-state="failed"]')?.textContent).toContain("Ch. 6 can't be opened"))
     expect(path).toBe('/read/5')
+  })
+
+  /** Chapters 5 and 6 of the series, then one of another. */
+  const startSitting = () =>
+    act(async () => {
+      const at = (id: number) => ({ id, label: `Ch.${id}`, number: id, end: null, page: 0, pageCount: PAGES, seconds: null })
+      const now = Date.now()
+      resetSitting({
+        startedAt: now, usedAt: now, done: [], current: 5, seconds: 0, whole: true,
+        series: [
+          { id: 1, title: 'Series', coverUrl: null, chapters: [at(5), at(6)] },
+          { id: 2, title: 'Other', coverUrl: null, chapters: [at(20)] },
+        ],
+      })
+    })
+  const inBar = () => host.querySelector('.reader-sitting-text')?.textContent
+
+  it('finishes the chapter above for a sitting, which stays named while looking back into it', async () => {
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await startSitting()
+    await middleOn(5, 4)
+    await until(() => expect(parts()).toEqual([5, 6]))
+    await middleOn(6, 0)
+    await until(() => expect(path).toBe('/read/6'))
+    await until(() => expect(getSitting().sitting).toMatchObject({ done: [5], current: 6 }))
+    expect(inBar()).toBe('1 of 2 series')
+    await middleOn(5, 5)
+    await until(() => expect(path).toBe('/read/5'))
+    expect(inBar()).toBe('1 of 2 series')
+    expect(getSitting().sitting).toMatchObject({ done: [5], current: 6 })
+  })
+
+  it('goes on with the next series of a sitting when the next chapter cannot be opened', async () => {
+    gone[6] = { seriesId: 1, seriesTitle: 'Series', seriesCoverUrl: null, label: 'Ch.6', hasFile: true, nextChapterId: null, nextChapterLabel: null }
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await startSitting()
+    await middleOn(5, 5)
+    await until(() => expect(getSitting().sitting?.series.map((s) => s.chapters.map((c) => c.id))).toEqual([[5], [20]]))
+    await until(() => expect(host.querySelector('.reader-divider')).toBeNull())
+    // Pulled past its end, the strip opens the end screen with the other series next.
+    await until(() => {
+      surface()?.scrollTo(0, surface().scrollHeight)
+      surface()?.dispatchEvent(new WheelEvent('wheel', { deltaY: 400 }))
+      expect(host.querySelector('.reader-end-sitting .reader-end-next-label')?.textContent).toBe('Other')
+    })
   })
 
   it('leaves a recap out with Skip recaps on, and brings it back for a jump into it', async () => {

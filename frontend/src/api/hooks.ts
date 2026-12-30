@@ -1211,6 +1211,16 @@ export interface HomeReadingItem {
 export interface HomeReadingResponse {
   /** Most recently read first, whether part-way through a chapter (`page` > 0) or between two. */
   continueReading: HomeReadingItem[]
+  /** What "Catch up" could play. Null when there is nothing. */
+  catchUp?: HomeCatchUp | null
+}
+
+export interface HomeCatchUp {
+  series: number
+  /** Chapters that came since the reader was up to date. */
+  newChapters: number
+  /** How long those take at the reader's pace. */
+  newSeconds: number | null
 }
 
 /** A series that recently gained chapter files it still has unread. */
@@ -1268,7 +1278,7 @@ export function useHideHomeReading() {
       if (!hidden) return
       await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
       queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
-        data && { continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
+        data && { ...data, continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
       )
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['home', 'reading'] }),
@@ -3279,6 +3289,7 @@ export function useSetReadingStatus() {
           if (index < 0) continue
           removedHomeReading.push({ key, item: data.continueReading[index], index })
           queryClient.setQueryData<HomeReadingResponse>(key, {
+            ...data,
             continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId),
           })
         }
@@ -3293,7 +3304,7 @@ export function useSetReadingStatus() {
             if (!cur || cur.continueReading.some((i) => i.seriesId === item.seriesId)) return cur
             const next = [...cur.continueReading]
             next.splice(Math.min(index, next.length), 0, item)
-            return { continueReading: next }
+            return { ...cur, continueReading: next }
           })
         }
       }

@@ -351,8 +351,9 @@ msgid "{0, plural, one {# chapter, {size}} other {# chapters, {size}}}"
 msgstr ""
 
 #. placeholder {0}: Math.round(row.value)
+#. placeholder {0}: Number(a.slice(1))
 #. placeholder {0}: g.chapters
-#. placeholder {0}: goal.target
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/palette/PaletteRows.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -1504,6 +1505,10 @@ msgstr ""
 msgid "{a} and {b} readers"
 msgstr "Читатели {a} и {b}"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "{a} min"
+msgstr ""
+
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
 msgid "{a} readers"
@@ -1817,7 +1822,7 @@ msgstr "{chapter}, страница {page} из {pageCount}"
 
 #: src/components/palette/seriesRows.ts
 msgid "{chapter}, page {pageNumber} of {pageCount}"
-msgstr ""
+msgstr "{chapter}, страница {pageNumber} из {pageCount}"
 
 #: src/pages/health/FileReview.tsx
 msgid "{chapterCount, plural, one {{chapters} still reads from this file, so it shows as downloaded but cannot be opened.} other {{chapters} still read from this file, so they show as downloaded but cannot be opened.}}"
@@ -1861,7 +1866,7 @@ msgstr "{chapterLabel}, страница {pageNumber}, высота {pageHeight}
 
 #: src/pages/reader/ReaderFootPhone.tsx
 msgid "{chapterLeft} left"
-msgstr ""
+msgstr "осталось {chapterLeft}"
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -2099,7 +2104,9 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, one {Нужна # глава} few {Нужны # главы} many {Нужны # глав} other {Нужны # главы}}"
 
 #: src/components/needsYou/describe.ts
+#: src/lib/sittingText.ts
 #: src/pages/activity/QueueHistory.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, one {# глава} few {# главы} many {# глав} other {# главы}}"
@@ -2539,6 +2546,10 @@ msgstr ""
 #, fuzzy
 msgid "{count, plural, one {Show all # operation} other {Show all # operations}}"
 msgstr "{count, plural, one {Показать # операцию} few {Показать # операции} many {Показать все # операций} other {Показать все # операции}}"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "{count, plural, one {Start, # chapter} other {Start, # chapters}}"
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -3189,10 +3200,12 @@ msgid "{formatName} {stopName}"
 msgstr "{formatName} {stopName}"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 msgid "{forwardKey} or Space opens it, Esc goes back to the page."
 msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{forwardKey} or Space opens it, Esc goes back to the series."
 msgstr "Нажмите {forwardKey} или Пробел, чтобы открыть. Esc возвращает к серии."
@@ -3215,6 +3228,10 @@ msgstr ""
 
 #: src/components/needsYou/describe.ts
 msgid "{free} free, {share}% of it"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "{fresh, plural, one {Catch up, # new} other {Catch up, # new}}"
 msgstr ""
 
 #: src/components/EditChaptersModal.tsx
@@ -3777,6 +3794,10 @@ msgstr "{left, plural, one {Осталась # глава, около {eta}} few
 msgid "{left, plural, one {# more} other {# more}}"
 msgstr ""
 
+#: src/components/home/CatchUp.tsx
+msgid "{left, plural, one {Go on, # left} other {Go on, # left}}"
+msgstr ""
+
 #: src/pages/health/useFilesTab.ts
 msgid "{leftCount, plural, one {# is still there} other {# are still there}}"
 msgstr ""
@@ -3978,6 +3999,10 @@ msgstr "{minutes, plural, =1 {Каждую минуту} one {Каждые # м�
 
 #: src/pages/settings/ServerOverview.tsx
 msgid "{minutes, plural, one {Running for # minute} other {Running for # minutes}}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{minutes} min"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -4476,12 +4501,16 @@ msgstr "{newChapters, plural, one {+# глава} few {+# главы} many {+# �
 #: src/components/palette/useDoer.ts
 #: src/pages/series/useSeriesPaletteActions.ts
 msgid "{newChapters, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
-msgstr ""
+msgstr "{newChapters, plural, one {Обновлено, найдена # новая глава} few {Обновлено, найдены # новые главы} many {Обновлено, найдено # новых глав} other {Обновлено, найдена # новая глава}}"
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "{newCount, plural, one {# new} other {# new}}"
 msgstr "{newCount, plural, one {Новых: #} few {Новых: #} many {Новых: #} other {Новых: #}}"
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{nextTitle}, {own}"
+msgstr "{nextTitle}, {own}"
 
 #: src/pages/rewind/scenes/time.tsx
 msgid "{nights, plural, one {full night of sleep} other {full nights of sleep}}"
@@ -4792,7 +4821,7 @@ msgstr ""
 
 #: src/components/palette/useDoer.ts
 msgid "{queued, plural, one {Queued # chapter} other {Queued # chapters}}"
-msgstr ""
+msgstr "{queued, plural, one {В очередь добавлена # глава} few {В очередь добавлены # главы} many {В очередь добавлено # глав} other {В очередь добавлена # глава}}"
 
 #: src/components/series/restoreToast.tsx
 #, fuzzy
@@ -4866,6 +4895,10 @@ msgstr "{ratingName}, страницы скрыты"
 #, fuzzy
 msgid "{ratio} times as fast as ONNX Runtime on this server."
 msgstr "В {ratio}× быстрее ONNX Runtime на этом сервере."
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{read} in {time}"
+msgstr ""
 
 #: src/components/palette/seriesRows.ts
 msgid "{read} of {have} chapters read"
@@ -5616,6 +5649,14 @@ msgstr "{sourceName} публикует для каждой серии толь�
 msgid "{sources, plural, one {Measuring # source on chapters {chapters}} other {Measuring # sources on chapters {chapters}}}"
 msgstr "{sources, plural, one {Измерение # источника по главам {chapters}} few {Измерение # источников по главам {chapters}} many {Измерение # источников по главам {chapters}} other {Измерение # источника по главам {chapters}}}"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{span}, about {length}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{span}, from page {page}"
+msgstr ""
+
 #: src/pages/health/BulkDeleteModal.tsx
 msgid "{spareCount, plural, one {# spare copy} other {# spare copies}}"
 msgstr ""
@@ -5842,7 +5883,7 @@ msgstr ""
 
 #: src/components/palette/askedRows.ts
 msgid "{title}, page {page} of {pageCount}"
-msgstr ""
+msgstr "{title}, страница {page} из {pageCount}"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -5881,6 +5922,14 @@ msgstr "{total, plural, one {{completed} / # файл проверен} few {{co
 
 #: src/pages/health/SeriesRows.tsx
 msgid "{total, plural, one {{listed} of # file} other {{listed} of # files}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series, about {length} left} other {{position} of # series, about {length} left}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series} other {{position} of # series}}"
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -6712,6 +6761,10 @@ msgstr "От 1 (минимум) до 5 (максимум)."
 
 #: src/components/needsYou/describe.ts
 msgid "1 download"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "1 hour"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -7854,6 +7907,10 @@ msgstr "Примерно {expected} после."
 msgid "about {hourPhrase} {restPhrase} left"
 msgstr "осталось около {hourPhrase} {restPhrase}"
 
+#: src/components/home/CatchUp.tsx
+msgid "about {length}"
+msgstr ""
+
 #: src/components/series/SeriesReadingPanel.tsx
 #: src/pages/series/text.tsx
 #, fuzzy
@@ -8123,6 +8180,7 @@ msgstr "Добавьте {chapterLanguageToken} в формат главы, чт
 msgid "Add {name}"
 msgstr "Добавить {name}"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
 msgid "Add {title}"
@@ -8291,6 +8349,7 @@ msgstr "Добавить непрочитанные серии в план чт�
 msgid "Add user"
 msgstr "Добавить пользователя"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "add, new series"
 msgstr ""
@@ -9851,6 +9910,10 @@ msgstr "Назад: {previousTitle}"
 msgid "Back to {title} in your library"
 msgstr "Назад: {title} в библиотеке"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Back to <0>{passedTitle}</0>"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Back to Discover"
@@ -9949,6 +10012,7 @@ msgstr ""
 msgid "Background changed"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "background, theme, dark, light, dark mode, light mode, night mode"
 msgstr ""
@@ -10003,6 +10067,7 @@ msgstr ""
 msgid "Backup taken"
 msgstr "Резервная копия создана"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "backup, back up, back up now, save a backup"
 msgstr ""
@@ -10879,6 +10944,10 @@ msgstr "гл. {firstFrom}–{covered} из {totalChapters}"
 msgid "ch. {firstFrom}+"
 msgstr "гл. {firstFrom}+"
 
+#: src/lib/sittingText.ts
+msgid "Ch. {from} to {to}"
+msgstr "Главы {from}–{to}"
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "ch. {from}–{to}"
@@ -11154,6 +11223,10 @@ msgstr "Глава {chapterNumber}, {spokenState}"
 msgid "Chapter {gapFrom} isn't downloaded, so this skips it."
 msgstr "Глава {gapFrom} не загружена, поэтому её пропустят."
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapter {gapFrom} of {seriesTitle} isn't downloaded."
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Chapter {n}"
@@ -11323,6 +11396,7 @@ msgstr "Глава улучшена"
 msgid "chapter, at {firstTime}"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "chapter 54".
 #: src/components/palette/words.ts
 msgid "chapter, ch, chap"
 msgstr ""
@@ -11372,6 +11446,10 @@ msgstr "Главы с {firstShown} по {lastShown} из {count}"
 #, fuzzy
 msgid "Chapters {gapFrom} to {gapTo} aren't downloaded, so this skips them."
 msgstr "Главы с {gapFrom} по {gapTo} не загружены, поэтому их пропустят."
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapters {gapFrom} to {gapTo} of {seriesTitle} aren't downloaded."
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -11668,6 +11746,7 @@ msgstr "Проверьте новый путь перед сохранением
 msgid "check, refresh"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "check kubo".
 #: src/components/palette/words.ts
 msgid "check, refresh, check for chapters"
 msgstr ""
@@ -12967,6 +13046,10 @@ msgstr "Не удалось загрузить больше рекомендац
 #, fuzzy
 msgid "Could not load more titles."
 msgstr "Не удалось загрузить больше тайтлов."
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Could not load the chapters to read"
+msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -15301,7 +15384,7 @@ msgstr "Загрузки на паузе до {time}"
 
 #: src/components/palette/actions.ts
 msgid "Downloads paused until {until}"
-msgstr ""
+msgstr "Загрузки на паузе до {until}"
 
 #: src/components/palette/useDoer.ts
 msgid "Downloads resumed"
@@ -16219,6 +16302,14 @@ msgstr "Всё остальное"
 #, fuzzy
 msgid "Everything is passing"
 msgstr "Всё в порядке"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new, {newLength}"
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "Everything on the server"
@@ -17858,6 +17949,30 @@ msgstr "Назад"
 msgid "Go back to {name}"
 msgstr ""
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "Go on where you stopped"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>, {ownLabel}"
+msgstr ""
+
+#: src/pages/reader/UnreadableChapter.tsx
+msgid "Go on with the next series"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on, about {length}"
+msgstr ""
+
 #: src/pages/series/ChaptersTab.tsx
 msgid "Go to {nextLabel}"
 msgstr ""
@@ -18691,6 +18806,7 @@ msgstr "Удерживайте, чтобы увидеть оригинал ст�
 #: src/lib/shortcutLabels.ts
 #: src/nav.ts
 #: src/pages/HomePage.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Home"
@@ -18765,6 +18881,11 @@ msgstr "Как идёт дело на данный момент?"
 #, fuzzy
 msgid "How it was added"
 msgstr "Как добавлено"
+
+#: src/components/home/CatchUp.tsx
+#: src/components/home/CatchUpPanel.tsx
+msgid "How long have you got?"
+msgstr ""
 
 #: src/pages/series/SeriesWindows.tsx
 #, fuzzy
@@ -20690,6 +20811,10 @@ msgstr "Оставьте поле пустым, чтобы убрать том."
 msgid "Leave out"
 msgstr ""
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Leave out {title}"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -21542,6 +21667,10 @@ msgstr "Основная история {relatedTo}"
 msgid "Mainstream"
 msgstr "Мейнстрим"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Make a new list"
+msgstr ""
+
 #: src/components/series/SeriesHero.tsx
 #, fuzzy
 msgid "Make this my rating"
@@ -22103,6 +22232,7 @@ msgstr ""
 msgid "Mark read up to here"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Between a series and a chapter: "kubo read to 54".
 #: src/components/palette/words.ts
 msgid "mark read, mark as read, mark read to, mark read up to, mark, read, read to, read up to, read until"
 msgstr ""
@@ -23023,6 +23153,10 @@ msgstr "Переместить {tierLabel} ниже"
 msgid "Move {tierLabel} up"
 msgstr "Переместить {tierLabel} выше"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Move {title}"
+msgstr "Переместить {title}"
+
 #: src/components/layout/SectionSettings.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/UpNext.tsx
@@ -23794,6 +23928,10 @@ msgstr ""
 
 #: src/pages/activity/useQueueTab.ts
 msgid "Next in the queue"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Next in this sitting"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -24918,6 +25056,10 @@ msgstr "Ни одна из удалённых глав больше не зап�
 #, fuzzy
 msgid "None of these chapters has a file on disk."
 msgstr "Ни у одной из этих глав нет файла на диске."
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "None of these chapters is saved on this device."
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "None of your series have gone quiet"
@@ -27725,6 +27867,7 @@ msgstr "Приостановить текущий проход?"
 msgid "Pause this series"
 msgstr "Приостановить эту серию"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "pause, pause downloads, hold downloads, stop downloads"
 msgstr ""
@@ -27932,6 +28075,7 @@ msgstr "Выберите один файл"
 msgid "Pick something for me"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "pick something, lucky, random, dice, surprise me, what to read"
 msgstr ""
@@ -28788,6 +28932,7 @@ msgstr "Оцените эту серию"
 msgid "Rate this series so far"
 msgstr "Оцените эту серию на данный момент"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "rate kubo".
 #: src/components/palette/words.ts
 msgid "rate, score"
 msgstr ""
@@ -29099,6 +29244,10 @@ msgstr "Прочитанные файлы остаются на диске."
 msgid "Read first chapter"
 msgstr "Читать первую главу"
 
+#: src/components/home/CatchUp.tsx
+msgid "Read for a while"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Read from"
@@ -29219,6 +29368,7 @@ msgstr ""
 msgid "Read, not on disk"
 msgstr "Прочитано, нет на диске"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series and a chapter: "read kubo 54".
 #: src/components/palette/words.ts
 msgid "read, open"
 msgstr ""
@@ -31312,6 +31462,7 @@ msgstr "Возобновить загрузки для этой серии"
 msgid "Resume this series"
 msgstr "Возобновить эту серию"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
 #: src/components/palette/words.ts
 msgid "resume, resume downloads, start downloads, unpause"
 msgstr ""
@@ -32752,7 +32903,7 @@ msgstr "Искать"
 
 #: src/components/palette/useRows.ts
 msgid "Search for “{query}”"
-msgstr ""
+msgstr "Искать «{query}»"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -34614,6 +34765,10 @@ msgstr "Размеры появятся здесь, когда Maki провер
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "Размеры получены кодированием образца файлов каждой строки. Ничего не меняется."
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Skip"
+msgstr ""
+
 #: src/components/layout/FooterParts.tsx
 #, fuzzy
 msgid "Skip {latestVersion}"
@@ -35231,6 +35386,7 @@ msgstr "Стандартизировать ComicInfo.xml в импортиров
 msgid "Star on GitHub"
 msgstr "Поставить звезду на GitHub"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -35311,6 +35467,10 @@ msgstr ""
 
 #: src/pages/health/HealthVerdict.tsx
 msgid "Start with: {start}"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Start, about {length}"
 msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -35401,6 +35561,7 @@ msgstr "Статус изменился с момента сохранения"
 
 #: src/components/discover/PreviewEnd.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "Stay here"
 msgstr "Остаться здесь"
@@ -36168,6 +36329,10 @@ msgstr "Этот трекер не поддерживается"
 msgid "That was {yearText}"
 msgstr ""
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "That was the last one in this sitting"
+msgstr ""
+
 #: src/components/home/RewindCard.tsx
 msgid "That was your {year}"
 msgstr ""
@@ -36523,6 +36688,10 @@ msgstr ""
 #, fuzzy
 msgid "The Edo period (1603 to 1868), when Japan was ruled from Edo, now Tokyo, and largely closed to foreigners."
 msgstr "Период Эдо (с 1603 по 1868 год), когда Японией правили из Эдо, нынешнего Токио, и страна была в основном закрыта для иностранцев."
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "The end of this sitting"
+msgstr ""
 
 #. Glossary: what the manga term "Dantian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -37533,6 +37702,10 @@ msgstr ""
 #, fuzzy
 msgid "There is no root folder to add series to yet. Add one in Settings, Library."
 msgstr "Пока нет корневой папки, куда добавлять серии. Добавьте её в Настройки, Библиотека."
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "There is nothing to read here right now."
+msgstr ""
 
 #: src/pages/rewind/scenes/year.tsx
 msgid "There is still time to make it worse."
@@ -38747,6 +38920,10 @@ msgstr "Сначала включите каталог OPDS. KOReader входи
 #, fuzzy
 msgid "Turn on upscaling"
 msgstr "Включить улучшение"
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Turn the page"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -40170,6 +40347,7 @@ msgstr "Поисков томов за запуск"
 msgid "Volume upgraded"
 msgstr "Том улучшен"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "volume 3".
 #: src/components/palette/words.ts
 msgid "volume, vol, v"
 msgstr ""
@@ -41292,6 +41470,7 @@ msgid "You: ch. {readChapter}"
 msgstr "Вы: гл. {readChapter}"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "You're caught up"
 msgstr "Ты дочитал до конца"

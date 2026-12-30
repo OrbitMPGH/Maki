@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Button, Group, Skeleton } from '@mantine/core'
 import { IconBook, IconPlayerTrackNext } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { HomeReadingItem } from '../../api/hooks'
+import type { HomeCatchUp, HomeReadingItem } from '../../api/hooks'
 import { warmReaderCredits } from '../../api/reader'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
@@ -16,6 +16,7 @@ import { HeroBackdrop } from '../series/HeroBackdrop'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { relativeTime } from '../ui/time'
+import { CatchUp } from './CatchUp'
 import { HoldAll, NextUpFilters, useNextUp } from './NextUpFilters'
 import { NextUpList, NextUpListSkeleton } from './NextUpList'
 import { fillFrom, ReturnText, useReturnMove } from './returnMove'
@@ -46,10 +47,12 @@ function accentStyle(item: HomeReadingItem): CSSProperties | undefined {
 // Memoized: Home re-renders on every library refresh, and the hero's props rarely change with it.
 export const ContinueHero = memo(function ContinueHero({
   items,
+  catchUp,
   glance,
   queue = 'tray',
 }: {
   items: HomeReadingItem[]
+  catchUp?: HomeCatchUp | null
   /**
    * Home's glance (`ReadingWeeks`). Rendered twice and placed by width (see `.continue-glance-below`
    * in theme.css): inside the hero as a column on its right when wide or a row under the actions on a
@@ -81,6 +84,7 @@ export const ContinueHero = memo(function ContinueHero({
           <NextUpList
             items={next.shown}
             filters={filters}
+            action={<CatchUp catchUp={catchUp} />}
             foot={leftOnly && <HoldAll items={next.shown} className="next-up-hold" />}
           />
         )}
@@ -95,7 +99,12 @@ export const ContinueHero = memo(function ContinueHero({
               title={t`Next up`}
               count={filters ? undefined : rest.length || undefined}
               aside={filters}
-              action={leftOnly && <HoldAll items={next.shown} />}
+              action={
+                <>
+                  {leftOnly && <HoldAll items={next.shown} className="next-up-hold-head" />}
+                  <CatchUp catchUp={catchUp} />
+                </>
+              }
             />
             <ReadingRail items={next.shown} ago={leftOnly} />
             {/* A phone has no room for it in the heading. One of the two is hidden by width. */}
