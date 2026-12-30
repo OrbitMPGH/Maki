@@ -511,4 +511,85 @@ public class ArchivePageConverterTests : IDisposable
         Assert.False(File.Exists(target));
         Assert.False(File.Exists(target + ".partial"));
     }
+
+    [Fact]
+    public async Task NotSmaller_multi_page_archive_with_one_marginally_shrinking_page_bails_out_early()
+    {
+        var high = new PageConversionSettings(PageConversionFormat.Webp, PageConversionStop.High, false);
+
+        // One page that passes the 5% page floor, plus 19 pages that do not shrink at WebP High,
+        // sized so the one shrinking page saves less than 5% of the initial probed pair.
+        var shrinkingPage = Scan(220, 330, 700).EncodeJpeg(95);
+        Assert.True(shrinkingPage.Length >= PageConversion.MinPageBytes, $"shrinkingPage is only {shrinkingPage.Length} bytes");
+        var shrinkingConv = PageConversion.Convert(shrinkingPage, ".jpg", high);
+        Assert.True(shrinkingConv.Converted, shrinkingConv.Skipped?.ToString());
+        var compactTemplate = Scan(1600, 2400, 710).EncodeJpeg(40);
+        Assert.Equal(PageSkip.NotSmaller, PageConversion.Convert(compactTemplate, ".jpg", high).Skipped);
+        var singleSaved = shrinkingPage.Length - shrinkingConv.Bytes.Length;
+        Assert.True(singleSaved < (shrinkingPage.Length + compactTemplate.Length) * PageConversion.MinFileSaving,
+            $"Expected combined saving ({singleSaved}) < 5% of pair ({(shrinkingPage.Length + compactTemplate.Length) * PageConversion.MinFileSaving:F0})");
+
+        // Place the one shrinking page inside the middle third (index 6 of 20) so the probe hits it directly.
+        var entries = Enumerable.Range(0, 20)
+            .Select(i => ($"{i:000}.jpg", i == 6 ? shrinkingPage : compactTemplate))
+            .ToArray();
+        var source = Cbz("mostly-compact.cbz", entries);
+
+        // ProbePagesAsync sees 1 pass (below 5% combined) + 2 failures and rejects in 3 pages instead of 20.
+        var probe = await ArchivePageConverter.ProbePagesAsync(source, high, CancellationToken.None);
+        Assert.False(probe.Worth);
+        Assert.Empty(probe.Pages);
+
+        // Direct ConvertAsync also bails out in 3 pages (85% fewer encodes than 20) and leaves no output/partial.
+        var target = Path.Combine(_dir, "mostly-compact-out.cbz");
+        var result = await ArchivePageConverter.ConvertAsync(source, target, high, CancellationToken.None);
+        Assert.Equal(ArchiveConversionOutcome.NotSmaller, result.Outcome);
+        Assert.True(result.PagesConverted + result.PagesKept <= 3,
+            $"Expected early bailout in <= 3 pages, processed {result.PagesConverted + result.PagesKept}");
+        Assert.False(File.Exists(target));
+        Assert.False(File.Exists(target + ".partial"));
+
+        // An all-NotSmaller 20-page archive bails out in 2 pages (90% fewer encodes).
+        var allCompact = Cbz("all-compact.cbz",
+            [.. Enumerable.Range(0, 20).Select(i => ($"{i:000}.jpg", compactTemplate))]);
+        var allResult = await ArchivePageConverter.ConvertAsync(allCompact, Path.Combine(_dir, "all-compact-out.cbz"), high, CancellationToken.None);
+        Assert.Equal(ArchiveConversionOutcome.NotSmaller, allResult.Outcome);
+        Assert.True(allResult.PagesConverted + allResult.PagesKept <= 2,
+            $"Expected early bailout in <= 2 pages, processed {allResult.PagesConverted + allResult.PagesKept}");
+    }
+
+    [Fact]
+    public async Task Genuinely_compressible_multi_page_archive_converts_identically_with_inline_probe()
+    {
+        var entries = Enumerable.Range(0, 12)
+            .Select(i => ($"{i:000}.jpg", Scan(400, 600, 800 + i).EncodeJpeg(95)))
+            .ToArray();
+        var source = Cbz("compressible-12.cbz", entries);
+        var targetDirect = Path.Combine(_dir, "compressible-direct.cbz");
+        var targetProbed = Path.Combine(_dir, "compressible-probed.cbz");
+
+        var probe = await ArchivePageConverter.ProbePagesAsync(source, Webp, CancellationToken.None);
+        Assert.True(probe.Worth);
+
+        var directResult = await ArchivePageConverter.ConvertAsync(source, targetDirect, Webp, CancellationToken.None);
+        var probedResult = await ArchivePageConverter.ConvertAsync(source, targetProbed, Webp, probe.Pages, CancellationToken.None);
+
+        Assert.Equal(ArchiveConversionOutcome.Converted, directResult.Outcome);
+        Assert.Equal(ArchiveConversionOutcome.Converted, probedResult.Outcome);
+        Assert.Equal(12, directResult.PagesConverted);
+        Assert.Equal(12, probedResult.PagesConverted);
+
+        // Every converted page's bytes must match bit for bit between direct and pre-probed conversion.
+        using var zipDirect = ZipFile.OpenRead(targetDirect);
+        using var zipProbed = ZipFile.OpenRead(targetProbed);
+        Assert.Equal(zipDirect.Entries.Select(e => e.FullName), zipProbed.Entries.Select(e => e.FullName));
+        for (var i = 0; i < zipDirect.Entries.Count; i++)
+        {
+            using var msA = new MemoryStream();
+            using var msB = new MemoryStream();
+            using (var sA = zipDirect.Entries[i].Open()) sA.CopyTo(msA);
+            using (var sB = zipProbed.Entries[i].Open()) sB.CopyTo(msB);
+            Assert.Equal(msA.ToArray(), msB.ToArray());
+        }
+    }
 }

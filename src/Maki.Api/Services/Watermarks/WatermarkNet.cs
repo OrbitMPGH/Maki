@@ -179,6 +179,13 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     /// <summary>What the search of a page leaves for the next one. The shared pool would keep a set for every thread a page happened to run on.</summary>
     private ArrayPool<float> _room = NewRoom();
 
+    /// <summary>Instance-scoped scratch pools reused across restore, fill, and StillSeen passes and dropped on idle unload.</summary>
+    private volatile ScratchPools _scratch = new();
+    private long? _scratchUsed;
+
+    private static readonly float[] KnownFlag = [1f];
+    private static readonly float[] UnknownFlag = [0f];
+
     /// <summary>The detector's input and the searched page in grey, used again for every page: as garbage they pile up faster than they are collected.</summary>
     private byte[] _input = [];
     private byte[] _grey = [];
@@ -217,8 +224,15 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
 
             var scale = WatermarkCopies.Scale(width, height);
-            return Find(use.Session, scaled, scale, width, height, ref _input, ct)
-                .ConvertAll(f => f with { Patch = WatermarkPatch.Cut(scaled, f.Whole, scale) });
+            try
+            {
+                return Find(use.Session, scaled, scale, width, height, ref _input, _scratch, ct)
+                    .ConvertAll(f => f with { Patch = WatermarkPatch.Cut(scaled, f.Whole, scale) });
+            }
+            finally
+            {
+                _scratchUsed = Environment.TickCount64;
+            }
         }
         finally
         {
@@ -254,17 +268,28 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         }
 
         const int size = JudgeWidth * JudgeHeight;
-        var views = new byte[JudgeSizes.Length * 4 * size];
-        for (var i = 0; i < JudgeSizes.Length; i++)
+        var viewBytes = JudgeSizes.Length * 4 * size;
+        var pools = _scratch;
+        var views = pools.Bytes.Rent(viewBytes);
+        try
         {
-            View(page, find, JudgeSizes[i], views.AsSpan(i * 4 * size, 4 * size));
-        }
+            for (var i = 0; i < JudgeSizes.Length; i++)
+            {
+                View(page, find, JudgeSizes[i], views.AsSpan(i * 4 * size, 4 * size));
+            }
 
-        using var tensor = OrtValue.CreateTensorValueFromMemory(views, [JudgeSizes.Length, 4, JudgeHeight, JudgeWidth]);
-        using var run = new RunOptions();
-        using var result = judge.Session.Run(run, judge.Session.InputNames, [tensor], judge.Session.OutputNames);
-        var sure = result[0].GetTensorDataAsSpan<float>();
-        return (sure[0] + sure[1]) / 2;
+            using var tensor = OrtValue.CreateTensorValueFromMemory(
+                OrtMemoryInfo.DefaultInstance, views.AsMemory(0, viewBytes), [JudgeSizes.Length, 4, JudgeHeight, JudgeWidth]);
+            using var run = new RunOptions();
+            using var result = judge.Session.Run(run, judge.Session.InputNames, [tensor], judge.Session.OutputNames);
+            var sure = result[0].GetTensorDataAsSpan<float>();
+            return (sure[0] + sure[1]) / 2;
+        }
+        finally
+        {
+            pools.Bytes.Return(views);
+            _scratchUsed = Environment.TickCount64;
+        }
     }
 
     /// <summary>A find with what lies round it as three planes, grey past the page's edge, and a fourth that says where the find is.</summary>
@@ -315,44 +340,68 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             () => Task.FromResult(Raster.DecodeScaledNative(page, w, h)), Math.Max(ImageWorkGate.Weigh(width, height), ImageWorkGate.Weigh(w, h)), ct);
     }
 
-    private static List<WatermarkFind> Find(InferenceSession session, NativeRaster page, double scale, int width, int height, ref byte[] input, CancellationToken ct)
+    private static List<WatermarkFind> Find(
+        InferenceSession session, NativeRaster page, double scale, int width, int height,
+        ref byte[] input, ScratchPools pools, CancellationToken ct)
     {
-        var (map, ink, mapWidth, mapHeight) = Maps(session, page, ref input, ct);
-        return WatermarkMap.Finds(map, ink, mapWidth, mapHeight, Floor, Cell / scale, width, height);
+        var (map, ink, mapWidth, mapHeight) = Maps(session, page, ref input, pools, ct);
+        try
+        {
+            var mapLength = mapWidth * mapHeight;
+            return WatermarkMap.Finds(
+                map.AsSpan(0, mapLength), ink.AsSpan(0, mapLength),
+                mapWidth, mapHeight, Floor, Cell / scale, width, height);
+        }
+        finally
+        {
+            pools.Floats.Return(map);
+            pools.Floats.Return(ink);
+        }
     }
 
     /// <summary>The detector's two maps of a page at its working size: how likely each cell is part of a mark, and of its ink.</summary>
-    private static (float[] Map, float[] Ink, int Width, int Height) Maps(InferenceSession session, NativeRaster page, ref byte[] input, CancellationToken ct)
+    private static (float[] Map, float[] Ink, int Width, int Height) Maps(
+        InferenceSession session, NativeRaster page, ref byte[] input, ScratchPools pools, CancellationToken ct)
     {
         var padded = RoundUp(page.Width, DetectorStep);
         var rows = RoundUp(page.Height, DetectorStep);
         var (mapWidth, mapHeight) = (padded / Cell, rows / Cell);
-        var map = new float[mapWidth * mapHeight];
-        var ink = new float[map.Length];
-        Sized(ref input, 3 * padded * Math.Min(TileHeight, rows));
-        for (var top = 0; ; top += TileHeight - TileOverlap)
+        var mapLength = mapWidth * mapHeight;
+        var map = pools.Floats.Rent(mapLength);
+        var ink = pools.Floats.Rent(mapLength);
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var tile = Math.Min(TileHeight, rows - top);
-            Planar(page, top, tile, padded, input);
-            using var tensor = OrtValue.CreateTensorValueFromMemory(
-                OrtMemoryInfo.DefaultInstance, input.AsMemory(0, 3 * padded * tile), [1, 3, tile, padded]);
-            using var run = new RunOptions();
-            using var result = session.Run(run, session.InputNames, [tensor], session.OutputNames);
-
-            // Two tiles meet in the middle of the rows they share, where both see enough on either side.
-            var skip = top == 0 ? 0 : TileOverlap / Cell / 2;
-            var output = result[0].GetTensorDataAsSpan<float>();
-            var (from, count, to) = (skip * mapWidth, (tile / Cell - skip) * mapWidth, (top / Cell + skip) * mapWidth);
-            output.Slice(from, count).CopyTo(map.AsSpan(to));
-            output.Slice(tile / Cell * mapWidth + from, count).CopyTo(ink.AsSpan(to));
-            if (top + TileHeight >= rows)
+            Sized(ref input, 3 * padded * Math.Min(TileHeight, rows));
+            for (var top = 0; ; top += TileHeight - TileOverlap)
             {
-                break;
-            }
-        }
+                ct.ThrowIfCancellationRequested();
+                var tile = Math.Min(TileHeight, rows - top);
+                Planar(page, top, tile, padded, input);
+                using var tensor = OrtValue.CreateTensorValueFromMemory(
+                    OrtMemoryInfo.DefaultInstance, input.AsMemory(0, 3 * padded * tile), [1, 3, tile, padded]);
+                using var run = new RunOptions();
+                using var result = session.Run(run, session.InputNames, [tensor], session.OutputNames);
 
-        return (map, ink, mapWidth, mapHeight);
+                // Two tiles meet in the middle of the rows they share, where both see enough on either side.
+                var skip = top == 0 ? 0 : TileOverlap / Cell / 2;
+                var output = result[0].GetTensorDataAsSpan<float>();
+                var (from, count, to) = (skip * mapWidth, (tile / Cell - skip) * mapWidth, (top / Cell + skip) * mapWidth);
+                output.Slice(from, count).CopyTo(map.AsSpan(to));
+                output.Slice(tile / Cell * mapWidth + from, count).CopyTo(ink.AsSpan(to));
+                if (top + TileHeight >= rows)
+                {
+                    break;
+                }
+            }
+
+            return (map, ink, mapWidth, mapHeight);
+        }
+        catch
+        {
+            pools.Floats.Return(map);
+            pools.Floats.Return(ink);
+            throw;
+        }
     }
 
     /// <summary>Rows of the page as three planes, its last column and row repeated past its edges.</summary>
@@ -434,15 +483,25 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
         List<byte[]> Restored(Func<int, int, WatermarkSpot> spot)
         {
+            var pools = _scratch;
             var restored = new List<byte[]>();
-            foreach (var (rgb, width, height, x, y) in cutouts.Copies())
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                Restore(restorer, rgb, width, Regions([spot(x, y)], width, height, LearnerContext)[0]);
-                restored.Add(rgb);
-            }
+                foreach (var (rgb, width, height, x, y) in cutouts.Copies())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var (hidden, touched) = Restore(restorer, rgb, width, Regions([spot(x, y)], width, height, LearnerContext)[0], pools);
+                    pools.Bools.Return(hidden);
+                    pools.Bools.Return(touched);
+                    restored.Add(rgb);
+                }
 
-            return restored;
+                return restored;
+            }
+            finally
+            {
+                _scratchUsed = Environment.TickCount64;
+            }
         }
 
         // A part the first estimate lacked comes out a little further each round. Its rim also comes and goes by a pixel, which is no growth.
@@ -516,81 +575,111 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         }
 
         // Known marks first and apart from the others: the restorer is told for a whole cut-out whether it gets one.
+        var pools = _scratch;
         var placed = Settle(rgb, width, height, spots);
         var changed = false;
         var again = new List<(Region Region, byte[] First)>();
-        for (var turn = 1; turn <= Turns && placed.Count > 0; turn++)
+        try
         {
-            var seen = new List<WatermarkSpot>();
-            var known = placed.FindAll(s => s.Ink is not null);
-            foreach (var found in placed.GroupBy(s => s.Ink is null).OrderBy(g => g.Key).SelectMany(g => Regions([.. g], width, height)))
+            for (var turn = 1; turn <= Turns && placed.Count > 0; turn++)
             {
-                // A find on a known mark is mostly that mark again, which is off by now.
-                var region = found;
-                if (found.Spots[0].Ink is null && found.Spots.Exists(OnKnown))
+                var seen = new List<WatermarkSpot>();
+                var known = placed.FindAll(s => s.Ink is not null);
+                foreach (var found in placed.GroupBy(s => s.Ink is null).OrderBy(g => g.Key).SelectMany(g => Regions([.. g], width, height)))
                 {
-                    var still = StillSeen(rgb, width, scale, found).ToList();
-                    region = found with { Spots = found.Spots.FindAll(s => !OnKnown(s) || still.Contains(s.Box)) };
-                    if (region.Spots.Count == 0)
+                    // A find on a known mark is mostly that mark again, which is off by now.
+                    var region = found;
+                    if (found.Spots[0].Ink is null && found.Spots.Exists(OnKnown))
                     {
-                        continue;
+                        var still = StillSeen(rgb, width, scale, found, pools).ToList();
+                        region = found with { Spots = found.Spots.FindAll(s => !OnKnown(s) || still.Contains(s.Box)) };
+                        if (region.Spots.Count == 0)
+                        {
+                            continue;
+                        }
+                    }
+
+                    var isKnown = region.Spots[0].Ink is not null;
+                    var before = isKnown ? CutPooled(rgb, width, region, pools) : null;
+                    bool[]? hidden = null;
+                    bool[]? touched = null;
+                    try
+                    {
+                        try
+                        {
+                            (hidden, touched) = Restore(use.Session, rgb, width, region, pools);
+                            AddFlat(rgb, width, region, touched, hidden, pools);
+                            foreach (var spot in region.Spots)
+                            {
+                                if (!Fill(rgb, width, height, region, spot, hidden, pools))
+                                {
+                                    // Half a cleaning is no cleaning: the caller serves the page as it is.
+                                    return false;
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            if (hidden is not null) pools.Bools.Return(hidden);
+                            if (touched is not null) pools.Bools.Return(touched);
+                        }
+
+                        changed = true;
+                        if (turn == Turns)
+                        {
+                            continue;
+                        }
+
+                        var left = StillSeen(rgb, width, scale, region, pools).Select(b => new WatermarkSpot(b)).ToList();
+                        if (isKnown && left.Count > 0)
+                        {
+                            // Going over a known mark again only blurs the art it gave back. When it can still be seen, what was
+                            // learned of it is wrong here, and it is taken out of the page as it was, as an unknown one.
+                            again.Add((region with { Spots = left }, CutPooled(rgb, width, region, pools)));
+                            foreach (var spot in left)
+                            {
+                                PutBack(rgb, width, region, before!, spot.Box);
+                            }
+                        }
+
+                        seen.AddRange(left);
+                    }
+                    finally
+                    {
+                        if (before is not null) pools.Bytes.Return(before);
                     }
                 }
 
-                var isKnown = region.Spots[0].Ink is not null;
-                var before = isKnown ? Cut(rgb, width, region) : [];
-                var (hidden, touched) = Restore(use.Session, rgb, width, region);
-                AddFlat(rgb, width, region, touched, hidden);
-                foreach (var spot in region.Spots)
-                {
-                    if (!Fill(rgb, width, height, region, spot, hidden))
-                    {
-                        // Half a cleaning is no cleaning: the caller serves the page as it is.
-                        return false;
-                    }
-                }
+                placed = seen;
 
-                changed = true;
-                if (turn == Turns)
-                {
-                    continue;
-                }
-
-                var left = StillSeen(rgb, width, scale, region).Select(b => new WatermarkSpot(b)).ToList();
-                if (isKnown && left.Count > 0)
-                {
-                    // Going over a known mark again only blurs the art it gave back. When it can still be seen, what was
-                    // learned of it is wrong here, and it is taken out of the page as it was, as an unknown one.
-                    again.Add((region with { Spots = left }, Cut(rgb, width, region)));
-                    foreach (var spot in left)
-                    {
-                        PutBack(rgb, width, region, before, spot.Box);
-                    }
-                }
-
-                seen.AddRange(left);
+                bool OnKnown(WatermarkSpot spot) => known.Exists(k => 2 * Shared(k.Box, spot.Box) >= (long)spot.Box.Width * spot.Box.Height);
             }
 
-            placed = seen;
-
-            bool OnKnown(WatermarkSpot spot) => known.Exists(k => 2 * Shared(k.Box, spot.Box) >= (long)spot.Box.Width * spot.Box.Height);
-        }
-
-        foreach (var (region, first) in again)
-        {
-            foreach (var box in StillSeen(rgb, width, scale, region).ToList())
+            foreach (var (region, first) in again)
             {
-                PutBack(rgb, width, region, first, box);
+                foreach (var box in StillSeen(rgb, width, scale, region, pools).ToList())
+                {
+                    PutBack(rgb, width, region, first, box);
+                }
             }
-        }
 
-        return changed;
+            return changed;
+        }
+        finally
+        {
+            foreach (var (_, first) in again)
+            {
+                pools.Bytes.Return(first);
+            }
+
+            _scratchUsed = Environment.TickCount64;
+        }
     }
 
-    private static byte[] Cut(ReadOnlySpan<byte> rgb, int width, Region region)
+    private static byte[] CutPooled(ReadOnlySpan<byte> rgb, int width, Region region, ScratchPools pools)
     {
         var row = (region.Right - region.Left) * 3;
-        var pixels = new byte[row * (region.Bottom - region.Top)];
+        var pixels = pools.Bytes.Rent(row * (region.Bottom - region.Top));
         for (var y = region.Top; y < region.Bottom; y++)
         {
             rgb.Slice((y * width + region.Left) * 3, row).CopyTo(pixels.AsSpan((y - region.Top) * row));
@@ -600,12 +689,12 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     }
 
     /// <summary>Puts back what the page was when <paramref name="before"/> was cut from it, in a box and as far round it as the restorer may change it.</summary>
-    private static void PutBack(Span<byte> rgb, int width, Region region, byte[] before, WatermarkBox box)
+    private static void PutBack(Span<byte> rgb, int width, Region region, ReadOnlySpan<byte> before, WatermarkBox box)
     {
         var (left, right) = (Math.Max(region.Left, box.X - Margin), Math.Min(region.Right, box.Right + Margin));
         for (var y = Math.Max(region.Top, box.Y - Margin); y < Math.Min(region.Bottom, box.Bottom + Margin); y++)
         {
-            before.AsSpan(((y - region.Top) * (region.Right - region.Left) + left - region.Left) * 3, (right - left) * 3)
+            before.Slice(((y - region.Top) * (region.Right - region.Left) + left - region.Left) * 3, (right - left) * 3)
                 .CopyTo(rgb.Slice((y * width + left) * 3));
         }
     }
@@ -655,7 +744,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     }
 
     /// <summary>The marks of a cleaned region the detector still sees.</summary>
-    private IEnumerable<WatermarkBox> StillSeen(ReadOnlySpan<byte> rgb, int width, double scale, Region region)
+    private IEnumerable<WatermarkBox> StillSeen(ReadOnlySpan<byte> rgb, int width, double scale, Region region, ScratchPools pools)
     {
         using var use = _detector.Use();
         if (use is null)
@@ -667,9 +756,18 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         using var scaled = Raster.CutScaledNative(
             rgb, width, region.Left, region.Top, region.Right, region.Bottom,
             Math.Max(DetectorStep, (int)Math.Round(w * scale)), Math.Max(DetectorStep, (int)Math.Round(h * scale)));
-        byte[] input = [];
-        var finds = Find(use.Session, scaled, scale, w, h, ref input, CancellationToken.None);
-        return region.Spots.Select(s => s.Box).Where(b => finds.Exists(f => Inside(f.Box, b)));
+        var padded = RoundUp(scaled.Width, DetectorStep);
+        var rows = RoundUp(scaled.Height, DetectorStep);
+        var input = pools.Bytes.Rent(3 * padded * Math.Min(TileHeight, rows));
+        try
+        {
+            var finds = Find(use.Session, scaled, scale, w, h, ref input, pools, CancellationToken.None);
+            return region.Spots.Select(s => s.Box).Where(b => finds.Exists(f => Inside(f.Box, b))).ToList();
+        }
+        finally
+        {
+            pools.Bytes.Return(input);
+        }
 
         // Half of the find on the mark: art beside it can look like one too.
         bool Inside(WatermarkBox find, WatermarkBox mark)
@@ -730,203 +828,295 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     }
 
     /// <summary>Brings back what shows through the marks of a region, in place, and gives the pixels of the region they hide wholly and those that changed.</summary>
-    private static (bool[] Hidden, bool[] Changed) Restore(InferenceSession session, Span<byte> rgb, int width, Region region)
+    private static (bool[] Hidden, bool[] Changed) Restore(InferenceSession session, Span<byte> rgb, int width, Region region, ScratchPools pools)
     {
         var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
         if ((long)w * h > MostRestored)
         {
-            return RestoreInParts(session, rgb, width, region);
+            return RestoreInParts(session, rgb, width, region, pools);
         }
 
         var (paddedWidth, paddedHeight) = (RoundUp(w, RestorerStep), RoundUp(h, RestorerStep));
         var size = paddedWidth * paddedHeight;
-        var image = new float[3 * size];
-        var mask = new float[size];
-        for (var y = 0; y < paddedHeight; y++)
+        var pixelCount = w * h;
+        var image = pools.Floats.Rent(3 * size);
+        var mask = pools.Floats.Rent(size);
+        var ink = pools.Floats.Rent(3 * size);
+        var opacity = pools.Floats.Rent(size);
+        bool[]? hidden = null;
+        bool[]? changed = null;
+        bool[]? onMark = null;
+        bool[]? dense = null;
+        bool[]? edges = null;
+        bool[]? grownEdges = null;
+        try
         {
-            var row = rgb.Slice(((region.Top + Math.Min(y, h - 1)) * width + region.Left) * 3, w * 3);
-            for (var x = 0; x < paddedWidth; x++)
+            for (var y = 0; y < paddedHeight; y++)
             {
-                var i = Math.Min(x, w - 1) * 3;
-                var at = y * paddedWidth + x;
-                image[at] = row[i] / 255f;
-                image[size + at] = row[i + 1] / 255f;
-                image[2 * size + at] = row[i + 2] / 255f;
-            }
-        }
-
-        foreach (var (box, _, _, _) in region.Spots)
-        {
-            var left = Math.Max(0, box.X - Margin - region.Left);
-            var right = Math.Min(w, box.Right + Margin - region.Left);
-            var bottom = Math.Min(h, box.Bottom + Margin - region.Top);
-            for (var y = Math.Max(0, box.Y - Margin - region.Top); y < bottom; y++)
-            {
-                mask.AsSpan(y * paddedWidth + left, right - left).Fill(1);
-            }
-        }
-
-        var (ink, opacity) = (new float[3 * size], new float[size]);
-        foreach (var spot in region.Spots)
-        {
-            Lay(spot, region, ink, opacity, paddedWidth, w, h);
-        }
-
-        using var pixels = OrtValue.CreateTensorValueFromMemory(image, [1, 3, paddedHeight, paddedWidth]);
-        using var where = OrtValue.CreateTensorValueFromMemory(mask, [1, 1, paddedHeight, paddedWidth]);
-        using var mark = OrtValue.CreateTensorValueFromMemory(ink, [1, 3, paddedHeight, paddedWidth]);
-        using var cover = OrtValue.CreateTensorValueFromMemory(opacity, [1, 1, paddedHeight, paddedWidth]);
-        using var known = OrtValue.CreateTensorValueFromMemory(new[] { region.Spots[0].Ink is null ? 0f : 1f }, [1, 1, 1, 1]);
-        using var run = new RunOptions();
-        using var result = session.Run(run, ["img", "mask", "ink", "opacity", "known"], [pixels, where, mark, cover, known], session.OutputNames);
-        var clean = result[0].GetTensorDataAsSpan<float>();
-        var covered = result[1].GetTensorDataAsSpan<float>();
-        var hidden = new bool[w * h];
-        var changed = new bool[w * h];
-        var isKnown = region.Spots[0].Ink is not null;
-        var onMark = isKnown ? Grown(On(0), w, h, Smear) : null;
-        var dense = isKnown ? Grown(On(HalfSolid), w, h, 1) : null;
-        Span<int> level = stackalloc int[3];
-        for (var y = 0; y < h; y++)
-        {
-            for (var x = 0; x < w; x++)
-            {
-                var at = y * paddedWidth + x;
-                if (mask[at] == 0 || onMark?[y * w + x] == false)
+                var row = rgb.Slice(((region.Top + Math.Min(y, h - 1)) * width + region.Left) * 3, w * 3);
+                for (var x = 0; x < paddedWidth; x++)
                 {
-                    continue;
-                }
-
-                // In busy art the restorer can take more for hidden than a known mark hides. There the mark comes off by arithmetic.
-                var i = ((region.Top + y) * width + region.Left + x) * 3;
-                hidden[y * w + x] = covered[at] > 0.5f;
-                var thin = dense?[y * w + x] == false && hidden[y * w + x];
-                hidden[y * w + x] &= !thin;
-                for (var band = 0; band < 3; band++)
-                {
-                    level[band] = Level(thin ? (image[band * size + at] - ink[band * size + at]) / (1 - opacity[at]) : clean[band * size + at]);
-                }
-
-                if (isKnown && opacity[at] == 0)
-                {
-                    var brighter = Grey(level[0], level[1], level[2]) - Grey(rgb[i], rgb[i + 1], rgb[i + 2]);
-                    var over = brighter - Math.Clamp(brighter, -MostSmear, MostSmear);
-                    for (var band = 0; over != 0 && band < 3; band++)
-                    {
-                        level[band] = Math.Clamp(level[band] - over, 0, 255);
-                    }
-                }
-
-                for (var band = 0; band < 3; band++)
-                {
-                    changed[y * w + x] |= Math.Abs(level[band] - rgb[i + band]) > Changed;
-                    rgb[i + band] = (byte)level[band];
-                }
-            }
-        }
-
-        if (isKnown)
-        {
-            var solid = On(Solid);
-            for (var i = 0; i < hidden.Length; i++)
-            {
-                hidden[i] |= solid[i];
-            }
-
-            // Inside a wide even part a known mark comes off cleanly; only its edges can leave a trace on flat ground.
-            var edges = new bool[w * h];
-            for (var y = 0; y < h - 1; y++)
-            {
-                for (var x = 0; x < w - 1; x++)
-                {
+                    var i = Math.Min(x, w - 1) * 3;
                     var at = y * paddedWidth + x;
-                    if (Step(at, at + 1) || Step(at, at + paddedWidth))
-                    {
-                        edges[y * w + x] = true;
-                    }
+                    image[at] = row[i] / 255f;
+                    image[size + at] = row[i + 1] / 255f;
+                    image[2 * size + at] = row[i + 2] / 255f;
                 }
             }
 
-            edges = Grown(edges, w, h, EdgeReach);
-            for (var i = 0; i < changed.Length; i++)
+            mask.AsSpan(0, size).Clear();
+            foreach (var (box, _, _, _) in region.Spots)
             {
-                changed[i] &= edges[i];
+                var left = Math.Max(0, box.X - Margin - region.Left);
+                var right = Math.Min(w, box.Right + Margin - region.Left);
+                var bottom = Math.Min(h, box.Bottom + Margin - region.Top);
+                for (var y = Math.Max(0, box.Y - Margin - region.Top); y < bottom; y++)
+                {
+                    mask.AsSpan(y * paddedWidth + left, right - left).Fill(1);
+                }
             }
-        }
 
-        return (hidden, changed);
+            ink.AsSpan(0, 3 * size).Clear();
+            opacity.AsSpan(0, size).Clear();
+            foreach (var spot in region.Spots)
+            {
+                Lay(spot, region, ink, opacity, size, paddedWidth, w, h);
+            }
 
-        // The pixels where the known marks are more opaque than a level.
-        bool[] On(float above)
-        {
-            var on = new bool[w * h];
+            using var pixels = OrtValue.CreateTensorValueFromMemory(
+                OrtMemoryInfo.DefaultInstance, image.AsMemory(0, 3 * size), [1, 3, paddedHeight, paddedWidth]);
+            using var where = OrtValue.CreateTensorValueFromMemory(
+                OrtMemoryInfo.DefaultInstance, mask.AsMemory(0, size), [1, 1, paddedHeight, paddedWidth]);
+            using var mark = OrtValue.CreateTensorValueFromMemory(
+                OrtMemoryInfo.DefaultInstance, ink.AsMemory(0, 3 * size), [1, 3, paddedHeight, paddedWidth]);
+            using var cover = OrtValue.CreateTensorValueFromMemory(
+                OrtMemoryInfo.DefaultInstance, opacity.AsMemory(0, size), [1, 1, paddedHeight, paddedWidth]);
+            using var known = OrtValue.CreateTensorValueFromMemory(
+                region.Spots[0].Ink is null ? UnknownFlag : KnownFlag, [1, 1, 1, 1]);
+            using var run = new RunOptions();
+            using var result = session.Run(run, ["img", "mask", "ink", "opacity", "known"], [pixels, where, mark, cover, known], session.OutputNames);
+            var clean = result[0].GetTensorDataAsSpan<float>();
+            var covered = result[1].GetTensorDataAsSpan<float>();
+            hidden = pools.Bools.Rent(pixelCount);
+            changed = pools.Bools.Rent(pixelCount);
+            hidden.AsSpan(0, pixelCount).Clear();
+            changed.AsSpan(0, pixelCount).Clear();
+            var isKnown = region.Spots[0].Ink is not null;
+            if (isKnown)
+            {
+                var onZero = pools.Bools.Rent(pixelCount);
+                try
+                {
+                    FillOn(onZero, 0);
+                    onMark = GrownPooled(onZero.AsSpan(0, pixelCount), w, h, Smear, pools);
+                }
+                finally
+                {
+                    pools.Bools.Return(onZero);
+                }
+
+                var onHalf = pools.Bools.Rent(pixelCount);
+                try
+                {
+                    FillOn(onHalf, HalfSolid);
+                    dense = GrownPooled(onHalf.AsSpan(0, pixelCount), w, h, 1, pools);
+                }
+                finally
+                {
+                    pools.Bools.Return(onHalf);
+                }
+            }
+
+            Span<int> level = stackalloc int[3];
             for (var y = 0; y < h; y++)
             {
                 for (var x = 0; x < w; x++)
                 {
-                    on[y * w + x] = opacity[y * paddedWidth + x] > above;
+                    var at = y * paddedWidth + x;
+                    if (mask[at] == 0 || onMark?[y * w + x] == false)
+                    {
+                        continue;
+                    }
+
+                    // In busy art the restorer can take more for hidden than a known mark hides. There the mark comes off by arithmetic.
+                    var i = ((region.Top + y) * width + region.Left + x) * 3;
+                    hidden[y * w + x] = covered[at] > 0.5f;
+                    var thin = dense?[y * w + x] == false && hidden[y * w + x];
+                    hidden[y * w + x] &= !thin;
+                    for (var band = 0; band < 3; band++)
+                    {
+                        level[band] = Level(thin ? (image[band * size + at] - ink[band * size + at]) / (1 - opacity[at]) : clean[band * size + at]);
+                    }
+
+                    if (isKnown && opacity[at] == 0)
+                    {
+                        var brighter = Grey(level[0], level[1], level[2]) - Grey(rgb[i], rgb[i + 1], rgb[i + 2]);
+                        var over = brighter - Math.Clamp(brighter, -MostSmear, MostSmear);
+                        for (var band = 0; over != 0 && band < 3; band++)
+                        {
+                            level[band] = Math.Clamp(level[band] - over, 0, 255);
+                        }
+                    }
+
+                    for (var band = 0; band < 3; band++)
+                    {
+                        changed[y * w + x] |= Math.Abs(level[band] - rgb[i + band]) > Changed;
+                        rgb[i + band] = (byte)level[band];
+                    }
                 }
             }
 
-            return on;
-        }
-
-        bool Step(int one, int other)
-        {
-            var step = Math.Abs(opacity[one] - opacity[other]);
-            for (var band = 0; band < 3; band++)
+            if (isKnown)
             {
-                step = Math.Max(step, Math.Abs(ink[band * size + one] - ink[band * size + other]));
-            }
-
-            return step > EdgeStep;
-        }
-    }
-
-    /// <summary>As <see cref="Restore(InferenceSession, Span{byte}, int, Region)"/>, square by square. Each one sees the page as it was round it.</summary>
-    private static (bool[] Hidden, bool[] Changed) RestoreInParts(InferenceSession session, Span<byte> rgb, int width, Region region)
-    {
-        var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
-        var before = Cut(rgb, width, region);
-        var (hidden, changed) = (new bool[w * h], new bool[w * h]);
-        for (var y0 = 0; y0 < h; y0 += RestorerSide)
-        {
-            for (var x0 = 0; x0 < w; x0 += RestorerSide)
-            {
-                var (x1, y1) = (Math.Min(w, x0 + RestorerSide), Math.Min(h, y0 + RestorerSide));
-                var part = new Region(Math.Max(0, x0 - Context), Math.Max(0, y0 - Context), Math.Min(w, x1 + Context), Math.Min(h, y1 + Context), []);
-                var (partWidth, partHeight) = (part.Right - part.Left, part.Bottom - part.Top);
-                foreach (var spot in region.Spots)
+                for (var y = 0; y < h; y++)
                 {
-                    var box = spot.Box with { X = spot.Box.X - region.Left - part.Left, Y = spot.Box.Y - region.Top - part.Top };
-                    if (box.X - Margin < partWidth && box.Right + Margin > 0 && box.Y - Margin < partHeight && box.Bottom + Margin > 0)
+                    for (var x = 0; x < w; x++)
                     {
-                        part.Spots.Add(spot with { Box = box, X = spot.X - region.Left - part.Left, Y = spot.Y - region.Top - part.Top });
+                        if (opacity[y * paddedWidth + x] > Solid)
+                        {
+                            hidden[y * w + x] = true;
+                        }
                     }
                 }
 
-                if (part.Spots.Count == 0)
+                // Inside a wide even part a known mark comes off cleanly; only its edges can leave a trace on flat ground.
+                edges = pools.Bools.Rent(pixelCount);
+                edges.AsSpan(0, pixelCount).Clear();
+                for (var y = 0; y < h - 1; y++)
                 {
-                    continue;
+                    for (var x = 0; x < w - 1; x++)
+                    {
+                        var at = y * paddedWidth + x;
+                        if (Step(at, at + 1) || Step(at, at + paddedWidth))
+                        {
+                            edges[y * w + x] = true;
+                        }
+                    }
                 }
 
-                var pixels = Cut(before, w, part);
-                var (partHidden, partChanged) = Restore(session, pixels, partWidth, new Region(0, 0, partWidth, partHeight, part.Spots));
-                for (var y = y0; y < y1; y++)
+                grownEdges = GrownPooled(edges.AsSpan(0, pixelCount), w, h, EdgeReach, pools);
+                for (var i = 0; i < pixelCount; i++)
                 {
-                    var (from, to) = ((y - part.Top) * partWidth + x0 - part.Left, y * w + x0);
-                    pixels.AsSpan(3 * from, 3 * (x1 - x0)).CopyTo(rgb[(3 * ((region.Top + y) * width + region.Left + x0))..]);
-                    partHidden.AsSpan(from, x1 - x0).CopyTo(hidden.AsSpan(to));
-                    partChanged.AsSpan(from, x1 - x0).CopyTo(changed.AsSpan(to));
+                    changed[i] &= grownEdges[i];
                 }
             }
-        }
 
-        return (hidden, changed);
+            var retHidden = hidden;
+            var retChanged = changed;
+            hidden = null;
+            changed = null;
+            return (retHidden, retChanged);
+
+            // The pixels where the known marks are more opaque than a level.
+            void FillOn(bool[] on, float above)
+            {
+                for (var y = 0; y < h; y++)
+                {
+                    for (var x = 0; x < w; x++)
+                    {
+                        on[y * w + x] = opacity[y * paddedWidth + x] > above;
+                    }
+                }
+            }
+
+            bool Step(int one, int other)
+            {
+                var step = Math.Abs(opacity[one] - opacity[other]);
+                for (var band = 0; band < 3; band++)
+                {
+                    step = Math.Max(step, Math.Abs(ink[band * size + one] - ink[band * size + other]));
+                }
+
+                return step > EdgeStep;
+            }
+        }
+        finally
+        {
+            pools.Floats.Return(image);
+            pools.Floats.Return(mask);
+            pools.Floats.Return(ink);
+            pools.Floats.Return(opacity);
+            if (onMark is not null) pools.Bools.Return(onMark);
+            if (dense is not null) pools.Bools.Return(dense);
+            if (edges is not null) pools.Bools.Return(edges);
+            if (grownEdges is not null) pools.Bools.Return(grownEdges);
+            if (hidden is not null) pools.Bools.Return(hidden);
+            if (changed is not null) pools.Bools.Return(changed);
+        }
+    }
+
+    /// <summary>As <see cref="Restore(InferenceSession, Span{byte}, int, Region, ScratchPools)"/>, square by square. Each one sees the page as it was round it.</summary>
+    private static (bool[] Hidden, bool[] Changed) RestoreInParts(InferenceSession session, Span<byte> rgb, int width, Region region, ScratchPools pools)
+    {
+        var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
+        var pixelCount = w * h;
+        var before = CutPooled(rgb, width, region, pools);
+        var hidden = pools.Bools.Rent(pixelCount);
+        var changed = pools.Bools.Rent(pixelCount);
+        hidden.AsSpan(0, pixelCount).Clear();
+        changed.AsSpan(0, pixelCount).Clear();
+        try
+        {
+            for (var y0 = 0; y0 < h; y0 += RestorerSide)
+            {
+                for (var x0 = 0; x0 < w; x0 += RestorerSide)
+                {
+                    var (x1, y1) = (Math.Min(w, x0 + RestorerSide), Math.Min(h, y0 + RestorerSide));
+                    var part = new Region(Math.Max(0, x0 - Context), Math.Max(0, y0 - Context), Math.Min(w, x1 + Context), Math.Min(h, y1 + Context), []);
+                    var (partWidth, partHeight) = (part.Right - part.Left, part.Bottom - part.Top);
+                    foreach (var spot in region.Spots)
+                    {
+                        var box = spot.Box with { X = spot.Box.X - region.Left - part.Left, Y = spot.Box.Y - region.Top - part.Top };
+                        if (box.X - Margin < partWidth && box.Right + Margin > 0 && box.Y - Margin < partHeight && box.Bottom + Margin > 0)
+                        {
+                            part.Spots.Add(spot with { Box = box, X = spot.X - region.Left - part.Left, Y = spot.Y - region.Top - part.Top });
+                        }
+                    }
+
+                    if (part.Spots.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var pixels = CutPooled(before.AsSpan(0, 3 * pixelCount), w, part, pools);
+                    bool[]? partHidden = null;
+                    bool[]? partChanged = null;
+                    try
+                    {
+                        (partHidden, partChanged) = Restore(session, pixels.AsSpan(0, 3 * partWidth * partHeight), partWidth, new Region(0, 0, partWidth, partHeight, part.Spots), pools);
+                        for (var y = y0; y < y1; y++)
+                        {
+                            var (from, to) = ((y - part.Top) * partWidth + x0 - part.Left, y * w + x0);
+                            pixels.AsSpan(3 * from, 3 * (x1 - x0)).CopyTo(rgb[(3 * ((region.Top + y) * width + region.Left + x0))..]);
+                            partHidden.AsSpan(from, x1 - x0).CopyTo(hidden.AsSpan(to));
+                            partChanged.AsSpan(from, x1 - x0).CopyTo(changed.AsSpan(to));
+                        }
+                    }
+                    finally
+                    {
+                        pools.Bytes.Return(pixels);
+                        if (partHidden is not null) pools.Bools.Return(partHidden);
+                        if (partChanged is not null) pools.Bools.Return(partChanged);
+                    }
+                }
+            }
+
+            var retHidden = hidden;
+            var retChanged = changed;
+            hidden = null!;
+            changed = null!;
+            return (retHidden, retChanged);
+        }
+        finally
+        {
+            pools.Bytes.Return(before);
+            if (hidden is not null) pools.Bools.Return(hidden);
+            if (changed is not null) pools.Bools.Return(changed);
+        }
     }
 
     /// <summary>Lays a known mark over the ones already in the region's planes.</summary>
-    private static void Lay(WatermarkSpot spot, Region region, float[] ink, float[] opacity, int stride, int width, int height)
+    private static void Lay(WatermarkSpot spot, Region region, float[] ink, float[] opacity, int planeSize, int stride, int width, int height)
     {
         if (spot.Ink is not { } mark)
         {
@@ -944,15 +1134,16 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
                 opacity[at] = 1 - (1 - opacity[at]) * through;
                 for (var band = 0; band < 3; band++)
                 {
-                    ink[band * opacity.Length + at] = ink[band * opacity.Length + at] * through + mark.Colour[3 * from + band] / 255f;
+                    ink[band * planeSize + at] = ink[band * planeSize + at] * through + mark.Colour[3 * from + band] / 255f;
                 }
             }
         }
     }
 
-    private static bool[] Grown(bool[] on, int width, int height, int by)
+    private static bool[] GrownPooled(ReadOnlySpan<bool> on, int width, int height, int by, ScratchPools pools)
     {
-        var grown = new bool[on.Length];
+        var grown = pools.Bools.Rent(on.Length);
+        grown.AsSpan(0, on.Length).Clear();
         for (var at = 0; at < on.Length; at++)
         {
             if (on[at])
@@ -969,65 +1160,75 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     }
 
     /// <summary>Adds the changed pixels on flat ground to <paramref name="hidden"/>, by the spread of the brightness in a window round each.</summary>
-    private static void AddFlat(ReadOnlySpan<byte> rgb, int width, Region region, bool[] changed, bool[] hidden)
+    private static void AddFlat(ReadOnlySpan<byte> rgb, int width, Region region, bool[] changed, bool[] hidden, ScratchPools pools)
     {
         var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
+        bool[]? grownChanged = null;
+        var activeChanged = changed;
         if (region.Spots[0].Ink is not null)
         {
             // The page's compression smears a mark's edge past the mark, which shows on flat ground only.
-            changed = Grown(changed, w, h, Grow - GrowKnown);
+            grownChanged = GrownPooled(changed.AsSpan(0, w * h), w, h, Grow - GrowKnown, pools);
+            activeChanged = grownChanged;
         }
 
-        var sums = new long[w];
-        var squares = new long[w];
-        var rows = 0;
-        for (var y = -Reach; y < h; y++)
+        try
         {
-            Row(rgb, y + Reach, 1);
-            Row(rgb, y - Reach - 1, -1);
-            if (y < 0)
+            Span<long> sums = w <= 512 ? stackalloc long[w] : new long[w];
+            Span<long> squares = w <= 512 ? stackalloc long[w] : new long[w];
+            var rows = 0;
+            for (var y = -Reach; y < h; y++)
             {
-                continue;
+                Row(rgb, y + Reach, 1, sums, squares);
+                Row(rgb, y - Reach - 1, -1, sums, squares);
+                if (y < 0)
+                {
+                    continue;
+                }
+
+                var (sum, square) = (0L, 0L);
+                for (var x = -Reach; x < w; x++)
+                {
+                    if (x + Reach < w)
+                    {
+                        sum += sums[x + Reach];
+                        square += squares[x + Reach];
+                    }
+
+                    if (x - Reach > 0)
+                    {
+                        sum -= sums[x - Reach - 1];
+                        square -= squares[x - Reach - 1];
+                    }
+
+                    if (x >= 0 && activeChanged[y * w + x])
+                    {
+                        long count = rows * (Math.Min(w - 1, x + Reach) - Math.Max(0, x - Reach) + 1);
+                        hidden[y * w + x] |= square * count - sum * sum < Flat * Flat * count * count;
+                    }
+                }
             }
 
-            var (sum, square) = (0L, 0L);
-            for (var x = -Reach; x < w; x++)
+            void Row(ReadOnlySpan<byte> pixels, int y, int sign, Span<long> rowSums, Span<long> rowSquares)
             {
-                if (x + Reach < w)
+                if (y < 0 || y >= h)
                 {
-                    sum += sums[x + Reach];
-                    square += squares[x + Reach];
+                    return;
                 }
 
-                if (x - Reach > 0)
+                rows += sign;
+                var row = pixels.Slice(((region.Top + y) * width + region.Left) * 3, w * 3);
+                for (var x = 0; x < w; x++)
                 {
-                    sum -= sums[x - Reach - 1];
-                    square -= squares[x - Reach - 1];
-                }
-
-                if (x >= 0 && changed[y * w + x])
-                {
-                    long count = rows * (Math.Min(w - 1, x + Reach) - Math.Max(0, x - Reach) + 1);
-                    hidden[y * w + x] |= square * count - sum * sum < Flat * Flat * count * count;
+                    var grey = Grey(row[x * 3], row[x * 3 + 1], row[x * 3 + 2]);
+                    rowSums[x] += sign * grey;
+                    rowSquares[x] += sign * grey * grey;
                 }
             }
         }
-
-        void Row(ReadOnlySpan<byte> pixels, int y, int sign)
+        finally
         {
-            if (y < 0 || y >= h)
-            {
-                return;
-            }
-
-            rows += sign;
-            var row = pixels.Slice(((region.Top + y) * width + region.Left) * 3, w * 3);
-            for (var x = 0; x < w; x++)
-            {
-                var grey = Grey(row[x * 3], row[x * 3 + 1], row[x * 3 + 2]);
-                sums[x] += sign * grey;
-                squares[x] += sign * grey * grey;
-            }
+            if (grownChanged is not null) pools.Bools.Return(grownChanged);
         }
     }
 
@@ -1039,105 +1240,134 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     /// Paints the hidden pixels of one mark from what surrounds them. They are cleared from
     /// <paramref name="hidden"/>, so marks that overlap are painted once. False when there was something to paint and no filler.
     /// </summary>
-    private bool Fill(Span<byte> rgb, int width, int height, Region region, WatermarkSpot spot, bool[] hidden)
+    private bool Fill(Span<byte> rgb, int width, int height, Region region, WatermarkSpot spot, bool[] hidden, ScratchPools pools)
     {
-        if (Hole(width, height, region, spot, hidden) is not { } hole)
+        if (Hole(width, height, region, spot, hidden, pools) is not { } hole)
         {
             return true;
         }
 
-        using var use = _filler.Use();
-        if (use is null)
+        try
         {
-            return false;
-        }
-
-        // A mark too large for the filler is shown to it smaller: this many page pixels as FillerSide of its own.
-        var side = Math.Max(FillerSide, Math.Max(hole.Width, hole.Height) + 2 * Context);
-        var (across, down) = (Seen(hole.Width), Seen(hole.Height));
-        var (left, top) = (Start(hole.X, hole.Width, across, width), Start(hole.Y, hole.Height, down, height));
-        var image = new float[3 * across * down];
-        var mask = new float[across * down];
-        for (var y = 0; y < down; y++)
-        {
-            var (y0, y1) = (y * side / FillerSide, (y + 1) * side / FillerSide);
-            for (var x = 0; x < across; x++)
+            using var use = _filler.Use();
+            if (use is null)
             {
-                var (x0, x1) = (x * side / FillerSide, (x + 1) * side / FillerSide);
-                var (r, g, b, any) = (0, 0, 0, false);
-                for (var sy = y0; sy < y1; sy++)
+                return false;
+            }
+
+            // A mark too large for the filler is shown to it smaller: this many page pixels as FillerSide of its own.
+            var side = Math.Max(FillerSide, Math.Max(hole.Width, hole.Height) + 2 * Context);
+            var (across, down) = (Seen(hole.Width), Seen(hole.Height));
+            var (left, top) = (Start(hole.X, hole.Width, across, width), Start(hole.Y, hole.Height, down, height));
+            var planeSize = across * down;
+            var image = pools.Floats.Rent(3 * planeSize);
+            var mask = pools.Floats.Rent(planeSize);
+            float[]? paint = null;
+            byte[]? page = null;
+            bool[]? on = null;
+            try
+            {
+                for (var y = 0; y < down; y++)
                 {
-                    var row = Math.Min(top + sy, height - 1) * width;
-                    for (var sx = x0; sx < x1; sx++)
+                    var (y0, y1) = (y * side / FillerSide, (y + 1) * side / FillerSide);
+                    for (var x = 0; x < across; x++)
                     {
-                        var i = (row + Math.Min(left + sx, width - 1)) * 3;
-                        r += rgb[i];
-                        g += rgb[i + 1];
-                        b += rgb[i + 2];
-                        any |= hole.Has(left + sx, top + sy);
+                        var (x0, x1) = (x * side / FillerSide, (x + 1) * side / FillerSide);
+                        var (r, g, b, any) = (0, 0, 0, false);
+                        for (var sy = y0; sy < y1; sy++)
+                        {
+                            var row = Math.Min(top + sy, height - 1) * width;
+                            for (var sx = x0; sx < x1; sx++)
+                            {
+                                var i = (row + Math.Min(left + sx, width - 1)) * 3;
+                                r += rgb[i];
+                                g += rgb[i + 1];
+                                b += rgb[i + 2];
+                                any |= hole.Has(left + sx, top + sy);
+                            }
+                        }
+
+                        var at = y * across + x;
+                        var full = 255f * (y1 - y0) * (x1 - x0);
+                        image[at] = r / full;
+                        image[planeSize + at] = g / full;
+                        image[2 * planeSize + at] = b / full;
+                        mask[at] = any ? 1 : 0;
                     }
                 }
 
-                var at = y * across + x;
-                var full = 255f * (y1 - y0) * (x1 - x0);
-                image[at] = r / full;
-                image[mask.Length + at] = g / full;
-                image[2 * mask.Length + at] = b / full;
-                mask[at] = any ? 1 : 0;
-            }
-        }
-
-        using var pixels = OrtValue.CreateTensorValueFromMemory(image, [1, 3, down, across]);
-        using var where = OrtValue.CreateTensorValueFromMemory(mask, [1, 1, down, across]);
-        using var run = new RunOptions();
-        using var result = use.Session.Run(run, ["img", "hole_mask"], [pixels, where], use.Session.OutputNames);
-        var painted = result[0].GetTensorDataAsSpan<float>();
-        var step = (float)FillerSide / side;
-        var (x0Page, y0Page) = (Math.Max(0, hole.X - WatermarkTint.Rim), Math.Max(0, hole.Y - WatermarkTint.Rim));
-        var (w, h) = (Math.Min(width, hole.X + hole.Width + WatermarkTint.Rim) - x0Page, Math.Min(height, hole.Y + hole.Height + WatermarkTint.Rim) - y0Page);
-        var (paint, page, on) = (new float[3 * w * h], new byte[3 * w * h], new bool[w * h]);
-        for (var y = 0; y < h; y++)
-        {
-            rgb.Slice(((y0Page + y) * width + x0Page) * 3, 3 * w).CopyTo(page.AsSpan(3 * y * w));
-            for (var x = 0; x < w; x++)
-            {
-                on[y * w + x] = hole.Has(x0Page + x, y0Page + y);
-                var (fx, fy) = ((x0Page + x - left + 0.5f) * step - 0.5f, (y0Page + y - top + 0.5f) * step - 0.5f);
-                for (var band = 0; on[y * w + x] && band < 3; band++)
+                using var pixels = OrtValue.CreateTensorValueFromMemory(
+                    OrtMemoryInfo.DefaultInstance, image.AsMemory(0, 3 * planeSize), [1, 3, down, across]);
+                using var where = OrtValue.CreateTensorValueFromMemory(
+                    OrtMemoryInfo.DefaultInstance, mask.AsMemory(0, planeSize), [1, 1, down, across]);
+                using var run = new RunOptions();
+                using var result = use.Session.Run(run, ["img", "hole_mask"], [pixels, where], use.Session.OutputNames);
+                var painted = result[0].GetTensorDataAsSpan<float>();
+                var step = (float)FillerSide / side;
+                var (x0Page, y0Page) = (Math.Max(0, hole.X - WatermarkTint.Rim), Math.Max(0, hole.Y - WatermarkTint.Rim));
+                var (w, h) = (Math.Min(width, hole.X + hole.Width + WatermarkTint.Rim) - x0Page, Math.Min(height, hole.Y + hole.Height + WatermarkTint.Rim) - y0Page);
+                var pixelCount = w * h;
+                var channelCount = 3 * pixelCount;
+                paint = pools.Floats.Rent(channelCount);
+                page = pools.Bytes.Rent(channelCount);
+                on = pools.Bools.Rent(pixelCount);
+                paint.AsSpan(0, channelCount).Clear();
+                for (var y = 0; y < h; y++)
                 {
-                    paint[3 * (y * w + x) + band] = 255 * Sample(painted.Slice(band * mask.Length, mask.Length), fx, fy);
+                    rgb.Slice(((y0Page + y) * width + x0Page) * 3, 3 * w).CopyTo(page.AsSpan(3 * y * w));
+                    for (var x = 0; x < w; x++)
+                    {
+                        on[y * w + x] = hole.Has(x0Page + x, y0Page + y);
+                        var (fx, fy) = ((x0Page + x - left + 0.5f) * step - 0.5f, (y0Page + y - top + 0.5f) * step - 0.5f);
+                        for (var band = 0; on[y * w + x] && band < 3; band++)
+                        {
+                            paint[3 * (y * w + x) + band] = 255 * Sample(painted.Slice(band * planeSize, planeSize), fx, fy);
+                        }
+                    }
                 }
-            }
-        }
 
-        WatermarkTint.Match(paint, page, on, w, h);
-        for (var i = 0; i < paint.Length; i++)
-        {
-            if (on[i / 3])
+                WatermarkTint.Match(paint.AsSpan(0, channelCount), page.AsSpan(0, channelCount), on.AsSpan(0, pixelCount), w, h);
+                for (var i = 0; i < channelCount; i++)
+                {
+                    if (on[i / 3])
+                    {
+                        rgb[((y0Page + i / 3 / w) * width + x0Page + i / 3 % w) * 3 + i % 3] = Level(paint[i] / 255);
+                    }
+                }
+
+                return true;
+            }
+            finally
             {
-                rgb[((y0Page + i / 3 / w) * width + x0Page + i / 3 % w) * 3 + i % 3] = Level(paint[i] / 255);
+                pools.Floats.Return(image);
+                pools.Floats.Return(mask);
+                if (paint is not null) pools.Floats.Return(paint);
+                if (page is not null) pools.Bytes.Return(page);
+                if (on is not null) pools.Bools.Return(on);
+            }
+
+            int Seen(int length) => Math.Min(FillerSide, RoundUp((int)Math.Ceiling((length + 2 * Context) * (double)FillerSide / side), FillerStep));
+
+            // What it sees lies round the hole, moved to stay on the page where the page is large enough.
+            int Start(int from, int length, int seen, int limit)
+            {
+                var span = seen * side / FillerSide;
+                return limit <= span ? 0 : Math.Clamp(from + (length - span) / 2, 0, limit - span);
+            }
+
+            float Sample(ReadOnlySpan<float> plane, float x, float y)
+            {
+                var (x0, y0) = (Math.Clamp((int)MathF.Floor(x), 0, across - 1), Math.Clamp((int)MathF.Floor(y), 0, down - 1));
+                var (x1, y1) = (Math.Min(x0 + 1, across - 1), Math.Min(y0 + 1, down - 1));
+                var (dx, dy) = (Math.Clamp(x - x0, 0, 1), Math.Clamp(y - y0, 0, 1));
+                var above = plane[y0 * across + x0] * (1 - dx) + plane[y0 * across + x1] * dx;
+                var below = plane[y1 * across + x0] * (1 - dx) + plane[y1 * across + x1] * dx;
+                return above * (1 - dy) + below * dy;
             }
         }
-
-        return true;
-
-        int Seen(int length) => Math.Min(FillerSide, RoundUp((int)Math.Ceiling((length + 2 * Context) * (double)FillerSide / side), FillerStep));
-
-        // What it sees lies round the hole, moved to stay on the page where the page is large enough.
-        int Start(int from, int length, int seen, int limit)
+        finally
         {
-            var span = seen * side / FillerSide;
-            return limit <= span ? 0 : Math.Clamp(from + (length - span) / 2, 0, limit - span);
-        }
-
-        float Sample(ReadOnlySpan<float> plane, float x, float y)
-        {
-            var (x0, y0) = (Math.Clamp((int)MathF.Floor(x), 0, across - 1), Math.Clamp((int)MathF.Floor(y), 0, down - 1));
-            var (x1, y1) = (Math.Min(x0 + 1, across - 1), Math.Min(y0 + 1, down - 1));
-            var (dx, dy) = (Math.Clamp(x - x0, 0, 1), Math.Clamp(y - y0, 0, 1));
-            var above = plane[y0 * across + x0] * (1 - dx) + plane[y0 * across + x1] * dx;
-            var below = plane[y1 * across + x0] * (1 - dx) + plane[y1 * across + x1] * dx;
-            return above * (1 - dy) + below * dy;
+            pools.Bools.Return(hole.On);
         }
     }
 
@@ -1147,7 +1377,7 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         public bool Has(int x, int y) => x >= X && y >= Y && x < X + Width && y < Y + Height && On[(y - Y) * Width + x - X];
     }
 
-    private static Holes? Hole(int width, int height, Region region, WatermarkSpot spot, bool[] hidden)
+    private static Holes? Hole(int width, int height, Region region, WatermarkSpot spot, bool[] hidden, ScratchPools pools)
     {
         var box = spot.Box;
         var grow = spot.Ink is null ? Grow : GrowKnown;
@@ -1175,58 +1405,93 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         points.ForEach(p => hidden[(p.Y - region.Top) * stride + p.X - region.Left] = false);
         var (x0, y0) = (Math.Max(0, points.Min(p => p.X) - grow), Math.Max(0, points.Min(p => p.Y) - grow));
         var (x1, y1) = (Math.Min(width, points.Max(p => p.X) + grow + 1), Math.Min(height, points.Max(p => p.Y) + grow + 1));
-        var on = new bool[(x1 - x0) * (y1 - y0)];
-        foreach (var (px, py) in points)
+        var holeWidth = x1 - x0;
+        var holeHeight = y1 - y0;
+        var holeLength = holeWidth * holeHeight;
+        var on = pools.Bools.Rent(holeLength);
+        try
         {
-            var (from, to) = (Math.Max(x0, px - grow), Math.Min(x1, px + grow + 1));
-            for (var y = Math.Max(y0, py - grow); y < Math.Min(y1, py + grow + 1); y++)
+            on.AsSpan(0, holeLength).Clear();
+            foreach (var (px, py) in points)
             {
-                on.AsSpan((y - y0) * (x1 - x0) + from - x0, to - from).Fill(true);
+                var (from, to) = (Math.Max(x0, px - grow), Math.Min(x1, px + grow + 1));
+                for (var y = Math.Max(y0, py - grow); y < Math.Min(y1, py + grow + 1); y++)
+                {
+                    on.AsSpan((y - y0) * holeWidth + from - x0, to - from).Fill(true);
+                }
             }
-        }
 
-        FillGaps(on, x1 - x0, y1 - y0);
-        return new Holes(x0, y0, x1 - x0, y1 - y0, on);
+            FillGaps(on.AsSpan(0, holeLength), holeWidth, holeHeight, pools.Bools);
+            return new Holes(x0, y0, holeWidth, holeHeight, on);
+        }
+        catch
+        {
+            pools.Bools.Return(on);
+            throw;
+        }
     }
 
     /// <summary>Turns on each gap that lies wholly inside the pixels that are on, unless it is large beside them (<see cref="MaxGap"/>).</summary>
-    internal static void FillGaps(bool[] on, int width, int height)
+    internal static void FillGaps(bool[] on, int width, int height) =>
+        FillGaps(on.AsSpan(), width, height, boolPool: null);
+
+    private static void FillGaps(Span<bool> on, int width, int height, ArrayPool<bool>? boolPool)
     {
-        var room = MaxGap * on.Count(p => p);
-        var seen = new bool[on.Length];
-        var gap = new List<int>();
-        for (var start = 0; start < on.Length; start++)
+        var countOn = 0;
+        for (var i = 0; i < on.Length; i++)
         {
-            if (on[start] || seen[start])
-            {
-                continue;
-            }
+            if (on[i]) countOn++;
+        }
 
-            gap.Clear();
-            gap.Add(start);
-            seen[start] = true;
-            var open = false;
-            for (var next = 0; next < gap.Count; next++)
+        var room = MaxGap * countOn;
+        var seen = boolPool is not null ? boolPool.Rent(on.Length) : new bool[on.Length];
+        try
+        {
+            seen.AsSpan(0, on.Length).Clear();
+            var gap = new List<int>();
+            for (var start = 0; start < on.Length; start++)
             {
-                var (y, x) = Math.DivRem(gap[next], width);
-                open |= x == 0 || y == 0 || x == width - 1 || y == height - 1;
-                Visit(x > 0, gap[next] - 1);
-                Visit(x < width - 1, gap[next] + 1);
-                Visit(y > 0, gap[next] - width);
-                Visit(y < height - 1, gap[next] + width);
-            }
+                if (on[start] || seen[start])
+                {
+                    continue;
+                }
 
-            if (!open && gap.Count <= room)
+                gap.Clear();
+                gap.Add(start);
+                seen[start] = true;
+                var open = false;
+                for (var next = 0; next < gap.Count; next++)
+                {
+                    var (y, x) = Math.DivRem(gap[next], width);
+                    open |= x == 0 || y == 0 || x == width - 1 || y == height - 1;
+                    Visit(on, seen, gap, x > 0, gap[next] - 1);
+                    Visit(on, seen, gap, x < width - 1, gap[next] + 1);
+                    Visit(on, seen, gap, y > 0, gap[next] - width);
+                    Visit(on, seen, gap, y < height - 1, gap[next] + width);
+                }
+
+                if (!open && gap.Count <= room)
+                {
+                    for (var i = 0; i < gap.Count; i++)
+                    {
+                        on[gap[i]] = true;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (boolPool is not null)
             {
-                gap.ForEach(at => on[at] = true);
+                boolPool.Return(seen);
             }
         }
 
-        void Visit(bool inside, int at)
+        static void Visit(ReadOnlySpan<bool> mask, bool[] visited, List<int> gap, bool inside, int at)
         {
-            if (inside && !on[at] && !seen[at])
+            if (inside && !mask[at] && !visited[at])
             {
-                seen[at] = true;
+                visited[at] = true;
                 gap.Add(at);
             }
         }
@@ -1259,7 +1524,16 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             _finding.Release();
         }
 
-        return released | _judge.ReleaseIfIdle(idleFor) | _learner.ReleaseIfIdle(idleFor) | _restorer.ReleaseIfIdle(idleFor) | _filler.ReleaseIfIdle(idleFor);
+        var modelsReleased = _judge.ReleaseIfIdle(idleFor) | _learner.ReleaseIfIdle(idleFor) | _restorer.ReleaseIfIdle(idleFor) | _filler.ReleaseIfIdle(idleFor);
+        if (_scratchUsed is { } scratchAt && Environment.TickCount64 - scratchAt >= idleFor.TotalMilliseconds
+            && !_detector.IsRunning && !_judge.IsRunning && !_learner.IsRunning && !_restorer.IsRunning && !_filler.IsRunning)
+        {
+            _scratch = new ScratchPools();
+            _scratchUsed = null;
+            released = true;
+        }
+
+        return released | modelsReleased;
     }
 
     private static ArrayPool<float> NewRoom() => ArrayPool<float>.Create(1 << 23, 24);
@@ -1271,6 +1545,17 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         _learner.Dispose();
         _restorer.Dispose();
         _filler.Dispose();
+        _scratch = new ScratchPools();
+        _scratchUsed = null;
+    }
+
+    private sealed class ScratchPools
+    {
+        // Bounded instance-scoped pools dropped on idle unload so large restore buffers never pin
+        // per-thread buckets inside ArrayPool<T>.Shared.
+        public ArrayPool<float> Floats { get; } = ArrayPool<float>.Create(1 << 22, 8);
+        public ArrayPool<byte> Bytes { get; } = ArrayPool<byte>.Create(1 << 22, 8);
+        public ArrayPool<bool> Bools { get; } = ArrayPool<bool>.Create(1 << 21, 8);
     }
 
     /// <summary>
@@ -1286,6 +1571,17 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         private long _lastUsed;
 
         public bool Failed { get; private set; }
+
+        public bool IsRunning
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _running > 0;
+                }
+            }
+        }
 
         public Lease? Use()
         {

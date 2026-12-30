@@ -270,4 +270,35 @@ public class WatermarkNetTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void Pooled_restore_scratch_buffers_keep_output_bit_identical_and_reduce_allocations()
+    {
+        using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        var mark = Marks[1];
+        byte[] firstOutput;
+        using (var first = Raster.DecodeNative(Page("2")))
+        {
+            Assert.True(net.Restore(first.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+            firstOutput = first.WritableSpan.ToArray();
+        }
+
+        // Second restore reuses pooled scratch buffers and must match the first pass bit for bit.
+        using var second = Raster.DecodeNative(Page("2"));
+        var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(net.Restore(second.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+        var warmAlloc = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+        Assert.Equal(firstOutput, second.WritableSpan.ToArray());
+
+        // Compare against a fresh instance that allocates its pools cold.
+        using var fresh = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        using var third = Raster.DecodeNative(Page("2"));
+        var coldBefore = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(fresh.Restore(third.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+        var coldAlloc = GC.GetAllocatedBytesForCurrentThread() - coldBefore;
+        Assert.Equal(firstOutput, third.WritableSpan.ToArray());
+        Assert.True(warmAlloc < coldAlloc, $"Expected warm pooled allocations ({warmAlloc}) < cold ({coldAlloc})");
+
+        Assert.True(net.ReleaseIfIdle(TimeSpan.Zero));
+    }
 }

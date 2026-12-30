@@ -354,6 +354,7 @@ public sealed class TextEmbedder(
                 _tokenizer = null;
                 ActiveProvider = null;
                 DropMappedPages();
+                ClearRecent();
                 Interlocked.Exchange(ref _failedUntilTicks, 0);
                 logger.LogInformation("Text embedder reset; will reload on next use");
             }
@@ -422,6 +423,7 @@ public sealed class TextEmbedder(
                 _tokenizer = null;
                 ActiveProvider = null;
                 DropMappedPages();
+                ClearRecent();
                 logger.LogInformation(
                     "Unloaded the text embedder after {Minutes:F0} idle minute(s); it reloads on next use",
                     idle.TotalMinutes);
@@ -573,6 +575,25 @@ public sealed class TextEmbedder(
     private const int RememberedBatches = 8;
 
     private readonly Queue<(string Key, float[][] Vectors)> _recent = new();
+
+    internal int RecentCount
+    {
+        get
+        {
+            lock (_recent)
+            {
+                return _recent.Count;
+            }
+        }
+    }
+
+    private void ClearRecent()
+    {
+        lock (_recent)
+        {
+            _recent.Clear();
+        }
+    }
 
     /// <summary>Embeds one text, typically a search query.</summary>
     public float[] Embed(string text) => EmbedQueries([text])[0];

@@ -97,6 +97,8 @@ public static class ArchivePageConverter
         var expanded = 0L;
         var pending = new Queue<Pending>();
         var sameOrder = false;
+        var bailedNotSmaller = false;
+        var maxAllowedBytes = sourceBytes * (1 - PageConversion.MinFileSaving);
         using var encodes = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         ArchiveConversionResult Result(ArchiveConversionOutcome outcome, long resultBytes = 0) => new(
@@ -112,6 +114,51 @@ public static class ArchivePageConverter
                 if (order.Count == 0)
                 {
                     return Result(ArchiveConversionOutcome.NoPages);
+                }
+
+                // When no probe ran ahead of ConvertAsync on a multi-page archive without splitting,
+                // probe up to 3 middle-third pages first so NotSmaller archives bail out in 2-3 pages
+                // while genuinely compressible archives carry the probed pages straight into the write.
+                if (probed is null && settings.SplitHeight is null && !settings.SplitOnly && order.Count >= 6)
+                {
+                    var picked = MiddleEntries(source, 3, ct);
+                    try
+                    {
+                        var (worth, probedKept, probedRejected) = await ProbePickedCoreAsync(picked, settings, ct);
+                        if (!worth)
+                        {
+                            foreach (var page in probedKept)
+                            {
+                                converted++;
+                                sourceFormats.Add(page.Page.SourceFormat);
+                                resultFormats.Add(page.Page.Extension.TrimStart('.'));
+                            }
+
+                            foreach (var page in probedRejected)
+                            {
+                                kept++;
+                                if (page.Skipped is { } skip)
+                                {
+                                    skipped[skip] = skipped.GetValueOrDefault(skip) + 1;
+                                }
+
+                                sourceFormats.Add(page.SourceFormat);
+                                resultFormats.Add(page.SourceFormat);
+                            }
+
+                            return Result(ArchiveConversionOutcome.NotSmaller);
+                        }
+
+                        if (probedKept.Count > 0)
+                        {
+                            probed = probedKept.GroupBy(p => p.Name, StringComparer.Ordinal)
+                                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+                        }
+                    }
+                    finally
+                    {
+                        Dispose(picked);
+                    }
                 }
 
                 var pages = order.ToHashSet(StringComparer.Ordinal);
@@ -220,6 +267,8 @@ public static class ArchivePageConverter
                 var lastSlotLimit = ImageWorkGate.ConversionLimit;
                 var lastSaturatesCores = false;
 
+                var canBailNotSmaller = settings.SplitHeight is null && !settings.SplitOnly && order.Count >= 6;
+
                 async Task DrainHeadAsync()
                 {
                     var head = pending.Peek();
@@ -229,11 +278,17 @@ public static class ArchivePageConverter
                     {
                         pendingPages--;
                     }
+
+                    if (canBailNotSmaller && pieces.Count == 0 && output.Length > maxAllowedBytes)
+                    {
+                        bailedNotSmaller = true;
+                        await encodes.CancelAsync();
+                    }
                 }
 
                 async Task DrainCompletedHeadsAsync()
                 {
-                    while (pending.TryPeek(out var head) && (head.Page is null || head.Page.IsCompleted))
+                    while (!bailedNotSmaller && pending.TryPeek(out var head) && (head.Page is null || head.Page.IsCompleted))
                     {
                         await DrainHeadAsync();
                     }
@@ -259,6 +314,11 @@ public static class ArchivePageConverter
                 foreach (var entry in source.Entries)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (bailedNotSmaller)
+                    {
+                        break;
+                    }
+
                     if (entry.FullName.EndsWith('/'))
                     {
                         pending.Enqueue(new Pending(entry, null, null, null, IsDirectory: true));
@@ -269,11 +329,16 @@ public static class ArchivePageConverter
                     if (isPage)
                     {
                         await DrainCompletedHeadsAsync();
+                        if (bailedNotSmaller)
+                        {
+                            break;
+                        }
+
                         var preSlotLimit = lastSlotLimit == 1 && !lastSaturatesCores
                             ? Math.Min(ImageWorkGate.ConversionLimit, 2)
                             : lastSlotLimit;
                         var preMaxPending = preSlotLimit > 1 ? preSlotLimit + 1 : 1;
-                        while (pendingPages > 0 && (
+                        while (!bailedNotSmaller && pendingPages > 0 && (
                             pendingPages >= preMaxPending ||
                             Volatile.Read(ref activeEncodes) >= preSlotLimit))
                         {
@@ -287,6 +352,11 @@ public static class ArchivePageConverter
                             }
 
                             await DrainCompletedHeadsAsync();
+                        }
+
+                        if (bailedNotSmaller)
+                        {
+                            break;
                         }
                     }
 
@@ -320,7 +390,7 @@ public static class ArchivePageConverter
                         var incomingSlots = ImageWorkGate.InFlightSlotsFor(weight, background: true);
                         var incomingMaxPending = incomingSlots > 1 ? incomingSlots + 1 : 1;
 
-                        while (pendingPages > 0 && (
+                        while (!bailedNotSmaller && pendingPages > 0 && (
                             pendingPages >= incomingMaxPending ||
                             Volatile.Read(ref activeEncodes) >= incomingSlots ||
                             Volatile.Read(ref activeMegabytes) + weight.Megabytes > ImageWorkGate.BackgroundConversionBudgetMegabytes))
@@ -335,6 +405,12 @@ public static class ArchivePageConverter
                             }
 
                             await DrainCompletedHeadsAsync();
+                        }
+
+                        if (bailedNotSmaller)
+                        {
+                            raw.Dispose();
+                            break;
                         }
 
                         var jxlThreads = ImageWorkGate.JxlThreadsFor(weight, background: true);
@@ -388,33 +464,40 @@ public static class ArchivePageConverter
                     pending.Enqueue(new Pending(entry, null, raw, page, IsDirectory: false));
                 }
 
-                while (pending.Count > 0)
+                while (!bailedNotSmaller && pending.Count > 0)
                 {
                     await DrainHeadAsync();
                 }
 
-                if (comicInfo is var (infoEntry, infoBytes))
+                if (bailedNotSmaller)
                 {
-                    var newCount = order.Count + pieces.Values.Sum(n => n - 1);
-                    var created = target.CreateEntry(infoEntry.FullName);
-                    created.LastWriteTime = infoEntry.LastWriteTime;
-                    written.Add(infoEntry.FullName);
-                    await using var stream = created.Open();
-                    await stream.WriteAsync(pieces.Count > 0 ? WithPageCount(infoBytes, newCount, pieces) : infoBytes, ct);
+                    target.Dispose();
                 }
-
-                // On disk before any rename, so a crash never leaves a renamed archive whose data never
-                // landed, and clean, so the caller can drop it from the page cache. A copy that will not
-                // be kept is not worth the flush.
-                target.Dispose();
-                sameOrder = converted > 0 && SameOrder(order, renamed, written);
-                if (sameOrder && (pieces.Count > 0 || output.Length <= sourceBytes * (1 - PageConversion.MinFileSaving)))
+                else
                 {
-                    output.Flush(flushToDisk: true);
+                    if (comicInfo is var (infoEntry, infoBytes))
+                    {
+                        var newCount = order.Count + pieces.Values.Sum(n => n - 1);
+                        var created = target.CreateEntry(infoEntry.FullName);
+                        created.LastWriteTime = infoEntry.LastWriteTime;
+                        written.Add(infoEntry.FullName);
+                        await using var stream = created.Open();
+                        await stream.WriteAsync(pieces.Count > 0 ? WithPageCount(infoBytes, newCount, pieces) : infoBytes, ct);
+                    }
+
+                    // On disk before any rename, so a crash never leaves a renamed archive whose data never
+                    // landed, and clean, so the caller can drop it from the page cache. A copy that will not
+                    // be kept is not worth the flush.
+                    target.Dispose();
+                    sameOrder = converted > 0 && SameOrder(order, renamed, written);
+                    if (sameOrder && (pieces.Count > 0 || output.Length <= maxAllowedBytes))
+                    {
+                        output.Flush(flushToDisk: true);
+                    }
                 }
             }
 
-            if (converted == 0)
+            if (bailedNotSmaller || converted == 0)
             {
                 TryDelete(partial);
                 return Result(ArchiveConversionOutcome.NotSmaller);
@@ -634,12 +717,13 @@ public static class ArchivePageConverter
                     return new ArchiveProbe(false, []);
                 }
 
-                picked = MiddleEntries(zip, 2, ct);
+                picked = MiddleEntries(zip, 3, ct);
             }
 
             try
             {
-                return await ProbePickedAsync(picked, settings, ct);
+                var (worth, kept, _) = await ProbePickedCoreAsync(picked, settings, ct);
+                return worth ? new ArchiveProbe(true, kept) : new ArchiveProbe(false, []);
             }
             finally
             {
@@ -654,20 +738,29 @@ public static class ArchivePageConverter
     }
 
     /// <summary>
-    /// Encodes the picked pages at once, as the full pass would; the first one that clears the floor
-    /// answers, and an encode still waiting on the gate is called off. Every encode has ended when this
-    /// returns, so the caller can free the pages.
+    /// Encodes up to two picked pages at once, as the full pass would. When both convert, carries both
+    /// into the full pass; when neither converts, stops immediately; when one converts and one does not,
+    /// encodes a third tie-breaker page so NotSmaller archives stop in 2-3 pages while genuinely
+    /// compressible or mixed-format archives carry every converted page into the full pass.
     /// </summary>
-    private static async Task<ArchiveProbe> ProbePickedAsync(List<MiddleEntry> picked, PageConversionSettings settings,
-        CancellationToken ct)
+    private static async Task<(bool Worth, List<ProbedPage> Kept, List<PageConversion.Page> Rejected)> ProbePickedCoreAsync(
+        List<MiddleEntry> picked, PageConversionSettings settings, CancellationToken ct)
     {
         if (picked.Count == 0)
         {
-            return ArchiveProbe.Run;
+            return (true, [], []);
+        }
+
+        var initialCount = Math.Min(2, picked.Count);
+        var initialInputBytes = 0L;
+        for (var i = 0; i < initialCount; i++)
+        {
+            initialInputBytes += picked[i].Length;
         }
 
         using var probes = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var pending = picked
+            .Take(initialCount)
             .Select(p => (Entry: p, Task: Task.Run(() =>
             {
                 var weight = PageConversion.WeightOf(p.Buffer.Span, p.Extension, settings, p.Buffer.OpenRead);
@@ -677,6 +770,9 @@ public static class ArchivePageConverter
                     weight, probes.Token, background: true);
             }, probes.Token)))
             .ToList();
+        var kept = new List<ProbedPage>(picked.Count);
+        var rejected = new List<PageConversion.Page>(picked.Count);
+        var savedBytes = 0L;
         try
         {
             while (pending.Count > 0)
@@ -688,21 +784,52 @@ public static class ArchivePageConverter
                 var page = await done;
                 if (page.Converted)
                 {
-                    List<ProbedPage> kept = [new(entry.Name, entry.Crc32, entry.Length, page)];
-                    kept.AddRange(pending
-                        .Where(p => p.Task.IsCompletedSuccessfully && p.Task.Result.Converted)
-                        .Select(p => new ProbedPage(p.Entry.Name, p.Entry.Crc32, p.Entry.Length, p.Task.Result)));
-                    return new ArchiveProbe(true, kept);
+                    kept.Add(new ProbedPage(entry.Name, entry.Crc32, entry.Length, page));
+                    savedBytes += entry.Length - page.Bytes.Length;
+                }
+                else
+                {
+                    rejected.Add(page);
                 }
             }
-
-            return new ArchiveProbe(false, []);
         }
         finally
         {
             await probes.CancelAsync();
             await Task.WhenAll(pending.Select(p => (Task)p.Task)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
+
+        if (kept.Count == 0)
+        {
+            return (false, [], rejected);
+        }
+
+        if (kept.Count == initialCount || picked.Count < 3)
+        {
+            return (true, kept, rejected);
+        }
+
+        // One of two pages passed and the other did not: break the tie with a third middle page.
+        var third = picked[2];
+        var thirdPage = await Task.Run(() =>
+        {
+            var weight = PageConversion.WeightOf(third.Buffer.Span, third.Extension, settings, third.Buffer.OpenRead);
+            var jxlThreads = ImageWorkGate.JxlThreadsFor(weight, background: true);
+            return ImageWorkGate.RunConversionAsync(
+                () => PageConversion.ConvertSpan(third.Buffer.Span, third.Buffer.OpenRead, third.Extension, settings, jxlThreads),
+                weight, ct, background: true);
+        }, ct);
+        if (thirdPage.Converted)
+        {
+            kept.Add(new ProbedPage(third.Name, third.Crc32, third.Length, thirdPage));
+            return (true, kept, rejected);
+        }
+
+        rejected.Add(thirdPage);
+        var totalInputBytes = initialInputBytes + third.Length;
+        return savedBytes >= totalInputBytes * PageConversion.MinFileSaving
+            ? (true, kept, rejected)
+            : (false, kept, rejected);
     }
 
     /// <summary>
