@@ -22,9 +22,11 @@ public interface INewestFirstChapterSource
 /// Left out of <paramref name="Chapters"/>, but still on the site, so not delisted.
 /// </param>
 /// <param name="Uploads">Every upload <paramref name="Chapters"/> was picked from, for an <see cref="IScanlationGroupSource"/>.</param>
+/// <param name="Notices">What an <see cref="INoticeSource"/> left out as no chapter at all.</param>
 public sealed record ChapterListing(
     IReadOnlyList<SourceChapter> Chapters, bool Complete, IReadOnlyList<SourceChapter>? Withheld = null,
-    IReadOnlyList<SourceChapter>? Uploads = null, ReleaseListing? Releases = null);
+    IReadOnlyList<SourceChapter>? Uploads = null, ReleaseListing? Releases = null,
+    IReadOnlyList<SourceChapter>? Notices = null);
 
 /// <summary>
 /// What a mapping already links. A listed chapter is known by its source id, or by number, volume and
