@@ -44,6 +44,8 @@ export interface PaneAction {
   careful?: boolean
   /** Red, and always careful. */
   danger?: boolean
+  /** The chapter it opens, which starts loading when the button is pointed at. */
+  chapterId?: number
 }
 
 export interface PaneFact {
@@ -106,7 +108,7 @@ export interface DetailPaneProps {
 }
 
 function ActionButton({ action, main, ref }: { action: PaneAction; main?: boolean; ref?: Ref<HTMLButtonElement> }) {
-  const { label, icon: ActionIconGlyph, onRun, loading, reason, danger } = action
+  const { label, icon: ActionIconGlyph, onRun, loading, reason, danger, chapterId } = action
   return (
     <Button
       ref={ref}
@@ -119,6 +121,7 @@ function ActionButton({ action, main, ref }: { action: PaneAction; main?: boolea
       aria-disabled={reason ? true : undefined}
       data-disabled={reason ? true : undefined}
       data-tip={reason}
+      data-read={chapterId}
       onClick={reason ? undefined : onRun}
     >
       {label}

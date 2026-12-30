@@ -78,7 +78,7 @@ export interface NewsToastData {
   /** A tone token such as `var(--warn)`; none takes the accent. */
   color?: string
   /** A chapter that can be read now. `label` is the series, for a screen reader. */
-  read?: { label: string; onClick: () => void }
+  read?: { label: string; chapterId: number; onClick: () => void }
 }
 
 const TOAST_DURATION = 6000
@@ -191,6 +191,7 @@ function NewsToast({ data, onClose }: { data: NewsToastData; onClose: () => void
           size="xs"
           leftSection={<IconBook size={16} />}
           aria-label={t`Read ${read.label}`}
+          data-read={read.chapterId}
           onClick={() => {
             onClose()
             read.onClick()

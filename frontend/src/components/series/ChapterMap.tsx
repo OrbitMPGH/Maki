@@ -228,6 +228,7 @@ export function ChapterMapGrid({
                       type="button"
                       className="run-c tnum"
                       data-k={cell.kind}
+                      data-read={(geometry.mode === 'big' && cell.opens) || undefined}
                       tabIndex={index === active ? 0 : -1}
                       aria-label={cell.label}
                       data-tip={cell.tip}
@@ -350,6 +351,7 @@ export function CellPopover({
         type="button"
         className="cpop-b"
         data-variant={primary ? 'brand' : 'default'}
+        data-read={(primary && cell.opens) || undefined}
         onClick={() => {
           onClose(false)
           action()

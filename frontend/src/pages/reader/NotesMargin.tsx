@@ -52,13 +52,16 @@ function shownBox(element: Element): DOMRect | null {
   return box.width > 0 && box.height > 0 ? box : null
 }
 
+/** How far a running movement has an element off its place, sideways. */
+const movedBy = (element: Element) => parseFloat(getComputedStyle(element).translate) || 0
+
 function measurePaged(surface: HTMLElement): PagedGeometry | null {
   const host = surface.querySelector('.reader-paged')
   if (!host) return null
   let right = -Infinity
   let top = Infinity
   let bottom = -Infinity
-  for (const child of host.children) {
+  for (const child of host.querySelectorAll(':scope > .reader-leaf:not([data-beside]) > *')) {
     const box = shownBox(child)
     if (!box) continue
     right = Math.max(right, box.right)
@@ -66,10 +69,12 @@ function measurePaged(surface: HTMLElement): PagedGeometry | null {
     bottom = Math.max(bottom, box.bottom)
   }
   if (right === -Infinity) return null
+  // A page being dragged, or still moving into place, is measured where it comes to rest.
+  right -= movedBy(host) + movedBy(surface)
   const frame = surface.getBoundingClientRect()
   return {
     kind: 'paged',
-    gutter: frame.right - right,
+    gutter: frame.right - movedBy(surface) - right,
     x: right,
     top: Math.max(top, frame.top),
     bottom: Math.min(bottom, frame.bottom),
@@ -90,7 +95,7 @@ function measureStrip(surface: HTMLElement, pages: number[]): StripGeometry | nu
     tops.set(page, (box?.offsetTop ?? 0) + image.offsetTop)
   }
   if (tops.size === 0) return null
-  const x = host.getBoundingClientRect().left + edge
+  const x = host.getBoundingClientRect().left - movedBy(surface) + edge
   return { kind: 'strip', gutter: host.clientWidth - edge, host, edge, x, tops }
 }
 

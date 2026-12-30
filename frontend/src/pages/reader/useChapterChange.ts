@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { flushProgress, readerCreditsQuery, type ReaderManifest } from '../../api/reader'
+import { warmChapter } from '../../lib/warmChapter'
 import { useHeldPicture } from './heldPicture'
 import { creditWindow } from './creditWindow'
-import type { ReaderPrefs } from './prefs'
 import { liveStripOffset } from './stripPosition'
 import type { AdoptedPlace, ChapterVisit } from './useChapterVisit'
 import type { NextStop } from './useNextStop'
 import { worthResending } from './useReaderProgress'
 import type { ReadingClock } from './useReadingClock'
+import { useStripDrawn } from './useStripDrawn'
 
 // A page turn this soon after moving to another chapter or the end screen is the tail of a double tap,
 // a fling or a held key, and must not carry on through the next chapter boundary.
@@ -26,6 +27,11 @@ export interface LeaveOptions {
 export interface OpenOptions {
   /** Lands on the last page, as turning back out of the first one does. */
   toEnd?: boolean
+  /**
+   * The chapter comes before this one, so the pages move the other way. Known by itself for the chapter
+   * right before and with `toEnd`.
+   */
+  back?: boolean
 }
 
 /**
@@ -35,7 +41,6 @@ export interface OpenOptions {
 export function useChapterChange({
   chapterId,
   manifest,
-  mode,
   pageCount,
   visit,
   rootRef,
@@ -57,7 +62,6 @@ export function useChapterChange({
 }: {
   chapterId: number
   manifest: ReaderManifest | undefined
-  mode: ReaderPrefs['mode']
   pageCount: number
   visit: ChapterVisit
   rootRef: RefObject<HTMLDivElement | null>
@@ -82,6 +86,7 @@ export function useChapterChange({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { held, hold: holdPicture, release: releasePicture, opening, open: setOpening } = useHeldPicture(chapterId)
+  useStripDrawn(rootRef, opening?.chapterId === chapterId, releasePicture)
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -172,7 +177,7 @@ export function useChapterChange({
 
   /** Goes to another chapter: the picture of this one, the card, the address. Writes nothing, see `saveLeaving`. */
   const openChapter = useCallback(
-    (target: number, { toEnd = false }: OpenOptions = {}) => {
+    (target: number, { toEnd = false, back = toEnd || target === manifest?.previousChapterId }: OpenOptions = {}) => {
       leavingRef.current = true
       enterAtEndRef.current = toEnd
       announce(target)
@@ -182,24 +187,28 @@ export function useChapterChange({
       queryClient.removeQueries({ queryKey: ['reader-manifest', target] })
       changingChapterRef.current = true
       applyAdoption(null)
-      if (mode !== 'vertical') holdPicture(target, rootRef.current)
+      holdPicture(target, rootRef.current, back)
       navigate(`/read/${target}`, { replace: true })
     },
-    [announce, queryClient, applyAdoption, mode, holdPicture, rootRef, navigate, leavingRef, enterAtEndRef, changingChapterRef],
+    [manifest, announce, queryClient, applyAdoption, holdPicture, rootRef, navigate, leavingRef, enterAtEndRef, changingChapterRef],
   )
 
   /** Saves the chapter on screen, then opens `target`. Nothing for null, or while already on the way out. */
   const goTo = useCallback(
-    async (target: number | null, { complete, toEnd = false }: LeaveOptions & OpenOptions = {}) => {
+    async (target: number | null, { complete, toEnd = false, back }: LeaveOptions & OpenOptions = {}) => {
       if (target === null || leavingRef.current) return
       leavingRef.current = true
       enterAtEndRef.current = toEnd
       announce(target)
       const saving = saveLeaving({ complete })
-      if (saving) await saving
+      if (saving) {
+        // The pages load while the write goes out.
+        warmChapter(target, { toEnd })
+        await saving
+      }
       // Left the reader during the grace wait (Escape, browser back): do not pull the user back in.
       if (!mountedRef.current) return
-      openChapter(target, { toEnd })
+      openChapter(target, { toEnd, back })
     },
     [announce, saveLeaving, openChapter, leavingRef, enterAtEndRef],
   )

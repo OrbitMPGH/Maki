@@ -242,7 +242,7 @@ export function DiscoverLibraryRail({
   // The bar repeats only a one-press action. A request needs its form, so it stays up in the card.
   const barAction =
     showOwned && ready ? (
-      <Button size="sm" leftSection={<IconBook size={16} />} onClick={read}>
+      <Button size="sm" leftSection={<IconBook size={16} />} data-read={ready.id} onClick={read}>
         {readLabel(ready)}
       </Button>
     ) : showOwned ? (
@@ -304,7 +304,7 @@ export function DiscoverLibraryRail({
             <Trans>In your library</Trans>
           </PanelTitle>
           {ready && (
-            <Button fullWidth mb="xs" leftSection={<IconBook size={16} />} onClick={read}>
+            <Button fullWidth mb="xs" leftSection={<IconBook size={16} />} data-read={ready.id} onClick={read}>
               {readLabel(ready)}
             </Button>
           )}

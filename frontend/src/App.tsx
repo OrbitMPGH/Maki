@@ -48,7 +48,7 @@ import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, READING_PATHS, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
 import { useNavMark } from './lib/navMark'
-import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
+import { lazyRoute, preloadRoutes, preloadRoutesOnIntent, whenIdle } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
@@ -462,6 +462,23 @@ function AppShellRoutes() {
   usePrefetchRoutesDataOnHover()
   useEffect(() => preloadRoutes(), [])
   useEffect(() => preloadRoutesOnIntent(), [])
+  useEffect(() => {
+    let stop = () => {}
+    let left = false
+    const cancel = whenIdle(() => {
+      import('./lib/warmRead').then(
+        ({ warmReadOnIntent }) => {
+          if (!left) stop = warmReadOnIntent()
+        },
+        () => {},
+      )
+    })
+    return () => {
+      left = true
+      cancel()
+      stop()
+    }
+  }, [])
   const phone = usePhoneWidth()
   const [pinned, { open: openPinned, close: closePinned }] = useDisclosure()
   // A mouse resting on the burger opens the drawer without pinning it, and leaving the burger and

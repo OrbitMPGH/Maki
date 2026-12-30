@@ -1,5 +1,14 @@
 import '../../styles/reader'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MutableRefObject,
+} from 'react'
 import { Button, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { reduceMotion } from '../../lib/a11yPrefs'
@@ -7,6 +16,7 @@ import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { cropRegion, FULL_REGION, isFull, partOf, type PagePart, type Region } from './pageShape'
 import EnhancedPage from './EnhancedPage'
 import { heldPageUrl, holdPage } from './pageBlobs'
+import type { BesidePlace, PageSwipe } from './pageSwipe'
 import { isSoftPage } from '../../lib/enhance/softness'
 import { useCompareKey } from './compareHold'
 import {
@@ -28,7 +38,7 @@ import type {
   ReaderFit,
   ReaderSplitWide,
 } from './prefs'
-import type { Spread } from './useSpreads'
+import type { PageTurns, Spread, Turn } from './useSpreads'
 
 const FIT_CLASS: Record<ReaderFit, string> = {
   width: 'reader-fit-width',
@@ -51,6 +61,28 @@ const PLAIN: PageShaping = { crop: false, part: 'whole', rotate: 0 }
 // The incoming spread loads here while the current one stays up. Fixed, so it adds nothing to the
 // scroller's overflow.
 const STANDBY: React.CSSProperties = { position: 'fixed', inset: 0, visibility: 'hidden', pointerEvents: 'none' }
+
+const NO_SUBSCRIBE = () => () => {}
+const NOTHING = () => null
+
+/** What a leaf shows, spelled out: two leaves with the same name are the same pages. */
+const leafName = (spread: Spread, half: 0 | 1) => `${spread.join('-')}:${half}`
+
+/** The spread on screen, or one standing beside it while a finger drags them. */
+interface Leaf {
+  id: string
+  turn: Turn
+  side: 'left' | 'right' | null
+  at: BesidePlace | null
+}
+
+function besideStyle(side: 'left' | 'right', at: BesidePlace): React.CSSProperties {
+  return {
+    top: at.top,
+    height: at.height,
+    ...(side === 'left' ? { right: `calc(100% - ${at.x}px)` } : { left: at.x }),
+  }
+}
 
 // Past this the turn shows the incoming page's loading state rather than holding the old page.
 const HOLD_MS = 500
@@ -188,6 +220,7 @@ function PagedPage({
   onReady,
   revealOnReady,
   covered,
+  beside,
   size,
 }: {
   src: string
@@ -206,6 +239,8 @@ function PagedPage({
   revealOnReady: boolean
   /** The last chapter's page is still over this one, which then swaps in whole like any page turn. */
   covered: boolean
+  /** Dragged into sight by a finger. One already in memory comes in as it is, without an outline or a fade. */
+  beside: boolean
   /** The page's [width, height] from the manifest, which the loading outline takes. */
   size: readonly [number, number] | null
 }) {
@@ -243,7 +278,7 @@ function PagedPage({
     [markReady],
   )
 
-  const loading = state === 'loading' && !standby
+  const loading = state === 'loading' && !standby && !(beside && held && attempt === 0)
   // Wait one frame before showing or lingering the skeleton so a cached image resolved in `setRef`
   // during commit never flashes or lingers a placeholder.
   const [skeletonArmed, setSkeletonArmed] = useState(false)
@@ -376,6 +411,8 @@ export default function PagedView({
   sizes = null,
   covered = false,
   onDrawn,
+  swipe,
+  turns,
 }: {
   urls: string[]
   spread: Spread
@@ -413,6 +450,10 @@ export default function PagedView({
   covered?: boolean
   /** Runs before the first frame that can show the spread whole, or its failure. */
   onDrawn?: () => void
+  /** The drag that brings a neighbour of the spread into sight, from `usePagedGestures`. */
+  swipe?: PageSwipe
+  /** Those neighbours. */
+  turns?: PageTurns
 }) {
   const { t } = useLingui()
   const root = useRef<HTMLDivElement>(null)
@@ -421,15 +462,29 @@ export default function PagedView({
   // decoded, then swaps them in one frame. Mounting the next page straight away showed a blank
   // frame first even when it was preloaded (WebKit fires load late and decodes at draw time).
   const target = { urls, spread, key: spread.join(','), half }
-  const [shown, setShown] = useState(target)
+  // `id` names the leaf the spread is drawn in. A neighbour dragged into place brings its own, so the
+  // same elements stay on screen and nothing in them loads again.
+  const [shown, setShown] = useState(() => ({ ...target, id: leafName(spread, half) }))
+  const drawnLeaves = useRef<{ urls: string[]; ids: Map<string, string> } | null>(null)
+  const beside = useSyncExternalStore(swipe?.subscribe ?? NO_SUBSCRIBE, swipe?.get ?? NOTHING)
   const [readySrcs, setReadySrcs] = useState<ReadonlySet<string>>(() => new Set())
   const incoming = spread.map((page) => urls[page]).filter(Boolean)
   // A new chapter has nothing of its own to hold, and a new half is the same image.
   const holding = shown.urls === urls && shown.key !== target.key
   const current = shown.urls === urls && shown.key === target.key && shown.half === half
   const [expired, setExpired] = useState<string | null>(null)
-  if (!current && (!holding || expired === target.key || incoming.every((src) => readySrcs.has(src)))) {
-    setShown(target)
+  const drawnIds = drawnLeaves.current?.urls === urls ? drawnLeaves.current.ids : null
+  const draggedIn = current ? undefined : drawnIds?.get(leafName(spread, half))
+  if (
+    !current &&
+    (!holding ||
+      draggedIn !== undefined ||
+      // The neighbours are those of the spread asked for, so a drag does not wait for it.
+      beside !== null ||
+      expired === target.key ||
+      incoming.every((src) => readySrcs.has(src)))
+  ) {
+    setShown({ ...target, id: draggedIn ?? shown.id })
     setReadySrcs((ready) => new Set(incoming.filter((src) => ready.has(src))))
     setExpired(null)
   }
@@ -591,37 +646,16 @@ export default function PagedView({
   }, [shown.urls])
 
   useLayoutEffect(() => {
-    const content = root.current
-    const scroller = content?.parentElement
+    if (swipe?.land) {
+      pinRight.current = swipe.land()
+      return
+    }
+    swipe?.stop()
+    const scroller = root.current?.parentElement
     if (scroller) scroller.scrollTop = 0
     pinRight.current = rtlRef.current
     toStart()
-    // If this page swap came from a horizontal swipe commit, glide the incoming page in cleanly.
-    const rawDir = scroller?.dataset.swipeDir
-    if (scroller && content && rawDir) {
-      delete scroller.dataset.swipeDir
-      for (const anim of content.getAnimations?.() ?? []) anim.cancel()
-      content.style.translate = ''
-      content.style.opacity = ''
-      const dir = Number(rawDir)
-      if (!reduceMotion() && dir && typeof content.animate === 'function') {
-        const anim = content.animate(
-          [
-            { translate: `${-dir * 36}px 0`, opacity: 0.78 },
-            { translate: '0px 0', opacity: 1 },
-          ],
-          { duration: pacedMs(DUR.medium), easing: EASE_CSS },
-        )
-        const done = () => {
-          delete scroller.dataset.swiping
-        }
-        anim.addEventListener('finish', done, { once: true })
-        anim.addEventListener('cancel', done, { once: true })
-      } else {
-        delete scroller.dataset.swiping
-      }
-    }
-  }, [leadSrc, shown.key, shown.half, toStart])
+  }, [leadSrc, shown.key, shown.half, toStart, swipe])
 
   useEffect(() => {
     const scroller = root.current?.parentElement
@@ -694,6 +728,27 @@ export default function PagedView({
     }
   }, [zoom, zoomFocus, zoomAnimate])
 
+  const leaves: Leaf[] = [{ id: shown.id, turn: { spread: shown.spread, half: shown.half }, side: null, at: null }]
+  if (beside && turns) {
+    for (const side of ['left', 'right'] as const) {
+      const at = beside[side]
+      const turn = (side === 'left') === rtl ? turns.forward : turns.back
+      if (!at || !turn) continue
+      const name = leafName(turn.spread, turn.half)
+      let id = drawnIds?.get(name) ?? name
+      while (leaves.some((leaf) => leaf.id === id)) id += "'"
+      leaves.push({ id, turn, side, at })
+    }
+    // In page order whichever is on screen, so none is moved in the document when they change places.
+    leaves.sort((a, b) => a.turn.spread[0] - b.turn.spread[0] || a.turn.half - b.turn.half)
+  }
+  useLayoutEffect(() => {
+    drawnLeaves.current = {
+      urls: shown.urls,
+      ids: new Map(leaves.map((leaf) => [leafName(leaf.turn.spread, leaf.turn.half), leaf.id])),
+    }
+  })
+
   return (
     <div
       ref={root}
@@ -701,31 +756,49 @@ export default function PagedView({
       data-double={shown.spread.length > 1}
       style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: 'left top' }}
     >
-      {[...inReadingOrder(shown.spread), ...(holding ? inReadingOrder(spread) : [])].map((page, index) => {
-        const standby = index >= shown.spread.length
-        const src = urls[page]
-        if (!src || (standby && shown.spread.some((other) => urls[other] === src))) return null
-        const pageNumber = page + 1
+      {leaves.map(({ id, turn, side, at }) => {
+        const pages = turn.spread
+        const waiting = side === null && holding ? inReadingOrder(spread) : []
         return (
-          <PagedPage
-            key={src}
-            src={src}
-            alt={t`${label} - page ${pageNumber}`}
-            className={`reader-page ${FIT_CLASS[fit]}`}
-            style={fit === 'original' && scale !== 100 ? { zoom: scale / 100 } : undefined}
-            tone={tone}
-            fit={fit}
-            shaping={standby ? shaping : shapingFor(shown.spread, shown.half)}
-            enhance={pageEnhance}
-            page={page}
-            server={server}
-            onLoaded={(image) => onMeasure(page, image)}
-            standby={standby}
-            onReady={onReady}
-            revealOnReady={!standby && initialReveal}
-            covered={covered}
-            size={sizes?.[page] ?? null}
-          />
+          <div
+            key={id}
+            className="reader-leaf"
+            data-double={pages.length > 1}
+            data-beside={side ?? undefined}
+            data-wide={(side && fit === 'original' && pages.length === 1) || undefined}
+            style={side && at ? besideStyle(side, at) : undefined}
+            aria-hidden={side ? true : undefined}
+            inert={side !== null}
+          >
+            {[...inReadingOrder(pages), ...waiting].map((page, index) => {
+              const standby = index >= pages.length
+              const src = urls[page]
+              if (!src || (standby && pages.some((other) => urls[other] === src))) return null
+              const pageNumber = page + 1
+              return (
+                <PagedPage
+                  key={src}
+                  src={src}
+                  alt={t`${label} - page ${pageNumber}`}
+                  className={`reader-page ${FIT_CLASS[fit]}`}
+                  style={fit === 'original' && scale !== 100 ? { zoom: scale / 100 } : undefined}
+                  tone={tone}
+                  fit={fit}
+                  shaping={standby ? shaping : shapingFor(pages, turn.half)}
+                  enhance={pageEnhance}
+                  page={page}
+                  server={server}
+                  onLoaded={(image) => onMeasure(page, image)}
+                  standby={standby}
+                  onReady={onReady}
+                  revealOnReady={!standby && initialReveal}
+                  covered={covered}
+                  beside={side !== null}
+                  size={sizes?.[page] ?? null}
+                />
+              )
+            })}
+          </div>
         )
       })}
     </div>

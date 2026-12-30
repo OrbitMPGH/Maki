@@ -32,21 +32,39 @@
   position: absolute;
   inset: 0;
   z-index: 2;
+  overflow: clip;
   pointer-events: none;
 }
 .reader-held * {
   animation: none !important;
   transition: none !important;
 }
+/* The part of a Continuous strip that was on screen, its pages where they were. */
+.reader-held-strip {
+  position: absolute;
+  inset: 0;
+}
+.reader-held-strip > canvas {
+  position: absolute;
+}
+/* The pages of the next one are up in full when the picture goes. */
+.reader-surface:has(~ .reader-held) .reader-continuous .reader-page[data-loaded] {
+  transition: none;
+}
 /* Over the page being left while the next chapter loads. It comes on slowly, so a chapter that opens
-   soon after hardly dims anything. */
+   soon after hardly dims anything, and goes with the page. */
 .reader-opening-veil {
   position: absolute;
   inset: 0;
   z-index: 2;
   background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
   pointer-events: none;
-  animation: mv-fade var(--dur-slow) var(--ease-move);
+  transition: opacity var(--dur-medium) var(--ease-move);
+}
+.reader-opening-veil[data-on] {
+  opacity: 1;
+  transition-duration: var(--dur-slow);
 }
 
 /* Single and Double pinch, pan and swipe in script (usePagedGestures), so the browser neither
@@ -61,8 +79,11 @@
 .reader-surface[data-gestures][data-panning] {
   cursor: grabbing;
 }
-.reader-surface[data-swiping] {
+.reader-surface[data-swiping='true'] {
   overflow-x: hidden;
+}
+.reader-surface[data-swiping] > .reader-paged {
+  will-change: translate;
 }
 
 .reader-paged {
@@ -77,8 +98,27 @@
   justify-content: safe center;
   transform-origin: left top;
 }
+/* One spread. The one on screen is laid out by .reader-paged as if this box were not there. */
+.reader-leaf {
+  display: contents;
+}
+/* The one before or after it, dragged along by a finger (pageSwipe.ts gives it its place). It is laid
+   out like the one on screen, so nothing moves when it becomes that one. */
+.reader-leaf[data-beside] {
+  position: absolute;
+  width: 100%;
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  overflow: clip;
+  pointer-events: none;
+}
+.reader-leaf[data-wide] {
+  width: max-content;
+  min-width: 100%;
+}
 /* Two pages of a spread butt together with no seam: a gap reads as a rendering fault. */
-.reader-paged[data-double='true'] .reader-page {
+.reader-leaf[data-double='true'] .reader-page {
   max-width: 50%;
 }
 
@@ -129,10 +169,10 @@
 .reader-region[data-fit='width'] {
   width: 100%;
 }
-.reader-paged[data-double='true'] .reader-region {
+.reader-leaf[data-double='true'] .reader-region {
   max-width: 50%;
 }
-.reader-paged[data-double='true'] .reader-region .reader-page {
+.reader-leaf[data-double='true'] .reader-region .reader-page {
   max-width: 100%;
 }
 .reader-region-frame {

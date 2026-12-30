@@ -77,7 +77,7 @@ export const SeriesNews: Story = {
       title: 'Iron Petal Academy',
       news: 'Chapter 90 is ready to read',
       cover: cover(3),
-      read: { label: 'Iron Petal Academy', onClick: () => read() },
+      read: { label: 'Iron Petal Academy', chapterId: 1132, onClick: () => read() },
     })
     await body().findByText('Chapter 90 is ready to read')
     await userEvent.click(body().getByRole('button', { name: 'Read Iron Petal Academy' }))

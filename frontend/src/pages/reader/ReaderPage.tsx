@@ -73,7 +73,7 @@ import { useReaderTaps } from './useReaderTaps'
 import { useReadingClock } from './useReadingClock'
 import { PLAIN_SEEK, useResume } from './useResume'
 import { serverModelFor, useServerEnhance, type AutoPages } from './useServerEnhance'
-import { groupSpreads, pairRuns, shiftedStart, spreadIndexOf, usePageAspects } from './useSpreads'
+import { groupSpreads, pairRuns, shiftedStart, spreadIndexOf, turnsFrom, usePageAspects } from './useSpreads'
 import { useStripSteps } from './useStripSteps'
 import { useStripZoom } from './useStripZoom'
 import { useWakeLock } from './useWakeLock'
@@ -761,7 +761,6 @@ export default function ReaderPage() {
   } = useChapterChange({
     chapterId,
     manifest,
-    mode,
     pageCount,
     visit: chapterVisit,
     rootRef,
@@ -903,7 +902,7 @@ export default function ReaderPage() {
 
   useAutoScroll(
     surface,
-    autoScrolling,
+    autoScrolling && opening === null,
     autoScrollLevel,
     continuousPastEnd,
   )
@@ -947,13 +946,19 @@ export default function ReaderPage() {
     zoomReset,
   })
 
-  usePagedGestures(surface, {
+  const turns = useMemo(
+    () => turnsFrom(spreads, spreadIndex, splitting ? { half, wide } : null),
+    [spreads, spreadIndex, splitting, half, wide],
+  )
+  const swipe = usePagedGestures(surface, {
     enabled: mode !== 'vertical' && !atEnd,
     zoom,
     zoomMax: ZOOM_MAX,
     rtl: prefs.direction === 'rtl',
     canTurnBack: spreadIndex > 0 || (splitting && half === 1) || manifest?.previousChapterId != null,
     canTurnForward: true,
+    turns,
+    leaving: opening !== null,
     onZoom: (next) => {
       zoomAnimate.current = false
       setZoom(next)
@@ -1086,14 +1091,13 @@ export default function ReaderPage() {
   // before that its prefs and position are a snapshot of the previous visit.
   // Also held while webtoon detection reads the first page headers, so a strip never opens paged.
   const guessing = autoWanted && webtoon === undefined
-  // The strip opens as it always has, a failure has something of its own to show, and a chapter
-  // without pages has none to wait for.
+  // A failure has something of its own to show, and a chapter without pages has none to wait for.
   useEffect(() => {
     // The end screen of a chapter whose only page never got drawn takes the place of that page.
     const ended = atEnd && endChapter === chapterId
-    const undrawn = mode === 'vertical' || urls.length === 0
+    const undrawn = urls.length === 0
     if (isError || ended || (chapterOpen && !guessing && undrawn)) releasePicture()
-  }, [isError, atEnd, endChapter, chapterId, chapterOpen, guessing, mode, urls.length, releasePicture])
+  }, [isError, atEnd, endChapter, chapterId, chapterOpen, guessing, urls.length, releasePicture])
   // One card from the moment the chapter is asked for: it says it is loading, then which chapter this is.
   const banner = opening ? (
     <ChapterBanner
@@ -1108,9 +1112,10 @@ export default function ReaderPage() {
     />
   ) : (
     manifest &&
-    prefs.chapterBanner && (
+    (prefs.chapterBanner || held !== null) && (
       <ChapterBanner
         key={`banner-${manifest.chapterId}`}
+        quiet={!prefs.chapterBanner}
         seriesTitle={manifest.seriesTitle}
         label={serverChapterLabel(manifest.label)}
         pageCount={shownCount}
@@ -1192,7 +1197,8 @@ export default function ReaderPage() {
 
       <ReaderStage
         key="stage"
-        held={mode === 'vertical' ? null : held}
+        held={held}
+        rtl={prefs.direction === 'rtl'}
         surface={
           atEnd
             ? null
@@ -1269,6 +1275,8 @@ export default function ReaderPage() {
                 preload: preloadPages,
                 onStretched,
                 sizes: manifest.pageSizes,
+                swipe,
+                turns,
                 covered: held !== null,
                 onDrawn: releasePicture,
               }

@@ -21,6 +21,7 @@ export interface StageSurface {
 export default function ReaderStage({
   waiting = false,
   held,
+  rtl = false,
   surface = null,
   strip = null,
   paged = null,
@@ -28,6 +29,8 @@ export default function ReaderStage({
   /** No page of this chapter yet: the page the last one was left on stands in, or a blank one. */
   waiting?: boolean
   held: HeldPicture | null
+  /** The way the pages of a series go, for the picture to make way in. Down in a strip. */
+  rtl?: boolean
   /** Null on the end screen, which takes the pages' place. */
   surface?: StageSurface | null
   strip?: ComponentProps<typeof ContinuousView> | null
@@ -48,7 +51,7 @@ export default function ReaderStage({
           {strip ? <ContinuousView {...strip} /> : paged && <PagedView {...paged} />}
         </div>
       )}
-      {held && <HeldPage key="held" picture={held} />}
+      {held && <HeldPage key="held" picture={held} axis={strip ? 'y' : 'x'} toward={rtl && !strip ? -1 : 1} />}
       {waiting && !held && (
         <Center key="waiting" h="100dvh">
           <div className="reader-page-skeleton" aria-hidden />

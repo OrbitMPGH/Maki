@@ -16,7 +16,8 @@ vi.mock('./avifSupport', () => ({ avifSupport: async () => 'full', avifSupportNo
 import { useReaderManifest } from '../api/reader'
 import { heldPageUrl, retainHeldPages } from '../pages/reader/pageBlobs'
 import { setConnectivity } from './connectivity'
-import { resetWarmChapters, useWarmRead, WARM_DELAY_MS, WARM_KEEP_MS, warmChapter, type WarmOptions } from './warmChapter'
+import { resetWarmChapters, useWarmRead, WARM_KEEP_MS, warmChapter, type WarmOptions } from './warmChapter'
+import { WARM_DELAY_MS, WARM_TOUCH_MS } from './warmRead'
 
 const list = (over: Record<string, unknown> = {}) => ({
   pageCount: 20,
@@ -84,6 +85,31 @@ describe('warmChapter', () => {
     await loaded(3)
     expect(pages()).toEqual(['1:2', '1:11', '1:12'])
     expect(manifest).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads the end of a chapter that is turned back into', async () => {
+    manifest.mockResolvedValue(list({ credits: { headPages: 0, headOffset: 0, tailPages: 3, tailOffset: 0 } }))
+    warmChapter(1, { toEnd: true })
+    await loaded(2)
+    expect(pages()).toEqual(['1:15', '1:16'])
+  })
+
+  it('loads two chapters at a time, then the one asked for last', async () => {
+    const answers: (() => void)[] = []
+    manifest.mockImplementation(() => new Promise((resolve) => answers.push(() => resolve(list()))))
+    for (const id of [1, 2, 3]) warmChapter(id)
+    const stop = warmChapter(4)
+    warmChapter(5)
+    stop()
+    await settle(50)
+    const asked = () => manifest.mock.calls.map(([path]) => Number(/\d+$/.exec(path)![0]))
+    expect(asked()).toEqual([1, 2])
+    answers[0]()
+    await loaded(1)
+    await vi.waitFor(async () => {
+      await settle(1)
+      expect(asked()).toEqual([1, 2, 5])
+    })
   })
 
   it('keeps its pages for 30 seconds when no reader opens', async () => {
@@ -190,26 +216,26 @@ describe('useWarmRead', () => {
     expect(pages()).toEqual([])
   })
 
-  it('starts at once under a finger, and goes on when it lifts', async () => {
+  it('starts under a finger that stays or lifts, and goes on after that', async () => {
     await draw(<Read options={{ page: 7 }} />)
     await point('pointerover', 'touch')
     expect(manifest).not.toHaveBeenCalled()
     await point('pointerdown', 'touch')
-    expect(manifest).toHaveBeenCalledTimes(1)
+    expect(manifest).not.toHaveBeenCalled()
     await point('pointerout', 'touch')
+    expect(manifest).toHaveBeenCalledTimes(1)
+    await settle(WARM_TOUCH_MS)
     await loaded(1)
     expect(pages()).toEqual(['1:7'])
   })
 
   it('stops when the touch becomes a scroll', async () => {
-    let answer: (value: unknown) => void = () => {}
-    manifest.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     await draw(<Read />)
     await point('pointerdown', 'touch')
     await point('pointercancel', 'touch')
-    await act(async () => answer(list()))
-    await settle(50)
-    expect(pages()).toEqual([])
+    await point('pointerout', 'touch')
+    await settle(200)
+    expect(manifest).not.toHaveBeenCalled()
   })
 
   it('has nothing to load without a chapter, and none for a button that is gone', async () => {
