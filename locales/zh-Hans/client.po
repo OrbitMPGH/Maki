@@ -1503,6 +1503,10 @@ msgstr "{a} 和 {b} 的读者"
 msgid "{a} readers"
 msgstr "{a} 的读者"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgstr ""
+
 #: src/pages/stats/charts/LeanBars.tsx
 #, fuzzy
 msgid "{abs} pt"
@@ -1822,10 +1826,12 @@ msgstr ""
 msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
 msgstr "{chapterCount, plural, other {移除 # 个章节}}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} can't be opened"
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} has no file here"
 msgstr ""
@@ -1834,6 +1840,10 @@ msgstr ""
 #, fuzzy
 msgid "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
 msgstr "{chapterLabel}，第 {pageNumber} 页，高 {pageHeight} 像素"
+
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "{chapterLeft} left"
+msgstr ""
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -1961,12 +1971,12 @@ msgstr "{chaptersMin}–{chaptersMax} 章"
 msgid "{chaptersRead, plural, one {# chapter in total.} other {# chapters in total.}}"
 msgstr "{chaptersRead, plural, other {共 # 个章节。}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}，系列共需 {seriesWantedCount} 个"
@@ -3522,7 +3532,7 @@ msgid "{label} - page {pageNumber}"
 msgstr "{label} - 第 {pageNumber} 页"
 
 #. A button tooltip followed by the keyboard key that does the same
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "{label} ({key})"
 msgstr "{label}（{key}）"
@@ -4564,6 +4574,10 @@ msgstr "{pageCount, plural, other {正在从 {source} 获取，已就绪 {readyP
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {正在获取，已就绪 {readyPages}/# 页}}"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{pages, plural, one {# page below} other {# pages below}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -5277,17 +5291,12 @@ msgstr ""
 msgid "{series}: {detail}"
 msgstr ""
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, other {已读 {chaptersRead}/# 章}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-msgstr "{seriesChapterCount, plural, other {已读 {chaptersRead}/#}}"
-
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {all # read} other {all # read}}"
 msgstr "{seriesChapterCount, plural, other {已全部读完 # 章}}"
@@ -5321,7 +5330,7 @@ msgstr "{seriesTotalCount, plural, other {{coverBytesLabel}，{coversMissingLabe
 msgid "{seriesTotalCount, plural, one {This re-downloads the poster for the # series, one metadata lookup and one image each. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.} other {This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.}}"
 msgstr "{seriesTotalCount, plural, other {这会为全部 # 个系列重新下载海报，每个系列需要一次元数据查询和一张图片。系列较多的资料库可能要运行几分钟。如果只是修复加载失败的封面，请改用「重建缺失项」。}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesWantedCount, plural, one {# in series} other {# in series}}"
 msgstr "{seriesWantedCount, plural, other {系列中有 # 个}}"
@@ -7712,7 +7721,7 @@ msgstr "穿着张扬 gyaru 风格、皮肤白皙的年轻女子。"
 msgid "a zip"
 msgstr "zip 压缩包"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {chapterLeft} left in this chapter"
 msgstr "本章还剩约 {chapterLeft}"
@@ -7748,7 +7757,7 @@ msgstr "约 {readingTime}"
 msgid "About {seconds} s a page with Maki 2x."
 msgstr "使用 Maki 2x 时，每页约 {seconds} 秒。"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {seriesLeft} left in the series"
 msgstr "本系列还剩约 {seriesLeft}"
@@ -9552,7 +9561,8 @@ msgid "Auto-removed"
 msgstr "已自动移除"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Auto-scroll"
 msgstr "自动滚动"
@@ -9748,6 +9758,7 @@ msgstr "返回资料库"
 msgid "Back to rules"
 msgstr "返回规则"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 #: src/pages/reader/useReaderBack.ts
@@ -10036,7 +10047,7 @@ msgstr "低于该系列的升级截止线"
 msgid "Beside it"
 msgstr "放在旁边"
 
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Beside the page"
 msgstr "页面旁"
@@ -10188,8 +10199,12 @@ msgstr "浅粉色"
 msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
 msgstr "附加页面，如短小的搞笑段子、速写或作者留言，通常位于卷末。"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "Bookmark"
+msgstr ""
+
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmark this page"
 msgstr "为此页添加书签"
@@ -10199,7 +10214,8 @@ msgstr "为此页添加书签"
 msgid "Bookmarks added"
 msgstr "已添加书签"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmarks need a connection"
 msgstr "书签需要联网"
@@ -11088,6 +11104,8 @@ msgstr "{label} 的章节语言"
 msgid "Chapter languages"
 msgstr "章节语言"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
 msgid "Chapter list"
@@ -11191,6 +11209,9 @@ msgstr "章节"
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ChapterList.tsx
+#: src/pages/reader/ChapterListWindow.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -13013,6 +13034,7 @@ msgid "Couldn't load the chapter map"
 msgstr "无法加载章节地图"
 
 #: src/components/series/CoverPicker.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Couldn't load the chapters"
@@ -14715,6 +14737,7 @@ msgid "Download"
 msgstr "下载"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Download {chapterLbl}"
 msgstr "下载 {chapterLbl}"
@@ -16172,7 +16195,8 @@ msgstr "已有系列"
 msgid "Exit editing"
 msgstr "退出编辑"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Exit full screen"
 msgstr "退出全屏"
@@ -16350,7 +16374,7 @@ msgstr "奇幻"
 msgid "Fast"
 msgstr "快"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Faster"
 msgstr "加快"
@@ -16494,6 +16518,7 @@ msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "File missing"
@@ -17473,7 +17498,8 @@ msgid "Full review"
 msgstr "完整评论"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Full screen"
 msgstr "全屏"
@@ -18472,12 +18498,13 @@ msgstr ""
 msgid "Hold for original"
 msgstr "按住查看原图"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Hold to compare"
 msgstr "按住以比较"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Hold to compare with the original"
 msgstr "按住以与原图对比"
@@ -19039,6 +19066,11 @@ msgstr "位于“{tabName}”"
 msgid "In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double."
 msgstr "在连续模式下，顶部的条带后退，底部的条带前进。布局适用于单页和双页。"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In Continuous the next chapter follows below the last page; chapters missing in between still stop it."
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "In Continuous, jumps past the part of the previous chapter that this one repeats."
@@ -19273,7 +19305,7 @@ msgid "Incognito series are excluded"
 msgstr "已排除隐身系列"
 
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Incognito, this session isn't being recorded"
 msgstr "隐身，此会话不会被记录"
@@ -19569,6 +19601,7 @@ msgstr ""
 msgid "It is deleted from disk."
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "It is listed, but not on disk."
 msgstr ""
@@ -19633,6 +19666,7 @@ msgstr ""
 msgid "Its download failed too many times"
 msgstr "下载失败次数过多"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "Its file is missing from the disk or damaged."
 msgstr ""
@@ -19956,7 +19990,8 @@ msgid "kept where it is"
 msgstr "保持原位"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ReaderSettings.tsx
 #: src/pages/reader/ShortcutSheet.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -20932,10 +20967,14 @@ msgstr "实时"
 msgid "Load more"
 msgstr "加载更多"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Loading"
 msgstr "加载中"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "Loading {chapterLabel}…"
+msgstr ""
 
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
@@ -23534,8 +23573,9 @@ msgstr "下一个书签"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/NextChapterPanel.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Next chapter"
 msgstr "下一章"
@@ -23769,6 +23809,7 @@ msgid "No chapters known."
 msgstr "没有已知章节。"
 
 #: src/components/series/SeriesHero.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No chapters listed"
 msgstr "未列出任何章节"
@@ -24608,6 +24649,7 @@ msgid "No upgrades yet"
 msgstr "还没有升级记录"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No volume"
 msgstr "无卷"
@@ -24836,6 +24878,7 @@ msgstr "不可用"
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -24903,6 +24946,7 @@ msgid "Not connected: {names}."
 msgstr "未连接：{names}。"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Not downloaded"
@@ -25225,7 +25269,7 @@ msgstr "不是这部动画？"
 msgid "Not updated"
 msgstr "未更新"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Not upscaled"
 msgstr "未放大"
@@ -25247,6 +25291,7 @@ msgstr "不想要"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/VolumeShelf.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Not wanted"
 msgstr "不想要"
@@ -25298,12 +25343,14 @@ msgstr "第 {pageNumber} 页的笔记"
 
 #: src/api/inbox.ts
 #: src/pages/reader/ChapterEnd.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes"
 msgstr "笔记"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes ({noteCount})"
 msgstr "笔记（{noteCount}）"
@@ -25329,7 +25376,7 @@ msgid "Notes on page {pageNumber} ({count})"
 msgstr "第 {pageNumber} 页的笔记（{count}）"
 
 #. placeholder {0}: serverChapterLabel(manifest.label)
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
 msgstr "笔记，{0}"
@@ -25508,6 +25555,7 @@ msgstr "本周没有剩余内容可显示"
 
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Nothing matches"
 msgstr "没有匹配项"
@@ -25664,6 +25712,7 @@ msgstr "目前没有可接着读的内容"
 msgid "Nothing to profile yet"
 msgstr "暂无可分析的内容"
 
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/useChapterActions.ts
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
@@ -25870,6 +25919,10 @@ msgstr "编号"
 #, fuzzy
 msgid "Number 1"
 msgstr "第 1 名"
+
+#: src/pages/reader/ChapterList.tsx
+msgid "Number or title"
+msgstr ""
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -26156,6 +26209,7 @@ msgstr "在第 {at} 章暂停"
 
 #: src/components/ui/DiscoverRail.tsx
 #: src/components/ui/WideCard.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "On its way"
 msgstr ""
 
@@ -27084,6 +27138,7 @@ msgid "Page {page}"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Page {pageIndex}/{pageCount}"
 msgstr "第 {pageIndex}/{pageCount} 页"
@@ -27183,7 +27238,7 @@ msgid "Page preview, scrollable"
 msgstr "页面预览，可滚动"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Page thumbnails"
 msgstr "页面缩略图"
@@ -27233,6 +27288,7 @@ msgstr "翻页布局从左右边缘翻页。连续布局从顶部和底部滚动
 
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -27995,8 +28051,9 @@ msgstr "预览 {folderName} 的导入"
 msgid "Previous bookmark"
 msgstr "上一个书签"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Previous chapter"
 msgstr "上一章"
@@ -28664,6 +28721,7 @@ msgstr "已读"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -28967,8 +29025,8 @@ msgstr "读者精选"
 msgid "Reader profiles"
 msgstr "阅读器配置"
 
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "阅读器设置"
@@ -29063,6 +29121,7 @@ msgstr "没有显示名称的读者，在共享笔记、排行榜和编辑历史
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/settings/registry.ts
 #: src/pages/stats/AchievementGrid.tsx
 #: src/pages/stats/sectionList.ts
@@ -29960,7 +30019,7 @@ msgstr "去除聚合站水印"
 msgid "Remove and clean up"
 msgstr "移除并清理"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Remove bookmark"
 msgstr "移除书签"
@@ -30696,7 +30755,8 @@ msgid "Reset two-factor for {editName}?"
 msgstr "要重置 {editName} 的双重验证吗？"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "重置缩放"
@@ -32296,7 +32356,8 @@ msgstr "向后滚动"
 msgid "Scroll down or next page"
 msgstr "向下滚动或下一页"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll faster"
 msgstr "滚动更快"
@@ -32321,7 +32382,8 @@ msgstr "向左滚动"
 msgid "Scroll right"
 msgstr "向右滚动"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll slower"
 msgstr "滚动更慢"
@@ -32985,7 +33047,6 @@ msgstr "续篇"
 #: src/pages/health/FilesTab.tsx
 #: src/pages/health/SeriesRows.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -33123,7 +33184,7 @@ msgstr "系列页面"
 msgid "Series per reader"
 msgstr "每位读者的系列数"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Series progress"
 msgstr "系列进度"
@@ -34414,7 +34475,7 @@ msgstr "慢"
 msgid "Slow request (ms)"
 msgstr "慢请求（毫秒）"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "减慢"
@@ -34795,7 +34856,8 @@ msgid "Speed"
 msgstr "速度"
 
 #. placeholder {0}: autoScroll.level
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Speed {0} of {AUTO_SCROLL_MAX}"
 msgstr "速度 {0}/{AUTO_SCROLL_MAX}"
@@ -34911,6 +34973,7 @@ msgstr "在 GitHub 上点星"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/reader/ViewControls.tsx
 #: src/pages/rewind/scenes/year.tsx
 #, fuzzy
 msgid "Start"
@@ -35173,14 +35236,9 @@ msgstr ""
 msgid "Still shown in Discover rails"
 msgstr "仍显示在发现的推荐栏中"
 
-#: src/components/settings/ReadingProfilesSection.tsx
-#: src/pages/reader/ReaderSettings.tsx
-#, fuzzy
-msgid "Still stops when chapters in between aren't downloaded."
-msgstr "中间的章节未下载时，仍会停在这里。"
-
 #: src/pages/health/RunningPanel.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Stop"
 msgstr "停止"
@@ -35200,7 +35258,7 @@ msgstr "第 {stop} 站，共 {total} 站"
 msgid "Stop {stopNumber}: {title}"
 msgstr "第 {stopNumber} 站：{title}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
 msgstr "停止自动滚动"
@@ -37532,6 +37590,7 @@ msgstr "此页面将保持原样。"
 
 #: src/components/discover/cardPress.ts
 #: src/components/LazyOverlay.tsx
+#: src/pages/reader/ChapterListWindow.tsx
 #, fuzzy
 msgid "This part of Maki didn't load. Check the connection and open it again."
 msgstr "Maki 的这一部分没有加载。请检查连接，然后重新打开。"
@@ -38000,17 +38059,17 @@ msgstr "提示, 通知时长, 显示多久, 停留, 关闭, 超时"
 msgid "Today"
 msgstr "今天"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Toggle bookmark"
 msgstr "切换书签"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle full screen"
 msgstr "切换全屏"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle page thumbnails"
 msgstr "切换页面缩略图"
@@ -38819,6 +38878,7 @@ msgstr "未读"
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -39209,7 +39269,7 @@ msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu
 msgstr "放大, 放大处理, 增强, 锐化, 模型, onnx, real-esrgan, span, CPU 线程, 页面缓存"
 
 #: src/components/SourceCompareModal.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaled"
 msgstr "已放大"
@@ -39234,7 +39294,7 @@ msgstr "放大后的页面保存在磁盘缓存中。在读者开启增强之前
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "当没有人在阅读时，放大设为“阅读中”的系列的后续章节。只计入增强为“始终”且使用服务器模型的系列；不包括“自动”。"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaling"
 msgstr "放大中"
@@ -39653,6 +39713,12 @@ msgstr "越南语"
 msgid "View"
 msgstr "视图"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgctxt "reader settings, a noun"
+msgid "View"
+msgstr ""
+
 #. placeholder {0}: first.title
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
@@ -39779,6 +39845,7 @@ msgid "Volume {range}"
 msgstr "第 {range} 卷"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Volume {volume}"
 msgstr "第 {volume} 卷"
@@ -39890,7 +39957,7 @@ msgstr "与 {fromLabel} 至 {toLabel} 相比"
 #: src/components/SourceMeasurePanel.tsx
 #: src/pages/activity/QueueTab.tsx
 #: src/pages/MetadataGatePage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Waiting"
 msgstr "等待中"
@@ -41243,18 +41310,21 @@ msgid "Zone size ({width}%)"
 msgstr "区域大小（{width}%）"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom"
 msgstr "缩放"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom in"
 msgstr "放大"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom out"
 msgstr "缩小"

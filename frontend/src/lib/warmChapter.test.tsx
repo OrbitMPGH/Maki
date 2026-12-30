@@ -1,4 +1,4 @@
-import { act, type ReactNode } from 'react'
+import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,8 +16,7 @@ vi.mock('./avifSupport', () => ({ avifSupport: async () => 'full', avifSupportNo
 import { useReaderManifest } from '../api/reader'
 import { heldPageUrl, retainHeldPages } from '../pages/reader/pageBlobs'
 import { setConnectivity } from './connectivity'
-import { resetWarmChapters, useWarmRead, WARM_KEEP_MS, warmChapter, type WarmOptions } from './warmChapter'
-import { WARM_DELAY_MS, WARM_TOUCH_MS } from './warmRead'
+import { resetWarmChapters, WARM_KEEP_MS, warmChapter } from './warmChapter'
 
 const list = (over: Record<string, unknown> = {}) => ({
   pageCount: 20,
@@ -179,74 +178,5 @@ describe('warmChapter', () => {
     await act(async () => root.render(<QueryClientProvider client={client}><Reader /></QueryClientProvider>))
     await settle(10)
     expect([resume, manifest.mock.calls.length]).toEqual([9, 2])
-  })
-})
-
-describe('useWarmRead', () => {
-  const draw = (node: ReactNode) => act(async () => root.render(node))
-  function Read({ id = 1, options }: { id?: number | null; options?: WarmOptions }) {
-    return <button type="button" {...useWarmRead(id, options)}>Read</button>
-  }
-  // React derives enter and leave from over and out.
-  const point = (type: string, pointerType: string) =>
-    act(async () => host.querySelector('button')!.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, relatedTarget: document.body })))
-
-  it('waits 80 ms under the mouse, and leaving before that loads nothing', async () => {
-    await draw(<Read />)
-    await point('pointerover', 'mouse')
-    await settle(WARM_DELAY_MS - 1)
-    expect(manifest).not.toHaveBeenCalled()
-    await point('pointerout', 'mouse')
-    await settle(200)
-    expect(manifest).not.toHaveBeenCalled()
-    await point('pointerover', 'mouse')
-    await settle(WARM_DELAY_MS)
-    expect(manifest).toHaveBeenCalledTimes(1)
-  })
-
-  it('stops the pages when the pointer leaves before the page list is in', async () => {
-    let answer: (value: unknown) => void = () => {}
-    manifest.mockReturnValue(new Promise((resolve) => (answer = resolve)))
-    await draw(<Read />)
-    await point('pointerover', 'mouse')
-    await settle(WARM_DELAY_MS)
-    await point('pointerout', 'mouse')
-    await act(async () => answer(list()))
-    await settle(50)
-    expect(pages()).toEqual([])
-  })
-
-  it('starts under a finger that stays or lifts, and goes on after that', async () => {
-    await draw(<Read options={{ page: 7 }} />)
-    await point('pointerover', 'touch')
-    expect(manifest).not.toHaveBeenCalled()
-    await point('pointerdown', 'touch')
-    expect(manifest).not.toHaveBeenCalled()
-    await point('pointerout', 'touch')
-    expect(manifest).toHaveBeenCalledTimes(1)
-    await settle(WARM_TOUCH_MS)
-    await loaded(1)
-    expect(pages()).toEqual(['1:7'])
-  })
-
-  it('stops when the touch becomes a scroll', async () => {
-    await draw(<Read />)
-    await point('pointerdown', 'touch')
-    await point('pointercancel', 'touch')
-    await point('pointerout', 'touch')
-    await settle(200)
-    expect(manifest).not.toHaveBeenCalled()
-  })
-
-  it('has nothing to load without a chapter, and none for a button that is gone', async () => {
-    await draw(<Read id={null} />)
-    await point('pointerover', 'mouse')
-    await settle(200)
-    await draw(<Read />)
-    await point('pointerout', 'mouse')
-    await point('pointerover', 'mouse')
-    await draw(null)
-    await settle(200)
-    expect(manifest).not.toHaveBeenCalled()
   })
 })

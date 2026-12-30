@@ -1,5 +1,5 @@
 import '../../styles/reader'
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useMemo } from 'react'
 import { ActionIcon, Group, Text, VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import type { ReaderManifest } from '../../api/reader'
@@ -22,11 +22,12 @@ import {
   IconZoomOut,
   IconZoomReset,
 } from '../../lib/icons'
-import { retryableLazy } from '../../lib/retryableLazy'
+import { retryableLazy, useLoaded } from '../../lib/retryableLazy'
 import {
   inert,
   useKeyLabel,
   type AutoScrollControls,
+  type BarEnhance,
   type BarPlace,
   type BarSettings,
   type BarTools,
@@ -79,11 +80,7 @@ export function ChapterArrow({ side, rtl, place }: { side: 'left' | 'right'; rtl
   )
 }
 
-/**
- * Hidden on a phone when the zoom pair is up: the tools row has no room left for it, and
- * the scrubber row above already shows the page.
- */
-export function FootPageCount({ manifest, prefs, place }: { manifest: ReaderManifest; prefs: ReaderPrefs; place: BarPlace }) {
+export function FootPageCount({ manifest, place }: { manifest: ReaderManifest; place: BarPlace }) {
   const { t } = useLingui()
   const left = timeLeft(manifest, place.page)
   const chapterLeft = left ? formatReadingTime(left.chapter) : ''
@@ -101,7 +98,6 @@ export function FootPageCount({ manifest, prefs, place }: { manifest: ReaderMani
       disabled={!left}
     >
       <Text
-        visibleFrom={prefs.mode !== 'vertical' ? 'xs' : undefined}
         fz="xs"
         c="var(--ink-3)"
         style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
@@ -264,53 +260,42 @@ export function FullscreenButton({ rtl, tools }: { rtl: boolean; tools: BarTools
   )
 }
 
-/** The settings button. The panel's code loads on the first press. */
-export function SettingsButton({
-  opened,
-  onOpenedChange,
-  manifest,
-  prefs,
-  settings,
-  place,
-}: {
+interface SettingsPanelProps {
   opened: boolean
   onOpenedChange: (opened: boolean) => void
   manifest: ReaderManifest
   prefs: ReaderPrefs
   settings: BarSettings
   place: BarPlace
-}) {
+}
+
+/** Starts on the panel's code before it is asked for. */
+export const loadSettings = () => LazyReaderSettings.preload()
+
+/** The settings button. The panel's code loads on the first press. */
+export function SettingsButton({ opened, onOpenedChange, manifest, prefs, settings, place }: SettingsPanelProps) {
   const { t } = useLingui()
-  const [loaded, setLoaded] = useState(opened)
-  if (!loaded) {
-    return (
-      <ActionIcon
-        variant="subtle"
-        color="gray"
-        onClick={() => {
-          setLoaded(true)
-          onOpenedChange(true)
-        }}
-        aria-label={t`Reader settings`}
-      >
-        <IconSettings size={20} />
-      </ActionIcon>
-    )
-  }
+  const [loaded, failed] = useLoaded(LazyReaderSettings, opened)
+  const button = (
+    <ActionIcon
+      variant={opened ? 'light' : 'subtle'}
+      color="gray"
+      onPointerDown={loadSettings}
+      onClick={() => onOpenedChange(!opened)}
+      aria-label={t`Reader settings`}
+    >
+      <IconSettings size={20} />
+    </ActionIcon>
+  )
+  if (!loaded) return button
   return (
     <LazyBoundary
       onError={() => {
-        setLoaded(false)
+        failed()
         onOpenedChange(false)
       }}
     >
-      <Suspense
-        fallback={
-          <ActionIcon variant={opened ? 'light' : 'subtle'} color="gray" aria-label={t`Reader settings`}>
-            <IconSettings size={20} />
-          </ActionIcon>
-        }
-      >
+      <Suspense fallback={button}>
         <LazyReaderSettings
           opened={opened}
           onOpenedChange={onOpenedChange}
@@ -319,6 +304,41 @@ export function SettingsButton({
           {...settings}
           previewSrc={place.thumbs?.[place.page]}
           pairShift={place.pairShift}
+        />
+      </Suspense>
+    </LazyBoundary>
+  )
+}
+
+/** The same settings as a phone's sheet, with what the bar of a desk holds itself: zoom, full screen, auto-scroll and compare. */
+export function ViewSheet({
+  opened,
+  onOpenedChange,
+  manifest,
+  prefs,
+  settings,
+  place,
+  ...bar
+}: SettingsPanelProps & { zoom: BarZoom; autoScroll?: AutoScrollControls; tools: BarTools; enhance: BarEnhance }) {
+  const [loaded, failed] = useLoaded(LazyReaderSettings, opened)
+  if (!loaded) return null
+  return (
+    <LazyBoundary
+      onError={() => {
+        failed()
+        onOpenedChange(false)
+      }}
+    >
+      <Suspense fallback={null}>
+        <LazyReaderSettings
+          opened={opened}
+          onOpenedChange={onOpenedChange}
+          manifest={manifest}
+          prefs={prefs}
+          {...settings}
+          previewSrc={place.thumbs?.[place.page]}
+          pairShift={place.pairShift}
+          bar={bar}
         />
       </Suspense>
     </LazyBoundary>

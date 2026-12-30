@@ -131,6 +131,11 @@ export type FileOrigin = { label: string; scraped: boolean; hint: string }
 
 export const CHAPTER_SORTS = ['asc', 'desc', 'releasedAsc', 'releasedDesc'] as const
 export type ChapterSort = (typeof CHAPTER_SORTS)[number]
+export const CHAPTER_SORT_STORAGE_KEY = 'series-chapter-sort'
+
+/** Volume headings: by `mostHaveVolumes`, always, or never. */
+export const CHAPTER_GROUPINGS = ['auto', 'on', 'off'] as const
+export const CHAPTER_GROUPING_STORAGE_KEY = 'series-chapter-grouping'
 
 export const isReleaseSort = (sort: ChapterSort) => sort === 'releasedAsc' || sort === 'releasedDesc'
 export const isDescendingSort = (sort: ChapterSort) => sort === 'desc' || sort === 'releasedDesc'

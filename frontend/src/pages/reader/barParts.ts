@@ -33,6 +33,9 @@ export interface BarPlace {
   pairShift?: { on: boolean; onToggle: (() => void) | null } | null
   hasPrevious: boolean
   hasNext: boolean
+  /** The numbers of the chapters before and after this one. Null for one without a number, or of another series. */
+  previousNumber?: number | null
+  nextNumber?: number | null
   onSeek: (page: number) => void
   onPrevChapter: () => void
   onNextChapter: () => void
@@ -93,11 +96,25 @@ export interface BarSettings {
 }
 
 export interface BarTools {
+  chaptersOpen: boolean
+  onChapters: (open: boolean) => void
+  /** A chapter picked in the list, with the name to say while it opens. */
+  onOpenChapter: (chapterId: number, label: string, back: boolean) => void
   stripOpen: boolean
   onToggleStrip: () => void
   fullscreen: boolean
   onToggleFullscreen: () => void
   onShortcuts: () => void
+}
+
+/** The chapter list, as the title that opens it is told of it. */
+export interface BarChapters {
+  opened: boolean
+  onOpen: () => void
+  onClose: () => void
+  onChoose: (chapterId: number, label: string, back: boolean) => void
+  /** The page on screen while the list is open. Null incognito, where the list says nothing about this visit. */
+  here: { page: number } | null
 }
 
 /** The bottom bar's props, the same on a desk and on a phone. */
@@ -108,7 +125,7 @@ export interface ReaderFootProps {
   zoom: BarZoom
   autoScroll?: AutoScrollControls
   tools: BarTools
-  /** The settings button with its panel, whose open state holds the bars up. */
+  /** The settings: on a desk the button with its panel, on a phone only the sheet. */
   settings: ReactNode
 }
 
@@ -135,4 +152,19 @@ export function useKeyLabel(rtl: boolean) {
     const key = formatCombo(combo, { rtl })
     return t({ message: `${label} (${key})`, comment: 'A button tooltip followed by the keyboard key that does the same' })
   }
+}
+
+/** One word for where the server's upscale of the page stands. */
+export function usePhaseName() {
+  const { t } = useLingui()
+  return (phase: EnhancePhase | null) =>
+    phase === null
+      ? null
+      : {
+          queued: t`Waiting`,
+          working: t`Upscaling`,
+          loading: t`Loading`,
+          done: t`Upscaled`,
+          failed: t`Not upscaled`,
+        }[phase]
 }

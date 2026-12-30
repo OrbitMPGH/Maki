@@ -30,6 +30,8 @@ export function useReaderKeys({
   setStripOpen,
   shortcutsOpen,
   setShortcutsOpen,
+  chaptersOpen,
+  showChapters,
   atEnd,
   setAtEnd,
   endEarly,
@@ -68,6 +70,8 @@ export function useReaderKeys({
   setStripOpen: (open: boolean | ((open: boolean) => boolean)) => void
   shortcutsOpen: boolean
   setShortcutsOpen: (open: boolean) => void
+  chaptersOpen: boolean
+  showChapters: (open: boolean) => void
   atEnd: boolean
   setAtEnd: (atEnd: boolean) => void
   endEarly: boolean
@@ -129,7 +133,9 @@ export function useReaderKeys({
       return
     }
     const target = event.target instanceof HTMLElement ? event.target : null
-    if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+    const typing = target !== null && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+    // Escape in the chapter list's search closes the list, whatever is typed.
+    if (typing && !(chaptersOpen && event.key === 'Escape' && !event.isComposing)) return
     // Keys inside the notes belong to them, not to the page behind.
     if (target?.closest('.notes-surface')) return
     const combo = comboFromEvent(event)
@@ -150,6 +156,15 @@ export function useReaderKeys({
       if (combo === 'Escape' || action === 'reader.shortcuts') {
         event.preventDefault()
         setShortcutsOpen(false)
+      }
+      return
+    }
+
+    // The chapter list has its own keys. Here it only closes, before anything under it does.
+    if (chaptersOpen) {
+      if (combo === 'Escape' || action === 'reader.chapters') {
+        event.preventDefault()
+        if (!event.repeat) showChapters(false)
       }
       return
     }
@@ -250,6 +265,10 @@ export function useReaderKeys({
         if (bookmarkDisabled) break
         event.preventDefault()
         toggleBookmark()
+        break
+      case 'reader.chapters':
+        event.preventDefault()
+        if (!event.repeat) showChapters(true)
         break
       case 'reader.thumbnails':
         event.preventDefault()

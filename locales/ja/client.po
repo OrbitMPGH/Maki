@@ -1503,6 +1503,10 @@ msgstr "{a}と{b}の読者"
 msgid "{a} readers"
 msgstr "{a}の読者"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgstr ""
+
 #: src/pages/stats/charts/LeanBars.tsx
 #, fuzzy
 msgid "{abs} pt"
@@ -1822,10 +1826,12 @@ msgstr ""
 msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
 msgstr "{chapterCount, plural, other {#章を削除}}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} can't be opened"
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} has no file here"
 msgstr ""
@@ -1834,6 +1840,10 @@ msgstr ""
 #, fuzzy
 msgid "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
 msgstr "{chapterLabel}、{pageNumber}ページ、高さ{pageHeight}px"
+
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "{chapterLeft} left"
+msgstr ""
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -1961,12 +1971,12 @@ msgstr "{chaptersMin}〜{chaptersMax}章"
 msgid "{chaptersRead, plural, one {# chapter in total.} other {# chapters in total.}}"
 msgstr "{chaptersRead, plural, other {合計#章です。}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 msgstr "{seriesChapterCount}章中{chaptersRead}章を読了"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "{seriesChapterCount}章中{chaptersRead}章を読了、シリーズには{seriesWantedCount}章"
@@ -3522,7 +3532,7 @@ msgid "{label} - page {pageNumber}"
 msgstr "{label} - ページ{pageNumber}"
 
 #. A button tooltip followed by the keyboard key that does the same
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "{label} ({key})"
 msgstr "{label}（{key}）"
@@ -4564,6 +4574,10 @@ msgstr "{pageCount, plural, other {{source}から取得中、{readyPages} / #ペ
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {取得中、#ページ中{readyPages}ページ}}"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{pages, plural, one {# page below} other {# pages below}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -5277,17 +5291,12 @@ msgstr ""
 msgid "{series}: {detail}"
 msgstr ""
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, other {#章中{chaptersRead}章を読了}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-msgstr "{seriesChapterCount, plural, other {{chaptersRead}/#読了}}"
-
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {all # read} other {all # read}}"
 msgstr "{seriesChapterCount, plural, other {#章をすべて読了}}"
@@ -5321,7 +5330,7 @@ msgstr "{seriesTotalCount, plural, other {{coverBytesLabel}、#シリーズ中{c
 msgid "{seriesTotalCount, plural, one {This re-downloads the poster for the # series, one metadata lookup and one image each. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.} other {This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.}}"
 msgstr "{seriesTotalCount, plural, other {#件のシリーズすべてのポスターを再ダウンロードします。シリーズごとにメタデータ検索と画像取得が1回ずつ行われ、大規模なライブラリでは数分かかります。読み込めない表紙だけを直す場合は「不足分を再構築」を使ってください。}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesWantedCount, plural, one {# in series} other {# in series}}"
 msgstr "{seriesWantedCount, plural, other {シリーズ内#件}}"
@@ -7712,7 +7721,7 @@ msgstr "派手なギャルファッションの若い女性。白い肌が特徴
 msgid "a zip"
 msgstr "ZIP"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {chapterLeft} left in this chapter"
 msgstr "この章の残り約{chapterLeft}"
@@ -7748,7 +7757,7 @@ msgstr "読書時間：約{readingTime}"
 msgid "About {seconds} s a page with Maki 2x."
 msgstr "Maki 2xでは1ページあたり約{seconds}秒です。"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {seriesLeft} left in the series"
 msgstr "このシリーズの残り約{seriesLeft}"
@@ -9552,7 +9561,8 @@ msgid "Auto-removed"
 msgstr "自動削除済み"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Auto-scroll"
 msgstr "自動スクロール"
@@ -9748,6 +9758,7 @@ msgstr "ライブラリに戻る"
 msgid "Back to rules"
 msgstr "ルールに戻る"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 #: src/pages/reader/useReaderBack.ts
@@ -10036,7 +10047,7 @@ msgstr "シリーズのアップグレードカットオフ未満"
 msgid "Beside it"
 msgstr "隣に表示"
 
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Beside the page"
 msgstr "ページの横"
@@ -10188,8 +10199,12 @@ msgstr "ブラッシュ"
 msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
 msgstr "おまけ。短いギャグ、スケッチ、作者のメモなどのボーナスページ。多くは巻の最後にあります。"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "Bookmark"
+msgstr ""
+
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmark this page"
 msgstr "このページをブックマーク"
@@ -10199,7 +10214,8 @@ msgstr "このページをブックマーク"
 msgid "Bookmarks added"
 msgstr "追加したブックマーク"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmarks need a connection"
 msgstr "ブックマークには接続が必要"
@@ -11088,6 +11104,8 @@ msgstr "{label}の章の言語"
 msgid "Chapter languages"
 msgstr "章の言語"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
 msgid "Chapter list"
@@ -11191,6 +11209,9 @@ msgstr "章"
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ChapterList.tsx
+#: src/pages/reader/ChapterListWindow.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -13013,6 +13034,7 @@ msgid "Couldn't load the chapter map"
 msgstr "章マップを読み込めませんでした"
 
 #: src/components/series/CoverPicker.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Couldn't load the chapters"
@@ -14715,6 +14737,7 @@ msgid "Download"
 msgstr "ダウンロード"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Download {chapterLbl}"
 msgstr "第{chapterLbl}章をダウンロード"
@@ -16172,7 +16195,8 @@ msgstr "既存のシリーズ"
 msgid "Exit editing"
 msgstr "編集を終了"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Exit full screen"
 msgstr "全画面表示を終了"
@@ -16350,7 +16374,7 @@ msgstr "ファンタジー"
 msgid "Fast"
 msgstr "速い"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Faster"
 msgstr "速く"
@@ -16494,6 +16518,7 @@ msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "File missing"
@@ -17473,7 +17498,8 @@ msgid "Full review"
 msgstr "レビュー全文"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Full screen"
 msgstr "全画面"
@@ -18472,12 +18498,13 @@ msgstr ""
 msgid "Hold for original"
 msgstr "長押しで元の画像"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Hold to compare"
 msgstr "長押しで比較"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Hold to compare with the original"
 msgstr "長押しで元の画像と比較"
@@ -19039,6 +19066,11 @@ msgstr "{tabName}内"
 msgid "In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double."
 msgstr "連続表示では、上端の帯で戻り、下端の帯で進みます。この配置は単ページと見開きに適用されます。"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In Continuous the next chapter follows below the last page; chapters missing in between still stop it."
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "In Continuous, jumps past the part of the previous chapter that this one repeats."
@@ -19273,7 +19305,7 @@ msgid "Incognito series are excluded"
 msgstr "シークレットのシリーズは除外されます"
 
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Incognito, this session isn't being recorded"
 msgstr "シークレット、このセッションは記録されません"
@@ -19569,6 +19601,7 @@ msgstr ""
 msgid "It is deleted from disk."
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "It is listed, but not on disk."
 msgstr ""
@@ -19633,6 +19666,7 @@ msgstr ""
 msgid "Its download failed too many times"
 msgstr "ダウンロードの失敗回数が多すぎました"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "Its file is missing from the disk or damaged."
 msgstr ""
@@ -19956,7 +19990,8 @@ msgid "kept where it is"
 msgstr "現在の場所に保持"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ReaderSettings.tsx
 #: src/pages/reader/ShortcutSheet.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -20932,10 +20967,14 @@ msgstr "ライブ"
 msgid "Load more"
 msgstr "さらに読み込む"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Loading"
 msgstr "読み込み中"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "Loading {chapterLabel}…"
+msgstr ""
 
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
@@ -23534,8 +23573,9 @@ msgstr "次のしおり"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/NextChapterPanel.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Next chapter"
 msgstr "次の章"
@@ -23769,6 +23809,7 @@ msgid "No chapters known."
 msgstr "既知の章はありません。"
 
 #: src/components/series/SeriesHero.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No chapters listed"
 msgstr "章の一覧がありません"
@@ -24608,6 +24649,7 @@ msgid "No upgrades yet"
 msgstr "アップグレードはまだありません"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No volume"
 msgstr "巻なし"
@@ -24836,6 +24878,7 @@ msgstr "利用できません"
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -24903,6 +24946,7 @@ msgid "Not connected: {names}."
 msgstr "未接続: {names}。"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Not downloaded"
@@ -25225,7 +25269,7 @@ msgstr "このアニメではありませんか？"
 msgid "Not updated"
 msgstr "未更新"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Not upscaled"
 msgstr "アップスケールしていません"
@@ -25247,6 +25291,7 @@ msgstr "取得対象外"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/VolumeShelf.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Not wanted"
 msgstr "取得対象外"
@@ -25298,12 +25343,14 @@ msgstr "{pageNumber}ページのノート"
 
 #: src/api/inbox.ts
 #: src/pages/reader/ChapterEnd.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes"
 msgstr "ノート"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes ({noteCount})"
 msgstr "ノート（{noteCount}）"
@@ -25329,7 +25376,7 @@ msgid "Notes on page {pageNumber} ({count})"
 msgstr "{pageNumber}ページのノート（{count}）"
 
 #. placeholder {0}: serverChapterLabel(manifest.label)
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
 msgstr "ノート、{0}"
@@ -25508,6 +25555,7 @@ msgstr "今週表示するものはもうありません"
 
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Nothing matches"
 msgstr "一致するものはありません"
@@ -25664,6 +25712,7 @@ msgstr "今すぐ再開できるものはありません"
 msgid "Nothing to profile yet"
 msgstr "プロファイル化するものはまだありません"
 
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/useChapterActions.ts
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
@@ -25870,6 +25919,10 @@ msgstr "番号"
 #, fuzzy
 msgid "Number 1"
 msgstr "1位"
+
+#: src/pages/reader/ChapterList.tsx
+msgid "Number or title"
+msgstr ""
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -26156,6 +26209,7 @@ msgstr "{at}章で保留中"
 
 #: src/components/ui/DiscoverRail.tsx
 #: src/components/ui/WideCard.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "On its way"
 msgstr ""
 
@@ -27084,6 +27138,7 @@ msgid "Page {page}"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Page {pageIndex}/{pageCount}"
 msgstr "ページ{pageIndex}/{pageCount}"
@@ -27183,7 +27238,7 @@ msgid "Page preview, scrollable"
 msgstr "ページのプレビュー（スクロール可能）"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Page thumbnails"
 msgstr "ページサムネイル"
@@ -27233,6 +27288,7 @@ msgstr "ページ送りのレイアウトでは、左右の端でページをめ
 
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -27995,8 +28051,9 @@ msgstr "{folderName}のインポートをプレビュー"
 msgid "Previous bookmark"
 msgstr "前のしおり"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Previous chapter"
 msgstr "前の章"
@@ -28664,6 +28721,7 @@ msgstr "読んだ"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -28967,8 +29025,8 @@ msgstr "読者のおすすめ"
 msgid "Reader profiles"
 msgstr "リーダーのプロファイル"
 
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "リーダー設定"
@@ -29063,6 +29121,7 @@ msgstr "表示名のない読者は、「別の読者」の代わりにログイ
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/settings/registry.ts
 #: src/pages/stats/AchievementGrid.tsx
 #: src/pages/stats/sectionList.ts
@@ -29960,7 +30019,7 @@ msgstr "アグリゲーターの透かしを除去"
 msgid "Remove and clean up"
 msgstr "削除して整理"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Remove bookmark"
 msgstr "ブックマークを削除"
@@ -30696,7 +30755,8 @@ msgid "Reset two-factor for {editName}?"
 msgstr "{editName}の二要素認証をリセットしますか？"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "ズームをリセット"
@@ -32296,7 +32356,8 @@ msgstr "前へスクロール"
 msgid "Scroll down or next page"
 msgstr "下へスクロールまたは次のページ"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll faster"
 msgstr "もっと速くスクロール"
@@ -32321,7 +32382,8 @@ msgstr "左にスクロール"
 msgid "Scroll right"
 msgstr "右にスクロール"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll slower"
 msgstr "もっと遅くスクロール"
@@ -32985,7 +33047,6 @@ msgstr "続編"
 #: src/pages/health/FilesTab.tsx
 #: src/pages/health/SeriesRows.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -33123,7 +33184,7 @@ msgstr "シリーズページ"
 msgid "Series per reader"
 msgstr "読者ごとのシリーズ数"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Series progress"
 msgstr "シリーズの進捗"
@@ -34414,7 +34475,7 @@ msgstr "遅い"
 msgid "Slow request (ms)"
 msgstr "遅いリクエストの閾値（ms）"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "遅く"
@@ -34795,7 +34856,8 @@ msgid "Speed"
 msgstr "速度"
 
 #. placeholder {0}: autoScroll.level
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Speed {0} of {AUTO_SCROLL_MAX}"
 msgstr "速度 {0} / {AUTO_SCROLL_MAX}"
@@ -34911,6 +34973,7 @@ msgstr "GitHub でスターを付ける"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/reader/ViewControls.tsx
 #: src/pages/rewind/scenes/year.tsx
 #, fuzzy
 msgid "Start"
@@ -35173,14 +35236,9 @@ msgstr ""
 msgid "Still shown in Discover rails"
 msgstr "「見つける」の棚には引き続き表示"
 
-#: src/components/settings/ReadingProfilesSection.tsx
-#: src/pages/reader/ReaderSettings.tsx
-#, fuzzy
-msgid "Still stops when chapters in between aren't downloaded."
-msgstr "間の章がダウンロードされていない場合は、まだ止まります。"
-
 #: src/pages/health/RunningPanel.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Stop"
 msgstr "停止"
@@ -35200,7 +35258,7 @@ msgstr "{total}件中{stop}件目"
 msgid "Stop {stopNumber}: {title}"
 msgstr "{stopNumber}番目: {title}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
 msgstr "自動スクロールを停止"
@@ -37532,6 +37590,7 @@ msgstr "このページはそのまま残します。"
 
 #: src/components/discover/cardPress.ts
 #: src/components/LazyOverlay.tsx
+#: src/pages/reader/ChapterListWindow.tsx
 #, fuzzy
 msgid "This part of Maki didn't load. Check the connection and open it again."
 msgstr "Makiのこの部分を読み込めませんでした。接続を確認して、もう一度開いてください。"
@@ -38000,17 +38059,17 @@ msgstr "トースト, 通知の時間, 表示時間, 表示し続ける, 閉じ�
 msgid "Today"
 msgstr "今日"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Toggle bookmark"
 msgstr "ブックマークを切り替え"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle full screen"
 msgstr "全画面表示を切り替え"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle page thumbnails"
 msgstr "ページサムネイルを切り替え"
@@ -38819,6 +38878,7 @@ msgstr "未読"
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -39209,7 +39269,7 @@ msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu
 msgstr "拡大, アップスケール, upscaling, 強化, くっきり, モデル, onnx, real-esrgan, span, cpuスレッド, ページキャッシュ"
 
 #: src/components/SourceCompareModal.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaled"
 msgstr "アップスケール済み"
@@ -39234,7 +39294,7 @@ msgstr "拡大処理したページはディスクキャッシュに保存され
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "誰も読んでいない間に、「読書中」に設定されたシリーズの次の章をアップスケールします。対象は強化を「常に」にし、サーバーのモデルを設定したシリーズだけです。「自動」は対象外です。"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaling"
 msgstr "アップスケール中"
@@ -39653,6 +39713,12 @@ msgstr "ベトナム語"
 msgid "View"
 msgstr "表示"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgctxt "reader settings, a noun"
+msgid "View"
+msgstr ""
+
 #. placeholder {0}: first.title
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
@@ -39779,6 +39845,7 @@ msgid "Volume {range}"
 msgstr "{range}巻"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Volume {volume}"
 msgstr "{volume}巻"
@@ -39890,7 +39957,7 @@ msgstr "比較: {fromLabel}～{toLabel}"
 #: src/components/SourceMeasurePanel.tsx
 #: src/pages/activity/QueueTab.tsx
 #: src/pages/MetadataGatePage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Waiting"
 msgstr "待機中"
@@ -41243,18 +41310,21 @@ msgid "Zone size ({width}%)"
 msgstr "ゾーンのサイズ（{width}%）"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom"
 msgstr "ズーム"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom in"
 msgstr "拡大"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom out"
 msgstr "縮小"

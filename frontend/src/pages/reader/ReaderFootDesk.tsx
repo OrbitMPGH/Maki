@@ -18,7 +18,7 @@ export default function ReaderFootDesk({ manifest, prefs, place, zoom, autoScrol
     <Group className="reader-bar-row" gap="var(--reader-bar-gap)" wrap="nowrap" px="md" h="100%">
       <ChapterArrow side="left" rtl={rtl} place={place} />
       <FootScrubber manifest={manifest} rtl={rtl} place={place} />
-      <FootPageCount manifest={manifest} prefs={prefs} place={place} />
+      <FootPageCount manifest={manifest} place={place} />
       <ChapterArrow side="right" rtl={rtl} place={place} />
       <ThumbnailsButton rtl={rtl} tools={tools} />
       {settings}

@@ -431,7 +431,7 @@
 
 /* The bottom bar's height above the safe area. What sits above the bar (the thumbnail strip, the
    rail, the next chapter meter) clears it by --reader-bottom-bar, which ReaderToolbar sets to the
-   bar's measured height: on a phone a crowded tools row wraps and the bar grows. The bar itself
+   bar's measured height: on a phone a tool's name can take a second line and the bar grows. The bar itself
    sizes from the -min value so the measurement never feeds back into it. */
 :root {
   --reader-bottom-bar-min: 56px;
@@ -511,8 +511,7 @@
 .reader-bar .mantine-SegmentedControl-label[data-active] {
   color: var(--reader-ink);
 }
-/* On a phone the top bar keeps Mantine's size: its two buttons would otherwise push the series
-   meter's text into an ellipsis. */
+/* The Discover preview's top bar keeps Mantine's size on a phone, where its buttons leave the title little. */
 @media (max-width: 36em) {
   .reader-bar {
     --reader-bar-gap: 4px;
@@ -521,46 +520,392 @@
   .reader-bar-top .mantine-ActionIcon-root {
     --ai-size: var(--ai-size-md);
   }
-  /* With the compare button, incognito and a note count there may be no room for the series
-     readout. Rather than run under the buttons or cut the count short, it wraps onto a second line
-     that the subtitle clips. The meter takes only the room left over, up to its 64px. */
-  .reader-bar-top .reader-bar-subtitle {
-    flex-wrap: wrap;
-    max-height: 1.6em;
-    overflow: hidden;
+}
+
+/* The title in the top bar: the button that opens the chapter list. Its words stay where they stood as a
+   label; the ground it gets reaches past them. */
+.reader-title-slot {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: -8px;
+}
+.reader-title {
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  transition: background var(--dur-fast) var(--ease-move);
+}
+.reader-title[data-opened] {
+  background: var(--reader-surface-2);
+}
+@media (hover: hover) {
+  .reader-title:hover {
+    background: var(--reader-surface-2);
   }
-  .reader-series-readout {
-    flex: 1 1 auto;
-  }
-  .reader-series-meter {
-    flex: 1 1 0;
-    width: auto;
-    max-width: 64px;
-    min-width: 0;
-  }
-  /* The scrubber takes a full-width row of its own above the tools, which spread across theirs:
-     beside seven buttons it was left about 80px. ReaderFootPhone renders it first, so Tab
-     order follows the rows. Tools that still do not fit (auto-scroll, reset zoom) wrap onto
-     another row and the bar grows rather than running off the screen. */
+}
+.reader-title-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reader-title-caret {
+  flex: none;
+  color: var(--reader-ink-3);
+  transition: transform var(--dur-base) var(--ease-move);
+}
+.reader-title[data-opened] .reader-title-caret {
+  transform: rotate(180deg);
+}
+.reader-title-chapter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--reader-ink-2);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+}
+.reader-title-chapter > * {
+  flex: none;
+}
+.reader-title-chapter > .reader-title-own {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--reader-ink-3);
+  text-overflow: ellipsis;
+}
+
+/* The line under a sheet's title is the app theme's own, which .reader-dark leaves alone. */
+.reader-chapters-sheet,
+.reader-view-sheet {
+  --hairline: var(--reader-border);
+}
+
+/* The chapter list (ChapterList), under the title or in a phone's sheet. A fixed height, so neither the
+   skeleton nor a search moves its edge. */
+.reader-chapters {
+  display: flex;
+  flex-direction: column;
+  height: min(35rem, calc(100dvh - 88px));
+  overflow: hidden;
+}
+.reader-chapters-head {
+  padding: 14px 16px 10px;
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.reader-chapters-count {
+  margin-inline-start: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-regular);
+}
+.reader-chapters-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.reader-chapters-search {
+  flex: none;
+  padding: 0 16px 8px;
+}
+.reader-chapters-search input {
+  background: var(--reader-surface);
+}
+.reader-chapters-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.reader-chapters-waiting {
+  padding: 56px 16px 0;
+  overflow: hidden;
+}
+.reader-chapters-rows {
+  position: relative;
+}
+.reader-chapters-rows > * {
+  position: absolute;
+  inset-inline: 0;
+}
+.reader-chapters-volume {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 10px 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.reader-chapter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-body);
+  text-align: start;
+}
+button.reader-chapter {
+  cursor: pointer;
+}
+button.reader-chapter:hover,
+button.reader-chapter:focus-visible {
+  background: var(--surface-hover);
+}
+button.reader-chapter:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.reader-chapter[data-state='read'] {
+  color: var(--ink-2);
+}
+.reader-chapter[data-state='away'] {
+  color: var(--ink-3);
+}
+.reader-chapter[data-present] {
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand-fg);
+}
+.reader-chapter-number {
+  flex: none;
+  min-width: clamp(4rem, var(--longest-number, 0) * 0.48em, min(7.5rem, 34%));
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.reader-chapter-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-chapter-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+}
+.reader-chapter[data-present] .reader-chapter-state {
+  color: inherit;
+}
+.reader-chapter-coming {
+  color: var(--info);
+}
+.reader-chapter-done {
+  display: flex;
+  color: var(--ok);
+}
+.mantine-Modal-root[data-phone='sheet'].reader-chapters-sheet .mantine-Modal-content {
+  height: calc((100dvh - var(--keyboard)) * 0.85) !important;
+}
+.reader-chapters-sheet .utility-modal-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 0 env(safe-area-inset-bottom, 0px) !important;
+  overflow: hidden;
+}
+.reader-chapters-sheet .reader-chapters-search {
+  padding-top: 10px;
+}
+/* Safari zooms into a field with smaller text than this. */
+.reader-chapters-sheet .reader-chapters-search input {
+  font-size: var(--mantine-font-size-md);
+}
+
+/* The bottom bar on a phone (ReaderFootPhone): the page bar between the chapters around it, then five tools
+   of a fifth of the width each. */
+@media (max-width: 47.9375em) {
   :root {
-    --reader-bottom-bar-min: 92px;
+    --reader-bottom-bar-min: 112px;
   }
-  .reader-bar-bottom {
+  .reader-bar-bottom:has(.reader-foot) {
     height: auto;
     min-height: calc(var(--reader-bottom-bar-min) + env(safe-area-inset-bottom, 0px));
   }
-  .reader-bar-bottom .reader-bar-row {
-    flex-wrap: wrap;
-    align-content: space-evenly;
-    justify-content: space-between;
-    row-gap: 0;
-    /* Less the bar's top border, so an uncrowded bar is exactly the -min height. */
-    min-height: calc(var(--reader-bottom-bar-min) - 1px);
+}
+.reader-foot-pages {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px;
+  padding-inline: 4px;
+}
+.reader-foot-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  height: 44px;
+  padding-inline: 6px;
+  border-radius: var(--radius-control);
+  color: var(--reader-ink-2);
+  font-size: var(--type-meta);
+}
+.reader-foot-middle {
+  min-width: 0;
+}
+.reader-foot .reader-scrub {
+  padding-block: 19px 11px;
+}
+.reader-foot-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 8px;
+  padding-bottom: 4px;
+  color: var(--reader-ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.25;
+}
+.reader-foot-page {
+  color: var(--reader-ink);
+}
+.reader-foot-tools {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.reader-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 4px 2px;
+  color: var(--reader-ink-2);
+  text-align: center;
+}
+.reader-tool[data-on] {
+  color: var(--brand-fg-on-art);
+}
+.reader-tool[aria-disabled] {
+  color: var(--reader-ink-4);
+}
+.reader-tool:active {
+  color: var(--reader-ink);
+}
+.reader-tool-icon {
+  position: relative;
+  display: flex;
+}
+.reader-tool-icon .reader-compare-button {
+  display: flex;
+}
+.reader-tool-icon .reader-compare-button::after {
+  inset: -4px;
+}
+.reader-tool-count {
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 50%;
+  margin-inline-start: 3px;
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+  transform: translateY(-50%);
+}
+/* Measured in one line; ReaderFootPhone then makes all five as small as the longest needs. */
+.reader-tool-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: calc(var(--type-meta) * var(--tool-name-fit, 1));
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.reader-foot-tools[data-wrap] .reader-tool-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+/* A phone on its side: both rows side by side, so the page keeps its height. */
+@media (max-width: 47.9375em) and (max-height: 30em) and (orientation: landscape) {
+  :root {
+    --reader-bottom-bar-min: 56px;
   }
-  .reader-bar-bottom .reader-scrub {
-    flex: 1 0 100%;
-    padding-block: 14px;
+  .reader-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    align-items: center;
   }
+}
+
+/* A phone's View sheet (ReaderSettings). Low enough that the page it changes stays in sight above it. */
+.mantine-Modal-root[data-phone='sheet'].reader-view-sheet .mantine-Modal-content {
+  max-height: 62dvh !important;
+  border-top: 1px solid var(--reader-border-strong);
+}
+@media (max-height: 30em) {
+  .mantine-Modal-root[data-phone='sheet'].reader-view-sheet .mantine-Modal-content {
+    max-height: 90dvh !important;
+  }
+}
+.reader-view-sheet[data-comparing] .mantine-Modal-content {
+  opacity: 0 !important;
+}
+.reader-view-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.reader-view-line .mantine-ActionIcon-root {
+  --ai-size: 44px;
+}
+.reader-view-label {
+  margin-inline-end: 8px;
+  font-size: var(--type-body);
+}
+.reader-view-figure {
+  min-width: 3.25rem;
+  min-height: 32px;
+  color: var(--ink-2);
+  font-size: var(--type-body);
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  text-align: center;
+}
+.reader-view-figure[data-on] {
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand-fg);
+}
+.reader-view-end {
+  min-height: 36px;
+  margin-inline-start: auto;
+}
+.reader-view-compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-size: var(--type-body);
+}
+.reader-view-compare > svg {
+  color: var(--brand);
+}
+.reader-settings-more {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 
 /* Reader settings popover (portalled, so not under .reader-bar). */

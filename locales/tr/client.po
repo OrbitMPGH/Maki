@@ -1503,6 +1503,10 @@ msgstr "{a} ve {b} okuyucu"
 msgid "{a} readers"
 msgstr "{a} okuyucu"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgstr ""
+
 #: src/pages/stats/charts/LeanBars.tsx
 #, fuzzy
 msgid "{abs} pt"
@@ -1822,10 +1826,12 @@ msgstr ""
 msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
 msgstr "{chapterCount, plural, one {# bölümü kaldır} other {# bölümü kaldır}}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} can't be opened"
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} has no file here"
 msgstr ""
@@ -1834,6 +1840,10 @@ msgstr ""
 #, fuzzy
 msgid "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
 msgstr "{chapterLabel}, sayfa {pageNumber}, {pageHeight} px yükseklikte"
+
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "{chapterLeft} left"
+msgstr ""
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -1961,12 +1971,12 @@ msgstr "{chaptersMin}–{chaptersMax} bölüm"
 msgid "{chaptersRead, plural, one {# chapter in total.} other {# chapters in total.}}"
 msgstr "{chaptersRead, plural, one {Toplam # bölüm.} other {Toplam # bölüm.}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 msgstr "İndirilen {seriesChapterCount} bölümden {chaptersRead} tanesi okundu"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "İndirilen {seriesChapterCount} bölümden {chaptersRead} tanesi okundu, seride {seriesWantedCount} bölüm var"
@@ -3522,7 +3532,7 @@ msgid "{label} - page {pageNumber}"
 msgstr "{label} - sayfa {pageNumber}"
 
 #. A button tooltip followed by the keyboard key that does the same
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
@@ -4564,6 +4574,10 @@ msgstr "{pageCount, plural, one {{source} kaynağından alınıyor, {readyPages}
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {Alınıyor, {readyPages} / # sayfa} other {Alınıyor, {readyPages} / # sayfa}}"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{pages, plural, one {# page below} other {# pages below}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -5277,17 +5291,12 @@ msgstr ""
 msgid "{series}: {detail}"
 msgstr ""
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, one {{chaptersRead} / # okundu} other {{chaptersRead} / # okundu}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-msgstr "{seriesChapterCount, plural, one {{chaptersRead}/# okundu} other {{chaptersRead}/# okundu}}"
-
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {all # read} other {all # read}}"
 msgstr "{seriesChapterCount, plural, one {Hepsi okundu (#)} other {Hepsi okundu (#)}}"
@@ -5321,7 +5330,7 @@ msgstr "{seriesTotalCount, plural, one {{coverBytesLabel}, {coversMissingLabel},
 msgid "{seriesTotalCount, plural, one {This re-downloads the poster for the # series, one metadata lookup and one image each. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.} other {This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.}}"
 msgstr "{seriesTotalCount, plural, one {Bu işlem # serinin posterini yeniden indirir; her biri için bir meta veri sorgusu ve bir görsel. Yalnızca yüklenemeyen kapakları düzeltiyorsanız bunun yerine \"Eksikleri yeniden oluştur\" seçeneğini kullanın.} other {Bu işlem tüm # serinin posterini yeniden indirir; her biri için bir meta veri sorgusu ve bir görsel. Büyük bir kitaplıkta birkaç dakika sürer. Yalnızca yüklenemeyen kapakları düzeltiyorsanız bunun yerine \"Eksikleri yeniden oluştur\" seçeneğini kullanın.}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesWantedCount, plural, one {# in series} other {# in series}}"
 msgstr "{seriesWantedCount, plural, one {seride # tane} other {seride # tane}}"
@@ -7712,7 +7721,7 @@ msgstr "Açık tenli, gösterişli gyaru moda tarzında genç kadın."
 msgid "a zip"
 msgstr "bir zip"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {chapterLeft} left in this chapter"
 msgstr "Bu bölümde yaklaşık {chapterLeft} kaldı"
@@ -7748,7 +7757,7 @@ msgstr "Yaklaşık {readingTime}"
 msgid "About {seconds} s a page with Maki 2x."
 msgstr "Maki 2x ile sayfa başına yaklaşık {seconds} sn."
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {seriesLeft} left in the series"
 msgstr "Seride yaklaşık {seriesLeft} kaldı"
@@ -9552,7 +9561,8 @@ msgid "Auto-removed"
 msgstr "Otomatik kaldırıldı"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Auto-scroll"
 msgstr "Otomatik kaydırma"
@@ -9748,6 +9758,7 @@ msgstr "Kitaplığa dön"
 msgid "Back to rules"
 msgstr "Kurallara dön"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 #: src/pages/reader/useReaderBack.ts
@@ -10036,7 +10047,7 @@ msgstr "Serinin yükseltme eşiğinin altında"
 msgid "Beside it"
 msgstr "Yanında"
 
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Beside the page"
 msgstr "Sayfanın yanında"
@@ -10188,8 +10199,12 @@ msgstr "Pudra"
 msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
 msgstr "Genellikle bir cildin sonunda yer alan, kısa şakalar, eskizler veya yazarın notları gibi bonus sayfalar."
 
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "Bookmark"
+msgstr ""
+
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmark this page"
 msgstr "Bu sayfayı yer imlerine ekle"
@@ -10199,7 +10214,8 @@ msgstr "Bu sayfayı yer imlerine ekle"
 msgid "Bookmarks added"
 msgstr "Yer imleri eklendi"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmarks need a connection"
 msgstr "Yer imleri bağlantı gerektirir"
@@ -11088,6 +11104,8 @@ msgstr "{label} için bölüm dili"
 msgid "Chapter languages"
 msgstr "Bölüm dilleri"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
 msgid "Chapter list"
@@ -11191,6 +11209,9 @@ msgstr "bölüm"
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ChapterList.tsx
+#: src/pages/reader/ChapterListWindow.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -13013,6 +13034,7 @@ msgid "Couldn't load the chapter map"
 msgstr "Bölüm haritası yüklenemedi"
 
 #: src/components/series/CoverPicker.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Couldn't load the chapters"
@@ -14715,6 +14737,7 @@ msgid "Download"
 msgstr "İndir"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Download {chapterLbl}"
 msgstr "{chapterLbl} indir"
@@ -16172,7 +16195,8 @@ msgstr "Mevcut seriler"
 msgid "Exit editing"
 msgstr "Düzenlemeyi bitir"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Exit full screen"
 msgstr "Tam ekrandan çık"
@@ -16350,7 +16374,7 @@ msgstr "Fantastik"
 msgid "Fast"
 msgstr "Hızlı"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Faster"
 msgstr "Daha hızlı"
@@ -16494,6 +16518,7 @@ msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "File missing"
@@ -17473,7 +17498,8 @@ msgid "Full review"
 msgstr "Tam değerlendirme"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Full screen"
 msgstr "Tam ekran"
@@ -18472,12 +18498,13 @@ msgstr ""
 msgid "Hold for original"
 msgstr "Orijinal için basılı tut"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Hold to compare"
 msgstr "Karşılaştırmak için basılı tut"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Hold to compare with the original"
 msgstr "Orijinalle karşılaştırmak için basılı tutun"
@@ -19039,6 +19066,11 @@ msgstr "{tabName} sekmesinde"
 msgid "In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double."
 msgstr "Sürekli modda üstteki bir şerit geri, alttaki ileri gider. Düzenler Tek ve Çift için geçerlidir."
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In Continuous the next chapter follows below the last page; chapters missing in between still stop it."
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "In Continuous, jumps past the part of the previous chapter that this one repeats."
@@ -19273,7 +19305,7 @@ msgid "Incognito series are excluded"
 msgstr "Gizli mod serileri hariç tutulur"
 
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Incognito, this session isn't being recorded"
 msgstr "Gizli mod, bu oturum kaydedilmiyor"
@@ -19569,6 +19601,7 @@ msgstr ""
 msgid "It is deleted from disk."
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "It is listed, but not on disk."
 msgstr ""
@@ -19633,6 +19666,7 @@ msgstr ""
 msgid "Its download failed too many times"
 msgstr "İndirmesi çok fazla kez başarısız oldu"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "Its file is missing from the disk or damaged."
 msgstr ""
@@ -19956,7 +19990,8 @@ msgid "kept where it is"
 msgstr "olduğu yerde bırakıldı"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ReaderSettings.tsx
 #: src/pages/reader/ShortcutSheet.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -20932,10 +20967,14 @@ msgstr "Canlı"
 msgid "Load more"
 msgstr "Daha fazla yükle"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Loading"
 msgstr "Yükleniyor"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "Loading {chapterLabel}…"
+msgstr ""
 
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
@@ -23534,8 +23573,9 @@ msgstr "Sonraki yer imi"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/NextChapterPanel.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Next chapter"
 msgstr "Sonraki bölüm"
@@ -23769,6 +23809,7 @@ msgid "No chapters known."
 msgstr "Bilinen bölüm yok."
 
 #: src/components/series/SeriesHero.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No chapters listed"
 msgstr "Listelenen bölüm yok"
@@ -24608,6 +24649,7 @@ msgid "No upgrades yet"
 msgstr "Henüz yükseltme yok"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No volume"
 msgstr "Cilt yok"
@@ -24836,6 +24878,7 @@ msgstr "Kullanılamıyor"
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -24903,6 +24946,7 @@ msgid "Not connected: {names}."
 msgstr "Bağlı değil: {names}."
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Not downloaded"
@@ -25225,7 +25269,7 @@ msgstr "Bu anime değil mi?"
 msgid "Not updated"
 msgstr "Güncellenmedi"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Not upscaled"
 msgstr "Büyütülmedi"
@@ -25247,6 +25291,7 @@ msgstr "istenmiyor"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/VolumeShelf.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Not wanted"
 msgstr "İstenmiyor"
@@ -25298,12 +25343,14 @@ msgstr "{pageNumber}. sayfadaki not"
 
 #: src/api/inbox.ts
 #: src/pages/reader/ChapterEnd.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes"
 msgstr "Notlar"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes ({noteCount})"
 msgstr "Notlar ({noteCount})"
@@ -25329,7 +25376,7 @@ msgid "Notes on page {pageNumber} ({count})"
 msgstr "{pageNumber}. sayfadaki notlar ({count})"
 
 #. placeholder {0}: serverChapterLabel(manifest.label)
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
 msgstr "Notlar, {0}"
@@ -25508,6 +25555,7 @@ msgstr "Bu hafta gösterilecek başka bir şey kalmadı"
 
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Nothing matches"
 msgstr "Eşleşen bir şey yok"
@@ -25664,6 +25712,7 @@ msgstr "Şu an devam edilecek bir şey yok"
 msgid "Nothing to profile yet"
 msgstr "Henüz profillenecek bir şey yok"
 
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/useChapterActions.ts
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
@@ -25870,6 +25919,10 @@ msgstr "Sayı"
 #, fuzzy
 msgid "Number 1"
 msgstr "1 numara"
+
+#: src/pages/reader/ChapterList.tsx
+msgid "Number or title"
+msgstr ""
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -26156,6 +26209,7 @@ msgstr "{at}. bölümde beklemede"
 
 #: src/components/ui/DiscoverRail.tsx
 #: src/components/ui/WideCard.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "On its way"
 msgstr ""
 
@@ -27084,6 +27138,7 @@ msgid "Page {page}"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Page {pageIndex}/{pageCount}"
 msgstr "Sayfa {pageIndex}/{pageCount}"
@@ -27183,7 +27238,7 @@ msgid "Page preview, scrollable"
 msgstr "Kaydırılabilir sayfa önizlemesi"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Page thumbnails"
 msgstr "Sayfa küçük resimleri"
@@ -27233,6 +27288,7 @@ msgstr "Sayfalı düzenler sayfayı sol ve sağ kenarlardan çevirir. Sürekli d
 
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -27995,8 +28051,9 @@ msgstr "{folderName} içe aktarmasını önizle"
 msgid "Previous bookmark"
 msgstr "Önceki yer imi"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Previous chapter"
 msgstr "Önceki bölüm"
@@ -28664,6 +28721,7 @@ msgstr "okundu"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -28967,8 +29025,8 @@ msgstr "Okurların seçimi"
 msgid "Reader profiles"
 msgstr "Okuyucu profilleri"
 
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "Okuyucu ayarları"
@@ -29063,6 +29121,7 @@ msgstr "Görünen adı olmayan okuyucular, paylaşılan notlarda, lider tablosun
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/settings/registry.ts
 #: src/pages/stats/AchievementGrid.tsx
 #: src/pages/stats/sectionList.ts
@@ -29960,7 +30019,7 @@ msgstr "Toplayıcı filigranlarını kaldır"
 msgid "Remove and clean up"
 msgstr "Kaldır ve temizle"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Remove bookmark"
 msgstr "Yer imini kaldır"
@@ -30696,7 +30755,8 @@ msgid "Reset two-factor for {editName}?"
 msgstr "{editName} için iki aşamalı doğrulama sıfırlansın mı?"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "Yakınlaştırmayı sıfırla"
@@ -32296,7 +32356,8 @@ msgstr "Geri kaydır"
 msgid "Scroll down or next page"
 msgstr "Aşağı kaydır veya sonraki sayfa"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll faster"
 msgstr "Daha hızlı kaydır"
@@ -32321,7 +32382,8 @@ msgstr "Sola kaydır"
 msgid "Scroll right"
 msgstr "Sağa kaydır"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll slower"
 msgstr "Daha yavaş kaydır"
@@ -32985,7 +33047,6 @@ msgstr "Devam hikayeleri"
 #: src/pages/health/FilesTab.tsx
 #: src/pages/health/SeriesRows.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -33123,7 +33184,7 @@ msgstr "Seri sayfası"
 msgid "Series per reader"
 msgstr "Okuyucu başına seri"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Series progress"
 msgstr "Seri ilerlemesi"
@@ -34414,7 +34475,7 @@ msgstr "Yavaş"
 msgid "Slow request (ms)"
 msgstr "Yavaş istek (ms)"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "Daha yavaş"
@@ -34795,7 +34856,8 @@ msgid "Speed"
 msgstr "Hız"
 
 #. placeholder {0}: autoScroll.level
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Speed {0} of {AUTO_SCROLL_MAX}"
 msgstr "Hız {0} / {AUTO_SCROLL_MAX}"
@@ -34911,6 +34973,7 @@ msgstr "GitHub'da yıldız ver"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/reader/ViewControls.tsx
 #: src/pages/rewind/scenes/year.tsx
 #, fuzzy
 msgid "Start"
@@ -35173,14 +35236,9 @@ msgstr ""
 msgid "Still shown in Discover rails"
 msgstr "Keşfet şeritlerinde hâlâ gösteriliyor"
 
-#: src/components/settings/ReadingProfilesSection.tsx
-#: src/pages/reader/ReaderSettings.tsx
-#, fuzzy
-msgid "Still stops when chapters in between aren't downloaded."
-msgstr "Aradaki bölümler indirilmediğinde yine durur."
-
 #: src/pages/health/RunningPanel.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Stop"
 msgstr "Durdur"
@@ -35200,7 +35258,7 @@ msgstr "Durak {stop} / {total}"
 msgid "Stop {stopNumber}: {title}"
 msgstr "Durak {stopNumber}: {title}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
 msgstr "Otomatik kaydırmayı durdur"
@@ -37532,6 +37590,7 @@ msgstr "Bu sayfa olduğu gibi bırakılır."
 
 #: src/components/discover/cardPress.ts
 #: src/components/LazyOverlay.tsx
+#: src/pages/reader/ChapterListWindow.tsx
 #, fuzzy
 msgid "This part of Maki didn't load. Check the connection and open it again."
 msgstr "Maki'nin bu bölümü yüklenemedi. Bağlantıyı kontrol edin ve yeniden açın."
@@ -38000,17 +38059,17 @@ msgstr "bildirim, bildirim süresi, ne kadar, kalsın, kapat, zaman aşımı"
 msgid "Today"
 msgstr "Bugün"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Toggle bookmark"
 msgstr "Yer imini değiştir"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle full screen"
 msgstr "Tam ekranı değiştir"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle page thumbnails"
 msgstr "Sayfa küçük resimlerini değiştir"
@@ -38819,6 +38878,7 @@ msgstr "okunmamış"
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -39209,7 +39269,7 @@ msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu
 msgstr "büyütme, yükseltme, iyileştirme, keskinleştirme, model, onnx, real-esrgan, span, işlemci iş parçacığı, sayfa önbelleği"
 
 #: src/components/SourceCompareModal.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaled"
 msgstr "Büyütüldü"
@@ -39234,7 +39294,7 @@ msgstr "Büyütülmüş sayfalar disk önbelleğinde tutulur. Bir okuyucu İyile
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "Kimse okumazken Okuyor olarak ayarlı serilerin sonraki bölümlerini büyütür. Yalnızca Her zaman ile İyileştir açık ve sunucu modeli olan seriler sayılır; Otomatik dışarıda kalır."
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaling"
 msgstr "Büyütme"
@@ -39653,6 +39713,12 @@ msgstr "Vietnamca"
 msgid "View"
 msgstr "Görünüm"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgctxt "reader settings, a noun"
+msgid "View"
+msgstr ""
+
 #. placeholder {0}: first.title
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
@@ -39779,6 +39845,7 @@ msgid "Volume {range}"
 msgstr "Cilt {range}"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Volume {volume}"
 msgstr "Cilt {volume}"
@@ -39890,7 +39957,7 @@ msgstr "{fromLabel} ile {toLabel} karşılaştırması"
 #: src/components/SourceMeasurePanel.tsx
 #: src/pages/activity/QueueTab.tsx
 #: src/pages/MetadataGatePage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Waiting"
 msgstr "Bekliyor"
@@ -41243,18 +41310,21 @@ msgid "Zone size ({width}%)"
 msgstr "Bölge boyutu ({width}%)"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom"
 msgstr "Yakınlaştır"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom in"
 msgstr "Yakınlaştır"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom out"
 msgstr "Uzaklaştır"

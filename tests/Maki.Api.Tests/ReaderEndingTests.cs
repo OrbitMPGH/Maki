@@ -157,6 +157,27 @@ public sealed class ReaderEndingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_manifest_names_the_chapter_and_the_number_before_it()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        var first = AddChapter(series, 1.5m);
+        var second = AddChapter(series, 2);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == first).Title = "(1r0n)";
+            db.Chapters.Single(c => c.Id == second).Title = "The Lantern";
+            db.SaveChanges();
+        }
+
+        var opening = await ManifestAsync(first);
+        Assert.Equal(JsonValueKind.Null, opening.GetProperty("title").ValueKind);
+        Assert.Equal(JsonValueKind.Null, opening.GetProperty("previousChapterNumber").ValueKind);
+        var after = await ManifestAsync(second);
+        Assert.Equal("The Lantern", after.GetProperty("title").GetString());
+        Assert.Equal(1.5m, after.GetProperty("previousChapterNumber").GetDecimal());
+    }
+
+    [Fact]
     public async Task A_chapter_whose_file_is_gone_says_it_had_one_and_has_no_next_at_the_end()
     {
         var series = SeedSeries(SeriesStatus.Ongoing);

@@ -218,6 +218,7 @@ export default function ReaderPage() {
   const zoomAnimate = useRef(false)
   const [incognito, setIncognito] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [chaptersOpen, setChaptersOpen] = useState(false)
   const [tapZonesShown, setTapZonesShown] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
   const [notesLoaded, setNotesLoaded] = useState(false)
@@ -234,6 +235,11 @@ export default function ReaderPage() {
   }, [])
   const hideBars = useCallback(() => setChrome(false), [])
   const showBars = useCallback(() => setChrome(true), [])
+  // The list hangs from the title, so the bars come up with it.
+  const showChapters = useCallback((open: boolean) => {
+    setChaptersOpen(open)
+    if (open) setChrome(true)
+  }, [])
   const phoneSheet = usePhoneWidth()
   const [searchParams, setSearchParams] = useSearchParams()
   const notesParam = searchParams.get('notes')
@@ -716,8 +722,8 @@ export default function ReaderPage() {
   }, [recapPhase, chapterId, setRecap])
   // Lives here rather than inside the progress hook so a chapter change can hand its banked
   // seconds to the same flush that writes the position out.
-  // On a phone the notes sheet covers the page, so nothing is being read while it is up.
-  const clock = useReadingClock(tracking, notesOpen && phoneSheet, autoScrolling)
+  // On a phone the notes and the chapter list cover the page, so nothing is being read while one is up.
+  const clock = useReadingClock(tracking, (notesOpen || chaptersOpen) && phoneSheet, autoScrolling)
   const stripOffset = useStripOffset(stripTracker, mode === 'vertical' && tracking && !finished, chapterId, recordedTo, resumedAt)
   const { settle: settleProgress, rebase: rebaseProgress, holding: holdingProgress } = useReaderProgress(
     manifest?.chapterId,
@@ -1010,6 +1016,8 @@ export default function ReaderPage() {
     setStripOpen,
     shortcutsOpen,
     setShortcutsOpen,
+    chaptersOpen,
+    showChapters,
     atEnd,
     setAtEnd,
     endEarly,
@@ -1106,6 +1114,10 @@ export default function ReaderPage() {
   const act = useStableActions({
     prevChapter: () => void goTo(manifest?.previousChapterId ?? null),
     nextChapter: toolbarNextChapter,
+    openChapter: (target: number, label: string, back: boolean) => {
+      setChaptersOpen(false)
+      if (target !== chapterId) void goTo(target, { label, back })
+    },
     shiftPairs,
     bookmark: bookmarkPage,
     notes: () => {
@@ -1124,6 +1136,8 @@ export default function ReaderPage() {
   )
   const hasPrevious = manifest?.previousChapterId != null
   const hasNext = ahead !== null
+  const previousNumber = manifest?.previousChapterNumber ?? null
+  const nextNumber = ahead?.sameSeries ? ahead.number : null
   const barPlace = useMemo<BarPlace>(
     () => ({
       page: shownFrom,
@@ -1138,11 +1152,13 @@ export default function ReaderPage() {
       pairShift,
       hasPrevious,
       hasNext,
+      previousNumber,
+      nextNumber,
       onSeek: seekToPage,
       onPrevChapter: act.prevChapter,
       onNextChapter: act.nextChapter,
     }),
-    [shownFrom, pageNumber, shownTo, first, shownCount, thumbs, bookmarkedPages, enhancedPages, upscalingPages, readingCounted, pairShift, hasPrevious, hasNext, seekToPage, act],
+    [shownFrom, pageNumber, shownTo, first, shownCount, thumbs, bookmarkedPages, enhancedPages, upscalingPages, readingCounted, pairShift, hasPrevious, hasNext, previousNumber, nextNumber, seekToPage, act],
   )
   const barZoom = useMemo<BarZoom>(
     () => ({ level: zoom, max: ZOOM_MAX, onIn: zoomIn, onOut: zoomOut, onReset: zoomReset }),
@@ -1178,13 +1194,16 @@ export default function ReaderPage() {
   )
   const barTools = useMemo<BarTools>(
     () => ({
+      chaptersOpen,
+      onChapters: showChapters,
+      onOpenChapter: act.openChapter,
       stripOpen,
       onToggleStrip: () => setStripOpen((open) => !open),
       fullscreen,
       onToggleFullscreen: toggleFullscreen,
       onShortcuts: () => setShortcutsOpen(true),
     }),
-    [stripOpen, fullscreen, toggleFullscreen],
+    [chaptersOpen, showChapters, act, stripOpen, fullscreen, toggleFullscreen],
   )
 
   // A cached manifest is shown only once the fresh one has landed and the resume is applied;

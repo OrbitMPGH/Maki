@@ -32,6 +32,8 @@ export interface OpenOptions {
    * right before and with `toEnd`.
    */
   back?: boolean
+  /** What the opening card says, for a chapter that is neither the one before nor the one after. */
+  label?: string
 }
 
 /**
@@ -111,14 +113,14 @@ export function useChapterChange({
 
   /** The card that names the chapter being opened. A second call for the same chapter changes nothing. */
   const announce = useCallback(
-    (target: number) => {
+    (target: number, label?: string) => {
       if (!manifest) return
       const back = target === manifest.previousChapterId
       const known = [stop, ahead].find((next) => next?.chapterId === target)
       const seriesTitle = known?.seriesTitle ?? manifest.seriesTitle
       const coverUrl = known ? known.coverUrl : manifest.seriesCoverUrl
       setOpening((current) =>
-        current?.chapterId === target ? current : { chapterId: target, label: known?.label ?? null, back, seriesTitle, coverUrl },
+        current?.chapterId === target ? current : { chapterId: target, label: known?.label ?? label ?? null, back, seriesTitle, coverUrl },
       )
     },
     [manifest, stop, ahead, setOpening],
@@ -195,11 +197,11 @@ export function useChapterChange({
 
   /** Saves the chapter on screen, then opens `target`. Nothing for null, or while already on the way out. */
   const goTo = useCallback(
-    async (target: number | null, { complete, toEnd = false, back }: LeaveOptions & OpenOptions = {}) => {
+    async (target: number | null, { complete, toEnd = false, back, label }: LeaveOptions & OpenOptions = {}) => {
       if (target === null || leavingRef.current) return
       leavingRef.current = true
       enterAtEndRef.current = toEnd
-      announce(target)
+      announce(target, label)
       const saving = saveLeaving({ complete })
       if (saving) {
         // The pages load while the write goes out.

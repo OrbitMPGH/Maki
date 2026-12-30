@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
 import { api } from '../api/client'
 import { pageUrl, pageUrlNow, type ReaderManifest } from '../api/reader'
 import { creditWindow } from '../pages/reader/creditWindow'
 import { holdPage, pinPage } from '../pages/reader/pageBlobs'
 import { getConnectivity } from './connectivity'
 import { skipSpeculativeFetch } from './routePreload'
-import { WARM_DELAY_MS, WARM_TOUCH_MS } from './warmRead'
 
 /** How long pages are kept for a reader that never opens. */
 export const WARM_KEEP_MS = 30_000
@@ -133,72 +131,4 @@ export function resetWarmChapters() {
   queue.length = 0
   slots = { taken: 0 }
   for (const chapterId of [...warm.keys()]) forget(chapterId)
-}
-
-export interface WarmHandlers {
-  onPointerEnter: (event: PointerEvent) => void
-  onPointerLeave: (event: PointerEvent) => void
-  onPointerDown: (event: PointerEvent) => void
-  onPointerCancel: (event: PointerEvent) => void
-  onFocus: (event: FocusEvent) => void
-  onBlur: (event: FocusEvent) => void
-}
-
-/**
- * Handlers for a link or button that opens a chapter: its first pages start loading once the mouse or
- * the keyboard focus has rested on it for 80 ms, or when a finger lands. Leaving, or a touch that turns
- * into a scroll, stops what has not started. The same object on every draw, with no observer and no
- * query behind it, so a page may have sixty. Pass null while the chapter is not known.
- *
- * Links to `/read/` and buttons marked `data-read` have this already (`warmReadOnIntent`).
- */
-export function useWarmRead(chapterId: number | null | undefined, options: WarmOptions = {}): WarmHandlers {
-  const latest = useRef({ chapterId, options })
-  useEffect(() => {
-    latest.current = { chapterId, options }
-  })
-  const [warmer] = useState(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let cancel: (() => void) | undefined
-    const start = () => {
-      timer = undefined
-      const { chapterId: id, options: at } = latest.current
-      if (id != null) cancel = warmChapter(id, at)
-    }
-    const wait = (delay = WARM_DELAY_MS) => {
-      clearTimeout(timer)
-      timer = setTimeout(start, delay)
-    }
-    const stop = () => {
-      clearTimeout(timer)
-      timer = undefined
-      cancel?.()
-      cancel = undefined
-    }
-    const handlers: WarmHandlers = {
-      onPointerEnter: (event) => {
-        if (event.pointerType !== 'touch') wait()
-      },
-      // A finger that lifts leaves too, right before the click that opens the reader.
-      onPointerLeave: (event) => {
-        if (event.pointerType !== 'touch') stop()
-        else if (timer !== undefined) {
-          clearTimeout(timer)
-          start()
-        }
-      },
-      onPointerDown: (event) => {
-        if (event.pointerType === 'touch') wait(WARM_TOUCH_MS)
-      },
-      onPointerCancel: stop,
-      onFocus: (event) => {
-        if (event.target.matches(':focus-visible')) wait()
-      },
-      onBlur: stop,
-    }
-    // A button that goes away because it was pressed must not stop its own warm-up, only a wait.
-    return { handlers, unmount: () => clearTimeout(timer) }
-  })
-  useEffect(() => warmer.unmount, [warmer])
-  return warmer.handlers
 }

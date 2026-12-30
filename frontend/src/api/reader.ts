@@ -36,7 +36,7 @@ export interface ReaderManifest {
   seriesTitle: string
   label: string
   number: number | null
-  /** The chapter's own title, null when it has none worth showing. Absent on a manifest saved offline before it existed. */
+  /** The chapter's own title, release tags left out. Null when it has none; absent on a manifest saved offline before it existed. */
   title?: string | null
   pageCount: number
   /** Downloaded chapters in the series, and how many of them are read. Same pair the series page draws. */
@@ -59,6 +59,8 @@ export interface ReaderManifest {
   resumeOffset?: number
   completed: boolean
   previousChapterId: number | null
+  /** Null for an unnumbered chapter. Absent on a manifest saved offline before it existed. */
+  previousChapterNumber?: number | null
   nextChapterId: number | null
   /** The next chapter's label and number, for the end-of-chapter screen. Null with no next chapter. */
   nextChapterLabel: string | null

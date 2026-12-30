@@ -1344,6 +1344,10 @@ msgstr "{a} and {b} readers"
 msgid "{a} readers"
 msgstr "{a} readers"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+msgstr "{aboveLabel} read, {pages, plural, one {# page} other {# pages}} below"
+
 #: src/pages/stats/charts/LeanBars.tsx
 msgid "{abs} pt"
 msgstr "{abs} pt"
@@ -1616,10 +1620,12 @@ msgstr "{chapterCount, plural, one {Relinked. {chapters} reads from {targetPath}
 msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
 msgstr "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} can't be opened"
 msgstr "{chapterLabel} can't be opened"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} has no file here"
 msgstr "{chapterLabel} has no file here"
@@ -1627,6 +1633,10 @@ msgstr "{chapterLabel} has no file here"
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
 msgstr "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
+
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "{chapterLeft} left"
+msgstr "{chapterLeft} left"
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -1735,11 +1745,11 @@ msgstr "{chaptersMin}–{chaptersMax} chapters"
 msgid "{chaptersRead, plural, one {# chapter in total.} other {# chapters in total.}}"
 msgstr "{chaptersRead, plural, one {# chapter in total.} other {# chapters in total.}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 msgstr "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 
@@ -3095,7 +3105,7 @@ msgid "{label} - page {pageNumber}"
 msgstr "{label} - page {pageNumber}"
 
 #. A button tooltip followed by the keyboard key that does the same
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
@@ -3998,6 +4008,10 @@ msgstr "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page}
 msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
 
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{pages, plural, one {# page below} other {# pages below}}"
+msgstr "{pages, plural, one {# page below} other {# pages below}}"
+
 #: src/components/pageconversion/ComparePicker.tsx
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -4599,15 +4613,11 @@ msgstr "{series, plural, one {On, # series} other {On, # series}}"
 msgid "{series}: {detail}"
 msgstr "{series}: {detail}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-msgstr "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "{seriesChapterCount, plural, one {all # read} other {all # read}}"
 msgstr "{seriesChapterCount, plural, one {all # read} other {all # read}}"
 
@@ -4636,7 +4646,7 @@ msgstr "{seriesTotalCount, plural, one {{coverBytesLabel}, {coversMissingLabel} 
 msgid "{seriesTotalCount, plural, one {This re-downloads the poster for the # series, one metadata lookup and one image each. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.} other {This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.}}"
 msgstr "{seriesTotalCount, plural, one {This re-downloads the poster for the # series, one metadata lookup and one image each. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.} other {This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "{seriesWantedCount, plural, one {# in series} other {# in series}}"
 msgstr "{seriesWantedCount, plural, one {# in series} other {# in series}}"
 
@@ -6655,7 +6665,7 @@ msgstr "A young woman in the flashy gyaru fashion style, with pale skin."
 msgid "a zip"
 msgstr "a zip"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "About {chapterLeft} left in this chapter"
 msgstr "About {chapterLeft} left in this chapter"
 
@@ -6684,7 +6694,7 @@ msgstr "About {readingTime}"
 msgid "About {seconds} s a page with Maki 2x."
 msgstr "About {seconds} s a page with Maki 2x."
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "About {seriesLeft} left in the series"
 msgstr "About {seriesLeft} left in the series"
 
@@ -8197,7 +8207,8 @@ msgid "Auto-removed"
 msgstr "Auto-removed"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Auto-scroll"
 msgstr "Auto-scroll"
 
@@ -8362,6 +8373,7 @@ msgstr "Back to library"
 msgid "Back to rules"
 msgstr "Back to rules"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 #: src/pages/reader/useReaderBack.ts
@@ -8605,7 +8617,7 @@ msgstr "Below the series' upgrade cutoff"
 msgid "Beside it"
 msgstr "Beside it"
 
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 msgid "Beside the page"
 msgstr "Beside the page"
 
@@ -8729,8 +8741,12 @@ msgstr "Blush"
 msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
 msgstr "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
 
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "Bookmark"
+msgstr "Bookmark"
+
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Bookmark this page"
 msgstr "Bookmark this page"
 
@@ -8738,7 +8754,8 @@ msgstr "Bookmark this page"
 msgid "Bookmarks added"
 msgstr "Bookmarks added"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Bookmarks need a connection"
 msgstr "Bookmarks need a connection"
 
@@ -9485,6 +9502,8 @@ msgstr "Chapter language for {label}"
 msgid "Chapter languages"
 msgstr "Chapter languages"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 msgid "Chapter list"
 msgstr "Chapter list"
@@ -9572,6 +9591,9 @@ msgstr "chapters"
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ChapterList.tsx
+#: src/pages/reader/ChapterListWindow.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -11096,6 +11118,7 @@ msgid "Couldn't load the chapter map"
 msgstr "Couldn't load the chapter map"
 
 #: src/components/series/CoverPicker.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 msgid "Couldn't load the chapters"
 msgstr "Couldn't load the chapters"
@@ -12525,6 +12548,7 @@ msgid "Download"
 msgstr "Download"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "Download {chapterLbl}"
 msgstr "Download {chapterLbl}"
 
@@ -13740,7 +13764,8 @@ msgstr "Existing series"
 msgid "Exit editing"
 msgstr "Exit editing"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Exit full screen"
 msgstr "Exit full screen"
 
@@ -13888,7 +13913,7 @@ msgstr "Fantasy"
 msgid "Fast"
 msgstr "Fast"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "Faster"
 msgstr "Faster"
 
@@ -14006,6 +14031,7 @@ msgstr "File is on hold"
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 msgid "File missing"
 msgstr "File missing"
@@ -14851,7 +14877,8 @@ msgid "Full review"
 msgstr "Full review"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Full screen"
 msgstr "Full screen"
 
@@ -15698,11 +15725,12 @@ msgstr "History, rating and chapters"
 msgid "Hold for original"
 msgstr "Hold for original"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Hold to compare"
 msgstr "Hold to compare"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Hold to compare with the original"
 msgstr "Hold to compare with the original"
 
@@ -16160,6 +16188,11 @@ msgstr "In {tabName}"
 msgid "In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double."
 msgstr "In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double."
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In Continuous the next chapter follows below the last page; chapters missing in between still stop it."
+msgstr "In Continuous the next chapter follows below the last page; chapters missing in between still stop it."
+
 #: src/pages/reader/ReaderSettings.tsx
 msgid "In Continuous, jumps past the part of the previous chapter that this one repeats."
 msgstr "In Continuous, jumps past the part of the previous chapter that this one repeats."
@@ -16357,7 +16390,7 @@ msgid "Incognito series are excluded"
 msgstr "Incognito series are excluded"
 
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Incognito, this session isn't being recorded"
 msgstr "Incognito, this session isn't being recorded"
 
@@ -16608,6 +16641,7 @@ msgstr "It is deleted for good."
 msgid "It is deleted from disk."
 msgstr "It is deleted from disk."
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "It is listed, but not on disk."
 msgstr "It is listed, but not on disk."
@@ -16665,6 +16699,7 @@ msgstr "Its chapters and files stay as they are, and Maki won't link it again on
 msgid "Its download failed too many times"
 msgstr "Its download failed too many times"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "Its file is missing from the disk or damaged."
 msgstr "Its file is missing from the disk or damaged."
@@ -16935,7 +16970,8 @@ msgid "kept where it is"
 msgstr "kept where it is"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ReaderSettings.tsx
 #: src/pages/reader/ShortcutSheet.tsx
 #: src/pages/settings/registry.ts
 msgid "Keyboard shortcuts"
@@ -17752,9 +17788,13 @@ msgstr "Live"
 msgid "Load more"
 msgstr "Load more"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 msgid "Loading"
 msgstr "Loading"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "Loading {chapterLabel}…"
+msgstr "Loading {chapterLabel}…"
 
 #: src/components/LinkFileToChaptersModal.tsx
 msgid "Loading chapters…"
@@ -19930,8 +19970,9 @@ msgstr "Next bookmark"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/NextChapterPanel.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 msgid "Next chapter"
 msgstr "Next chapter"
 
@@ -20127,6 +20168,7 @@ msgid "No chapters known."
 msgstr "No chapters known."
 
 #: src/components/series/SeriesHero.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "No chapters listed"
 msgstr "No chapters listed"
 
@@ -20834,6 +20876,7 @@ msgid "No upgrades yet"
 msgstr "No upgrades yet"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "No volume"
 msgstr "No volume"
 
@@ -21031,6 +21074,7 @@ msgstr "Not available"
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -21089,6 +21133,7 @@ msgid "Not connected: {names}."
 msgstr "Not connected: {names}."
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 msgid "Not downloaded"
 msgstr "Not downloaded"
@@ -21363,7 +21408,7 @@ msgstr "Not this anime?"
 msgid "Not updated"
 msgstr "Not updated"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 msgid "Not upscaled"
 msgstr "Not upscaled"
 
@@ -21381,6 +21426,7 @@ msgstr "not wanted"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/VolumeShelf.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "Not wanted"
 msgstr "Not wanted"
 
@@ -21423,11 +21469,13 @@ msgstr "Note on page {pageNumber}"
 
 #: src/api/inbox.ts
 #: src/pages/reader/ChapterEnd.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Notes"
 msgstr "Notes"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Notes ({noteCount})"
 msgstr "Notes ({noteCount})"
 
@@ -21448,7 +21496,7 @@ msgid "Notes on page {pageNumber} ({count})"
 msgstr "Notes on page {pageNumber} ({count})"
 
 #. placeholder {0}: serverChapterLabel(manifest.label)
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 msgid "Notes, {0}"
 msgstr "Notes, {0}"
 
@@ -21598,6 +21646,7 @@ msgstr "Nothing left to show this week"
 
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "Nothing matches"
 msgstr "Nothing matches"
 
@@ -21727,6 +21776,7 @@ msgstr "Nothing to pick up right now"
 msgid "Nothing to profile yet"
 msgstr "Nothing to profile yet"
 
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/useChapterActions.ts
 #: src/pages/series/useSelectionActions.ts
 msgid "Nothing to queue, those chapters are already on disk"
@@ -21899,6 +21949,10 @@ msgstr "Number"
 #: src/components/discover/DiscoverTrendingChart.tsx
 msgid "Number 1"
 msgstr "Number 1"
+
+#: src/pages/reader/ChapterList.tsx
+msgid "Number or title"
+msgstr "Number or title"
 
 #: src/components/library/libraryFilterChips.ts
 msgid "Numbering clash"
@@ -22146,6 +22200,7 @@ msgstr "On hold at ch. {at}"
 
 #: src/components/ui/DiscoverRail.tsx
 #: src/components/ui/WideCard.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "On its way"
 msgstr "On its way"
 
@@ -22939,6 +22994,7 @@ msgid "Page {page}"
 msgstr "Page {page}"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "Page {pageIndex}/{pageCount}"
 msgstr "Page {pageIndex}/{pageCount}"
 
@@ -23021,7 +23077,7 @@ msgid "Page preview, scrollable"
 msgstr "Page preview, scrollable"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "Page thumbnails"
 msgstr "Page thumbnails"
 
@@ -23062,6 +23118,7 @@ msgstr "Paged layouts turn the page from the left and right edges. Continuous sc
 
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "Pages"
@@ -23690,8 +23747,9 @@ msgstr "Preview the import of {folderName}"
 msgid "Previous bookmark"
 msgstr "Previous bookmark"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 msgid "Previous chapter"
 msgstr "Previous chapter"
 
@@ -24254,6 +24312,7 @@ msgstr "read"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Read"
@@ -24509,8 +24568,8 @@ msgstr "Reader pick"
 msgid "Reader profiles"
 msgstr "Reader profiles"
 
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 msgid "Reader settings"
 msgstr "Reader settings"
 
@@ -24589,6 +24648,7 @@ msgstr "Readers without a display name appear under their login name on shared n
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/settings/registry.ts
 #: src/pages/stats/AchievementGrid.tsx
 #: src/pages/stats/sectionList.ts
@@ -25335,7 +25395,7 @@ msgstr "Remove aggregator watermarks"
 msgid "Remove and clean up"
 msgstr "Remove and clean up"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Remove bookmark"
 msgstr "Remove bookmark"
 
@@ -25944,7 +26004,8 @@ msgid "Reset two-factor for {editName}?"
 msgstr "Reset two-factor for {editName}?"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Reset zoom"
 msgstr "Reset zoom"
 
@@ -27284,7 +27345,8 @@ msgstr "Scroll back"
 msgid "Scroll down or next page"
 msgstr "Scroll down or next page"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Scroll faster"
 msgstr "Scroll faster"
 
@@ -27304,7 +27366,8 @@ msgstr "Scroll left"
 msgid "Scroll right"
 msgstr "Scroll right"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Scroll slower"
 msgstr "Scroll slower"
 
@@ -27867,7 +27930,6 @@ msgstr "Sequels"
 #: src/pages/health/FilesTab.tsx
 #: src/pages/health/SeriesRows.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 msgid "Series"
@@ -27984,7 +28046,7 @@ msgstr "Series page"
 msgid "Series per reader"
 msgstr "Series per reader"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Series progress"
 msgstr "Series progress"
 
@@ -29077,7 +29139,7 @@ msgstr "Slow"
 msgid "Slow request (ms)"
 msgstr "Slow request (ms)"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "Slower"
 msgstr "Slower"
 
@@ -29397,7 +29459,8 @@ msgid "Speed"
 msgstr "Speed"
 
 #. placeholder {0}: autoScroll.level
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Speed {0} of {AUTO_SCROLL_MAX}"
 msgstr "Speed {0} of {AUTO_SCROLL_MAX}"
 
@@ -29493,6 +29556,7 @@ msgstr "Star on GitHub"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/reader/ViewControls.tsx
 #: src/pages/rewind/scenes/year.tsx
 msgid "Start"
 msgstr "Start"
@@ -29716,13 +29780,9 @@ msgstr "Still early access on {source}, next check at {time}"
 msgid "Still shown in Discover rails"
 msgstr "Still shown in Discover rails"
 
-#: src/components/settings/ReadingProfilesSection.tsx
-#: src/pages/reader/ReaderSettings.tsx
-msgid "Still stops when chapters in between aren't downloaded."
-msgstr "Still stops when chapters in between aren't downloaded."
-
 #: src/pages/health/RunningPanel.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Stop"
 msgstr "Stop"
 
@@ -29738,7 +29798,7 @@ msgstr "Stop {stop} of {total}"
 msgid "Stop {stopNumber}: {title}"
 msgstr "Stop {stopNumber}: {title}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "Stop auto-scroll"
 msgstr "Stop auto-scroll"
 
@@ -31706,6 +31766,7 @@ msgstr "This page is kept as it is."
 
 #: src/components/discover/cardPress.ts
 #: src/components/LazyOverlay.tsx
+#: src/pages/reader/ChapterListWindow.tsx
 msgid "This part of Maki didn't load. Check the connection and open it again."
 msgstr "This part of Maki didn't load. Check the connection and open it again."
 
@@ -32095,15 +32156,15 @@ msgstr "toast, notification timing, how long, stay, dismiss, timeout"
 msgid "Today"
 msgstr "Today"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 msgid "Toggle bookmark"
 msgstr "Toggle bookmark"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "Toggle full screen"
 msgstr "Toggle full screen"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 msgid "Toggle page thumbnails"
 msgstr "Toggle page thumbnails"
 
@@ -32778,6 +32839,7 @@ msgstr "unread"
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Unread"
@@ -33101,7 +33163,7 @@ msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu
 msgstr "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 
 #: src/components/SourceCompareModal.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 msgid "Upscaled"
 msgstr "Upscaled"
 
@@ -33121,7 +33183,7 @@ msgstr "Upscaled pages are kept in a disk cache. Nothing runs until a reader tur
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 msgid "Upscaling"
 msgstr "Upscaling"
 
@@ -33465,6 +33527,12 @@ msgstr "Vietnamese"
 msgid "View"
 msgstr "View"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgctxt "reader settings, a noun"
+msgid "View"
+msgstr "View"
+
 #. placeholder {0}: first.title
 #: src/components/discover/DiscoverTrendingChart.tsx
 msgid "View {0}"
@@ -33571,6 +33639,7 @@ msgid "Volume {range}"
 msgstr "Volume {range}"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "Volume {volume}"
 msgstr "Volume {volume}"
 
@@ -33662,7 +33731,7 @@ msgstr "vs {fromLabel} to {toLabel}"
 #: src/components/SourceMeasurePanel.tsx
 #: src/pages/activity/QueueTab.tsx
 #: src/pages/MetadataGatePage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 msgid "Waiting"
 msgstr "Waiting"
 
@@ -34801,15 +34870,18 @@ msgid "Zone size ({width}%)"
 msgstr "Zone size ({width}%)"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Zoom"
 msgstr "Zoom"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Zoom in"
 msgstr "Zoom in"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 msgid "Zoom out"
 msgstr "Zoom out"

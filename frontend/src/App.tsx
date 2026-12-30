@@ -357,6 +357,7 @@ function AuthGate() {
   return (
     <DocumentTitleProvider>
       <LiveEvents />
+      <ChapterWarmUp />
       <OfflineSync />
       <SoFarSyncAskDialog />
       <DocumentTitle />
@@ -414,6 +415,28 @@ function LiveEvents() {
   return null
 }
 
+/** Starts loading a chapter as its Read button is pointed at, in the reader's own chapter list too. */
+function ChapterWarmUp() {
+  useEffect(() => {
+    let stop = () => {}
+    let left = false
+    const cancel = whenIdle(() => {
+      import('./lib/warmRead').then(
+        ({ warmReadOnIntent }) => {
+          if (!left) stop = warmReadOnIntent()
+        },
+        () => {},
+      )
+    })
+    return () => {
+      left = true
+      cancel()
+      stop()
+    }
+  }, [])
+  return null
+}
+
 // True once the page's own heading has scrolled up under the top bar (or the page has none), so
 // the bar names the page only when the big title is out of sight rather than saying it twice.
 function usePageTitleAway(active: boolean, pathname: string) {
@@ -462,23 +485,6 @@ function AppShellRoutes() {
   usePrefetchRoutesDataOnHover()
   useEffect(() => preloadRoutes(), [])
   useEffect(() => preloadRoutesOnIntent(), [])
-  useEffect(() => {
-    let stop = () => {}
-    let left = false
-    const cancel = whenIdle(() => {
-      import('./lib/warmRead').then(
-        ({ warmReadOnIntent }) => {
-          if (!left) stop = warmReadOnIntent()
-        },
-        () => {},
-      )
-    })
-    return () => {
-      left = true
-      cancel()
-      stop()
-    }
-  }, [])
   const phone = usePhoneWidth()
   const [pinned, { open: openPinned, close: closePinned }] = useDisclosure()
   // A mouse resting on the burger opens the drawer without pinning it, and leaving the burger and

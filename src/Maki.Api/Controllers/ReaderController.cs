@@ -329,6 +329,9 @@ public class ReaderController(
             ? await creditStore.GetAsync(slice, ct)
             : null;
         var sizes = sizesRead is null ? null : await sizesRead;
+        var previousNumber = previous is int previousId
+            ? await db.Chapters.AsNoTracking().Where(c => c.Id == previousId).Select(c => c.Number).FirstOrDefaultAsync(ct)
+            : null;
 
         return Ok(new
         {
@@ -351,6 +354,7 @@ public class ReaderController(
             resumeOffset = ReaderService.ResumeOffsetFor(saved, slice.PageCount, userState?.RereadStartedAt),
             completed = saved?.Completed ?? false,
             previousChapterId = previous,
+            previousChapterNumber = previousNumber,
             nextChapterId = next,
             nextChapterLabel = ending.NextLabel,
             nextChapterNumber = ending.NextNumber,

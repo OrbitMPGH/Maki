@@ -9,6 +9,7 @@ import {
   IconChevronDown,
   IconEyeOff,
   IconHandTap,
+  IconKeyboard,
   IconListCheck,
   IconMoon,
   IconPalette,
@@ -32,6 +33,7 @@ import type { ReadingProfile } from '../../api/readingProfiles'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { wakeLockSupported } from '../../lib/wakeLock'
 import { useLabel } from '../../i18n-context'
+import { Modal } from '../../components/ui/Modal'
 import { DrillPanes } from '../../components/ui/DrillPanes'
 import { Menu } from '../../components/ui/Menu'
 import { DrillMultiChoices, DrillSwitch } from '../../components/ui/DrillControls'
@@ -60,9 +62,12 @@ import {
   type PrefsSelection,
   type ReaderPrefs,
 } from './prefs'
+import type { AutoScrollControls, BarEnhance, BarTools, BarZoom } from './barParts'
+import { useCompareHeld } from './compareHold'
 import { useEnhanceEngine } from './enhanceRuntime'
 import TapZoneSettings from './TapZoneSettings'
 import { TAP_LAYOUTS } from './tapZones'
+import { ViewAutoScroll, ViewCompare, ViewZoom } from './ViewControls'
 import { formatList } from '../../lib/listFormat'
 
 import { OVERLAY_Z } from './overlayZ'
@@ -173,6 +178,7 @@ export default function ReaderSettings({
   onTapZonesShown,
   hiddenCredits,
   pairShift,
+  bar,
 }: {
   opened: boolean
   onOpenedChange: (opened: boolean) => void
@@ -196,6 +202,8 @@ export default function ReaderSettings({
   hiddenCredits?: { count: number; cut: boolean; onShow: () => void } | null
   /** Double page only: whether the pairs on screen are shifted. No `onToggle` where the page has none to pair with. */
   pairShift?: { on: boolean; onToggle: (() => void) | null } | null
+  /** On a phone the settings are a sheet named View, with what a desk's bar holds itself. */
+  bar?: { zoom: BarZoom; autoScroll?: AutoScrollControls; tools: BarTools; enhance: BarEnhance }
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -272,7 +280,10 @@ export default function ReaderSettings({
 
   const { scale } = prefs
   const enhanceOn = prefs.enhance !== 'off'
-  const browserUnsupported = useEnhanceEngine(enhanceOn).status === 'unsupported'
+  const engineStatus = useEnhanceEngine(enhanceOn).status
+  const browserUnsupported = engineStatus === 'unsupported'
+  const comparable = enhanceOn && (bar?.enhance.server || (!browserUnsupported && engineStatus !== 'broken'))
+  const compareHeld = useCompareHeld()
   const enhanceModels = manifest.enhanceServer?.models
   const effectiveMethod = effectiveEnhanceMethod(prefs, manifest.enhanceServer?.default)
   const method = shownEnhanceMethod(
@@ -424,6 +435,525 @@ export default function ReaderSettings({
     <DrillRow ref={pages.rowRef(target)} icon={Icon} label={label} value={value} onClick={() => open(target)} />
   )
 
+  const profileBlock = (
+    <div>
+      <Group gap={8} wrap="nowrap">
+        <Menu
+          opened={profileMenu}
+          onChange={setProfileMenu}
+          position="bottom-start"
+          width={260}
+          offset={6}
+          {...NESTED_COMBOBOX}
+        >
+          <Menu.Target>
+            <UnstyledButton
+              className="reader-settings-chip"
+              data-expanded={profileMenu || undefined}
+              aria-label={t`Reading profile: ${profileName}`}
+            >
+              <IconUserCircle size={16} aria-hidden />
+              <Text fz="xs" fw={600} c="inherit" truncate>
+                {profileName}
+              </Text>
+              <IconChevronDown size={12} aria-hidden className="reader-settings-chip-caret" />
+            </UnstyledButton>
+          </Menu.Target>
+          <Menu.Dropdown className="reader-settings-profiles reader-dark" data-mantine-color-scheme="dark">
+            <Menu.Label>
+              <Trans>Reading profile</Trans>
+            </Menu.Label>
+            <Menu.RadioGroup
+              value={String(selection)}
+              onChange={(value) => onSelection(value === 'auto' || value === 'series' ? value : Number(value))}
+            >
+              {profileData.map((option) => (
+                <Menu.RadioItem key={option.value} value={option.value} closeMenuOnClick>
+                  {option.label}
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Dropdown>
+        </Menu>
+        <Tooltip
+          label={incognito ? t`Incognito, this session isn't being recorded` : t`Don't record this session`}
+        >
+          <Button
+            className="reader-settings-pill"
+            size="xs"
+            radius="xl"
+            variant={incognito ? 'filled' : 'default'}
+            leftSection={<IconEyeOff size={16} />}
+            aria-pressed={incognito}
+            onClick={() => onIncognito(!incognito)}
+          >
+            <Trans>Incognito</Trans>
+          </Button>
+        </Tooltip>
+      </Group>
+      <Text className="reader-settings-scope" fz="xs" c="var(--ink-3)" mt={6}>
+        {editsAffect}
+      </Text>
+    </div>
+  )
+  const layoutBlock = (
+    <div>
+      <div role="radiogroup" aria-label={t`Layout`} className="reader-settings-tiles">
+        {layouts.map((layout) => (
+          <label key={layout.value} className="reader-settings-tile" data-checked={prefs.mode === layout.value || undefined}>
+            <input
+              className="reader-settings-radio"
+              type="radio"
+              name="reader-layout"
+              value={layout.value}
+              checked={prefs.mode === layout.value}
+              onChange={() => onPrefs({ mode: layout.value })}
+            />
+            <LayoutGlyph mode={layout.value} />
+            <Text fz="xs" fw={600} c="inherit">
+              {layout.label}
+            </Text>
+          </label>
+        ))}
+      </div>
+      {autoLayout && (
+        <Text fz="xs" c="var(--ink-3)" mt={6}>
+          <Trans>Continuous, because this chapter's pages are very tall.</Trans>
+        </Text>
+      )}
+      {pairShift && (
+        <Box mt="sm">
+          <DrillSwitch
+            size="xs"
+            label={t`Shift page pairs by one`}
+            hint={
+              pairShift.onToggle
+                ? t`In this chapter only, up to the next wide page.`
+                : t`The page on screen has no page to pair with.`
+            }
+            checked={pairShift.on}
+            disabled={!pairShift.onToggle}
+            onChange={() => pairShift.onToggle?.()}
+          />
+        </Box>
+      )}
+    </div>
+  )
+  const placementBlock = (
+    <Stack gap={0}>
+      <Field icon={IconArrowRight} title={t`Direction`}>
+        <SegmentedControl
+          aria-label={t`Direction`}
+          fullWidth
+          size="xs"
+          value={prefs.direction}
+          onChange={(value) => onPrefs({ direction: value as ReaderPrefs['direction'] })}
+          data={[
+            {
+              value: 'rtl',
+              label: (
+                <>
+                  <VisuallyHidden>{t`Right to left`}</VisuallyHidden>
+                  <span aria-hidden>
+                    {'← '}
+                    {t({ message: 'RTL', comment: 'Short for "right to left", the reading direction' })}
+                  </span>
+                </>
+              ),
+            },
+            {
+              value: 'ltr',
+              label: (
+                <>
+                  <VisuallyHidden>{t`Left to right`}</VisuallyHidden>
+                  <span aria-hidden>
+                    {t({ message: 'LTR', comment: 'Short for "left to right", the reading direction' })}
+                    {' →'}
+                  </span>
+                </>
+              ),
+            },
+          ]}
+        />
+      </Field>
+      {/* The segments are icons; naming the current one here is the label a touch screen never gets from the tooltips. */}
+      <Field icon={IconArrowsMaximize} title={fitName}>
+        <SegmentedControl
+          aria-label={t`Fit`}
+          fullWidth
+          size="xs"
+          value={prefs.fit}
+          onChange={(value) => onPrefs({ fit: value as ReaderPrefs['fit'] })}
+          data={fits.map((fit) => ({
+            value: fit.value,
+            label: (
+              <Tooltip label={fit.label}>
+                <span className="reader-settings-fit">
+                  <fit.icon size={16} aria-hidden />
+                  <VisuallyHidden>{fit.label}</VisuallyHidden>
+                </span>
+              </Tooltip>
+            ),
+          }))}
+        />
+      </Field>
+      {prefs.fit === 'original' && (
+        <Field icon={IconZoomIn} title={<Trans>Scale ({scale}%)</Trans>}>
+          <Slider
+            thumbLabel={t`Scale`}
+            size="xs"
+            min={25}
+            max={400}
+            step={5}
+            value={prefs.scale}
+            onChange={(value) => onPrefs({ scale: value })}
+          />
+        </Field>
+      )}
+      {prefs.mode === 'vertical' && (prefs.fit === 'width' || prefs.fit === 'screen') && (
+        <Field
+          icon={IconArrowAutofitWidth}
+          title={
+            prefs.maxWidth > 0 ? (
+              <Trans>Max page width ({prefs.maxWidth} px)</Trans>
+            ) : (
+              <Trans>Max page width (no limit)</Trans>
+            )
+          }
+        >
+          <Slider
+            thumbLabel={t`Max page width`}
+            size="xs"
+            min={MAX_WIDTH_MIN}
+            max={MAX_WIDTH_MAX}
+            step={50}
+            label={null}
+            value={prefs.maxWidth > 0 ? prefs.maxWidth : MAX_WIDTH_MAX}
+            onChange={(value) => onPrefs({ maxWidth: value >= MAX_WIDTH_MAX ? 0 : value })}
+          />
+        </Field>
+      )}
+    </Stack>
+  )
+  const swatches = (
+    <div role="radiogroup" aria-label={t`Colour filter`} className="reader-settings-swatches">
+      {filters.map((filter) => (
+        <Tooltip key={filter.value} label={filter.label}>
+          <label className="reader-settings-swatch" data-checked={prefs.filter === filter.value || undefined}>
+            <input
+              className="reader-settings-radio"
+              type="radio"
+              name="reader-filter"
+              value={filter.value}
+              aria-label={filter.label}
+              checked={prefs.filter === filter.value}
+              onChange={() => onPrefs({ filter: filter.value })}
+            />
+            <span
+              aria-hidden
+              className="reader-settings-swatch-fill"
+              style={{
+                backgroundImage: previewSrc ? `url("${previewSrc}")` : undefined,
+                filter: toneFilter({ dim: 0, filter: filter.value }),
+              }}
+            />
+          </label>
+        </Tooltip>
+      ))}
+    </div>
+  )
+  const brightness = (
+    <Group gap={8} wrap="nowrap">
+      <IconMoon size={16} color="var(--ink-3)" aria-hidden />
+      <Slider
+        style={{ flex: 1 }}
+        thumbLabel={t`Brightness`}
+        size="xs"
+        min={20}
+        max={100}
+        step={5}
+        label={(value) => `${value}%`}
+        value={100 - prefs.dim}
+        onChange={(value) => onPrefs({ dim: 100 - value })}
+      />
+      <IconSun size={16} color="var(--ink-3)" aria-hidden />
+    </Group>
+  )
+  const drillRows = (
+    <>
+      {prefs.mode === 'paged' && row('wide', IconViewportWide, t`Wide pages`, wideLabel)}
+      {row('look', IconPalette, t`Page look`, lookSummary)}
+      {row('enhance', IconAperture, t`Enhance`, enhanceSummary)}
+      {row('chapters', IconBooks, t`Chapters`, onSummary(chapterToggles))}
+      {row('reading', IconListCheck, t`While reading`, onSummary(readingToggles))}
+    </>
+  )
+
+  const panes = (
+    <DrillPanes page={view} depth={pages.depth} bleed={8}>
+      {view === 'main' && !bar && (
+        <Stack gap="md">
+          {profileBlock}
+          {layoutBlock}
+          {placementBlock}
+          <Field icon={IconAdjustmentsHorizontal} title={<Trans>Brightness and tint</Trans>}>
+            <Group justify="flex-end" wrap="nowrap" mb={8}>
+              {swatches}
+            </Group>
+            {brightness}
+          </Field>
+          <Stack gap={0} className="reader-settings-rows">
+            {drillRows}
+          </Stack>
+        </Stack>
+      )}
+
+      {view === 'main' && bar && (
+        <Stack gap="md">
+          {layoutBlock}
+          <ViewZoom zoom={bar.zoom} tools={bar.tools} paged={prefs.mode !== 'vertical'} />
+          {brightness}
+          {prefs.mode === 'vertical' && bar.autoScroll && (
+            <ViewAutoScroll autoScroll={bar.autoScroll} onStarted={() => onOpenedChange(false)} />
+          )}
+          {comparable && <ViewCompare phase={bar.enhance.phase} />}
+          <div className="reader-settings-more">{profileBlock}</div>
+          {placementBlock}
+          <Field icon={IconPalette} title={<Trans>Colour filter</Trans>}>
+            <Group justify="flex-end">{swatches}</Group>
+          </Field>
+          <Stack gap={0} className="reader-settings-rows">
+            {drillRows}
+            <div className="reader-shortcuts-button">
+              <DrillRow
+                icon={IconKeyboard}
+                label={t`Keyboard shortcuts`}
+                chevron={false}
+                onClick={() => {
+                  onOpenedChange(false)
+                  bar.tools.onShortcuts()
+                }}
+              />
+            </div>
+          </Stack>
+        </Stack>
+      )}
+
+      {view === 'wide' && (
+        <SubPage title={t`Wide pages`} onBack={back} backRef={backRef}>
+          <Field icon={IconViewportWide} title={t`Wide pages`} help={<Trans>How a two-page spread shows in the Single layout.</Trans>}>
+            <SegmentedControl
+              aria-label={t`Wide pages`}
+              fullWidth
+              size="xs"
+              value={prefs.splitWide}
+              onChange={(value) => onPrefs({ splitWide: value as ReaderPrefs['splitWide'] })}
+              data={[
+                { label: t`Whole`, value: 'off' },
+                { label: t`Split`, value: 'split' },
+                { label: t`Rotate`, value: 'rotate' },
+              ]}
+            />
+          </Field>
+        </SubPage>
+      )}
+
+      {view === 'look' && (
+        <SubPage title={t`Page look`} onBack={back} backRef={backRef}>
+          <Stack gap="md">
+            <Field
+              icon={IconPalette}
+              title={<Trans>Background</Trans>}
+              help={
+                prefs.background === BACKGROUNDS.auto ? <Trans>Takes the colour of the page's edge.</Trans> : undefined
+              }
+            >
+              <SegmentedControl
+                aria-label={t`Background`}
+                fullWidth
+                size="xs"
+                value={backgroundChoice(prefs.background)}
+                onChange={(value) => onPrefs({ background: BACKGROUNDS[value as BackgroundChoice] })}
+                data={[
+                  { label: t`Dark`, value: 'dark' },
+                  { label: t`OLED black`, value: 'oled' },
+                  { label: t`White`, value: 'white' },
+                  { label: t`Grey`, value: 'grey' },
+                  { label: t`Auto`, value: 'auto' },
+                ]}
+              />
+            </Field>
+            <div className="reader-settings-inline-row">
+              <DrillSwitch
+                size="xs"
+                label={t`Crop borders`}
+                hint={t`Trims plain white or black margins. Single and Double only.`}
+                checked={prefs.cropBorders}
+                onChange={(checked) => onPrefs({ cropBorders: checked })}
+              />
+            </div>
+          </Stack>
+        </SubPage>
+      )}
+
+      {view === 'enhance' && (
+        <SubPage title={t`Enhance`} onBack={back} backRef={backRef}>
+          <Stack gap="sm">
+            <Field
+              icon={IconAperture}
+              title={<Trans>Enhance</Trans>}
+              help={skippedHere ? <Trans>Off for this chapter because of its quality.</Trans> : undefined}
+            >
+              <SegmentedControl
+                aria-label={t`Enhance`}
+                fullWidth
+                size="xs"
+                value={prefs.enhance}
+                onChange={(value) => onPrefs({ enhance: value as ReaderPrefs['enhance'] })}
+                data={ENHANCE_LEVELS.map((level) => ({ label: renderLabel(level.label), value: level.value }))}
+              />
+            </Field>
+            {enhanceOn && (
+              <div className="reader-settings-inline-row">{row('method', IconWand, t`Method`, methodName)}</div>
+            )}
+            {enhanceOn && isServerMethod(method) && (
+              <Field icon={IconServer} title={<Trans>While the server works</Trans>}>
+                <SegmentedControl
+                  aria-label={t`While the server works`}
+                  fullWidth
+                  size="xs"
+                  value={prefs.enhanceFallback}
+                  onChange={(value) => onPrefs({ enhanceFallback: value as ReaderPrefs['enhanceFallback'] })}
+                  data={ENHANCE_FALLBACKS.map((f) => ({
+                    label: renderLabel(f.label),
+                    value: f.value,
+                    disabled: browserUnsupported && f.value !== 'off',
+                  }))}
+                />
+              </Field>
+            )}
+            {enhanceOn && isServerMethod(method) && (
+              <Field
+                icon={IconGauge}
+                title={<Trans>Upscale progress</Trans>}
+                help={<Trans>While the bars are hidden. The toolbar always shows it.</Trans>}
+              >
+                <SegmentedControl
+                  aria-label={t`Upscale progress`}
+                  fullWidth
+                  size="xs"
+                  value={prefs.enhanceProgress}
+                  onChange={(value) => onPrefs({ enhanceProgress: value as ReaderPrefs['enhanceProgress'] })}
+                  data={ENHANCE_PROGRESS_STYLES.map((style) => ({ label: renderLabel(style.label), value: style.value }))}
+                />
+              </Field>
+            )}
+            {enhanceOn && isServerMethod(method) && (
+              <div className="reader-settings-inline-row">
+                <DrillSwitch
+                  size="xs"
+                  label={t`Whole chapter`}
+                  hint={t`Keep upscaling every page while the chapter is open. Leaving cancels the rest.`}
+                  checked={prefs.enhanceWholeChapter}
+                  onChange={(checked) => onPrefs({ enhanceWholeChapter: checked })}
+                />
+              </div>
+            )}
+            {enhanceOn && (
+              <div className="reader-settings-inline-row">{row('skip', IconBan, t`Don't enhance`, skipSummary)}</div>
+            )}
+          </Stack>
+        </SubPage>
+      )}
+
+      {view === 'skip' && (
+        <SubPage title={t`Don't enhance`} onBack={back} backRef={backRef}>
+          <div className="reader-settings-choices">
+            <DrillMultiChoices
+              label={t`Don't enhance`}
+              value={prefs.enhanceSkipTiers}
+              options={ENHANCE_SKIP_TIERS.map((tier) => ({ value: tier.value, label: renderLabel(tier.label) }))}
+              onChange={(enhanceSkipTiers) => onPrefs({ enhanceSkipTiers: enhanceSkipTiers as ReaderPrefs['enhanceSkipTiers'] })}
+            />
+          </div>
+        </SubPage>
+      )}
+
+      {view === 'method' && (
+        <SubPage title={t`Method`} onBack={back} backRef={backRef}>
+          <div className="reader-settings-choices">
+            <DrillChoices
+              label={t`On this device`}
+              heading={<Trans>On this device</Trans>}
+              value={method}
+              options={browserMethods}
+              onPick={pickMethod}
+            />
+            {serverMethods.length > 0 && (
+              <DrillChoices
+                label={t`On the server`}
+                heading={<Trans>On the server</Trans>}
+                value={method}
+                options={serverMethods}
+                onPick={pickMethod}
+              />
+            )}
+          </div>
+        </SubPage>
+      )}
+
+      {view === 'chapters' && (
+        <SubPage title={t`Chapters`} onBack={back} backRef={backRef}>
+          <Stack gap={12}>{renderToggles(chapterToggles)}</Stack>
+        </SubPage>
+      )}
+
+      {view === 'reading' && (
+        <SubPage title={t`While reading`} onBack={back} backRef={backRef}>
+          <Stack gap={12}>
+            <div className="reader-settings-inline-row">{row('taps', IconHandTap, t`Tap zones`, tapSummary)}</div>
+            {renderToggles(readingToggles)}
+          </Stack>
+        </SubPage>
+      )}
+
+      {view === 'taps' && (
+        <SubPage title={t`Tap zones`} onBack={back} backRef={backRef}>
+          <Stack gap={12}>
+            {renderToggles([tapToggle])}
+            {prefs.tapZones && (
+              <TapZoneSettings
+                prefs={prefs}
+                onPrefs={onPrefs}
+                vertical={prefs.mode === 'vertical'}
+                bleed
+              />
+            )}
+          </Stack>
+        </SubPage>
+      )}
+    </DrillPanes>
+  )
+
+  if (bar) {
+    // No veil: brightness and look are judged on the page. The layer behind it still takes the tap that closes it.
+    return (
+      <Modal
+        opened={popoverOpened}
+        onClose={() => onOpenedChange(false)}
+        zIndex={OVERLAY_Z}
+        title={<Trans context="reader settings, a noun">View</Trans>}
+        closeOnEscape={false}
+        overlayProps={{ backgroundOpacity: 0 }}
+        className="reader-view-sheet reader-settings reader-dark"
+        data-mantine-color-scheme="dark"
+        data-comparing={compareHeld || undefined}
+      >
+        {panes}
+      </Modal>
+    )
+  }
+
   return (
     <Popover
       width={320}
@@ -449,456 +979,7 @@ export default function ReaderSettings({
           The scroller sits inside the dropdown so the arrow, which hangs below it, is not overflow. */}
       <Popover.Dropdown className="reader-settings reader-dark" data-mantine-color-scheme="dark" p={0}>
         <div className="reader-settings-scroll">
-          <DrillPanes page={view} depth={pages.depth} bleed={8}>
-            {view === 'main' && (
-              <Stack gap="md">
-                <div>
-                  <Group gap={8} wrap="nowrap">
-                    <Menu
-                      opened={profileMenu}
-                      onChange={setProfileMenu}
-                      position="bottom-start"
-                      width={260}
-                      offset={6}
-                      {...NESTED_COMBOBOX}
-                    >
-                      <Menu.Target>
-                        <UnstyledButton
-                          className="reader-settings-chip"
-                          data-expanded={profileMenu || undefined}
-                          aria-label={t`Reading profile: ${profileName}`}
-                        >
-                          <IconUserCircle size={16} aria-hidden />
-                          <Text fz="xs" fw={600} c="inherit" truncate>
-                            {profileName}
-                          </Text>
-                          <IconChevronDown size={12} aria-hidden className="reader-settings-chip-caret" />
-                        </UnstyledButton>
-                      </Menu.Target>
-                      <Menu.Dropdown className="reader-settings-profiles reader-dark" data-mantine-color-scheme="dark">
-                        <Menu.Label>
-                          <Trans>Reading profile</Trans>
-                        </Menu.Label>
-                        <Menu.RadioGroup
-                          value={String(selection)}
-                          onChange={(value) => onSelection(value === 'auto' || value === 'series' ? value : Number(value))}
-                        >
-                          {profileData.map((option) => (
-                            <Menu.RadioItem key={option.value} value={option.value} closeMenuOnClick>
-                              {option.label}
-                            </Menu.RadioItem>
-                          ))}
-                        </Menu.RadioGroup>
-                      </Menu.Dropdown>
-                    </Menu>
-                    <Tooltip
-                      label={incognito ? t`Incognito, this session isn't being recorded` : t`Don't record this session`}
-                    >
-                      <Button
-                        className="reader-settings-pill"
-                        size="xs"
-                        radius="xl"
-                        variant={incognito ? 'filled' : 'default'}
-                        leftSection={<IconEyeOff size={16} />}
-                        aria-pressed={incognito}
-                        onClick={() => onIncognito(!incognito)}
-                      >
-                        <Trans>Incognito</Trans>
-                      </Button>
-                    </Tooltip>
-                  </Group>
-                  <Text className="reader-settings-scope" fz="xs" c="var(--ink-3)" mt={6}>
-                    {editsAffect}
-                  </Text>
-                </div>
-
-                <div>
-                  <div role="radiogroup" aria-label={t`Layout`} className="reader-settings-tiles">
-                    {layouts.map((layout) => (
-                      <label key={layout.value} className="reader-settings-tile" data-checked={prefs.mode === layout.value || undefined}>
-                        <input
-                          className="reader-settings-radio"
-                          type="radio"
-                          name="reader-layout"
-                          value={layout.value}
-                          checked={prefs.mode === layout.value}
-                          onChange={() => onPrefs({ mode: layout.value })}
-                        />
-                        <LayoutGlyph mode={layout.value} />
-                        <Text fz="xs" fw={600} c="inherit">
-                          {layout.label}
-                        </Text>
-                      </label>
-                    ))}
-                  </div>
-                  {autoLayout && (
-                    <Text fz="xs" c="var(--ink-3)" mt={6}>
-                      <Trans>Continuous, because this chapter's pages are very tall.</Trans>
-                    </Text>
-                  )}
-                  {pairShift && (
-                    <Box mt="sm">
-                      <DrillSwitch
-                        size="xs"
-                        label={t`Shift page pairs by one`}
-                        hint={
-                          pairShift.onToggle
-                            ? t`In this chapter only, up to the next wide page.`
-                            : t`The page on screen has no page to pair with.`
-                        }
-                        checked={pairShift.on}
-                        disabled={!pairShift.onToggle}
-                        onChange={() => pairShift.onToggle?.()}
-                      />
-                    </Box>
-                  )}
-                </div>
-
-                <Stack gap={0}>
-                  <Field icon={IconArrowRight} title={t`Direction`}>
-                    <SegmentedControl
-                      aria-label={t`Direction`}
-                      fullWidth
-                      size="xs"
-                      value={prefs.direction}
-                      onChange={(value) => onPrefs({ direction: value as ReaderPrefs['direction'] })}
-                      data={[
-                        {
-                          value: 'rtl',
-                          label: (
-                            <>
-                              <VisuallyHidden>{t`Right to left`}</VisuallyHidden>
-                              <span aria-hidden>
-                                {'← '}
-                                {t({ message: 'RTL', comment: 'Short for "right to left", the reading direction' })}
-                              </span>
-                            </>
-                          ),
-                        },
-                        {
-                          value: 'ltr',
-                          label: (
-                            <>
-                              <VisuallyHidden>{t`Left to right`}</VisuallyHidden>
-                              <span aria-hidden>
-                                {t({ message: 'LTR', comment: 'Short for "left to right", the reading direction' })}
-                                {' →'}
-                              </span>
-                            </>
-                          ),
-                        },
-                      ]}
-                    />
-                  </Field>
-                  {/* The segments are icons; naming the current one here is the label a touch screen never gets from the tooltips. */}
-                  <Field icon={IconArrowsMaximize} title={fitName}>
-                    <SegmentedControl
-                      aria-label={t`Fit`}
-                      fullWidth
-                      size="xs"
-                      value={prefs.fit}
-                      onChange={(value) => onPrefs({ fit: value as ReaderPrefs['fit'] })}
-                      data={fits.map((fit) => ({
-                        value: fit.value,
-                        label: (
-                          <Tooltip label={fit.label}>
-                            <span className="reader-settings-fit">
-                              <fit.icon size={16} aria-hidden />
-                              <VisuallyHidden>{fit.label}</VisuallyHidden>
-                            </span>
-                          </Tooltip>
-                        ),
-                      }))}
-                    />
-                  </Field>
-                  {prefs.fit === 'original' && (
-                    <Field icon={IconZoomIn} title={<Trans>Scale ({scale}%)</Trans>}>
-                      <Slider
-                        thumbLabel={t`Scale`}
-                        size="xs"
-                        min={25}
-                        max={400}
-                        step={5}
-                        value={prefs.scale}
-                        onChange={(value) => onPrefs({ scale: value })}
-                      />
-                    </Field>
-                  )}
-                  {prefs.mode === 'vertical' && (prefs.fit === 'width' || prefs.fit === 'screen') && (
-                    <Field
-                      icon={IconArrowAutofitWidth}
-                      title={
-                        prefs.maxWidth > 0 ? (
-                          <Trans>Max page width ({prefs.maxWidth} px)</Trans>
-                        ) : (
-                          <Trans>Max page width (no limit)</Trans>
-                        )
-                      }
-                    >
-                      <Slider
-                        thumbLabel={t`Max page width`}
-                        size="xs"
-                        min={MAX_WIDTH_MIN}
-                        max={MAX_WIDTH_MAX}
-                        step={50}
-                        label={null}
-                        value={prefs.maxWidth > 0 ? prefs.maxWidth : MAX_WIDTH_MAX}
-                        onChange={(value) => onPrefs({ maxWidth: value >= MAX_WIDTH_MAX ? 0 : value })}
-                      />
-                    </Field>
-                  )}
-                </Stack>
-
-                <Field icon={IconAdjustmentsHorizontal} title={<Trans>Brightness and tint</Trans>}>
-                  <Group justify="flex-end" wrap="nowrap" mb={8}>
-                    <div role="radiogroup" aria-label={t`Colour filter`} className="reader-settings-swatches">
-                      {filters.map((filter) => (
-                        <Tooltip key={filter.value} label={filter.label}>
-                          <label className="reader-settings-swatch" data-checked={prefs.filter === filter.value || undefined}>
-                            <input
-                              className="reader-settings-radio"
-                              type="radio"
-                              name="reader-filter"
-                              value={filter.value}
-                              aria-label={filter.label}
-                              checked={prefs.filter === filter.value}
-                              onChange={() => onPrefs({ filter: filter.value })}
-                            />
-                            <span
-                              aria-hidden
-                              className="reader-settings-swatch-fill"
-                              style={{
-                                backgroundImage: previewSrc ? `url("${previewSrc}")` : undefined,
-                                filter: toneFilter({ dim: 0, filter: filter.value }),
-                              }}
-                            />
-                          </label>
-                        </Tooltip>
-                      ))}
-                    </div>
-                  </Group>
-                  <Group gap={8} wrap="nowrap">
-                    <IconMoon size={16} color="var(--ink-3)" aria-hidden />
-                    <Slider
-                      style={{ flex: 1 }}
-                      thumbLabel={t`Brightness`}
-                      size="xs"
-                      min={20}
-                      max={100}
-                      step={5}
-                      label={(value) => `${value}%`}
-                      value={100 - prefs.dim}
-                      onChange={(value) => onPrefs({ dim: 100 - value })}
-                    />
-                    <IconSun size={16} color="var(--ink-3)" aria-hidden />
-                  </Group>
-                </Field>
-
-                <Stack gap={0} className="reader-settings-rows">
-                  {prefs.mode === 'paged' && row('wide', IconViewportWide, t`Wide pages`, wideLabel)}
-                  {row('look', IconPalette, t`Page look`, lookSummary)}
-                  {row('enhance', IconAperture, t`Enhance`, enhanceSummary)}
-                  {row('chapters', IconBooks, t`Chapters`, onSummary(chapterToggles))}
-                  {row('reading', IconListCheck, t`While reading`, onSummary(readingToggles))}
-                </Stack>
-              </Stack>
-            )}
-
-
-            {view === 'wide' && (
-              <SubPage title={t`Wide pages`} onBack={back} backRef={backRef}>
-                <Field icon={IconViewportWide} title={t`Wide pages`} help={<Trans>How a two-page spread shows in the Single layout.</Trans>}>
-                  <SegmentedControl
-                    aria-label={t`Wide pages`}
-                    fullWidth
-                    size="xs"
-                    value={prefs.splitWide}
-                    onChange={(value) => onPrefs({ splitWide: value as ReaderPrefs['splitWide'] })}
-                    data={[
-                      { label: t`Whole`, value: 'off' },
-                      { label: t`Split`, value: 'split' },
-                      { label: t`Rotate`, value: 'rotate' },
-                    ]}
-                  />
-                </Field>
-              </SubPage>
-            )}
-
-            {view === 'look' && (
-              <SubPage title={t`Page look`} onBack={back} backRef={backRef}>
-                <Stack gap="md">
-                  <Field
-                    icon={IconPalette}
-                    title={<Trans>Background</Trans>}
-                    help={
-                      prefs.background === BACKGROUNDS.auto ? <Trans>Takes the colour of the page's edge.</Trans> : undefined
-                    }
-                  >
-                    <SegmentedControl
-                      aria-label={t`Background`}
-                      fullWidth
-                      size="xs"
-                      value={backgroundChoice(prefs.background)}
-                      onChange={(value) => onPrefs({ background: BACKGROUNDS[value as BackgroundChoice] })}
-                      data={[
-                        { label: t`Dark`, value: 'dark' },
-                        { label: t`OLED black`, value: 'oled' },
-                        { label: t`White`, value: 'white' },
-                        { label: t`Grey`, value: 'grey' },
-                        { label: t`Auto`, value: 'auto' },
-                      ]}
-                    />
-                  </Field>
-                  <div className="reader-settings-inline-row">
-                    <DrillSwitch
-                      size="xs"
-                      label={t`Crop borders`}
-                      hint={t`Trims plain white or black margins. Single and Double only.`}
-                      checked={prefs.cropBorders}
-                      onChange={(checked) => onPrefs({ cropBorders: checked })}
-                    />
-                  </div>
-                </Stack>
-              </SubPage>
-            )}
-
-            {view === 'enhance' && (
-              <SubPage title={t`Enhance`} onBack={back} backRef={backRef}>
-                <Stack gap="sm">
-                  <Field
-                    icon={IconAperture}
-                    title={<Trans>Enhance</Trans>}
-                    help={skippedHere ? <Trans>Off for this chapter because of its quality.</Trans> : undefined}
-                  >
-                    <SegmentedControl
-                      aria-label={t`Enhance`}
-                      fullWidth
-                      size="xs"
-                      value={prefs.enhance}
-                      onChange={(value) => onPrefs({ enhance: value as ReaderPrefs['enhance'] })}
-                      data={ENHANCE_LEVELS.map((level) => ({ label: renderLabel(level.label), value: level.value }))}
-                    />
-                  </Field>
-                  {enhanceOn && (
-                    <div className="reader-settings-inline-row">{row('method', IconWand, t`Method`, methodName)}</div>
-                  )}
-                  {enhanceOn && isServerMethod(method) && (
-                    <Field icon={IconServer} title={<Trans>While the server works</Trans>}>
-                      <SegmentedControl
-                        aria-label={t`While the server works`}
-                        fullWidth
-                        size="xs"
-                        value={prefs.enhanceFallback}
-                        onChange={(value) => onPrefs({ enhanceFallback: value as ReaderPrefs['enhanceFallback'] })}
-                        data={ENHANCE_FALLBACKS.map((f) => ({
-                          label: renderLabel(f.label),
-                          value: f.value,
-                          disabled: browserUnsupported && f.value !== 'off',
-                        }))}
-                      />
-                    </Field>
-                  )}
-                  {enhanceOn && isServerMethod(method) && (
-                    <Field
-                      icon={IconGauge}
-                      title={<Trans>Upscale progress</Trans>}
-                      help={<Trans>While the bars are hidden. The toolbar always shows it.</Trans>}
-                    >
-                      <SegmentedControl
-                        aria-label={t`Upscale progress`}
-                        fullWidth
-                        size="xs"
-                        value={prefs.enhanceProgress}
-                        onChange={(value) => onPrefs({ enhanceProgress: value as ReaderPrefs['enhanceProgress'] })}
-                        data={ENHANCE_PROGRESS_STYLES.map((style) => ({ label: renderLabel(style.label), value: style.value }))}
-                      />
-                    </Field>
-                  )}
-                  {enhanceOn && isServerMethod(method) && (
-                    <div className="reader-settings-inline-row">
-                      <DrillSwitch
-                        size="xs"
-                        label={t`Whole chapter`}
-                        hint={t`Keep upscaling every page while the chapter is open. Leaving cancels the rest.`}
-                        checked={prefs.enhanceWholeChapter}
-                        onChange={(checked) => onPrefs({ enhanceWholeChapter: checked })}
-                      />
-                    </div>
-                  )}
-                  {enhanceOn && (
-                    <div className="reader-settings-inline-row">{row('skip', IconBan, t`Don't enhance`, skipSummary)}</div>
-                  )}
-                </Stack>
-              </SubPage>
-            )}
-
-            {view === 'skip' && (
-              <SubPage title={t`Don't enhance`} onBack={back} backRef={backRef}>
-                <div className="reader-settings-choices">
-                  <DrillMultiChoices
-                    label={t`Don't enhance`}
-                    value={prefs.enhanceSkipTiers}
-                    options={ENHANCE_SKIP_TIERS.map((tier) => ({ value: tier.value, label: renderLabel(tier.label) }))}
-                    onChange={(enhanceSkipTiers) => onPrefs({ enhanceSkipTiers: enhanceSkipTiers as ReaderPrefs['enhanceSkipTiers'] })}
-                  />
-                </div>
-              </SubPage>
-            )}
-
-            {view === 'method' && (
-              <SubPage title={t`Method`} onBack={back} backRef={backRef}>
-                <div className="reader-settings-choices">
-                  <DrillChoices
-                    label={t`On this device`}
-                    heading={<Trans>On this device</Trans>}
-                    value={method}
-                    options={browserMethods}
-                    onPick={pickMethod}
-                  />
-                  {serverMethods.length > 0 && (
-                    <DrillChoices
-                      label={t`On the server`}
-                      heading={<Trans>On the server</Trans>}
-                      value={method}
-                      options={serverMethods}
-                      onPick={pickMethod}
-                    />
-                  )}
-                </div>
-              </SubPage>
-            )}
-
-            {view === 'chapters' && (
-              <SubPage title={t`Chapters`} onBack={back} backRef={backRef}>
-                <Stack gap={12}>{renderToggles(chapterToggles)}</Stack>
-              </SubPage>
-            )}
-
-            {view === 'reading' && (
-              <SubPage title={t`While reading`} onBack={back} backRef={backRef}>
-                <Stack gap={12}>
-                  <div className="reader-settings-inline-row">{row('taps', IconHandTap, t`Tap zones`, tapSummary)}</div>
-                  {renderToggles(readingToggles)}
-                </Stack>
-              </SubPage>
-            )}
-
-            {view === 'taps' && (
-              <SubPage title={t`Tap zones`} onBack={back} backRef={backRef}>
-                <Stack gap={12}>
-                  {renderToggles([tapToggle])}
-                  {prefs.tapZones && (
-                    <TapZoneSettings
-                      prefs={prefs}
-                      onPrefs={onPrefs}
-                      vertical={prefs.mode === 'vertical'}
-                      bleed
-                    />
-                  )}
-                </Stack>
-              </SubPage>
-            )}
-          </DrillPanes>
+          {panes}
         </div>
       </Popover.Dropdown>
     </Popover>

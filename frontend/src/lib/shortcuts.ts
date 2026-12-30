@@ -54,6 +54,7 @@ export const SHORTCUT_ACTIONS = [
   { id: 'reader.zoomOut', group: 'layout', label: msg`Zoom out`, keys: ['-'] },
   { id: 'reader.zoomReset', group: 'layout', label: msg`Reset zoom`, keys: ['0'] },
   { id: 'reader.fullscreen', group: 'other', label: msg`Full screen`, keys: ['f'] },
+  { id: 'reader.chapters', group: 'other', label: msg`Chapter list`, keys: ['l'] },
   { id: 'reader.thumbnails', group: 'other', label: msg`Page thumbnails`, keys: ['t'] },
   { id: 'reader.bookmark', group: 'other', label: msg`Bookmark this page`, keys: ['b'] },
   { id: 'reader.previousBookmark', group: 'other', label: msg`Previous bookmark`, keys: [',', '<'] },

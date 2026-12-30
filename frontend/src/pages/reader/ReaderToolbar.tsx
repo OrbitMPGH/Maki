@@ -1,10 +1,21 @@
 import '../../styles/reader'
-import { memo, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
-import { useMediaQuery } from '@mantine/hooks'
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import type { ReaderManifest } from '../../api/reader'
 import type {
   AutoScrollControls,
   BarBookmark,
+  BarChapters,
   BarEnhance,
   BarNotes,
   BarPlace,
@@ -13,11 +24,12 @@ import type {
   BarZoom,
   ReaderFootProps,
 } from './barParts'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import type { ReaderPrefs } from './prefs'
 import ReaderFootDesk from './ReaderFootDesk'
 import ReaderFootPhone from './ReaderFootPhone'
-import { SettingsButton } from './ReaderFootTools'
-import ReaderTopBar from './ReaderTopBar'
+import { loadSettings, SettingsButton, ViewSheet } from './ReaderFootTools'
+import ReaderTopBar, { ReaderTopBarPhone } from './ReaderTopBar'
 
 export interface ReaderToolbarProps {
   manifest: ReaderManifest
@@ -40,6 +52,9 @@ export interface ReaderToolbarProps {
   onReveal: () => void
 }
 
+/** Whether it happened on the bar itself. React also sends what happens in the windows a bar opens. */
+const onBar = (event: { currentTarget: HTMLElement; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
+
 /** The two bars over the page: when they are up, and what holds them there. */
 function ReaderToolbar({
   manifest,
@@ -59,17 +74,20 @@ function ReaderToolbar({
   onReveal,
 }: ReaderToolbarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false)
-  // The cursor over a bar, keyboard focus inside one, or the settings popover all keep it up.
+  // The cursor over a bar, a finger on one, keyboard focus inside one, the settings or the chapter list
+  // all keep it up. A finger that has let go does not, so the bars of a phone still leave by themselves.
   const [hovered, setHovered] = useState(false)
+  const [touched, setTouched] = useState(false)
   const [focused, setFocused] = useState(false)
+  const { chaptersOpen, onChapters, onOpenChapter } = tools
+  const held = hovered || touched || focused || settingsOpen || chaptersOpen
   useEffect(() => {
-    onHold(hovered || focused || settingsOpen)
-  }, [hovered, focused, settingsOpen, onHold])
+    onHold(held)
+  }, [held, onHold])
 
-  // Read at once: a phone would otherwise mount the desk's bar first and then its own.
-  const phone = useMediaQuery('(max-width: 36em)', undefined, { getInitialValueInEffect: false })
-  // What sits above the bottom bar clears it by --reader-bottom-bar. On a phone a crowded tools
-  // row wraps and the bar grows, so the variable follows the bar's measured height.
+  const phone = usePhoneWidth()
+  // What sits above the bottom bar clears it by --reader-bottom-bar. On a phone the tools' names can
+  // take a second line, so the variable follows the bar's measured height.
   const bottomBar = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const bar = bottomBar.current
@@ -91,8 +109,8 @@ function ReaderToolbar({
   // Only keyboard focus counts: a button clicked with the mouse keeps focus, and holding the chrome
   // for that would stop it ever auto-hiding again.
   const barFocus = {
-    onFocus: (event: FocusEvent) => {
-      if (!(event.target as HTMLElement).matches(':focus-visible')) return
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      if (!onBar(event) || !(event.target as HTMLElement).matches(':focus-visible')) return
       setFocused(true)
       onReveal()
     },
@@ -105,46 +123,87 @@ function ReaderToolbar({
     'data-visible': visible,
     // Clicks on the bars must not fall through to the page-turn zones behind them.
     onClick: (event: MouseEvent) => event.stopPropagation(),
-    onMouseEnter: () => setHovered(true),
-    onMouseLeave: () => setHovered(false),
+    onPointerOver: (event: PointerEvent<HTMLElement>) => {
+      if (event.pointerType !== 'touch') setHovered(onBar(event))
+    },
+    onPointerLeave: () => {
+      setHovered(false)
+      setTouched(false)
+    },
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      if (event.pointerType === 'touch' && onBar(event)) setTouched(true)
+    },
+    onPointerUp: () => setTouched(false),
+    onPointerCancel: () => setTouched(false),
     ...barFocus,
   }
 
-  const foot: ReaderFootProps = {
+  const { page } = place
+  const chapters = useMemo<BarChapters>(
+    () => ({
+      opened: chaptersOpen,
+      onOpen: () => onChapters(true),
+      onClose: () => onChapters(false),
+      onChoose: onOpenChapter,
+      here: null,
+    }),
+    [chaptersOpen, onChapters, onOpenChapter],
+  )
+  // The page is told only while the list is up, so turning one draws nothing in the top bar.
+  const shownHere = chaptersOpen && !settings.incognito ? page : null
+  const listed = useMemo(() => (shownHere === null ? chapters : { ...chapters, here: { page: shownHere } }), [chapters, shownHere])
+
+  const foot: Omit<ReaderFootProps, 'settings'> = {
     manifest,
     prefs,
     place,
     zoom,
     autoScroll,
     tools,
-    settings: (
-      <SettingsButton
-        opened={settingsOpen}
-        onOpenedChange={setSettingsOpen}
-        manifest={manifest}
-        prefs={prefs}
-        settings={settings}
-        place={place}
-      />
-    ),
   }
+  const panel = { opened: settingsOpen, onOpenedChange: setSettingsOpen, manifest, prefs, settings, place }
 
   return (
     <>
       <div className="reader-bar reader-bar-top" {...bar}>
-        <ReaderTopBar
-          manifest={manifest}
-          prefs={prefs}
-          readingCounted={place.readingCounted}
-          incognito={settings.incognito}
-          bookmark={bookmark}
-          notes={notes}
-          enhance={enhance}
-          status={status}
-        />
+        {phone ? (
+          <ReaderTopBarPhone
+            manifest={manifest}
+            readingCounted={place.readingCounted}
+            incognito={settings.incognito}
+            chapters={listed}
+            status={status}
+          />
+        ) : (
+          <ReaderTopBar
+            manifest={manifest}
+            prefs={prefs}
+            readingCounted={place.readingCounted}
+            incognito={settings.incognito}
+            chapters={listed}
+            bookmark={bookmark}
+            notes={notes}
+            enhance={enhance}
+            status={status}
+          />
+        )}
       </div>
       <div ref={bottomBar} className="reader-bar reader-bar-bottom" {...bar}>
-        {phone ? <ReaderFootPhone {...foot} status={footStatus} /> : <ReaderFootDesk {...foot} />}
+        {phone ? (
+          <ReaderFootPhone
+            {...foot}
+            bookmark={bookmark}
+            notes={notes}
+            enhance={enhance}
+            settingsOpen={settingsOpen}
+            onSettings={() => setSettingsOpen(true)}
+            onSettingsNear={loadSettings}
+            settings={<ViewSheet {...panel} zoom={zoom} autoScroll={autoScroll} tools={tools} enhance={enhance} />}
+            status={footStatus}
+          />
+        ) : (
+          <ReaderFootDesk {...foot} settings={<SettingsButton {...panel} />} />
+        )}
       </div>
     </>
   )
