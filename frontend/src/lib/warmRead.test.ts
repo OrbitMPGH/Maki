@@ -8,7 +8,15 @@ import { WARM_DELAY_MS, WARM_TOUCH_MS, warmReadOnIntent } from './warmRead'
 
 let off: () => void
 
+// The browser's own mouse stays where an earlier test left it, and is over something else each time the
+// page is drawn anew. Only the events sent from here count.
+const ownMouse = (event: Event) => {
+  if (event.isTrusted) event.stopImmediatePropagation()
+}
+const MOUSE = ['pointerover', 'pointerout', 'pointermove']
+
 beforeEach(() => {
+  for (const type of MOUSE) window.addEventListener(type, ownMouse, true)
   vi.useFakeTimers()
   stopped.mockReset()
   warmChapter.mockReset().mockReturnValue(stopped)
@@ -24,6 +32,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   off()
+  for (const type of MOUSE) window.removeEventListener(type, ownMouse, true)
   document.body.replaceChildren()
   vi.useRealTimers()
 })
