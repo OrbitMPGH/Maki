@@ -119,7 +119,7 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
             Scope = Maki.Data.Identity.UserApiKeyScope.Full, CreatedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
-        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/inbox/to-read")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/inbox/unread-count")).StatusCode);
         client.DefaultRequestHeaders.Add("X-Api-Key", secret);
         Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
 
@@ -135,7 +135,7 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         await db.SaveChangesAsync();
         factory.Services.GetRequiredService<Maki.Api.Auth.IUserSnapshotCache>().Evict(user.Id);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
-        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/inbox/to-read")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/inbox/unread-count")).StatusCode);
     }
 
     [Fact]

@@ -2,4 +2,4 @@
 type: improvement
 section: Interface
 ---
-The bell opens on what needs you and on covers of the chapters that are new to read. Press a cover to open the chapter and mark its messages read. Failed downloads are under the download icon instead of in both places.
+The bell lists every new notification, so the number on it is the number of rows, and shows the last few you have read under "Earlier". Failed downloads also stand under the download icon, with the button that fixes them.

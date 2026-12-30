@@ -6904,10 +6904,6 @@ msgstr "磁盘上有 <0>{seriesCount, plural, other {# 个系列}}</0>，共 <1>
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> 阅读时长<1>，还没有读完的章节。</1>"
 
-#: src/components/NotificationBell.tsx
-msgid "<0>+{more}</0> more"
-msgstr ""
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
@@ -9167,10 +9163,6 @@ msgstr ""
 #, fuzzy
 msgid "Also finished"
 msgstr "也已读完"
-
-#: src/components/NotificationBell.tsx
-msgid "Also happened"
-msgstr ""
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -13883,16 +13875,8 @@ msgstr "无法加载即将发布的内容"
 msgid "Couldn't load what is left to finish"
 msgstr ""
 
-#: src/components/NotificationBell.tsx
-msgid "Couldn't load what is new to read"
-msgstr ""
-
 #: src/pages/health/RunningPanel.tsx
 msgid "Couldn't load what is running"
-msgstr ""
-
-#: src/components/NotificationBell.tsx
-msgid "Couldn't load what needs you"
 msgstr ""
 
 #: src/pages/health/FixedPanel.tsx
@@ -15961,6 +15945,10 @@ msgstr "即使关闭每日扫描，每个系列每周也最多搜索一次。"
 #, fuzzy
 msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
 msgstr "每次同步都会把编号不超过 {label} 上进度的章节标记为已读，但不计入你的阅读统计。"
+
+#: src/components/NotificationBell.tsx
+msgid "Earlier"
+msgstr ""
 
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
@@ -24021,7 +24009,6 @@ msgid "Needs the OPDS catalogue"
 msgstr ""
 
 #: src/components/needsYou/NeedsYouGroup.tsx
-#: src/components/NotificationBell.tsx
 msgid "Needs you"
 msgstr ""
 
@@ -24120,6 +24107,7 @@ msgid "new"
 msgstr "新增"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/NotificationBell.tsx
 #: src/components/settings/AccountSection.tsx
 #: src/pages/stats/RewindShelf.tsx
 #, fuzzy
@@ -24315,10 +24303,6 @@ msgstr "新标签……"
 #, fuzzy
 msgid "New this year"
 msgstr "今年新作"
-
-#: src/components/NotificationBell.tsx
-msgid "New to read"
-msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -26421,10 +26405,6 @@ msgstr "没有新内容"
 #, fuzzy
 msgid "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
 msgstr "他们在过去 {FOLLOWING_RAIL_MONTHS} 个月内没有你尚未看过的新内容。"
-
-#: src/components/NotificationBell.tsx
-msgid "Nothing new here"
-msgstr ""
 
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
@@ -29729,10 +29709,6 @@ msgstr ""
 #: src/components/series/AfterThisPanel.tsx
 #: src/pages/stats/reading/FinishNext.tsx
 msgid "Read {title}"
-msgstr ""
-
-#: src/components/NotificationBell.tsx
-msgid "Read {title}, {label}"
 msgstr ""
 
 #: src/pages/stats/ReadTrackingEmpty.tsx
@@ -34905,6 +34881,7 @@ msgstr "向所有人显示登录名"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverReviews.tsx
+#: src/components/NotificationBell.tsx
 #: src/pages/series/DetailsTab.tsx
 #, fuzzy
 msgid "Show more"

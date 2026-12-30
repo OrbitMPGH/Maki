@@ -6904,10 +6904,6 @@ msgstr "<0>{seriesCount, plural, other {# 件のシリーズ}}</0>、<1>{diskSiz
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0>の読書<1>。まだ読み終えた章はありません。</1>"
 
-#: src/components/NotificationBell.tsx
-msgid "<0>+{more}</0> more"
-msgstr ""
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
@@ -9167,10 +9163,6 @@ msgstr ""
 #, fuzzy
 msgid "Also finished"
 msgstr "ほかに読み終えた作品"
-
-#: src/components/NotificationBell.tsx
-msgid "Also happened"
-msgstr ""
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -13883,16 +13875,8 @@ msgstr "今後のリリースを読み込めませんでした"
 msgid "Couldn't load what is left to finish"
 msgstr ""
 
-#: src/components/NotificationBell.tsx
-msgid "Couldn't load what is new to read"
-msgstr ""
-
 #: src/pages/health/RunningPanel.tsx
 msgid "Couldn't load what is running"
-msgstr ""
-
-#: src/components/NotificationBell.tsx
-msgid "Couldn't load what needs you"
 msgstr ""
 
 #: src/pages/health/FixedPanel.tsx
@@ -15961,6 +15945,10 @@ msgstr "毎日のスキャンをオフにしていても、各シリーズは週
 #, fuzzy
 msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
 msgstr "同期のたびに、{label}の番号までのすべての章を既読にしますが、読書統計には加算しません。"
+
+#: src/components/NotificationBell.tsx
+msgid "Earlier"
+msgstr ""
 
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
@@ -24021,7 +24009,6 @@ msgid "Needs the OPDS catalogue"
 msgstr ""
 
 #: src/components/needsYou/NeedsYouGroup.tsx
-#: src/components/NotificationBell.tsx
 msgid "Needs you"
 msgstr ""
 
@@ -24120,6 +24107,7 @@ msgid "new"
 msgstr "新着"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/NotificationBell.tsx
 #: src/components/settings/AccountSection.tsx
 #: src/pages/stats/RewindShelf.tsx
 #, fuzzy
@@ -24315,10 +24303,6 @@ msgstr "新しいタグ…"
 #, fuzzy
 msgid "New this year"
 msgstr "今年の新作"
-
-#: src/components/NotificationBell.tsx
-msgid "New to read"
-msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -26421,10 +26405,6 @@ msgstr "新しいものはありません"
 #, fuzzy
 msgid "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
 msgstr "フォローしている作者の新作で、直近{FOLLOWING_RAIL_MONTHS}か月に、まだ見ていないものはありません。"
-
-#: src/components/NotificationBell.tsx
-msgid "Nothing new here"
-msgstr ""
 
 #: src/components/discover/DiscoverWeekly.tsx
 #, fuzzy
@@ -29729,10 +29709,6 @@ msgstr ""
 #: src/components/series/AfterThisPanel.tsx
 #: src/pages/stats/reading/FinishNext.tsx
 msgid "Read {title}"
-msgstr ""
-
-#: src/components/NotificationBell.tsx
-msgid "Read {title}, {label}"
 msgstr ""
 
 #: src/pages/stats/ReadTrackingEmpty.tsx
@@ -34905,6 +34881,7 @@ msgstr "ログイン名を全員に表示"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverReviews.tsx
+#: src/components/NotificationBell.tsx
 #: src/pages/series/DetailsTab.tsx
 #, fuzzy
 msgid "Show more"

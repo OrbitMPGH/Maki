@@ -6057,10 +6057,6 @@ msgstr "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{di
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 
-#: src/components/NotificationBell.tsx
-msgid "<0>+{more}</0> more"
-msgstr "<0>+{more}</0> more"
-
 #: src/pages/discover/FeedbackLab.tsx
 msgid "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
 msgstr "<0>Excluded from taste</0> keeps a shelf title out of the ranking. Reading history is untouched."
@@ -7970,10 +7966,6 @@ msgstr "Also each volume"
 #: src/components/discover/hopLens.ts
 msgid "Also finished"
 msgstr "Also finished"
-
-#: src/components/NotificationBell.tsx
-msgid "Also happened"
-msgstr "Also happened"
 
 #: src/components/pageconversion/recommendation.ts
 msgid "Also in apps like Mihon"
@@ -11955,17 +11947,9 @@ msgstr "Couldn't load upcoming releases"
 msgid "Couldn't load what is left to finish"
 msgstr "Couldn't load what is left to finish"
 
-#: src/components/NotificationBell.tsx
-msgid "Couldn't load what is new to read"
-msgstr "Couldn't load what is new to read"
-
 #: src/pages/health/RunningPanel.tsx
 msgid "Couldn't load what is running"
 msgstr "Couldn't load what is running"
-
-#: src/components/NotificationBell.tsx
-msgid "Couldn't load what needs you"
-msgstr "Couldn't load what needs you"
 
 #: src/pages/health/FixedPanel.tsx
 msgid "Couldn't load what was fixed"
@@ -13707,6 +13691,10 @@ msgstr "Each series is searched at most once a week, even with the daily scan of
 #: src/components/TrackerSyncControls.tsx
 msgid "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
 msgstr "Each sync marks every chapter up to the number on {label} as read, without adding to your reading stats."
+
+#: src/components/NotificationBell.tsx
+msgid "Earlier"
+msgstr "Earlier"
 
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Earlier week"
@@ -20512,7 +20500,6 @@ msgid "Needs the OPDS catalogue"
 msgstr "Needs the OPDS catalogue"
 
 #: src/components/needsYou/NeedsYouGroup.tsx
-#: src/components/NotificationBell.tsx
 msgid "Needs you"
 msgstr "Needs you"
 
@@ -20597,6 +20584,7 @@ msgid "new"
 msgstr "new"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/NotificationBell.tsx
 #: src/components/settings/AccountSection.tsx
 #: src/pages/stats/RewindShelf.tsx
 msgid "New"
@@ -20757,10 +20745,6 @@ msgstr "New tag…"
 #: src/components/discover/DiscoverCatalogueWays.tsx
 msgid "New this year"
 msgstr "New this year"
-
-#: src/components/NotificationBell.tsx
-msgid "New to read"
-msgstr "New to read"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -22555,10 +22539,6 @@ msgstr "nothing new"
 #: src/components/discover/FollowingRail.tsx
 msgid "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
 msgstr "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
-
-#: src/components/NotificationBell.tsx
-msgid "Nothing new here"
-msgstr "Nothing new here"
 
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Nothing new matched this week"
@@ -25369,10 +25349,6 @@ msgstr "Read {seriesTitle}"
 #: src/pages/stats/reading/FinishNext.tsx
 msgid "Read {title}"
 msgstr "Read {title}"
-
-#: src/components/NotificationBell.tsx
-msgid "Read {title}, {label}"
-msgstr "Read {title}, {label}"
 
 #: src/pages/stats/ReadTrackingEmpty.tsx
 msgid "Read a chapter in Maki's reader to start tracking. An admin can also connect Kavita in Settings."
@@ -29725,6 +29701,7 @@ msgstr "Show login names to everyone"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverReviews.tsx
+#: src/components/NotificationBell.tsx
 #: src/pages/series/DetailsTab.tsx
 msgid "Show more"
 msgstr "Show more"
