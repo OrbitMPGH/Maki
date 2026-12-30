@@ -62,6 +62,10 @@ export interface SeriesRequest {
   waiting: number | null
   /** The first chapter in the range that can be read. */
   firstChapterId: number | null
+  /** Its number. Null for a one-shot, and like `newer` only on the list and on a request just made. */
+  firstChapterNumber?: number | null
+  /** Of the missing ones, those released after the answer. They are in `wanted`, and nobody asked for them. */
+  newer?: number
   /** Everybody who asked, first one first. Only yourself unless you are an admin. */
   people: RequestPerson[]
   /** How many people besides you are on it. */
@@ -102,11 +106,41 @@ export function usePendingRequestCount(enabled: boolean) {
   })
 }
 
+/** Files a request, or joins the one somebody else made for exactly the same. */
+export const askForSeries = (body: CreateSeriesRequestBody) => apiPost<SeriesRequest>('/requests', body)
+
 export function useCreateSeriesRequest() {
-  return useApiMutation(
-    (body: CreateSeriesRequestBody) => apiPost<SeriesRequest>('/requests', body),
-    { invalidates: ['requests'] },
-  )
+  return useApiMutation(askForSeries, { invalidates: ['requests'] })
+}
+
+/** Takes the caller off a request that is still open. Whoever else is on it keeps it. */
+export const takeBackRequest = (id: number) => apiDelete<void>(`/requests/${id}`)
+
+/**
+ * Which of these catalogue series somebody else here has asked for, and when. Only what the caller's
+ * rating allows, and never one they asked for themselves. Under the list's key, so whatever changes the
+ * list refreshes this too.
+ */
+export function useAskedFor(providerIds: readonly string[], enabled = true) {
+  const ids = providerIds.join()
+  return useQuery({
+    queryKey: ['requests', 'asked', ids],
+    queryFn: () => api<{ providerId: string; asked: string }[]>(`/requests/asked?ids=${encodeURIComponent(ids)}`),
+    select: askedByProvider,
+    enabled: enabled && ids !== '',
+    // Without an answer the form asks, and the server joins the two by itself.
+    meta: { silent: true },
+  })
+}
+
+const askedByProvider = (rows: { providerId: string; asked: string }[]): Record<string, string | undefined> =>
+  Object.fromEntries(rows.map((row) => [row.providerId, row.asked]))
+
+/** The lists of requests, without the count in the navigation and what others asked for. */
+export const REQUEST_LISTS = {
+  queryKey: ['requests'],
+  predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+    queryKey[1] === 'pending' || queryKey[1] === 'resolved' || queryKey[1] === 'all',
 }
 
 /**
@@ -156,7 +190,7 @@ export function useRejectSeriesRequest() {
 }
 
 export function useDeleteSeriesRequest() {
-  return useApiMutation((id: number) => apiDelete<void>(`/requests/${id}`), { invalidates: ['requests'] })
+  return useApiMutation(takeBackRequest, { invalidates: ['requests'] })
 }
 
 /**

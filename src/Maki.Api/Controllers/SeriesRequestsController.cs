@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Data;
+using System.Globalization;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
 using Maki.Api.Hubs;
@@ -48,7 +49,8 @@ public class SeriesRequestsController(
     ICurrentUser currentUser,
     ILogger<SeriesRequestsController> logger,
     IAppSettings? appSettings = null,
-    MangaBakaLocalStore? catalogue = null) : ControllerBase
+    MangaBakaLocalStore? catalogue = null,
+    EventBroadcaster? events = null) : ControllerBase
 {
     private bool IsAdmin => currentUser.Has(MakiPermission.Admin);
 
@@ -80,7 +82,51 @@ public class SeriesRequestsController(
             .Take(500)
             .ToListAsync(ct);
 
-        return Ok(await ToDtosAsync(rows, ct));
+        return Ok(await WithTrackAsync(await ToDtosAsync(rows, ct), ct));
+    }
+
+    /// <summary>More than the first picks and one window ever ask about at once.</summary>
+    private const int MaxAsked = 40;
+
+    /// <summary>
+    /// Which of these catalogue series somebody else has asked for and is still waiting on, so that the
+    /// caller can join them. Only that and since when: no name, no note, no number of people and no
+    /// request id. A request for some of the chapters is left out, since joining it would ask for less
+    /// than the caller sees, and so is every series the caller's content rating limit hides or whose
+    /// rating is unknown.
+    /// </summary>
+    [HttpGet("asked")]
+    public async Task<IActionResult> Asked([FromQuery] string? ids, CancellationToken ct)
+    {
+        var wanted = (ids ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(id => long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .Take(MaxAsked)
+            .ToList();
+        var facts = await FactsAsync(wanted, ct);
+        var allowed = wanted
+            .Where(id => ContentRating.Permits(facts.GetValueOrDefault(id)?.ContentRating, currentUser.MaxContentRating))
+            .Select(id => id.ToString(CultureInfo.InvariantCulture))
+            .ToList();
+
+        var open = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.Kind == SeriesRequestKind.NewSeries &&
+                        (r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing) &&
+                        r.ChapterStart == null && r.ChapterEnd == null &&
+                        r.MetadataProviderId != null && allowed.Contains(r.MetadataProviderId))
+            .Select(r => new
+            {
+                ProviderId = r.MetadataProviderId!, r.Created, Mine = r.People.Any(p => p.UserId == currentUser.UserId),
+            })
+            .ToListAsync(ct);
+
+        return Ok(open
+            .GroupBy(r => r.ProviderId)
+            .Where(g => !g.Any(r => r.Mine))
+            .Select(g => new AskedForDto(g.Key, g.Min(r => r.Created)))
+            .ToList());
     }
 
     /// <summary>Pending count for the nav badge. Cheap enough to poll; admin-only, like the page.</summary>
@@ -137,13 +183,7 @@ public class SeriesRequestsController(
             {
                 if (failed.Error == SeriesRequestSubmitError.SeriesAlreadyExists)
                 {
-                    const string key = "error.requests.seriesAlreadyExists";
-                    // The id is only worth handing back when this user can open that series.
-                    int? visibleId = failed.ExistingSeriesId is int existingId &&
-                                     await db.Series.AnyAsync(s => s.Id == existingId, ct)
-                        ? existingId
-                        : null;
-                    return Conflict(new { code = key, error = localizer.Get(key), seriesId = visibleId });
+                    return await SeriesAlreadyHereAsync(failed.ExistingSeriesId, ct);
                 }
 
                 if (failed.Error == SeriesRequestSubmitError.ContentRatingTooHigh)
@@ -178,14 +218,29 @@ public class SeriesRequestsController(
             request.Year = series.Year;
         }
 
-        var submitted = await submitter.SubmitAsync(request, currentUser.UserName, ct);
-        if (submitted.Error == SeriesRequestSubmitError.AlreadyPending)
+        var submitted = await submitter.SubmitOrJoinAsync(request, currentUser.UserName, ct);
+        if (submitted.Error == SeriesRequestSubmitError.SeriesAlreadyExists)
+        {
+            return await SeriesAlreadyHereAsync(submitted.ExistingSeriesId, ct);
+        }
+
+        if (submitted.Request is not { } saved)
         {
             return this.Conflict(localizer, "error.requests.alreadyPending");
         }
 
-        var dto = (await ToDtosAsync([request], ct))[0];
-        return CreatedAtAction(nameof(List), new { id = request.Id }, dto);
+        var dto = (await WithTrackAsync(await ToDtosAsync([saved], ct), ct))[0];
+        return CreatedAtAction(nameof(List), new { id = saved.Id }, dto);
+    }
+
+    private async Task<IActionResult> SeriesAlreadyHereAsync(int? seriesId, CancellationToken ct)
+    {
+        const string key = "error.requests.seriesAlreadyExists";
+        // The id is only worth handing back when this user can open that series.
+        int? visibleId = seriesId is int existingId && await db.Series.AnyAsync(s => s.Id == existingId, ct)
+            ? existingId
+            : null;
+        return Conflict(new { code = key, error = localizer.Get(key), seriesId = visibleId });
     }
 
     /// <summary>
@@ -274,7 +329,8 @@ public class SeriesRequestsController(
                 Key: "inbox.request.edited",
                 Params: InboxMessage.Args(new { title = edited.Title, range = RangeKey(start, end), start = ChapterLabel(start), end = ChapterLabel(end) }),
                 Url: "/requests"),
-            InboxAudience.User(edited.UserId));
+            InboxAudience.Request(edited.Id));
+        await TellPeopleAsync(id);
 
         return Ok((await ToDtosAsync([edited], ct))[0]);
     }
@@ -574,6 +630,10 @@ public class SeriesRequestsController(
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
+        // Holds the write lock from here on, or somebody who joins between the read and the save would
+        // go with the request of the last one leaving it.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
         // Unfiltered with its people, or the one leaving would look like the last one on it.
         var request = await db.SeriesRequests.IgnoreQueryFilters()
             .Include(r => r.People)
@@ -595,6 +655,7 @@ public class SeriesRequestsController(
             return this.Conflict(localizer, "error.requests.alreadyResolved");
         }
 
+        var people = request.People.Select(p => p.UserId).ToList();
         if (IsAdmin)
         {
             db.SeriesRequests.Remove(request);
@@ -605,6 +666,8 @@ public class SeriesRequestsController(
             await SeriesRequestPeople.LeaveAsync(db, request, currentUser.UserId, ct);
         }
 
+        await transaction.CommitAsync(ct);
+        await TellPeopleAsync(id, people);
         return NoContent();
     }
 
@@ -696,8 +759,12 @@ public class SeriesRequestsController(
         return Ok((await ToDtosAsync([request], ct))[0]);
     }
 
+    /// <summary>Call after everything that changes what the people on a request see of it.</summary>
+    private Task TellPeopleAsync(int requestId, IReadOnlyList<int>? people = null) =>
+        events is null ? Task.CompletedTask : SeriesRequestPeople.TellAsync(db, events, requestId, logger, people);
+
     /// <summary>
-    /// Tells the requester what happened to their request. Always the requester, never the admin who
+    /// Tells everybody on the request what happened to it. Always them, never the admin who
     /// acted: an admin resolving their own request would otherwise get told about it by themselves.
     /// The resolution note is carried through verbatim, because on a rejection it <em>is</em> the
     /// answer — the request page shows the same text.
@@ -725,7 +792,8 @@ public class SeriesRequestsController(
                 Level: approved ? NotificationLevel.Info : NotificationLevel.Warning,
                 SeriesId: approved ? request.SeriesId : null,
                 Url: approved && request.SeriesId is { } sid ? $"/series/{sid}" : "/requests"),
-            InboxAudience.User(request.UserId));
+            InboxAudience.Request(request.Id));
+        await TellPeopleAsync(request.Id);
 
         // Outbound goes to the admins' channel rather than the requester, so it names who asked.
         // The resolution is already saved, so a failure here must not turn it into an error response.
@@ -864,6 +932,55 @@ public class SeriesRequestsController(
                 [.. on.Select(p => new RequestPersonDto(p.UserId, NameOf(p.UserId), p.Note, p.Created))],
                 people[r.Id].Count(p => p.UserId != currentUser.UserId),
                 own is not null);
+        })];
+    }
+
+    /// <summary>
+    /// What the track on a member's page needs on top: the number of the first chapter, and how many of
+    /// the missing ones came out after the answer. Somebody who joined after an admin had changed the
+    /// range asked for the range as it was then, so the earlier one, somebody else's, is taken out.
+    /// </summary>
+    private async Task<List<SeriesRequestDto>> WithTrackAsync(List<SeriesRequestDto> requests, CancellationToken ct)
+    {
+        var firstIds = requests.Select(r => r.FirstChapterId).OfType<int>().Distinct().ToList();
+        var numbers = firstIds.Count == 0
+            ? []
+            : await db.Chapters.AsNoTracking()
+                .Where(c => firstIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.Number })
+                .ToDictionaryAsync(c => c.Id, c => c.Number, ct);
+
+        // Counted only for requests whose series passed the caller's filter: the others have no counts.
+        var unfinished = requests
+            .Where(r => r.Status == nameof(SeriesRequestStatus.Approved) && r.Have < r.Wanted)
+            .Select(r => r.Id)
+            .ToList();
+        var newer = unfinished.Count == 0
+            ? []
+            : await (
+                    from r in db.SeriesRequests.IgnoreQueryFilters()
+                    join c in db.Chapters on r.SeriesId equals c.SeriesId
+                    where unfinished.Contains(r.Id) && c.ReleaseDate > r.ResolvedAt &&
+                          c.ChapterFileId == null && c.Wanted && c.FileRemovedAt == null &&
+                          ((r.ChapterStart == null && r.ChapterEnd == null) ||
+                           (c.Number != null &&
+                            (r.ChapterStart == null || c.Number >= r.ChapterStart) &&
+                            (r.ChapterEnd == null || c.Number <= r.ChapterEnd)))
+                    group c by r.Id
+                    into g
+                    select new { g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+
+        return [.. requests.Select(r =>
+        {
+            var told = r with
+            {
+                FirstChapterNumber = r.FirstChapterId is int first ? numbers.GetValueOrDefault(first) : null,
+                Newer = newer.GetValueOrDefault(r.Id),
+            };
+            return !IsAdmin && r.Created > r.EditedAt
+                ? told with { EditedAt = null, EditedBy = null, OriginalChapterStart = null, OriginalChapterEnd = null }
+                : told;
         })];
     }
 

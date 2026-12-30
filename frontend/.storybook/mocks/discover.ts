@@ -335,6 +335,7 @@ export const discoverPageHandlers: HttpHandler[] = [
   http.get(api('/rootfolder'), () => HttpResponse.json(rootFolders)),
   http.get(api('/settings/library'), () => HttpResponse.json(librarySettings)),
   http.get(api('/upgrade-profiles'), () => HttpResponse.json([])),
+  http.get(api('/requests/asked'), () => HttpResponse.json([])),
   http.get(api('/requests'), () => HttpResponse.json([])),
   http.post(api('/requests'), async ({ request }) =>
     HttpResponse.json(pendingRequest((await request.json()) as CreateSeriesRequestBody)),

@@ -1,10 +1,14 @@
+using Maki.Api.Hubs;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>Taking people off requests, on the rule in <see cref="SeriesRequest.Leave"/>.</summary>
+/// <summary>
+/// Taking people off requests, on the rule in <see cref="SeriesRequest.Leave"/>, and telling the ones on
+/// it that something changed.
+/// </summary>
 public static class SeriesRequestPeople
 {
     /// <summary>
@@ -37,6 +41,28 @@ public static class SeriesRequestPeople
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Has the open pages of everybody on the request, and of the admins, read it again. What changed is
+    /// saved by now, so a push that fails must not turn it into an error.
+    /// </summary>
+    /// <param name="people">Who to tell when it is no longer those on it now: a request that was deleted.</param>
+    public static async Task TellAsync(
+        MakiDbContext db, EventBroadcaster events, int requestId, ILogger logger, IReadOnlyList<int>? people = null)
+    {
+        try
+        {
+            people ??= await db.SeriesRequestPeople.IgnoreQueryFilters()
+                .Where(p => p.RequestId == requestId)
+                .Select(p => p.UserId)
+                .ToListAsync(CancellationToken.None);
+            await events.RequestChanged(requestId, people);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not push the change of request {Id}", requestId);
+        }
     }
 
     /// <summary>

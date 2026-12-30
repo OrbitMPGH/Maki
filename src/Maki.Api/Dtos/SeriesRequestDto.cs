@@ -53,7 +53,20 @@ public record SeriesRequestDto(
     int? FirstChapterId,
     IReadOnlyList<RequestPersonDto> People,
     int Others,
-    bool Mine);
+    bool Mine)
+{
+    /// <summary>The number of <see cref="FirstChapterId"/>. Null for a one-shot. Only on the list.</summary>
+    public decimal? FirstChapterNumber { get; init; }
+
+    /// <summary>
+    /// Of the chapters still missing, those released after the request was answered. Nobody asked for
+    /// them, so an ongoing series is not unfinished again with every new chapter. Only on the list.
+    /// </summary>
+    public int Newer { get; init; }
+}
+
+/// <summary>That somebody else asked for a series, and since when. Who, how many and why stay with the admins.</summary>
+public record AskedForDto(string ProviderId, DateTime Asked);
 
 /// <summary>One person who asked, for admins and for that person.</summary>
 public record RequestPersonDto(int Id, string Name, string? Note, DateTime Created);

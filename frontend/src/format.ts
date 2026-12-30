@@ -54,7 +54,6 @@ const longWeekdayDate = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'lon
 const longWeekdayDateYear = cached(
   (l) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
 )
-const longMonthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'long', year: 'numeric' }))
 const weekdayDateTime = cached(
   (l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }),
 )

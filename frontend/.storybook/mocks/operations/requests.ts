@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { SeriesRequest } from '../../../src/api/requests'
-import { api, cover, daysAgo, hoursAgo } from '../api'
+import { api, cover, daysAgo, daysAhead, hoursAgo } from '../api'
 
 /** What the server adds to a request it knows nothing more about. */
 export const bareRequest = {
@@ -14,6 +14,8 @@ export const bareRequest = {
   wanted: null,
   waiting: null,
   firstChapterId: null,
+  firstChapterNumber: null,
+  newer: 0,
   people: [],
   others: 0,
   mine: true,
@@ -157,7 +159,65 @@ export const requestsFor = (status: string | null, source: SeriesRequest[] = all
       ? source.filter((r) => r.status === 'Approved' || r.status === 'Rejected')
       : source
 
+/** What a member sees of the ways a request can go, besides those above. */
+export const followedRequests: SeriesRequest[] = [
+  request(20, { title: 'Starlit Ferry', coverUrl: cover('Starlit Ferry'), created: hoursAgo(3), chapterCount: 48, others: 1 }),
+  request(21, {
+    status: 'Approved',
+    title: 'Neon Shrine Maiden',
+    coverUrl: cover(11),
+    seriesId: 11,
+    created: daysAgo(2),
+    chapterCount: 220,
+    resolvedBy: 'Maki',
+    have: 58,
+    wanted: 220,
+    waiting: 160,
+    firstChapterId: 1101,
+    firstChapterNumber: 1,
+  }),
+  request(22, {
+    status: 'Approved',
+    kind: 'Chapters',
+    title: 'Lanterns Over Kasumi',
+    coverUrl: cover(1),
+    seriesId: 1,
+    created: daysAgo(4),
+    chapterStart: 132,
+    chapterEnd: 142,
+    resolvedBy: 'Maki',
+    have: 11,
+    wanted: 11,
+    waiting: 0,
+    firstChapterId: 132,
+    firstChapterNumber: 132,
+  }),
+  request(23, {
+    status: 'Rejected',
+    title: 'Paper Crane Cartel',
+    coverUrl: cover('Paper Crane Cartel'),
+    created: daysAgo(6),
+    resolvedBy: 'Maki',
+    resolutionNote: 'Only the raws exist so far.',
+  }),
+  request(24, {
+    status: 'Approved',
+    title: 'Tidewater Almanac',
+    coverUrl: cover('Tidewater Almanac'),
+    seriesId: 90,
+    created: daysAgo(8),
+    resolvedBy: 'Maki',
+  }),
+  request(25, {
+    title: 'Moth Orchard: The Collected Tales of the Lantern Wardens and Their Long Winter',
+    coverUrl: null,
+    created: daysAgo(9),
+    returnsAt: daysAhead(21),
+  }),
+]
+
 export const requestsHandlers = [
+  http.get(api('/requests/asked'), () => HttpResponse.json([])),
   http.get(api('/requests'), ({ request: req }) =>
     HttpResponse.json(requestsFor(new URL(req.url).searchParams.get('status'))),
   ),

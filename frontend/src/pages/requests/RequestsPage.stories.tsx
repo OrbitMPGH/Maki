@@ -3,7 +3,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { librarySeriesList } from '../../../.storybook/mocks/entry/fixtures'
-import { ownRequests, requestsFor } from '../../../.storybook/mocks/operations/requests'
+import { followedRequests } from '../../../.storybook/mocks/operations/requests'
 import RequestsPage from './RequestsPage'
 
 const meta = {
@@ -15,9 +15,6 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const readerRequests = http.get(api('/requests'), ({ request }) =>
-  HttpResponse.json(requestsFor(new URL(request.url).searchParams.get('status'), ownRequests)),
-)
 const noRequests = http.get(api('/requests'), () => HttpResponse.json([]))
 
 export const PendingQueue: Story = {
@@ -200,33 +197,65 @@ export const LoadFailed: Story = {
   },
 }
 
+const followed = http.get(api('/requests'), () => HttpResponse.json(followedRequests))
+const rowOf = (canvasElement: HTMLElement, title: string) =>
+  within([...canvasElement.querySelectorAll<HTMLElement>('.request-mine')].find((row) => row.textContent?.includes(title))!)
+
 export const ReaderOwnRequests: Story = {
-  parameters: { auth: 'reader', msw: [readerRequests] },
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  parameters: { auth: 'reader', msw: [followed] },
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Starlit Ferry')).toBeVisible()
+    await expect(canvas.queryByRole('tab')).not.toBeInTheDocument()
     await expect(canvas.queryByRole('button', { name: /^Approve / })).not.toBeInTheDocument()
-    await userEvent.click((await canvas.findAllByRole('button', { name: /^More actions for / }))[0])
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('menuitem', { name: 'Cancel request' })).toBeVisible()
-    await expect(body.queryByRole('menuitem', { name: 'Change the chapter range' })).not.toBeInTheDocument()
+
+    const waiting = rowOf(canvasElement, 'Starlit Ferry')
+    await expect(waiting.getByText('You and 1 other')).toBeVisible()
+    await expect(waiting.getByRole('button', { name: 'Take back the request for Starlit Ferry' })).toBeVisible()
+
+    const coming = rowOf(canvasElement, 'Neon Shrine Maiden')
+    await expect(coming.getByRole('link', { name: 'Read Ch. 1, Neon Shrine Maiden' })).toHaveAttribute('href', '/read/1101')
+    await expect(coming.getAllByText(/58 of 220/).length).toBeGreaterThan(0)
+
+    const hidden = rowOf(canvasElement, 'Tidewater Almanac')
+    await expect(hidden.getByText(/in a folder you can't open/)).toBeVisible()
+    await expect(hidden.queryByRole('link')).toBeNull()
+    await expect(hidden.queryByRole('button')).toBeNull()
   },
 }
 
-export const ReaderResolvedRequests: Story = {
-  parameters: { auth: 'reader', msw: [readerRequests] },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('tab', { name: 'Resolved' }))
-    await expect(await canvas.findByText('Approved by Maki, queued 11 chapters')).toBeVisible()
-    await waitFor(() => expect(canvas.queryByRole('button', { name: /^More actions for / })).not.toBeInTheDocument())
+export const ReaderTakesBack: Story = {
+  parameters: { auth: 'reader', msw: [followed, http.delete(api('/requests/:id'), () => new HttpResponse(null, { status: 204 }))] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Take back the request for Starlit Ferry' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText('Request taken back')).toBeVisible()
+    await expect(await body.findByRole('button', { name: /Undo/ })).toBeVisible()
+  },
+}
+
+export const ReaderAsksAgain: Story = {
+  parameters: { auth: 'reader', msw: [followed] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByText('Only the raws exist so far.')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Ask for Paper Crane Cartel again' }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Ask for Paper Crane Cartel again' })
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Ask again' })).toBeVisible())
   },
 }
 
 export const ReaderNoRequests: Story = {
   parameters: { auth: 'reader', msw: [noRequests] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No pending requests')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: 'Request series' })).toHaveAttribute('href', '/add')
+    await expect(await canvas.findByRole('textbox', { name: 'What would you like to read?' })).toBeVisible()
+    await expect(await canvas.findByText(/What you ask for shows up here/)).toBeVisible()
     // The approval note is for admins only.
     await expect(canvas.queryByText('Approving adds the series and queues the chapters.')).toBeNull()
+  },
+}
+
+export const ReaderListFails: Story = {
+  parameters: { auth: 'reader', msw: [http.get(api('/requests'), () => failWith(500, 'The database is locked'))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load requests", undefined, { timeout: 8000 })).toBeVisible()
   },
 }
