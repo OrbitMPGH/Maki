@@ -1310,6 +1310,13 @@ public partial class SourceMatchService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (added.Count > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
+            ReleaseOutlookService.Invalidate();
+            SeriesPageSharedCache.InvalidateSources();
+        }
+
         await SaveSearchStatesAsync(series, outcomes, mapped, ct);
         await SaveNearMissesAsync(series, outcomes, mapped, dismissed, ct);
 

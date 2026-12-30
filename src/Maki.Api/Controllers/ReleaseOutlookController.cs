@@ -21,7 +21,7 @@ public class ReleaseOutlookController(ReleaseOutlookService outlooks, IUserSetti
         var upcoming = await outlooks.UpcomingAsync(ct);
         return Ok(upcoming.Select(x => new UpcomingSeriesDto(
             x.Series.Id,
-            SeriesDto.DisplayTitleFor(x.Series, titleLanguage),
+            SeriesDto.DisplayTitleFor(x.Series.Title, x.Series.OriginalTitle, x.Series.AltTitles, titleLanguage),
             SeriesDto.CoverUrlFor(x.Series.Id, x.Series.CoverPath, x.Series.LastMetadataRefresh),
             x.Outlook)));
     }

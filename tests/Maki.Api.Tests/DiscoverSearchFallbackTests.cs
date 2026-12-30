@@ -223,4 +223,58 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
         Assert.Equal("title", response.Mode);
         Assert.Equal(["1", "3"], response.Items.Select(i => i.ProviderId).Order());
     }
+
+    private sealed class CountingLocalStore(MangaBakaDumpOptions options)
+        : MangaBakaLocalStore(options, NullLogger<MangaBakaLocalStore>.Instance)
+    {
+        public int FilterIdsCalls { get; private set; }
+        public int GetProfileRowsCalls { get; private set; }
+
+        public override Task<IReadOnlySet<long>> FilterIdsAsync(
+            IReadOnlyCollection<long> ids, RecommendationFilters filters, CancellationToken ct = default)
+        {
+            FilterIdsCalls++;
+            return base.FilterIdsAsync(ids, filters, ct);
+        }
+
+        public override Task<IReadOnlyDictionary<long, MangaBakaProfileRow>> GetProfileRowsAsync(
+            IReadOnlyCollection<long> ids, CancellationToken ct = default)
+        {
+            GetProfileRowsCalls++;
+            return base.GetProfileRowsAsync(ids, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Title_fallback_skips_store_filter_and_profile_queries_when_every_hit_is_indexed()
+    {
+        _dump.AddSeries(1, "Berserk", year: 1989, rating: 80, genresJson: """["Action"]""")
+            .AddSeries(2, "Berserk Horror Edition", year: 2016, rating: 70, genresJson: """["Horror"]""")
+            .BuildSearchIndex();
+        var options = new MangaBakaDumpOptions(_dump.Path, Path.GetTempPath());
+        var store = new CountingLocalStore(options);
+
+        Directory.CreateDirectory(_vectorDir);
+        var embedding = new EmbeddingOptions(_vectorDir, Path.Combine(_vectorDir, "embeddings.db"), _vectorDir,
+            EmbeddingModelProfile.Base with { Dimensions = 4 });
+        var vectors = new EmbeddingStore(embedding);
+        vectors.EnsureSchema();
+        vectors.UpsertBatch([(1L, "h", [1f, 0f, 0f, 0f]), (2L, "h", [0f, 1f, 0f, 0f])]);
+
+        var searcher = new StubSearcher(canEmbed: false, SemanticSearchOutcome.Empty);
+        var service = new DiscoverService(
+            store,
+            searcher,
+            new VectorIndexCache(embedding, options, NullLogger<VectorIndexCache>.Instance),
+            new CatalogueIndexCache(options, NullLogger<CatalogueIndexCache>.Instance),
+            NullLogger<DiscoverService>.Instance);
+
+        var response = await service.SearchAsync(Narrowed(new RecommendationFilters(
+            Genres: ["Action"], ContentRatings: ["safe"])));
+
+        Assert.Equal("title", response.Mode);
+        Assert.Equal(["1"], response.Items.Select(i => i.ProviderId));
+        Assert.Equal(0, store.FilterIdsCalls);
+        Assert.Equal(0, store.GetProfileRowsCalls);
+    }
 }

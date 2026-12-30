@@ -75,6 +75,11 @@ public class ChapterFoldService(
             }
         }
 
+        if (folded > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
+        }
+
         return folded;
     }
 
@@ -128,6 +133,11 @@ public class ChapterFoldService(
         if (folded > 0 && series.NumberingClash is not null)
         {
             await NarrowClashAsync(series, ct);
+        }
+
+        if (folded > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
         }
 
         return folded;

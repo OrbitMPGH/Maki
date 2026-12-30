@@ -363,6 +363,10 @@ public class LibraryImportUndoService(
             row.OperationsJson = operations.Serialize();
             await db.SaveChangesAsync(CancellationToken.None);
             committed = true;
+            ReleaseOutlookService.Invalidate();
+            ChapterFoldPreviewService.Invalidate();
+            SeriesPageSharedCache.InvalidateScopeDependent();
+            PageConversionPreviewService.InvalidateSamples();
 
             foreach (var file in files)
             {

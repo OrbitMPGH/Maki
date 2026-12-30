@@ -63,6 +63,7 @@ public class TagService(MakiDbContext db)
         try
         {
             await db.SaveChangesAsync(ct);
+            SeriesPageSharedCache.InvalidateTags();
             return (tag, true);
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
@@ -92,6 +93,7 @@ public class TagService(MakiDbContext db)
             try
             {
                 await db.SaveChangesAsync(ct);
+                SeriesPageSharedCache.InvalidateTags();
                 return added.Count;
             }
             catch (DbUpdateException e) when (attempt == 0 && DbErrors.IsUniqueViolation(e))

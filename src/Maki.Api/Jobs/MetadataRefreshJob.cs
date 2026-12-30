@@ -153,6 +153,12 @@ public class MetadataRefreshJob(
             await transaction.CommitAsync(ct);
         }
 
+        if (series.Count > 0)
+        {
+            ReleaseOutlookService.Invalidate();
+            ChapterFoldPreviewService.Invalidate();
+        }
+
         try
         {
             // Committed already: a shutdown must not drop the announcements of rows the next pass sees as fresh.
@@ -195,6 +201,9 @@ public class MetadataRefreshJob(
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
+
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
 
         await metadataRefresh.PublishChangesAsync(ct);
         return true;

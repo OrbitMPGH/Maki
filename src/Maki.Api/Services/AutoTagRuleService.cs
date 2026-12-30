@@ -91,6 +91,7 @@ public class AutoTagRuleService(MakiDbContext db, TagService tags, ILogger<AutoT
         try
         {
             await db.SaveChangesAsync(ct);
+            SeriesPageSharedCache.InvalidateTags();
             return ids.Count;
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))

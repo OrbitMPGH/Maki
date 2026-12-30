@@ -952,7 +952,18 @@ try
         }
     }
 
-    builder.Services.AddSingleton<SourceRegistry>();
+    builder.Services.AddSingleton<SourceRegistry>(sp =>
+    {
+        var registry = new SourceRegistry(
+            sp.GetServices<ISource>(),
+            sp.GetServices<ISourceProvider>());
+        registry.Reloaded += static () =>
+        {
+            SeriesPageSharedCache.InvalidateSources();
+            SeriesPageSharedCache.InvalidateSourcePriority();
+        };
+        return registry;
+    });
     builder.Services.AddSingleton<SourceAvailability>();
     builder.Services.AddSingleton<PageDownloader>();
     builder.Services.AddSingleton<EventBroadcaster>();

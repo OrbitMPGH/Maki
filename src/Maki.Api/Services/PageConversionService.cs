@@ -395,6 +395,7 @@ public class PageConversionService(
                 await db.SaveChangesAsync(CancellationToken.None);
                 await transaction.CommitAsync(CancellationToken.None);
                 note?.Settled();
+                PageConversionPreviewService.InvalidateSamples();
             }
             catch when (trashRelative is not null)
             {

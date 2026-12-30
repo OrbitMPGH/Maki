@@ -74,7 +74,7 @@ public class CurrentUserMiddleware(RequestDelegate next)
         // Same facts, second consumer: CurrentUserContext answers "may this caller do X?" for the
         // authorization handlers, DataScope answers "which rows exist?" for the DbContext. Set from one
         // load so the two can never disagree.
-        scope.SetUser(snapshot.Id, snapshot.AllRootFolders);
+        scope.SetUser(snapshot.Id, snapshot.AllRootFolders, snapshot.RootFolderIds);
 
         await next(context);
     }
