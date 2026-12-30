@@ -48,6 +48,13 @@ public interface IPageTextReader
         return text is null ? null : CreditText.IsScanlator(text, colour);
     }
 
+    /// <summary>
+    /// The text lines on the whole page with where each one is, for a page whose layout says what belongs
+    /// together. Null like <see cref="ReadAsync"/>.
+    /// </summary>
+    Task<IReadOnlyList<TextLine>?> ReadLinesAsync(byte[] image, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<TextLine>?>(null);
+
     /// <summary>Loads the models now, so a read that follows does not wait for them. Never throws.</summary>
     Task PrepareAsync();
 }
@@ -222,11 +229,17 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return text is null ? null : CreditText.IsScanlator(text, colour);
     }
 
+    public async Task<IReadOnlyList<TextLine>?> ReadLinesAsync(byte[] image, CancellationToken ct)
+    {
+        var placed = new List<TextLine>();
+        return (await ReadCoreAsync(image, 1, bottom: false, stopOnOfficial: false, ct, placed)).Text is null ? null : placed;
+    }
+
     private async Task<string?> ReadTextAsync(byte[] image, double share, bool bottom, CancellationToken ct) =>
         (await ReadCoreAsync(image, share, bottom, stopOnOfficial: false, ct)).Text;
 
     private async Task<(string? Text, bool StoppedOfficial)> ReadCoreAsync(
-        byte[] image, double share, bool bottom, bool stopOnOfficial, CancellationToken ct)
+        byte[] image, double share, bool bottom, bool stopOnOfficial, CancellationToken ct, List<TextLine>? placed = null)
     {
         LastRecognitionBatchesRun = 0;
         if (_failed || Volatile.Read(ref _disposed) != 0)
@@ -250,6 +263,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
             _readSinceShrink = true;
             var scratch = _scratch ??= new Scratch();
+            scratch.Placed = placed;
             _lastUsedUtc = DateTime.UtcNow;
             try
             {
@@ -299,6 +313,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             }
             finally
             {
+                scratch.Placed = null;
                 scratch.TrimOversized();
                 _lastUsedUtc = DateTime.UtcNow;
             }
@@ -942,6 +957,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return (null, false, totalBatches);
             }
 
+            scratch.TileTop = top;
             var (stoppedOfficial, batchesRun) = ReadTile(
                 models, scratch, source.Tile(top, tileHeight), source.Width, tileHeight, lines,
                 multiTile, isLastTile, minRecWidth, stopOnOfficial);
@@ -1762,6 +1778,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             if (score >= TextScore && !string.IsNullOrWhiteSpace(text))
             {
                 lines.Add(text);
+                scratch.Placed?.Add(boxes[i].Line(text, scratch.TileTop));
             }
         }
 
@@ -2034,7 +2051,15 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return output;
     }
 
-    private readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order);
+    private readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order)
+    {
+        public TextLine Line(string text, int tileTop)
+        {
+            var halfWidth = (Math.Abs(Ux) * Length + Math.Abs(Uy) * Thickness) / 2;
+            var halfHeight = (Math.Abs(Uy) * Length + Math.Abs(Ux) * Thickness) / 2;
+            return new TextLine(text, Cx - halfWidth, tileTop + Cy - halfHeight, Cx + halfWidth, tileTop + Cy + halfHeight);
+        }
+    }
 
     /// <summary>
     /// One tile's fetch, worked out once by <see cref="TileBandStream.PrepareTile"/>: source rows
@@ -2488,6 +2513,10 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
         public ResampleScratch Resample { get; } = new();
         public List<string> Lines { get; } = new(32);
+
+        /// <summary>Set for a read that wants to know where each line is.</summary>
+        public List<TextLine>? Placed { get; set; }
+        public int TileTop { get; set; }
         public List<(int Top, int Bottom)> Tiles { get; } = new(8);
         public List<Box> Boxes { get; } = new(64);
         public List<(int Start, int Length, int Width)> PlannedBatches { get; } = new(16);

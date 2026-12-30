@@ -441,6 +441,28 @@ msgstr "Der Pfad gehört zum Ordner einer anderen Serie."
 msgid "error.chapter.pathOutsideRoot"
 msgstr "Der Pfad liegt außerhalb des Stammordners der Serie"
 
+#. 409: the page count differs from the one the starts were picked on.
+#. English: The file has changed since you opened it. Open Mark chapters again and pick the pages again.
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.fileChanged"
+msgstr ""
+
+#. English: Each chapter needs its own page inside the file
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.invalid"
+msgstr ""
+
+#. The page names say nothing and the text recognition model is not there, so there is nothing to suggest from.
+#. English: Maki can't read the contents page on this server because the text recognition files are missing
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.noReader"
+msgstr ""
+
+#. English: Maki can't open this file, or it has no pages
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.unreadable"
+msgstr ""
+
 #. English: A feedback action is required
 #: src/Maki.Api/Controllers/RecommendationFeedbackController.cs
 #, fuzzy

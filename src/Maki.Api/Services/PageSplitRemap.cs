@@ -1,5 +1,6 @@
 using Maki.Core.Images;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +12,7 @@ namespace Maki.Api.Services;
 /// the strip was scrolled to, so a reader resumes in the right piece), the page count snapshot,
 /// bookmarks and page notes. Indices are within a chapter's slice, and a volume's slices are found
 /// from page-name markers the split keeps, so a slice moves to where its first page's pieces start.
+/// Marks set by hand (<see cref="ChapterMarks"/>) are carried over with them.
 /// Written with <c>ExecuteUpdate</c>, so the save hook neither reads the move as a read (which would
 /// set the series to Reading) nor restamps <c>UpdatedAt</c>, which an offline replay compares against.
 /// Callers run it in the transaction that records the new bytes.
@@ -34,7 +36,11 @@ public static class PageSplitRemap
             .Where(c => c.ChapterFileId == fileId)
             .Select(c => new { c.Id, c.Number })
             .ToListAsync(ct);
-        var info = new ReaderArchiveCache.ArchiveInfo(pages, VolumeChapterScanner.BoundariesInNames(pages));
+        var stored = await db.ChapterFiles.IgnoreQueryFilters()
+            .Where(f => f.Id == fileId)
+            .Select(f => f.ChapterMarks)
+            .FirstOrDefaultAsync(ct);
+        var info = new ReaderArchiveCache.ArchiveInfo(pages, VolumeChapterScanner.BoundariesInNames(pages)).WithMarks(stored);
         var moved = 0;
         foreach (var chapter in chapters)
         {
@@ -104,6 +110,14 @@ public static class PageSplitRemap
                         .ExecuteUpdateAsync(set => set.SetProperty(n => n.PageIndex, (int?)page), ct);
                 }
             }
+        }
+
+        if (info.Marked)
+        {
+            var carried = ChapterMarks.Parse(stored)?.Carried(map, undo)?.ToString();
+            await db.ChapterFiles.IgnoreQueryFilters()
+                .Where(f => f.Id == fileId)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.ChapterMarks, carried), ct);
         }
 
         return moved;

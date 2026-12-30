@@ -55,6 +55,13 @@ public class ChapterFile
     /// counts the pages a reader sees (Komga, mark read) takes this one first.
     /// </summary>
     public int? SplitPageCount { get; set; }
+
+    /// <summary>
+    /// Where each chapter starts, marked by hand (<see cref="Reading.ChapterMarks"/>). Null leaves it to
+    /// the page names. Belongs to these pages, not to the row: whatever puts other pages here clears it,
+    /// while a conversion carries it over.
+    /// </summary>
+    public string? ChapterMarks { get; set; }
     public int? MedianWidth { get; set; }
     public int? MedianHeight { get; set; }
     public string? ImageFormat { get; set; }

@@ -453,12 +453,14 @@ public class CbzLinkVolumeTests : IDisposable
     }
 
     [Theory]
-    [InlineData("torrent", "Berserk v01 (Digital) (Oak).cbz", true)]
-    [InlineData("Manual", "Berserk v01 (Digital) (Oak).cbz", false)]
+    [InlineData("torrent", "Berserk v01 (Digital) (Oak).cbz", null, true)]
+    [InlineData("Manual", "Berserk v01 (Digital) (Oak).cbz", null, false)]
     // A rename that sorted the split first called the volume "Ch.2.1-3", which reads as a chapter.
-    [InlineData("torrent", "Berserk Ch.2.1-3.cbz", true)]
+    [InlineData("torrent", "Berserk Ch.2.1-3.cbz", null, true)]
+    // Somebody marked where the split starts, so it is in the file.
+    [InlineData("torrent", "Berserk v01 (Digital) (Oak).cbz", "3|1:0,2:1,2.1:2", false)]
     public async Task A_rescan_unlinks_splits_an_older_build_put_on_a_marked_volume(
-        string sourceName, string fileName, bool released)
+        string sourceName, string fileName, string? marks, bool released)
     {
         var series = SeedSeries(chapterCount: 3);
         AddSplitsInVolumeOne(series, 2.1m);
@@ -468,7 +470,7 @@ public class CbzLinkVolumeTests : IDisposable
             var file = new ChapterFile
             {
                 SeriesId = series.Id, RelativePath = Path.Combine("Berserk", Path.GetFileName(path)),
-                SourceName = sourceName, DateAdded = DateTime.UtcNow
+                SourceName = sourceName, DateAdded = DateTime.UtcNow, ChapterMarks = marks
             };
             seed.ChapterFiles.Add(file);
             seed.SaveChanges();

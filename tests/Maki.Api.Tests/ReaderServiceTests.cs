@@ -1148,7 +1148,7 @@ public sealed class ReaderServiceTests : IDisposable
                 (shared[2m], slice.ChapterFileId, slice.ArchiveVersion),
                 (gone, goneFileId, null)
             ],
-            versions.OrderBy(v => v.ChapterId).ToList());
+            versions.OrderBy(v => v.ChapterId).Select(v => (v.ChapterId, v.ChapterFileId, v.ArchiveVersion)).ToList());
     }
 
     // ---- reading time ----

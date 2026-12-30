@@ -4023,6 +4023,14 @@ msgstr "{main, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów
 msgid "{main} and {others} more"
 msgstr ""
 
+#: src/components/MarkChaptersModal.tsx
+msgid "{marked} of {total} marked"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{marked} of {total} marked. The others open the whole file."
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "{markerLabel} Anime adaptation ends here"
@@ -4557,6 +4565,10 @@ msgstr "{name} pojawia się {catalogueValue} tak często w tym, co czytasz, jak 
 #, fuzzy
 msgid "{name} turns up {shelfValue} as often in what you read as on your shelf, across {series}"
 msgstr "{name} pojawia się {shelfValue} tak często w tym, co czytasz, jak na półce, w {series}"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{name}, first page of {chapter}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -6448,6 +6460,10 @@ msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "{unsent, plural, one {# reading position not sent yet} other {# reading positions not sent yet}}"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{unsure, plural, one {Check # chapter: its first page does not name it. Click the page to confirm.} other {Check # chapters: their first pages do not name them. Click each page to confirm.}}"
 msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -11088,6 +11104,7 @@ msgstr "Nie można się zalogować"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/notes/NoteComposer.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/ComparePicker.tsx
@@ -12015,6 +12032,7 @@ msgstr "Grafit"
 msgid "Chat ID"
 msgstr "ID czatu"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "Check"
@@ -12333,6 +12351,7 @@ msgstr "Porządkuj przeczytane pliki"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ListControls.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/RelinkFilesModal.tsx
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/ui/ListToolbar.tsx
@@ -12353,6 +12372,7 @@ msgstr "Wyczyść {name}"
 msgid "Clear {taken} of {count}"
 msgstr ""
 
+#: src/components/MarkChaptersModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "Clear all"
@@ -12449,6 +12469,10 @@ msgstr "Wyczyść wpis"
 msgid "Clear the record for {span}?"
 msgstr "Wyczyścić wpis dla {span}?"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Clear the start of {label}"
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Clear the thumbs down"
@@ -12458,6 +12482,10 @@ msgstr "Usuń kciuk w dół"
 #, fuzzy
 msgid "Clear the thumbs up"
 msgstr "Usuń kciuk w górę"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Cleared the chapters of {fileName}"
+msgstr ""
 
 #: src/pages/health/FileReview.tsx
 #, fuzzy
@@ -12481,6 +12509,10 @@ msgstr "kliknij jeden, aby pozostawić go na miejscu"
 
 #: src/pages/rewind/scenes/months.tsx
 msgid "Click or scroll to go on"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Click the first page of <0>{activeLabel}</0>."
 msgstr ""
 
 #: src/components/ui/SelectionBar.tsx
@@ -14002,6 +14034,10 @@ msgstr "Nie udało się wczytać Twoich tagów"
 #, fuzzy
 msgid "Couldn't load your taste"
 msgstr "Nie udało się wczytać Twojego gustu"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Couldn't open this file"
+msgstr ""
 
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
@@ -15899,6 +15935,10 @@ msgstr "Każdy słupek obejmuje dni, w których rozdział jest prawdopodobny, ni
 #, fuzzy
 msgid "Each block is a day you read it, sized by the chapters read that day."
 msgstr "Każdy blok to dzień czytania, a jego wielkość zależy od liczby rozdziałów przeczytanych tego dnia."
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Each chapter then opens on its own pages, for every reader."
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -21737,6 +21777,10 @@ msgstr "Wczytywanie"
 msgid "Loading chapters…"
 msgstr "Wczytywanie rozdziałów…"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Loading pages…"
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Loading search by meaning, title matches for now"
@@ -22662,6 +22706,11 @@ msgstr "Oznacz rozdziały od 1 do {coveredTo} jako obejrzane"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr "Oznaczyć rozdz. 1–{markTo} jako obejrzane?"
 
+#: src/components/MarkChaptersModal.tsx
+#: src/components/SeriesFilesSection.tsx
+msgid "Mark chapters"
+msgstr ""
+
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "Mark chapters read in Mihon as read"
@@ -22724,6 +22773,10 @@ msgstr "Oznacz jako nieprzeczytane"
 msgid "Mark watched"
 msgstr "Oznacz jako obejrzane"
 
+#: src/components/SeriesFilesSection.tsx
+msgid "Mark where the chapters of {fileName} start"
+msgstr ""
+
 #: src/components/discover/feedbackActions.tsx
 msgid "Marked as read or seen"
 msgstr ""
@@ -22737,6 +22790,10 @@ msgstr "Oznaczono rozdziały od 1 do {to} jako obejrzane"
 #, fuzzy
 msgid "Marked completed"
 msgstr "Oznaczono jako ukończone"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Marked the chapters of {fileName}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -24879,6 +24936,10 @@ msgstr "Nie dodano jeszcze folderu biblioteki. Serie potrzebują folderu docelow
 msgid "No linked source can supply a cover."
 msgstr "Żadne połączone źródło nie może dostarczyć okładki."
 
+#: src/components/MarkChaptersModal.tsx
+msgid "No list of chapters found. Click the first page of each chapter instead."
+msgstr ""
+
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
 msgid "No log lines match"
@@ -25345,6 +25406,10 @@ msgstr "Brak pasujących źródeł"
 msgid "No sources to compare against."
 msgstr "Brak źródeł do porównania."
 
+#: src/components/MarkChaptersModal.tsx
+msgid "No start"
+msgstr ""
+
 #: src/components/releases/NextChapterPanel.tsx
 msgid "No steady rhythm"
 msgstr ""
@@ -25648,6 +25713,7 @@ msgstr "Niedostępne"
 #: src/components/library/LibraryTable.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/NotificationBell.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/SplitPreview.tsx
@@ -27952,6 +28018,10 @@ msgstr "Własne ustawienia"
 msgid "p. {herePage}"
 msgstr "s. {herePage}"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "p. {number}"
+msgstr ""
+
 #: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/LastPagesStrip.tsx
 #, fuzzy
@@ -28506,6 +28576,10 @@ msgstr "Wybierz rozdział"
 #, fuzzy
 msgid "Pick a chapter language first"
 msgstr "Najpierw wybierz język rozdziałów"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Pick a chapter to move its start."
+msgstr ""
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -29790,6 +29864,14 @@ msgstr "Czytane od"
 msgid "Read from {clientName}"
 msgstr "Odczytuj z {clientName}"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Read from the contents page."
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Read from the folders in the file."
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "Read in Maki"
@@ -30187,6 +30269,10 @@ msgstr "Status czytania: {currentLabel}, ustawiony automatycznie"
 
 #: src/pages/ScrobblePage.tsx
 msgid "Reading sync is off"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Reading the first pages for a list of chapters…"
 msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
@@ -32679,6 +32765,7 @@ msgstr "Pobiera próbki kilku stron z każdego powiązanego źródła."
 
 #: src/components/DiscoverPresets.tsx
 #: src/components/EditChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/SaveActions.tsx
@@ -36413,6 +36500,10 @@ msgstr "Subtelne"
 #, fuzzy
 msgid "Success"
 msgstr "Skuteczność"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Suggest"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy

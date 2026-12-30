@@ -118,6 +118,7 @@ public class CbzLinkService(
                 chapterFile.MeasuredAtUtc = null;
                 chapterFile.ResetConversion();
                 chapterFile.ForgetUpscaleCheck();
+                chapterFile.ChapterMarks = null;
             }
 
             chapterFile.Size = size;
@@ -1133,7 +1134,9 @@ public class CbzLinkService(
                 continue;
             }
 
-            var released = held.Where(c => !markers.Contains(c.Number!.Value)).ToList();
+            // A chapter somebody marked a start for is in there, whatever the page names call it.
+            var marked = ChapterMarks.Parse(file.ChapterMarks)?.Starts.Select(s => s.Chapter).ToHashSet() ?? [];
+            var released = held.Where(c => !markers.Contains(c.Number!.Value) && !marked.Contains(c.Number!.Value)).ToList();
             foreach (var chapter in released)
             {
                 chapter.ChapterFileId = null;

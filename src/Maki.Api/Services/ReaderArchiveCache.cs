@@ -54,7 +54,20 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
     public record ArchiveInfo(
         IReadOnlyList<string> Pages,
         IReadOnlyList<(decimal Chapter, int PageIndex)> Boundaries,
-        IReadOnlyList<PageEntry>? Entries = null);
+        IReadOnlyList<PageEntry>? Entries = null)
+    {
+        /// <summary>Whether <c>Boundaries</c> were marked by hand rather than read from the page names.</summary>
+        public bool Marked { get; private init; }
+
+        /// <summary>
+        /// The archive cut where <c>ChapterFile.ChapterMarks</c> says. Not kept in the cache, which is
+        /// keyed on the file: marks change without it.
+        /// </summary>
+        public ArchiveInfo WithMarks(string? stored) =>
+            ChapterMarks.Parse(stored) is { } marks && marks.PageCount == Pages.Count
+                ? this with { Boundaries = marks.Boundaries, Marked = true }
+                : this;
+    }
 
     private sealed record Entry((long Size, long Stamp) Version, string Path, ArchiveInfo Info, long StoredAt)
     {

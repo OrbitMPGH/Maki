@@ -92,6 +92,7 @@ public sealed class UpgradeEvaluator
         ConversionSavedBytes = file.OriginalImageFormat is null ? null : file.ConversionSavedBytes,
         CheckedWith = file.ConversionCheckedAtUtc is null ? null : file.CheckedWith,
         SplitPageCount = file.SplitPageCount,
+        ChapterMarks = file.ChapterMarks,
         Score = score,
         ReleaseName = file.ReleaseName,
         ReleaseHash = file.ReleaseHash
