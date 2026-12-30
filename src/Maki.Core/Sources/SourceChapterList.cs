@@ -32,13 +32,14 @@ public static class SourceChapterList
     /// <summary>
     /// A season stands in for the volume only where the numbers start over with it. "S2 - Chapter 51" after
     /// "Chapter 50" is chapter 51 and nothing else, and beside "S2 - Chapter 1" a plain "Chapter 1" is season 1:
-    /// left without one, it is the same chapter as every season's.
+    /// left without one, it is the same chapter as every season's. A volume on another numbered chapter means the
+    /// source tells real volumes apart; one on an extra ("Vol. 2 Extra") says nothing about the numbers.
     /// </summary>
     private static List<SourceChapter> Seasons(List<SourceChapter> chapters)
     {
         bool HasSeason(SourceChapter c) => c.Number is not null && c.Volume is { } volume && ChapterNumberParser.Season(c.NumberRaw) == volume;
         var marked = chapters.Select(HasSeason).ToList();
-        if (!marked.Contains(true) || chapters.Where((c, i) => !marked[i] && c.Volume is not null).Any())
+        if (!marked.Contains(true) || chapters.Where((c, i) => !marked[i] && c.Number is not null && c.Volume is not null).Any())
         {
             return chapters;
         }

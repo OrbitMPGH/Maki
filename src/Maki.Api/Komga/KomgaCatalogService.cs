@@ -109,7 +109,8 @@ public partial class KomgaCatalogService(
     private sealed record Placed(ChapterRow Row, int Index, double NumberSort, bool Ambiguous);
 
     private sealed record ProgressRow(
-        int ChapterId, int PageIndex, bool Completed, DateTime StartedAt, DateTime UpdatedAt, bool Started, bool Rereading);
+        int ChapterId, int PageIndex, bool Completed, DateTime StartedAt, DateTime UpdatedAt, bool Started, bool Rereading,
+        bool MarkedUnread);
 
     public async Task<List<KomgaLibrary>> LibrariesAsync(CancellationToken ct)
     {
@@ -714,7 +715,7 @@ public partial class KomgaCatalogService(
     public async Task<KomgaPage<KomgaBook>> OnDeckAsync(
         IReadOnlyCollection<int>? libraryIds, int page, int? size, CancellationToken ct)
     {
-        var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
+        var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db).WhereReading()
             .Where(p => !db.UserSeriesStates.Any(s => s.SeriesId == p.SeriesId &&
                 (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)))
             .Where(p => db.Series.Active().Any(s => s.Id == p.SeriesId &&
@@ -839,7 +840,8 @@ public partial class KomgaCatalogService(
 
     /// <summary>
     /// The chapters a tracker update to <paramref name="upTo"/> newly marks read, grouped by
-    /// <c>numberSort</c> (one group per chapter number, however many languages it is downloaded in).
+    /// <c>numberSort</c> (one group per chapter number, however many languages it is downloaded in). An
+    /// earlier chapter the user marked unread stays unread: the app reports how far it got, not that one.
     /// </summary>
     public async Task<List<List<int>>?> NewlyReadAsync(int seriesId, double upTo, CancellationToken ct)
     {
@@ -849,7 +851,11 @@ public partial class KomgaCatalogService(
         }
 
         var groups = KomgaNumbering.NewlyRead(books.Select(b => (b.Placed.NumberSort, b.Status == Read)).ToList(), upTo);
+        var keptUnread = books.Where(b => b.MarkedUnread && (float)b.Placed.NumberSort < (float)upTo)
+            .Select(b => b.Placed.NumberSort)
+            .ToHashSet();
         return groups
+            .Where(n => !keptUnread.Contains(n))
             .Select(n => books.Where(b => b.Placed.NumberSort == n).Select(b => b.Placed.Row.Id).ToList())
             .ToList();
     }
@@ -864,7 +870,7 @@ public partial class KomgaCatalogService(
         return ids.Count == 0 ? null : ids;
     }
 
-    private async Task<List<(Placed Placed, string Status)>?> SeriesBookStatesAsync(int seriesId, CancellationToken ct)
+    private async Task<List<(Placed Placed, string Status, bool MarkedUnread)>?> SeriesBookStatesAsync(int seriesId, CancellationToken ct)
     {
         var placed = (await PlaceAsync([seriesId], ct)).GetValueOrDefault(seriesId);
         if (placed is null)
@@ -873,7 +879,11 @@ public partial class KomgaCatalogService(
         }
 
         var progress = await ProgressAsync(placed.Select(p => p.Row.Id).ToList(), ct);
-        return placed.Select(p => (p, BookStatus(progress.GetValueOrDefault(p.Row.Id)))).ToList();
+        return placed.Select(p =>
+        {
+            var row = progress.GetValueOrDefault(p.Row.Id);
+            return (p, BookStatus(row), row?.MarkedUnread == true);
+        }).ToList();
     }
 
     private static string BookStatus(ProgressRow? progress) =>
@@ -957,7 +967,8 @@ public partial class KomgaCatalogService(
             .Where(p => EF.Parameter(chapterIds).Contains(p.ChapterId))
             .Select(p => new ProgressRow(p.ChapterId, p.PageIndex, p.Completed, p.StartedAt, p.UpdatedAt,
                 p.PageIndex > 0 || p.UnreadAt == null,
-                p.Completed && p.PageIndex < p.PageCount - 1 && p.UpdatedAt > p.CompletedAt))
+                p.Completed && p.PageIndex < p.PageCount - 1 && p.UpdatedAt > p.CompletedAt,
+                p.UnreadAt != null))
             .ToDictionaryAsync(p => p.ChapterId, ct);
 
     private async Task<List<KomgaBook>> ToBooksAsync(

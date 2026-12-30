@@ -82,7 +82,7 @@ public class LibraryImportUndoService(
         var seriesIds = rows.Select(r => r.SeriesId).OfType<int>().Distinct().ToList();
         var series = await db.Series
             .IgnoreQueryFilters()
-            .Where(s => seriesIds.Contains(s.Id))
+            .Where(s => EF.Parameter(seriesIds).Contains(s.Id))
             .Select(s => new { s.Id, Pending = s.SourceMatchPending || s.PendingImportLink != PendingImportLink.None })
             .ToDictionaryAsync(s => s.Id, s => s.Pending, ct);
 
@@ -129,7 +129,7 @@ public class LibraryImportUndoService(
 
         var seriesIds = rows.Select(r => r.SeriesId).OfType<int>().Distinct().ToList();
         var existing = (await db.Series.IgnoreQueryFilters()
-                .Where(s => seriesIds.Contains(s.Id))
+                .Where(s => EF.Parameter(seriesIds).Contains(s.Id))
                 .Select(s => s.Id)
                 .ToListAsync(ct))
             .ToHashSet();

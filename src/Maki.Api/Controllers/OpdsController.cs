@@ -319,7 +319,7 @@ public class OpdsController(
         var jpegXl = JpegXlPages.IsJpegXl(entry);
         var avif = CbzReader.ContentType(entry) == "image/avif";
         var etag = new EntityTagHeaderValue(
-            $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(avif ? "-jpeg" : JpegXlPages.Representation(entry, false).ETagSuffix)}\"");
+            $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{ReaderPageOrder.Tag(slice.Pages)}-{slice.StartPage + page}{(avif ? "-jpeg" : JpegXlPages.Representation(entry, false).ETagSuffix)}\"");
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);
@@ -385,7 +385,7 @@ public class OpdsController(
         }
 
         var version = OpdsContext.ThumbnailVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage);
-        var etag = new EntityTagHeaderValue($"\"{version}\"");
+        var etag = new EntityTagHeaderValue($"\"{version}{ReaderPageOrder.Tag(slice.Pages)}\"");
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);

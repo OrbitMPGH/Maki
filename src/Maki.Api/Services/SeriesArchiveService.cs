@@ -138,7 +138,7 @@ public class SeriesArchiveService(
             EvictCaches(files);
         }
 
-        await NotifyArchivedAsync(series, removeFiles, permanent);
+        await NotifyArchivedAsync(series, result, removeFiles, permanent);
         return result;
     }
 
@@ -443,7 +443,9 @@ public class SeriesArchiveService(
 
         if (permanent)
         {
-            return null;
+            return RootAvailability.IsStalled(series.RootFolder.Path) || !LibraryPaths.RootListable(series.RootFolder.Path)
+                ? SeriesArchiveResult.BinRefused(RecycleBinService.RootUnavailableKey)
+                : null;
         }
 
         var targets = files
@@ -533,7 +535,7 @@ public class SeriesArchiveService(
         ReaderPageCache.Evict(paths, files.Select(f => f.Id));
     }
 
-    private async Task NotifyArchivedAsync(Series series, bool removeFiles, bool permanent)
+    private async Task NotifyArchivedAsync(Series series, SeriesArchiveResult result, bool removeFiles, bool permanent)
     {
         try
         {
@@ -544,7 +546,9 @@ public class SeriesArchiveService(
                 Body: catalog.GetFor(locale, "notify.series.archived.body", new
                 {
                     series = series.Title,
-                    files = !removeFiles ? "kept" : permanent ? "deleted" : "binned",
+                    files = !removeFiles || (result.FilesFailed > 0 && result.FilesDeleted == 0) ? "kept"
+                        : result.FilesFailed > 0 ? "partly"
+                        : permanent ? "deleted" : "binned",
                 }),
                 SeriesTitle: series.Title,
                 SeriesId: series.Id,

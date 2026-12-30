@@ -291,7 +291,11 @@ public class KavitaScanService(
         var now = sent ?? new Sent(null, null, null);
 
         var links = SeriesWebLinks.For(series);
-        var kept = Links(Text("webLinks")).Except(Links(sent?.Links));
+        var present = Links(Text("webLinks"));
+        // Before the first push that records the links, a MangaBaka link of another series says that Maki wrote
+        // the set for an earlier match, so the links of Maki's own form beside it are from that match too.
+        var earlierMatch = sent?.Links is null && present.Except(links).Any(SeriesWebLinks.IsMangaBaka);
+        var kept = present.Except(Links(sent?.Links)).Where(link => !earlierMatch || !SeriesWebLinks.IsMakiForm(link));
         metadata["webLinks"] = string.Join(',', links.Union(kept));
         now = now with { Links = string.Join(',', links) };
 

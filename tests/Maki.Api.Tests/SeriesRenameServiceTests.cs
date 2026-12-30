@@ -944,4 +944,23 @@ public class SeriesRenameServiceTests : IDisposable
             Directory.Delete(paths.ConfigDir, recursive: true);
         }
     }
+
+    /// <summary>A name near the limit could be saved, and then neither renamed nor replaced.</summary>
+    [Fact]
+    public void Temporary_names_stay_within_what_a_folder_takes()
+    {
+        var longName = Path.Combine(_root, new string('x', 249) + ".cbz");
+        foreach (var temporary in new[]
+                 {
+                     SeriesRenameService.StagedName(longName), SeriesRenameService.HalfwayName(longName), UpgradeTrash.StagedName(longName),
+                 })
+        {
+            Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(Path.GetFileName(temporary)), 1, 255);
+            Assert.Equal(_root, Path.GetDirectoryName(temporary));
+        }
+
+        Assert.StartsWith(".", Path.GetFileName(UpgradeTrash.StagedName(longName)));
+        Assert.EndsWith(".maki-replace", UpgradeTrash.StagedName(longName));
+        Assert.Equal(Path.Combine(_root, ".1.cbz.maki-replace"), UpgradeTrash.StagedName(Path.Combine(_root, "1.cbz")));
+    }
 }

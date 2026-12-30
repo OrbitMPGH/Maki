@@ -140,6 +140,7 @@ const affectedKeys = [
   'discover-cohort', 'discover-rails', 'discover-feed', 'discover-genres',
   'taste-insights', 'taste-profile', 'series-story', 'series-similar', 'home',
   'anime-signals', 'custom-rail-items', 'shortlist-ids', 'shortlist', 'rabbit-hole', 'discover-weekly',
+  'creator',
 ]
 // The shortlist is here because a hide or thumbs down, and an add, delete the entry on the server.
 // Discover Weekly refetches rather than dropping the title optimistically: only a hide or dismiss

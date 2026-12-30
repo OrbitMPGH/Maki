@@ -22,4 +22,15 @@ public class AppPathsHomeTests
         Assert.Equal("/.config/Maki", AppPaths.ExpandHome("~/.config/Maki", "/"));
         Assert.Equal("/config", AppPaths.ExpandHome("/config", ""));
     }
+
+    [Theory]
+    [InlineData("", "/home/ada/maki")]
+    [InlineData("~/maki", "~/maki")]
+    [InlineData("~/maki,/home/ada/maki", "/home/ada/maki")]
+    public void A_library_in_a_folder_named_tilde_stays_in_use_until_the_home_folder_has_one(string libraries, string used) =>
+        Assert.Equal(used, AppPaths.FromSetting("~/maki", "/home/ada", libraries.Split(',').Contains));
+
+    [Fact]
+    public void A_library_in_a_folder_named_tilde_needs_no_home_folder() =>
+        Assert.Equal("~/maki", AppPaths.FromSetting("~/maki", "", _ => true));
 }

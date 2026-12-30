@@ -177,14 +177,15 @@ public class StatsController(
 
     /// <summary>Records how far the caller got with the year Home offers, or that they put its card away. Any other year is ignored.</summary>
     [HttpPut("rewind/card/{year:int}")]
-    public async Task<IActionResult> SaveRewindCard(int year, [FromBody] RewindCardUpdate update, CancellationToken ct)
+    public async Task<IActionResult> SaveRewindCard(
+        int year, [FromQuery] int utcOffsetMinutes, [FromBody] RewindCardUpdate update, CancellationToken ct)
     {
-        if (InvalidYear(year, 0) is { } invalid)
+        if (InvalidYear(year, utcOffsetMinutes) is { } invalid)
         {
             return invalid;
         }
 
-        await rewind.SaveCardAsync(currentUser.UserId, year, update, ct);
+        await rewind.SaveCardAsync(currentUser.UserId, year, utcOffsetMinutes, update, ct);
         return NoContent();
     }
 

@@ -2,7 +2,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { expect, waitFor, within } from 'storybook/test'
-import { rewindCard } from '../../../.storybook/mocks/rewind'
+import { http, HttpResponse } from 'msw'
+import { api } from '../../../.storybook/mocks/api'
+import { fullYear, rewindCard } from '../../../.storybook/mocks/rewind'
 import { REWIND_CARD_KEY, type RewindCardDto } from '../../api/rewind'
 import { RewindCard } from './RewindCard'
 
@@ -65,5 +67,13 @@ export const PlaysAndComesBack: Story = {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.queryByRole('dialog')).toBeNull(), slow)
     await expect(await canvas.findByRole('button', { name: 'Keep watching' })).toHaveFocus()
+  },
+}
+
+/** The reads were removed after the card was offered: a year with nothing in it cannot be played. */
+export const NothingReadAnyMore: Story = {
+  parameters: { msw: [http.get(api('/stats/rewind'), () => HttpResponse.json({ ...fullYear(2026), reads: [], chapters: 0 }))] },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.queryByRole('heading', { name: 'Your 2026 is ready' })).toBeNull())
   },
 }

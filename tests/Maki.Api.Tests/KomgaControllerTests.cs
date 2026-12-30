@@ -1154,4 +1154,67 @@ public sealed class KomgaControllerTests : IDisposable
             ControllerContext = new ControllerContext { HttpContext = http }
         };
     }
+
+    // ---- marks that are not reading ----
+
+    [Fact]
+    public async Task Marking_unread_or_watched_does_not_put_a_series_on_top_of_on_deck()
+    {
+        var read = SeedSeries("Read", 1m, 2m);
+        var unread = SeedSeries("Marked unread", 1m, 2m);
+        var watched = SeedSeries("Watched", 1m, 2m);
+        var (userId, _) = SeedReader();
+        await Controller(userId).SetBookProgress(read.Chapters[0].ToString(), new KomgaReadProgressUpdate(null, true), default);
+        using (var db = _db.NewContext())
+        {
+            var later = DateTime.UtcNow.AddHours(1);
+            db.ChapterProgress.AddRange(
+                new ChapterProgress
+                {
+                    UserId = userId, SeriesId = unread.SeriesId, ChapterId = unread.Chapters[0],
+                    StartedAt = later, UpdatedAt = later, UnreadAt = later,
+                },
+                new ChapterProgress
+                {
+                    UserId = userId, SeriesId = watched.SeriesId, ChapterId = watched.Chapters[0],
+                    StartedAt = later, UpdatedAt = later, Completed = true, Watched = true,
+                });
+            db.SaveChanges();
+        }
+
+        var deck = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).OnDeck(unpaged: true)));
+
+        Assert.Equal(read.Chapters[1].ToString(), Assert.Single(deck.Content).Id);
+    }
+
+    [Fact]
+    public async Task A_tracker_update_leaves_an_earlier_chapter_marked_unread_alone_and_counts_the_new_one()
+    {
+        var seeded = SeedSeries("Reread", 1m, 2m, 3m, 4m);
+        var (userId, _) = SeedReader();
+        await Controller(userId).SetTachiyomiProgressV2(seeded.SeriesId.ToString(), new KomgaTachiyomiUpdateV2(3), default);
+        await Controller(userId).ClearBookProgress(seeded.Chapters[1].ToString(), default);
+
+        await Controller(userId).SetTachiyomiProgressV2(seeded.SeriesId.ToString(), new KomgaTachiyomiUpdateV2(4), default);
+
+        Assert.False(Progress(seeded.Chapters[1])!.Completed);
+        Assert.NotNull(Progress(seeded.Chapters[1])!.UnreadAt);
+        Assert.True(Progress(seeded.Chapters[3])!.Completed);
+        Assert.False(Progress(seeded.Chapters[3])!.BulkMarked);
+        using var db = _db.NewContext();
+        Assert.Equal(1, db.StatsEvents.Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => e.Value));
+    }
+
+    [Fact]
+    public async Task A_tracker_update_to_a_chapter_marked_unread_reads_it_again()
+    {
+        var seeded = SeedSeries("Again", 1m, 2m);
+        var (userId, _) = SeedReader();
+        await Controller(userId).SetTachiyomiProgressV2(seeded.SeriesId.ToString(), new KomgaTachiyomiUpdateV2(2), default);
+        await Controller(userId).ClearBookProgress(seeded.Chapters[1].ToString(), default);
+
+        await Controller(userId).SetTachiyomiProgressV2(seeded.SeriesId.ToString(), new KomgaTachiyomiUpdateV2(2), default);
+
+        Assert.True(Progress(seeded.Chapters[1])!.Completed);
+    }
 }

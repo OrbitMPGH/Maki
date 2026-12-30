@@ -69,7 +69,7 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
         if (request.Label?.Trim() is { Length: > 0 } label && !string.Equals(label, tag.Label, StringComparison.Ordinal))
         {
             label = TagService.Normalize(label);
-            if (await tagService.FindAsync(label, ct) is { } same && same.Id != id)
+            if (await tagService.OtherHasLabelAsync(id, label, ct))
             {
                 return this.Fail(localizer, "error.tags.labelExists", new { label });
             }
@@ -82,7 +82,16 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
             tag.Color = color;
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
+        {
+            // Another request took the label after the check.
+            return this.Fail(localizer, "error.tags.labelExists", new { label = tag.Label });
+        }
+
         return Ok(new TagDto(tag.Id, tag.Label, tag.Color, await SeriesCount(tag.Id, ct)));
     }
 

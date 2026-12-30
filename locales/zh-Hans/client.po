@@ -2150,6 +2150,10 @@ msgstr "{count, plural, other {# 项删除}}"
 msgid "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 msgstr ""
 
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {# file could not be removed} other {# files could not be removed}}"
+msgstr ""
+
 #: src/pages/health/FilesTab.tsx
 #, fuzzy
 msgid "{count, plural, one {# file gone, nowhere else in the library} other {# files gone, nowhere else in the library}}"
@@ -2400,6 +2404,10 @@ msgstr "{count, plural, other {本设备上已保存 # 个章节，但此标签�
 
 #: src/pages/health/useFilesTab.ts
 msgid "{count, plural, one {Acknowledged # file} other {Acknowledged # files}}"
+msgstr ""
+
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {Archived, but # file could not be removed} other {Archived, but # files could not be removed}}"
 msgstr ""
 
 #: src/components/NotificationBell.tsx
@@ -20133,6 +20141,10 @@ msgstr ""
 msgid "Kavita's reading belongs to another Maki account."
 msgstr "Kavita 的阅读记录属于另一个 Maki 账户。"
 
+#: src/components/needsYou/describe.ts
+msgid "Kavita's reading counts for nobody"
+msgstr ""
+
 #: src/components/ui/ConfirmDialog.tsx
 #: src/pages/health/shared.ts
 #, fuzzy
@@ -24370,6 +24382,10 @@ msgstr "未找到 Intel GPU。如果此服务器有，请将 /dev/dri 传入容�
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "no jump left out"
+msgstr ""
+
+#: src/components/needsYou/describe.ts
+msgid "No Kavita account"
 msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
@@ -36360,6 +36376,10 @@ msgstr "{engineLabel} 预设会读取网站的这一部分。此处无需设置�
 msgid "The 12288 MB default is about 50 digital volumes."
 msgstr ""
 
+#: src/components/needsYou/describe.ts
+msgid "The account chosen for it was deleted or disabled."
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 msgid "The account Maki runs as has no read access to it."
 msgstr ""
@@ -36526,6 +36546,10 @@ msgstr "从 {sourceName} 抽取的章节明显短于其他来源的版本，看�
 #, fuzzy
 msgid "The Chinese characters used in written Japanese."
 msgstr "日文书写中使用的汉字。"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -41528,6 +41552,10 @@ msgstr ""
 
 #: src/components/CatalogueLinkAnswer.tsx
 msgid "Your account does not show series with this one's rating."
+msgstr ""
+
+#: src/api/client.ts
+msgid "Your account is not allowed to do this."
 msgstr ""
 
 #: src/pages/rewind/texts.ts

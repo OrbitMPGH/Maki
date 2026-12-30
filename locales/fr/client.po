@@ -2150,6 +2150,10 @@ msgstr "{count, plural, one {# suppression} many {# suppressions} other {# suppr
 msgid "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 msgstr ""
 
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {# file could not be removed} other {# files could not be removed}}"
+msgstr ""
+
 #: src/pages/health/FilesTab.tsx
 #, fuzzy
 msgid "{count, plural, one {# file gone, nowhere else in the library} other {# files gone, nowhere else in the library}}"
@@ -2400,6 +2404,10 @@ msgstr "{count, plural, one {Un chapitre est enregistré sur cet appareil, mais 
 
 #: src/pages/health/useFilesTab.ts
 msgid "{count, plural, one {Acknowledged # file} other {Acknowledged # files}}"
+msgstr ""
+
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {Archived, but # file could not be removed} other {Archived, but # files could not be removed}}"
 msgstr ""
 
 #: src/components/NotificationBell.tsx
@@ -20133,6 +20141,10 @@ msgstr ""
 msgid "Kavita's reading belongs to another Maki account."
 msgstr "La lecture de Kavita appartient à un autre compte Maki."
 
+#: src/components/needsYou/describe.ts
+msgid "Kavita's reading counts for nobody"
+msgstr ""
+
 #: src/components/ui/ConfirmDialog.tsx
 #: src/pages/health/shared.ts
 #, fuzzy
@@ -24370,6 +24382,10 @@ msgstr "Aucun GPU Intel n'a été trouvé. Si ce serveur en a un, transmettez /d
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "no jump left out"
+msgstr ""
+
+#: src/components/needsYou/describe.ts
+msgid "No Kavita account"
 msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
@@ -36360,6 +36376,10 @@ msgstr "Le préréglage {engineLabel} lit cette partie du site. Rien à configur
 msgid "The 12288 MB default is about 50 digital volumes."
 msgstr ""
 
+#: src/components/needsYou/describe.ts
+msgid "The account chosen for it was deleted or disabled."
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 msgid "The account Maki runs as has no read access to it."
 msgstr ""
@@ -36526,6 +36546,10 @@ msgstr "Les chapitres prélevés depuis {sourceName} sont bien plus courts que l
 #, fuzzy
 msgid "The Chinese characters used in written Japanese."
 msgstr "Les caractères chinois utilisés dans l'écriture du japonais."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -41528,6 +41552,10 @@ msgstr ""
 
 #: src/components/CatalogueLinkAnswer.tsx
 msgid "Your account does not show series with this one's rating."
+msgstr ""
+
+#: src/api/client.ts
+msgid "Your account is not allowed to do this."
 msgstr ""
 
 #: src/pages/rewind/texts.ts

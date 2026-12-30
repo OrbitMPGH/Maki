@@ -55,9 +55,9 @@ public sealed class RereadPassTests : IDisposable
         }
     }
 
-    private int AddChapter(decimal number, string language = "en")
+    private int AddChapter(decimal number, string language = "en", int? volume = null)
     {
-        var name = $"{number}-{language}.cbz";
+        var name = $"{volume}-{number}-{language}.cbz";
         var path = Path.Combine(_root, name);
         using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
         {
@@ -71,7 +71,7 @@ public sealed class RereadPassTests : IDisposable
         using var db = _db.NewContext();
         var chapter = new Chapter
         {
-            SeriesId = _series, Number = number, Language = language, Wanted = true,
+            SeriesId = _series, Number = number, Volume = volume, Language = language, Wanted = true,
             ChapterFile = new ChapterFile
             {
                 SeriesId = _series, RelativePath = name, Size = new FileInfo(path).Length,
@@ -225,6 +225,23 @@ public sealed class RereadPassTests : IDisposable
         Assert.NotNull(ending.First);
         Assert.True(ending.Last!.StartedAt >= ending.First.FinishedAt);
         Assert.Equal(180, ending.Seconds);
+    }
+
+    // Numbers that start over in each volume: chapter 3 of both volumes is one number, not one chapter.
+    [Fact]
+    public async Task The_first_volume_read_again_is_neither_counted_twice_nor_a_second_finish()
+    {
+        Edit(db => db.Chapters.ExecuteUpdate(s => s.SetProperty(c => c.Volume, 1)));
+        int[] second = [AddChapter(1, volume: 2), AddChapter(2, volume: 2), AddChapter(3, volume: 2)];
+        await ReadAsync([.. _chapters, .. second]);
+        Assert.Equal((6, 1), (ChaptersRead(), Events(StatsEventType.SeriesFinished)));
+        await StartAsync();
+
+        await ReadAsync(_chapters);
+
+        Assert.Equal((6, 1), (ChaptersRead(), Events(StatsEventType.SeriesFinished)));
+
+        int ChaptersRead() => _db.NewContext().StatsEvents.Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => e.Value);
     }
 
     [Fact]

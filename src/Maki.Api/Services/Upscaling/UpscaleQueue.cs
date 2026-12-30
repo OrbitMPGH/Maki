@@ -11,7 +11,7 @@ public readonly record struct UpscaleWorkKey(int ChapterFileId, string ArchiveVe
 {
     /// <summary>The key for a page of <paramref name="slice"/> under <paramref name="marks"/>, read once per request.</summary>
     public static UpscaleWorkKey Of(ReaderService.PageSlice slice, int page, string model, string? marks) =>
-        new(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model, marks ?? string.Empty);
+        new(slice.ChapterFileId, slice.ArchiveVersion + ReaderPageOrder.Tag(slice.Pages), slice.StartPage + page, model, marks ?? string.Empty);
 }
 
 /// <summary>The chapter and page index a reader used to ask, which is what the push names back to them.</summary>

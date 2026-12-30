@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Maki.Core.Io;
 using Maki.Metadata.Embedding;
-using Maki.Metadata.MangaBaka;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.Tokenizers;
@@ -44,6 +43,7 @@ public class CrossEncoderReranker(
     private readonly CancellationTokenSource _stopping = new();
     private volatile bool _disposed;
     private int _warming;
+    private bool _filesChecked;
     private long _lastUsedTicks = DateTime.UtcNow.Ticks;
     private long _failedUntilTicks;
     private volatile InferenceSession? _session;
@@ -60,10 +60,7 @@ public class CrossEncoderReranker(
     /// <summary>A rerank asked for now can run: the files are here and loading them has not just failed.</summary>
     public bool CanRerank => IsEnabled && (IsReady || (!InFailureBackoff() && IsPresent()));
 
-    public bool IsPresent() =>
-        FileAtLeast(options.ModelPath, MinModelBytes) &&
-        FileAtLeast(options.VocabPath, MinVocabBytes) &&
-        FileAtLeast(options.MergesPath, MinMergesBytes);
+    public bool IsPresent() => Files.All(f => f.IsPresent);
 
     /// <summary>
     /// Downloads and loads the model in the background, for a rerank about to be asked for. A download never
@@ -126,7 +123,21 @@ public class CrossEncoderReranker(
 
             await EnsureFilesAsync(ct);
 
-            var tokenizer = CreateTokenizer(options.VocabPath, options.MergesPath);
+            BpeTokenizer tokenizer;
+            try
+            {
+                tokenizer = CreateTokenizer(options.VocabPath, options.MergesPath);
+            }
+            catch (Exception ex) when (ModelDownload.IsBadContent(ex) && !DeletedCorruptModels.ContainsKey(options.VocabPath))
+            {
+                if (Delete(options.VocabPath, options.MergesPath))
+                {
+                    DeletedCorruptModels.TryAdd(options.VocabPath, 0);
+                }
+
+                throw;
+            }
+
             using var sessionOptions = OnnxMemoryOptions.Create(1, fixedShapes: false);
 
             // Without an arena half the time went to the kernel mapping and unmapping attention tensors
@@ -145,7 +156,7 @@ public class CrossEncoderReranker(
             catch (OnnxRuntimeException ex) when (IsCorruptModel(ex) &&
                                                   !DeletedCorruptModels.ContainsKey(options.ModelPath))
             {
-                if (DeleteModelFiles())
+                if (Delete(options.ModelPath))
                 {
                     DeletedCorruptModels.TryAdd(options.ModelPath, 0);
                 }
@@ -399,67 +410,39 @@ public class CrossEncoderReranker(
         }
     }
 
+    private ModelFile[] Files =>
+    [
+        new(options.ModelPath, options.ModelUrl, MinModelBytes, $"reranker model ({options.FolderName})", options.ModelSha256),
+        new(options.VocabPath, options.VocabUrl, MinVocabBytes, "reranker vocab", options.VocabSha256),
+        new(options.MergesPath, options.MergesUrl, MinMergesBytes, "reranker merges", options.MergesSha256),
+    ];
+
+    /// <summary>
+    /// Downloads what is missing, and the word lists again when they are damaged, asked for once. The model is not
+    /// hashed on a load: at 38 MB that takes longer than the lists, and a broken one mostly fails to load and is deleted.
+    /// </summary>
     private async Task EnsureFilesAsync(CancellationToken ct)
     {
-        if (IsPresent())
+        if (_filesChecked && IsPresent())
         {
             return;
         }
 
         Directory.CreateDirectory(options.ModelDirectory);
-        var client = httpClientFactory.CreateClient(HttpClientName);
-
-        if (!FileAtLeast(options.ModelPath, MinModelBytes))
+        HttpClient Client() => httpClientFactory.CreateClient(HttpClientName);
+        foreach (var file in Files.Where(f => !f.IsPresent))
         {
-            await DownloadAsync(
-                client, options.ModelUrl, options.ModelPath, MinModelBytes,
-                $"reranker model ({options.FolderName})", ct);
+            await ModelDownload.DownloadAsync(Client(), file, logger, ct);
         }
 
-        if (!FileAtLeast(options.VocabPath, MinVocabBytes))
+        if (!_filesChecked)
         {
-            await DownloadAsync(
-                client, options.VocabUrl, options.VocabPath, MinVocabBytes,
-                "reranker vocab", ct);
-        }
-
-        if (!FileAtLeast(options.MergesPath, MinMergesBytes))
-        {
-            await DownloadAsync(
-                client, options.MergesUrl, options.MergesPath, MinMergesBytes,
-                "reranker merges", ct);
-        }
-    }
-
-    private async Task DownloadAsync(
-        HttpClient client, string url, string destination, long minBytes, string label, CancellationToken ct)
-    {
-        logger.LogInformation("Downloading {Label}...", label);
-        var staging = destination + ".partial";
-        try
-        {
-            using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
+            foreach (var list in Files.Skip(1))
             {
-                response.EnsureSuccessStatusCode();
-                await using var source = new StallTimeoutStream(await response.Content.ReadAsStreamAsync(ct));
-                await using var output = File.Create(staging);
-                await source.CopyToAsync(output, ct);
+                await ModelDownload.RepairAsync(Client, list, logger, ct);
             }
 
-            var size = new FileInfo(staging).Length;
-            if (size < minBytes)
-            {
-                throw new InvalidOperationException(
-                    $"Downloaded {label} is too small ({size} bytes), expected at least {minBytes}");
-            }
-
-            File.Move(staging, destination, overwrite: true);
-            logger.LogInformation("Installed {Label} at {Path} ({Size} bytes)", label, destination, size);
-        }
-        catch
-        {
-            TryDelete(staging);
-            throw;
+            _filesChecked = true;
         }
     }
 
@@ -471,24 +454,14 @@ public class CrossEncoderReranker(
         ex.Message.Contains("NoModel", StringComparison.OrdinalIgnoreCase) ||
         ex.Message.Contains("Protobuf parsing failed", StringComparison.OrdinalIgnoreCase);
 
-    private bool DeleteModelFiles()
+    private static bool Delete(params string[] paths)
     {
-        TryDelete(options.ModelPath);
-        return !File.Exists(options.ModelPath);
-    }
-
-    private static bool FileAtLeast(string path, long bytes) =>
-        File.Exists(path) && new FileInfo(path).Length >= bytes;
-
-    private static void TryDelete(string path)
-    {
-        try
+        foreach (var path in paths)
         {
-            File.Delete(path);
+            ModelDownload.TryDelete(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+
+        return !paths.Any(File.Exists);
     }
 
     /// <summary>

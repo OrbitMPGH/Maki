@@ -3,6 +3,8 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import {
+  archivedSeriesDto,
+  hintedSeriesDto,
   seriesConversionRestorable,
   seriesDto,
   seriesMsw,
@@ -242,5 +244,41 @@ export const RemoveOfflineChapterUndo: Story = {
     await expect(await page.findByRole('menuitem', { name: 'Remove from this device' })).toBeVisible()
     const saved = (await listOfflineChapters(ME)).filter((r) => r.reason === 'auto' && r.state === 'saved')
     await expect(saved).toHaveLength(chaptersFor(1).length)
+  },
+}
+
+const filesStayed = { archivedAt: '2026-10-01T00:00:00Z', deleted: 0, failed: 3 }
+
+export const ArchiveSaysWhichFilesStayed: Story = {
+  parameters: {
+    ...at(2),
+    msw: seriesMsw(
+      http.get(api('/series/:id'), () => HttpResponse.json(hintedSeriesDto(2))),
+      http.post(api('/series/:id/archive'), () => HttpResponse.json(filesStayed)),
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByText("You've finished this. Archive it?")
+    await userEvent.click(await canvas.findByRole('button', { name: 'Archive' }))
+    const dialog = await body(canvasElement).findByRole('dialog')
+    await userEvent.click(await within(dialog).findByRole('radio', { name: 'Remove' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Archive/ }))
+    await expect(await body(canvasElement).findByText('Archived, but 3 files could not be removed')).toBeVisible()
+  },
+}
+
+export const RemoveArchivedFilesSaysWhichStayed: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/series/:id'), () => HttpResponse.json(archivedSeriesDto(1))),
+      http.post(api('/series/:id/archive/removefiles'), () => HttpResponse.json(filesStayed)),
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Remove files' }))
+    const dialog = await body(canvasElement).findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Remove/ }))
+    await expect(await body(canvasElement).findByText('3 files could not be removed')).toBeVisible()
+    await expect(body(canvasElement).queryByText('Files removed')).toBeNull()
   },
 }

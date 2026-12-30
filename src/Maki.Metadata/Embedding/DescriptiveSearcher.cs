@@ -415,7 +415,8 @@ public partial class DescriptiveSearcher(
         }
 
         var request = SearchRequest.Parse(query, DateTime.UtcNow.Year);
-        if (await AnswerRequestAsync(query, request, filters, Math.Clamp(limit, 1, 200), ct) is { } answered)
+        var asked = new AskedTitles();
+        if (await AnswerRequestAsync(query, request, filters, Math.Clamp(limit, 1, 200), asked, ct) is { } answered)
         {
             return answered;
         }
@@ -423,7 +424,7 @@ public partial class DescriptiveSearcher(
         // Always the depth the description blends in, so the next page of a description ranks like the first.
         var blendable = string.Equals(ParseQuery(query).PositiveText, query, StringComparison.Ordinal);
         var smart = await semanticSearcher.SearchAsync(
-            query, filters, SmartBlendDepth, found => IsName(query, found), rankOthers: blendable, ct);
+            query, filters, SmartBlendDepth, found => IsName(query, found), rankOthers: blendable, ct, asked.Exact);
         if (!smart.Unavailable && !IsName(query, smart))
         {
             var described = await DescribeAsync(query, filters, limit, refine, blendable ? smart.RankedIds : null, ct);

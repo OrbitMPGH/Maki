@@ -25,7 +25,7 @@ import { chapterLabel } from '../../components/series/chapterTable'
 import { Modal } from '../../components/ui/Modal'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { TorrentProposalCard } from '../../components/upgrades/TorrentProposalCard'
-import { filesLeftBehind } from '../../lib/filesLeftBehind'
+import { archivedFilesLeft, filesLeftBehind, filesNotRemoved } from '../../lib/filesLeftBehind'
 import { IconFileText } from '../../lib/icons'
 import { ratesProvisionally } from '../../lib/rating'
 import { retryableLazy } from '../../lib/retryableLazy'
@@ -164,10 +164,11 @@ export function SeriesWindows({
     removeArchivedFiles.mutate(
       { id: series.id, permanent },
       {
-        onSuccess: () => {
+        onSuccess: ({ failed }) => {
           windows.close('removeFiles')
           setBinRefused(null)
-          notify.ok(staticT`Files removed`)
+          if (failed > 0) notify.warn(filesNotRemoved(failed))
+          else notify.ok(staticT`Files removed`)
         },
         onError: onBinRefused('archiveFiles'),
       },
@@ -192,10 +193,11 @@ export function SeriesWindows({
     archiveSeries.mutate(
       { id: series.id, removeFiles: archiveRemoveFiles, permanent },
       {
-        onSuccess: () => {
+        onSuccess: ({ failed }) => {
           windows.close('archive')
           setBinRefused(null)
-          showArchivedToast(!archiveRemoveFiles)
+          if (failed > 0) notify.warn(archivedFilesLeft(failed))
+          else showArchivedToast(!archiveRemoveFiles)
           if (leavingRating != null) {
             saveLeavingRating.mutate(
               { seriesId: series.id, rating: leavingRating },

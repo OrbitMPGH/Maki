@@ -235,7 +235,8 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     /// first episode that is not an extra is titled any other way. A later title may also open with
     /// "Episode 12", and any of them with a season marker. Anything else ("Side Story Ep. 3", "Season 2 Teaser") is
     /// an extra, since the dotted run counts on past it, and so is an episode that repeats a number. A run that
-    /// starts over is a new season and counts on from the last one, as the site's own sequence does.
+    /// starts over is a new season and counts on from the last one, as the site's own sequence does. A "0." or
+    /// a notice in the middle of a run ("0. Hiatus") starts none, since every episode after it would move.
     /// </summary>
     public static List<decimal?>? DottedNumbers(IReadOnlyList<string> titles)
     {
@@ -264,6 +265,12 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 
             if (value <= 1 && inSeason >= (marker.Success ? 2 : RestartAfter))
             {
+                if (value < 1 || NoticeTitle().IsMatch(title))
+                {
+                    numbers.Add(null);
+                    continue;
+                }
+
                 (before, inSeason) = (decimal.Floor(highest), 0);
             }
 
@@ -303,6 +310,10 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     [GeneratedRegex(@"\b(?:prologue|teaser|trailer|preview|intro|introduction|announcement|notice|hiatus|q\s*&\s*a)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex ExtraTitle();
+
+    /// <summary>Without "Prologue" and "Intro", which a new season may well open with.</summary>
+    [GeneratedRegex(@"\b(?:teaser|trailer|preview|announcement|notice|hiatus|q\s*&\s*a)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NoticeTitle();
 
     private static bool IsNumeric(string value) => value.Length is > 0 and <= 18 && value.All(char.IsAsciiDigit);
 

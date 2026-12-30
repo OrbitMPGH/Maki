@@ -3,6 +3,7 @@ using System.Text;
 using Maki.Api.Configuration;
 using Maki.Api.Localization;
 using Maki.Core.Entities;
+using Maki.Core.Naming;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
@@ -100,19 +101,18 @@ public class SeriesRenameService(
     AppPaths? paths = null)
 {
     /// <summary>Suffix for the two-step move a case-only rename needs on Windows.</summary>
-    internal const string TempSuffix = ".maki-rename";
+    private const string TempSuffix = ".maki-rename";
 
     /// <summary>
     /// Name a file is staged under while it steps aside for a swap. Keeps the extension at the
     /// end: a file that never makes it back to a real name (<see cref="StayPut"/>) stays under
     /// this name, and Health/rescan only recognize a comic archive by its trailing extension.
     /// </summary>
-    internal static string StagedName(string path)
-    {
-        var ext = Path.GetExtension(path);
-        var stem = path[..^ext.Length];
-        return stem + TempSuffix + "-" + Guid.NewGuid().ToString("N")[..8] + ext;
-    }
+    internal static string StagedName(string path) => Path.Combine(Path.GetDirectoryName(path) ?? "",
+        FileNameSanitizer.WithMark(Path.GetFileName(path), TempSuffix + "-" + Guid.NewGuid().ToString("N")[..8]));
+
+    /// <summary>Where a rename that only changes case stops halfway.</summary>
+    internal static string HalfwayName(string to) => FileNameSanitizer.PartialPath(to, TempSuffix);
 
     /// <summary>Paths compare the way the host's filesystem does.</summary>
     private static readonly StringComparison PathComparison =
@@ -634,7 +634,7 @@ public class SeriesRenameService(
             return;
         }
 
-        var staging = to + TempSuffix;
+        var staging = HalfwayName(to);
         move(from, staging);
         try
         {

@@ -6164,8 +6164,8 @@ msgid "notify.series.archived.title"
 msgstr "シリーズをアーカイブしました"
 
 #. {files} is "kept" when the files stayed on disk, "binned" when they went to the recycle bin and
-#. "deleted" when they were deleted for good.
-#. English: {series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} other {, files kept on disk}}
+#. "deleted" when they were deleted for good. "partly" is when some of them could not be removed.
+#. English: {series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} partly {, some files could not be removed} other {, files kept on disk}}
 #: src/Maki.Api/Services/SeriesArchiveService.cs
 #, fuzzy
 msgid "notify.series.archived.body"
@@ -7124,6 +7124,11 @@ msgstr "{service}：未設定"
 #, fuzzy
 msgid "health.check.incompleteConfig"
 msgstr "{service}：設定が不完全です"
+
+#. English: Kavita: the Maki account its reading counts for was deleted or disabled. No reading progress is exchanged until you choose another one in Settings.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.kavitaAccountGone"
+msgstr ""
 
 #. English: {service}: connected
 #: src/Maki.Api/Services/HealthMonitor.cs

@@ -113,7 +113,20 @@ public sealed class TextEmbedder(
             }
 
             await modelStore.EnsureAsync(ct);
-            _tokenizer ??= await CreateTokenizerAsync();
+            try
+            {
+                _tokenizer ??= await CreateTokenizerAsync();
+            }
+            catch (Exception ex) when (ModelDownload.IsBadContent(ex) && !DeletedCorruptModels.ContainsKey(options.VocabPath))
+            {
+                if (modelStore.DeleteVocabFiles())
+                {
+                    DeletedCorruptModels.TryAdd(options.VocabPath, 0);
+                }
+
+                throw;
+            }
+
             using var sessionOptions = CreateSessionOptions(out var provider);
             var mapped = provider == EmbeddingProvider.Cpu && options.MapWeights && options.Model.ModelDataUrl is null
                 ? new MappedEmbeddingModel(options.ModelPath)
@@ -571,7 +584,7 @@ public sealed class TextEmbedder(
     /// </summary>
     internal float[][] EmbedQueries(IReadOnlyList<string> texts)
     {
-        var key = string.Join('\0', texts.Prepend(options.ModelVersion));
+        var key = BatchKey(texts.Prepend(options.ModelVersion));
         lock (_recent)
         {
             foreach (var (known, vectors) in _recent)
@@ -595,6 +608,9 @@ public sealed class TextEmbedder(
 
         return fresh;
     }
+
+    /// <summary>With each text's length, so that no character in a text can pass for the end of one.</summary>
+    internal static string BatchKey(IEnumerable<string> texts) => string.Concat(texts.Select(t => $"{t.Length}:{t}"));
 
     /// <summary>Embeds a batch in one forward pass; sequences are padded to the batch's longest.</summary>
     public float[][] EmbedBatch(IReadOnlyList<string> texts)

@@ -4364,10 +4364,10 @@ msgid "notify.series.archived.title"
 msgstr "Series archived"
 
 #. {files} is "kept" when the files stayed on disk, "binned" when they went to the recycle bin and
-#. "deleted" when they were deleted for good.
+#. "deleted" when they were deleted for good. "partly" is when some of them could not be removed.
 #: src/Maki.Api/Services/SeriesArchiveService.cs
 msgid "notify.series.archived.body"
-msgstr "{series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} other {, files kept on disk}}"
+msgstr "{series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} partly {, some files could not be removed} other {, files kept on disk}}"
 
 #: src/Maki.Api/Controllers/SeriesController.cs
 msgid "notify.series.removed.title"
@@ -5047,6 +5047,10 @@ msgstr "{service}: not configured"
 #: src/Maki.Api/Services/HealthMonitor.cs
 msgid "health.check.incompleteConfig"
 msgstr "{service}: configuration is incomplete"
+
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.kavitaAccountGone"
+msgstr "Kavita: the Maki account its reading counts for was deleted or disabled. No reading progress is exchanged until you choose another one in Settings."
 
 #: src/Maki.Api/Services/HealthMonitor.cs
 msgid "health.check.connected"

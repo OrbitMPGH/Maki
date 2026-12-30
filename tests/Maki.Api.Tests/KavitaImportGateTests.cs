@@ -94,4 +94,35 @@ public sealed class KavitaImportGateTests : IDisposable
 
         Assert.Equal(403, StatusOf(await Controller(reader, MakiPermission.None).StartKavitaImport(CancellationToken.None)));
     }
+
+    /// <summary>The next admin used to get the reading of whoever was chosen, once that account was gone.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_chosen_account_that_is_gone_is_nobody(bool disabled)
+    {
+        var admin = _db.SeedUser("admin");
+        var reader = _db.SeedUser("reader", MakiPermission.None);
+        _db.SetConfig((SettingKeys.KavitaUserId, reader.ToString()));
+        var resolver = new KavitaUserResolver(_db.ScopeFactory(), new SettingsService(_db.ScopeFactory()));
+        Assert.Equal(reader, await resolver.ResolveAsync());
+        Assert.False(await resolver.ChosenAccountGoneAsync());
+
+        using (var db = _db.NewContext())
+        {
+            var user = db.Users.Single(u => u.Id == reader);
+            if (disabled) user.Disabled = true;
+            else db.Users.Remove(user);
+            db.SaveChanges();
+        }
+
+        resolver.Invalidate();
+        Assert.Null(await resolver.ResolveAsync());
+        Assert.True(await resolver.ChosenAccountGoneAsync());
+
+        _db.SetConfig((SettingKeys.KavitaUserId, ""));
+        var unset = new KavitaUserResolver(_db.ScopeFactory(), new SettingsService(_db.ScopeFactory()));
+        Assert.Equal(admin, await unset.ResolveAsync());
+        Assert.False(await unset.ChosenAccountGoneAsync());
+    }
 }

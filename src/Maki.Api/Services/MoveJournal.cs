@@ -529,7 +529,7 @@ public sealed class MoveJournal : IDisposable
         }
 
         // A rename that only changes the case goes through the other name, which nobody else uses.
-        var halfway = to + SeriesRenameService.TempSuffix;
+        var halfway = SeriesRenameService.HalfwayName(to);
         if (!Directory.Exists(from))
         {
             var source = Directory.Exists(to) ? to : halfway;
@@ -563,7 +563,7 @@ public sealed class MoveJournal : IDisposable
     /// <summary>False when there is nothing at either place.</summary>
     private static bool UndoFile(Step step, string from, string to, ILogger logger)
     {
-        var halfway = to + SeriesRenameService.TempSuffix;
+        var halfway = SeriesRenameService.HalfwayName(to);
         if (File.Exists(from))
         {
             if (File.Exists(halfway))

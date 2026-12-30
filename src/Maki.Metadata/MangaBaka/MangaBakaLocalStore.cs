@@ -154,16 +154,18 @@ public class MangaBakaLocalStore(
         IReadOnlyDictionary<long, int> NearTitles,
         bool PartOfTitle);
 
+    /// <param name="exactTitles">The series titled exactly like the query, when the caller has asked for them already.</param>
     internal async Task<LexicalContext> GetLexicalContextAsync(
         string query,
         string maxContentRating,
         IReadOnlyCollection<long>? restrictToIds = null,
         int limit = DefaultSearchLimit,
+        IReadOnlySet<long>? exactTitles = null,
         CancellationToken ct = default)
     {
         using var conn = Open();
         var (ranks, corrected) = await SearchLexicalIdsAsync(conn, query, maxContentRating, restrictToIds, limit, ct);
-        var exactTitles = await GetExactTitleIdsAsync(conn, query, ct);
+        exactTitles ??= await GetExactTitleIdsAsync(conn, query, ct);
         var nearTitles = await GetNearTitleIdsAsync(conn, query, ct);
         return new LexicalContext(ranks, corrected, exactTitles, nearTitles, await IsPartOfTitleAsync(conn, query, ct));
     }

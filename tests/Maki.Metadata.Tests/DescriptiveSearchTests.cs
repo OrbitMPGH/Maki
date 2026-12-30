@@ -264,7 +264,7 @@ public class DescriptiveSearchTests : IDisposable
     public void ValidateStaged_AcceptsValidSearchProfilesDatabase()
     {
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version);
-        var count = SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version);
+        var count = SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256);
         Assert.Equal(1050, count);
     }
 
@@ -277,7 +277,7 @@ public class DescriptiveSearchTests : IDisposable
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version,
             extraSql: $"CREATE TABLE {table} (user_id INTEGER)");
         var ex = Assert.Throws<InvalidOperationException>(
-            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version));
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
         Assert.Contains("per-user", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -287,7 +287,7 @@ public class DescriptiveSearchTests : IDisposable
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version,
             extraSql: "CREATE TABLE scratch_notes (x TEXT)");
         var ex = Assert.Throws<InvalidOperationException>(
-            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version));
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
         Assert.Contains("unexpected tables", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -296,8 +296,83 @@ public class DescriptiveSearchTests : IDisposable
     {
         var path = CreateSearchProfilesDb(rows: 1050, dims: 256, modelVersion: "other-model-v1");
         var ex = Assert.Throws<InvalidOperationException>(
-            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version));
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
         Assert.Contains("other-model-v1", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Its own header and rows agree, so only the width this install uses can tell it apart.</summary>
+    [Fact]
+    public void ValidateStaged_RefusesAnotherWidth()
+    {
+        var path = CreateSearchProfilesDb(rows: 1050, dims: 16, modelVersion: EmbeddingModelProfile.Base.Version);
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => SearchProfileInstaller.ValidateStaged(path, EmbeddingModelProfile.Base.Version, 256));
+        Assert.Contains("256", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchProfileCache_SearchesWithoutThePostingsWhileTheFileIsMovedOrAnotherBuildRuns()
+    {
+        var path = CreateSearchProfilesDb(rows: 10, dims: 256, modelVersion: EmbeddingModelProfile.Base.Version);
+        var embOptions = new EmbeddingOptions(_dir, Path.Combine(_dir, "embeddings.db"), _dir, EmbeddingModelProfile.Base);
+        var missing = new SearchProfileCache(
+            new SearchProfileOptions(Path.Combine(_dir, "moved.db"), _dir), embOptions, NullLogger<SearchProfileCache>.Instance);
+        Assert.Null(missing.DatabaseStamp());
+
+        var turn = new Turn();
+        var free = false;
+        var cache = new SearchProfileCache(new SearchProfileOptions(path, _dir), embOptions, NullLogger<SearchProfileCache>.Instance)
+        {
+            EnterBuild = () => free ? turn : null,
+        };
+        Assert.Contains(1L, await cache.SearchFtsAsync(["boxing"]));
+        await cache.BuildingPostings;
+        Assert.False(File.Exists(Path.ChangeExtension(path, ".keywords")));
+
+        free = true;
+        await cache.SearchFtsAsync(["boxing"]);
+        await cache.BuildingPostings;
+        Assert.True(File.Exists(Path.ChangeExtension(path, ".keywords")));
+        Assert.Equal(1, turn.Left);
+    }
+
+    [Fact]
+    public async Task SynopsisIndex_WaitsForItsTurnAndGivesItBack()
+    {
+        var dump = Path.Combine(_dir, "mangabaka.db");
+        using (var conn = new SqliteConnection($"Data Source={dump};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE series (id INTEGER PRIMARY KEY, state TEXT, description TEXT);
+                INSERT INTO series VALUES (1, 'active', 'A jazz bar');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var turn = new Turn();
+        var free = false;
+        var index = new SynopsisIndex(new MangaBakaDumpOptions(dump, _dir), NullLogger<SynopsisIndex>.Instance)
+        {
+            EnterBuild = () => free ? turn : null,
+        };
+        Assert.Empty(await index.SearchAsync(["jazz"], 5, _ => true, 1));
+        await index.Building;
+        Assert.False(File.Exists(index.IndexPath));
+
+        free = true;
+        await index.SearchAsync(["jazz"], 5, _ => true, 1);
+        await index.Building;
+        Assert.Equal(1L, Assert.Single(await index.SearchAsync(["jazz"], 5, _ => true, 1)).Id);
+        Assert.Equal(1, turn.Left);
+    }
+
+    private sealed class Turn : IDisposable
+    {
+        public int Left { get; private set; }
+
+        public void Dispose() => Left++;
     }
 
     [Fact]

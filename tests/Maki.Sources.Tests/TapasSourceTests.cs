@@ -258,6 +258,18 @@ public class TapasSourceTests
         Assert.Equal([1m, 2m, null, 3m], TapasSource.DottedNumbers(["1. X", "2. X", "1. X", "3. X"])!);
     }
 
+    /// <summary>Only a season starts the count over: after "0. Hiatus" or a numbered notice every later episode would get another number.</summary>
+    [Fact]
+    public void A_notice_in_the_middle_of_a_dotted_run_does_not_start_a_season()
+    {
+        var first = Enumerable.Range(1, 10).Select(i => $"{i}. X").ToList();
+
+        Assert.Equal([10m, null, 11m], TapasSource.DottedNumbers([.. first, "0. Hiatus", "11. K"])!.Skip(9));
+        Assert.Equal([10m, null, 11m], TapasSource.DottedNumbers([.. first, "1. Hiatus Notice", "11. K"])!.Skip(9));
+        Assert.Equal([10m, null, 11m, 12m], TapasSource.DottedNumbers([.. first, "0. Prologue", "1. Y", "2. Y"])!.Skip(9));
+        Assert.Equal([10m, 11m, 12m], TapasSource.DottedNumbers([.. first, "1. Prologue", "2. Y"])!.Skip(9));
+    }
+
     [Fact]
     public void A_dotted_prologue_does_not_take_the_first_episodes_number()
     {

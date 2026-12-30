@@ -303,10 +303,10 @@ public class ReaderController(
         var seriesFinished = slice.Series.Status == SeriesStatus.Completed &&
             await RatingCheckpointService.FinishedAsync(db, currentUser.UserId, slice.Series.Id, ct);
         var finishesSeries = false;
-        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is { } thisNumber)
+        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is not null)
         {
-            var highest = await SeriesFinishRule.HighestNumberAsync(db, slice.Series.Id, ct);
-            finishesSeries = SeriesFinishRule.Closes(slice.Series.Status, (double)thisNumber, highest);
+            finishesSeries = (await SeriesFinishRule.EndAsync(db, slice.Series.Id, ct))
+                .ClosedBy(slice.Series.Status, slice.Chapter);
         }
 
         // The same median the series page's time to finish uses, so the two never disagree about
@@ -516,9 +516,10 @@ public class ReaderController(
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
         var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
         var cleaned = !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
-        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
+        var order = ReaderPageOrder.Tag(slice.Pages);
+        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{representation}\"");
         var etag = cleaned
-            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\"")
+            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{marks!.Suffix}\"")
             : asStored;
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
@@ -874,7 +875,7 @@ public class ReaderController(
 
         var webp = MediaCoverController.AcceptsWebp(Request);
         var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue(
-            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
+            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}{ReaderPageOrder.Tag(slice.Pages)}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
         Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
         if (Request.GetTypedHeaders().IfNoneMatch.Any(t => t.Equals(etag)))
         {

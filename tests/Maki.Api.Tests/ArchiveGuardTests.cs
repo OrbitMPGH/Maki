@@ -1158,6 +1158,7 @@ public sealed class ArchiveGuardTests : IDisposable
         "UpgradeScanJob.TriggerSeriesAsync",
         // Only sees series SeriesNeedingTopUpAsync picked, which is Active().
         "SmartDownloadJob.WaitsForMeasurementAsync",
+        "SmartDownloadJob.ReadByVolumeAsync",
         // Left alone on purpose: an archived series still gets its metadata refreshed.
         "MetadataRefreshJob.RefreshSeriesAsync",
         // Called by RefreshSeriesAsync, by source discovery, which only hands it series it checked, and by

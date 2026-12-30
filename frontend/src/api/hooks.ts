@@ -5025,10 +5025,11 @@ export function useRefreshMetadataDump() {
 export const ROOT_FOLDERS_KEY = ['rootfolders']
 
 /**
- * Root folders the caller may add a series into: every folder for an admin, the granted ones for
- * anyone else with AddSeries, nothing at all without it.
+ * Root folders the caller may add, import or move a series into: every folder for an admin, the
+ * granted ones for anyone else with one of those permissions, nothing at all without. Having the
+ * list does not mean they may add; ask `can('AddSeries')` for that.
  *
- * `GET /rootfolder` needs AddSeries. Without the gate every reader landing on the library, Home,
+ * `GET /rootfolder` needs one of the three. Without the gate every reader landing on the library, Home,
  * Discover, a series page or the request form fires a request that 403s, and the global
  * query-error handler turns each one into a red toast on page load. Every call site already treats
  * the list as optional.
@@ -5036,7 +5037,7 @@ export const ROOT_FOLDERS_KEY = ['rootfolders']
 export function useRootFolders() {
   const { can } = useAuth()
   return useApiQuery<RootFolder[]>(ROOT_FOLDERS_KEY, '/rootfolder', {
-    enabled: can('AddSeries'),
+    enabled: can('AddSeries') || can('ImportLibrary') || can('EditMetadata'),
     // Mounted by some twenty components, often several per page. Edits invalidate it; only the
     // free space and the reachable flag move on their own, and a couple of minutes is fine for those.
     staleTime: 2 * 60 * 1000,

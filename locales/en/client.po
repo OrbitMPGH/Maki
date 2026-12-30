@@ -1903,6 +1903,10 @@ msgstr "{count, plural, one {# deletion} other {# deletions}}"
 msgid "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 msgstr "{count, plural, one {# dismissed for 30 days} other {# dismissed for 30 days}}"
 
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {# file could not be removed} other {# files could not be removed}}"
+msgstr "{count, plural, one {# file could not be removed} other {# files could not be removed}}"
+
 #: src/pages/health/FilesTab.tsx
 msgid "{count, plural, one {# file gone, nowhere else in the library} other {# files gone, nowhere else in the library}}"
 msgstr "{count, plural, one {# file gone, nowhere else in the library} other {# files gone, nowhere else in the library}}"
@@ -2129,6 +2133,10 @@ msgstr "{count, plural, one {A chapter is saved on this device, but this tab can
 #: src/pages/health/useFilesTab.ts
 msgid "{count, plural, one {Acknowledged # file} other {Acknowledged # files}}"
 msgstr "{count, plural, one {Acknowledged # file} other {Acknowledged # files}}"
+
+#: src/lib/filesLeftBehind.ts
+msgid "{count, plural, one {Archived, but # file could not be removed} other {Archived, but # files could not be removed}}"
+msgstr "{count, plural, one {Archived, but # file could not be removed} other {Archived, but # files could not be removed}}"
 
 #: src/components/NotificationBell.tsx
 msgid "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
@@ -17144,6 +17152,10 @@ msgstr "kavita read sync, mark read in kavita, push to kavita, import read statu
 msgid "Kavita's reading belongs to another Maki account."
 msgstr "Kavita's reading belongs to another Maki account."
 
+#: src/components/needsYou/describe.ts
+msgid "Kavita's reading counts for nobody"
+msgstr "Kavita's reading counts for nobody"
+
 #: src/components/ui/ConfirmDialog.tsx
 #: src/pages/health/shared.ts
 msgid "Keep"
@@ -20696,6 +20708,10 @@ msgstr "No Intel GPU was found. If this server has one, pass /dev/dri into the c
 #: src/pages/settings/DownloadCards.tsx
 msgid "no jump left out"
 msgstr "no jump left out"
+
+#: src/components/needsYou/describe.ts
+msgid "No Kavita account"
+msgstr "No Kavita account"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/pages/reader/ShortcutSheet.tsx
@@ -30798,6 +30814,10 @@ msgstr "The {engineLabel} preset reads this part of the site. Nothing to set up 
 msgid "The 12288 MB default is about 50 digital volumes."
 msgstr "The 12288 MB default is about 50 digital volumes."
 
+#: src/components/needsYou/describe.ts
+msgid "The account chosen for it was deleted or disabled."
+msgstr "The account chosen for it was deleted or disabled."
+
 #: src/components/RelinkFilesModal.tsx
 msgid "The account Maki runs as has no read access to it."
 msgstr "The account Maki runs as has no read access to it."
@@ -30936,6 +30956,10 @@ msgstr "The chapters sampled from {sourceName} are much shorter than other sourc
 #: src/lib/glossary/terms.ts
 msgid "The Chinese characters used in written Japanese."
 msgstr "The Chinese characters used in written Japanese."
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
+msgstr "The chosen account was deleted or disabled. Choose another one to exchange reading progress again."
 
 #: src/pages/settings/UpscalingSection.tsx
 msgid "The chosen GPU was not found, so pages run on the CPU."
@@ -35131,6 +35155,10 @@ msgstr "Your {year} is ready"
 #: src/components/CatalogueLinkAnswer.tsx
 msgid "Your account does not show series with this one's rating."
 msgstr "Your account does not show series with this one's rating."
+
+#: src/api/client.ts
+msgid "Your account is not allowed to do this."
+msgstr "Your account is not allowed to do this."
 
 #: src/pages/rewind/texts.ts
 msgid "Your card"

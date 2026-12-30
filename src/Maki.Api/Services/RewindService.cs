@@ -307,9 +307,10 @@ public class RewindService(
     /// Remembers how far somebody got with the year Home offers today. Stats plays any year on any day, and
     /// that says nothing about the card: one watched in June would hide the finished year in December.
     /// </summary>
-    public async Task SaveCardAsync(int userId, int year, RewindCardUpdate update, CancellationToken ct)
+    public async Task SaveCardAsync(
+        int userId, int year, int utcOffsetMinutes, RewindCardUpdate update, CancellationToken ct)
     {
-        if (SeasonYear(await TodayAsync(userId, 0, ct)) != year)
+        if (SeasonYear(await TodayAsync(userId, utcOffsetMinutes, ct)) != year)
         {
             return;
         }

@@ -324,7 +324,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
         await MutationGate.WaitAsync(ct);
         try
         {
-            var files = await db.HealthFiles.Where(f => fileIds.Contains(f.Id) && !f.Removed && f.ChapterFileId != null && f.Size >= 0).ToListAsync(ct);
+            var files = await db.HealthFiles.Where(f => EF.Parameter(fileIds).Contains(f.Id) && !f.Removed && f.ChapterFileId != null && f.Size >= 0).ToListAsync(ct);
             var roots = await db.RootFolders.ToDictionaryAsync(r => r.Id, ct);
             var updated = new List<int>();
             foreach (var file in files)
@@ -900,11 +900,11 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
         var ids = staged.Select(s => s.Id).Distinct().ToList();
         var finished = await db.HealthOperations.AsNoTracking()
-            .Where(o => ids.Contains(o.Id) && (o.Status == "cancelled" || o.Status == "completed" || o.Status == "failed"))
+            .Where(o => EF.Parameter(ids).Contains(o.Id) && (o.Status == "cancelled" || o.Status == "completed" || o.Status == "failed"))
             .ToDictionaryAsync(o => o.Id, ct);
         var fileIds = finished.Values.Select(o => o.FileId).Distinct().ToList();
         var rootOfFile = await db.HealthFiles.AsNoTracking()
-            .Where(f => fileIds.Contains(f.Id))
+            .Where(f => EF.Parameter(fileIds).Contains(f.Id))
             .ToDictionaryAsync(f => f.Id, f => f.RootFolderId, ct);
         foreach (var (id, root) in staged.OrderBy(s => s.Id))
         {

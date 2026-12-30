@@ -137,7 +137,7 @@ import {
 import { useLibraryBundle } from '../api/bundles'
 import { useRatingFormat } from '../api/ratings'
 import { offersPermanentDelete } from '../api/recycleBin'
-import { filesLeftBehind } from '../lib/filesLeftBehind'
+import { archivedFilesLeft, filesLeftBehind, filesNotRemoved } from '../lib/filesLeftBehind'
 import { affectedKeys } from '../api/recommendationFeedback'
 import { useUpgradeProfiles } from '../api/upgrades'
 import { useReadTracking } from '../api/reader'
@@ -148,7 +148,7 @@ import { useLingui } from '@lingui/react'
 import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
+import type { ArchiveSeriesResponse, LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
 import { PosterSkeletons } from '../components/PosterSkeletons'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
@@ -699,6 +699,7 @@ function LibraryBody({
   const { format: formatRating } = useRatingFormat(!libraryBundlePending)
   const canArchive = can('ArchiveSeries')
   const canDelete = can('DeleteSeries')
+  const canManageTags = can('ManageTags')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const luckyPool = useMemo(
@@ -1868,9 +1869,13 @@ function LibraryBody({
     removeArchivedFiles.mutate(
       { id: s.id, permanent },
       {
-        onSuccess: () => {
+        onSuccess: ({ failed }) => {
           setRemoveFilesAsk(null)
-          notifications.show({ color: 'var(--ok)', message: now`Files removed` })
+          notifications.show(
+            failed > 0
+              ? { color: 'var(--warn)', message: filesNotRemoved(failed) }
+              : { color: 'var(--ok)', message: now`Files removed` },
+          )
         },
         onError: (err) => {
           if (offersPermanentDelete(err)) setRemoveFilesAsk({ series: s, binRefused: true })
@@ -1880,13 +1885,20 @@ function LibraryBody({
 
   const removeFilesSelected = () => {
     setRemoveFilesAsk(null)
-    void runBulk('Remove files', (id) =>
-      (seriesById(id)?.chapterFileCount ?? 0) > 0
-        ? apiPost(`/series/${id}/archive/removefiles`, { permanent: false })
-        : Promise.resolve(),
-    ).then((left) => {
+    let failedFiles = 0
+    let failedSeries = 0
+    void runBulk('Remove files', async (id) => {
+      if ((seriesById(id)?.chapterFileCount ?? 0) === 0) return
+      const { failed } = await apiPost<ArchiveSeriesResponse>(`/series/${id}/archive/removefiles`, { permanent: false })
+      if (failed === 0) return
+      failedFiles += failed
+      failedSeries++
+      throw new Error(filesNotRemoved(failed))
+    }).then((left) => {
       invalidateArchiveSide()
       if (left.size > 0) setSelected(left)
+      // The bulk toast only names the first series' count.
+      if (failedSeries > 1) notifications.show({ color: 'var(--warn)', message: filesNotRemoved(failedFiles) })
     })
   }
 
@@ -1937,13 +1949,17 @@ function LibraryBody({
           const ok = archived.length
           const total = ids.length
           const firstError = refused[0]?.error ?? refused[0]?.code ?? ''
+          const failedFiles = results.reduce((n, r) => n + r.failed, 0)
+          if (failedFiles > 0) {
+            notifications.show({ color: 'var(--warn)', autoClose: 8000, message: archivedFilesLeft(failedFiles) })
+          }
           if (refused.length > 0) {
             notifications.show({
               color: 'var(--warn)',
               autoClose: 8000,
               message: now`${name}: ${ok}/${total} succeeded, first error: ${firstError}`,
             })
-          } else if (ok > 0) {
+          } else if (ok > 0 && failedFiles === 0) {
             if (removeFiles) {
               notifications.show({
                 color: 'var(--ok)',
@@ -1970,6 +1986,7 @@ function LibraryBody({
             })
           }
         },
+        onError: () => forget(...ids.map((id) => `series:${id}`)),
       },
     )
   }
@@ -2062,7 +2079,7 @@ function LibraryBody({
       icon: IconEye,
       run: () => setMonitorModalOpen(true),
     },
-    can('ManageTags') && {
+    canManageTags && {
       key: 'Tags',
       label: t`Tags`,
       icon: IconTag,
@@ -2894,10 +2911,14 @@ function LibraryBody({
             }
             more={
               <>
-                <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => setTagManagerOpen(true)}>
-                  <Trans>Manage tags</Trans>
-                </Menu.Item>
-                <Menu.Divider />
+                {canManageTags && (
+                  <>
+                    <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => setTagManagerOpen(true)}>
+                      <Trans>Manage tags</Trans>
+                    </Menu.Item>
+                    <Menu.Divider />
+                  </>
+                )}
                 <DensityMenuItems
                   value={density}
                   onChange={(d) => {
@@ -2993,10 +3014,14 @@ function LibraryBody({
               shownCount={shownCount}
               activeCount={activeFilterCount}
               onReset={() => slide(resetFilters)}
-              onManageTags={() => {
-                setFiltersOpen(false)
-                setTagManagerOpen(true)
-              }}
+              onManageTags={
+                canManageTags
+                  ? () => {
+                      setFiltersOpen(false)
+                      setTagManagerOpen(true)
+                    }
+                  : undefined
+              }
             />
           </Suspense>
         </LazyBoundary>
