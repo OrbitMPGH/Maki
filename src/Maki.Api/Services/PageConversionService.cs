@@ -228,7 +228,7 @@ public class PageConversionService(
                     FileTimes.TryStamp(source, DateTime.UtcNow);
                 }
 
-                result = await Converter(source, tmp, settings, probe.Pages, ct);
+                result = await Converter(source, tmp, settings, probe.AllPages, ct);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
