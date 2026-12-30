@@ -22,18 +22,20 @@
   --mantine-color-dimmed: var(--ink-3);
   --rating: #f5c518;
   --rating-on: #241c00;
-  --tier-1: #a1662f;
-  --tier-1-soft: color-mix(in srgb, var(--tier-1) 15%, transparent);
-  --tier-2: #9aa4ad;
-  --tier-2-soft: color-mix(in srgb, var(--tier-2) 15%, transparent);
-  --tier-3: #d4a017;
-  --tier-3-soft: color-mix(in srgb, var(--tier-3) 15%, transparent);
-  --tier-4: #cfe3ea;
-  --tier-4-soft: color-mix(in srgb, var(--tier-4) 15%, transparent);
-  --tier-5: #8fd3ff;
-  --tier-5-soft: color-mix(in srgb, var(--tier-5) 15%, transparent);
-  --tier-6: var(--brand);
-  --tier-6-soft: color-mix(in srgb, var(--tier-6) 15%, transparent);
+  /* A badge is a slice of maki. Food keeps its colour on every ground, so no theme
+     changes them: a filling is always the bright one, with a dark icon on it. */
+  --nori: #2a3d29;
+  --nori-track: #4d614a;
+  --rice: #f4ecd8;
+  --rice-grain: #cfc6b0;
+  --filling-1: #c07c3e;
+  --filling-2: #a9b3bc;
+  --filling-3: #dfa91c;
+  --filling-4: #cfe3ea;
+  --filling-5: #8fd3ff;
+  --filling-6: var(--brand);
+  --filling-on: #1d1a16;
+  --filling-6-on: var(--brand-on);
   --chart-1: var(--brand);
   --chart-2: #8fa3c7;
   --chart-3: #c79a6b;
@@ -747,11 +749,6 @@ html[dir='rtl'] {
   --neutral: #606879;
   --neutral-on: #ffffff;
   --rating: #b8860b;
-  --tier-1: #7a4a1e;
-  --tier-2: #6b7480;
-  --tier-3: #8a6a0a;
-  --tier-4: #6b8794;
-  --tier-5: #2f7fb8;
   --chart-2: #4e6491;
   --chart-3: #8a5f33;
   --chart-4: #2f7a5d;
@@ -2909,6 +2906,20 @@ body.column-resizing,
 body.column-resizing * {
   cursor: col-resize !important;
   user-select: none;
+}
+
+/* A badge without room for its slice: the filling alone (AchievementBadge). */
+.badge-filling {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--filling);
+  color: var(--on-filling);
+}
+.badge-filling[data-plain] {
+  background: var(--surface-hover);
+  color: var(--ink-3);
 }
 
 /* A badge or bare icon in place of a poster: as wide as the .thumb it stands in for. */

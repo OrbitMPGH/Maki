@@ -293,7 +293,10 @@ public class ReadingBehaviourServiceTests : IDisposable
         SetStatus(dropped, ReadingStatus.Dropped);
         var behaviour = await service.GetAsync(new TestCurrentUser(1), refresh: false);
 
-        Assert.Equal("Quiet", Assert.Single(behaviour.Abandoned).Title);
+        var quiet = Assert.Single(behaviour.Abandoned);
+        Assert.Equal(("Quiet", 10), (quiet.Title, quiet.ChaptersLeft));
+        var gone = Assert.Single(behaviour.Dropped!);
+        Assert.Equal(("Dropped", 15), (gone.Title, gone.ChaptersLeft));
         Assert.Equal(1, behaviour.SeriesQuiet);
         Assert.Equal(0, behaviour.SeriesReading);
         Assert.Equal(2, behaviour.StopPointHistogram.Sum());

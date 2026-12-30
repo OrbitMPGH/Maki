@@ -2241,6 +2241,12 @@ msgstr "该请求已被批准到另一个根文件夹"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "该请求此前已获批准，但该系列之后已被删除。请拒绝它并要求提交新请求。"
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#. English: The chapters of this request were changed in the meantime. Check them, then approve it again.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr ""
+
 #. English: The last chapter can't be lower than the first
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy
@@ -2302,6 +2308,23 @@ msgstr "必须指定要请求的系列"
 #, fuzzy
 msgid "error.requests.seriesGone"
 msgstr "此请求所针对的系列已不在资料库中。请改为拒绝该请求。"
+
+#. The three inbox.request.reason.* sentences are what an admin's no to a request starts from. The person who
+#. asked reads them, so they are filled in in that person's language and the admin can change them.
+#. English: Only the raws exist so far. Ask again when it is translated.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.onlyRaws"
+msgstr ""
+
+#. English: There is no room for it right now.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.noRoom"
+msgstr ""
+
+#. English: It doesn't fit this library.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.notForUs"
+msgstr ""
 
 #. Shown as the requester's name when the account no longer exists.
 #. English: Unknown user
@@ -4699,6 +4722,17 @@ msgstr "新请求"
 msgid "inbox.request.submitted.body"
 msgstr "{user} 请求了 {title}"
 
+#. English: Back again
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.title"
+msgstr ""
+
+#. A request an admin kept for later is waiting for an answer once more. {user} asked for {title}.
+#. English: {user} asked for {title}. It was kept for later.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.body"
+msgstr ""
+
 #. English: Your request was adjusted
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy
@@ -5393,6 +5427,23 @@ msgstr "每周发现已就绪"
 #, fuzzy
 msgid "inbox.discoverWeekly.body"
 msgstr "本周为你挑选了 {count, plural, other {# 部新系列}}。"
+
+#. {period} arrives worded: the name of a month ("November") or a year ("2026").
+#. English: Your {period} is ready
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.title"
+msgstr ""
+
+#. English: {unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}.
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.body"
+msgstr ""
+
+#. The same with the reader's most read series.
+#. English: {unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}, and a lot of {series}.
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.namedBody"
+msgstr ""
 
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
@@ -7299,6 +7350,11 @@ msgstr "检查关注的创作者是否有新系列"
 #, fuzzy
 msgid "health.job.discoverWeekly"
 msgstr "挑选每周发现的系列"
+
+#. English: Announce finished Rewinds
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.rewindReady"
+msgstr ""
 
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs

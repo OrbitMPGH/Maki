@@ -104,6 +104,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<RootFolderRule> RootFolderRules => Set<RootFolderRule>();
     public DbSet<SavedFilter> SavedFilters => Set<SavedFilter>();
     public DbSet<SeriesRequest> SeriesRequests => Set<SeriesRequest>();
+    public DbSet<SeriesRequestPerson> SeriesRequestPeople => Set<SeriesRequestPerson>();
     public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
     public DbSet<ReadingGoal> ReadingGoals => Set<ReadingGoal>();
     public DbSet<ImportListSkip> ImportListSkips => Set<ImportListSkip>();
@@ -144,6 +145,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         using (DetectOnce())
         {
             StampOwner();
+            AddFirstRequestPeople();
             StampFileAndCompletion();
             reads = ReadsToPromote();
             saved = base.SaveChanges();
@@ -176,6 +178,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         using (DetectOnce())
         {
             StampOwner();
+            AddFirstRequestPeople();
             StampFileAndCompletion();
             reads = ReadsToPromote();
             saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
@@ -390,6 +393,34 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 entry.Property(nameof(IUserOwned.UserId)).CurrentValue = _scope.UserId;
             }
         }
+    }
+
+    /// <summary>
+    /// A request nobody is on is one nobody can see, so a new one always gets the row of the person who
+    /// asked. Runs after <see cref="StampOwner"/>, which may be what fills that person in.
+    /// </summary>
+    private void AddFirstRequestPeople()
+    {
+        var bare = ChangeTracker.Entries<SeriesRequest>()
+            .Where(e => e.State == EntityState.Added && e.Entity.People.All(p => p.UserId != e.Entity.UserId))
+            .Select(e => e.Entity)
+            .ToList();
+        if (bare.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var request in bare)
+        {
+            request.People.Add(new SeriesRequestPerson
+            {
+                UserId = request.UserId,
+                Note = request.Note,
+                Created = request.Created,
+            });
+        }
+
+        ChangeTracker.DetectChanges();
     }
 
     /// <summary>
@@ -834,7 +865,17 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<MakiUser>().WithMany().HasForeignKey(r => r.EditedByUserId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(r => r.Series).WithMany().HasForeignKey(r => r.SeriesId).OnDelete(DeleteBehavior.SetNull);
 
-            e.HasQueryFilter(r => _scope.Unrestricted || r.UserId == _scope.UserId);
+            e.HasQueryFilter(r => _scope.Unrestricted || r.People.Any(p => p.UserId == _scope.UserId));
+        });
+
+        modelBuilder.Entity<SeriesRequestPerson>(e =>
+        {
+            e.ToTable("SeriesRequestPeople");
+            e.HasKey(p => new { p.RequestId, p.UserId });
+            e.HasIndex(p => p.UserId);
+            e.HasOne<SeriesRequest>().WithMany(r => r.People).HasForeignKey(p => p.RequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<MakiUser>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(p => _scope.Unrestricted || p.UserId == _scope.UserId);
         });
 
         // The filters below read "the series this row hangs off is visible to the caller", written as

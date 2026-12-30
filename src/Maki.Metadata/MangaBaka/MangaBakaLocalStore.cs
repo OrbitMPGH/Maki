@@ -2386,6 +2386,37 @@ public class MangaBakaLocalStore(
         return facts;
     }
 
+    /// <summary>Type, synopsis, status, length and rating per series, in one query. Ids missing from the dump are absent.</summary>
+    public virtual async Task<IReadOnlyDictionary<long, CatalogueFacts>> GetFactsAsync(
+        IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0 || !await IsAvailableAsync(ct))
+        {
+            return new Dictionary<long, CatalogueFacts>();
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT id, type, description, status, total_chapters, content_rating
+            FROM series
+            WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
+            """;
+        var facts = new Dictionary<long, CatalogueFacts>(ids.Count);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            facts[reader.GetInt64(0)] = new CatalogueFacts(
+                SeriesTypes.Normalize(GetString(reader, 1)),
+                GetString(reader, 2),
+                MangaBakaProvider.MapStatus(GetString(reader, 3)),
+                ParseCount(GetString(reader, 4)),
+                GetString(reader, 5));
+        }
+
+        return facts;
+    }
+
     internal static IReadOnlyList<HopTag> ParseHopTags(string? tagsV2Json)
     {
         if (string.IsNullOrWhiteSpace(tagsV2Json))

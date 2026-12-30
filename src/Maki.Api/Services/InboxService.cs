@@ -219,7 +219,8 @@ public class InboxService(
 
         // The per-series layer runs second on purpose: it only ever removes recipients, so a
         // type switched off globally cannot be switched back on by pinning one series to All.
-        if (message.SeriesId is { } seriesId)
+        // A finished month only names its most read series, so muting that one does not hold it back.
+        if (message.SeriesId is { } seriesId && type != InboxEventType.RewindReady)
         {
             wanted = await FilterBySeriesModeAsync(db, type, wanted, seriesId, specByUser, ct);
 

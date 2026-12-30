@@ -1,6 +1,6 @@
 namespace Maki.Core.Inbox;
 
-/// <summary>Which of the three audience rules an <see cref="InboxAudience"/> names.</summary>
+/// <summary>Which of the audience rules an <see cref="InboxAudience"/> names.</summary>
 public enum InboxAudienceKind
 {
     /// <summary>One person, because the event happened to them.</summary>
@@ -11,21 +11,25 @@ public enum InboxAudienceKind
 
     /// <summary>Whoever is reading, has read, or asked for a particular series.</summary>
     SeriesTrackers,
+
+    /// <summary>Everybody who asked for the same thing, whoever asked first.</summary>
+    Request,
 }
 
 /// <summary>
-/// Who should receive a notification. A closed set of three rules rather than a list of user ids,
+/// Who should receive a notification. A closed set of rules rather than a list of user ids,
 /// so the rule is decided at the raise site (where the meaning of the event is obvious) and the
 /// membership is resolved once, in one place.
 /// </summary>
 public readonly record struct InboxAudience
 {
-    private InboxAudience(InboxAudienceKind kind, int userId, int seriesId, int rootFolderId)
+    private InboxAudience(InboxAudienceKind kind, int userId, int seriesId, int rootFolderId, int requestId = 0)
     {
         Kind = kind;
         UserId = userId;
         SeriesId = seriesId;
         RootFolderId = rootFolderId;
+        RequestId = requestId;
     }
 
     public InboxAudienceKind Kind { get; }
@@ -39,8 +43,14 @@ public readonly record struct InboxAudience
     /// <summary>Set for <see cref="InboxAudienceKind.SeriesTrackers"/>.</summary>
     public int RootFolderId { get; }
 
+    /// <summary>Set for <see cref="InboxAudienceKind.Request"/>.</summary>
+    public int RequestId { get; }
+
     public static InboxAudience User(int userId) =>
         new(InboxAudienceKind.User, userId, 0, 0);
+
+    public static InboxAudience Request(int requestId) =>
+        new(InboxAudienceKind.Request, 0, 0, 0, requestId);
 
     public static InboxAudience Admins { get; } =
         new(InboxAudienceKind.Admins, 0, 0, 0);

@@ -108,6 +108,8 @@ export interface Habit {
 
 export interface RewindYear {
   year: number
+  /** 1 to 12 when this is one month of it, which every page then speaks of. */
+  month: number | null
   firstDay: Date
   lastDay: Date
   /** Days Rewind covers. */
@@ -428,6 +430,7 @@ export function readYear(data: RewindDto, most: number): RewindYear {
 
   return {
     year: data.year,
+    month: data.month,
     firstDay,
     lastDay,
     days,

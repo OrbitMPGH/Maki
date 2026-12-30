@@ -449,8 +449,10 @@ export interface BehaviourSeries {
   value: string
   /** The number behind `value`, for pages that format it themselves. */
   measure: number
-  /** When it was last read. Only the `abandoned` list carries it. */
+  /** When it was last read. Only `abandoned` and `dropped` carry it. */
   lastReadAt?: string | null
+  /** Unread chapters on disk, in the same two lists. */
+  chaptersLeft?: number
 }
 
 /**
@@ -479,6 +481,8 @@ export interface ReadingBehaviour {
   devoured: BehaviourSeries[]
   /** Every series gone quiet, the most read first. */
   abandoned: BehaviourSeries[]
+  /** Marked as dropped at least a tenth in. `medianStopPoint` is over these and `abandoned`. */
+  dropped?: BehaviourSeries[] | null
   /** Ten buckets of where stalled series stopped, 0-10% through 90-100%. */
   stopPointHistogram: number[]
   generatedAt: string
@@ -5700,6 +5704,8 @@ export interface ActivitySeriesStat {
   title: string
   count: number
   coverUrl: string | null
+  /** Time read in the same window. 0 when none was recorded. */
+  seconds: number
 }
 
 export interface ActivitySeriesTime {
@@ -5707,6 +5713,8 @@ export interface ActivitySeriesTime {
   title: string
   seconds: number
   coverUrl: string | null
+  /** Chapters and volumes finished in the same window. */
+  count: number
 }
 
 export interface ActivityWeightedName {
@@ -5878,6 +5886,10 @@ export interface Achievement {
   unlockedAt: string | null
   /** Set only on stored rows; posted back to stamp the unlock as seen. */
   unlockId: number | null
+  /** When each of `tiers` was reached, null for one that is not held. */
+  reachedAt?: (string | null)[] | null
+  /** What each of `tiers` is called, null for a badge without tiers. */
+  tierNames?: string[] | null
 }
 
 export interface LevelInfo {

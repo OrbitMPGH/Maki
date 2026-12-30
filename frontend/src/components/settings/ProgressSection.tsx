@@ -1,5 +1,5 @@
 import '../../styles/settings-reading.css'
-import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { SettingRow } from './SettingRow'
 import { SettingSelect } from './SettingControls'
 import { SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
@@ -7,12 +7,13 @@ import { SettingsRowsDrill, SettingsRowsDrillPage } from './SettingsRowsDrill'
 import { useReportUnsaved } from './SaveButton'
 import { SettingsDrillHostContext } from './settingsPlace'
 import { useInstantSave } from './useInstantSave'
-import { Button, Group, NumberInput, SegmentedControl, Stack, Switch, Text, UnstyledButton } from '@mantine/core'
+import { Button, NumberInput, SegmentedControl, Stack, Switch, Text, UnstyledButton } from '@mantine/core'
 import { IconCheck, IconPlus, IconTrash, IconTrophy } from '../../lib/icons'
 import {
   useDeleteReadingGoal,
   useProgressSettings,
   useProgressSummary,
+  useReadingHeatmap,
   useSaveProgressSettings,
   useSaveReadingGoal,
 } from '../../api/hooks'
@@ -25,6 +26,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { trackingSummary } from '../../pages/settings/readingSummaries'
 import { formatNumber } from '../../format'
+import { goalLeft, paceText, readingPace, todayIn } from './goalPace'
 import { useLabel } from '../../i18n-context'
 import { GOAL_LABELS, metricProgress } from '../../lib/readingMetrics'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -148,6 +150,14 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
   const periods = usePeriodOptions()
   const metrics = useMetricOptions()
 
+  const paceId = useId()
+  const { data: readingDays } = useReadingHeatmap(undefined, tracking.value && pages.page === 'goal')
+  const today = todayIn(settings.timeZone)
+  const paceOf = (m: ReadingGoal['metric']) => (tracking.value && readingDays ? readingPace(readingDays, today, period, m) : null)
+  const pace = paceOf(metric)
+  // The line keeps its place while another kind of goal is looked at that has none.
+  const hasPace = pace !== null || paceOf('Chapters') !== null
+
   const [openId, setOpenId] = useState<number | null>(null)
   const goals = summary.data?.goals ?? []
   const lastOpen = useRef<ReadingGoal | null>(null)
@@ -243,53 +253,63 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
             settingId="progress"
           >
             <SettingsRowsBlock>
-              <Group gap="xs" align="flex-end" wrap="wrap">
-                <SegmentedControl
-                  data={periods}
-                  value={period}
-                  onChange={(v) => setPeriod(v as ReadingGoal['period'])}
-                  aria-label={t`Goal period`}
-                  disabled={!tracking.value}
-                />
-                <NumberInput
-                  value={target}
-                  onChange={setTarget}
-                  min={1}
-                  w={100}
-                  aria-label={t`Goal target`}
-                  disabled={!tracking.value}
-                />
-                <SegmentedControl
-                  data={metrics}
-                  value={metric}
-                  onChange={(v) => setMetric(v as ReadingGoal['metric'])}
-                  aria-label={t`Goal metric`}
-                  disabled={!tracking.value}
-                />
-                <Button
-                  variant="light"
-                  disabled={!tracking.value || Number(target) < 1}
-                  loading={saveGoal.isPending}
-                  onClick={() =>
-                    saveGoal.mutate(
-                      { period, metric, target: Number(target) },
-                      {
-                        onSuccess: () => {
-                          clearGoal()
-                          pages.back()
-                        },
-                      },
-                    )
-                  }
-                >
-                  <Trans>Set goal</Trans>
-                </Button>
-                {typed && (
-                  <Button variant="subtle" color="var(--neutral)" disabled={saveGoal.isPending} onClick={clearGoal}>
-                    <Trans>Discard</Trans>
-                  </Button>
-                )}
-              </Group>
+              <div className="goal-form-room">
+                <div className="goal-form">
+                  <SegmentedControl
+                    data={periods}
+                    value={period}
+                    onChange={(v) => setPeriod(v as ReadingGoal['period'])}
+                    aria-label={t`Goal period`}
+                    disabled={!tracking.value}
+                  />
+                  <NumberInput
+                    value={target}
+                    onChange={setTarget}
+                    min={1}
+                    w={100}
+                    aria-label={t`Goal target`}
+                    aria-describedby={pace === null ? undefined : paceId}
+                    disabled={!tracking.value}
+                  />
+                  {hasPace && (
+                    <p id={paceId} className="goal-pace" aria-live="polite">
+                      {pace !== null && paceText(pace, period, metric)}
+                    </p>
+                  )}
+                  <SegmentedControl
+                    data={metrics}
+                    value={metric}
+                    onChange={(v) => setMetric(v as ReadingGoal['metric'])}
+                    aria-label={t`Goal metric`}
+                    disabled={!tracking.value}
+                  />
+                  <div className="goal-form-actions">
+                    <Button
+                      variant="light"
+                      disabled={!tracking.value || Number(target) < 1}
+                      loading={saveGoal.isPending}
+                      onClick={() =>
+                        saveGoal.mutate(
+                          { period, metric, target: Number(target) },
+                          {
+                            onSuccess: () => {
+                              clearGoal()
+                              pages.back()
+                            },
+                          },
+                        )
+                      }
+                    >
+                      <Trans>Set goal</Trans>
+                    </Button>
+                    {typed && (
+                      <Button variant="subtle" color="var(--neutral)" disabled={saveGoal.isPending} onClick={clearGoal}>
+                        <Trans>Discard</Trans>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </SettingsRowsBlock>
           </SettingsRowsDrillPage>
         )}
@@ -310,6 +330,7 @@ function ProgressPages({ settings }: { settings: ProgressSettings }) {
             key={lastOpen.current.id}
             goal={lastOpen.current}
             enabled={settings.enabled}
+            today={today}
             onClose={() => setOpenId(null)}
           />
         )}
@@ -359,7 +380,17 @@ function GoalCell({ goal, off, onOpen }: { goal: ReadingGoal; off: boolean; onOp
 }
 
 /** Only the target changes: the server keeps one goal for each period and kind. */
-function GoalEditor({ goal, enabled, onClose }: { goal: ReadingGoal; enabled: boolean; onClose: () => void }) {
+function GoalEditor({
+  goal,
+  enabled,
+  today,
+  onClose,
+}: {
+  goal: ReadingGoal
+  enabled: boolean
+  today: string
+  onClose: () => void
+}) {
   const { t } = useLinguiMacro()
   const periods = usePeriodOptions()
   const saveGoal = useSaveReadingGoal()
@@ -368,6 +399,7 @@ function GoalEditor({ goal, enabled, onClose }: { goal: ReadingGoal; enabled: bo
   const [asking, setAsking] = useState(false)
   const changed = target !== goal.target
   useUnsaved(changed)
+  const left = enabled && Number(target) >= 1 ? goalLeft(goal, Number(target), today) : null
   return (
     <Stack
       component="form"
@@ -383,7 +415,8 @@ function GoalEditor({ goal, enabled, onClose }: { goal: ReadingGoal; enabled: bo
         onChange={setTarget}
         min={1}
         disabled={!enabled}
-        description={enabled ? undefined : t`Needs progress tracking.`}
+        description={enabled ? left : t`Needs progress tracking.`}
+        inputWrapperOrder={['label', 'input', 'description', 'error']}
       />
       <ModalFooter
         status={

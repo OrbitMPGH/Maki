@@ -1,4 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { api } from './client'
 import { apiPut, useApiQuery } from './apiHelpers'
 
 export interface RewindSeriesDto {
@@ -19,12 +21,14 @@ export interface RewindSeriesDto {
   communityRating: number | null
 }
 
-/** One year, chapter by chapter. Every number and picture in Rewind comes out of `reads`. */
+/** One year or one month, chapter by chapter. Every number and picture in Rewind comes out of `reads`. */
 export interface RewindDto {
   year: number
-  /** yyyy-MM-dd: 1 January, or the first day read for somebody who began during the year. */
+  /** 1 to 12 for a month's Rewind, null for a year's. */
+  month: number | null
+  /** yyyy-MM-dd: 1 January or the 1st of the month, or the first day read for somebody who began during it. */
   firstDay: string
-  /** yyyy-MM-dd: 31 December, or today while the year is still running. */
+  /** yyyy-MM-dd: 31 December or the end of the month, or today while it is still running. */
   lastDay: string
   chapters: number
   volumes: number
@@ -42,8 +46,67 @@ export interface RewindCardDto {
   page: string | null
 }
 
+/** A card of the shelf: a year, or a finished month with enough read in it. */
+export interface RewindShelfItemDto {
+  year: number
+  month: number | null
+  chapters: number
+  /** At most four, most read first. */
+  covers: string[]
+  running: boolean
+  /** Over, and never played. Never set on another reader's shelf. */
+  new: boolean
+}
+
 const rewindKey = (year: number) => ['stats', 'rewind', year] as const
 export const REWIND_CARD_KEY = ['stats', 'rewind', 'card'] as const
+const REWIND_SHELF_KEY = ['stats', 'rewind', 'shelf'] as const
+
+export function useRewindShelf(userId?: number) {
+  return useApiQuery<RewindShelfItemDto[]>(
+    [...REWIND_SHELF_KEY, userId ?? 'me'],
+    `/stats/rewind/shelf?utcOffsetMinutes=${new Date().getTimezoneOffset()}${userId === undefined ? '' : `&userId=${userId}`}`,
+    { staleTime: 5 * 60_000 },
+  )
+}
+
+/** The Rewind of a year or a month, when it is wanted. Another reader's with `userId`. */
+export function useFetchRewind() {
+  const queryClient = useQueryClient()
+  return useCallback(
+    ({ year, month }: Pick<RewindDto, 'year' | 'month'>, userId?: number) => {
+      const query = new URLSearchParams({ year: String(year), utcOffsetMinutes: String(new Date().getTimezoneOffset()) })
+      if (month !== null) query.set('month', String(month))
+      if (userId !== undefined) query.set('userId', String(userId))
+      return queryClient.fetchQuery({
+        queryKey: month === null && userId === undefined ? rewindKey(year) : [...rewindKey(year), month, userId ?? 'me'],
+        queryFn: () => api<RewindDto>(`/stats/rewind?${query}`),
+        staleTime: 5 * 60_000,
+      })
+    },
+    [queryClient],
+  )
+}
+
+const notNew = (queryClient: QueryClient, year: number, month: number | null) => {
+  queryClient.setQueryData<RewindShelfItemDto[]>([...REWIND_SHELF_KEY, 'me'], (shelf) =>
+    shelf?.map((item) => (item.year === year && item.month === month ? { ...item, new: false } : item)),
+  )
+}
+
+/** Takes the "New" off a card once its Rewind was opened. */
+export function useRewindPlayed() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ year, month }: Pick<RewindDto, 'year' | 'month'>) =>
+      apiPut<void>(
+        `/stats/rewind/played/${year}?utcOffsetMinutes=${new Date().getTimezoneOffset()}${month === null ? '' : `&month=${month}`}`,
+      ),
+    // A card that stays new is not worth a toast.
+    meta: { silent: true },
+    onMutate: ({ year, month }) => notNew(queryClient, year, month),
+  })
+}
 
 export function useRewind(year: number, enabled = true) {
   return useApiQuery<RewindDto>(
@@ -83,6 +146,7 @@ export function useSaveRewindCard() {
     // Losing the place in Rewind is not worth a toast over it.
     meta: { silent: true },
     onMutate: ({ year, hidden, watched, page }) => {
+      if (watched || page) notNew(queryClient, year, null)
       queryClient.setQueryData<RewindCardDto>(REWIND_CARD_KEY, (card) =>
         card && card.year === year
           ? {

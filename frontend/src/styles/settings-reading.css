@@ -178,3 +178,41 @@ button.goal-cell:hover .goal-ring::before {
     --ring: Highlight;
   }
 }
+
+/* A goal being made: on one line where there is room, with what is read now under the number. */
+.goal-form-room {
+  container: goal-form / inline-size;
+}
+.goal-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.goal-pace {
+  flex: 1 1 9rem;
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+.goal-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@container goal-form (width >= 52rem) {
+  .goal-form {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    justify-items: start;
+  }
+  .goal-form > .goal-pace {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+  .goal-form > .goal-form-actions {
+    grid-column: 1 / -1;
+  }
+}

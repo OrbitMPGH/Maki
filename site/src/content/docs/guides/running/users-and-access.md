@@ -32,6 +32,16 @@ While only one account is enabled, Maki hides requests, leaderboards and the oth
 It switches off by itself when a second account is enabled. The switch is at the top of
 **Settings → Users & security**.
 
+## Requests
+
+Someone without the **Add series** permission can ask for a series, on the Requests page or from
+Discover. If someone else already asked for it, Maki offers **Me too**: both are on one request and
+both hear the answer. Only admins see who asked.
+
+Admins answer on the request's card. **Not this one** asks for a reason, which the person reads, or
+**No reason**. **Keep it for later** puts the request away for a month. Whoever asked reads "Not yet"
+until then, and the request comes back to the admins with a notification.
+
 ## Login names
 
 Someone without a display name shows up as "Another reader" to other people, on shared

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { t as now } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { RewindDto } from '../../api/rewind'
+import { formatLongMonthYear } from '../../format'
 import { IconBrandMark } from '../../components/IconBrandMark'
 import { IconArrowBackUp, IconChevronLeft, IconChevronRight, IconHome, IconX } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
@@ -224,7 +225,7 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
 
   const year: RewindYear | undefined = shown?.scene.year
   const last = shown ? shown.stops.length - 1 : 0
-  const label = String(data.year)
+  const label = data.month === null ? String(data.year) : formatLongMonthYear(data.year, data.month)
   const go = (k: number) => player.current?.jump(k)
   return createPortal(
     <div ref={overlayRef} className="rewind-overlay" data-waiting="">

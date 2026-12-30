@@ -651,21 +651,22 @@ export const tasteInsightsUnavailable: TasteInsights = {
   sideLanes: null,
 }
 
-const behaviourSeries = (id: number, value: string, measure: number): BehaviourSeries => ({
+const behaviourSeries = (id: number, value: string, measure: number, chaptersLeft?: number): BehaviourSeries => ({
   seriesId: id,
   title: catalogue[id - 1].title,
   coverUrl: cover(id),
   value,
   measure,
+  chaptersLeft,
 })
 
 export const readingBehaviour: ReadingBehaviour = {
   seriesStarted: 16,
   seriesFinished: 5,
   seriesReading: 5,
-  seriesQuiet: 2,
+  seriesQuiet: 6,
   finishRate: 0.45,
-  medianStopPoint: 0.38,
+  medianStopPoint: 0.6,
   medianSecondsPerChapter: 410,
   timedChapters: 640,
   chaptersRead: 1124,
@@ -675,7 +676,15 @@ export const readingBehaviour: ReadingBehaviour = {
   biggestDay: '2026-03-14',
   savoured: [behaviourSeries(10, '14 min per chapter', 840), behaviourSeries(5, '11 min per chapter', 660)],
   devoured: [behaviourSeries(2, '3 min per chapter', 180), behaviourSeries(8, '4 min per chapter', 240)],
-  abandoned: [behaviourSeries(7, 'stopped at 10%', 0.1), behaviourSeries(12, 'stopped at 22%', 0.22)],
+  abandoned: [
+    behaviourSeries(7, '', 0.1, 108),
+    behaviourSeries(12, '', 0.22, 70),
+    behaviourSeries(3, '', 0.57, 38),
+    behaviourSeries(4, '', 0.6, 12),
+    behaviourSeries(9, '', 0.84, 12),
+    behaviourSeries(11, '', 0.95, 1),
+  ],
+  dropped: [behaviourSeries(6, '', 0.61, 60)],
   stopPointHistogram: [3, 2, 1, 1, 0, 1, 0, 1, 0, 2],
   generatedAt: hoursAgo(3),
   length: { finished: 48, stalled: 160, finishedCount: 5, stalledCount: 3 },
@@ -712,6 +721,7 @@ export const readingBehaviourEmpty: ReadingBehaviour = {
   savoured: [],
   devoured: [],
   abandoned: [],
+  dropped: [],
   stopPointHistogram: [],
   length: null,
   binge: null,

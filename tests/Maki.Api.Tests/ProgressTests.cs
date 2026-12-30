@@ -786,6 +786,24 @@ public sealed class ProgressTests : IDisposable
     }
 
     [Fact]
+    public void EveryTierSaysWhenItWasReached()
+    {
+        var librarian = AchievementCatalog.Find("librarian")!;
+        var held = new List<UserAchievement>
+        {
+            new() { UserId = UserId, Key = "librarian", Tier = 2, UnlockedAt = Now },
+            new() { UserId = UserId, Key = "librarian", Tier = 1, UnlockedAt = Now.AddDays(-9) },
+            new() { UserId = UserId, Key = "archivist", Tier = 3, UnlockedAt = Now.AddDays(-1) },
+        };
+
+        var days = ProgressController.ReachedAt(librarian, held);
+
+        Assert.Equal(librarian.Tiers.Count, days.Count);
+        Assert.Equal([Now.AddDays(-9), Now], days.Take(2));
+        Assert.All(days.Skip(2), Assert.Null);
+    }
+
+    [Fact]
     public void TheGridShowsTheCurrentTierWhenItIsAheadOfWhatWasHeld()
     {
         var librarian = AchievementCatalog.Find("librarian")!;

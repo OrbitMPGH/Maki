@@ -410,10 +410,15 @@ public class ActivityStatsService(
         var readEvents = events
             .Where(e => e.Type is StatsEventType.ChaptersRead or StatsEventType.VolumesRead)
             .ToList();
+        var secondsOf = events
+            .Where(e => e.Type == StatsEventType.ReadingTime)
+            .GroupBy(GroupKey)
+            .ToDictionary(g => g.Key, g => g.Sum(e => e.Value));
+        var countOf = readEvents.GroupBy(GroupKey).ToDictionary(g => g.Key, g => g.Sum(e => e.Value));
         var perSeries = readEvents
             .GroupBy(GroupKey)
             .Select(g => Identify(g, (id, title, cover) =>
-                new ActivitySeriesStatDto(id, title, g.Sum(e => e.Value), cover)))
+                new ActivitySeriesStatDto(id, title, countOf[g.Key], cover, secondsOf.GetValueOrDefault(g.Key))))
             .ToList();
         var topRead = perSeries.OrderByDescending(s => s.Count).ThenBy(s => s.Title).Take(10).ToList();
 
@@ -424,7 +429,7 @@ public class ActivityStatsService(
             .Where(e => e.Type == StatsEventType.ReadingTime)
             .GroupBy(GroupKey)
             .Select(g => Identify(g, (id, title, cover) =>
-                new ActivitySeriesTimeDto(id, title, g.Sum(e => e.Value), cover)))
+                new ActivitySeriesTimeDto(id, title, secondsOf[g.Key], cover, countOf.GetValueOrDefault(g.Key))))
             .OrderByDescending(s => s.Seconds).ThenBy(s => s.Title)
             .Take(10)
             .ToList();

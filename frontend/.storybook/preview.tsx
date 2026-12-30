@@ -17,7 +17,7 @@ import '../src/styles/home.css'
 import '../src/styles/library.css'
 import '../src/styles/scrobble.css'
 import '../src/styles/series.css'
-import '../src/styles/stats.css'
+import '../src/styles/stats'
 import '../src/styles/taste.css'
 import '../src/lib/tabIndicator'
 const isVitestBrowser = Boolean((globalThis as { __vitest_browser__?: boolean }).__vitest_browser__)

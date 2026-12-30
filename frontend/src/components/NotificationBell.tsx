@@ -33,6 +33,7 @@ import {
   IconThumbDown,
   IconThumbUp,
   IconTrendingUp,
+  IconPlayerPlay,
   IconTrophy,
   IconWand,
   type Icon,
@@ -580,6 +581,7 @@ const TYPE_ICONS: Record<InboxEventType, Icon> = {
   newRelatedWork: IconAffiliate,
   upscalingGpuFound: IconGraphicsCard,
   discoverWeekly: IconCalendar,
+  rewindReady: IconPlayerPlay,
 }
 
 /** A warning or error shows its severity; anything else shows what kind of event it was. */

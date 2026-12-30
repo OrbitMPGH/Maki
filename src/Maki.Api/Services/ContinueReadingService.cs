@@ -491,10 +491,15 @@ public class ContinueReadingService(MakiDbContext db)
         number is { } n ? (n, n > 0 ? null : volume) : null;
 
     /// <summary>As above, and a whole volume with no chapters listed is one volume in every language too.</summary>
-    private static (decimal Number, int? Volume)? SlotOf(Row c) =>
-        SlotOf(c.Number, c.Volume) ?? (IsWholeVolume(c) ? (decimal.MinValue, c.Volume) : null);
+    internal static (decimal Number, int? Volume)? SlotOf(decimal? number, int? volume, bool isOneShot) =>
+        SlotOf(number, volume) ?? (IsWholeVolume(number, volume, isOneShot) ? (decimal.MinValue, volume) : null);
 
-    private static bool IsWholeVolume(Row c) => c is { Number: null, IsOneShot: false, Volume: not null };
+    private static (decimal Number, int? Volume)? SlotOf(Row c) => SlotOf(c.Number, c.Volume, c.IsOneShot);
+
+    private static bool IsWholeVolume(Row c) => IsWholeVolume(c.Number, c.Volume, c.IsOneShot);
+
+    private static bool IsWholeVolume(decimal? number, int? volume, bool isOneShot) =>
+        number is null && !isOneShot && volume is not null;
 
     /// <summary>Convenience wrapper for the single-series reader endpoint.</summary>
     public async Task<NextChapter?> NextForAsync(int seriesId, CancellationToken ct, bool followPass = false) =>

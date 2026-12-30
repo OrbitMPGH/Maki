@@ -270,3 +270,22 @@ export const RequestRejected: Story = {
     await expect(await canvas.findByText(/Your last request was rejected/)).toBeVisible()
   },
 }
+
+export const SomeoneAskedForThis: Story = {
+  parameters: {
+    auth: 'reader',
+    msw: discoverPage(
+      http.get(api('/requests/asked'), () =>
+        HttpResponse.json([{ providerId: item.providerId, asked: '2026-10-17T09:00:00Z' }]),
+      ),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('Someone here asked for this')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Request series' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Ask for some chapters only' }))
+    await expect(await canvas.findByRole('button', { name: 'Request series' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }))
+    await expect(await canvas.findByRole('button', { name: 'Me too' })).toBeVisible()
+  },
+}

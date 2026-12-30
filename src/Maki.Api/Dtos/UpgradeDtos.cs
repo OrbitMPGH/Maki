@@ -65,6 +65,32 @@ public record UpgradeProfileWriteDto(
     string? Description = null,
     int? MaxTierScoreDrop = null);
 
+/// <param name="Files">Every file of this kind, whatever the profile makes of it.</param>
+public record UpgradePreviewTierDto(string Tier, int Files);
+
+/// <param name="Target">The kind that would do, or null when the file's kind already does and only its score is short.</param>
+public record UpgradePreviewExampleDto(
+    int SeriesId, string SeriesTitle, string? CoverUrl, decimal? ChapterNumber, string? ChapterTitle, string Tier,
+    string? Target, int Score);
+
+/// <summary>
+/// What an unsaved profile would do. The five counts are apart from each other and add up to every file.
+/// <paramref name="ToGo"/> and <paramref name="KeptUnknown"/> together are the cutoff-unmet total.
+/// </summary>
+/// <param name="SeriesCount">Series that use the profile, as their own or as the default. With 0 the files are those of the series that follow the default.</param>
+/// <param name="KeptUnknown">Below the line, but of unknown kind and the profile leaves those alone.</param>
+/// <param name="Trusted">Protected by hand.</param>
+/// <param name="Unmeasured">Never measured, so nothing can be said about them yet.</param>
+public record UpgradePreviewDto(
+    int SeriesCount,
+    IReadOnlyList<UpgradePreviewTierDto> Tiers,
+    int GoodEnough,
+    int ToGo,
+    int KeptUnknown,
+    int Trusted,
+    int Unmeasured,
+    IReadOnlyList<UpgradePreviewExampleDto> Examples);
+
 /// <param name="Type">camelCase <see cref="FormatConditionType"/> name, e.g. <c>minWidth</c>.</param>
 public record FormatConditionDto(string Type, string Value, bool Required, bool Negate);
 

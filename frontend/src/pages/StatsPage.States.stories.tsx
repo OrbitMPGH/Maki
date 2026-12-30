@@ -13,6 +13,7 @@ import {
   standingHandler,
   yearsHandler,
 } from '../../.storybook/mocks/insights'
+import { seriesById } from '../../.storybook/mocks/shared'
 import { clearTabState } from '../lib/pageState'
 import StatsPage from './StatsPage'
 
@@ -68,8 +69,8 @@ export const NewReader: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
-    await expect(await canvas.findByText('No timed reading yet')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: seriesById(5).title })).toBeVisible()
+    await expect(canvas.queryByText('Day by day')).toBeNull()
   },
 }
 

@@ -32,6 +32,7 @@ public class StatsController(
     StatsStandingService standing,
     LibraryCompositionService library,
     RewindService rewind,
+    ReadingDaysService days,
     ICurrentUser currentUser,
     UserViewResolver userView) : ControllerBase
 {
@@ -108,6 +109,46 @@ public class StatsController(
     }
 
     /// <summary>
+    /// Every day with reading on it over an inclusive local-date range: its sums, as the timeline and the
+    /// year grid have them, and up to eight of its series. Offset semantics as in <see cref="Activity"/>.
+    /// </summary>
+    [HttpGet("days")]
+    public async Task<IActionResult> Days(
+        [FromQuery] DateOnly from, [FromQuery] DateOnly to,
+        [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
+    {
+        if (!userView.TryResolve(userId, out var target))
+        {
+            return Forbid();
+        }
+
+        if (InvalidWindow(from, to, utcOffsetMinutes) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return Ok(await days.DaysAsync(target, from, to, utcOffsetMinutes, ct));
+    }
+
+    /// <summary>One day with all its series, its hours, and the notes the caller wrote on it.</summary>
+    [HttpGet("day/{date}")]
+    public async Task<IActionResult> Day(
+        DateOnly date, [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
+    {
+        if (!userView.TryResolve(userId, out var target))
+        {
+            return Forbid();
+        }
+
+        if (InvalidWindow(date, date, utcOffsetMinutes) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return Ok(await days.DayAsync(target, date, utcOffsetMinutes, ct));
+    }
+
+    /// <summary>
     /// When and how a reader reads over an inclusive local-date range: the weekday-by-hour rhythm,
     /// sittings, the genre/type/era mix and bookmarks. Buckets in the reader's stored time zone when
     /// they have one, else in utcOffsetMinutes (same semantics as <see cref="Activity"/>).
@@ -145,22 +186,26 @@ public class StatsController(
         return Ok(await standing.GetAsync(target, ct));
     }
 
-    /// <summary>One calendar year chapter by chapter, for Rewind. Asked for when it is played, and by the card on Home.</summary>
+    /// <summary>
+    /// One calendar year chapter by chapter, for Rewind, or with a month only that one. Asked for when it is
+    /// played, and by the card on Home.
+    /// </summary>
     [HttpGet("rewind")]
     public async Task<IActionResult> Rewind(
-        [FromQuery] int year, [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
+        [FromQuery] int year, [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct,
+        [FromQuery] int? month = null)
     {
         if (!userView.TryResolve(userId, out var target))
         {
             return Forbid();
         }
 
-        if (InvalidYear(year, utcOffsetMinutes) is { } invalid)
+        if (InvalidPeriod(year, month, utcOffsetMinutes) is { } invalid)
         {
             return invalid;
         }
 
-        return Ok(await rewind.GetAsync(target, year, utcOffsetMinutes, ct));
+        return Ok(await rewind.GetAsync(target, year, utcOffsetMinutes, ct, month));
     }
 
     /// <summary>Whether Home offers the caller a Rewind today, and where they left off.</summary>
@@ -175,7 +220,7 @@ public class StatsController(
         return Ok(await rewind.CardAsync(currentUser.UserId, utcOffsetMinutes, ct));
     }
 
-    /// <summary>Records how far the caller got with the year Home offers, or that they put its card away. Any other year is ignored.</summary>
+    /// <summary>Records how far the caller got with the year Home offers, or that they put its card away. Any other year only counts as played.</summary>
     [HttpPut("rewind/card/{year:int}")]
     public async Task<IActionResult> SaveRewindCard(
         int year, [FromQuery] int utcOffsetMinutes, [FromBody] RewindCardUpdate update, CancellationToken ct)
@@ -186,6 +231,11 @@ public class StatsController(
         }
 
         await rewind.SaveCardAsync(currentUser.UserId, year, utcOffsetMinutes, update, ct);
+        if (update.Page != null || update.Watched == true)
+        {
+            await rewind.SavePlayedAsync(currentUser.UserId, year, null, utcOffsetMinutes, ct);
+        }
+
         return NoContent();
     }
 
@@ -219,4 +269,41 @@ public class StatsController(
 
         return Ok(await library.GetGrowthAsync(from, to, utcOffsetMinutes, ct));
     }
+
+    /// <summary>The years and finished months there is a Rewind for, for the shelf at the end of Reading.</summary>
+    [HttpGet("rewind/shelf")]
+    public async Task<IActionResult> RewindShelf(
+        [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
+    {
+        if (!userView.TryResolve(userId, out var target))
+        {
+            return Forbid();
+        }
+
+        if (InvalidOffset(utcOffsetMinutes))
+        {
+            return this.Fail(localizer, "error.stats.utcOffsetOutOfRange");
+        }
+
+        return Ok(await rewind.ShelfAsync(target, utcOffsetMinutes, target == currentUser.UserId, ct));
+    }
+
+    /// <summary>The caller played this year or month, so its card on the shelf is no longer new.</summary>
+    [HttpPut("rewind/played/{year:int}")]
+    public async Task<IActionResult> RewindPlayed(
+        int year, [FromQuery] int? month, CancellationToken ct, [FromQuery] int utcOffsetMinutes = 0)
+    {
+        if (InvalidPeriod(year, month, utcOffsetMinutes) is { } invalid)
+        {
+            return invalid;
+        }
+
+        await rewind.SavePlayedAsync(currentUser.UserId, year, month, utcOffsetMinutes, ct);
+        return NoContent();
+    }
+
+    private IActionResult? InvalidPeriod(int year, int? month, int utcOffsetMinutes) =>
+        month is < 1 or > 12
+            ? this.Fail(localizer, "error.stats.dateOutOfRange")
+            : InvalidYear(year, utcOffsetMinutes);
 }

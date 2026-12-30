@@ -465,8 +465,17 @@ public class ProgressController(
             definition.Value(snapshot),
             tier < definition.Tiers.Count ? definition.Tiers[tier] : null,
             definition.Tiers,
-            unlockedAt);
+            unlockedAt,
+            ReachedAt: ReachedAt(definition, held),
+            TierNames: definition.Graded
+                ? [.. Enumerable.Range(1, definition.Tiers.Count).Select(t => localizer.AchievementTier(definition, t) ?? "")]
+                : null);
     }
+
+    /// <summary>The day of each tier. One earned by numbers alone, before its row is written, has none.</summary>
+    internal static List<DateTime?> ReachedAt(AchievementDefinition definition, IReadOnlyList<UserAchievement> held) =>
+        [.. Enumerable.Range(1, definition.Tiers.Count).Select(tier =>
+            held.FirstOrDefault(h => h.Key == definition.Key && h.Tier == tier)?.UnlockedAt)];
 
     /// <summary>
     /// The stored-row form, for the recent list. Null when this build no longer knows the
