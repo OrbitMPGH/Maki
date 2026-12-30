@@ -300,6 +300,233 @@ public sealed class ArtifactManifestCheckTests : IDisposable
         Assert.Equal(2, handler.ManifestRequests);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrebuiltIndexInstaller_CorruptEmbeddingsDb_BypassesGateAndRepairs(bool force)
+    {
+        var clock = new AdjustableTime(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+        var handler = new ETagHandler { ETag = "\"emb-v1\"" };
+        PublishPrebuilt(handler, clock.Now.UtcDateTime);
+
+        var vectorPath = Path.Combine(_dir, "embeddings.db");
+        var embOptions = new EmbeddingOptions(
+            _dir, vectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 8 });
+        var dumpOptions = new MangaBakaDumpOptions(Path.Combine(_dir, "mangabaka.db"), _dir);
+        var store = new EmbeddingStore(embOptions);
+        var cache = new VectorIndexCache(embOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance);
+        var status = new EmbeddingIndexStatus();
+
+        PrebuiltIndexInstaller MakeInstaller() => new(
+            new StubHttpClientFactory(handler), embOptions, store, cache, status, _settings,
+            NullLogger<PrebuiltIndexInstaller>.Instance)
+        {
+            Time = clock,
+        };
+
+        Assert.True((await MakeInstaller().InstallAsync(ct: CancellationToken.None)).Installed);
+        Assert.Equal(1, handler.ManifestRequests);
+        Assert.Equal(1, handler.ArtifactRequests);
+
+        // Corrupt embeddings.db inside the 12-hour freshness window.
+        SqliteConnection.ClearAllPools();
+        await File.WriteAllTextAsync(vectorPath, "corrupted sqlite bytes");
+        clock.Now = clock.Now.AddHours(1);
+
+        var repaired = await MakeInstaller().InstallAsync(force: force, ct: CancellationToken.None);
+        Assert.True(repaired.Installed, repaired.Reason);
+        Assert.Equal(2, handler.ManifestRequests);
+        Assert.Null(handler.SeenIfNoneMatch[^1]);
+        Assert.Equal(2, handler.ArtifactRequests);
+        Assert.Equal(1200, store.Count());
+    }
+
+    [Fact]
+    public async Task PrebuiltIndexInstaller_PrunedLocalIndex_InvalidatesEtagAndInstallsPublished()
+    {
+        var clock = new AdjustableTime(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+        var handler = new ETagHandler { ETag = "\"emb-1200\"" };
+        PublishPrebuilt(handler, clock.Now.UtcDateTime);
+
+        var vectorPath = Path.Combine(_dir, "embeddings.db");
+        var embOptions = new EmbeddingOptions(
+            _dir, vectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 8 });
+        var dumpOptions = new MangaBakaDumpOptions(Path.Combine(_dir, "mangabaka.db"), _dir);
+        var store = new EmbeddingStore(embOptions);
+        var cache = new VectorIndexCache(embOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance);
+        var status = new EmbeddingIndexStatus();
+
+        // Seed a local index with 1,300 rows (larger than the 1,200-row published manifest).
+        store.EnsureSchema();
+        var batch = new List<(long, string, float[])>(1300);
+        for (var i = 0; i < 1300; i++)
+        {
+            var vec = new float[8];
+            vec[i % 8] = 1f;
+            batch.Add((i + 1, $"local-{i}", vec));
+        }
+
+        store.UpsertBatch(batch);
+        store.SetModelVersion(EmbeddingModelProfile.Base.Version);
+        Assert.Equal(1300, store.Count());
+
+        PrebuiltIndexInstaller MakeInstaller() => new(
+            new StubHttpClientFactory(handler), embOptions, store, cache, status, _settings,
+            NullLogger<PrebuiltIndexInstaller>.Instance)
+        {
+            Time = clock,
+        };
+
+        // First check fetches manifest, sees 1,300 >= 1,200, and stamps ETag + local state.
+        var first = await MakeInstaller().InstallAsync(ct: CancellationToken.None);
+        Assert.False(first.Installed);
+        Assert.Equal(PrebuiltIndexInstaller.CurrentReason, first.Reason);
+        Assert.Equal(1, handler.ManifestRequests);
+        Assert.Equal(0, handler.ArtifactRequests);
+
+        // Warm check while still at 1,300 rows skips HTTP.
+        clock.Now = clock.Now.AddHours(1);
+        Assert.Equal(PrebuiltIndexInstaller.CurrentReason, (await MakeInstaller().InstallAsync(ct: CancellationToken.None)).Reason);
+        Assert.Equal(1, handler.ManifestRequests);
+
+        // Local index is pruned down to 1,100 rows while server keeps the exact same ETag.
+        store.PruneExcept(Enumerable.Range(1, 1100).Select(i => (long)i).ToList());
+        Assert.Equal(1100, store.Count());
+
+        // Even inside the freshness window (and without sending If-None-Match), the installer
+        // re-fetches the manifest and installs the 1,200-row published artifact.
+        var reinstalled = await MakeInstaller().InstallAsync(ct: CancellationToken.None);
+        Assert.True(reinstalled.Installed, reinstalled.Reason);
+        Assert.Equal(1200, reinstalled.RowCount);
+        Assert.Equal(2, handler.ManifestRequests);
+        Assert.Null(handler.SeenIfNoneMatch[^1]);
+        Assert.Equal(1, handler.ArtifactRequests);
+        Assert.Equal(1200, store.Count());
+    }
+
+    private sealed class StallingBodyContent : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            await Task.Delay(Timeout.InfiniteTimeSpan);
+
+        protected override async Task SerializeToStreamAsync(
+            Stream stream, TransportContext? context, CancellationToken cancellationToken) =>
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    private sealed class StallingBodyHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StallingBodyContent(),
+            });
+    }
+
+    [Fact]
+    public async Task FetchAsync_StalledManifestBody_TimesOutAsUnavailable()
+    {
+        using var handler = new StallingBodyHandler();
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(150) };
+        var clock = new AdjustableTime(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+
+        var result = await ArtifactManifestCheck.FetchAsync<PrebuiltIndexManifest>(
+            client, _settings, SettingKeys.RecommendationsPrebuiltGeneratedAt,
+            "https://example.test/manifest.json", hasLocalArtifact: false, force: false, clock, CancellationToken.None,
+            requireInstalledAt: false);
+
+        Assert.Equal(ArtifactManifestCheck.FetchStatus.Unavailable, result.Status);
+        Assert.IsType<TaskCanceledException>(result.Error);
+    }
+
+    private sealed class BlockingHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task FetchAsync_CallerCancellation_PropagatesOperationCanceledException()
+    {
+        using var handler = new BlockingHandler();
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        var clock = new AdjustableTime(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+        using var cts = new CancellationTokenSource();
+        cts.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ArtifactManifestCheck.FetchAsync<PrebuiltIndexManifest>(
+                client, _settings, SettingKeys.RecommendationsPrebuiltGeneratedAt,
+                "https://example.test/manifest.json", hasLocalArtifact: false, force: false, clock, cts.Token,
+                requireInstalledAt: false));
+    }
+
+    [Fact]
+    public async Task FetchAsync_BackwardsClockSkewAndMalformedStamps_DoNotSkipFresh()
+    {
+        var clock = new AdjustableTime(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+        var handler = new ETagHandler { ETag = "\"v1\"" };
+        PublishPrebuilt(handler, clock.Now.UtcDateTime);
+        using var client = new HttpClient(handler, disposeHandler: false);
+        const string url = "https://example.test/manifest.json";
+        const string key = SettingKeys.RecommendationsPrebuiltGeneratedAt;
+
+        // Record a valid stamp at 10:00 UTC, then move the clock backwards to 09:00 UTC.
+        await ArtifactManifestCheck.RecordCheckedAsync(_settings, key, url, "\"v1\"", clock, CancellationToken.None);
+        clock.Now = clock.Now.AddHours(-1);
+
+        var skewed = await ArtifactManifestCheck.FetchAsync<PrebuiltIndexManifest>(
+            client, _settings, key, url, hasLocalArtifact: true, force: false, clock, CancellationToken.None,
+            requireInstalledAt: false);
+        Assert.Equal(ArtifactManifestCheck.FetchStatus.NotModified, skewed.Status);
+        Assert.Equal(1, handler.ManifestRequests);
+        Assert.Equal("\"v1\"", handler.SeenIfNoneMatch[^1]);
+
+        // Legacy 3-line stamp remains parseable with null localState.
+        var threeLine = $"{clock.Now.UtcDateTime:O}\n{url}\n\"v1\"";
+        Assert.True(ArtifactManifestCheck.TryParseStamp(threeLine, out _, out var parsedUrl, out var parsedEtag, out var parsedState));
+        Assert.Equal(url, parsedUrl);
+        Assert.Equal("\"v1\"", parsedEtag);
+        Assert.Null(parsedState);
+
+        // Malformed stamps are rejected and bypass cache without sending If-None-Match.
+        string?[] malformed =
+        [
+            null,
+            "",
+            "   ",
+            "not-a-date\nhttps://example.test/manifest.json\n\"v1\"",
+            $"{clock.Now.UtcDateTime:O}",
+            $"{clock.Now.UtcDateTime:O}\n   \n\"v1\"",
+            $"{clock.Now.UtcDateTime:O}\n{url}\n\"v1\"\nstate\nextra-line",
+        ];
+
+        var expectedRequests = handler.ManifestRequests;
+        foreach (var bad in malformed)
+        {
+            Assert.False(ArtifactManifestCheck.TryParseStamp(bad, out _, out _, out _, out _));
+            await _settings.SetAsync(SettingKeys.ArtifactManifestCheckKey(key), bad);
+            var fetched = await ArtifactManifestCheck.FetchAsync<PrebuiltIndexManifest>(
+                client, _settings, key, url, hasLocalArtifact: true, force: false, clock, CancellationToken.None,
+                requireInstalledAt: false);
+            expectedRequests++;
+            Assert.Equal(ArtifactManifestCheck.FetchStatus.Fetched, fetched.Status);
+            Assert.Equal(expectedRequests, handler.ManifestRequests);
+            Assert.Null(handler.SeenIfNoneMatch[^1]);
+        }
+    }
+
     private void PublishPrebuilt(ETagHandler handler, DateTime generatedAt)
     {
         var path = Path.Combine(_dir, $"emb-src-{Guid.NewGuid():N}.db");

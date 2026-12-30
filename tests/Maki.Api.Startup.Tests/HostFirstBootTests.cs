@@ -1,5 +1,7 @@
 using Maki.Api.Tests;
+using Maki.Data;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Maki.Api.Startup.Tests;
 
@@ -64,7 +66,13 @@ public sealed class HostFirstBootTests
         using var dir = new IsolatedConfigDir(seedDatabase: false);
         using (var factory = new WebApplicationFactory<Program>())
         {
-            _ = factory.Services;
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var check = StartupMigrations.Check(db.Database, abandonedLock: false);
+            Assert.True(check.UsedFastPath);
+            Assert.False(check.FreshDatabase);
+            Assert.Empty(check.Pending);
+            Assert.Empty(check.NewerThanBuild);
         }
 
         var backupDir = Path.Combine(dir.Path, "backups");
@@ -100,7 +108,13 @@ public sealed class HostFirstBootTests
         // Second boot starts warm against the up-to-date database.
         using (var warm = ConfigDirCollection.CreateQuietFactory())
         {
-            _ = warm.Services;
+            using var scope = warm.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var check = StartupMigrations.Check(db.Database, abandonedLock: false);
+            Assert.True(check.UsedFastPath);
+            Assert.False(check.FreshDatabase);
+            Assert.Empty(check.Pending);
+            Assert.Empty(check.NewerThanBuild);
         }
 
         var backupDir = Path.Combine(dir.Path, "backups");

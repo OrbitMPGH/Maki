@@ -1,4 +1,7 @@
+using System.Data;
 using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Maki.Api.Auth;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
@@ -15,11 +18,122 @@ namespace Maki.Api.Tests;
 
 public sealed class StartupMigrationsAndRepairsTests : IDisposable
 {
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly CountingSqliteConnection _connection = new("DataSource=:memory:");
 
     public StartupMigrationsAndRepairsTests() => _connection.Open();
 
     public void Dispose() => _connection.Dispose();
+
+    private sealed class CountingSqliteConnection(string connectionString) : SqliteConnection(connectionString)
+    {
+        public List<string> ExecutedCommands { get; } = [];
+
+        protected override DbCommand CreateDbCommand() =>
+            new CountingDbCommand(base.CreateDbCommand(), ExecutedCommands);
+    }
+
+    private sealed class CountingDbCommand(DbCommand inner, List<string> log) : DbCommand
+    {
+        [AllowNull]
+        public override string CommandText
+        {
+            get => inner.CommandText;
+            set => inner.CommandText = value;
+        }
+
+        public override int CommandTimeout
+        {
+            get => inner.CommandTimeout;
+            set => inner.CommandTimeout = value;
+        }
+
+        public override CommandType CommandType
+        {
+            get => inner.CommandType;
+            set => inner.CommandType = value;
+        }
+
+        public override bool DesignTimeVisible
+        {
+            get => inner.DesignTimeVisible;
+            set => inner.DesignTimeVisible = value;
+        }
+
+        public override UpdateRowSource UpdatedRowSource
+        {
+            get => inner.UpdatedRowSource;
+            set => inner.UpdatedRowSource = value;
+        }
+
+        protected override DbConnection? DbConnection
+        {
+            get => inner.Connection;
+            set => inner.Connection = value;
+        }
+
+        protected override DbParameterCollection DbParameterCollection => inner.Parameters;
+
+        protected override DbTransaction? DbTransaction
+        {
+            get => inner.Transaction;
+            set => inner.Transaction = value;
+        }
+
+        public override void Cancel() => inner.Cancel();
+
+        public override int ExecuteNonQuery()
+        {
+            log.Add(inner.CommandText);
+            return inner.ExecuteNonQuery();
+        }
+
+        public override Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken)
+        {
+            log.Add(inner.CommandText);
+            return inner.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        public override object? ExecuteScalar()
+        {
+            log.Add(inner.CommandText);
+            return inner.ExecuteScalar();
+        }
+
+        public override Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken)
+        {
+            log.Add(inner.CommandText);
+            return inner.ExecuteScalarAsync(cancellationToken);
+        }
+
+        public override void Prepare() => inner.Prepare();
+
+        protected override DbParameter CreateDbParameter() => inner.CreateParameter();
+
+        protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
+        {
+            log.Add(inner.CommandText);
+            return inner.ExecuteReader(behavior);
+        }
+
+        protected override Task<DbDataReader> ExecuteDbDataReaderAsync(
+            CommandBehavior behavior, CancellationToken cancellationToken)
+        {
+            log.Add(inner.CommandText);
+            return inner.ExecuteReaderAsync(behavior, cancellationToken);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
 
     private sealed class CountingInterceptor : DbCommandInterceptor
     {
@@ -172,14 +286,61 @@ public sealed class StartupMigrationsAndRepairsTests : IDisposable
         // Empty service provider proves zero repair services are even resolved when all markers exist.
         var emptyServices = new ServiceCollection().BuildServiceProvider();
 
+        _connection.ExecutedCommands.Clear();
         var present = await StartupRepairs.LoadPresentMarkersAsync(db, CancellationToken.None);
         await StartupRepairs.RunBeforeCoverRepointAsync(emptyServices, present, CancellationToken.None);
         await StartupRepairs.RunAfterShortlistRekeyAsync(emptyServices, present, CancellationToken.None);
 
         Assert.Equal(StartupRepairs.AllMarkerKeys.Length, present.Count);
-        // LoadPresentMarkersAsync executes one parameterized SQL query directly on the connection,
-        // so zero per-service EF Core marker queries are compiled or executed.
+        // LoadPresentMarkersAsync executes exactly one parameterized SQL command directly on the
+        // connection, with zero per-service EF Core marker queries compiled or executed.
+        Assert.Single(_connection.ExecutedCommands);
         Assert.Empty(interceptor.Queries);
+    }
+
+    [Fact]
+    public void StartupRepairs_AllMarkerKeys_MatchesEveryStartupRepairServiceMarkerKey()
+    {
+        Type[] repairServices =
+        [
+            typeof(StatsBackfillService),
+            typeof(UpgradeProfileSeeder),
+            typeof(SourceQualitySeeder),
+            typeof(ReadingSessionBackfillService),
+            typeof(SeriesCompletionBackfillService),
+            typeof(SeriesIdentityRepairService),
+            typeof(ImportPathRepairService),
+            typeof(OidcLoginIssuerRepairService),
+            typeof(ChapterFileDuplicateRepairService),
+            typeof(BaoziChapterRenumberRepairService),
+            typeof(TapasChapterRenumberRepairService),
+        ];
+
+        // Also scan Maki.Api so a new startup repair service with a public *MarkerKey constant cannot slip by.
+        var discoveredTypes = typeof(StartupRepairs).Assembly
+            .GetTypes()
+            .Where(t => t.GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Any(f => f.IsLiteral && f.FieldType == typeof(string)
+                    && f.Name.EndsWith("MarkerKey", StringComparison.Ordinal)
+                    && f.Name != "PreviousMarkerKey"))
+            .ToHashSet();
+
+        Assert.Equal(repairServices.ToHashSet(), discoveredTypes);
+
+        var expectedKeys = repairServices
+            .SelectMany(t => t.GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(f => f.IsLiteral && f.FieldType == typeof(string)
+                    && f.Name.EndsWith("MarkerKey", StringComparison.Ordinal)
+                    && f.Name != "PreviousMarkerKey")
+                .Select(f => (string)f.GetRawConstantValue()!))
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToArray();
+
+        var actualKeys = StartupRepairs.AllMarkerKeys
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(expectedKeys, actualKeys);
     }
 
     [Fact]
@@ -205,11 +366,13 @@ public sealed class StartupMigrationsAndRepairsTests : IDisposable
         services.AddSingleton<OidcLoginIssuerRepairService>();
         using var provider = services.BuildServiceProvider();
 
+        _connection.ExecutedCommands.Clear();
         var present = await StartupRepairs.LoadPresentMarkersAsync(db, CancellationToken.None);
         await StartupRepairs.RunBeforeCoverRepointAsync(provider, present, CancellationToken.None);
         await StartupRepairs.RunAfterShortlistRekeyAsync(provider, present, CancellationToken.None);
 
         // OIDC authority is empty, so RunAfterMarkerCheckAsync postpones without re-querying AppConfig.
+        Assert.Single(_connection.ExecutedCommands);
         Assert.Empty(interceptor.Queries);
     }
 

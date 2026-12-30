@@ -332,7 +332,12 @@ public class DiscoverService(
 
     private static readonly string BuildIdentity = ComputeRailsIdentity();
 
-    private static string ComputeRailsIdentity()
+    /// <summary>
+    /// Stable hash of the rail layout and depth specification. Changes to browse query ordering,
+    /// rating filters, or wire trimming in <see cref="SlimForCache"/> require bumping
+    /// <see cref="SnapshotFormats.Rails"/> as well.
+    /// </summary>
+    internal static string ComputeRailsIdentity()
     {
         var spec = string.Create(
             CultureInfo.InvariantCulture,

@@ -4,7 +4,7 @@ using Maki.Core.Entities;
 namespace Maki.Metadata.MangaBaka;
 
 /// <summary>What a set of rails was built from.</summary>
-/// <param name="Source">The dump file and the build that read it.</param>
+/// <param name="Source">The dump file, <see cref="SnapshotFormats.Rails"/>, and the rail spec identity.</param>
 /// <param name="Day">The UTC day, which only the New rail depends on: it leaves out dates after today.</param>
 public sealed record BrowseRailStamp(string Source, string Day);
 
@@ -16,8 +16,9 @@ public sealed record SavedBrowseRail(
 /// The shared Discover rails written beside the catalogue snapshot, so a restart does not scan a cold
 /// dump for rails it had already built.
 /// <para>
-/// A file is read only under the same dump file and the same build. With the day it was built on, which
-/// comes back with it, those are all the rails depend on.
+/// A file is read only under the same dump file, <see cref="SnapshotFormats.Rails"/>, and caller rail
+/// spec identity so saved rails survive unrelated updates. With the day it was built on, which comes
+/// back with it, those are all the rails depend on.
 /// </para>
 /// </summary>
 public sealed class BrowseRailFile(MangaBakaDumpOptions options)
@@ -31,7 +32,7 @@ public sealed class BrowseRailFile(MangaBakaDumpOptions options)
             $"{Path.GetFileNameWithoutExtension(options.DatabasePath)}.{name}.rails");
 
     /// <summary>What rails built right now depend on, or null without a dump.</summary>
-    /// <param name="build">Identity of the caller's own build, which decides the rail list.</param>
+    /// <param name="build">Stable identity of the caller's rail specification (such as rail list and depth).</param>
     public BrowseRailStamp? CurrentStamp(string build)
     {
         if (string.IsNullOrEmpty(options.DatabasePath))

@@ -136,9 +136,12 @@ public class PrebuiltIndexInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
+        var localRowCount = 0;
+        var hasLocalArtifact = !force && HasValidLocalIndex(out localRowCount);
+        var localState = hasLocalArtifact ? FormatLocalState(localRowCount, options.ModelVersion) : null;
         var fetch = await ArtifactManifestCheck.FetchAsync<PrebuiltIndexManifest>(
             client, settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifestUrl,
-            hasLocalArtifact: HasValidLocalIndex(), force, Time, ct, requireInstalledAt: false);
+            hasLocalArtifact: hasLocalArtifact, force, Time, ct, requireInstalledAt: false, localState: localState);
         if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
             return new PrebuiltIndexResult(false, CurrentReason);
@@ -183,7 +186,8 @@ public class PrebuiltIndexInstaller(
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
             await ArtifactManifestCheck.RecordCheckedAsync(
-                settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
+                settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifestUrl, fetch.ETag, Time, ct,
+                localState: localState);
             return new PrebuiltIndexResult(false, CurrentReason);
         }
 
@@ -249,7 +253,8 @@ public class PrebuiltIndexInstaller(
             }
 
             await ArtifactManifestCheck.RecordInstalledAsync(
-                settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
+                settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct,
+                localState: FormatLocalState(rows, options.ModelVersion));
 
             logger.LogInformation("Installed the prebuilt embedding index ({Rows} series)", rows);
             return new PrebuiltIndexResult(true, "install.prebuiltIndex.installed", rows, new { rows });
@@ -267,10 +272,38 @@ public class PrebuiltIndexInstaller(
         }
     }
 
-    private bool HasValidLocalIndex() =>
-        store.HasAnySource
-        && store.Count() >= MinRows
-        && string.Equals(store.GetModelVersion(), options.ModelVersion, StringComparison.OrdinalIgnoreCase);
+    private static string FormatLocalState(long rowCount, string modelVersion) =>
+        string.Create(CultureInfo.InvariantCulture, $"{rowCount}:{modelVersion}");
+
+    private bool HasValidLocalIndex(out int localRowCount)
+    {
+        localRowCount = 0;
+        if (!store.HasAnySource)
+        {
+            return false;
+        }
+
+        try
+        {
+            var count = store.Count();
+            if (count < MinRows)
+            {
+                return false;
+            }
+
+            if (!string.Equals(store.GetModelVersion(), options.ModelVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            localRowCount = count;
+            return true;
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// True when the published artifact is newer than what we installed, or when the local index
@@ -279,16 +312,27 @@ public class PrebuiltIndexInstaller(
     /// </summary>
     private async Task<bool> IsNewerThanLocalAsync(PrebuiltIndexManifest manifest, CancellationToken ct)
     {
-        var localCount = store.Count();
-        if (localCount < MinRows)
+        int localCount;
+        string? modelVersion;
+        try
         {
-            return true; // nothing worth keeping
+            localCount = store.Count();
+            if (localCount < MinRows)
+            {
+                return true; // nothing worth keeping
+            }
+
+            // Vectors from another model rank as noise against this model's queries, however many there
+            // are and whenever they were installed.
+            store.EnsureSchema();
+            modelVersion = store.GetModelVersion();
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException)
+        {
+            return true;
         }
 
-        // Vectors from another model rank as noise against this model's queries, however many there
-        // are and whenever they were installed.
-        store.EnsureSchema();
-        if (!string.Equals(store.GetModelVersion(), options.ModelVersion, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(modelVersion, options.ModelVersion, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }

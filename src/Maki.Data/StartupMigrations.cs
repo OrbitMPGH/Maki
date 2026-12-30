@@ -99,7 +99,7 @@ public static class StartupMigrations
         return true;
     }
 
-    internal static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known)
+    public static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known)
     {
         var newest = known.Max(StringComparer.OrdinalIgnoreCase);
         return applied.Where(id => StringComparer.OrdinalIgnoreCase.Compare(id, newest) > 0)
