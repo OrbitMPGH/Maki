@@ -168,6 +168,11 @@ msgstr ""
 msgid "{0, plural, one {{1} of # file} other {{2} of # files}}"
 msgstr "{0, plural, other {{1} / # 个文件{2, select, other {}}}}"
 
+#. placeholder {0}: item.unreadChapters
+#: src/components/palette/seriesRows.ts
+msgid "{0, plural, one {{chapter}, # unread} other {{chapter}, # unread}}"
+msgstr ""
+
 #. placeholder {0}: example.spanDays
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -346,9 +351,11 @@ msgid "{0, plural, one {# chapter, {size}} other {# chapters, {size}}}"
 msgstr ""
 
 #. placeholder {0}: Math.round(row.value)
+#. placeholder {0}: Number(a.slice(1))
 #. placeholder {0}: g.chapters
-#. placeholder {0}: goal.target
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/palette/PaletteRows.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -1498,10 +1505,18 @@ msgstr ""
 msgid "{a} and {b} readers"
 msgstr "{a} 和 {b} 的读者"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "{a} min"
+msgstr ""
+
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
 msgid "{a} readers"
 msgstr "{a} 的读者"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{aboveLabel} read"
+msgstr ""
 
 #: src/pages/stats/charts/LeanBars.tsx
 #, fuzzy
@@ -1782,10 +1797,18 @@ msgstr "{chapter} 已读完"
 msgid "{chapter} finished · {next} is next"
 msgstr "{chapter} 已读完 · 接下来是 {next}"
 
+#: src/components/palette/askedRows.ts
+msgid "{chapter} isn't on disk"
+msgstr ""
+
 #: src/components/series/LastPagesStrip.tsx
 #, fuzzy
 msgid "{chapter}, {share} in"
 msgstr "{chapter}，占比 {share}"
+
+#: src/components/palette/seriesRows.ts
+msgid "{chapter}, new today"
+msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -1796,6 +1819,10 @@ msgstr "{chapter}，第 {page} 页"
 #, fuzzy
 msgid "{chapter}, page {page} of {pageCount}"
 msgstr "{chapter}，第 {page} 页，共 {pageCount} 页"
+
+#: src/components/palette/seriesRows.ts
+msgid "{chapter}, page {pageNumber} of {pageCount}"
+msgstr "{chapter}，第 {pageNumber} 页，共 {pageCount} 页"
 
 #: src/pages/health/FileReview.tsx
 msgid "{chapterCount, plural, one {{chapters} still reads from this file, so it shows as downloaded but cannot be opened.} other {{chapters} still read from this file, so they show as downloaded but cannot be opened.}}"
@@ -1822,10 +1849,12 @@ msgstr ""
 msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
 msgstr "{chapterCount, plural, other {移除 # 个章节}}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} can't be opened"
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} has no file here"
 msgstr ""
@@ -1834,6 +1863,10 @@ msgstr ""
 #, fuzzy
 msgid "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
 msgstr "{chapterLabel}，第 {pageNumber} 页，高 {pageHeight} 像素"
+
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "{chapterLeft} left"
+msgstr "剩余 {chapterLeft}"
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -1961,12 +1994,12 @@ msgstr "{chaptersMin}–{chaptersMax} 章"
 msgid "{chaptersRead, plural, one {# chapter in total.} other {# chapters in total.}}"
 msgstr "{chaptersRead, plural, other {共 # 个章节。}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}，系列共需 {seriesWantedCount} 个"
@@ -2037,6 +2070,10 @@ msgstr ""
 msgid "{count, plural, one {{names} didn't respond, so its reviews are missing for now.} other {{names} didn't respond, so their reviews are missing for now.}}"
 msgstr ""
 
+#: src/components/palette/askedRows.ts
+msgid "{count, plural, one {{title}, marks # chapter} other {{title}, marks # chapters}}"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "{count, plural, one {# anime you scored well} other {# anime you scored well}}"
@@ -2067,7 +2104,9 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, other {# 个想要的章节}}"
 
 #: src/components/needsYou/describe.ts
+#: src/lib/sittingText.ts
 #: src/pages/activity/QueueHistory.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, other {# 章}}"
@@ -2157,6 +2196,10 @@ msgstr ""
 msgid "{count, plural, one {# ignored} other {# ignored}}"
 msgstr "{count, plural, other {已忽略 # 个}}"
 
+#: src/components/palette/placeRows.ts
+msgid "{count, plural, one {# issue to look at} other {# issues to look at}}"
+msgstr ""
+
 #: src/pages/settings/ServerOverview.tsx
 msgid "{count, plural, one {# job runs by itself.} other {# jobs run by themselves.}} <0>See them on Health</0>"
 msgstr ""
@@ -2235,6 +2278,10 @@ msgstr ""
 #, fuzzy
 msgid "{count, plural, one {# replacement} other {# replacements}}"
 msgstr "{count, plural, other {# 项替换}}"
+
+#: src/components/palette/placeRows.ts
+msgid "{count, plural, one {# request waits for you} other {# requests wait for you}}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -2499,6 +2546,10 @@ msgstr ""
 #, fuzzy
 msgid "{count, plural, one {Show all # operation} other {Show all # operations}}"
 msgstr "{count, plural, other {显示全部 # 项操作}}"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "{count, plural, one {Start, # chapter} other {Start, # chapters}}"
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -2939,6 +2990,10 @@ msgstr "{exposed} 已在别处阅读或观看"
 msgid "{failed, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{failed, plural, other {# 个下载失败}}"
 
+#: src/components/QueueActions.tsx
+msgid "{failed, plural, one {# failed download} other {# failed downloads}}"
+msgstr ""
+
 #: src/components/ActivityButton.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr ""
@@ -3145,10 +3200,12 @@ msgid "{formatName} {stopName}"
 msgstr "{formatName} {stopName}"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 msgid "{forwardKey} or Space opens it, Esc goes back to the page."
 msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{forwardKey} or Space opens it, Esc goes back to the series."
 msgstr "按 {forwardKey} 或空格键打开，按 Esc 返回系列。"
@@ -3171,6 +3228,10 @@ msgstr ""
 
 #: src/components/needsYou/describe.ts
 msgid "{free} free, {share}% of it"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "{fresh, plural, one {Catch up, # new} other {Catch up, # new}}"
 msgstr ""
 
 #: src/components/EditChaptersModal.tsx
@@ -3254,6 +3315,14 @@ msgstr "{groupSize, plural, other {与同类型中最受欢迎的 # 个系列相
 #, fuzzy
 msgid "{groupSize, plural, one {Compared with the # most popular series.} other {Compared with the # most popular series.}}"
 msgstr "{groupSize, plural, other {与最受欢迎的 # 个系列相比。}}"
+
+#: src/components/palette/seriesRows.ts
+msgid "{have, plural, one {# chapter, not started} other {# chapters, not started}}"
+msgstr ""
+
+#: src/components/palette/seriesRows.ts
+msgid "{have, plural, one {# chapter, read} other {# chapters, all read}}"
+msgstr ""
 
 #: src/components/ui/CoverCard.tsx
 #, fuzzy
@@ -3522,7 +3591,7 @@ msgid "{label} - page {pageNumber}"
 msgstr "{label} - 第 {pageNumber} 页"
 
 #. A button tooltip followed by the keyboard key that does the same
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "{label} ({key})"
 msgstr "{label}（{key}）"
@@ -3723,6 +3792,10 @@ msgstr "{left, plural, other {剩余 #}}，约 {eta}"
 
 #: src/components/home/AnimeResumeRail.tsx
 msgid "{left, plural, one {# more} other {# more}}"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "{left, plural, one {Go on, # left} other {Go on, # left}}"
 msgstr ""
 
 #: src/pages/health/useFilesTab.ts
@@ -3926,6 +3999,10 @@ msgstr "{minutes, plural, other {每 # 分钟}}"
 
 #: src/pages/settings/ServerOverview.tsx
 msgid "{minutes, plural, one {Running for # minute} other {Running for # minutes}}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{minutes} min"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -4421,10 +4498,19 @@ msgstr "{newChapterCount, plural, other {新增 #}}"
 msgid "{newChapters, plural, one {+# chapter} other {+# chapters}}"
 msgstr "{newChapters, plural, other {+# 个章节}}"
 
+#: src/components/palette/useDoer.ts
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "{newChapters, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
+msgstr "{newChapters, plural, other {已刷新，新增 # 个章节}}"
+
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "{newCount, plural, one {# new} other {# new}}"
 msgstr "{newCount, plural, other {新增 #}}"
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{nextTitle}, {own}"
+msgstr "{nextTitle}，{own}"
 
 #: src/pages/rewind/scenes/time.tsx
 msgid "{nights, plural, one {full night of sleep} other {full nights of sleep}}"
@@ -4570,6 +4656,7 @@ msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, other {# 页，{name}}}"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
@@ -4729,6 +4816,10 @@ msgstr "{queued, plural, other {正在后台自动匹配 # 个系列。}}"
 msgid "{queued, plural, one {Looking for sources for # series} other {Looking for sources for # series}}"
 msgstr ""
 
+#: src/components/palette/useDoer.ts
+msgid "{queued, plural, one {Queued # chapter} other {Queued # chapters}}"
+msgstr "{queued, plural, other {已将 # 个章节加入队列}}"
+
 #: src/components/series/restoreToast.tsx
 #, fuzzy
 msgid "{queued, plural, one {Queued # removed chapter} other {Queued # removed chapters}}"
@@ -4801,6 +4892,14 @@ msgstr "{ratingName}，页面已隐藏"
 #, fuzzy
 msgid "{ratio} times as fast as ONNX Runtime on this server."
 msgstr "在此服务器上的速度是 ONNX Runtime 的 {ratio} 倍。"
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{read} in {time}"
+msgstr ""
+
+#: src/components/palette/seriesRows.ts
+msgid "{read} of {have} chapters read"
+msgstr ""
 
 #: src/components/settings/ProgressSection.tsx
 msgid "{read} of {wanted}"
@@ -5277,17 +5376,12 @@ msgstr ""
 msgid "{series}: {detail}"
 msgstr ""
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, other {已读 {chaptersRead}/# 章}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-msgstr "{seriesChapterCount, plural, other {已读 {chaptersRead}/#}}"
-
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {all # read} other {all # read}}"
 msgstr "{seriesChapterCount, plural, other {已全部读完 # 章}}"
@@ -5321,7 +5415,7 @@ msgstr "{seriesTotalCount, plural, other {{coverBytesLabel}，{coversMissingLabe
 msgid "{seriesTotalCount, plural, one {This re-downloads the poster for the # series, one metadata lookup and one image each. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.} other {This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.}}"
 msgstr "{seriesTotalCount, plural, other {这会为全部 # 个系列重新下载海报，每个系列需要一次元数据查询和一张图片。系列较多的资料库可能要运行几分钟。如果只是修复加载失败的封面，请改用「重建缺失项」。}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesWantedCount, plural, one {# in series} other {# in series}}"
 msgstr "{seriesWantedCount, plural, other {系列中有 # 个}}"
@@ -5552,6 +5646,14 @@ msgstr "{sourceName}的每个系列只提供一种语言，因此无需筛选。
 msgid "{sources, plural, one {Measuring # source on chapters {chapters}} other {Measuring # sources on chapters {chapters}}}"
 msgstr "{sources, plural, other {正在对 # 个来源测量第 {chapters} 章}}"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{span}, about {length}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{span}, from page {page}"
+msgstr ""
+
 #: src/pages/health/BulkDeleteModal.tsx
 msgid "{spareCount, plural, one {# spare copy} other {# spare copies}}"
 msgstr ""
@@ -5772,6 +5874,14 @@ msgstr ""
 msgid "{title}, back to the top"
 msgstr ""
 
+#: src/components/palette/askedRows.ts
+msgid "{title}, nothing left to mark"
+msgstr ""
+
+#: src/components/palette/askedRows.ts
+msgid "{title}, page {page} of {pageCount}"
+msgstr "{title}，第 {page} 页，共 {pageCount} 页"
+
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{title}, stopped {stopped} in"
@@ -5809,6 +5919,14 @@ msgstr "{total, plural, other {{completed}/# 个文件已检查}}"
 
 #: src/pages/health/SeriesRows.tsx
 msgid "{total, plural, one {{listed} of # file} other {{listed} of # files}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series, about {length} left} other {{position} of # series, about {length} left}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series} other {{position} of # series}}"
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -5992,6 +6110,10 @@ msgstr "{turnedOn, plural, other {已开启 # 个}}"
 msgid "{type} outside action and romance"
 msgstr "动作和恋爱之外的 {type}"
 
+#: src/components/palette/askedRows.ts
+msgid "{typedLabel} isn't in the list"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "{typeLabel} (another profile)"
@@ -6111,6 +6233,7 @@ msgstr ""
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
 msgstr "{updated, plural, other {已更新 # 个文件}}"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/series/useChapterActions.ts
 msgid "{updated, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
 msgstr ""
@@ -6235,6 +6358,10 @@ msgstr "{waited, plural, other {# 个标题已等待超过六个月。}}"
 #, fuzzy
 msgid "{waiting, plural, one {# chapter left} other {# chapters left}}"
 msgstr "{waiting, plural, other {还剩 # 章}}"
+
+#: src/components/palette/actions.ts
+msgid "{waiting, plural, one {# download queued} other {# downloads queued}}"
+msgstr ""
 
 #: src/pages/health/RunningPanel.tsx
 #, fuzzy
@@ -6442,10 +6569,46 @@ msgstr "{days, plural, other {持续 # 天，阅读}}<0>{chapters, plural, other
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "{days, plural, other {持续 # 天，阅读}}<0>{chapters, plural, other {# 章}}</0><1>，其中大多在 <2>{hour}</2> 之后</1>。{trend}"
 
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> opens the series"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> reads"
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "<0>{downloadedCount}/{total}</0> downloaded"
 msgstr "已下载 <0>{downloadedCount}/{total}</0>"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> does it"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> opens"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> opens the series"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> reads"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> shows the choices"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{escape}</0> closes"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{escape}</0> goes back"
+msgstr ""
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -6480,6 +6643,10 @@ msgstr "此实例的环境中设置了 <0>MAKI_ALLOW_LOCAL_LOGIN</0>，因此无
 #, fuzzy
 msgid "<0>Seen elsewhere</0> stops a title being recommended without changing taste."
 msgstr "<0>在其他地方看过</0> 会停止推荐标题，但不会改变品味。"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>Tab</0> more"
+msgstr ""
 
 #: src/pages/rewind/scenes/type.tsx
 msgid "<0>The after-dinner</0> binge reader"
@@ -6595,6 +6762,10 @@ msgstr "1（最低）到 5（最高）。"
 
 #: src/components/needsYou/describe.ts
 msgid "1 download"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "1 hour"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -7712,7 +7883,7 @@ msgstr "穿着张扬 gyaru 风格、皮肤白皙的年轻女子。"
 msgid "a zip"
 msgstr "zip 压缩包"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {chapterLeft} left in this chapter"
 msgstr "本章还剩约 {chapterLeft}"
@@ -7737,6 +7908,10 @@ msgstr "之后约 {expected}。"
 msgid "about {hourPhrase} {restPhrase} left"
 msgstr "还剩约 {hourPhrase} {restPhrase}"
 
+#: src/components/home/CatchUp.tsx
+msgid "about {length}"
+msgstr ""
+
 #: src/components/series/SeriesReadingPanel.tsx
 #: src/pages/series/text.tsx
 #, fuzzy
@@ -7748,7 +7923,7 @@ msgstr "约 {readingTime}"
 msgid "About {seconds} s a page with Maki 2x."
 msgstr "使用 Maki 2x 时，每页约 {seconds} 秒。"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {seriesLeft} left in the series"
 msgstr "本系列还剩约 {seriesLeft}"
@@ -8006,6 +8181,7 @@ msgstr "在章节格式中加入 {chapterLanguageToken} 以区分它们。"
 msgid "Add {name}"
 msgstr "添加 {name}"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
 msgid "Add {title}"
@@ -8127,7 +8303,7 @@ msgstr "添加推荐栏"
 msgid "Add rule"
 msgstr "添加规则"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/useRows.ts
 #: src/components/settings/UsersSection.tsx
 #: src/nav.ts
 #: src/pages/AddSeriesPage.tsx
@@ -8173,6 +8349,11 @@ msgstr "将未读系列添加为待读"
 #, fuzzy
 msgid "Add user"
 msgstr "添加用户"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "add, new series"
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -8618,6 +8799,7 @@ msgid "Already on your shelf, so your own reading counts instead"
 msgstr "已在你的书架上，因此改为计算你的阅读记录"
 
 #: src/api/upgrades.ts
+#: src/components/palette/useDoer.ts
 #, fuzzy
 msgid "Already queued"
 msgstr "已在队列中"
@@ -9323,9 +9505,10 @@ msgctxt "series"
 msgid "Archive series"
 msgstr "归档系列"
 
-#: src/components/CommandPalette.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/LibraryShelves.tsx
+#: src/components/palette/placeRows.ts
+#: src/components/palette/seriesRows.ts
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesWindows.tsx
@@ -9552,7 +9735,8 @@ msgid "Auto-removed"
 msgstr "已自动移除"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Auto-scroll"
 msgstr "自动滚动"
@@ -9673,6 +9857,7 @@ msgstr "已避开"
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/components/palette/PaletteBody.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
 #: src/components/TagBrowserModal.tsx
@@ -9726,6 +9911,10 @@ msgstr "返回 {previousTitle}"
 msgid "Back to {title} in your library"
 msgstr "返回资料库中的 {title}"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Back to <0>{passedTitle}</0>"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Back to Discover"
@@ -9748,6 +9937,7 @@ msgstr "返回资料库"
 msgid "Back to rules"
 msgstr "返回规则"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 #: src/pages/reader/useReaderBack.ts
@@ -9794,6 +9984,7 @@ msgstr ""
 msgid "Back to this week"
 msgstr "返回本周"
 
+#: src/components/palette/actions.ts
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Back up now"
@@ -9805,6 +9996,8 @@ msgid "Back up on a schedule"
 msgstr "定时备份"
 
 #: src/components/AppearancePicker.tsx
+#: src/components/palette/actions.ts
+#: src/components/palette/PaletteBody.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/registry.ts
@@ -9814,6 +10007,15 @@ msgstr "背景"
 
 #: src/components/AppearanceAnnouncementModal.tsx
 msgid "Background and accent colour are now picked separately. Tinted black is the new default; pick Night to keep the old look. Both are under Settings, Preferences."
+msgstr ""
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Background changed"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "background, theme, dark, light, dark mode, light mode, night mode"
 msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -9841,6 +10043,7 @@ msgstr "备份与恢复"
 msgid "Backup and cache tools"
 msgstr "备份和缓存工具"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Backup created"
@@ -9864,6 +10067,11 @@ msgstr ""
 #, fuzzy
 msgid "Backup taken"
 msgstr "已完成备份"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "backup, back up, back up now, save a backup"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -10036,7 +10244,7 @@ msgstr "低于该系列的升级截止线"
 msgid "Beside it"
 msgstr "放在旁边"
 
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Beside the page"
 msgstr "页面旁"
@@ -10188,8 +10396,12 @@ msgstr "浅粉色"
 msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
 msgstr "附加页面，如短小的搞笑段子、速写或作者留言，通常位于卷末。"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "Bookmark"
+msgstr ""
+
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmark this page"
 msgstr "为此页添加书签"
@@ -10199,7 +10411,8 @@ msgstr "为此页添加书签"
 msgid "Bookmarks added"
 msgstr "已添加书签"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmarks need a connection"
 msgstr "书签需要联网"
@@ -10732,6 +10945,10 @@ msgstr "第 {firstFrom}–{covered} 章，共 {totalChapters} 章"
 msgid "ch. {firstFrom}+"
 msgstr "第 {firstFrom} 章起"
 
+#: src/lib/sittingText.ts
+msgid "Ch. {from} to {to}"
+msgstr "第 {from} 至 {to} 章"
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "ch. {from}–{to}"
@@ -11007,6 +11224,10 @@ msgstr "第 {chapterNumber} 章，{spokenState}"
 msgid "Chapter {gapFrom} isn't downloaded, so this skips it."
 msgstr "第 {gapFrom} 章尚未下载，将跳过该章。"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapter {gapFrom} of {seriesTitle} isn't downloaded."
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Chapter {n}"
@@ -11088,6 +11309,8 @@ msgstr "{label} 的章节语言"
 msgid "Chapter languages"
 msgstr "章节语言"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
 msgid "Chapter list"
@@ -11174,6 +11397,11 @@ msgstr "章节已升级"
 msgid "chapter, at {firstTime}"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "chapter 54".
+#: src/components/palette/words.ts
+msgid "chapter, ch, chap"
+msgstr ""
+
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
 msgid "chapters"
@@ -11186,11 +11414,16 @@ msgstr "章节"
 #: src/components/library/libraryColumns.ts
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/askedRows.ts
+#: src/components/palette/seriesRows.ts
 #: src/components/RequestForm.tsx
 #: src/components/series/ChapterRangeBar.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ChapterList.tsx
+#: src/pages/reader/ChapterListWindow.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -11214,6 +11447,10 @@ msgstr "第 {firstShown} 到 {lastShown} 章，共 {count} 章"
 #, fuzzy
 msgid "Chapters {gapFrom} to {gapTo} aren't downloaded, so this skips them."
 msgstr "第 {gapFrom} 到 {gapTo} 章尚未下载，将跳过这些章节。"
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapters {gapFrom} to {gapTo} of {seriesTitle} aren't downloaded."
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -11426,6 +11663,10 @@ msgstr "聊天 ID"
 msgid "Check"
 msgstr "检查"
 
+#: src/components/palette/askedRows.ts
+msgid "Check {title} for chapters"
+msgstr ""
+
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Check a series"
@@ -11463,6 +11704,10 @@ msgstr "检查间隔（分钟）"
 msgid "Check FlareSolverr"
 msgstr ""
 
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "Check for chapters"
+msgstr ""
+
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
 msgid "Check for prebuilt now"
@@ -11496,6 +11741,16 @@ msgstr "检查连接"
 #, fuzzy
 msgid "Check the new path before saving."
 msgstr "保存前请检查新路径。"
+
+#. Words typed into the search window, separated by commas.
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "check, refresh"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "check kubo".
+#: src/components/palette/words.ts
+msgid "check, refresh, check for chapters"
+msgstr ""
 
 #: src/pages/health/FileReview.tsx
 msgid "Checked"
@@ -11892,7 +12147,6 @@ msgstr "客户端 ID"
 msgid "Client secret"
 msgstr "客户端密钥"
 
-#: src/components/CommandPalette.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/followAdds.tsx
 #: src/components/discover/FollowingRail.tsx
@@ -11904,6 +12158,7 @@ msgstr "客户端密钥"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LuckyButton.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
+#: src/components/palette/CommandPalette.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
@@ -12792,6 +13047,10 @@ msgstr "无法加载更多推荐。"
 msgid "Could not load more titles."
 msgstr "无法加载更多作品。"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Could not load the chapters to read"
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
 msgid "Could not load this chapter"
@@ -13013,6 +13272,7 @@ msgid "Couldn't load the chapter map"
 msgstr "无法加载章节地图"
 
 #: src/components/series/CoverPicker.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Couldn't load the chapters"
@@ -13474,7 +13734,7 @@ msgstr "无法搜索该作品"
 msgid "Couldn't search the whole queue"
 msgstr ""
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 #, fuzzy
 msgid "Couldn't search your library"
 msgstr "无法搜索你的资料库"
@@ -14624,6 +14884,11 @@ msgstr "已忽略至 {until}"
 msgid "Display name"
 msgstr "显示名称"
 
+#: src/components/palette/PaletteRows.tsx
+msgctxt "heading over things the search window can do"
+msgid "Do"
+msgstr ""
+
 #: src/pages/settings/SystemCards.tsx
 msgid "Docker and systemd start it again on their own. Otherwise start it yourself."
 msgstr ""
@@ -14708,6 +14973,7 @@ msgstr "同人志"
 msgid "Down"
 msgstr "下移"
 
+#: src/components/palette/askedRows.ts
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
@@ -14715,6 +14981,7 @@ msgid "Download"
 msgstr "下载"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Download {chapterLbl}"
 msgstr "下载 {chapterLbl}"
@@ -15102,15 +15369,26 @@ msgid "Downloads of {title} are paused"
 msgstr ""
 
 #: src/components/ActivityButton.tsx
+#: src/components/palette/actions.ts
+#: src/components/palette/useDoer.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Downloads paused"
 msgstr "下载已暂停"
 
+#: src/components/palette/useDoer.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Downloads paused until {time}"
 msgstr "下载已暂停至 {time}"
+
+#: src/components/palette/actions.ts
+msgid "Downloads paused until {until}"
+msgstr "下载已暂停至 {until}"
+
+#: src/components/palette/useDoer.ts
+msgid "Downloads resumed"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Downloads the torrents Maki picks."
@@ -15551,6 +15829,10 @@ msgstr "正在编码页面"
 #, fuzzy
 msgid "End"
 msgstr "End"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "End of {aboveLabel}"
+msgstr ""
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -16025,6 +16307,14 @@ msgstr "其他所有内容"
 msgid "Everything is passing"
 msgstr "全部通过"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new, {newLength}"
+msgstr ""
+
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "Everything on the server"
 msgstr ""
@@ -16172,7 +16462,8 @@ msgstr "已有系列"
 msgid "Exit editing"
 msgstr "退出编辑"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Exit full screen"
 msgstr "退出全屏"
@@ -16350,7 +16641,7 @@ msgstr "奇幻"
 msgid "Fast"
 msgstr "快"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Faster"
 msgstr "加快"
@@ -16494,6 +16785,7 @@ msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "File missing"
@@ -16711,9 +17003,8 @@ msgstr "筛选条件"
 msgid "Filters do not apply to a link"
 msgstr ""
 
-#. placeholder {0}: searched.trim()
-#: src/components/CommandPalette.tsx
-msgid "Find “{0}” in Settings"
+#: src/components/palette/placeRows.ts
+msgid "Find “{typed}” in Settings"
 msgstr ""
 
 #: src/components/SourceCompareModal.tsx
@@ -17197,6 +17488,7 @@ msgstr "按设置中的顺序排列，但除非其他来源的测量结果更好
 msgid "Follows the order set in Settings."
 msgstr "按设置中的顺序排列。"
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "For 1 hour"
@@ -17275,6 +17567,7 @@ msgstr "前进方向键"
 msgid "Found"
 msgstr "已找到"
 
+#: src/components/palette/placeRows.ts
 #: src/components/settings/SettingsFind.tsx
 msgid "Found by “{by}”"
 msgstr ""
@@ -17473,7 +17766,8 @@ msgid "Full review"
 msgstr "完整评论"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Full screen"
 msgstr "全屏"
@@ -17657,6 +17951,30 @@ msgstr "返回"
 
 #: src/components/library/LibraryShelves.tsx
 msgid "Go back to {name}"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "Go on where you stopped"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>, {ownLabel}"
+msgstr ""
+
+#: src/pages/reader/UnreadableChapter.tsx
+msgid "Go on with the next series"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on, about {length}"
 msgstr ""
 
 #: src/pages/series/ChaptersTab.tsx
@@ -18472,12 +18790,13 @@ msgstr ""
 msgid "Hold for original"
 msgstr "按住查看原图"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Hold to compare"
 msgstr "按住以比较"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Hold to compare with the original"
 msgstr "按住以与原图对比"
@@ -18491,6 +18810,7 @@ msgstr "按住查看原页面"
 #: src/lib/shortcutLabels.ts
 #: src/nav.ts
 #: src/pages/HomePage.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Home"
@@ -18565,6 +18885,11 @@ msgstr "目前进展如何？"
 #, fuzzy
 msgid "How it was added"
 msgstr "添加方式"
+
+#: src/components/home/CatchUp.tsx
+#: src/components/home/CatchUpPanel.tsx
+msgid "How long have you got?"
+msgstr ""
 
 #: src/pages/series/SeriesWindows.tsx
 #, fuzzy
@@ -19039,6 +19364,11 @@ msgstr "位于“{tabName}”"
 msgid "In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double."
 msgstr "在连续模式下，顶部的条带后退，底部的条带前进。布局适用于单页和双页。"
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In Continuous the next chapter follows below the last page; chapters missing in between still stop it."
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "In Continuous, jumps past the part of the previous chapter that this one repeats."
@@ -19124,6 +19454,10 @@ msgstr ""
 msgid "In step"
 msgstr ""
 
+#: src/components/palette/PaletteRows.tsx
+msgid "In the catalogue"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "In the library"
@@ -19160,6 +19494,7 @@ msgstr "在你的资料库中"
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/PreviewEnd.tsx
 #: src/components/discover/WhyThisPick.tsx
+#: src/components/palette/PaletteRows.tsx
 #: src/components/SourceReleases.tsx
 #, fuzzy
 msgid "In your library"
@@ -19273,7 +19608,7 @@ msgid "Incognito series are excluded"
 msgstr "已排除隐身系列"
 
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Incognito, this session isn't being recorded"
 msgstr "隐身，此会话不会被记录"
@@ -19569,6 +19904,7 @@ msgstr ""
 msgid "It is deleted from disk."
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "It is listed, but not on disk."
 msgstr ""
@@ -19633,6 +19969,7 @@ msgstr ""
 msgid "Its download failed too many times"
 msgstr "下载失败次数过多"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "Its file is missing from the disk or damaged."
 msgstr ""
@@ -19739,8 +20076,7 @@ msgstr "jpeg xl、jxl、彩色页、色带、渐变、webp"
 msgid "JPEG, PNG, GIF or WebP, up to 10 MB."
 msgstr "JPEG、PNG、GIF 或 WebP，最大 10 MB。"
 
-#: src/components/CommandPalette.tsx
-#, fuzzy
+#: src/components/palette/PaletteBody.tsx
 msgid "Jump to a series, page or setting…"
 msgstr "跳转到系列、页面或设置……"
 
@@ -19956,7 +20292,8 @@ msgid "kept where it is"
 msgstr "保持原位"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ReaderSettings.tsx
 #: src/pages/reader/ShortcutSheet.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -20482,6 +20819,10 @@ msgstr "留空即可清除卷号。"
 msgid "Leave out"
 msgstr ""
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Leave out {title}"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -20932,7 +21273,7 @@ msgstr "实时"
 msgid "Load more"
 msgstr "加载更多"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Loading"
 msgstr "加载中"
@@ -20967,6 +21308,7 @@ msgstr "正在加载各周"
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
 #: src/pages/reader/ChapterBanner.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "Loading…"
 msgstr "加载中……"
@@ -21329,6 +21671,10 @@ msgstr "{relatedTo} 的正篇"
 #, fuzzy
 msgid "Mainstream"
 msgstr "大众热门"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Make a new list"
+msgstr ""
 
 #: src/components/series/SeriesHero.tsx
 #, fuzzy
@@ -21883,8 +22229,17 @@ msgstr "标记为已读"
 msgid "Mark read or unread"
 msgstr "标记为已读或未读"
 
+#: src/components/palette/askedRows.ts
+msgid "Mark read up to {chapter}"
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 msgid "Mark read up to here"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Between a series and a chapter: "kubo read to 54".
+#: src/components/palette/words.ts
+msgid "mark read, mark as read, mark read to, mark read up to, mark, read, read to, read up to, read until"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -22803,6 +23158,10 @@ msgstr "将 {tierLabel} 下移"
 msgid "Move {tierLabel} up"
 msgstr "将 {tierLabel} 上移"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Move {title}"
+msgstr "移动 {title}"
+
 #: src/components/layout/SectionSettings.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/UpNext.tsx
@@ -23534,8 +23893,9 @@ msgstr "下一个书签"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/NextChapterPanel.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Next chapter"
 msgstr "下一章"
@@ -23573,6 +23933,10 @@ msgstr ""
 
 #: src/pages/activity/useQueueTab.ts
 msgid "Next in the queue"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Next in this sitting"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -23769,6 +24133,7 @@ msgid "No chapters known."
 msgstr "没有已知章节。"
 
 #: src/components/series/SeriesHero.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No chapters listed"
 msgstr "未列出任何章节"
@@ -24081,11 +24446,11 @@ msgstr "未找到匹配项。"
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/PaletteBody.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/RecommendedTab.tsx
@@ -24608,6 +24973,7 @@ msgid "No upgrades yet"
 msgstr "还没有升级记录"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No volume"
 msgstr "无卷"
@@ -24695,6 +25061,10 @@ msgstr "已移除的章节都不再处于想要状态，因此不会下载任何
 #, fuzzy
 msgid "None of these chapters has a file on disk."
 msgstr "这些章节中没有任何一个在磁盘上有文件。"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "None of these chapters is saved on this device."
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "None of your series have gone quiet"
@@ -24836,6 +25206,7 @@ msgstr "不可用"
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -24903,6 +25274,7 @@ msgid "Not connected: {names}."
 msgstr "未连接：{names}。"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Not downloaded"
@@ -25225,7 +25597,7 @@ msgstr "不是这部动画？"
 msgid "Not updated"
 msgstr "未更新"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Not upscaled"
 msgstr "未放大"
@@ -25247,6 +25619,7 @@ msgstr "不想要"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/VolumeShelf.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Not wanted"
 msgstr "不想要"
@@ -25298,12 +25671,14 @@ msgstr "第 {pageNumber} 页的笔记"
 
 #: src/api/inbox.ts
 #: src/pages/reader/ChapterEnd.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes"
 msgstr "笔记"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes ({noteCount})"
 msgstr "笔记（{noteCount}）"
@@ -25329,7 +25704,7 @@ msgid "Notes on page {pageNumber} ({count})"
 msgstr "第 {pageNumber} 页的笔记（{count}）"
 
 #. placeholder {0}: serverChapterLabel(manifest.label)
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
 msgstr "笔记，{0}"
@@ -25508,6 +25883,7 @@ msgstr "本周没有剩余内容可显示"
 
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Nothing matches"
 msgstr "没有匹配项"
@@ -25558,6 +25934,10 @@ msgstr "本周没有新的匹配内容"
 #, fuzzy
 msgid "Nothing of theirs is in the searchable part of the catalogue."
 msgstr "该创作者没有任何内容在目录的可搜索部分中。"
+
+#: src/components/palette/seriesRows.ts
+msgid "Nothing on disk yet"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -25664,6 +26044,7 @@ msgstr "目前没有可接着读的内容"
 msgid "Nothing to profile yet"
 msgstr "暂无可分析的内容"
 
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/useChapterActions.ts
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
@@ -25714,6 +26095,10 @@ msgstr "暂无可显示内容。"
 #, fuzzy
 msgid "Nothing was installed from it."
 msgstr "未从中安装任何内容。"
+
+#: src/components/palette/useDoer.ts
+msgid "Nothing was marked read. The files are missing or can't be opened."
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -25786,9 +26171,9 @@ msgstr "通知显示时长"
 msgid "Notification URLs"
 msgstr "通知 URL"
 
-#: src/components/CommandPalette.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/NotificationBell.tsx
+#: src/components/palette/placeRows.ts
 #: src/components/settings/NotificationPrefsSection.tsx
 #: src/lib/toast.tsx
 #: src/nav.ts
@@ -25838,6 +26223,7 @@ msgstr "通知：{notificationMode}"
 msgid "Notify"
 msgstr "通知"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/RelinkFilesModal.tsx
 msgid "Now"
 msgstr ""
@@ -25870,6 +26256,10 @@ msgstr "编号"
 #, fuzzy
 msgid "Number 1"
 msgstr "第 1 名"
+
+#: src/pages/reader/ChapterList.tsx
+msgid "Number or title"
+msgstr ""
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -26154,8 +26544,10 @@ msgstr ""
 msgid "On hold at ch. {at}"
 msgstr "在第 {at} 章暂停"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/components/ui/WideCard.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "On its way"
 msgstr ""
 
@@ -26689,6 +27081,7 @@ msgstr "打开搜索"
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/needsYou/links.ts
+#: src/components/palette/seriesRows.ts
 #: src/components/series/AnimeResumeCallout.tsx
 #: src/components/series/ChapterMap.tsx
 #: src/components/ui/CoverCardMenu.tsx
@@ -27062,7 +27455,6 @@ msgstr "节奏"
 msgid "Packaging"
 msgstr "打包中"
 
-#: src/components/CommandPalette.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/reader/PageScrubber.tsx
@@ -27084,6 +27476,7 @@ msgid "Page {page}"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Page {pageIndex}/{pageCount}"
 msgstr "第 {pageIndex}/{pageCount} 页"
@@ -27183,7 +27576,7 @@ msgid "Page preview, scrollable"
 msgstr "页面预览，可滚动"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Page thumbnails"
 msgstr "页面缩略图"
@@ -27231,8 +27624,10 @@ msgstr "仅适用于翻页布局。会提前加载页面。"
 msgid "Paged layouts turn the page from the left and right edges. Continuous scrolls from the top and bottom."
 msgstr "翻页布局从左右边缘翻页。连续布局从顶部和底部滚动。"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -27450,6 +27845,7 @@ msgid "Pause"
 msgstr "暂停"
 
 #: src/components/ActivityButton.tsx
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #: src/pages/health/RunningPanel.tsx
 #, fuzzy
@@ -27475,6 +27871,11 @@ msgstr "要暂停正在运行的处理吗？"
 #, fuzzy
 msgid "Pause this series"
 msgstr "暂停此系列"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "pause, pause downloads, hold downloads, stop downloads"
+msgstr ""
 
 #: src/components/ActivityButton.tsx
 #: src/pages/activity/QueueChips.tsx
@@ -27674,6 +28075,15 @@ msgstr "选择语言"
 #, fuzzy
 msgid "Pick one file"
 msgstr "选择一个文件"
+
+#: src/components/palette/actions.ts
+msgid "Pick something for me"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "pick something, lucky, random, dice, surprise me, what to read"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -27995,8 +28405,9 @@ msgstr "预览 {folderName} 的导入"
 msgid "Previous bookmark"
 msgstr "上一个书签"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Previous chapter"
 msgstr "上一章"
@@ -28456,6 +28867,14 @@ msgstr ""
 msgid "Rate"
 msgstr "评分"
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Rate {ratedTitle}"
+msgstr ""
+
+#: src/components/palette/askedRows.ts
+msgid "Rate {title}"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "Rate a few series to compare yourself with the crowd."
@@ -28508,6 +28927,7 @@ msgstr "为系列评分"
 
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPill.tsx
+#: src/pages/series/useSeriesPaletteActions.ts
 #, fuzzy
 msgid "Rate this series"
 msgstr "为此系列评分"
@@ -28516,6 +28936,16 @@ msgstr "为此系列评分"
 #, fuzzy
 msgid "Rate this series so far"
 msgstr "为此系列目前的进度评分"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "rate kubo".
+#: src/components/palette/words.ts
+msgid "rate, score"
+msgstr ""
+
+#. Words typed into the search window, separated by commas.
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "rate, score, my rating"
+msgstr ""
 
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
@@ -28538,6 +28968,7 @@ msgstr "已评分"
 msgid "Rated {rating}"
 msgstr "评分 {rating}"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ChapterEndRating.tsx
 #: src/pages/series/useSeriesRating.ts
@@ -28545,6 +28976,7 @@ msgstr "评分 {rating}"
 msgid "Rated {rating}/10"
 msgstr "评分 {rating}/10"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/series/SeriesHeader.tsx
@@ -28664,6 +29096,7 @@ msgstr "已读"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -28673,6 +29106,7 @@ msgstr "已读"
 #: src/components/discover/followAdds.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/NotificationBell.tsx
+#: src/components/palette/seriesRows.ts
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/series/ChapterTableRows.tsx
 #: src/lib/toast.tsx
@@ -28702,6 +29136,11 @@ msgstr "直接读取 {0}。"
 #, fuzzy
 msgid "Read {0} through FlareSolverr. The source will use it too."
 msgstr "通过 FlareSolverr 读取 {0}。该来源也会使用它。"
+
+#: src/components/palette/askedRows.ts
+#: src/components/palette/seriesRows.ts
+msgid "Read {chapter}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -28809,6 +29248,10 @@ msgstr "已读文件会保留在磁盘上。"
 #, fuzzy
 msgid "Read first chapter"
 msgstr "阅读第一章"
+
+#: src/components/home/CatchUp.tsx
+msgid "Read for a while"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -28926,6 +29369,11 @@ msgstr "阅读于（天内）"
 msgid "Read, not on disk"
 msgstr "已读，不在磁盘上"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series and a chapter: "read kubo 54".
+#: src/components/palette/words.ts
+msgid "read, open"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -28967,8 +29415,8 @@ msgstr "读者精选"
 msgid "Reader profiles"
 msgstr "阅读器配置"
 
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "阅读器设置"
@@ -29063,6 +29511,7 @@ msgstr "没有显示名称的读者，在共享笔记、排行榜和编辑历史
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/settings/registry.ts
 #: src/pages/stats/AchievementGrid.tsx
 #: src/pages/stats/sectionList.ts
@@ -29960,7 +30409,7 @@ msgstr "去除聚合站水印"
 msgid "Remove and clean up"
 msgstr "移除并清理"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Remove bookmark"
 msgstr "移除书签"
@@ -30514,7 +30963,7 @@ msgstr "请求替换"
 msgid "Request resolved"
 msgstr "申请已处理"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/useRows.ts
 #: src/components/RequestForm.tsx
 #: src/nav.ts
 #: src/pages/AddSeriesPage.tsx
@@ -30696,7 +31145,8 @@ msgid "Reset two-factor for {editName}?"
 msgstr "要重置 {editName} 的双重验证吗？"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "重置缩放"
@@ -30962,6 +31412,10 @@ msgctxt "series"
 msgid "Restoring the series can download the chapters again."
 msgstr ""
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Results"
+msgstr ""
+
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
@@ -30986,6 +31440,7 @@ msgstr "恢复于"
 
 #: src/components/ActivityButton.tsx
 #: src/components/needsYou/describe.ts
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
 #: src/pages/health/RunningPanel.tsx
@@ -31007,6 +31462,11 @@ msgstr "恢复此系列的下载"
 #, fuzzy
 msgid "Resume this series"
 msgstr "恢复此系列"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "resume, resume downloads, start downloads, unpause"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -31081,6 +31541,11 @@ msgstr "重试失败的下载"
 
 #: src/components/needsYou/describe.ts
 msgid "Retry the repair"
+msgstr ""
+
+#. Words typed into the search window, separated by commas.
+#: src/components/QueueActions.tsx
+msgid "retry, retry failed, try again, failed"
 msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
@@ -32296,7 +32761,8 @@ msgstr "向后滚动"
 msgid "Scroll down or next page"
 msgstr "向下滚动或下一页"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll faster"
 msgstr "滚动更快"
@@ -32321,7 +32787,8 @@ msgstr "向左滚动"
 msgid "Scroll right"
 msgstr "向右滚动"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll slower"
 msgstr "滚动更慢"
@@ -32341,11 +32808,11 @@ msgstr "向上滚动或上一页"
 msgid "Scroll webtoon chapters"
 msgstr "滚动条漫章节"
 
-#: src/components/CommandPalette.tsx
 #: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/layout/PhoneBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/CommandPalette.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
@@ -32435,10 +32902,9 @@ msgstr "搜索文件路径"
 msgid "Search for"
 msgstr "搜索"
 
-#: src/components/CommandPalette.tsx
-#, fuzzy
-msgid "Search for “{typed}”"
-msgstr "搜索“{typed}”"
+#: src/components/palette/useRows.ts
+msgid "Search for “{query}”"
+msgstr "搜索“{query}”"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -32483,7 +32949,7 @@ msgstr "搜索缺失项"
 msgid "Search mode"
 msgstr ""
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 msgid "Search or jump to…"
 msgstr ""
 
@@ -32640,6 +33106,11 @@ msgstr "正在搜索缺失的章节"
 msgid "Searching sources for a match…"
 msgstr "正在来源中搜索匹配项……"
 
+#: src/components/palette/catalogueRows.ts
+#: src/components/palette/PaletteRows.tsx
+msgid "Searching the catalogue"
+msgstr ""
+
 #: src/components/CreditPicker.tsx
 #: src/components/ReleaseSearchModal.tsx
 #, fuzzy
@@ -32663,6 +33134,10 @@ msgstr ""
 #, fuzzy
 msgid "Sections on this tab"
 msgstr "此标签页上的分区"
+
+#: src/components/palette/useRows.ts
+msgid "See all results for “{query}”"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/SetupWizard.tsx
@@ -32985,7 +33460,6 @@ msgstr "续篇"
 #: src/pages/health/FilesTab.tsx
 #: src/pages/health/SeriesRows.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -33123,7 +33597,7 @@ msgstr "系列页面"
 msgid "Series per reader"
 msgstr "每位读者的系列数"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Series progress"
 msgstr "系列进度"
@@ -33446,8 +33920,8 @@ msgstr "为没有任何规则覆盖的文件设置目标。"
 msgid "Setting up {gpuName}"
 msgstr "正在设置 {gpuName}"
 
-#: src/components/CommandPalette.tsx
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/palette/placeRows.ts
 #: src/components/settings/SettingsPhoneList.tsx
 #: src/nav.ts
 #: src/pages/health/RunningPanel.tsx
@@ -34296,6 +34770,10 @@ msgstr "Maki 抽样检查文件后，大小会显示在这里。"
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "大小来自对每行文件样本进行编码的结果。不会更改任何内容。"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Skip"
+msgstr ""
+
 #: src/components/layout/FooterParts.tsx
 #, fuzzy
 msgid "Skip {latestVersion}"
@@ -34414,7 +34892,7 @@ msgstr "慢"
 msgid "Slow request (ms)"
 msgstr "慢请求（毫秒）"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "减慢"
@@ -34561,6 +35039,10 @@ msgstr "与社会隔绝、在家中闭门不出数月或数年的人。"
 
 #: src/components/needsYou/describe.ts
 msgid "Something needs a look"
+msgstr ""
+
+#: src/components/palette/actions.ts
+msgid "Something unfinished in your library"
 msgstr ""
 
 #: src/api/queue.ts
@@ -34795,7 +35277,8 @@ msgid "Speed"
 msgstr "速度"
 
 #. placeholder {0}: autoScroll.level
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Speed {0} of {AUTO_SCROLL_MAX}"
 msgstr "速度 {0}/{AUTO_SCROLL_MAX}"
@@ -34908,9 +35391,11 @@ msgstr "标准化导入文件中的 ComicInfo.xml（推荐）"
 msgid "Star on GitHub"
 msgstr "在 GitHub 上点星"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/reader/ViewControls.tsx
 #: src/pages/rewind/scenes/year.tsx
 #, fuzzy
 msgid "Start"
@@ -34987,6 +35472,10 @@ msgstr ""
 
 #: src/pages/health/HealthVerdict.tsx
 msgid "Start with: {start}"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Start, about {length}"
 msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -35077,6 +35566,7 @@ msgstr "自你保存后状态已更改"
 
 #: src/components/discover/PreviewEnd.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "Stay here"
 msgstr "留在这里"
@@ -35173,14 +35663,9 @@ msgstr ""
 msgid "Still shown in Discover rails"
 msgstr "仍显示在发现的推荐栏中"
 
-#: src/components/settings/ReadingProfilesSection.tsx
-#: src/pages/reader/ReaderSettings.tsx
-#, fuzzy
-msgid "Still stops when chapters in between aren't downloaded."
-msgstr "中间的章节未下载时，仍会停在这里。"
-
 #: src/pages/health/RunningPanel.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Stop"
 msgstr "停止"
@@ -35200,7 +35685,7 @@ msgstr "第 {stop} 站，共 {total} 站"
 msgid "Stop {stopNumber}: {title}"
 msgstr "第 {stopNumber} 站：{title}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
 msgstr "停止自动滚动"
@@ -35849,6 +36334,10 @@ msgstr "不支持该跟踪器"
 msgid "That was {yearText}"
 msgstr ""
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "That was the last one in this sitting"
+msgstr ""
+
 #: src/components/home/RewindCard.tsx
 msgid "That was your {year}"
 msgstr ""
@@ -36204,6 +36693,10 @@ msgstr ""
 #, fuzzy
 msgid "The Edo period (1603 to 1868), when Japan was ruled from Edo, now Tokyo, and largely closed to foreigners."
 msgstr "江户时代（1603 至 1868 年），日本由江户（今东京）统治，并且大体上对外国人关闭。"
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "The end of this sitting"
+msgstr ""
 
 #. Glossary: what the manga term "Dantian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -37215,6 +37708,10 @@ msgstr ""
 msgid "There is no root folder to add series to yet. Add one in Settings, Library."
 msgstr "还没有可添加系列的根文件夹。请在“设置”的“资料库”中添加一个。"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "There is nothing to read here right now."
+msgstr ""
+
 #: src/pages/rewind/scenes/year.tsx
 msgid "There is still time to make it worse."
 msgstr ""
@@ -37532,6 +38029,7 @@ msgstr "此页面将保持原样。"
 
 #: src/components/discover/cardPress.ts
 #: src/components/LazyOverlay.tsx
+#: src/pages/reader/ChapterListWindow.tsx
 #, fuzzy
 msgid "This part of Maki didn't load. Check the connection and open it again."
 msgstr "Maki 的这一部分没有加载。请检查连接，然后重新打开。"
@@ -38000,17 +38498,17 @@ msgstr "提示, 通知时长, 显示多久, 停留, 关闭, 超时"
 msgid "Today"
 msgstr "今天"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Toggle bookmark"
 msgstr "切换书签"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle full screen"
 msgstr "切换全屏"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle page thumbnails"
 msgstr "切换页面缩略图"
@@ -38428,6 +38926,10 @@ msgstr "请先开启 OPDS 目录。KOReader 使用其令牌登录。"
 msgid "Turn on upscaling"
 msgstr "开启放大"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Turn the page"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Turned off"
@@ -38520,6 +39022,10 @@ msgstr "输入评分"
 #, fuzzy
 msgid "Type mix"
 msgstr "类型分布"
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Type to narrow the list"
+msgstr ""
 
 #: src/components/CreditPicker.tsx
 #, fuzzy
@@ -38819,6 +39325,7 @@ msgstr "未读"
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -38916,6 +39423,7 @@ msgstr "直到我选择的时间"
 msgid "Until dismissed"
 msgstr "直到关闭"
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Until I resume"
@@ -38925,6 +39433,7 @@ msgstr "直到我恢复"
 msgid "Until it gets worse"
 msgstr ""
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Until tomorrow morning"
@@ -39209,7 +39718,7 @@ msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu
 msgstr "放大, 放大处理, 增强, 锐化, 模型, onnx, real-esrgan, span, CPU 线程, 页面缓存"
 
 #: src/components/SourceCompareModal.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaled"
 msgstr "已放大"
@@ -39234,7 +39743,7 @@ msgstr "放大后的页面保存在磁盘缓存中。在读者开启增强之前
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "当没有人在阅读时，放大设为“阅读中”的系列的后续章节。只计入增强为“始终”且使用服务器模型的系列；不包括“自动”。"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaling"
 msgstr "放大中"
@@ -39653,6 +40162,12 @@ msgstr "越南语"
 msgid "View"
 msgstr "视图"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgctxt "reader settings, a noun"
+msgid "View"
+msgstr ""
+
 #. placeholder {0}: first.title
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
@@ -39779,6 +40294,7 @@ msgid "Volume {range}"
 msgstr "第 {range} 卷"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Volume {volume}"
 msgstr "第 {volume} 卷"
@@ -39836,6 +40352,11 @@ msgstr "每次运行的卷搜索数"
 msgid "Volume upgraded"
 msgstr "卷已升级"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "volume 3".
+#: src/components/palette/words.ts
+msgid "volume, vol, v"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -39890,7 +40411,7 @@ msgstr "与 {fromLabel} 至 {toLabel} 相比"
 #: src/components/SourceMeasurePanel.tsx
 #: src/pages/activity/QueueTab.tsx
 #: src/pages/MetadataGatePage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Waiting"
 msgstr "等待中"
@@ -40954,6 +41475,7 @@ msgid "You: ch. {readChapter}"
 msgstr "你：第 {readChapter} 章"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "You're caught up"
 msgstr "已全部追上"
@@ -41061,7 +41583,7 @@ msgstr "你上一次的请求被拒绝。"
 msgid "Your library"
 msgstr "你的资料库"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 #, fuzzy
 msgid "Your library can't be searched offline."
 msgstr "离线时无法搜索你的资料库。"
@@ -41106,6 +41628,7 @@ msgstr "你的范围"
 msgid "Your range"
 msgstr "你的范围"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/series/RatingPanel.tsx
 #: src/components/series/RatingPanelOpener.tsx
 #, fuzzy
@@ -41243,18 +41766,21 @@ msgid "Zone size ({width}%)"
 msgstr "区域大小（{width}%）"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom"
 msgstr "缩放"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom in"
 msgstr "放大"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom out"
 msgstr "缩小"

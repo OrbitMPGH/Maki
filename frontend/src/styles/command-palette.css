@@ -1,0 +1,281 @@
+/* The search window (components/palette). Its button in the header is in theme.css, for the first paint. */
+.command-palette-field {
+  border-bottom: 1px solid var(--border);
+}
+.command-palette-field input {
+  text-overflow: ellipsis;
+}
+/* As tall as eight rows where the screen has room, and the same height whatever is typed. */
+.command-palette-list {
+  height: min(27.25rem, calc(100dvh - 2 * min(14dvh, 112px) - 106px));
+}
+/* ScrollArea sizes its content to min-content, and a nowrap title then widened the list past a phone
+   screen. Titles truncate inside the panel instead. */
+.command-palette-list .mantine-ScrollArea-content {
+  min-width: 0 !important;
+}
+.command-palette-rows-wrap {
+  position: relative;
+  padding: var(--mantine-spacing-xs);
+}
+/* The chosen row has to stand out from a list of near-identical rows, so it takes the accent the active
+   nav link uses. */
+.command-palette-highlight {
+  position: absolute;
+  top: 0;
+  inset-inline: var(--mantine-spacing-xs);
+  border-radius: var(--radius-thumb);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.command-palette-highlight[data-animated] {
+  transition:
+    transform var(--dur-fast) var(--ease-move),
+    height var(--dur-fast) var(--ease-move);
+}
+.command-palette-item {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  width: 100%;
+  min-height: 48px;
+  padding: 6px var(--mantine-spacing-sm);
+  border: 0;
+  border-radius: var(--radius-thumb);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.command-palette-item > .series-line {
+  flex: 1;
+  min-width: 0;
+}
+.command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+}
+.palette-icon {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 24px;
+  color: var(--ink-3);
+  transition: color var(--dur-fast) var(--ease-move);
+}
+.command-palette-item[data-active='true'] .palette-icon {
+  color: var(--brand-fg);
+}
+/* The matched part of a result: accent text rather than a highlighter block, which would fight the
+   chosen row's tint. */
+.command-palette-item mark {
+  background: transparent;
+  color: var(--brand-fg);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.palette-heading {
+  padding: 8px var(--mantine-spacing-sm) 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.palette-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.palette-title {
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-line {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+
+/* The first series: larger, with its buttons. */
+.command-palette-item[data-look='best'] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 8px var(--mantine-spacing-md);
+  padding: 10px;
+}
+.palette-best-cover {
+  --thumb-w: 76px;
+  grid-row: span 2;
+}
+.palette-best-text {
+  display: flex;
+  flex-direction: column;
+  align-self: end;
+  min-width: 0;
+}
+.palette-best-title {
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-size: var(--type-section);
+  font-weight: var(--fw-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.command-palette-item[data-look='action'] {
+  flex-wrap: wrap;
+}
+.command-palette-item[data-look='action'] > .palette-parts {
+  flex-basis: 100%;
+  padding-block-end: 4px;
+  padding-inline-start: calc(24px + var(--mantine-spacing-sm));
+}
+.palette-part[data-chosen] {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* A second step. */
+.palette-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md) 0;
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.palette-step > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-score {
+  min-width: 2.25rem;
+  color: var(--ink-hi);
+  font-size: var(--type-section);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-bold);
+}
+.palette-now {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.palette-ground {
+  display: block;
+  flex: none;
+  width: 56px;
+  height: 36px;
+  padding: 7px 8px;
+  border-radius: var(--radius-control);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.palette-ground > span {
+  display: block;
+  height: 100%;
+  padding: 5px 6px;
+  border: 1px solid;
+  border-radius: var(--radius-control);
+}
+.palette-ground i {
+  display: block;
+  width: 60%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+}
+
+.palette-note {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+}
+.palette-foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 42px;
+  padding-inline: var(--mantine-spacing-md);
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+}
+.palette-foot kbd {
+  display: inline-block;
+  margin-inline-end: 3px;
+  padding: 1px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--type-label);
+  font-weight: var(--fw-semibold);
+}
+.palette-foot-end {
+  margin-inline-start: auto;
+}
+
+/* On a phone the window is the screen: the field stays on top while the results scroll, with the X beside it. */
+.command-palette-window[data-phone] .mantine-Modal-header {
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  inset-inline-end: 0;
+  width: auto;
+  min-height: 0;
+  padding: 10px;
+  border: 0;
+  background: none;
+}
+.command-palette-window[data-phone] .command-palette-field {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-raised);
+}
+.command-palette-window[data-phone] .command-palette-list {
+  height: auto;
+}
+.command-palette-window[data-phone] .palette-best-cover {
+  --thumb-w: 64px;
+  grid-row: auto;
+}
+.command-palette-window[data-phone] .palette-best-text {
+  align-self: center;
+}
+.command-palette-window[data-phone] .palette-best-title {
+  white-space: normal;
+}
+.command-palette-window[data-phone] [data-look='best'] > .palette-parts {
+  grid-column: 1 / -1;
+}
+.command-palette-window[data-phone] .palette-part {
+  min-height: 40px;
+}

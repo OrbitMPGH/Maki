@@ -181,6 +181,8 @@ export interface RecommendationItem {
   status: string
   rating: number | null
   totalChapters: number | null
+  /** manga, manhwa and so on. Only on the answers of a title search and of a pasted link. */
+  type?: string | null
   matchedGenres: string[]
   matchedTags: string[]
   authorMatch: boolean
@@ -1209,6 +1211,16 @@ export interface HomeReadingItem {
 export interface HomeReadingResponse {
   /** Most recently read first, whether part-way through a chapter (`page` > 0) or between two. */
   continueReading: HomeReadingItem[]
+  /** What "Catch up" could play. Null when there is nothing. */
+  catchUp?: HomeCatchUp | null
+}
+
+export interface HomeCatchUp {
+  series: number
+  /** Chapters that came since the reader was up to date. */
+  newChapters: number
+  /** How long those take at the reader's pace. */
+  newSeconds: number | null
 }
 
 /** A series that recently gained chapter files it still has unread. */
@@ -1266,7 +1278,7 @@ export function useHideHomeReading() {
       if (!hidden) return
       await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
       queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
-        data && { continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
+        data && { ...data, continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
       )
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['home', 'reading'] }),
@@ -2227,10 +2239,11 @@ export function useSeriesSimilar(seriesId: number, enabled = true) {
   })
 }
 
-export function useRefreshSeries() {
+export function useRefreshSeries({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (seriesId: number) => apiPost<{ newChapters: number }>(`/series/${seriesId}/refresh`),
     {
+      meta: { silent },
       invalidates: (_data, seriesId) => [
         ['chapters', seriesId],
         ['sourcemappings', seriesId],
@@ -2532,11 +2545,11 @@ export function useClearDelisted() {
 }
 
 /** Queues a hand-picked set of chapters, ignoring their wanted flag, see ChapterController. */
-export function useDownloadChapters() {
+export function useDownloadChapters({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (chapterIds: number[]) =>
       apiPost<{ queued: number; error: string | null }>('/chapter/download', { chapterIds }),
-    { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
+    { meta: { silent }, invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
   )
 }
 
@@ -2978,10 +2991,10 @@ export function useFailedQueueGroups(enabled = true) {
   })
 }
 
-export function useRetryFailedQueue() {
+export function useRetryFailedQueue({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/retry-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
+    { meta: { silent }, invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -3014,18 +3027,20 @@ function pauseChanged(queryClient: QueryClient, pause: QueuePauseDto) {
   invalidateKeys(queryClient, [QUEUE_BY_SERIES_KEY, 'queue-eta'])
 }
 
-export function usePauseQueue() {
+export function usePauseQueue({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (request: QueuePauseRequest) => apiPut<QueuePauseDto>('/queue/pause', request),
     onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
 /** Lifts the pause on one source, or the global one when no source is given. */
-export function useResumeQueue() {
+export function useResumeQueue({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (source?: string) =>
       apiDelete<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`),
     onSuccess: (pause) => pauseChanged(queryClient, pause),
@@ -3274,6 +3289,7 @@ export function useSetReadingStatus() {
           if (index < 0) continue
           removedHomeReading.push({ key, item: data.continueReading[index], index })
           queryClient.setQueryData<HomeReadingResponse>(key, {
+            ...data,
             continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId),
           })
         }
@@ -3288,7 +3304,7 @@ export function useSetReadingStatus() {
             if (!cur || cur.continueReading.some((i) => i.seriesId === item.seriesId)) return cur
             const next = [...cur.continueReading]
             next.splice(Math.min(index, next.length), 0, item)
-            return { continueReading: next }
+            return { ...cur, continueReading: next }
           })
         }
       }
@@ -3514,9 +3530,9 @@ export function useFinalizeRating() {
  * The one way a star control rates a series. Part-read with no final rating sets a "so far" score;
  * anything else sets the rating. Clearing clears whichever score is showing.
  */
-export function useRateSeries() {
-  const final = useSetRating()
-  const provisional = useSetProvisionalRating()
+export function useRateSeries({ silent = false }: { silent?: boolean } = {}) {
+  const final = useSetRating({ silent })
+  const provisional = useSetProvisionalRating({ silent })
   // Undo says itself what went wrong, on its own message.
   const finalBack = useSetRating({ silent: true })
   const provisionalBack = useSetProvisionalRating({ silent: true })
@@ -3534,6 +3550,7 @@ export function useRateSeries() {
        * refuses a new "so far" score. It rejects when the server did not take it.
        */
       onSuccess?: (soFar: boolean, undo: (() => Promise<void>) | null) => void,
+      onError?: (error: unknown) => void,
     ) => {
       const soFar = rating === null ? isProvisional(series) : ratesProvisionally(series)
       const mutation = soFar ? provisional : final
@@ -3554,6 +3571,7 @@ export function useRateSeries() {
             saved.current.set(key, rating)
             onSuccess?.(soFar, replacesSoFar ? null : undo)
           },
+          onError,
         },
       )
     },
@@ -5520,9 +5538,10 @@ export function useBackups() {
   return useApiQuery<BackupInfo[]>(['backups'], '/system/backups')
 }
 
-export function useCreateBackup() {
+export function useCreateBackup({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: () => apiPost<BackupInfo>('/system/backups'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['backups'] }),
   })

@@ -18,8 +18,12 @@ series page estimates time to finish from comparable chapters.
 - **Enhance** sharpens soft pages, with browser shaders or server upscaling. See
   [Page enhance](/Maki/features/page-enhance/).
 - Chapters with very tall pages open in continuous mode on their own.
-- In continuous mode, scrolling past the end of a chapter opens the next one. On touch, pull past
-  the end instead.
+- In continuous mode the next chapter follows below the last page, after a wide break with its name.
+  Chapters missing in between still stop you with a notice.
+- The **chapter list** (`L`, or the series name at the top) shows what you have read, finds a chapter by
+  number or title and goes there.
+- On a phone the controls have names: **Chapters**, **Pages**, **Bookmark**, **Notes** and **View**, which
+  holds the layout, zoom and page settings.
 - Continuous mode also moves a screen at a time with a tap on the top or bottom of the screen, or
   with `Space`, `Page Down` and `Page Up`. **Adaptive scrolling**, on by default, tries to keep
   panels and their dialogue together across those screen turns. Auto-scroll (`A`) has ten speeds
@@ -33,8 +37,8 @@ series page estimates time to finish from comparable chapters.
   ![Reader page bar along the bottom with one segment per page and a thumbnail shown above the hovered segment](../../../assets/ui/reader/page-bar.webp)
 
 - In the Single and Double layouts, pinch to zoom around the point between your fingers (or use
-  Ctrl and the scroll wheel, or a trackpad pinch), swipe sideways to turn the page, and use the
-  scroll wheel to turn pages too. Double-tap zooms in on the spot you tapped. Pinch and Ctrl and the
+  Ctrl and the scroll wheel, or a trackpad pinch), swipe sideways to turn the page, which follows
+  your finger, and use the scroll wheel to turn pages too. Double-tap zooms in on the spot you tapped. Pinch and Ctrl and the
   scroll wheel zoom in Continuous too.
 - Tap zones come in four layouts: Sides, L-shape, Kindle and Edges. Their size can be changed and
   back and forward swapped, and they are drawn on the page while you adjust them.
@@ -123,6 +127,19 @@ until you read them again.
 **Next up** has two filters: **Nearly caught up** for series with 20 chapters or fewer left, and
 **Left a while** for those whose last read and newest chapter are both more than a month old.
 **Left a while** can put them all on hold at once, with one Undo.
+
+**Catch up** in the same row makes one sitting out of several series. Say how long you have, from 15
+minutes to everything new, or how many chapters while Maki doesn't know your pace yet. It fills that with
+new chapters first, then the chapter you are in the middle of in each series, then series with 20 chapters
+or fewer left. Drag the series into another order, leave some out or add chapters with the plus, then press
+**Start**.
+
+- The end screen leads from the last chapter of one series into the next. **Skip** passes a series over,
+  and **Back to** brings it back.
+- The reader's bars say which series you are at and about how long is left.
+- Leave at any time. The button then says **Go on** for a day, on that device.
+- A chapter is new when you had read everything on disk before it came in. With nothing new the button says
+  **Read for a while**.
 
 **Continue from the anime** shows the season, the chapter it ends at and how far into the manga that
 is, with a button for the first chapter after it. **Popular and not on your shelf** leaves out what

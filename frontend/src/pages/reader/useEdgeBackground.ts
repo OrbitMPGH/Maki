@@ -122,6 +122,8 @@ export function useReaderGround(
   page: number,
   shownTo: number,
   continuous: boolean,
+  /** The strip can hold two chapters, whose pages have the same numbers. */
+  chapterId = 0,
 ): ReaderGround {
   const auto = background === BACKGROUNDS.auto
   const [version, setVersion] = useState(0)
@@ -157,7 +159,7 @@ export function useReaderGround(
     if (!auto || !continuous) return
     const sample = () => {
       for (let i = page; i <= shownTo; i++) {
-        const image = document.querySelector<HTMLImageElement>(`.reader-continuous img[data-chapter-page="${i}"]`)
+        const image = document.querySelector<HTMLImageElement>(`.reader-strip-part[data-chapter="${chapterId}"] img[data-chapter-page="${i}"]`)
         if (image?.complete && image.naturalWidth > 0) note(i, image)
       }
     }
@@ -167,7 +169,7 @@ export function useReaderGround(
     }
     document.addEventListener('load', onLoad, true)
     return () => document.removeEventListener('load', onLoad, true)
-  }, [auto, continuous, page, shownTo, note])
+  }, [auto, continuous, page, shownTo, note, chapterId])
 
   const colour = useMemo(() => {
     if (!auto) return null

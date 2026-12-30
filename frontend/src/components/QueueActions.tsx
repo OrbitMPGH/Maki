@@ -3,7 +3,7 @@ import { Button, Select, Stack } from '@mantine/core'
 import { IconRefresh, IconTrash } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { plural, t as now } from '@lingui/core/macro'
+import { msg, plural, t as now } from '@lingui/core/macro'
 import {
   useFailedQueueGroups,
   useRetryFailedQueue,
@@ -17,9 +17,42 @@ import { OverflowButton } from './ui/OverflowButton'
 import { Menu } from './ui/Menu'
 import { Modal } from './ui/Modal'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { usePaletteActions, type PaletteAction } from './palette/paletteActions'
 import { RemoveFailedDialog } from './RemoveFailedDialog'
 
 type Mode = 'retry' | 'remove'
+
+const RETRY_WORDS = msg({
+  message: 'retry, retry failed, try again, failed',
+  comment: 'Words typed into the search window, separated by commas.',
+})
+
+const retried = (affected: number) =>
+  affected > 0
+    ? plural(affected, { one: 'Retrying # failed download', other: 'Retrying # failed downloads' })
+    : now`Nothing to retry`
+
+/** Retry in the search window, for every failed row there is. */
+function useRetryPaletteAction(failed: number) {
+  const { t, i18n } = useLingui()
+  const { mutateAsync: retry } = useRetryFailedQueue({ silent: true })
+  usePaletteActions(
+    useMemo((): PaletteAction[] => {
+      if (failed === 0) return []
+      return [
+        {
+          id: 'retry-failed',
+          words: `${i18n._(RETRY_WORDS)},retry, retry failed, try again, failed`.split(',').map((word) => word.trim()),
+          title: t`Retry failed downloads`,
+          state: plural(failed, { one: '# failed download', other: '# failed downloads' }),
+          icon: IconRefresh,
+          allowed: true,
+          run: async () => ({ did: retried((await retry({})).affected) }),
+        },
+      ]
+    }, [failed, retry, t, i18n]),
+  )
+}
 
 /**
  * Activity's bulk queue actions: Retry for the Failed rows in view, and the destructive ones (Remove
@@ -46,11 +79,12 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
   const sources = useMemo(() => [...new Set(all.map((g) => g.sourceName))], [all])
 
   // A torrent grab is not resubmitted by a retry, so it is not part of what one would act on.
-  const retried = all.filter((g) => matchesFailure(g, { reason, source }) && g.sourceName !== TORRENT_SOURCE)
-  const matchingCount = retried.reduce((sum, g) => sum + g.count, 0)
+  const toRetry = all.filter((g) => matchesFailure(g, { reason, source }) && g.sourceName !== TORRENT_SOURCE)
+  const matchingCount = toRetry.reduce((sum, g) => sum + g.count, 0)
 
   const total = all.reduce((sum, g) => sum + g.count, 0)
   const retryable = all.some((g) => g.sourceName !== TORRENT_SOURCE)
+  useRetryPaletteAction(all.reduce((sum, g) => (g.sourceName === TORRENT_SOURCE ? sum : sum + g.count), 0))
 
   // Reasons the chosen source has failed with, and the other way round, so the two lists never
   // offer a pair that matches nothing.
@@ -76,10 +110,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
     retry.mutate(action, {
       onSuccess: ({ affected }) => {
         notifications.show({
-          message:
-            affected > 0
-              ? plural(affected, { one: 'Retrying # failed download', other: 'Retrying # failed downloads' })
-              : now`Nothing to retry`,
+          message: retried(affected),
           color: affected > 0 ? 'var(--ok)' : undefined,
         })
         close()

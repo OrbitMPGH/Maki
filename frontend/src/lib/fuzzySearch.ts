@@ -109,7 +109,7 @@ function wordScore(word: string, title: PreparedTitle): number | null {
 }
 
 /** Whether `scoreTitle` would give 0, without any edit distance. */
-function plainMatch(query: PreparedQuery, title: PreparedTitle): boolean {
+export function plainMatch(query: PreparedQuery, title: PreparedTitle): boolean {
   if (title.raw.includes(query.raw)) return true
   if (query.spaced && title.spaced.includes(query.spaced)) return true
   if (query.compact && title.compact.includes(query.compact)) return true

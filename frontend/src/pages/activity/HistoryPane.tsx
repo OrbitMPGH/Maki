@@ -66,6 +66,7 @@ export function HistoryPane({
       label: t({ context: 'open to read', message: 'Read' }),
       icon: IconBook,
       onRun: () => void navigate(`/read/${readable.chapterId}`),
+      chapterId: readable.chapterId ?? undefined,
     }
     const target = run ? null : revertOf(item)
     const undo: PaneAction | undefined =

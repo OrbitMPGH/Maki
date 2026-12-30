@@ -262,12 +262,18 @@ export class EnhanceScope {
     return [...this.stretchedSet()].sort().join(',')
   }
 
-  private changed(before: string) {
+  /** Tells the listener what is known; again when its chapter becomes the present one. */
+  report() {
     const stretched = this.stretchedSet()
     const wanted = new Set<number>()
     const plain = new Set<number>()
     for (const [page, entry] of this.pages) (entry.wanted || stretched.has(entry.size) ? wanted : plain).add(page)
     this.onStretched(wanted, plain)
+  }
+
+  private changed(before: string) {
+    this.report()
+    const stretched = this.stretchedSet()
     if ([...stretched].sort().join(',') !== before) for (const listener of this.listeners) listener()
   }
 

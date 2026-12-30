@@ -78,9 +78,44 @@ public class ReadingProfileService(MakiDbContext db, IUserSettings userSettings)
     /// row, so the page that needs both does not read them twice.
     /// </summary>
     public async Task<ResolvedReaderPrefs> ResolveForAsync(
-        string? type, string? readerPrefsJson, int? readingProfileId, CancellationToken ct)
+        string? type, string? readerPrefsJson, int? readingProfileId, CancellationToken ct) =>
+        Resolve(
+            type, readerPrefsJson, readingProfileId, await ListAsync(ct),
+            await userSettings.GetAsync(SettingKeys.ReaderPrefs, ct));
+
+    /// <summary>
+    /// The layout each series is read in (<see cref="ReadingTimeEstimateService.ModeFor"/>), for many series
+    /// in three queries and a settings read. A series the caller can't see is left out.
+    /// </summary>
+    public async Task<Dictionary<int, string>> ModesAsync(IReadOnlyCollection<int> seriesIds, CancellationToken ct)
     {
+        if (seriesIds.Count == 0)
+        {
+            return [];
+        }
+
+        var types = await db.Series
+            .Where(s => seriesIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.Type })
+            .ToListAsync(ct);
+        var states = await db.UserSeriesStates
+            .OwnedByScopeUser(db)
+            .Where(s => seriesIds.Contains(s.SeriesId) && (s.ReaderPrefsJson != null || s.ReadingProfileId != null))
+            .Select(s => new { s.SeriesId, s.ReaderPrefsJson, s.ReadingProfileId })
+            .ToDictionaryAsync(s => s.SeriesId, ct);
         var profiles = await ListAsync(ct);
+        var global = await userSettings.GetAsync(SettingKeys.ReaderPrefs, ct);
+        return types.ToDictionary(s => s.Id, s =>
+        {
+            var state = states.GetValueOrDefault(s.Id);
+            return ReadingTimeEstimateService.ModeFor(
+                s.Type, Resolve(s.Type, state?.ReaderPrefsJson, state?.ReadingProfileId, profiles, global));
+        });
+    }
+
+    private static ResolvedReaderPrefs Resolve(
+        string? type, string? readerPrefsJson, int? readingProfileId, List<ReadingProfile> profiles, string? globalPrefsJson)
+    {
         var auto = type is null
             ? null
             : profiles.FirstOrDefault(p => p.Types().Contains(type, StringComparer.Ordinal));
@@ -105,7 +140,7 @@ public class ReadingProfileService(MakiDbContext db, IUserSettings userSettings)
                 effective.Id, pinned?.Id, auto?.Id);
         }
 
-        var global = ReaderPrefsSpec.Parse(await userSettings.GetAsync(SettingKeys.ReaderPrefs, ct)).WithAutoWebtoon(true);
+        var global = ReaderPrefsSpec.Parse(globalPrefsJson).WithAutoWebtoon(true);
         return new ResolvedReaderPrefs(global, ReaderPrefsSource.Global, null, null, auto?.Id);
     }
 

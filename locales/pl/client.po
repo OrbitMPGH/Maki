@@ -168,6 +168,11 @@ msgstr ""
 msgid "{0, plural, one {{1} of # file} other {{2} of # files}}"
 msgstr "{0, plural, one {{1} z # pliku} few {{2} z # plików} many {{2} z # plików} other {{2} z # pliku}}"
 
+#. placeholder {0}: item.unreadChapters
+#: src/components/palette/seriesRows.ts
+msgid "{0, plural, one {{chapter}, # unread} other {{chapter}, # unread}}"
+msgstr ""
+
 #. placeholder {0}: example.spanDays
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -346,9 +351,11 @@ msgid "{0, plural, one {# chapter, {size}} other {# chapters, {size}}}"
 msgstr ""
 
 #. placeholder {0}: Math.round(row.value)
+#. placeholder {0}: Number(a.slice(1))
 #. placeholder {0}: g.chapters
-#. placeholder {0}: goal.target
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/palette/PaletteRows.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -1498,10 +1505,18 @@ msgstr ""
 msgid "{a} and {b} readers"
 msgstr "Czytelnicy: {a} i {b}"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "{a} min"
+msgstr ""
+
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
 msgid "{a} readers"
 msgstr "Czytelnicy: {a}"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "{aboveLabel} read"
+msgstr ""
 
 #: src/pages/stats/charts/LeanBars.tsx
 #, fuzzy
@@ -1782,10 +1797,18 @@ msgstr "{chapter} przeczytany"
 msgid "{chapter} finished · {next} is next"
 msgstr "{chapter} przeczytany · następny jest {next}"
 
+#: src/components/palette/askedRows.ts
+msgid "{chapter} isn't on disk"
+msgstr ""
+
 #: src/components/series/LastPagesStrip.tsx
 #, fuzzy
 msgid "{chapter}, {share} in"
 msgstr "{chapter}, {share} przeczytane"
+
+#: src/components/palette/seriesRows.ts
+msgid "{chapter}, new today"
+msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -1796,6 +1819,10 @@ msgstr "{chapter}, strona {page}"
 #, fuzzy
 msgid "{chapter}, page {page} of {pageCount}"
 msgstr "{chapter}, strona {page} z {pageCount}"
+
+#: src/components/palette/seriesRows.ts
+msgid "{chapter}, page {pageNumber} of {pageCount}"
+msgstr "{chapter}, strona {pageNumber} z {pageCount}"
 
 #: src/pages/health/FileReview.tsx
 msgid "{chapterCount, plural, one {{chapters} still reads from this file, so it shows as downloaded but cannot be opened.} other {{chapters} still read from this file, so they show as downloaded but cannot be opened.}}"
@@ -1822,10 +1849,12 @@ msgstr ""
 msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
 msgstr "{chapterCount, plural, one {Usuń # rozdział} few {Usuń # rozdziały} many {Usuń # rozdziałów} other {Usuń # rozdziału}}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} can't be opened"
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "{chapterLabel} has no file here"
 msgstr ""
@@ -1834,6 +1863,10 @@ msgstr ""
 #, fuzzy
 msgid "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
 msgstr "{chapterLabel}, strona {pageNumber}, {pageHeight} px wysokości"
+
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "{chapterLeft} left"
+msgstr "pozostało {chapterLeft}"
 
 #: src/pages/health/OperationReview.tsx
 msgid "{chapterName}: {pageCount, plural, one {# page} other {# pages}}"
@@ -1961,12 +1994,12 @@ msgstr "{chaptersMin}–{chaptersMax} rozdz."
 msgid "{chaptersRead, plural, one {# chapter in total.} other {# chapters in total.}}"
 msgstr "{chaptersRead, plural, one {# rozdział łącznie.} few {# rozdziały łącznie.} many {# rozdziałów łącznie.} other {# rozdziału łącznie.}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 msgstr "Przeczytano {chaptersRead} z {seriesChapterCount} pobranych rozdziałów"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "Przeczytano {chaptersRead} z {seriesChapterCount} pobranych rozdziałów, {seriesWantedCount} w serii"
@@ -2037,6 +2070,10 @@ msgstr ""
 msgid "{count, plural, one {{names} didn't respond, so its reviews are missing for now.} other {{names} didn't respond, so their reviews are missing for now.}}"
 msgstr ""
 
+#: src/components/palette/askedRows.ts
+msgid "{count, plural, one {{title}, marks # chapter} other {{title}, marks # chapters}}"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "{count, plural, one {# anime you scored well} other {# anime you scored well}}"
@@ -2067,7 +2104,9 @@ msgid "{count, plural, one {# chapter wanted} other {# chapters wanted}}"
 msgstr "{count, plural, one {# rozdział oczekujący} few {# rozdziały oczekujące} many {# rozdziałów oczekujących} other {# rozdziału oczekującego}}"
 
 #: src/components/needsYou/describe.ts
+#: src/lib/sittingText.ts
 #: src/pages/activity/QueueHistory.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{count, plural, one {# chapter} other {# chapters}}"
 msgstr "{count, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}"
@@ -2157,6 +2196,10 @@ msgstr ""
 msgid "{count, plural, one {# ignored} other {# ignored}}"
 msgstr "{count, plural, one {# zignorowany} few {# zignorowane} many {# zignorowanych} other {# zignorowanego}}"
 
+#: src/components/palette/placeRows.ts
+msgid "{count, plural, one {# issue to look at} other {# issues to look at}}"
+msgstr ""
+
 #: src/pages/settings/ServerOverview.tsx
 msgid "{count, plural, one {# job runs by itself.} other {# jobs run by themselves.}} <0>See them on Health</0>"
 msgstr ""
@@ -2235,6 +2278,10 @@ msgstr ""
 #, fuzzy
 msgid "{count, plural, one {# replacement} other {# replacements}}"
 msgstr "{count, plural, one {# zastąpienie} few {# zastąpienia} many {# zastąpień} other {# zastąpienia}}"
+
+#: src/components/palette/placeRows.ts
+msgid "{count, plural, one {# request waits for you} other {# requests wait for you}}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -2499,6 +2546,10 @@ msgstr ""
 #, fuzzy
 msgid "{count, plural, one {Show all # operation} other {Show all # operations}}"
 msgstr "{count, plural, one {Pokaż wszystkie # operację} few {Pokaż wszystkie # operacje} many {Pokaż wszystkie # operacji} other {Pokaż wszystkie # operacji}}"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "{count, plural, one {Start, # chapter} other {Start, # chapters}}"
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -2939,6 +2990,10 @@ msgstr "Przeczytane lub obejrzane gdzie indziej: {exposed}"
 msgid "{failed, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{failed, plural, one {# pobranie nie powiodło się} few {# pobrania nie powiodły się} many {# pobrań nie powiodło się} other {# pobrania nie powiodło się}}"
 
+#: src/components/QueueActions.tsx
+msgid "{failed, plural, one {# failed download} other {# failed downloads}}"
+msgstr ""
+
 #: src/components/ActivityButton.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr ""
@@ -3145,10 +3200,12 @@ msgid "{formatName} {stopName}"
 msgstr "{formatName} {stopName}"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 msgid "{forwardKey} or Space opens it, Esc goes back to the page."
 msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "{forwardKey} or Space opens it, Esc goes back to the series."
 msgstr "{forwardKey} lub Spacja otwiera stronę, Esc wraca do serii."
@@ -3171,6 +3228,10 @@ msgstr ""
 
 #: src/components/needsYou/describe.ts
 msgid "{free} free, {share}% of it"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "{fresh, plural, one {Catch up, # new} other {Catch up, # new}}"
 msgstr ""
 
 #: src/components/EditChaptersModal.tsx
@@ -3254,6 +3315,14 @@ msgstr "{groupSize, plural, one {Porównano z # najpopularniejszą serią tego t
 #, fuzzy
 msgid "{groupSize, plural, one {Compared with the # most popular series.} other {Compared with the # most popular series.}}"
 msgstr "{groupSize, plural, one {Porównano z # najpopularniejszą serią.} few {Porównano z # najpopularniejszymi seriami.} many {Porównano z # najpopularniejszymi seriami.} other {Porównano z # najpopularniejszą serią.}}"
+
+#: src/components/palette/seriesRows.ts
+msgid "{have, plural, one {# chapter, not started} other {# chapters, not started}}"
+msgstr ""
+
+#: src/components/palette/seriesRows.ts
+msgid "{have, plural, one {# chapter, read} other {# chapters, all read}}"
+msgstr ""
 
 #: src/components/ui/CoverCard.tsx
 #, fuzzy
@@ -3522,7 +3591,7 @@ msgid "{label} - page {pageNumber}"
 msgstr "{label} - strona {pageNumber}"
 
 #. A button tooltip followed by the keyboard key that does the same
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
@@ -3723,6 +3792,10 @@ msgstr "{left, plural, one {Pozostało #} few {Pozostało #} many {Pozostało #}
 
 #: src/components/home/AnimeResumeRail.tsx
 msgid "{left, plural, one {# more} other {# more}}"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "{left, plural, one {Go on, # left} other {Go on, # left}}"
 msgstr ""
 
 #: src/pages/health/useFilesTab.ts
@@ -3926,6 +3999,10 @@ msgstr "{minutes, plural, one {Co minutę} few {Co # minuty} many {Co # minut} o
 
 #: src/pages/settings/ServerOverview.tsx
 msgid "{minutes, plural, one {Running for # minute} other {Running for # minutes}}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{minutes} min"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -4421,10 +4498,19 @@ msgstr "{newChapterCount, plural, one {# nowy} few {# nowe} many {# nowych} othe
 msgid "{newChapters, plural, one {+# chapter} other {+# chapters}}"
 msgstr "{newChapters, plural, one {+# rozdział} few {+# rozdziały} many {+# rozdziałów} other {+# rozdziału}}"
 
+#: src/components/palette/useDoer.ts
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "{newChapters, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
+msgstr "{newChapters, plural, one {Odświeżono, # nowy rozdział} few {Odświeżono, # nowe rozdziały} many {Odświeżono, # nowych rozdziałów} other {Odświeżono, # nowego rozdziału}}"
+
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "{newCount, plural, one {# new} other {# new}}"
 msgstr "{newCount, plural, one {# nowy} few {# nowe} many {# nowych} other {# nowego}}"
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{nextTitle}, {own}"
+msgstr "{nextTitle}, {own}"
 
 #: src/pages/rewind/scenes/time.tsx
 msgid "{nights, plural, one {full night of sleep} other {full nights of sleep}}"
@@ -4570,6 +4656,7 @@ msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, one {# strona, {name}} few {# strony, {name}} many {# stron, {name}} other {# strony, {name}}}"
 
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# strona} few {# strony} many {# stron} other {# strony}}"
@@ -4729,6 +4816,10 @@ msgstr "{queued, plural, one {Automatyczne dopasowywanie # serii w tle.} few {Au
 msgid "{queued, plural, one {Looking for sources for # series} other {Looking for sources for # series}}"
 msgstr ""
 
+#: src/components/palette/useDoer.ts
+msgid "{queued, plural, one {Queued # chapter} other {Queued # chapters}}"
+msgstr "{queued, plural, one {Dodano do kolejki # rozdział} few {Dodano do kolejki # rozdziały} many {Dodano do kolejki # rozdziałów} other {Dodano do kolejki # rozdziału}}"
+
 #: src/components/series/restoreToast.tsx
 #, fuzzy
 msgid "{queued, plural, one {Queued # removed chapter} other {Queued # removed chapters}}"
@@ -4801,6 +4892,14 @@ msgstr "{ratingName}, strony ukryte"
 #, fuzzy
 msgid "{ratio} times as fast as ONNX Runtime on this server."
 msgstr "{ratio} razy szybszy niż ONNX Runtime na tym serwerze."
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{read} in {time}"
+msgstr ""
+
+#: src/components/palette/seriesRows.ts
+msgid "{read} of {have} chapters read"
+msgstr ""
 
 #: src/components/settings/ProgressSection.tsx
 msgid "{read} of {wanted}"
@@ -5277,17 +5376,12 @@ msgstr ""
 msgid "{series}: {detail}"
 msgstr ""
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, one {{chaptersRead} z # przeczytanego} few {{chaptersRead} z # przeczytanych} many {{chaptersRead} z # przeczytanych} other {{chaptersRead} z # przeczytanego}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
-msgstr "{seriesChapterCount, plural, one {{chaptersRead}/# przeczytane} few {{chaptersRead}/# przeczytane} many {{chaptersRead}/# przeczytanych} other {{chaptersRead}/# przeczytanego}}"
-
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {all # read} other {all # read}}"
 msgstr "{seriesChapterCount, plural, one {wszystkie (#) przeczytane} few {wszystkie (#) przeczytane} many {wszystkie (#) przeczytane} other {wszystkie (#) przeczytane}}"
@@ -5321,7 +5415,7 @@ msgstr "{seriesTotalCount, plural, one {{coverBytesLabel}, {coversMissingLabel} 
 msgid "{seriesTotalCount, plural, one {This re-downloads the poster for the # series, one metadata lookup and one image each. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.} other {This re-downloads the poster for all # series, one metadata lookup and one image each. On a large library it runs for several minutes. Use \"Rebuild missing\" instead if you are only fixing covers that fail to load.}}"
 msgstr "{seriesTotalCount, plural, one {To pobiera ponownie plakat dla # serii: jedno zapytanie o metadane i jeden obraz. Jeśli naprawiasz tylko okładki, które się nie wczytują, użyj zamiast tego „Odbuduj brakujące”.} few {To pobiera ponownie plakaty dla wszystkich # serii: po jednym zapytaniu o metadane i jednym obrazie. Przy dużej bibliotece trwa to kilka minut. Jeśli naprawiasz tylko okładki, które się nie wczytują, użyj zamiast tego „Odbuduj brakujące”.} many {To pobiera ponownie plakaty dla wszystkich # serii: po jednym zapytaniu o metadane i jednym obrazie. Przy dużej bibliotece trwa to kilka minut. Jeśli naprawiasz tylko okładki, które się nie wczytują, użyj zamiast tego „Odbuduj brakujące”.} other {To pobiera ponownie plakat dla # serii: jedno zapytanie o metadane i jeden obraz. Jeśli naprawiasz tylko okładki, które się nie wczytują, użyj zamiast tego „Odbuduj brakujące”.}}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "{seriesWantedCount, plural, one {# in series} other {# in series}}"
 msgstr "{seriesWantedCount, plural, one {# w serii} few {# w serii} many {# w serii} other {# w serii}}"
@@ -5552,6 +5646,14 @@ msgstr "{sourceName} publikuje tylko jedną wersję językową każdej serii, wi
 msgid "{sources, plural, one {Measuring # source on chapters {chapters}} other {Measuring # sources on chapters {chapters}}}"
 msgstr "{sources, plural, one {Mierzenie # źródła na rozdziałach {chapters}} few {Mierzenie # źródeł na rozdziałach {chapters}} many {Mierzenie # źródeł na rozdziałach {chapters}} other {Mierzenie # źródła na rozdziałach {chapters}}}"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "{span}, about {length}"
+msgstr ""
+
+#: src/lib/sittingText.ts
+msgid "{span}, from page {page}"
+msgstr ""
+
 #: src/pages/health/BulkDeleteModal.tsx
 msgid "{spareCount, plural, one {# spare copy} other {# spare copies}}"
 msgstr ""
@@ -5772,6 +5874,14 @@ msgstr ""
 msgid "{title}, back to the top"
 msgstr ""
 
+#: src/components/palette/askedRows.ts
+msgid "{title}, nothing left to mark"
+msgstr ""
+
+#: src/components/palette/askedRows.ts
+msgid "{title}, page {page} of {pageCount}"
+msgstr "{title}, strona {page} z {pageCount}"
+
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "{title}, stopped {stopped} in"
@@ -5809,6 +5919,14 @@ msgstr "{total, plural, one {{completed} / # sprawdzony plik} few {{completed} /
 
 #: src/pages/health/SeriesRows.tsx
 msgid "{total, plural, one {{listed} of # file} other {{listed} of # files}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series, about {length} left} other {{position} of # series, about {length} left}}"
+msgstr ""
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "{total, plural, one {{position} of # series} other {{position} of # series}}"
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -5992,6 +6110,10 @@ msgstr "{turnedOn, plural, one {włączono #} few {włączono #} many {włączon
 msgid "{type} outside action and romance"
 msgstr "{type} poza akcją i romansem"
 
+#: src/components/palette/askedRows.ts
+msgid "{typedLabel} isn't in the list"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "{typeLabel} (another profile)"
@@ -6111,6 +6233,7 @@ msgstr ""
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
 msgstr "{updated, plural, one {Zaktualizowano # plik} few {Zaktualizowano # pliki} many {Zaktualizowano # plików} other {Zaktualizowano # pliku}}"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/series/useChapterActions.ts
 msgid "{updated, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
 msgstr ""
@@ -6235,6 +6358,10 @@ msgstr "{waited, plural, one {# tytuł czeka dłużej niż sześć miesięcy.} f
 #, fuzzy
 msgid "{waiting, plural, one {# chapter left} other {# chapters left}}"
 msgstr "{waiting, plural, one {# rozdział do końca} few {# rozdziały do końca} many {# rozdziałów do końca} other {# rozdziału do końca}}"
+
+#: src/components/palette/actions.ts
+msgid "{waiting, plural, one {# download queued} other {# downloads queued}}"
+msgstr ""
 
 #: src/pages/health/RunningPanel.tsx
 #, fuzzy
@@ -6442,10 +6569,46 @@ msgstr "<0>{chapters, plural, one {# rozdział} few {# rozdziały} many {# rozdz
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}</0> w ciągu {days, plural, one {# dnia czytania} few {# dni czytania} many {# dni czytania} other {# dnia czytania}}<1>, głównie po <2>{hour}</2></1>. {trend}"
 
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> opens the series"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> reads"
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "<0>{downloadedCount}/{total}</0> downloaded"
 msgstr "<0>{downloadedCount}/{total}</0> pobrane"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> does it"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> opens"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> opens the series"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> reads"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> shows the choices"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{escape}</0> closes"
+msgstr ""
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{escape}</0> goes back"
+msgstr ""
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -6480,6 +6643,10 @@ msgstr "<0>MAKI_ALLOW_LOCAL_LOGIN</0> jest ustawiona w środowisku tej instancji
 #, fuzzy
 msgid "<0>Seen elsewhere</0> stops a title being recommended without changing taste."
 msgstr "<0>Obejrzane gdzie indziej</0> blokuje polecanie tytułu bez zmiany gustu."
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>Tab</0> more"
+msgstr ""
 
 #: src/pages/rewind/scenes/type.tsx
 msgid "<0>The after-dinner</0> binge reader"
@@ -6595,6 +6762,10 @@ msgstr "Od 1 (najniższy) do 5 (najwyższy)."
 
 #: src/components/needsYou/describe.ts
 msgid "1 download"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "1 hour"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -7712,7 +7883,7 @@ msgstr "Młoda kobieta w krzykliwym stylu gyaru, z jasną skórą."
 msgid "a zip"
 msgstr "archiwum zip"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {chapterLeft} left in this chapter"
 msgstr "Około {chapterLeft} zostało w tym rozdziale"
@@ -7737,6 +7908,10 @@ msgstr "Około {expected} po."
 msgid "about {hourPhrase} {restPhrase} left"
 msgstr "pozostało około {hourPhrase} {restPhrase}"
 
+#: src/components/home/CatchUp.tsx
+msgid "about {length}"
+msgstr ""
+
 #: src/components/series/SeriesReadingPanel.tsx
 #: src/pages/series/text.tsx
 #, fuzzy
@@ -7748,7 +7923,7 @@ msgstr "Około {readingTime}"
 msgid "About {seconds} s a page with Maki 2x."
 msgstr "Około {seconds} s na stronę z Maki 2x."
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "About {seriesLeft} left in the series"
 msgstr "Około {seriesLeft} zostało w serii"
@@ -8006,6 +8181,7 @@ msgstr "Dodaj {chapterLanguageToken} do formatu rozdziału, żeby je odróżnić
 msgid "Add {name}"
 msgstr "Dodaj {name}"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
 msgid "Add {title}"
@@ -8127,7 +8303,7 @@ msgstr "Dodaj sekcję"
 msgid "Add rule"
 msgstr "Dodaj regułę"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/useRows.ts
 #: src/components/settings/UsersSection.tsx
 #: src/nav.ts
 #: src/pages/AddSeriesPage.tsx
@@ -8173,6 +8349,11 @@ msgstr "Dodawaj nieprzeczytane serie jako planowane do przeczytania"
 #, fuzzy
 msgid "Add user"
 msgstr "Dodaj użytkownika"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "add, new series"
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -8618,6 +8799,7 @@ msgid "Already on your shelf, so your own reading counts instead"
 msgstr "Już na Twojej półce, więc liczy się Twoja historia czytania"
 
 #: src/api/upgrades.ts
+#: src/components/palette/useDoer.ts
 #, fuzzy
 msgid "Already queued"
 msgstr "Już w kolejce"
@@ -9323,9 +9505,10 @@ msgctxt "series"
 msgid "Archive series"
 msgstr "Archiwizuj serię"
 
-#: src/components/CommandPalette.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/LibraryShelves.tsx
+#: src/components/palette/placeRows.ts
+#: src/components/palette/seriesRows.ts
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesWindows.tsx
@@ -9552,7 +9735,8 @@ msgid "Auto-removed"
 msgstr "Usunięte automatycznie"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Auto-scroll"
 msgstr "Auto-przewijanie"
@@ -9673,6 +9857,7 @@ msgstr "Unikane"
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/components/palette/PaletteBody.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
 #: src/components/TagBrowserModal.tsx
@@ -9726,6 +9911,10 @@ msgstr "Wróć do {previousTitle}"
 msgid "Back to {title} in your library"
 msgstr "Wróć do {title} w bibliotece"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Back to <0>{passedTitle}</0>"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Back to Discover"
@@ -9748,6 +9937,7 @@ msgstr "Wróć do biblioteki"
 msgid "Back to rules"
 msgstr "Wróć do reguł"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 #: src/pages/reader/useReaderBack.ts
@@ -9794,6 +9984,7 @@ msgstr ""
 msgid "Back to this week"
 msgstr "Wróć do tego tygodnia"
 
+#: src/components/palette/actions.ts
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Back up now"
@@ -9805,6 +9996,8 @@ msgid "Back up on a schedule"
 msgstr "Twórz kopie według harmonogramu"
 
 #: src/components/AppearancePicker.tsx
+#: src/components/palette/actions.ts
+#: src/components/palette/PaletteBody.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/registry.ts
@@ -9814,6 +10007,15 @@ msgstr "Tło"
 
 #: src/components/AppearanceAnnouncementModal.tsx
 msgid "Background and accent colour are now picked separately. Tinted black is the new default; pick Night to keep the old look. Both are under Settings, Preferences."
+msgstr ""
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Background changed"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "background, theme, dark, light, dark mode, light mode, night mode"
 msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -9841,6 +10043,7 @@ msgstr "Kopie zapasowe i przywracanie"
 msgid "Backup and cache tools"
 msgstr "Narzędzia kopii zapasowych i pamięci podręcznej"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Backup created"
@@ -9864,6 +10067,11 @@ msgstr ""
 #, fuzzy
 msgid "Backup taken"
 msgstr "Wykonano kopię zapasową"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "backup, back up, back up now, save a backup"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -10036,7 +10244,7 @@ msgstr "Poniżej progu ulepszania serii"
 msgid "Beside it"
 msgstr "Obok niego"
 
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Beside the page"
 msgstr "Obok strony"
@@ -10188,8 +10396,12 @@ msgstr "Róż"
 msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
 msgstr "Dodatkowe strony, na przykład krótkie żarty, szkice lub notatki od autora, zwykle na końcu tomu."
 
+#: src/pages/reader/ReaderFootPhone.tsx
+msgid "Bookmark"
+msgstr ""
+
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmark this page"
 msgstr "Dodaj zakładkę do tej strony"
@@ -10199,7 +10411,8 @@ msgstr "Dodaj zakładkę do tej strony"
 msgid "Bookmarks added"
 msgstr "Dodane zakładki"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Bookmarks need a connection"
 msgstr "Zakładki wymagają połączenia"
@@ -10732,6 +10945,10 @@ msgstr "rozdz. {firstFrom}–{covered} z {totalChapters}"
 msgid "ch. {firstFrom}+"
 msgstr "rozdz. {firstFrom}+"
 
+#: src/lib/sittingText.ts
+msgid "Ch. {from} to {to}"
+msgstr "Rozdz. {from}–{to}"
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "ch. {from}–{to}"
@@ -11007,6 +11224,10 @@ msgstr "Rozdział {chapterNumber}, {spokenState}"
 msgid "Chapter {gapFrom} isn't downloaded, so this skips it."
 msgstr "Rozdział {gapFrom} nie jest pobrany, więc zostanie pominięty."
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapter {gapFrom} of {seriesTitle} isn't downloaded."
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Chapter {n}"
@@ -11088,6 +11309,8 @@ msgstr "Język rozdziałów dla {label}"
 msgid "Chapter languages"
 msgstr "Języki rozdziałów"
 
+#: src/lib/shortcuts.ts
+#: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
 msgid "Chapter list"
@@ -11174,6 +11397,11 @@ msgstr "Rozdział ulepszony"
 msgid "chapter, at {firstTime}"
 msgstr ""
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "chapter 54".
+#: src/components/palette/words.ts
+msgid "chapter, ch, chap"
+msgstr ""
+
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
 msgid "chapters"
@@ -11186,11 +11414,16 @@ msgstr "rozdziały"
 #: src/components/library/libraryColumns.ts
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/askedRows.ts
+#: src/components/palette/seriesRows.ts
 #: src/components/RequestForm.tsx
 #: src/components/series/ChapterRangeBar.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ChapterList.tsx
+#: src/pages/reader/ChapterListWindow.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -11214,6 +11447,10 @@ msgstr "Rozdziały od {firstShown} do {lastShown}, z {count}"
 #, fuzzy
 msgid "Chapters {gapFrom} to {gapTo} aren't downloaded, so this skips them."
 msgstr "Rozdziały od {gapFrom} do {gapTo} nie są pobrane, więc zostaną pominięte."
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Chapters {gapFrom} to {gapTo} of {seriesTitle} aren't downloaded."
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -11426,6 +11663,10 @@ msgstr "ID czatu"
 msgid "Check"
 msgstr "Sprawdź"
 
+#: src/components/palette/askedRows.ts
+msgid "Check {title} for chapters"
+msgstr ""
+
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Check a series"
@@ -11463,6 +11704,10 @@ msgstr "Sprawdzaj co (minuty)"
 msgid "Check FlareSolverr"
 msgstr ""
 
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "Check for chapters"
+msgstr ""
+
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
 msgid "Check for prebuilt now"
@@ -11496,6 +11741,16 @@ msgstr "Sprawdź połączenie"
 #, fuzzy
 msgid "Check the new path before saving."
 msgstr "Sprawdź nową ścieżkę przed zapisaniem."
+
+#. Words typed into the search window, separated by commas.
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "check, refresh"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "check kubo".
+#: src/components/palette/words.ts
+msgid "check, refresh, check for chapters"
+msgstr ""
 
 #: src/pages/health/FileReview.tsx
 msgid "Checked"
@@ -11892,7 +12147,6 @@ msgstr "Identyfikator klienta"
 msgid "Client secret"
 msgstr "Sekret klienta"
 
-#: src/components/CommandPalette.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/followAdds.tsx
 #: src/components/discover/FollowingRail.tsx
@@ -11904,6 +12158,7 @@ msgstr "Sekret klienta"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LuckyButton.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
+#: src/components/palette/CommandPalette.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
@@ -12792,6 +13047,10 @@ msgstr "Nie udało się wczytać kolejnych polecanych tytułów."
 msgid "Could not load more titles."
 msgstr "Nie udało się wczytać kolejnych tytułów."
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Could not load the chapters to read"
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
 msgid "Could not load this chapter"
@@ -13013,6 +13272,7 @@ msgid "Couldn't load the chapter map"
 msgstr "Nie udało się wczytać mapy rozdziałów"
 
 #: src/components/series/CoverPicker.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Couldn't load the chapters"
@@ -13474,7 +13734,7 @@ msgstr "Nie udało się wyszukać tego tytułu"
 msgid "Couldn't search the whole queue"
 msgstr ""
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 #, fuzzy
 msgid "Couldn't search your library"
 msgstr "Nie udało się przeszukać biblioteki"
@@ -14624,6 +14884,11 @@ msgstr "Odrzucone do {until}"
 msgid "Display name"
 msgstr "Nazwa wyświetlana"
 
+#: src/components/palette/PaletteRows.tsx
+msgctxt "heading over things the search window can do"
+msgid "Do"
+msgstr ""
+
 #: src/pages/settings/SystemCards.tsx
 msgid "Docker and systemd start it again on their own. Otherwise start it yourself."
 msgstr ""
@@ -14708,6 +14973,7 @@ msgstr "Doujinshi"
 msgid "Down"
 msgstr "W dół"
 
+#: src/components/palette/askedRows.ts
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
@@ -14715,6 +14981,7 @@ msgid "Download"
 msgstr "Pobierz"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Download {chapterLbl}"
 msgstr "Pobierz {chapterLbl}"
@@ -15102,15 +15369,26 @@ msgid "Downloads of {title} are paused"
 msgstr ""
 
 #: src/components/ActivityButton.tsx
+#: src/components/palette/actions.ts
+#: src/components/palette/useDoer.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Downloads paused"
 msgstr "Pobieranie wstrzymane"
 
+#: src/components/palette/useDoer.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Downloads paused until {time}"
 msgstr "Pobieranie wstrzymane do {time}"
+
+#: src/components/palette/actions.ts
+msgid "Downloads paused until {until}"
+msgstr "Pobieranie wstrzymane do {until}"
+
+#: src/components/palette/useDoer.ts
+msgid "Downloads resumed"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Downloads the torrents Maki picks."
@@ -15551,6 +15829,10 @@ msgstr "Kodowanie strony"
 #, fuzzy
 msgid "End"
 msgstr "Koniec"
+
+#: src/pages/reader/ChapterDivider.tsx
+msgid "End of {aboveLabel}"
+msgstr ""
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -16025,6 +16307,14 @@ msgstr "Wszystko inne"
 msgid "Everything is passing"
 msgstr "Wszystko w porządku."
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Everything new, {newLength}"
+msgstr ""
+
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "Everything on the server"
 msgstr ""
@@ -16172,7 +16462,8 @@ msgstr "Istniejące serie"
 msgid "Exit editing"
 msgstr "Zakończ edycję"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Exit full screen"
 msgstr "Wyjdź z pełnego ekranu"
@@ -16350,7 +16641,7 @@ msgstr "Fantasy"
 msgid "Fast"
 msgstr "Szybka"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Faster"
 msgstr "Szybciej"
@@ -16494,6 +16785,7 @@ msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "File missing"
@@ -16711,9 +17003,8 @@ msgstr "Filtry"
 msgid "Filters do not apply to a link"
 msgstr ""
 
-#. placeholder {0}: searched.trim()
-#: src/components/CommandPalette.tsx
-msgid "Find “{0}” in Settings"
+#: src/components/palette/placeRows.ts
+msgid "Find “{typed}” in Settings"
 msgstr ""
 
 #: src/components/SourceCompareModal.tsx
@@ -17197,6 +17488,7 @@ msgstr "Trzyma się kolejności ustawionej w Ustawieniach, ale rozdziały cyfrow
 msgid "Follows the order set in Settings."
 msgstr "Zgodne z kolejnością ustawioną w Ustawieniach."
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "For 1 hour"
@@ -17275,6 +17567,7 @@ msgstr "Strzałka w przód"
 msgid "Found"
 msgstr "Znaleziono"
 
+#: src/components/palette/placeRows.ts
 #: src/components/settings/SettingsFind.tsx
 msgid "Found by “{by}”"
 msgstr ""
@@ -17473,7 +17766,8 @@ msgid "Full review"
 msgstr "Pełna recenzja"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Full screen"
 msgstr "Pełny ekran"
@@ -17657,6 +17951,30 @@ msgstr "Wróć"
 
 #: src/components/library/LibraryShelves.tsx
 msgid "Go back to {name}"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on"
+msgstr ""
+
+#: src/components/home/CatchUp.tsx
+msgid "Go on where you stopped"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Go on with <0>{seriesTitle}</0>, {ownLabel}"
+msgstr ""
+
+#: src/pages/reader/UnreadableChapter.tsx
+msgid "Go on with the next series"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Go on, about {length}"
 msgstr ""
 
 #: src/pages/series/ChaptersTab.tsx
@@ -18472,12 +18790,13 @@ msgstr ""
 msgid "Hold for original"
 msgstr "Przytrzymaj, by zobaczyć oryginał"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Hold to compare"
 msgstr "Przytrzymaj, aby porównać"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Hold to compare with the original"
 msgstr "Przytrzymaj, aby porównać z oryginałem"
@@ -18491,6 +18810,7 @@ msgstr "Przytrzymaj, aby zobaczyć oryginalną stronę"
 #: src/lib/shortcutLabels.ts
 #: src/nav.ts
 #: src/pages/HomePage.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Home"
@@ -18565,6 +18885,11 @@ msgstr "Jak to idzie na razie?"
 #, fuzzy
 msgid "How it was added"
 msgstr "Jak dodano"
+
+#: src/components/home/CatchUp.tsx
+#: src/components/home/CatchUpPanel.tsx
+msgid "How long have you got?"
+msgstr ""
 
 #: src/pages/series/SeriesWindows.tsx
 #, fuzzy
@@ -19039,6 +19364,11 @@ msgstr "W {tabName}"
 msgid "In Continuous a band at the top goes back and one at the bottom goes forward. The layouts apply to Single and Double."
 msgstr "W układzie ciągłym pasek u góry cofa, a na dole idzie do przodu. Układy dotyczą trybów Pojedynczy i Podwójny."
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgid "In Continuous the next chapter follows below the last page; chapters missing in between still stop it."
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "In Continuous, jumps past the part of the previous chapter that this one repeats."
@@ -19124,6 +19454,10 @@ msgstr ""
 msgid "In step"
 msgstr ""
 
+#: src/components/palette/PaletteRows.tsx
+msgid "In the catalogue"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "In the library"
@@ -19160,6 +19494,7 @@ msgstr "w Twojej bibliotece"
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/PreviewEnd.tsx
 #: src/components/discover/WhyThisPick.tsx
+#: src/components/palette/PaletteRows.tsx
 #: src/components/SourceReleases.tsx
 #, fuzzy
 msgid "In your library"
@@ -19273,7 +19608,7 @@ msgid "Incognito series are excluded"
 msgstr "Serie w trybie incognito są wykluczone"
 
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Incognito, this session isn't being recorded"
 msgstr "Incognito, ta sesja nie jest zapisywana"
@@ -19569,6 +19904,7 @@ msgstr ""
 msgid "It is deleted from disk."
 msgstr ""
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "It is listed, but not on disk."
 msgstr ""
@@ -19633,6 +19969,7 @@ msgstr ""
 msgid "Its download failed too many times"
 msgstr "Pobieranie nie powiodło się zbyt wiele razy"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/UnreadableChapter.tsx
 msgid "Its file is missing from the disk or damaged."
 msgstr ""
@@ -19739,8 +20076,7 @@ msgstr "jpeg xl, jxl, strony kolorowe, strony w kolorze, banding, gradienty, web
 msgid "JPEG, PNG, GIF or WebP, up to 10 MB."
 msgstr "JPEG, PNG, GIF lub WebP, do 10 MB."
 
-#: src/components/CommandPalette.tsx
-#, fuzzy
+#: src/components/palette/PaletteBody.tsx
 msgid "Jump to a series, page or setting…"
 msgstr "Przejdź do serii, strony lub ustawienia…"
 
@@ -19956,7 +20292,8 @@ msgid "kept where it is"
 msgstr "pozostawiono na swoim miejscu"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ReaderSettings.tsx
 #: src/pages/reader/ShortcutSheet.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -20482,6 +20819,10 @@ msgstr "Zostaw puste, aby usunąć tom."
 msgid "Leave out"
 msgstr ""
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Leave out {title}"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -20932,7 +21273,7 @@ msgstr "Na żywo"
 msgid "Load more"
 msgstr "Wczytaj więcej"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Loading"
 msgstr "Wczytywanie"
@@ -20967,6 +21308,7 @@ msgstr "Wczytywanie tygodni"
 #: src/components/DiscoverPresets.tsx
 #: src/components/NotificationBell.tsx
 #: src/pages/reader/ChapterBanner.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #, fuzzy
 msgid "Loading…"
 msgstr "Wczytywanie…"
@@ -21329,6 +21671,10 @@ msgstr "Główna historia {relatedTo}"
 #, fuzzy
 msgid "Mainstream"
 msgstr "Mainstream"
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Make a new list"
+msgstr ""
 
 #: src/components/series/SeriesHero.tsx
 #, fuzzy
@@ -21883,8 +22229,17 @@ msgstr "Oznacz jako przeczytane"
 msgid "Mark read or unread"
 msgstr "Oznacz jako przeczytane lub nieprzeczytane"
 
+#: src/components/palette/askedRows.ts
+msgid "Mark read up to {chapter}"
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 msgid "Mark read up to here"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Between a series and a chapter: "kubo read to 54".
+#: src/components/palette/words.ts
+msgid "mark read, mark as read, mark read to, mark read up to, mark, read, read to, read up to, read until"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -22803,6 +23158,10 @@ msgstr "Przesuń {tierLabel} niżej"
 msgid "Move {tierLabel} up"
 msgstr "Przesuń {tierLabel} wyżej"
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "Move {title}"
+msgstr "Przenieś {title}"
+
 #: src/components/layout/SectionSettings.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/UpNext.tsx
@@ -23534,8 +23893,9 @@ msgstr "Następna zakładka"
 #: src/components/home/ContinueHero.tsx
 #: src/components/releases/NextChapterPanel.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Next chapter"
 msgstr "Następny rozdział"
@@ -23573,6 +23933,10 @@ msgstr ""
 
 #: src/pages/activity/useQueueTab.ts
 msgid "Next in the queue"
+msgstr ""
+
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Next in this sitting"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx
@@ -23769,6 +24133,7 @@ msgid "No chapters known."
 msgstr "Brak znanych rozdziałów."
 
 #: src/components/series/SeriesHero.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No chapters listed"
 msgstr "Brak wymienionych rozdziałów"
@@ -24081,11 +24446,11 @@ msgstr "Nie znaleziono dopasowania."
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/PaletteBody.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/RecommendedTab.tsx
@@ -24608,6 +24973,7 @@ msgid "No upgrades yet"
 msgstr "Brak ulepszeń"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "No volume"
 msgstr "Bez tomu"
@@ -24695,6 +25061,10 @@ msgstr "Żaden z usuniętych rozdziałów nie jest już chciany, więc nic nie z
 #, fuzzy
 msgid "None of these chapters has a file on disk."
 msgstr "Żaden z tych rozdziałów nie ma pliku na dysku."
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "None of these chapters is saved on this device."
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "None of your series have gone quiet"
@@ -24836,6 +25206,7 @@ msgstr "Niedostępne"
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -24903,6 +25274,7 @@ msgid "Not connected: {names}."
 msgstr "Niepołączone: {names}."
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Not downloaded"
@@ -25225,7 +25597,7 @@ msgstr "To nie to anime?"
 msgid "Not updated"
 msgstr "Nie zaktualizowano"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Not upscaled"
 msgstr "Bez upscalingu"
@@ -25247,6 +25619,7 @@ msgstr "niechciane"
 
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/VolumeShelf.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Not wanted"
 msgstr "Niechciane"
@@ -25298,12 +25671,14 @@ msgstr "Notatka na stronie {pageNumber}"
 
 #: src/api/inbox.ts
 #: src/pages/reader/ChapterEnd.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes"
 msgstr "Notatki"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Notes ({noteCount})"
 msgstr "Notatki ({noteCount})"
@@ -25329,7 +25704,7 @@ msgid "Notes on page {pageNumber} ({count})"
 msgstr "Notatki na stronie {pageNumber} ({count})"
 
 #. placeholder {0}: serverChapterLabel(manifest.label)
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
 msgstr "Notatki, {0}"
@@ -25508,6 +25883,7 @@ msgstr "W tym tygodniu nie ma już nic do pokazania"
 
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Nothing matches"
 msgstr "Nic nie pasuje"
@@ -25558,6 +25934,10 @@ msgstr "W tym tygodniu nic nowego nie pasowało"
 #, fuzzy
 msgid "Nothing of theirs is in the searchable part of the catalogue."
 msgstr "Nic od tego twórcy nie znajduje się w przeszukiwalnej części katalogu."
+
+#: src/components/palette/seriesRows.ts
+msgid "Nothing on disk yet"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -25664,6 +26044,7 @@ msgstr "Nic do wznowienia w tej chwili"
 msgid "Nothing to profile yet"
 msgstr "Jeszcze nic do profilowania"
 
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/useChapterActions.ts
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
@@ -25714,6 +26095,10 @@ msgstr "Jeszcze nic do pokazania."
 #, fuzzy
 msgid "Nothing was installed from it."
 msgstr "Nic z niego nie zostało zainstalowane."
+
+#: src/components/palette/useDoer.ts
+msgid "Nothing was marked read. The files are missing or can't be opened."
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -25786,9 +26171,9 @@ msgstr "Czas powiadomień"
 msgid "Notification URLs"
 msgstr "Adresy URL powiadomień"
 
-#: src/components/CommandPalette.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/NotificationBell.tsx
+#: src/components/palette/placeRows.ts
 #: src/components/settings/NotificationPrefsSection.tsx
 #: src/lib/toast.tsx
 #: src/nav.ts
@@ -25838,6 +26223,7 @@ msgstr "Powiadomienia: {notificationMode}"
 msgid "Notify"
 msgstr "Powiadamiaj"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/RelinkFilesModal.tsx
 msgid "Now"
 msgstr ""
@@ -25870,6 +26256,10 @@ msgstr "Numer"
 #, fuzzy
 msgid "Number 1"
 msgstr "Numer 1"
+
+#: src/pages/reader/ChapterList.tsx
+msgid "Number or title"
+msgstr ""
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -26154,8 +26544,10 @@ msgstr ""
 msgid "On hold at ch. {at}"
 msgstr "Wstrzymane na rozdz. {at}"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/components/ui/WideCard.tsx
+#: src/pages/reader/ChapterList.tsx
 msgid "On its way"
 msgstr ""
 
@@ -26689,6 +27081,7 @@ msgstr "Otwórz wyszukiwanie"
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/needsYou/links.ts
+#: src/components/palette/seriesRows.ts
 #: src/components/series/AnimeResumeCallout.tsx
 #: src/components/series/ChapterMap.tsx
 #: src/components/ui/CoverCardMenu.tsx
@@ -27062,7 +27455,6 @@ msgstr "Tempo"
 msgid "Packaging"
 msgstr "Pakowanie"
 
-#: src/components/CommandPalette.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/reader/PageScrubber.tsx
@@ -27084,6 +27476,7 @@ msgid "Page {page}"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Page {pageIndex}/{pageCount}"
 msgstr "Strona {pageIndex}/{pageCount}"
@@ -27183,7 +27576,7 @@ msgid "Page preview, scrollable"
 msgstr "Podgląd strony, przewijany"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Page thumbnails"
 msgstr "Miniatury stron"
@@ -27231,8 +27624,10 @@ msgstr "Tylko układy stronicowane. Strony pobierane z wyprzedzeniem."
 msgid "Paged layouts turn the page from the left and right edges. Continuous scrolls from the top and bottom."
 msgstr "Układy stronicowane przewracają stronę przy lewej i prawej krawędzi. Ciągły przewija od góry i dołu."
 
+#: src/components/palette/PaletteRows.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
+#: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -27450,6 +27845,7 @@ msgid "Pause"
 msgstr "Wstrzymaj"
 
 #: src/components/ActivityButton.tsx
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #: src/pages/health/RunningPanel.tsx
 #, fuzzy
@@ -27475,6 +27871,11 @@ msgstr "Wstrzymać trwający przebieg?"
 #, fuzzy
 msgid "Pause this series"
 msgstr "Wstrzymaj tę serię"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "pause, pause downloads, hold downloads, stop downloads"
+msgstr ""
 
 #: src/components/ActivityButton.tsx
 #: src/pages/activity/QueueChips.tsx
@@ -27674,6 +28075,15 @@ msgstr "Wybierz języki"
 #, fuzzy
 msgid "Pick one file"
 msgstr "Wybierz jeden plik"
+
+#: src/components/palette/actions.ts
+msgid "Pick something for me"
+msgstr ""
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "pick something, lucky, random, dice, surprise me, what to read"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -27995,8 +28405,9 @@ msgstr "Podgląd importu {folderName}"
 msgid "Previous bookmark"
 msgstr "Poprzednia zakładka"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Previous chapter"
 msgstr "Poprzedni rozdział"
@@ -28456,6 +28867,14 @@ msgstr ""
 msgid "Rate"
 msgstr "Oceń"
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Rate {ratedTitle}"
+msgstr ""
+
+#: src/components/palette/askedRows.ts
+msgid "Rate {title}"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "Rate a few series to compare yourself with the crowd."
@@ -28508,6 +28927,7 @@ msgstr "Oceń serie"
 
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPill.tsx
+#: src/pages/series/useSeriesPaletteActions.ts
 #, fuzzy
 msgid "Rate this series"
 msgstr "Oceń tę serię"
@@ -28516,6 +28936,16 @@ msgstr "Oceń tę serię"
 #, fuzzy
 msgid "Rate this series so far"
 msgstr "Oceń tę serię na razie"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series: "rate kubo".
+#: src/components/palette/words.ts
+msgid "rate, score"
+msgstr ""
+
+#. Words typed into the search window, separated by commas.
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "rate, score, my rating"
+msgstr ""
 
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
@@ -28538,6 +28968,7 @@ msgstr "Ocenione"
 msgid "Rated {rating}"
 msgstr "Ocena: {rating}"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ChapterEndRating.tsx
 #: src/pages/series/useSeriesRating.ts
@@ -28545,6 +28976,7 @@ msgstr "Ocena: {rating}"
 msgid "Rated {rating}/10"
 msgstr "Oceniono na {rating}/10"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/series/SeriesHeader.tsx
@@ -28664,6 +29096,7 @@ msgstr "przeczytane"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -28673,6 +29106,7 @@ msgstr "Przeczytane"
 #: src/components/discover/followAdds.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/NotificationBell.tsx
+#: src/components/palette/seriesRows.ts
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/series/ChapterTableRows.tsx
 #: src/lib/toast.tsx
@@ -28702,6 +29136,11 @@ msgstr "Czytaj {0} bezpośrednio."
 #, fuzzy
 msgid "Read {0} through FlareSolverr. The source will use it too."
 msgstr "Czytaj {0} przez FlareSolverr. Źródło też z tego skorzysta."
+
+#: src/components/palette/askedRows.ts
+#: src/components/palette/seriesRows.ts
+msgid "Read {chapter}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -28809,6 +29248,10 @@ msgstr "Przeczytane pliki zostają na dysku."
 #, fuzzy
 msgid "Read first chapter"
 msgstr "Czytaj pierwszy rozdział"
+
+#: src/components/home/CatchUp.tsx
+msgid "Read for a while"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -28926,6 +29369,11 @@ msgstr "Odczyt w ciągu (dni)"
 msgid "Read, not on disk"
 msgstr "Przeczytane, nie ma na dysku"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a series and a chapter: "read kubo 54".
+#: src/components/palette/words.ts
+msgid "read, open"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -28967,8 +29415,8 @@ msgstr "Wybór czytelników"
 msgid "Reader profiles"
 msgstr "Profile czytnika"
 
+#: src/pages/reader/ReaderFootTools.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "Ustawienia czytnika"
@@ -29063,6 +29511,7 @@ msgstr "Czytelnicy bez nazwy wyświetlanej pojawiają się pod nazwą logowania 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/status.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/settings/registry.ts
 #: src/pages/stats/AchievementGrid.tsx
 #: src/pages/stats/sectionList.ts
@@ -29960,7 +30409,7 @@ msgstr "Usuń znaki wodne agregatorów"
 msgid "Remove and clean up"
 msgstr "Usuń i wyczyść"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Remove bookmark"
 msgstr "Usuń zakładkę"
@@ -30514,7 +30963,7 @@ msgstr "Zgłoś zastąpienie"
 msgid "Request resolved"
 msgstr "Prośba rozpatrzona"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/useRows.ts
 #: src/components/RequestForm.tsx
 #: src/nav.ts
 #: src/pages/AddSeriesPage.tsx
@@ -30696,7 +31145,8 @@ msgid "Reset two-factor for {editName}?"
 msgstr "Zresetować uwierzytelnianie dwuskładnikowe dla {editName}?"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "Resetuj powiększenie"
@@ -30962,6 +31412,10 @@ msgctxt "series"
 msgid "Restoring the series can download the chapters again."
 msgstr ""
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Results"
+msgstr ""
+
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
@@ -30986,6 +31440,7 @@ msgstr "Wznów o"
 
 #: src/components/ActivityButton.tsx
 #: src/components/needsYou/describe.ts
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
 #: src/pages/health/RunningPanel.tsx
@@ -31007,6 +31462,11 @@ msgstr "Wznów pobieranie dla tej serii"
 #, fuzzy
 msgid "Resume this series"
 msgstr "Wznów tę serię"
+
+#. Words typed into the search window, separated by commas. Use the words people would type in your language.
+#: src/components/palette/words.ts
+msgid "resume, resume downloads, start downloads, unpause"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -31081,6 +31541,11 @@ msgstr "Ponów nieudane pobrania"
 
 #: src/components/needsYou/describe.ts
 msgid "Retry the repair"
+msgstr ""
+
+#. Words typed into the search window, separated by commas.
+#: src/components/QueueActions.tsx
+msgid "retry, retry failed, try again, failed"
 msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
@@ -32296,7 +32761,8 @@ msgstr "Przewiń wstecz"
 msgid "Scroll down or next page"
 msgstr "Przewiń w dół lub następna strona"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll faster"
 msgstr "Przewijaj szybciej"
@@ -32321,7 +32787,8 @@ msgstr "Przewiń w lewo"
 msgid "Scroll right"
 msgstr "Przewiń w prawo"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Scroll slower"
 msgstr "Przewijaj wolniej"
@@ -32341,11 +32808,11 @@ msgstr "Przewiń w górę lub poprzednia strona"
 msgid "Scroll webtoon chapters"
 msgstr "Przewijaj rozdziały webtoonów"
 
-#: src/components/CommandPalette.tsx
 #: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/layout/PhoneBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/CommandPalette.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
@@ -32435,10 +32902,9 @@ msgstr "Szukaj ścieżek plików"
 msgid "Search for"
 msgstr "Szukaj"
 
-#: src/components/CommandPalette.tsx
-#, fuzzy
-msgid "Search for “{typed}”"
-msgstr "Szukaj „{typed}”"
+#: src/components/palette/useRows.ts
+msgid "Search for “{query}”"
+msgstr "Szukaj „{query}”"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -32483,7 +32949,7 @@ msgstr "Szukaj brakujących"
 msgid "Search mode"
 msgstr ""
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 msgid "Search or jump to…"
 msgstr ""
 
@@ -32640,6 +33106,11 @@ msgstr "Szukanie brakujących rozdziałów"
 msgid "Searching sources for a match…"
 msgstr "Wyszukiwanie dopasowania w źródłach…"
 
+#: src/components/palette/catalogueRows.ts
+#: src/components/palette/PaletteRows.tsx
+msgid "Searching the catalogue"
+msgstr ""
+
 #: src/components/CreditPicker.tsx
 #: src/components/ReleaseSearchModal.tsx
 #, fuzzy
@@ -32663,6 +33134,10 @@ msgstr ""
 #, fuzzy
 msgid "Sections on this tab"
 msgstr "Sekcje na tej karcie"
+
+#: src/components/palette/useRows.ts
+msgid "See all results for “{query}”"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/SetupWizard.tsx
@@ -32985,7 +33460,6 @@ msgstr "Sequele"
 #: src/pages/health/FilesTab.tsx
 #: src/pages/health/SeriesRows.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -33123,7 +33597,7 @@ msgstr "Strona serii"
 msgid "Series per reader"
 msgstr "Seria na czytelnika"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Series progress"
 msgstr "Postęp serii"
@@ -33446,8 +33920,8 @@ msgstr "Ustawia cele dla plików, których nie obejmuje żadna reguła."
 msgid "Setting up {gpuName}"
 msgstr "Konfiguracja: {gpuName}"
 
-#: src/components/CommandPalette.tsx
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/palette/placeRows.ts
 #: src/components/settings/SettingsPhoneList.tsx
 #: src/nav.ts
 #: src/pages/health/RunningPanel.tsx
@@ -34296,6 +34770,10 @@ msgstr "Rozmiary pojawią się, gdy Maki pobierze próbkę twoich plików."
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "Rozmiary pochodzą z kodowania próbki plików każdego wiersza. Nic nie jest zmieniane."
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Skip"
+msgstr ""
+
 #: src/components/layout/FooterParts.tsx
 #, fuzzy
 msgid "Skip {latestVersion}"
@@ -34414,7 +34892,7 @@ msgstr "Wolna"
 msgid "Slow request (ms)"
 msgstr "Wolne żądanie (ms)"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "Wolniej"
@@ -34561,6 +35039,10 @@ msgstr "Osoba, która wycofuje się z życia społecznego i przez miesiące lub 
 
 #: src/components/needsYou/describe.ts
 msgid "Something needs a look"
+msgstr ""
+
+#: src/components/palette/actions.ts
+msgid "Something unfinished in your library"
 msgstr ""
 
 #: src/api/queue.ts
@@ -34795,7 +35277,8 @@ msgid "Speed"
 msgstr "Szybkość"
 
 #. placeholder {0}: autoScroll.level
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Speed {0} of {AUTO_SCROLL_MAX}"
 msgstr "Prędkość {0} z {AUTO_SCROLL_MAX}"
@@ -34908,9 +35391,11 @@ msgstr "Standaryzuj ComicInfo.xml wewnątrz zaimportowanych plików (zalecane)"
 msgid "Star on GitHub"
 msgstr "Dodaj gwiazdkę na GitHubie"
 
+#: src/components/home/CatchUpPanel.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/reader/ViewControls.tsx
 #: src/pages/rewind/scenes/year.tsx
 #, fuzzy
 msgid "Start"
@@ -34987,6 +35472,10 @@ msgstr ""
 
 #: src/pages/health/HealthVerdict.tsx
 msgid "Start with: {start}"
+msgstr ""
+
+#: src/components/home/CatchUpPanel.tsx
+msgid "Start, about {length}"
 msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -35077,6 +35566,7 @@ msgstr "Status zmieniony od zapisania"
 
 #: src/components/discover/PreviewEnd.tsx
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "Stay here"
 msgstr "Zostań tutaj"
@@ -35173,14 +35663,9 @@ msgstr ""
 msgid "Still shown in Discover rails"
 msgstr "Nadal pokazywane w panelach Odkrywania"
 
-#: src/components/settings/ReadingProfilesSection.tsx
-#: src/pages/reader/ReaderSettings.tsx
-#, fuzzy
-msgid "Still stops when chapters in between aren't downloaded."
-msgstr "Nadal zatrzymuje się, gdy rozdziały pomiędzy nie są pobrane."
-
 #: src/pages/health/RunningPanel.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Stop"
 msgstr "Zatrzymaj"
@@ -35200,7 +35685,7 @@ msgstr "Przystanek {stop} z {total}"
 msgid "Stop {stopNumber}: {title}"
 msgstr "Przystanek {stopNumber}: {title}"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
 msgstr "Zatrzymaj auto-przewijanie"
@@ -35849,6 +36334,10 @@ msgstr "Ten tracker nie jest obsługiwany"
 msgid "That was {yearText}"
 msgstr ""
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "That was the last one in this sitting"
+msgstr ""
+
 #: src/components/home/RewindCard.tsx
 msgid "That was your {year}"
 msgstr ""
@@ -36204,6 +36693,10 @@ msgstr ""
 #, fuzzy
 msgid "The Edo period (1603 to 1868), when Japan was ruled from Edo, now Tokyo, and largely closed to foreigners."
 msgstr "Okres Edo (1603 do 1868), kiedy Japonią rządzono z Edo, dzisiejszego Tokio, a kraj był w dużej mierze zamknięty dla cudzoziemców."
+
+#: src/pages/reader/useReaderSitting.tsx
+msgid "The end of this sitting"
+msgstr ""
 
 #. Glossary: what the manga term "Dantian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -37215,6 +37708,10 @@ msgstr ""
 msgid "There is no root folder to add series to yet. Add one in Settings, Library."
 msgstr "Nie ma jeszcze folderu głównego, do którego można dodać serie. Dodaj go w Ustawieniach, w sekcji Biblioteka."
 
+#: src/components/home/CatchUpPanel.tsx
+msgid "There is nothing to read here right now."
+msgstr ""
+
 #: src/pages/rewind/scenes/year.tsx
 msgid "There is still time to make it worse."
 msgstr ""
@@ -37532,6 +38029,7 @@ msgstr "Ta strona zostaje bez zmian."
 
 #: src/components/discover/cardPress.ts
 #: src/components/LazyOverlay.tsx
+#: src/pages/reader/ChapterListWindow.tsx
 #, fuzzy
 msgid "This part of Maki didn't load. Check the connection and open it again."
 msgstr "Ta część Maki się nie wczytała. Sprawdź połączenie i otwórz ją ponownie."
@@ -38000,17 +38498,17 @@ msgstr "powiadomienie, czas powiadomień, jak długo, zostaje, zamknij, limit cz
 msgid "Today"
 msgstr "Dziś"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderTopBar.tsx
 #, fuzzy
 msgid "Toggle bookmark"
 msgstr "Przełącz zakładkę"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle full screen"
 msgstr "Przełącz pełny ekran"
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
 #, fuzzy
 msgid "Toggle page thumbnails"
 msgstr "Przełącz miniatury stron"
@@ -38428,6 +38926,10 @@ msgstr "Najpierw włącz katalog OPDS. KOReader loguje się swoim tokenem."
 msgid "Turn on upscaling"
 msgstr "Włącz upscaling"
 
+#: src/pages/reader/ChapterEndSitting.tsx
+msgid "Turn the page"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Turned off"
@@ -38520,6 +39022,10 @@ msgstr "Wpisz ocenę"
 #, fuzzy
 msgid "Type mix"
 msgstr "Podział według typu"
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Type to narrow the list"
+msgstr ""
 
 #: src/components/CreditPicker.tsx
 #, fuzzy
@@ -38819,6 +39325,7 @@ msgstr "nieprzeczytane"
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/pages/NotificationsPage.tsx
+#: src/pages/reader/ChapterList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -38916,6 +39423,7 @@ msgstr "Do wybranego czasu"
 msgid "Until dismissed"
 msgstr "Do zamknięcia"
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Until I resume"
@@ -38925,6 +39433,7 @@ msgstr "Do wznowienia"
 msgid "Until it gets worse"
 msgstr ""
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Until tomorrow morning"
@@ -39209,7 +39718,7 @@ msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu
 msgstr "upscale, upscaling, popraw, wyostrz, model, onnx, real-esrgan, span, wątki procesora, pamięć podręczna stron"
 
 #: src/components/SourceCompareModal.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaled"
 msgstr "Po upscalingu"
@@ -39234,7 +39743,7 @@ msgstr "Ulepszone strony są trzymane w pamięci podręcznej na dysku. Nic nie d
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "Powiększa kolejne rozdziały serii ustawionych na Czytanie, gdy nikt nie czyta. Liczą się tylko serie z Popraw: zawsze i modelem serwerowym; Auto jest pominięte."
 
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Upscaling"
 msgstr "Upscaling"
@@ -39653,6 +40162,12 @@ msgstr "Wietnamski"
 msgid "View"
 msgstr "Widok"
 
+#: src/pages/reader/ReaderFootPhone.tsx
+#: src/pages/reader/ReaderSettings.tsx
+msgctxt "reader settings, a noun"
+msgid "View"
+msgstr ""
+
 #. placeholder {0}: first.title
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
@@ -39779,6 +40294,7 @@ msgid "Volume {range}"
 msgstr "Tom {range}"
 
 #: src/components/series/ChapterTableRows.tsx
+#: src/pages/reader/ChapterList.tsx
 #, fuzzy
 msgid "Volume {volume}"
 msgstr "Tom {volume}"
@@ -39836,6 +40352,11 @@ msgstr "Wyszukiwania tomów na przebieg"
 msgid "Volume upgraded"
 msgstr "Tom ulepszony"
 
+#. Words typed into the search window, separated by commas. Use the words people would type in your language. Before a number: "volume 3".
+#: src/components/palette/words.ts
+msgid "volume, vol, v"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -39890,7 +40411,7 @@ msgstr "w porównaniu z {fromLabel}–{toLabel}"
 #: src/components/SourceMeasurePanel.tsx
 #: src/pages/activity/QueueTab.tsx
 #: src/pages/MetadataGatePage.tsx
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/barParts.ts
 #, fuzzy
 msgid "Waiting"
 msgstr "Oczekiwanie"
@@ -40954,6 +41475,7 @@ msgid "You: ch. {readChapter}"
 msgstr "Ty: rozdz. {readChapter}"
 
 #: src/pages/reader/ChapterEnd.tsx
+#: src/pages/reader/ChapterEndSitting.tsx
 #, fuzzy
 msgid "You're caught up"
 msgstr "Jesteś na bieżąco"
@@ -41061,7 +41583,7 @@ msgstr "Twoja ostatnia prośba została odrzucona."
 msgid "Your library"
 msgstr "Twoja biblioteka"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 #, fuzzy
 msgid "Your library can't be searched offline."
 msgstr "Biblioteki nie można przeszukiwać offline."
@@ -41106,6 +41628,7 @@ msgstr "twój zakres"
 msgid "Your range"
 msgstr "Twój zakres"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/series/RatingPanel.tsx
 #: src/components/series/RatingPanelOpener.tsx
 #, fuzzy
@@ -41243,18 +41766,21 @@ msgid "Zone size ({width}%)"
 msgstr "Rozmiar strefy ({width}%)"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom"
 msgstr "Przybliżenie"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom in"
 msgstr "Powiększ"
 
 #: src/lib/shortcuts.ts
-#: src/pages/reader/ReaderToolbar.tsx
+#: src/pages/reader/ReaderFootTools.tsx
+#: src/pages/reader/ViewControls.tsx
 #, fuzzy
 msgid "Zoom out"
 msgstr "Pomniejsz"

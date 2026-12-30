@@ -1,0 +1,1125 @@
+/* The bars, the scrubber, the thumbnails, the settings, the tap zones and the shortcut sheet. */
+/* Thumbnail rail. Sits above the bottom bar and hides with the rest of the chrome. */
+.reader-strip-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--reader-bottom-bar, 56px) + env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    transform var(--dur-base) var(--ease);
+  background: var(--reader-surface);
+  border-top: 1px solid var(--reader-border);
+}
+.reader-strip-wrap[data-visible='true'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.reader-strip {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.reader-strip-item {
+  flex: 0 0 auto;
+  position: relative;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--mantine-radius-xs);
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+}
+.reader-strip-item[data-current='true'] {
+  border-color: var(--brand);
+}
+.reader-strip-item[data-bookmarked='true']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-2xs);
+  background: var(--brand);
+}
+.reader-strip-item img {
+  display: block;
+  height: 96px;
+  width: auto;
+  /* A page's shape until it loads, so a lazy or failed thumbnail keeps its slot. */
+  aspect-ratio: auto 2 / 3;
+  border-radius: var(--radius-2xs);
+  background: var(--reader-border);
+}
+.reader-strip-item span {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 0 4px;
+  border-radius: var(--mantine-radius-xs);
+  font-size: var(--type-micro);
+  line-height: 1.4;
+  color: var(--reader-ink-2);
+  background: var(--reader-chip);
+}
+
+.reader-shortcuts {
+  position: fixed;
+  inset: 0;
+  z-index: var(--reader-overlay-z-index);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--reader-scrim);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+  transition: opacity var(--dur-fast) var(--ease-move);
+}
+.reader-shortcuts[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+/* The surface, border and radius of .reader-card. */
+.reader-shortcuts-panel {
+  width: min(800px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 20px 24px 24px;
+  border: 1px solid var(--reader-border);
+  border-radius: var(--radius-hero);
+  background: var(--reader-surface-2);
+  color: var(--reader-ink);
+  outline: none;
+  animation: mv-open var(--dur-medium) var(--ease);
+  transition: scale var(--dur-fast) var(--ease-move);
+}
+.reader-shortcuts[data-leaving] .reader-shortcuts-panel {
+  scale: var(--scale-open);
+  animation: none;
+}
+.reader-shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--reader-border);
+}
+/* Ruled off like a dialog footer, so the link never reads as the last shortcut. */
+.reader-shortcuts-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--reader-border);
+}
+.reader-shortcuts-foot .mantine-Anchor-root {
+  color: var(--brand-fg-on-art);
+}
+.reader-shortcuts-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-section);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.01em;
+}
+.reader-shortcuts-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  column-gap: 32px;
+}
+.reader-shortcuts-groups section {
+  margin-bottom: 20px;
+}
+.reader-shortcuts-groups h3 {
+  margin: 0 0 8px;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--reader-ink-3);
+}
+.reader-shortcuts-groups dl {
+  margin: 0;
+}
+.reader-shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: var(--type-meta);
+}
+.reader-shortcuts-row dt {
+  color: var(--reader-ink-2);
+}
+.reader-shortcuts-row dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 0;
+}
+.reader-shortcuts-none {
+  font-size: var(--type-micro);
+  color: var(--reader-ink-3);
+}
+.reader-shortcuts-row kbd {
+  min-width: 24px;
+  padding: 1px 7px;
+  border: 1px solid var(--reader-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-control);
+  background: rgba(255, 255, 255, 0.06);
+  font-family: inherit;
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  line-height: 1.6;
+  text-align: center;
+  color: var(--reader-ink);
+}
+@media (hover: none) {
+  .reader-shortcuts-button {
+    display: none;
+  }
+}
+
+.reader-page-badge {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--type-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--reader-ink-2);
+  background: var(--reader-chip);
+  pointer-events: none;
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+}
+
+/* The page scrubber (PageScrubber): one segment per page, lit up to the page on screen, which
+   takes the full accent. Upscaled pages ahead show lighter, like a video's buffer. The padding is the hit
+   area around the 6px track. */
+.reader-scrub {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.reader-scrub-track {
+  --gap: 0px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  height: 6px;
+  border-radius: var(--radius-pill);
+}
+.reader-scrub-track[data-rtl] {
+  flex-direction: row-reverse;
+}
+.reader-scrub[data-gaps] .reader-scrub-track {
+  --gap: 2px;
+}
+.reader-scrub:focus-visible .reader-scrub-track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 5px;
+}
+.reader-scrub-segment {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.24);
+  transition:
+    background-color var(--dur-fast) var(--ease-move),
+    height var(--dur-fast) var(--ease),
+    flex-grow var(--dur-fast) var(--ease),
+    border-radius var(--dur-fast) var(--ease);
+}
+.reader-scrub[data-gaps] .reader-scrub-segment {
+  border-radius: var(--radius-2xs);
+}
+.reader-scrub-segment:first-child {
+  border-start-start-radius: var(--radius-pill);
+  border-end-start-radius: var(--radius-pill);
+}
+.reader-scrub-segment:last-child {
+  border-start-end-radius: var(--radius-pill);
+  border-end-end-radius: var(--radius-pill);
+}
+.reader-scrub-segment[data-ready] {
+  background: rgba(255, 255, 255, 0.38);
+}
+.reader-scrub-segment[data-upscaling] {
+  animation: reader-scrub-upscaling calc(var(--dur-loop) / 2) var(--ease-loop) infinite alternate;
+}
+@keyframes reader-scrub-upscaling {
+  to {
+    background: rgba(255, 255, 255, 0.38);
+  }
+}
+/* Pages already passed are a dimmer pink, so the page on screen stands out as the full one. */
+.reader-scrub-segment[data-lit] {
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 50%, transparent);
+}
+.reader-scrub-segment[data-hover]:not([data-current]) {
+  height: 9px;
+  border-radius: var(--radius-2xs);
+}
+.reader-scrub-segment[data-hover]:not([data-lit]) {
+  background: rgba(255, 255, 255, 0.6);
+}
+/* The page on screen is a larger block, so where you are reads at a glance. */
+.reader-scrub-segment[data-current] {
+  flex-grow: 1.7;
+  height: 12px;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--brand);
+}
+.reader-scrub-segment[data-hover][data-lit] {
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 70%, #fff);
+}
+/* A page with a note gets a dot above its segment, inside the scrubber's top padding. */
+.reader-scrub-segment[data-noted] {
+  position: relative;
+}
+.reader-scrub-segment[data-noted]::after {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brand);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* A bookmark is a small ribbon in the same strip as the note dot, so the two read apart. A page
+   with both shows the dot above the ribbon. */
+.reader-scrub-segment[data-bookmarked] {
+  position: relative;
+}
+.reader-scrub-segment[data-bookmarked]::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  width: 7px;
+  height: 10px;
+  background: var(--brand);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.reader-scrub-segment[data-bookmarked][data-noted]::after {
+  bottom: calc(100% + 17px);
+}
+/* Page thumbnail above the segment under the pointer. Positioned relative to the scrubber track so
+   it glides continuously with the pointer and stays aligned even while the bottom bar slides. */
+.reader-scrub-preview-pos {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 2px);
+  z-index: 1;
+  transform: translate3d(calc(var(--reader-scrub-x, 0px) - 50%), 0, 0);
+  pointer-events: none;
+}
+.reader-scrub-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--mantine-radius-md);
+  border: 1px solid var(--reader-border);
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform-origin: bottom center;
+  animation:
+    mv-open var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
+  transition:
+    opacity var(--dur-fast) var(--ease-move),
+    scale var(--dur-fast) var(--ease-move);
+}
+.reader-scrub-preview[data-leaving] {
+  opacity: 0;
+  scale: var(--scale-open);
+  animation: none;
+}
+.reader-scrub-preview-frame {
+  position: relative;
+  width: 120px;
+  height: 172px;
+  border-radius: calc(var(--mantine-radius-md) - 2px);
+  background: var(--reader-surface-2);
+  overflow: hidden;
+}
+.reader-scrub-preview-prev,
+.reader-scrub-preview-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.reader-scrub-preview-prev {
+  opacity: 1;
+}
+.reader-scrub-preview-img {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-move);
+}
+.reader-scrub-preview-img[data-loaded] {
+  opacity: 1;
+}
+
+/* The same state on the toolbar's compare button while the bars are up. */
+.reader-compare-button {
+  position: relative;
+  overflow: visible;
+}
+.reader-compare-button::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  pointer-events: none;
+  transition: border-color var(--dur-base) var(--ease-move);
+}
+.reader-compare-button[data-busy]::after {
+  border-color: var(--reader-border);
+  border-top-color: var(--brand);
+  animation: reader-enhance-spin var(--dur-spin) linear infinite;
+}
+.reader-compare[data-phase='queued'] .reader-compare-button::after {
+  border-top-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  animation-duration: calc(var(--dur-spin) * 2);
+}
+.reader-compare[data-phase='done'] .reader-compare-button::after {
+  border-color: var(--brand);
+}
+.reader-compare[data-phase='failed'] .reader-compare-button::after {
+  border-color: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+.reader-compare[data-phase='failed'] .reader-compare-phase {
+  color: var(--danger);
+}
+.reader-compare-phase {
+  white-space: nowrap;
+}
+
+:root[data-reduce-motion] .reader-compare-button[data-busy]::after {
+  border-color: var(--brand);
+}
+
+/* The bottom bar's height above the safe area. What sits above the bar (the thumbnail strip, the
+   rail, the next chapter meter) clears it by --reader-bottom-bar, which ReaderToolbar sets to the
+   bar's measured height: on a phone a tool's name can take a second line and the bar grows. The bar itself
+   sizes from the -min value so the measurement never feeds back into it. */
+:root {
+  --reader-bottom-bar-min: 56px;
+  --reader-bottom-bar: var(--reader-bottom-bar-min);
+}
+
+/* Auto-hiding chrome. Pointer events are dropped when hidden so the bars never eat a tap
+   meant for the page-turn zones underneath. */
+.reader-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 56px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    transform var(--dur-base) var(--ease);
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+}
+/* The bars grow into the status bar and home indicator areas rather than sitting under them. */
+.reader-bar {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+.reader-bar-top {
+  top: 0;
+  height: calc(56px + var(--safe-top));
+  padding-top: var(--safe-top);
+  border-bottom: 1px solid var(--reader-border);
+  transform: translateY(-8px);
+}
+.reader-bar-bottom {
+  bottom: 0;
+  height: calc(var(--reader-bottom-bar-min) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--reader-border);
+  transform: translateY(8px);
+}
+.reader-bar[data-visible='true'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+:root[data-reduce-motion] .reader-bar-top,
+:root[data-reduce-motion] .reader-bar-bottom {
+  transform: none;
+}
+.reader-bar .mantine-Text-root {
+  color: var(--reader-ink);
+}
+.reader-series-meter {
+  --bar-track: var(--reader-border-strong);
+  flex: none;
+  width: 64px;
+}
+.reader-bar {
+  --reader-bar-gap: var(--mantine-spacing-xs);
+  --reader-top-gap: var(--mantine-spacing-sm);
+}
+.reader-bar .mantine-ActionIcon-root {
+  --ai-size: 36px;
+}
+/* The preview's Paged / Scroll switch, which otherwise takes the app's light track on the dark bar. */
+.reader-bar .mantine-SegmentedControl-root {
+  background-color: var(--reader-surface-2);
+  border: 1px solid var(--reader-border);
+}
+.reader-bar .mantine-SegmentedControl-indicator {
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+.reader-bar .mantine-SegmentedControl-label {
+  color: var(--reader-ink-3);
+}
+.reader-bar .mantine-SegmentedControl-label[data-active] {
+  color: var(--reader-ink);
+}
+/* The Discover preview's top bar keeps Mantine's size on a phone, where its buttons leave the title little. */
+@media (max-width: 36em) {
+  .reader-bar {
+    --reader-bar-gap: 4px;
+    --reader-top-gap: 6px;
+  }
+  .reader-bar-top .mantine-ActionIcon-root {
+    --ai-size: var(--ai-size-md);
+  }
+}
+
+/* The title in the top bar: the button that opens the chapter list. Its words stay where they stood as a
+   label; the ground it gets reaches past them. */
+.reader-title-slot {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: -8px;
+}
+.reader-title {
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  transition: background var(--dur-fast) var(--ease-move);
+}
+.reader-title[data-opened] {
+  background: var(--reader-surface-2);
+}
+@media (hover: hover) {
+  .reader-title:hover {
+    background: var(--reader-surface-2);
+  }
+}
+.reader-title-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reader-title-caret {
+  flex: none;
+  color: var(--reader-ink-3);
+  transition: transform var(--dur-base) var(--ease-move);
+}
+.reader-title[data-opened] .reader-title-caret {
+  transform: rotate(180deg);
+}
+.reader-title-chapter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--reader-ink-2);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+}
+.reader-title-chapter > * {
+  flex: none;
+}
+.reader-title-chapter > .reader-title-own {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--reader-ink-3);
+  text-overflow: ellipsis;
+}
+
+/* The line under a sheet's title is the app theme's own, which .reader-dark leaves alone. */
+.reader-chapters-sheet,
+.reader-view-sheet {
+  --hairline: var(--reader-border);
+}
+
+/* The chapter list (ChapterList), under the title or in a phone's sheet. A fixed height, so neither the
+   skeleton nor a search moves its edge. */
+.reader-chapters {
+  display: flex;
+  flex-direction: column;
+  height: min(35rem, calc(100dvh - 88px));
+  overflow: hidden;
+}
+.reader-chapters-head {
+  padding: 14px 16px 10px;
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.reader-chapters-count {
+  margin-inline-start: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-regular);
+}
+.reader-chapters-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.reader-chapters-search {
+  flex: none;
+  padding: 0 16px 8px;
+}
+.reader-chapters-search input {
+  background: var(--reader-surface);
+}
+.reader-chapters-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.reader-chapters-waiting {
+  padding: 56px 16px 0;
+  overflow: hidden;
+}
+.reader-chapters-rows {
+  position: relative;
+}
+.reader-chapters-rows > * {
+  position: absolute;
+  inset-inline: 0;
+}
+.reader-chapters-volume {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 10px 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.reader-chapter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-body);
+  text-align: start;
+}
+button.reader-chapter {
+  cursor: pointer;
+}
+button.reader-chapter:hover,
+button.reader-chapter:focus-visible {
+  background: var(--surface-hover);
+}
+button.reader-chapter:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.reader-chapter[data-state='read'] {
+  color: var(--ink-2);
+}
+.reader-chapter[data-state='away'] {
+  color: var(--ink-3);
+}
+.reader-chapter[data-present] {
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand-fg);
+}
+.reader-chapter-number {
+  flex: none;
+  min-width: clamp(4rem, var(--longest-number, 0) * 0.48em, min(7.5rem, 34%));
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.reader-chapter-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-chapter-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+}
+.reader-chapter[data-present] .reader-chapter-state {
+  color: inherit;
+}
+.reader-chapter-coming {
+  color: var(--info);
+}
+.reader-chapter-done {
+  display: flex;
+  color: var(--ok);
+}
+.mantine-Modal-root[data-phone='sheet'].reader-chapters-sheet .mantine-Modal-content {
+  height: calc((100dvh - var(--keyboard)) * 0.85) !important;
+}
+.reader-chapters-sheet .utility-modal-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 0 env(safe-area-inset-bottom, 0px) !important;
+  overflow: hidden;
+}
+.reader-chapters-sheet .reader-chapters-search {
+  padding-top: 10px;
+}
+/* Safari zooms into a field with smaller text than this. */
+.reader-chapters-sheet .reader-chapters-search input {
+  font-size: var(--mantine-font-size-md);
+}
+
+/* The bottom bar on a phone (ReaderFootPhone): the page bar between the chapters around it, then five tools
+   of a fifth of the width each. */
+@media (max-width: 47.9375em) {
+  :root {
+    --reader-bottom-bar-min: 112px;
+  }
+  .reader-bar-bottom:has(.reader-foot) {
+    height: auto;
+    min-height: calc(var(--reader-bottom-bar-min) + env(safe-area-inset-bottom, 0px));
+  }
+}
+.reader-foot-pages {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px;
+  padding-inline: 4px;
+}
+.reader-foot-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  height: 44px;
+  padding-inline: 6px;
+  border-radius: var(--radius-control);
+  color: var(--reader-ink-2);
+  font-size: var(--type-meta);
+}
+.reader-foot-middle {
+  min-width: 0;
+}
+.reader-foot .reader-scrub {
+  padding-block: 19px 11px;
+}
+.reader-foot-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 8px;
+  padding-bottom: 4px;
+  color: var(--reader-ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.25;
+}
+.reader-foot-page {
+  color: var(--reader-ink);
+}
+.reader-foot-tools {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.reader-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 4px 2px;
+  color: var(--reader-ink-2);
+  text-align: center;
+}
+.reader-tool[data-on] {
+  color: var(--brand-fg-on-art);
+}
+.reader-tool[aria-disabled] {
+  color: var(--reader-ink-4);
+}
+.reader-tool:active {
+  color: var(--reader-ink);
+}
+.reader-tool-icon {
+  position: relative;
+  display: flex;
+}
+.reader-tool-icon .reader-compare-button {
+  display: flex;
+}
+.reader-tool-icon .reader-compare-button::after {
+  inset: -4px;
+}
+.reader-tool-count {
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 50%;
+  margin-inline-start: 3px;
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+  transform: translateY(-50%);
+}
+/* Measured in one line; ReaderFootPhone then makes all five as small as the longest needs. */
+.reader-tool-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: calc(var(--type-meta) * var(--tool-name-fit, 1));
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.reader-foot-tools[data-wrap] .reader-tool-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+/* A phone on its side: both rows side by side, so the page keeps its height. */
+@media (max-width: 47.9375em) and (max-height: 30em) and (orientation: landscape) {
+  :root {
+    --reader-bottom-bar-min: 56px;
+  }
+  .reader-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    align-items: center;
+  }
+}
+
+/* A phone's View sheet (ReaderSettings). Low enough that the page it changes stays in sight above it. */
+.mantine-Modal-root[data-phone='sheet'].reader-view-sheet .mantine-Modal-content {
+  max-height: 62dvh !important;
+  border-top: 1px solid var(--reader-border-strong);
+}
+@media (max-height: 30em) {
+  .mantine-Modal-root[data-phone='sheet'].reader-view-sheet .mantine-Modal-content {
+    max-height: 90dvh !important;
+  }
+}
+.reader-view-sheet[data-comparing] .mantine-Modal-content {
+  opacity: 0 !important;
+}
+.reader-view-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.reader-view-line .mantine-ActionIcon-root {
+  --ai-size: 44px;
+}
+.reader-view-label {
+  margin-inline-end: 8px;
+  font-size: var(--type-body);
+}
+.reader-view-figure {
+  min-width: 3.25rem;
+  min-height: 32px;
+  color: var(--ink-2);
+  font-size: var(--type-body);
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  text-align: center;
+}
+.reader-view-figure[data-on] {
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand-fg);
+}
+.reader-view-end {
+  min-height: 36px;
+  margin-inline-start: auto;
+}
+.reader-view-compare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-size: var(--type-body);
+}
+.reader-view-compare > svg {
+  color: var(--brand);
+}
+.reader-settings-more {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* Reader settings popover (portalled, so not under .reader-bar). */
+.reader-settings-scroll {
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-radius: inherit;
+}
+.reader-settings-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.reader-settings-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.reader-settings-tile {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background var(--dur-base) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
+}
+.reader-settings-tile:hover {
+  background: var(--surface-hover);
+}
+.reader-settings-tile[data-checked] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand-fg);
+}
+.reader-settings-tile:has(input:focus-visible),
+.reader-settings-swatch:has(input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.reader-settings-glyph-page {
+  fill: currentColor;
+  fill-opacity: 0.22;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+/* TapZonePreview: forward zones take the accent, back zones a neutral tint, the bars zone stays bare. */
+.reader-tap-preview {
+  flex: none;
+  color: var(--ink-2);
+}
+.reader-tap-preview rect[data-action='next'] {
+  fill: color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.reader-tap-preview rect[data-action='previous'] {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
+}
+.reader-tap-preview rect[data-action='menu'] {
+  fill: transparent;
+}
+.reader-tap-preview text {
+  fill: currentColor;
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+}
+.reader-tap-preview-edge {
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: 0.5;
+}
+/* TapZoneOverlay: the same colours drawn over the page while the tap zone settings are open. Under
+   the bars and the settings, and never in the way of a tap. */
+.reader-tap-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+}
+.reader-tap-zone {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--reader-ink);
+  transition:
+    left var(--dur-fast) var(--ease-move),
+    top var(--dur-fast) var(--ease-move),
+    width var(--dur-fast) var(--ease-move),
+    height var(--dur-fast) var(--ease-move);
+}
+.reader-tap-zone[data-action='next'] {
+  background: color-mix(in srgb, var(--brand) 38%, transparent);
+}
+.reader-tap-zone[data-action='previous'] {
+  background: rgba(255, 255, 255, 0.2);
+}
+.reader-tap-zone[data-action='menu'] {
+  background: rgba(0, 0, 0, 0.18);
+}
+/* On the name pill's chip, so the arrow reads on a white page as well as a dark one. */
+.reader-tap-zone svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--reader-chip);
+}
+.reader-tap-zone-name {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--reader-chip);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+:root[data-reduce-motion] .reader-tap-overlay {
+  animation: none;
+}
+:root[data-reduce-motion] .reader-tap-zone {
+  transition: none;
+}
+.reader-settings-fit {
+  display: block;
+  line-height: 0;
+}
+.reader-settings-swatches {
+  display: flex;
+  gap: 8px;
+}
+.reader-settings-swatch {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  outline: 2px solid var(--border);
+  outline-offset: 2px;
+  cursor: pointer;
+}
+.reader-settings-swatch[data-checked] {
+  outline-color: var(--brand);
+}
+/* The page on screen when there is one, otherwise paper and ink so every filter still reads. */
+.reader-settings-swatch-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f3ede2 0 55%, #e7a9bd 55% 75%, #2b2b2e 75%);
+  background-size: 260%;
+  background-position: 40% 30%;
+}
+.reader-settings-rows {
+  margin-inline: -6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.reader-settings-inline-row,
+.reader-settings-choices {
+  margin-inline: -6px;
+}
+.reader-settings-chip {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand-fg);
+}
+.reader-settings-chip:hover,
+.reader-settings-chip[data-expanded] {
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+}
+.reader-settings-chip-caret {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  transition: transform var(--dur-base) var(--ease-move);
+}
+.reader-settings-chip[data-expanded] .reader-settings-chip-caret {
+  transform: rotate(180deg);
+}
+.reader-settings .reader-settings-hint {
+  color: var(--ink-3);
+  line-height: 1.45;
+}
+.reader-settings-filled::placeholder {
+  color: transparent;
+}
+.reader-settings .reader-settings-pill {
+  height: 32px;
+}
+.reader-settings-scope strong {
+  color: var(--ink-2);
+  font-weight: var(--fw-semibold);
+}
+/* The swatches stay 24px to look at but take a 32px tap. */
+.reader-settings-swatch::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}

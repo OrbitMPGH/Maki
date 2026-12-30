@@ -159,3 +159,40 @@ export function spreadIndexOf(spreads: Spread[], page: number): number {
   const at = spreads.findIndex((s) => s.includes(page))
   return at < 0 ? 0 : at
 }
+
+/** What is on screen after a turn: its pages, and which half of a split one. */
+export interface Turn {
+  spread: Spread
+  half: 0 | 1
+}
+
+export interface PageTurns {
+  back: Turn | null
+  forward: Turn | null
+}
+
+/**
+ * What a turn each way brings up, null where the chapter ends. `split` is the half on screen while
+ * wide pages are shown one half at a time: its other half is a turn too, and going back lands on the
+ * half read last.
+ */
+export function turnsFrom(
+  spreads: Spread[],
+  index: number,
+  split: { half: 0 | 1; wide: Record<number, boolean> } | null,
+): PageTurns {
+  const here = spreads[index]
+  if (!here) return { back: null, forward: null }
+  const isWide = (spread: Spread) => split !== null && Boolean(split.wide[spread[0]])
+  const before = spreads[index - 1]
+  const after = spreads[index + 1]
+  return {
+    back:
+      split?.half === 1
+        ? { spread: here, half: 0 }
+        : before
+          ? { spread: before, half: isWide(before) ? 1 : 0 }
+          : null,
+    forward: split?.half === 0 && isWide(here) ? { spread: here, half: 1 } : after ? { spread: after, half: 0 } : null,
+  }
+}

@@ -2,7 +2,11 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 
-vi.mock('./pageBlobs', () => ({ holdPage: () => Promise.resolve(null), retainHeldPages: () => () => {} }))
+vi.mock('./pageBlobs', () => ({
+  holdPage: () => Promise.resolve(null),
+  pinPage: () => () => {},
+  retainHeldPages: () => () => {},
+}))
 
 import { usePreload } from './usePageUrls'
 

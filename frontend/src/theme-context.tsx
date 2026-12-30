@@ -243,6 +243,8 @@ function accentFor(id: string): AccentOption {
 interface ThemeContextValue {
   background: string
   setBackground: (id: string) => void
+  /** Shows a background without keeping it: the one before is back after a reload. */
+  previewBackground: (id: string) => void
   accent: AccentOption['id']
   setAccent: (id: AccentOption['id']) => void
   backgrounds: BackgroundOption[]
@@ -365,13 +367,19 @@ export function AppThemeProvider({
   const targetBackgroundRef = useRef(background.id)
   const targetAccentRef = useRef(accent.id)
 
-  const setBackground = useCallback((id: string) => {
+  const previewBackground = useCallback((id: string) => {
     const next = backgroundFor(id).id
-    storageSet(BACKGROUND_KEY, next)
     if (next === targetBackgroundRef.current) return
     targetBackgroundRef.current = next
     runThemeTransition(() => setBackgroundState(targetBackgroundRef.current))
   }, [])
+  const setBackground = useCallback(
+    (id: string) => {
+      storageSet(BACKGROUND_KEY, backgroundFor(id).id)
+      previewBackground(id)
+    },
+    [previewBackground],
+  )
   const setAccent = useCallback((id: AccentOption['id']) => {
     const next = accentFor(id).id
     storageSet(ACCENT_KEY, next)
@@ -427,12 +435,13 @@ export function AppThemeProvider({
     () => ({
       background: background.id,
       setBackground,
+      previewBackground,
       accent: accent.id,
       setAccent,
       backgrounds: BACKGROUNDS,
       accents: ACCENTS,
     }),
-    [background.id, accent.id, setBackground, setAccent],
+    [background.id, accent.id, setBackground, previewBackground, setAccent],
   )
 
   return (

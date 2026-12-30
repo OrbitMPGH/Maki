@@ -135,6 +135,7 @@ export function DetailsTab({
                 }
                 onMarkWatched={markAnimeWatched}
                 onRead={readFromAnime}
+                readChapterId={animeResume.resumeDownloaded ? animeResume.resumeChapterId : null}
                 onDismiss={() => void dismissAnimeResume()}
             />
         )}

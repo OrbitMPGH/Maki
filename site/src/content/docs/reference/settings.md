@@ -15,7 +15,7 @@ Use this page to find where a setting lives.
   so does what can delete or move files or lock you out, such as **Require HTTPS**. The heading names
   what isn't saved.
 - The open tab is in the URL, for example `/settings?tab=downloads`. Link a single setting with `s` and
-  its id, for example `/settings?s=sign-in`. The command palette finds them too.
+  its id, for example `/settings?s=sign-in`. The search window (`Ctrl` + `K`) finds them too.
 - After an upgrade, a **New** tab lists the settings added since the version you upgraded from, each
   linked to where it normally lives, and those settings carry a **New** pill on their usual tab. Both
   stay until the next upgrade, and a fresh install doesn't show them.

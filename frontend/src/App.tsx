@@ -5,7 +5,7 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
 } from './lib/icons'
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   useAnnouncements,
@@ -48,7 +48,7 @@ import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, READING_PATHS, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
 import { useNavMark } from './lib/navMark'
-import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
+import { lazyRoute, preloadRoutes, preloadRoutesOnIntent, whenIdle } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
@@ -357,6 +357,7 @@ function AuthGate() {
   return (
     <DocumentTitleProvider>
       <LiveEvents />
+      <ChapterWarmUp />
       <OfflineSync />
       <SoFarSyncAskDialog />
       <DocumentTitle />
@@ -411,6 +412,28 @@ function MetadataGate({ children }: { children: ReactNode }) {
 
 function LiveEvents() {
   useLiveEvents()
+  return null
+}
+
+/** Starts loading a chapter as its Read button is pointed at, in the reader's own chapter list too. */
+function ChapterWarmUp() {
+  useEffect(() => {
+    let stop = () => {}
+    let left = false
+    const cancel = whenIdle(() => {
+      import('./lib/warmRead').then(
+        ({ warmReadOnIntent }) => {
+          if (!left) stop = warmReadOnIntent()
+        },
+        () => {},
+      )
+    })
+    return () => {
+      left = true
+      cancel()
+      stop()
+    }
+  }, [])
   return null
 }
 
@@ -595,10 +618,14 @@ function AppShellRoutes() {
   const { data: needsYou } = useNeedsYouSummary()
   const healthIssues = needsYou?.health ?? 0
   const healthTone = needsYou?.healthBlocked ? 'danger' : 'warn'
-  const badges: NavBadges = {
-    '/requests': { count: pendingRequests?.count ?? 0 },
-    '/health': { count: healthIssues, tone: healthTone },
-  }
+  const waitingRequests = pendingRequests?.count ?? 0
+  const badges = useMemo(
+    (): NavBadges => ({
+      '/requests': { count: waitingRequests },
+      '/health': { count: healthIssues, tone: healthTone },
+    }),
+    [waitingRequests, healthIssues, healthTone],
+  )
   const [paletteOpened, { open: openPalette, close: closePalette }] = useDisclosure(false)
   useShortcut('app.search', openPalette, { inFields: true })
   const [paletteWords, setPaletteWords] = useState('')
@@ -927,7 +954,13 @@ function AppShellRoutes() {
         }}
       >
         {(committed) => (
-          <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} startWith={paletteWords} onClose={closePalette} />
+          <CommandPaletteModal
+            navItems={allItems}
+            waiting={badges}
+            opened={committed && paletteOpened}
+            startWith={paletteWords}
+            onClose={closePalette}
+          />
         )}
       </LazyOverlay>
 

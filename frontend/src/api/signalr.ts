@@ -636,6 +636,7 @@ export function useLiveEvents() {
                 ? undefined
                 : {
                     label: seriesTitle,
+                    chapterId: readChapterId,
                     onClick: () => {
                       // A repeat may have replaced the row since; then there is nothing left to mark.
                       void apiPost(`/inbox/${item.id}/read`)

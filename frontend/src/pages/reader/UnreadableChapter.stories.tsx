@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
+import { sitting } from '../../../.storybook/mocks/home'
 import { ApiError } from '../../api/client'
 import type { UnreadableChapterInfo } from '../../api/reader'
+import { getSitting, leftIn, resetSitting } from '../../lib/sitting'
 import { UnreadableChapter } from './UnreadableChapter'
 
 const info: UnreadableChapterInfo = {
@@ -45,5 +47,20 @@ export const Unknown: Story = {
   args: { error: refusal({}) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: 'Back to library' })).toBeVisible()
+  },
+}
+
+/** In a sitting the list goes on without it, with the next series. */
+export const InASitting: Story = {
+  args: { error: refusal({ ...info, hasFile: true }) },
+  parameters: { router: { path: '/read/:chapterId', initialEntries: ['/read/1132'] } },
+  beforeEach: () => {
+    resetSitting(sitting())
+    return () => resetSitting()
+  },
+  play: async ({ canvas }) => {
+    const next = sitting().series[1]
+    await expect(await canvas.findByRole('link', { name: 'Go on with the next series' })).toHaveAttribute('href', `/read/${next.chapters[0].id}`)
+    await expect(leftIn(getSitting().sitting).map((s) => s.id)).not.toContain(sitting().series[0].id)
   },
 }

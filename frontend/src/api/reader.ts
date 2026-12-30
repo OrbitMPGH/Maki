@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReaderPrefs } from '../pages/reader/prefs'
 import type { QualityTierName } from './upgrades'
 import { t } from '@lingui/core/macro'
@@ -36,6 +36,8 @@ export interface ReaderManifest {
   seriesTitle: string
   label: string
   number: number | null
+  /** The chapter's own title, release tags left out. Null when it has none; absent on a manifest saved offline before it existed. */
+  title?: string | null
   pageCount: number
   /** Downloaded chapters in the series, and how many of them are read. Same pair the series page draws. */
   seriesChapterCount: number
@@ -57,6 +59,8 @@ export interface ReaderManifest {
   resumeOffset?: number
   completed: boolean
   previousChapterId: number | null
+  /** Null for an unnumbered chapter. Absent on a manifest saved offline before it existed. */
+  previousChapterNumber?: number | null
   nextChapterId: number | null
   /** The next chapter's label and number, for the end-of-chapter screen. Null with no next chapter. */
   nextChapterLabel: string | null
@@ -274,6 +278,14 @@ export function manifestServedOffline(chapterId: number): boolean {
   return offlineManifests.has(chapterId)
 }
 
+/** A chapter's page list, asked for now, noting whether this device's offline copy gave it. */
+export async function fetchReaderManifest(chapterId: number): Promise<ReaderManifest> {
+  const { data, servedOffline } = await apiWithOrigin<ReaderManifest>(`/reader/chapter/${chapterId}`)
+  if (servedOffline) offlineManifests.add(chapterId)
+  else offlineManifests.delete(chapterId)
+  return data
+}
+
 export function useReaderManifest(chapterId: number) {
   return useQuery({
     queryKey: ['reader-manifest', chapterId],
@@ -293,10 +305,7 @@ export function useReaderManifest(chapterId: number) {
           // Fall through to normal fetch on network/parse error.
         }
       }
-      const { data, servedOffline } = await apiWithOrigin<ReaderManifest>(`/reader/chapter/${chapterId}`)
-      if (servedOffline) offlineManifests.add(chapterId)
-      else offlineManifests.delete(chapterId)
-      return data
+      return fetchReaderManifest(chapterId)
     },
     enabled: Number.isFinite(chapterId) && chapterId > 0,
     // The reader draws its own failure state, so the global error toast would only double it.
@@ -307,7 +316,7 @@ export function useReaderManifest(chapterId: number) {
     // then persist that stale page over the real one. `refetchOnMount: 'always'` only forces a
     // refetch on a real mount, though: with ReaderPage staying mounted across /read/:chapterId
     // changes, a chapter revisited without an unmount in between is served this cached manifest as-is.
-    // ReaderPage's `goToChapter` covers that by dropping the target's cache entry before navigating,
+    // The reader's `openChapter` covers that by dropping the target's cache entry before navigating,
     // and see ReaderPage for why the resume waits for a fetch instead of applying a cached value first.
     staleTime: Infinity,
     refetchOnMount: 'always',
@@ -319,8 +328,13 @@ export function useReaderManifest(chapterId: number) {
  * object every page effect keys on, while this only feeds the end screen. The socket invalidates it
  * when a chapter of the series lands, which is what swaps "Last chapter on disk" for the next one.
  */
+const readerEndingUrl = (chapterId: number) => `/reader/chapter/${chapterId}/ending`
+
+/** The same answer once, for a step past the end that is made ready before the end is reached. */
+export const fetchReaderEnding = (chapterId: number) => api<ReaderEnding>(readerEndingUrl(chapterId))
+
 export function useReaderEnding(seriesId: number | undefined, chapterId: number, enabled = true) {
-  return useApiQuery<ReaderEnding>(['reader-ending', seriesId, chapterId], `/reader/chapter/${chapterId}/ending`, {
+  return useApiQuery<ReaderEnding>(['reader-ending', seriesId, chapterId], readerEndingUrl(chapterId), {
     enabled: enabled && seriesId != null,
     staleTime: 0,
     retry: false,
@@ -514,13 +528,25 @@ export function useReadingMap(seriesId: number, enabled = true) {
 /** A Last pages tile's link: the chapter in the reader at that page (from 1, as the reader's `?page=` takes it). */
 export const readerPageHref = (chapterId: number, page: number) => `/read/${chapterId}?page=${page + 1}`
 
-const continueReadingQuery = (seriesId: number) =>
+export interface ContinuePoint {
+  chapterId: number
+  page: number
+  /** The server's label. Absent from servers older than the field. */
+  label?: string | null
+  /** 0 for a chapter that hasn't been opened. */
+  pageCount?: number
+}
+
+export const continueReadingQuery = (seriesId: number) =>
   queryOptions({
     queryKey: readerContinueKey(seriesId),
-    queryFn: () =>
-      api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(
-        () => null,
-      ),
+    // Nothing left to read is an empty answer, which a query takes for a failure. A lost connection stays a
+    // failure, or it would read as nothing left.
+    queryFn: async () =>
+      (await api<ContinuePoint | null>(`/reader/series/${seriesId}/continue`).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      })) ?? null,
     meta: { silent: true },
   })
 
@@ -536,7 +562,7 @@ export function useContinueReading(seriesId: number, enabled = true) {
  * Past `capMs` it answers with what is cached.
  */
 export async function continueAfterReader(queryClient: QueryClient, seriesId: number, capMs = 2000) {
-  const cached = () => queryClient.getQueryData<{ chapterId: number; page: number } | null>(readerContinueKey(seriesId)) ?? null
+  const cached = () => queryClient.getQueryData<ContinuePoint | null>(readerContinueKey(seriesId)) ?? null
   const fresh = readerExit().then(() => queryClient.fetchQuery({ ...continueReadingQuery(seriesId), staleTime: 0 }))
   return Promise.race([
     fresh.catch(cached),
@@ -718,6 +744,14 @@ export function useBookmarks(chapterId: number) {
   })
 }
 
+/** Asks ahead, so a chapter that becomes the present one has its marks at once. */
+export const prefetchBookmarks = (queryClient: QueryClient, chapterId: number) =>
+  queryClient.prefetchQuery({
+    queryKey: ['reader-bookmarks', chapterId],
+    queryFn: () => api<BookmarkDto[]>(`/reader/chapter/${chapterId}/bookmarks`),
+    meta: { silent: true },
+  })
+
 export function useToggleBookmark(chapterId: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -772,6 +806,26 @@ export function useRestoreChaptersState(seriesId: number) {
       invalidates: readStateKeys(seriesId),
       onError: () => invalidateKeys(queryClient, readStateKeys(seriesId)),
     },
+  )
+}
+
+/**
+ * Marks chapters read for a caller that knows the series only when it marks. `undo` puts the rows back as
+ * they were. Both reject without a message of their own.
+ */
+export function useMarkRead() {
+  const queryClient = useQueryClient()
+  return useCallback(
+    async (seriesId: number, chapterIds: number[]) => {
+      const changed = () => invalidateKeys(queryClient, readStateKeys(seriesId))
+      const { updated, before } = await markInChunks(
+        chapterIds,
+        (ids) => apiPost<MarkAnswer>('/reader/chapters/state', { chapterIds: ids, state: 'read' }),
+        postRestore,
+      ).finally(changed)
+      return { updated, undo: () => restoreInChunks(before, postRestore).finally(changed) }
+    },
+    [queryClient],
   )
 }
 

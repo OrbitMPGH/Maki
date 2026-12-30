@@ -19,6 +19,9 @@ const DRIFT_PX = 3
 // The last screen gets this share of a screen's reading time before the strip counts as finished.
 const END_DWELL_SHARE = 0.8
 
+/** Sent to the scroller when the strip above the screen got shorter and its scroll position followed by `detail` pixels. */
+export const STRIP_SHIFT = 'maki:strip-shift'
+
 const clampLevel = (level: number) => Math.min(AUTO_SCROLL_MAX, Math.max(AUTO_SCROLL_MIN, Math.round(level)))
 
 function storedLevel(): number {
@@ -103,12 +106,19 @@ export function useAutoScroll(scroller: HTMLElement | null, running: boolean, le
       heldUntil = performance.now() + EXTERNAL_HOLD_MS
     }
 
+    // The page under the middle has not moved, so this is no reason to hold.
+    const onShift = (event: Event) => {
+      pos -= (event as CustomEvent<number>).detail
+    }
+
     frame = requestAnimationFrame(tick)
+    scroller.addEventListener(STRIP_SHIFT, onShift)
     scroller.addEventListener('touchstart', onTouchStart, { passive: true })
     scroller.addEventListener('touchend', onTouchEnd, { passive: true })
     scroller.addEventListener('touchcancel', onTouchEnd, { passive: true })
     return () => {
       cancelAnimationFrame(frame)
+      scroller.removeEventListener(STRIP_SHIFT, onShift)
       scroller.removeEventListener('touchstart', onTouchStart)
       scroller.removeEventListener('touchend', onTouchEnd)
       scroller.removeEventListener('touchcancel', onTouchEnd)

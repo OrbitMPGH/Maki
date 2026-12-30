@@ -1,3 +1,4 @@
+import '../../styles/reader'
 import { useEffect, useState } from 'react'
 import { Plural, Trans } from '@lingui/react/macro'
 import { IconLoader2 } from '../../lib/icons'
@@ -13,7 +14,7 @@ const OPENING_AFTER_MS = 200
  * happened at all; the only other evidence is the page counter resetting, which is easy to miss.
  *
  * While the chapter is still loading (`opening`) the same card says so, and turns into the cue once its
- * first page is up.
+ * first page is up. The page being left dims under it, and clears again with the turn.
  *
  * Remounted by `key={chapterId}` at the call site so re-entering a chapter restarts the animation
  * rather than leaving a finished one on screen.
@@ -25,6 +26,7 @@ export default function ChapterBanner({
   coverUrl,
   opening = false,
   overPage = false,
+  quiet = false,
 }: {
   seriesTitle: string
   label: string
@@ -34,6 +36,8 @@ export default function ChapterBanner({
   opening?: boolean
   /** The page being left is still on screen under it, and dims. */
   overPage?: boolean
+  /** Says that a chapter is loading and nothing once it is there. */
+  quiet?: boolean
 }) {
   const [late, setLate] = useState(false)
   const [done, setDone] = useState(false)
@@ -44,12 +48,17 @@ export default function ChapterBanner({
     return () => clearTimeout(timer)
   }, [opening])
 
-  if (done || (opening && !late)) return null
+  if (done) return null
 
   const cover = coverUrl && !coverFailed
+  // There before it is needed and a moment longer, so that it comes and goes by itself.
+  const veil = (opening ? overPage : late) && (
+    <div className="reader-opening-veil" data-on={(opening && late) || undefined} aria-hidden />
+  )
+  if (opening ? !late : quiet) return veil || null
   return (
     <>
-      {opening && overPage && <div className="reader-opening-veil" aria-hidden />}
+      {veil}
       <div className="reader-card reader-chapter-banner" data-opening={opening || undefined} role="status" aria-live="polite">
         {(cover || opening) && (
           <span className="reader-banner-lead" data-bare={!cover || undefined}>

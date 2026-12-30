@@ -1209,6 +1209,7 @@ try
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscalePrepareService>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Upscaling.UpscalePrepareService>());
     builder.Services.AddScoped<ReadingTimeEstimateService>();
+    builder.Services.AddScoped<CatchUpService>();
     builder.Services.AddScoped<SeriesReadingStatsService>();
     builder.Services.AddScoped<SeriesAfterService>();
     builder.Services.AddScoped<OpdsCatalogService>();
