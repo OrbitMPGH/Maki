@@ -914,7 +914,7 @@ public class ReaderService(
 
     /// <summary>
     /// Reads, changes and commits the progress row in one write transaction. Null when the op id was
-    /// already applied.
+    /// already applied, or the chapter starts moved under the slice.
     /// <para>
     /// BEGIN IMMEDIATE takes SQLite's write lock before the read, so two saves of one chapter (the
     /// reader's tab-hide flush next to a write still in flight) run one after the other: the second
@@ -930,6 +930,13 @@ public class ReaderService(
             : null;
 
         var chapter = slice.Chapter;
+        // Marked again since the slice was read: the page number belongs to the old cut.
+        var marks = await db.Chapters.Where(c => c.Id == chapter.Id).Select(c => c.ChapterFile!.ChapterMarks).FirstOrDefaultAsync(ct);
+        if (ChapterMarks.TagOf(marks) != slice.MarksTag)
+        {
+            return null;
+        }
+
         var row = await db.ChapterProgress.FirstOrDefaultAsync(p => p.ChapterId == chapter.Id, ct);
         if (row is not null && opId is not null && HasOpId(row, opId))
         {
@@ -1300,7 +1307,8 @@ public class ReaderService(
                 c.SeriesId,
                 c.Number,
                 MeasuredPages = c.ChapterFile!.SplitPageCount ?? c.ChapterFile.PageCount,
-                SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+                IsSlice = c.ChapterFile.ChapterMarks != null ||
+                          db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
             .ToListAsync(ct);
         if (chapters.Count == 0)
@@ -1315,7 +1323,7 @@ public class ReaderService(
 
         var needSlices = chapters
             .Where(c => !(existing.TryGetValue(c.Id, out var known) && known is { Completed: true, Watched: false }) &&
-                        (c.SharesFile || c.MeasuredPages is not > 0))
+                        (c.IsSlice || c.MeasuredPages is not > 0))
             .Select(c => c.Id)
             .ToList();
         var slices = await SlicesAsync(needSlices, ct);
@@ -1337,7 +1345,7 @@ public class ReaderService(
                 continue;
             }
 
-            var pageCount = !chapter.SharesFile && chapter.MeasuredPages is > 0 and var measured
+            var pageCount = !chapter.IsSlice && chapter.MeasuredPages is > 0 and var measured
                 ? measured
                 : slices.GetValueOrDefault(chapter.Id)?.PageCount;
             if (pageCount is not > 0)

@@ -1946,6 +1946,11 @@ msgstr "Изменить эту заметку может только её ав
 msgid "error.reader.pageOutOfRange"
 msgstr "Страницы нет в этой главе"
 
+#. English: The chapter starts of this file changed. Open the chapter again to keep your place.
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.startsMoved"
+msgstr ""
+
 #. English: No such reading profile
 #: src/Maki.Api/Controllers/ReaderController.cs
 #, fuzzy

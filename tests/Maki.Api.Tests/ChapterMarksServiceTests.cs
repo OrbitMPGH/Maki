@@ -111,11 +111,12 @@ public sealed class ChapterMarksServiceTests : IDisposable
     private async Task<ReaderService.ChapterSlice> Slice(decimal chapter)
     {
         var db = _db.NewContext(_alice);
-        var reader = new ReaderService(db, _archives,
-            new ReadingProgressService(db, new ReadingProgressGate(), NullLogger<ReadingProgressService>.Instance),
-            InertKavitaPusher.For(_db.ScopeFactory()), new ReadingSessionService(db), NullLogger<ReaderService>.Instance);
-        return (await reader.SliceAsync(_chapters[chapter], CancellationToken.None))!;
+        return (await Reader(db).SliceAsync(_chapters[chapter], CancellationToken.None))!;
     }
+
+    private ReaderService Reader(MakiDbContext db) => new(db, _archives,
+        new ReadingProgressService(db, new ReadingProgressGate(), NullLogger<ReadingProgressService>.Instance),
+        InertKavitaPusher.For(_db.ScopeFactory()), new ReadingSessionService(db), NullLogger<ReaderService>.Instance);
 
     private void Read(decimal chapter, int page, bool completed = false, int minute = 0, Action<ChapterProgress>? edit = null)
     {
@@ -252,8 +253,90 @@ public sealed class ChapterMarksServiceTests : IDisposable
         Assert.Equal("11:13/14", Progress());
 
         await Save((11, 6), (12, 12), (13, 20));
-        // The place counts as past chapter 11, which is where the first save had put it.
-        Assert.Equal("11:11/12* 12:1/8", Progress());
+        Assert.Equal("12:1/8", Progress());
+    }
+
+    [Fact]
+    public async Task Clearing_the_marks_and_setting_them_again_marks_nothing_else_read()
+    {
+        await Save((11, 6), (12, 12), (13, 20));
+        Read(11, 11, completed: true, edit: p => p.PageCount = 12);
+        Read(13, 2, minute: 1, edit: p => p.PageCount = 10);
+
+        await Save();
+        await Save((11, 6), (12, 12), (13, 20));
+
+        Assert.Equal("11:11/12* 13:2/10", Progress());
+        using var db = _db.NewContext();
+        Assert.Empty(db.ReadingStates.IgnoreQueryFilters().ToList());
+    }
+
+    [Fact]
+    public async Task What_was_read_in_a_file_of_its_own_stays_in_its_chapter()
+    {
+        // Two chapters had files of twenty pages before the volume replaced them.
+        Read(11, 19, completed: true, edit: p => p.PageCount = 20);
+        Read(13, 8, minute: 1, edit: p => p.PageCount = 20);
+        using (var db = _db.NewContext())
+        {
+            db.ReaderBookmarks.Add(new ReaderBookmark
+            {
+                UserId = _alice, SeriesId = _seriesId, ChapterId = _chapters[13], PageIndex = 8, CreatedAt = DateTime.UtcNow
+            });
+            db.SaveChanges();
+        }
+
+        await Save((11, 6), (12, 12), (13, 20));
+
+        Assert.Equal("11:11/12* 13:8/10", Progress());
+        using var check = _db.NewContext();
+        var bookmark = check.ReaderBookmarks.IgnoreQueryFilters().Single();
+        Assert.Equal((_chapters[13], 8), (bookmark.ChapterId, bookmark.PageIndex));
+    }
+
+    [Fact]
+    public async Task A_place_takes_its_scroll_position_and_its_time_along()
+    {
+        Read(13, 14, edit: p => (p.PageOffset, p.ReadSeconds, p.ReportedSeconds) = (0.7, 90, 60));
+
+        await Save((11, 6), (12, 12), (13, 20));
+
+        Assert.Equal("12:2/8", Progress());
+        using var db = _db.NewContext();
+        var row = db.ChapterProgress.IgnoreQueryFilters().Single();
+        Assert.Equal((0.7, 90, 60), (row.PageOffset, row.ReadSeconds, row.ReportedSeconds));
+    }
+
+    [Fact]
+    public async Task A_page_counted_from_old_starts_is_not_saved_on_the_new_ones()
+    {
+        var open = await Slice(12);
+        await Save((11, 6), (12, 12), (13, 20));
+
+        await using (var db = _db.NewContext(_alice))
+        {
+            Assert.False(await Reader(db).SaveProgressAsync(open, 7, true, ReaderService.TimeReport.None, CancellationToken.None));
+        }
+
+        Assert.Equal(string.Empty, Progress());
+    }
+
+    [Fact]
+    public async Task Marking_read_counts_the_marked_pages_when_one_chapter_is_left_on_the_file()
+    {
+        await Save((11, 6), (12, 12), (13, 20));
+        await using var db = _db.NewContext(_alice);
+        foreach (var chapter in db.Chapters.Where(c => c.Number != 12))
+        {
+            chapter.ChapterFileId = null;
+        }
+
+        db.ChapterFiles.Single(f => f.Id == _fileId).PageCount = Pages;
+        await db.SaveChangesAsync();
+
+        await Reader(db).MarkReadAsync([_chapters[12]], CancellationToken.None);
+
+        Assert.Equal("12:7/8*", Progress());
     }
 
     [Fact]
@@ -269,9 +352,15 @@ public sealed class ChapterMarksServiceTests : IDisposable
                 });
             }
 
-            db.ChapterNotes.Add(new ChapterNote
+            var root = new ChapterNote
             {
                 SeriesId = _seriesId, ChapterId = _chapters[11], AuthorId = _alice, PageIndex = 21, Body = "Here", CreatedAt = DateTime.UtcNow
+            };
+            db.ChapterNotes.Add(root);
+            db.SaveChanges();
+            db.ChapterNotes.Add(new ChapterNote
+            {
+                SeriesId = _seriesId, ChapterId = _chapters[11], AuthorId = _alice, ParentId = root.Id, Body = "Yes", CreatedAt = DateTime.UtcNow
             });
             db.SaveChanges();
         }
@@ -284,8 +373,8 @@ public sealed class ChapterMarksServiceTests : IDisposable
             check.ReaderBookmarks.IgnoreQueryFilters()
                 .Join(check.Chapters, b => b.ChapterId, c => c.Id, (b, c) => new { c.Number, b.PageIndex }).ToList()
                 .Select(b => (b.Number!.Value, b.PageIndex)).Order());
-        var note = check.ChapterNotes.IgnoreQueryFilters().Single();
-        Assert.Equal((_chapters[13], 1), (note.ChapterId, note.PageIndex));
+        Assert.Equal([(_chapters[13], (int?)1), (_chapters[13], null)],
+            check.ChapterNotes.IgnoreQueryFilters().OrderBy(n => n.Id).ToList().Select(n => (n.ChapterId, n.PageIndex)));
     }
 
     [Fact]
@@ -305,6 +394,11 @@ public sealed class ChapterMarksServiceTests : IDisposable
     {
         var bob = _db.SeedUser("bob");
         Read(11, 22, edit: p => p.UserId = bob);
+        using (var seed = _db.NewContext())
+        {
+            seed.ReadingStates.Add(new ReadingState { UserId = bob, SeriesId = _seriesId, Title = "Shaken", MaxChapter = 10 });
+            seed.SaveChanges();
+        }
 
         await Save((11, 6), (12, 12), (13, 20));
 
@@ -312,6 +406,7 @@ public sealed class ChapterMarksServiceTests : IDisposable
         Assert.Equal(2, db.ChapterProgress.IgnoreQueryFilters()
             .Single(p => p.UserId == bob && p.ChapterId == _chapters[13]).PageIndex);
         Assert.False(db.ChapterProgress.IgnoreQueryFilters().Any(p => p.UserId == _alice));
+        Assert.Equal((bob, 12), db.ReadingStates.IgnoreQueryFilters().ToList().Select(s => (s.UserId, s.MaxChapter)).Single());
     }
 
     [Fact]
@@ -377,6 +472,27 @@ public sealed class ChapterMarksServiceTests : IDisposable
         using var check = _db.NewContext();
         Assert.Equal("32|11:8,12:14,13:22", check.ChapterFiles.Single(f => f.Id == _fileId).ChapterMarks);
         Assert.Equal("12:1/8", Progress());
+    }
+
+    [Fact]
+    public async Task Undoing_a_split_keeps_two_chapters_that_started_on_pieces_of_one_page()
+    {
+        // Page 12 of the original became pages 12 and 13, and a chapter was marked on each of them.
+        var map = new PageSplitMap([new KeyValuePair<int, int>(12, 2)]);
+        await Save((11, 0), (12, 12), (13, 13));
+        Read(12, 0, edit: p => (p.PageCount, p.PageOffset) = (1, 0.5));
+        Read(13, 3, minute: 1, edit: p => p.PageCount = 17);
+        string[] pages = [.. Enumerable.Range(0, Pages).Select(i => $"{i:0000}.jpg")];
+
+        await using (var db = _db.NewContext())
+        {
+            await PageSplitRemap.ApplyAsync(db, _fileId, pages, map, undo: true, CancellationToken.None);
+        }
+
+        using var check = _db.NewContext();
+        Assert.Equal("29|11:0,12:12,13:13", check.ChapterFiles.Single(f => f.Id == _fileId).ChapterMarks);
+        // Page 16 of the split file is page 15 of the original.
+        Assert.Equal("12:0/1 13:2/16", Progress());
     }
 
     [Fact]

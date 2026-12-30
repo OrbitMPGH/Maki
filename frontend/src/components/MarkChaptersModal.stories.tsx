@@ -89,6 +89,35 @@ export const Suggested: Story = {
   },
 }
 
+let answerSuggest: (() => void) | null = null
+
+/** What is marked while Suggest is still reading stays as it was marked. */
+export const MarkWhileSuggesting: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        http.post(api('/chapterfile/7/marks/suggest'), async () => {
+          await new Promise<void>((resolve) => (answerSuggest = resolve))
+          return HttpResponse.json(suggestion)
+        }),
+        ...msw().handlers,
+      ],
+    },
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    answerSuggest = null
+    await userEvent.click(await dialog.findByRole('button', { name: 'Suggest' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'p. 7' }))
+    await expect(dialog.getByRole('button', { name: 'p. 7, first page of Ch. 11' })).toBeVisible()
+    await waitFor(() => expect(answerSuggest).not.toBeNull())
+    answerSuggest!()
+    await expect(await dialog.findByRole('button', { name: 'p. 12, first page of Ch. 12' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'p. 7, first page of Ch. 11' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'p. 5' })).toBeVisible()
+  },
+}
+
 export const NothingToSuggest: Story = {
   parameters: { msw: msw(marks(), { from: 'none', contentsPage: null, starts: [] }) },
   play: async ({ canvasElement, userEvent }) => {

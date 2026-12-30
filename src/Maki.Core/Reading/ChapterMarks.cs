@@ -82,11 +82,34 @@ public sealed class ChapterMarks
     public ChapterMarks? Renumbered(IReadOnlyDictionary<decimal, decimal> numbers) =>
         Create(PageCount, Starts.Select(s => (numbers.GetValueOrDefault(s.Chapter, s.Chapter), s.Page)));
 
-    /// <summary>The marks on the same file after its tall pages were split, or after that was undone.</summary>
-    public ChapterMarks? Carried(PageSplitMap map, bool undo) => undo
-        ? Create(map.OldIndex(PageCount - 1) + 1, Starts.Select(s => (s.Chapter, map.OldIndex(s.Page))))
-        : Create(map.NewStart(PageCount), Starts.Select(s => (s.Chapter, map.NewStart(s.Page))));
+    /// <summary>
+    /// The marks on the same file after its tall pages were split, or after that was undone. Two chapters
+    /// that started on pieces of one page cannot both start there again: the later one gets the next page.
+    /// </summary>
+    public ChapterMarks? Carried(PageSplitMap map, bool undo)
+    {
+        if (!undo)
+        {
+            return Create(map.NewStart(PageCount), Starts.Select(s => (s.Chapter, map.NewStart(s.Page))));
+        }
+
+        var pageCount = map.OldIndex(PageCount - 1) + 1;
+        var starts = new List<(decimal, int)>();
+        var free = 0;
+        foreach (var (chapter, page) in Starts)
+        {
+            var start = Math.Max(free, map.OldIndex(page));
+            if (start < pageCount)
+            {
+                starts.Add((chapter, start));
+            }
+
+            free = start + 1;
+        }
+
+        return Create(pageCount, starts);
+    }
 
     public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-        $"{PageCount}|{string.Join(',', Starts.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Chapter:0.###}:{s.Page}")))}");
+        $"{PageCount}|{string.Join(',', Starts.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Chapter:0.############################}:{s.Page}")))}");
 }

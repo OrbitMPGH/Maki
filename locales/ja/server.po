@@ -1946,6 +1946,11 @@ msgstr "このノートを変更できるのは、書いた本人だけです"
 msgid "error.reader.pageOutOfRange"
 msgstr "ページがこの章の範囲外です"
 
+#. English: The chapter starts of this file changed. Open the chapter again to keep your place.
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.startsMoved"
+msgstr ""
+
 #. English: No such reading profile
 #: src/Maki.Api/Controllers/ReaderController.cs
 #, fuzzy

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { ApiError } from '../../api/client'
 import { flushProgress, saveProgress } from '../../api/reader'
 import { noteReaderExit } from '../../lib/readerExit'
+import { notifications } from '../../lib/toast'
 import type { ReadingClock } from './useReadingClock'
 
 const DEBOUNCE_MS = 1500
@@ -39,6 +40,15 @@ export function worthResending(error: unknown) {
   return !(error instanceof ApiError && error.status < 500)
 }
 
+/**
+ * Somebody marked the chapters of this file again while it was open, so no position from this page list
+ * is taken any more. The one failure that is told: reading on would lose everything after it.
+ */
+function tellStartsMoved(error: unknown) {
+  if (!(error instanceof ApiError) || error.code !== 'error.reader.startsMoved') return
+  notifications.show({ id: 'reader-starts-moved', color: 'var(--warn)', message: error.message, autoClose: false })
+}
+
 /** Offsets closer than this are the same place: a resumed strip lands within a pixel or two of the saved one. */
 const OFFSET_EPSILON = 0.005
 
@@ -63,6 +73,8 @@ const OFFSET_EPSILON = 0.005
  * pages tile): the opening position is never written, not even by the heartbeat or the final flush
  * carrying banked time, so looking at an earlier page never moves Continue reading back. The first
  * move away writes as usual. `holding()` tells a caller writing on its own whether that is now.
+ *
+ * `marks` is the manifest's, sent with every position.
  */
 export function useReaderProgress(
   chapterId: number | undefined,
@@ -76,8 +88,9 @@ export function useReaderProgress(
   offset?: number,
   liveOffset?: () => number | undefined,
   holdOpening = false,
+  marks?: string,
 ) {
-  const latest = useRef({ chapterId, seriesId, page, pageCount, complete, offset })
+  const latest = useRef({ chapterId, seriesId, page, pageCount, complete, offset, marks })
   const pending = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inflight = useRef<Promise<void>>(Promise.resolve())
@@ -95,7 +108,7 @@ export function useReaderProgress(
   const liveOffsetRef = useRef(liveOffset)
   liveOffsetRef.current = liveOffset
 
-  latest.current = { chapterId, seriesId, page, pageCount, complete, offset }
+  latest.current = { chapterId, seriesId, page, pageCount, complete, offset, marks }
   const holdRef = useRef(holdOpening)
   holdRef.current = holdOpening
 
@@ -130,13 +143,14 @@ export function useReaderProgress(
       // turn in the chain comes up: waiting would let time banked while queued behind an earlier
       // request bleed into this send instead of a later one.
       const seconds = clock.take()
-      const count = latest.current.pageCount
+      const { pageCount: count, marks: cut } = latest.current
       if (opened.current?.chapterId === id) opened.current.written = true
       const record = { chapterId: id, page: at, complete: done }
       recorded.current = record
       inflight.current = inflight.current
-        .then(() => saveProgress(id, series, at, done, seconds, count, within))
+        .then(() => saveProgress(id, series, at, done, seconds, count, within, cut))
         .catch((error: unknown) => {
+          tellStartsMoved(error)
           // The next write or flush sends the position again; the seconds taken stay lost.
           if (worthResending(error) && recorded.current === record) pending.current = true
         })
@@ -185,7 +199,7 @@ export function useReaderProgress(
     if (!enabled) return
 
     const flush = (direct: boolean) => {
-      const { chapterId: id, seriesId: series, page: at, pageCount: count, complete: done, offset: settled } = latest.current
+      const { chapterId: id, seriesId: series, page: at, pageCount: count, complete: done, offset: settled, marks: cut } = latest.current
       const within = liveOffsetRef.current?.() ?? settled
       // Banked seconds are worth a write on their own: this is the last chance to report the
       // stretch since the previous one, and a hidden tab may never come back.
@@ -204,7 +218,7 @@ export function useReaderProgress(
         if (opened.current?.chapterId === id) opened.current.written = true
         const record = { chapterId: id, page: at, complete: done }
         recorded.current = record
-        return flushProgress(id, series, at, done, seconds, count, within)
+        return flushProgress(id, series, at, done, seconds, count, within, cut)
           .then(() => {
             // Only now has the write committed, so a refetch started any earlier could read the old state.
             flushedHandler.current?.()

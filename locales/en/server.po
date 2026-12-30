@@ -1353,6 +1353,10 @@ msgid "error.reader.pageOutOfRange"
 msgstr "Page is outside this chapter"
 
 #: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.startsMoved"
+msgstr "The chapter starts of this file changed. Open the chapter again to keep your place."
+
+#: src/Maki.Api/Controllers/ReaderController.cs
 msgid "error.reader.profileNotFound"
 msgstr "No such reading profile"
 

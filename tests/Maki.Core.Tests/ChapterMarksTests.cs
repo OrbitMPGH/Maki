@@ -70,4 +70,18 @@ public class ChapterMarksTests
         Assert.Equal("8|11:1,12:4,13:7", split.ToString());
         Assert.Equal(marks.ToString(), split.Carried(map, undo: true)?.ToString());
     }
+
+    [Fact]
+    public void Undoing_a_split_gives_chapters_on_pieces_of_one_page_a_page_each()
+    {
+        var map = new PageSplitMap([new KeyValuePair<int, int>(1, 3)]);
+
+        Assert.Equal("6|11:1,12:2,13:3", ChapterMarks.Parse("8|11:1,12:2,13:3")!.Carried(map, undo: true)?.ToString());
+        // No page is left for the last one, which then opens the whole file.
+        Assert.Equal("2|11:1", ChapterMarks.Parse("4|11:1,12:3")!.Carried(map, undo: true)?.ToString());
+    }
+
+    [Fact]
+    public void A_long_chapter_number_is_stored_whole() =>
+        Assert.Equal(12.12345m, ChapterMarks.Parse(ChapterMarks.Create(9, [(12.12345m, 4)])!.ToString())!.Starts[0].Chapter);
 }

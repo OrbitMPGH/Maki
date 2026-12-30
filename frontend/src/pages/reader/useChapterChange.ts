@@ -148,7 +148,7 @@ export function useChapterChange({
       // Banked time belongs to the chapter being left, and the next chapter's clock starts
       // from nothing, so it has to go out with this write or it is lost.
       const seconds = clock.take()
-      const { chapterId: leftId, seriesId } = manifest
+      const { chapterId: leftId, seriesId, marks } = manifest
       const at = done ? pageCount - 1 : recordedTo
       // Where in a tall slice the reader left it, or going back a chapter would reopen it at the slice's top.
       const offset = done ? undefined : liveStripOffset(stripTracker, recordedTo, stripOffset)
@@ -158,10 +158,10 @@ export function useChapterChange({
         const completed = done || (holdCompletion ? false : undefined)
         // Nothing resends this write once the reader has moved on, so a failure (a Wi-Fi blip, a
         // server restart) gets one more try. Without the seconds, which may have been counted.
-        await flushProgress(leftId, seriesId, at, completed, seconds, pageCount, offset).catch(async (error: unknown) => {
+        await flushProgress(leftId, seriesId, at, completed, seconds, pageCount, offset, marks).catch(async (error: unknown) => {
           if (!worthResending(error)) return
           await new Promise((resolve) => setTimeout(resolve, FLUSH_RETRY_MS))
-          await flushProgress(leftId, seriesId, at, completed, undefined, pageCount, offset).catch(() => {})
+          await flushProgress(leftId, seriesId, at, completed, undefined, pageCount, offset, marks).catch(() => {})
         })
         invalidateProgress(seriesId)
       })

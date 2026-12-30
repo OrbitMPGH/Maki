@@ -157,7 +157,16 @@ public class ChapterMarksService(
             var title = await db.Series.Where(s => s.Id == seriesId).Select(s => s.Title).FirstAsync(CancellationToken.None);
             foreach (var (userId, highest) in read)
             {
-                await progress.ImportSilentAsync(userId, seriesId.Value, null, title, (double)highest, 0, CancellationToken.None);
+                // The marks are saved, so one reader's failure must not fail the request or skip the others.
+                try
+                {
+                    await progress.ImportSilentAsync(userId, seriesId.Value, null, title, (double)highest, 0, CancellationToken.None);
+                }
+                catch (Exception e)
+                {
+                    logger.LogWarning(e, "Could not raise the reading mark of series {SeriesId} for user {UserId}", seriesId, userId);
+                    db.ChangeTracker.Clear();
+                }
             }
         }
 

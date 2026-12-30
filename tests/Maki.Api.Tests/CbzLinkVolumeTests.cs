@@ -470,7 +470,7 @@ public class CbzLinkVolumeTests : IDisposable
             var file = new ChapterFile
             {
                 SeriesId = series.Id, RelativePath = Path.Combine("Berserk", Path.GetFileName(path)),
-                SourceName = sourceName, DateAdded = DateTime.UtcNow, ChapterMarks = marks
+                SourceName = sourceName, DateAdded = DateTime.UtcNow, ChapterMarks = marks, Size = new FileInfo(path).Length
             };
             seed.ChapterFiles.Add(file);
             seed.SaveChanges();

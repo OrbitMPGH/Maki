@@ -1946,6 +1946,11 @@ msgstr "Só quem escreveu esta nota pode alterá-la"
 msgid "error.reader.pageOutOfRange"
 msgstr "A página está fora deste capítulo"
 
+#. English: The chapter starts of this file changed. Open the chapter again to keep your place.
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.startsMoved"
+msgstr ""
+
 #. English: No such reading profile
 #: src/Maki.Api/Controllers/ReaderController.cs
 #, fuzzy

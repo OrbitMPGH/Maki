@@ -1155,6 +1155,23 @@ public sealed class KomgaControllerTests : IDisposable
         };
     }
 
+    [Fact]
+    public async Task A_marked_file_with_one_chapter_left_lists_the_pages_that_chapter_opens()
+    {
+        var reader = SeedReader();
+        var (_, chapters) = SeedSeries("Marked", 1m);
+        using (var db = _db.NewContext())
+        {
+            var file = db.ChapterFiles.Single();
+            (file.PageCount, file.ChapterMarks) = (Pages, $"{Pages}|1:0,2:1");
+            db.SaveChanges();
+        }
+
+        var book = Assert.IsType<KomgaBook>(Ok(await Controller(reader.UserId).Book(chapters[0].ToString(), default)));
+
+        Assert.Equal(1, book.Media.PagesCount);
+    }
+
     // ---- marks that are not reading ----
 
     [Fact]

@@ -121,6 +121,9 @@ function Marker({
   const [found, setFound] = useState<ChapterStartsSuggestion | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
   const grid = useRef<HTMLDivElement>(null)
+  // A suggestion can take a while, and what is marked by hand meanwhile stays.
+  const latest = useRef({ starts, active })
+  latest.current = { starts, active }
 
   const change = (next: Starts, nowActive: number | null) => {
     setStarts(next)
@@ -172,17 +175,19 @@ function Marker({
   const runSuggest = () =>
     suggest.mutate(file.fileId, {
       onSuccess: (answer) => {
-        const next = new Map(starts)
-        const used = new Set([...starts.values()].map((s) => s.page))
+        const { starts: now, active: picked } = latest.current
+        const next = new Map(now)
+        const used = new Set([...now.values()].map((s) => s.page))
         for (const s of answer.starts) {
           if (next.has(s.chapter) || used.has(s.page)) continue
           next.set(s.chapter, { page: s.page, unsure: !s.confirmed })
           used.add(s.page)
         }
-        change(next, nextWithout(next, null))
+        const touched = now !== starts
+        change(next, touched && picked !== null && !next.has(picked) ? picked : nextWithout(next, null))
         setFound(answer)
         const first = answer.starts.length > 0 ? (answer.contentsPage ?? answer.starts[0].page) : null
-        if (first !== null) show(first)
+        if (first !== null && !touched) show(first)
       },
     })
 

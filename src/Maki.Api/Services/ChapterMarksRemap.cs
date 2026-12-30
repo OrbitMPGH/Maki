@@ -9,9 +9,15 @@ namespace Maki.Api.Services;
 /// bookmark or note stays on the page it was made on, under the chapter that page now belongs to.
 /// <para>
 /// Before a volume was marked each of its chapters opened the whole file, so a page reached "in chapter
-/// 11" can lie in chapter 14. The chapters read past on the way there are marked read the way
-/// <see cref="ChapterFromFilesService.RetireVolumeEntriesAsync"/> does it: as a bulk mark, since the
-/// reading was already counted.
+/// 11" can lie in chapter 14. The chapters from 11 on that were read past on the way there are marked read
+/// the way <see cref="ChapterFromFilesService.RetireVolumeEntriesAsync"/> does it: as a bulk mark, since the
+/// reading was already counted. Only an unfinished place says that. A finished chapter says nothing about
+/// the others: finishing the whole file ticked them off at the time.
+/// </para>
+/// <para>
+/// A position saved on another copy (its <see cref="ChapterProgress.PageCount"/> is not the chapter's own
+/// now) names no page of this one, so it stays in its chapter, and that reader's bookmarks and notes there
+/// with it.
 /// </para>
 /// </summary>
 public static class ChapterMarksRemap
@@ -49,9 +55,20 @@ public static class ChapterMarksRemap
                 .Select(c => (int?)c.Chapter.Id)
                 .FirstOrDefault() ?? own;
 
-        (int ChapterId, int Page) Place(int own, int page)
+        var progress = await db.ChapterProgress.IgnoreQueryFilters()
+            .Where(p => ids.Contains(p.ChapterId)).ToListAsync(ct);
+        var fromAnotherCopy = progress.Where(p => p.PageCount > 0 && p.PageCount != byId[p.ChapterId].Before.Count)
+            .Select(p => (p.UserId, p.ChapterId)).ToHashSet();
+        var filePages = chapters.Max(c => Math.Max(c.Before.End, c.After.End));
+
+        (int ChapterId, int Page) Place(int? userId, int own, int page)
         {
             var (_, before, after) = byId[own];
+            if (userId is { } reader && fromAnotherCopy.Contains((reader, own)))
+            {
+                return (own, Math.Clamp(page, 0, after.Count - 1));
+            }
+
             var absolute = before.Start + Math.Clamp(page, 0, before.Count - 1);
             var holder = HolderOf(absolute, own);
             return holder == own && !after.Holds(absolute)
@@ -65,12 +82,20 @@ public static class ChapterMarksRemap
             .Where(n => ids.Contains(n.ChapterId) && n.PageIndex != null).ToListAsync(ct);
         foreach (var note in notes)
         {
-            (note.ChapterId, note.PageIndex) = Place(note.ChapterId, note.PageIndex!.Value);
+            (note.ChapterId, note.PageIndex) = Place(note.AuthorId, note.ChapterId, note.PageIndex!.Value);
+        }
+
+        // Replies name no page and are listed with their root.
+        var roots = notes.ToDictionary(n => n.Id, n => n.ChapterId);
+        foreach (var reply in await db.ChapterNotes.IgnoreQueryFilters()
+                     .Where(n => ids.Contains(n.ChapterId) && n.ParentId != null).ToListAsync(ct))
+        {
+            reply.ChapterId = roots.GetValueOrDefault(reply.ParentId!.Value, reply.ChapterId);
         }
 
         // Unique per reader, chapter and page, and one can land where another still is until the save:
         // the moved ones are written as new rows after the old ones are gone.
-        var moved = bookmarks.Select(b => (Row: b, To: Place(b.ChapterId, b.PageIndex))).ToList();
+        var moved = bookmarks.Select(b => (Row: b, To: Place(b.UserId, b.ChapterId, b.PageIndex))).ToList();
         var kept = moved.Where(m => m.To == (m.Row.ChapterId, m.Row.PageIndex))
             .Select(m => (m.Row.UserId, m.To)).ToHashSet();
         var changed = moved.Where(m => m.To != (m.Row.ChapterId, m.Row.PageIndex)).ToList();
@@ -88,37 +113,45 @@ public static class ChapterMarksRemap
             }
         }
 
-        var progress = await db.ChapterProgress.IgnoreQueryFilters()
-            .Where(p => ids.Contains(p.ChapterId)).ToListAsync(ct);
         foreach (var reader in progress.GroupBy(p => p.UserId))
         {
             var rows = reader.ToDictionary(p => p.ChapterId);
-            var positions = new List<(ChapterProgress Row, int Page)>();
+            var positions = new List<(ChapterProgress Row, int Page, double Offset)>();
             var passed = new Dictionary<int, ChapterProgress>();
             foreach (var row in reader)
             {
-                var (_, before, after) = byId[row.ChapterId];
+                var (chapter, before, after) = byId[row.ChapterId];
                 // No page is known for a read from outside Maki, and an unread mark has none to move.
                 if (row.PageCount == 0 || before == after || (row.UnreadAt is not null && !row.Completed))
                 {
                     continue;
                 }
 
-                var page = before.Start + Math.Clamp(row.PageIndex, 0, before.Count - 1);
-                var finished = row.Completed && row.PageIndex >= before.Count - 1;
-                if (!row.Completed && row.PageIndex > 0)
+                if (row.PageCount != before.Count)
                 {
-                    positions.Add((row, page));
+                    row.PageIndex = row.Completed && row.PageIndex >= row.PageCount - 1
+                        ? after.Count - 1
+                        : Math.Clamp(row.PageIndex, 0, after.Count - 1);
+                    row.PageCount = after.Count;
+                    continue;
                 }
 
-                // A bulk mark says this chapter is read, not that anybody turned the file's pages.
-                var reached = row.Completed ? (row.BulkMarked || row.Watched ? 0 : before.End) : row.PageIndex > 0 ? page : 0;
-                foreach (var other in chapters.Where(c => c.Chapter.Id != row.ChapterId || !row.Completed))
+                var page = before.Start + Math.Clamp(row.PageIndex, 0, before.Count - 1);
+                var finished = row.Completed && row.PageIndex >= before.Count - 1;
+                if (!row.Completed && (row.PageIndex > 0 || row.PageOffset > 0))
                 {
-                    if (other.After.Start >= before.Start && other.After.End <= reached &&
-                        (!passed.TryGetValue(other.Chapter.Id, out var by) || by.UpdatedAt < row.UpdatedAt))
+                    positions.Add((row, page, row.PageOffset));
+                }
+
+                if (!row.Completed && before.Count == filePages)
+                {
+                    foreach (var other in chapters.Where(c => c.After.End <= page &&
+                                 (c.Chapter.Id == row.ChapterId || c.Chapter.Number >= chapter.Number)))
                     {
-                        passed[other.Chapter.Id] = row;
+                        if (!passed.TryGetValue(other.Chapter.Id, out var by) || by.UpdatedAt < row.UpdatedAt)
+                        {
+                            passed[other.Chapter.Id] = row;
+                        }
                     }
                 }
 
@@ -158,7 +191,7 @@ public static class ChapterMarksRemap
 
             // The latest place wins where two land in one chapter.
             var taken = new HashSet<int>();
-            foreach (var (row, page) in positions.OrderByDescending(p => p.Row.UpdatedAt))
+            foreach (var (row, page, offset) in positions.OrderByDescending(p => p.Row.UpdatedAt))
             {
                 var holder = HolderOf(page, row.ChapterId);
                 if (holder == row.ChapterId)
@@ -185,7 +218,8 @@ public static class ChapterMarksRemap
 
                 if (target is not null)
                 {
-                    (target.PageIndex, target.PageCount) = (page - byId[holder].After.Start, byId[holder].After.Count);
+                    (target.PageIndex, target.PageOffset, target.PageCount) =
+                        (page - byId[holder].After.Start, offset, byId[holder].After.Count);
                     target.UpdatedAt = row.UpdatedAt;
                     taken.Add(holder);
                 }
@@ -194,6 +228,9 @@ public static class ChapterMarksRemap
                 // unless a later place has just moved onto it.
                 if (!row.Completed && !taken.Contains(row.ChapterId))
                 {
+                    // The time spent goes with the place, reported or not.
+                    rows[holder].ReadSeconds += row.ReadSeconds;
+                    rows[holder].ReportedSeconds += row.ReportedSeconds;
                     db.ChapterProgress.Remove(row);
                     rows.Remove(row.ChapterId);
                 }

@@ -221,6 +221,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             if (found.Evidence != HealthMovedFiles.Identical || record.Size != target.Size)
             {
                 record.MeasuredAtUtc = null;
+                record.ChapterMarks = null;
                 record.ResetConversion();
                 record.ForgetUpscaleCheck();
             }
@@ -335,6 +336,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 if (!info.Exists || record == null || record.Size == info.Length) continue;
                 record.Size = info.Length;
                 record.MeasuredAtUtc = null;
+                record.ChapterMarks = null;
                 record.ResetConversion();
                 record.ForgetUpscaleCheck();
                 Invalidate(record.Id);

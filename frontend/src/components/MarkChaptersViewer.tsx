@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Select, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { marksPageUrl, marksThumbUrl, type MarkedChapterDto } from '../api/chapterMarks'
 import { chapterLabel } from '../format'
+import { avifSupport, avifSupportNow } from '../lib/avifSupport'
 import { IconCheck, IconChevronLeft, IconChevronRight } from '../lib/icons'
 import { useImageReveal } from '../lib/useImageReveal'
 import { useKeptValue } from '../lib/useKeptValue'
@@ -47,6 +48,12 @@ export function MarkChaptersViewer({
   const at = useKeptValue(page) ?? 0
   const opened = page !== null
   const stage = useRef<HTMLDivElement>(null)
+  // The page's address waits for the browser's AVIF answer, which may not be in yet.
+  const [ready, setReady] = useState(() => avifSupportNow() !== null)
+  useEffect(() => {
+    if (!ready) void avifSupport().then(() => setReady(true))
+  }, [ready])
+
   // The button pressed goes away with what it did, and would take the keyboard's place with it.
   const mark = () => {
     onMark(at)
@@ -68,12 +75,12 @@ export function MarkChaptersViewer({
 
   // The pages either side, so leafing through does not wait for each one.
   useEffect(() => {
-    if (!opened) return
+    if (!opened || !ready) return
     for (const near of [at + 1, at - 1, at + 2]) {
       const src = near >= 0 && near < pageCount ? marksPageUrl(fileId, near, version) : null
       if (src) new Image().src = src
     }
-  }, [opened, at, pageCount, fileId, version])
+  }, [opened, ready, at, pageCount, fileId, version])
 
   const here = [...starts].find(([, start]) => start.page === at)
   const hereLabel = here && chapterLabel(here[0])
@@ -150,7 +157,7 @@ export function MarkChaptersViewer({
         <FullPage
           key={at}
           thumb={marksThumbUrl(fileId, at, version)}
-          src={opened ? marksPageUrl(fileId, at, version) : null}
+          src={opened && ready ? marksPageUrl(fileId, at, version) : null}
           name={pageName(at)}
         />
         <UnstyledButton

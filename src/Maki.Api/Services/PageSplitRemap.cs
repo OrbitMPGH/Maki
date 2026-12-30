@@ -41,6 +41,11 @@ public static class PageSplitRemap
             .Select(f => f.ChapterMarks)
             .FirstOrDefaultAsync(ct);
         var info = new ReaderArchiveCache.ArchiveInfo(pages, VolumeChapterScanner.BoundariesInNames(pages)).WithMarks(stored);
+        var carried = info.Marked ? ChapterMarks.Parse(stored)?.Carried(map, undo) : null;
+        // Where the carried marks put each chapter: undoing can move a start off a page two chapters shared.
+        var cut = carried is null
+            ? null
+            : new ReaderArchiveCache.ArchiveInfo(new string[carried.PageCount], []).WithMarks(carried.ToString());
         var moved = 0;
         foreach (var chapter in chapters)
         {
@@ -50,7 +55,8 @@ public static class PageSplitRemap
                 continue;
             }
 
-            var slice = new Slice(map, start, count, undo);
+            var slice = new Slice(map, start, count, undo,
+                cut is null ? null : ReaderService.SliceBounds(cut, chapter.Number, chapters.Count > 1));
 
             var progress = await db.ChapterProgress.IgnoreQueryFilters()
                 .Where(p => p.ChapterId == chapter.Id)
@@ -114,10 +120,10 @@ public static class PageSplitRemap
 
         if (info.Marked)
         {
-            var carried = ChapterMarks.Parse(stored)?.Carried(map, undo)?.ToString();
+            var marks = carried?.ToString();
             await db.ChapterFiles.IgnoreQueryFilters()
                 .Where(f => f.Id == fileId)
-                .ExecuteUpdateAsync(set => set.SetProperty(f => f.ChapterMarks, carried), ct);
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.ChapterMarks, marks), ct);
         }
 
         return moved;
@@ -156,13 +162,14 @@ public static class PageSplitRemap
     }
 
     /// <summary>One chapter's slice, at <paramref name="start"/> for <paramref name="count"/> pages of the archive the indices refer to now.</summary>
-    internal readonly struct Slice(PageSplitMap map, int start, int count, bool undo)
+    /// <param name="to">Where the slice lies afterwards, when that is not simply where its pages went.</param>
+    internal readonly struct Slice(PageSplitMap map, int start, int count, bool undo, (int Start, int Count)? to = null)
     {
-        private int NewStart => undo ? map.OldIndex(start) : map.NewStart(start);
+        private int NewStart => to?.Start ?? (undo ? map.OldIndex(start) : map.NewStart(start));
 
-        public int NewCount => undo
+        public int NewCount => to?.Count ?? (undo
             ? map.OldIndex(start + count - 1) + 1 - map.OldIndex(start)
-            : map.NewStart(start + count) - map.NewStart(start);
+            : map.NewStart(start + count) - map.NewStart(start));
 
         /// <summary>A slice-relative page and offset carried over. A page past the slice keeps its distance from the end.</summary>
         public (int Page, double Offset) Move(int page, double offset)
@@ -178,7 +185,8 @@ public static class PageSplitRemap
             }
 
             var (moved, movedOffset) = undo ? map.Backward(start + page, offset) : map.Forward(start + page, offset);
-            return (moved - NewStart, movedOffset);
+            var local = moved - NewStart;
+            return local < 0 ? (0, 0) : (Math.Min(local, NewCount - 1), movedOffset);
         }
     }
 }

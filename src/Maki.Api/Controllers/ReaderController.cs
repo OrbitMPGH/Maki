@@ -38,10 +38,14 @@ namespace Maki.Api.Controllers;
 /// <paramref name="PageOffset"/> is how far down the page the continuous strip is (0 to 1), so a tall
 /// slice resumes mid-page. Absent means the top of the page.
 /// </para>
+/// <para>
+/// <paramref name="Marks"/> is the manifest's own, naming the chapter starts the page number counts from.
+/// Absent (an older client) is taken to mean the present ones.
+/// </para>
 /// </summary>
 public record SaveProgressRequest(
     int PageIndex, bool? Completed, int? Seconds, bool? Final, DateTime? ClientTime = null, string? OpId = null,
-    double? PageOffset = null);
+    double? PageOffset = null, string? Marks = null);
 
 /// <summary>A null spec clears the series override, falling back to whatever the series resolves to.</summary>
 public record SeriesReaderPrefsRequest(ReaderPrefsSpec? Prefs);
@@ -370,6 +374,7 @@ public class ReaderController(
             pageWidth,
             pageSizes = sizes,
             pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion + slice.MarksTag, slice.ArchiveSize),
+            marks = slice.MarksTag,
             credits = credits is null
                 ? null
                 : new { headPages = credits.HeadPages, headOffset = credits.HeadOffset, tailPages = credits.TailPages, tailOffset = credits.TailOffset },
@@ -1006,6 +1011,12 @@ public class ReaderController(
         if (slice is null)
         {
             return NotFound();
+        }
+
+        // Read on other chapter starts than the file has now, so the page, and finishing it, may be another chapter's.
+        if (request.Marks is { } marks && marks != slice.MarksTag)
+        {
+            return this.Fail(localizer, "error.reader.startsMoved");
         }
 
         // A completing write from a reader holding a stale manifest is clamped by the service rather than

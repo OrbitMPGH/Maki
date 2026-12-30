@@ -1947,6 +1947,11 @@ msgstr "Zmienić tę notatkę może tylko jej autor"
 msgid "error.reader.pageOutOfRange"
 msgstr "Strona jest poza tym rozdziałem"
 
+#. English: The chapter starts of this file changed. Open the chapter again to keep your place.
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.startsMoved"
+msgstr ""
+
 #. English: No such reading profile
 #: src/Maki.Api/Controllers/ReaderController.cs
 #, fuzzy

@@ -1946,6 +1946,11 @@ msgstr "只有写下此笔记的人可以修改它"
 msgid "error.reader.pageOutOfRange"
 msgstr "页码超出了此章节的范围"
 
+#. English: The chapter starts of this file changed. Open the chapter again to keep your place.
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.startsMoved"
+msgstr ""
+
 #. English: No such reading profile
 #: src/Maki.Api/Controllers/ReaderController.cs
 #, fuzzy
