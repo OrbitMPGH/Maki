@@ -1599,6 +1599,20 @@ msgstr "A series to request is required"
 msgid "error.requests.seriesGone"
 msgstr "The series this request is for is no longer in the library. Reject the request instead."
 
+#. The three inbox.request.reason.* sentences are what an admin's no to a request starts from. The person who
+#. asked reads them, so they are filled in in that person's language and the admin can change them.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.onlyRaws"
+msgstr "Only the raws exist so far. Ask again when it is translated."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.noRoom"
+msgstr "There is no room for it right now."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.notForUs"
+msgstr "It doesn't fit this library."
+
 #. Shown as the requester's name when the account no longer exists.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.unknownUser"
@@ -3280,6 +3294,15 @@ msgstr "New request"
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "inbox.request.submitted.body"
 msgstr "{user} requested {title}"
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.title"
+msgstr "Back again"
+
+#. A request an admin kept for later is waiting for an answer once more. {user} asked for {title}.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.body"
+msgstr "{user} asked for {title}. It was kept for later."
 
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "inbox.request.edited.title"
