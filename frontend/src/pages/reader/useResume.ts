@@ -251,12 +251,12 @@ export function useResume({
     (trimmed: PageWindow) => {
       const cut = mode === 'vertical' ? tailCut(pageCount, credits, trimmed, true) : 0
       if (cut <= 0 || !surface) return false
-      const image = surface.querySelector<HTMLElement>(`.reader-continuous img[data-page="${trimmed.last - first}"]`)
+      const image = surface.querySelector<HTMLElement>(`.reader-strip-part[data-chapter="${chapterId}"] img[data-chapter-page="${trimmed.last}"]`)
       if (!image) return false
       const box = image.getBoundingClientRect()
       return box.height > 0 && box.top + box.height * (1 - cut) < surface.getBoundingClientRect().bottom
     },
-    [mode, pageCount, credits, surface, first],
+    [mode, pageCount, credits, surface, chapterId],
   )
 
   // Credit pages that arrive after the chapter opened still skip the start while the reader is on
@@ -277,7 +277,8 @@ export function useResume({
       rebaseProgress()
       setResumedAt({ chapterId, page: credits.headPages, offset })
       seekToPage(credits.headPages, 0, offset > 0 ? { offset, smooth: false } : PLAIN_SEEK)
-    } else if (tail) holdPlace()
+      // The strip keeps its place by itself when pages below it go; a jump would undo a scroll in progress.
+    } else if (tail && mode !== 'vertical') holdPlace()
   }, [visit, credits, shownTo, pageCount, holdPlace, startedFor, chapterId, stripTracker, page, mode, rebaseProgress, seekToPage, cutOnScreen, setCreditsVisit, setResumedAt])
 
   // Turning the setting back on mid-chapter can leave the reader on a page no longer shown.

@@ -227,6 +227,22 @@ public sealed class ReaderEndingTests : IDisposable
         Assert.True((await ManifestAsync(last)).GetProperty("seriesFinished").GetBoolean());
     }
 
+    [Theory]
+    [InlineData("A lamp at the ferry landing", "A lamp at the ferry landing")]
+    [InlineData("(1r0n)", null)]
+    [InlineData(null, null)]
+    public async Task The_manifest_carries_the_chapters_own_title_and_no_release_group_tag(string? stored, string? shown)
+    {
+        var chapter = AddChapter(SeedSeries(SeriesStatus.Ongoing), 1);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == chapter).Title = stored;
+            db.SaveChanges();
+        }
+
+        Assert.Equal(shown, (await ManifestAsync(chapter)).GetProperty("title").GetString());
+    }
+
     [Fact]
     public async Task The_manifest_carries_the_readers_pace_once_three_chapters_are_timed()
     {

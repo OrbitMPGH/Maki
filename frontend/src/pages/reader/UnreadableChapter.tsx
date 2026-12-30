@@ -5,7 +5,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { serverChapterLabel } from '../../format'
 
 /** What the server said about a chapter it could not open, or null when it named none (an unknown id). */
-function infoOf(error: unknown): UnreadableChapterInfo | null {
+export function infoOf(error: unknown): UnreadableChapterInfo | null {
   const body = error instanceof ApiError ? (error.payload as Partial<UnreadableChapterInfo> | null) : null
   return body?.seriesId != null && body.label ? (body as UnreadableChapterInfo) : null
 }

@@ -1,9 +1,10 @@
 import { useEffect, type RefObject } from 'react'
 import { adaptiveDebug, isAdaptiveDebugEnabled, type GutterTileDebug, type StripFramingTrace } from './adaptiveDebug'
+import { shownBox } from './stripMeasure'
 import type { StripTracker } from './stripPosition'
 import { frameStripSection, mergeStripBands, type StripBand } from './stripFraming'
 
-type Page = StripBand & { index: number; image: HTMLImageElement; height: number }
+type Page = StripBand & { index: number; image: HTMLImageElement; height: number; clipTop: number }
 type Sample = StripBand & { gutters: StripBand[]; cutBands: StripBand[] }
 type Tile = StripBand & { image: HTMLImageElement; chunk: number; id: string }
 
@@ -54,10 +55,11 @@ function nearbyPages(
     const image = images[index]
     if (!image) return null
     const box = image.getBoundingClientRect()
-    const clip = image.parentElement?.dataset.cut ? image.parentElement.getBoundingClientRect().bottom : box.bottom
+    const clip = shownBox(image)
     const top = box.top - origin
-    const bottom = Math.min(box.bottom, clip) - origin
-    if (bottom > top && bottom >= low && top <= high) pages.push({ index, image, top, bottom, height: box.height })
+    const bottom = Math.min(box.bottom, clip.bottom) - origin
+    const clipTop = Math.max(box.top, clip.top) - origin
+    if (bottom > top && bottom >= low && top <= high) pages.push({ index, image, top, bottom, height: box.height, clipTop })
     return { top, bottom }
   }
   const anchor = Math.min(Math.max(0, page), images.length - 1)
@@ -370,7 +372,7 @@ export function useStripGutters(
         let sampledAtStart = false
         let sampledAtEnd = false
         const project = (band: StripBand) => ({
-          top: item.top + band.top * item.height,
+          top: Math.max(item.clipTop, item.top + band.top * item.height),
           bottom: Math.min(item.bottom, item.top + band.bottom * item.height),
         })
         for (const { id } of tiles) {
@@ -379,30 +381,32 @@ export function useStripGutters(
           const range = project(sample)
           if (range.bottom <= range.top) continue
           coverage.push(range)
-          sampledAtStart ||= range.top <= item.top + 1
+          sampledAtStart ||= range.top <= item.clipTop + 1
           sampledAtEnd ||= range.bottom >= item.bottom - 1
           for (const gutter of sample.gutters) {
             const band = project(gutter)
             if (band.bottom <= band.top) continue
             gutters.push(band)
-            gutterAtStart ||= band.top <= item.top + 1
+            gutterAtStart ||= band.top <= item.clipTop + 1
             gutterAtEnd ||= band.bottom >= item.bottom - 1
           }
           for (const cutBand of sample.cutBands) {
             const band = project(cutBand)
             if (band.bottom <= band.top) continue
             cutBands.push(band)
-            cutAtStart ||= band.top <= item.top + 1
+            cutAtStart ||= band.top <= item.clipTop + 1
             cutAtEnd ||= band.bottom >= item.bottom - 1
           }
         }
         // An unsampled side of the gap may be art, so the gap only counts once both sides are known.
-        if (previous?.index === item.index - 1 && previous.bottom < item.top && previousSampledAtEnd && sampledAtStart) {
-          const displayGap = { top: previous.bottom, bottom: item.top }
+        if (previous?.index === item.index - 1 && previous.bottom < item.clipTop && previousSampledAtEnd && sampledAtStart) {
+          const displayGap = { top: previous.bottom, bottom: item.clipTop }
           coverage.push(displayGap)
+          // The gap between two chapters holds the next one's heading, which a turn never skips.
+          const joint = previous.image.closest('.reader-strip-part') !== item.image.closest('.reader-strip-part')
           // A display gap extends a gutter when both images are blank at the join.
-          if (previousGutterAtEnd && gutterAtStart) gutters.push(displayGap)
-          if (previousCutAtEnd && cutAtStart) cutBands.push(displayGap)
+          if (!joint && previousGutterAtEnd && gutterAtStart) gutters.push(displayGap)
+          if (!joint && previousCutAtEnd && cutAtStart) cutBands.push(displayGap)
         }
         previousGutterAtEnd = gutterAtEnd
         previousCutAtEnd = cutAtEnd
@@ -412,7 +416,7 @@ export function useStripGutters(
       const last = pages.at(-1)?.item
       return frameStripSection(
         from, height, max, direction, mergeStripBands(coverage), mergeStripBands(gutters),
-        first?.index === 0 ? first.top : undefined,
+        first?.index === 0 ? first.clipTop : undefined,
         last?.index === urls.length - 1 ? last.bottom : undefined,
         onTrace,
         mergeStripBands(cutBands),

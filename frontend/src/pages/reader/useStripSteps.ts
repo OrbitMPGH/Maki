@@ -21,9 +21,7 @@ export function useStripSteps({
   surface,
   manifest,
   stripTracker,
-  shownUrls,
   first,
-  lastCut,
   seekVersion,
   prefs,
   fit,
@@ -38,10 +36,8 @@ export function useStripSteps({
   surface: HTMLDivElement | null
   manifest: ReaderManifest | undefined
   stripTracker: StripTracker
-  shownUrls: string[]
   /** The first page shown, as the chapter counts. */
   first: number
-  lastCut: number
   seekVersion: number
   prefs: ReaderPrefs
   /** The fit drawn, which detection may have changed from the one set. */
@@ -75,9 +71,11 @@ export function useStripSteps({
     stripHistory.current.back.length = 0
     stripHistory.current.forward.length = 0
   }, [])
+  // Not on the pages shown: steps chain over into a joined chapter like over any gap, and a stop on a
+  // page that has gone no longer resolves.
   useEffect(() => {
     clearStripStep()
-  }, [clearStripStep, surface, shownUrls, seekVersion, zoom, fit, prefs.scale, prefs.pageGap, prefs.maxWidth, lastCut, prefs.adaptiveScroll, autoScroll, atEnd])
+  }, [clearStripStep, surface, seekVersion, zoom, fit, prefs.scale, prefs.pageGap, prefs.maxWidth, prefs.adaptiveScroll, autoScroll, atEnd])
   useEffect(() => {
     if (!surface) return
     surface.addEventListener('wheel', clearStripStep, { passive: true })

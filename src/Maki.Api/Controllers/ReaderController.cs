@@ -337,6 +337,7 @@ public class ReaderController(
             seriesTitle = slice.Series.Title,
             label = ChapterLabel.For(slice.Chapter),
             number = slice.Chapter.Number,
+            title = ChapterTitles.Meaningful(slice.Chapter, filePath: slice.ArchivePath),
             pageCount = slice.PageCount,
             seriesChapterCount = ending.ChapterCount,
             seriesReadCount = ending.ReadCount,

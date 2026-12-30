@@ -52,8 +52,9 @@ import ReaderToolbar from './ReaderToolbar'
 import RecapSkip from './RecapSkip'
 import ServerEnhanceStatus, { useEnhancePhase } from './ServerEnhanceStatus'
 import ShortcutSheet from './ShortcutSheet'
-import { liveStripOffset, useSettledOffset, useStripOffset } from './stripPosition'
+import { liveStripOffset, STRIP_BOTTOM_EPSILON, useSettledOffset, useStripOffset } from './stripPosition'
 import TapZoneOverlay from './TapZoneOverlay'
+import type { StripPart } from './stripParts'
 import { UnreadableChapter } from './UnreadableChapter'
 import { useAutoScroll, useAutoScrollLevel } from './useAutoScroll'
 import { useChapterChange } from './useChapterChange'
@@ -61,6 +62,7 @@ import { useChapterVisit } from './useChapterVisit'
 import { edgeOf, useReaderGround } from './useEdgeBackground'
 import { useHoldSeriesPage } from './useHoldSeriesPage'
 import { useIdleCursor } from './useIdleCursor'
+import { useJoinedStrip, useStripCrossing, type AskedEnding, type JoinedStarts, type StripCore } from './useJoinedStrip'
 import { useLinger } from './useLinger'
 import { useNextStop } from './useNextStop'
 import { useNotesEscape } from './useNotesEscape'
@@ -93,7 +95,7 @@ const CHROME_HIDE_MS = 4000
 const WIDTH_SAMPLES = 3
 const NO_PAGES: ReadonlySet<number> = new Set()
 const NO_AUTO_PAGES: AutoPages = { wanted: NO_PAGES, plain: NO_PAGES }
-const NO_STRIP_RANGE: { pages: number[]; beyond: number } = { pages: [], beyond: 0 }
+const NO_STRIP_RANGE: { pages: number[]; beyond: number; joined: number[] } = { pages: [], beyond: 0, joined: [] }
 
 /**
  * Whether the chapter at `urls` reads as a webtoon, once known; undefined while the probe runs.
@@ -276,8 +278,10 @@ export default function ReaderPage() {
   const shownUrls = useMemo(() => (first === 0 && last === urls.length - 1 ? urls : urls.slice(first, last + 1)), [urls, first, last])
 
   const autoWanted = prefs.autoWebtoon && prefs.mode !== 'vertical' && !picked?.mode && pageCount > 0
-  const webtoon = useWebtoonGuess(urls, autoWanted, manifest?.resumePage ?? 0, manifest?.pageSizes)
-  const autoVertical = autoWanted && webtoon === true
+  // A chapter scrolled into is drawn already, in the layout of the one above it.
+  const adopted = visit?.adopted === true
+  const webtoon = useWebtoonGuess(urls, autoWanted && !adopted, manifest?.resumePage ?? 0, manifest?.pageSizes)
+  const autoVertical = autoWanted && (adopted || webtoon === true)
   const mode = autoVertical ? 'vertical' : prefs.mode
   // Only the strip can end part way down a page; the paged layouts show the last page whole.
   const lastCut = mode === 'vertical' ? tailCut(pageCount, credits, pageWindow, Boolean(visit?.tail && visit.cut !== false)) : 0
@@ -374,7 +378,7 @@ export default function ReaderPage() {
   // The last page shown completes the chapter, as the real last page does: credit pages left out
   // after it are recorded as read past.
   const recordedTo = heldBack ? Math.max(0, shownTo - 1) : shownTo >= last ? Math.max(shownTo, pageCount - 1) : shownTo
-  const ground = useReaderGround(prefs.background, urls, shownFrom, shownTo, mode === 'vertical')
+  const ground = useReaderGround(prefs.background, urls, shownFrom, shownTo, mode === 'vertical', chapterId)
   const cursorIdle = useIdleCursor(chromeHeld || shortcutsOpen || notesOpen)
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = heldBack && recordedTo >= pageCount - 1
@@ -413,9 +417,53 @@ export default function ReaderPage() {
 
   const current = manifest?.chapterId === chapterId ? manifest : undefined
   const chapterOpen = current !== undefined && resumedFor === chapterId
-  const ahead = useNextStop(manifest)
+  // The live answer once the strip has asked for it, to join the chapter that is really next.
+  const [asked, setAsked] = useState<AskedEnding | null>(null)
+  const ahead = useNextStop(manifest, asked?.chapterId === chapterId ? asked.ending : undefined)
   const aheadId = ahead?.chapterId ?? null
   const enhance = enhanceFor(prefs, manifest?.tier)
+
+  // Where this chapter was joined on further down than its first page shown. A jump above that brings the rest back.
+  const [joinedStarts, setJoinedStarts] = useState<JoinedStarts>(() => new Map())
+  const joinedStart = adopted && creditsShown !== chapterId ? joinedStarts.get(chapterId) : undefined
+  const stripStart = joinedStart && page >= joinedStart.page ? joinedStart : null
+  useEffect(() => {
+    if (joinedStart && !stripStart) setJoinedStarts((all) => new Map([...all].filter(([id]) => id !== chapterId)))
+  }, [joinedStart, stripStart, chapterId])
+  const stripFirst = stripStart?.page ?? first
+  const stripUrls = useMemo(() => (stripFirst === first ? shownUrls : urls.slice(stripFirst, last + 1)), [stripFirst, first, shownUrls, urls, last])
+  const stripCore = useMemo<StripCore>(
+    () => ({
+      chapterId,
+      label: manifest ? serverChapterLabel(manifest.label) : '',
+      urls: stripUrls,
+      first: stripFirst,
+      sizes: manifest?.pageSizes ?? null,
+      firstCut: stripStart?.cut ?? 0,
+      lastCut,
+      enhance,
+    }),
+    [chapterId, manifest, stripUrls, stripFirst, stripStart?.cut, lastCut, enhance],
+  )
+  const joined = useJoinedStrip({
+    chapterId,
+    manifest: current,
+    core: stripCore,
+    edges: { head: visit?.head ?? false, tail: visit?.tail ?? null, cut: visit?.cut },
+    visit: chapterVisit,
+    vertical: mode === 'vertical',
+    detects: autoVertical,
+    prefs,
+    incognito,
+    offline,
+    near: page >= last + 1 - WARM_NEXT_WITHIN,
+    atLast: page >= last,
+    ahead,
+    asked,
+    setAsked,
+    starts: joinedStarts,
+    setStarts: setJoinedStarts,
+  })
 
   // E jumps to Always and a second press goes back to the level it came from. Starting on Always,
   // there is nothing to go back to, so it goes Off.
@@ -447,7 +495,8 @@ export default function ReaderPage() {
   // The strip sizes its own range from the pages' pixels, so the server follows it there.
   const [measuredRange, setMeasuredRange] = useState({ chapterId, ...NO_STRIP_RANGE })
   const onEnhanceRange = useCallback(
-    (_pages: number[], beyond: number, server: number[]) => setMeasuredRange({ chapterId, pages: server, beyond }),
+    (_pages: number[], beyond: number, server: number[], joined: number[] = []) =>
+      setMeasuredRange({ chapterId, pages: server, beyond, joined }),
     [chapterId],
   )
   // The last chapter's range stays until this one's strip has measured itself.
@@ -470,15 +519,19 @@ export default function ReaderPage() {
   // With Whole chapter on, the server queues every page of the next chapter behind this one.
   const wholeNext = prefs.enhanceWholeChapter && serverModel !== null && resumedFor === chapterId
   const enhanceNext = useMemo(
-    () =>
-      nextChapterId != null && (beyondEnd > 0 || wholeNext)
-        ? { chapterId: nextChapterId, pages: Array.from({ length: beyondEnd }, (_, index) => index) }
-        : null,
-    [nextChapterId, beyondEnd, wholeNext],
+    () => {
+      const pages = stripRange.joined.length > 0 ? stripRange.joined : Array.from({ length: beyondEnd }, (_, index) => index)
+      return nextChapterId != null && (pages.length > 0 || wholeNext) ? { chapterId: nextChapterId, pages } : null
+    },
+    [nextChapterId, beyondEnd, wholeNext, stripRange.joined],
   )
   // On `auto` the server is asked only for pages a view has measured as wanted.
-  const [autoPages, setAutoPages] = useState<AutoPages>(NO_AUTO_PAGES)
-  const onStretched = useCallback((wanted: ReadonlySet<number>, plain: ReadonlySet<number>) => setAutoPages({ wanted, plain }), [])
+  const [measuredPages, setMeasuredPages] = useState({ chapterId, pages: NO_AUTO_PAGES })
+  const onStretched = useCallback(
+    (wanted: ReadonlySet<number>, plain: ReadonlySet<number>) => setMeasuredPages({ chapterId, pages: { wanted, plain } }),
+    [chapterId],
+  )
+  const autoPages = measuredPages.chapterId === chapterId ? measuredPages.pages : NO_AUTO_PAGES
   const wholeFrom = mode === 'vertical' ? page : (spreads[spreadIndex]?.[0] ?? page)
   const enhanceWhole = useMemo(
     () =>
@@ -489,7 +542,24 @@ export default function ReaderPage() {
           : null,
     [current, resumedFor, chapterId, prefs.enhanceWholeChapter, serverModel, wholeFrom, pageCount],
   )
-  const server = useServerEnhance(
+  // The other chapter in the strip, which keeps or gets its own upscales while it is on the screen.
+  const besideId = joined.beside?.chapterId ?? null
+  const besideManifest = joined.beside?.manifest
+  const besideMethod = effectiveEnhanceMethod(prefs, besideManifest?.enhanceServer?.default)
+  const besideModel =
+    besideId !== null && besideManifest
+      ? serverModelFor(joined.beside!.enhance, besideMethod, besideManifest.enhanceServer, offline || manifestServedOffline(besideId))
+      : null
+  const besideVersion = besideManifest?.pageVersion
+  const besidePages = joined.lower ? stripRange.joined : NO_STRIP_RANGE.joined
+  const enhanceBeside = useMemo(
+    () =>
+      besideId !== null && besideVersion !== undefined
+        ? { chapterId: besideId, pageVersion: besideVersion, model: besideModel, pages: besidePages }
+        : null,
+    [besideId, besideVersion, besideModel, besidePages],
+  )
+  const { server, beside: besideServer } = useServerEnhance(
     chapterId,
     serverModel,
     enhanceWindow,
@@ -497,6 +567,15 @@ export default function ReaderPage() {
     enhance === 'auto' ? autoPages : null,
     enhanceNext,
     enhanceWhole,
+    enhanceBeside,
+  )
+  const above = useMemo<StripPart | null>(
+    () => joined.upper && { ...joined.upper, server: besideServer, divider: joined.between },
+    [joined.upper, joined.between, besideServer],
+  )
+  const below = useMemo<StripPart | null>(
+    () => joined.lower && { ...joined.lower, server: besideServer, divider: null },
+    [joined.lower, besideServer],
   )
 
   const serverStates = server?.states
@@ -567,7 +646,7 @@ export default function ReaderPage() {
   useSeriesOutlook(manifest?.seriesId ?? 0, nearEnd && manifest != null && ahead === null)
   useWarmChapter(
     aheadId,
-    resumedFor === manifest?.chapterId && nearEnd && prefs.preload > 0,
+    resumedFor === manifest?.chapterId && nearEnd && prefs.preload > 0 && !joined.runsOn,
     Math.max(2, prefs.preload),
   )
 
@@ -610,15 +689,17 @@ export default function ReaderPage() {
   )
   useEffect(() => {
     if (!recapEnd || recapPhase !== null) return
-    if (page > recapEnd.page || (page === recapEnd.page && page !== first)) {
+    if (stripStart?.recap) {
+      setRecap({ chapterId, phase: 'skipped' })
+    } else if (page > recapEnd.page || (page === recapEnd.page && page !== first)) {
       setRecap({ chapterId, phase: 'done' })
-    } else if (prefs.autoSkipRecap && page === first) {
+    } else if (prefs.autoSkipRecap && page === first && !adopted) {
       skipRecap(false)
       setRecap({ chapterId, phase: 'skipped' })
     } else {
       setRecap({ chapterId, phase: 'offer' })
     }
-  }, [recapEnd, recapPhase, page, first, prefs.autoSkipRecap, chapterId, skipRecap, setRecap])
+  }, [recapEnd, recapPhase, page, first, prefs.autoSkipRecap, chapterId, skipRecap, setRecap, stripStart?.recap, adopted])
   // Scrolling past the recap by hand retires the offer. Its end can sit partway down a tall slice.
   const recapSettled = useSettledOffset(stripTracker, mode === 'vertical' && recapPhase === 'offer', chapterId)
   const pastRecap =
@@ -750,6 +831,8 @@ export default function ReaderPage() {
   const stop = useNextStop(manifest, atEnd ? ending : undefined)
   const {
     goTo,
+    saveLeaving,
+    adopt,
     reachEnd,
     openFromEnd,
     toolbarNextChapter,
@@ -780,6 +863,13 @@ export default function ReaderPage() {
     holdPlace,
     hideBars,
   })
+
+  // A key or auto-scroll at the end of a strip that goes on waits for what is below.
+  const { runsOn } = joined
+  const pastStripEnd = useCallback(
+    () => (runsOn && surface && surface.scrollHeight - surface.clientHeight > STRIP_BOTTOM_EPSILON ? false : continuousPastEnd()),
+    [runsOn, surface, continuousPastEnd],
+  )
 
   const zoomIn = useCallback(() => {
     setZoom((z) => {
@@ -864,9 +954,7 @@ export default function ReaderPage() {
     surface,
     manifest,
     stripTracker,
-    shownUrls,
-    first,
-    lastCut,
+    first: stripFirst,
     seekVersion,
     prefs,
     fit,
@@ -875,7 +963,7 @@ export default function ReaderPage() {
     chrome,
     autoScroll,
     atEnd,
-    continuousPastEnd,
+    continuousPastEnd: pastStripEnd,
     backPastStart,
   })
 
@@ -904,7 +992,7 @@ export default function ReaderPage() {
     surface,
     autoScrolling && opening === null,
     autoScrollLevel,
-    continuousPastEnd,
+    pastStripEnd,
   )
 
   useReaderKeys({
@@ -1001,6 +1089,18 @@ export default function ReaderPage() {
     !manifest.completed &&
     (finished || (recordedTo >= manifest.pageCount - 1 && !holdCompletion))
 
+  const enterChapter = useStripCrossing({
+    joined,
+    chapterId,
+    manifest,
+    visit: chapterVisit,
+    tracking,
+    readingCounted,
+    holdingProgress,
+    saveLeaving,
+    adopt,
+  })
+
   // What the bars are told. Each group is the same object until something in it changes, so the bars
   // are drawn only then.
   const act = useStableActions({
@@ -1090,7 +1190,7 @@ export default function ReaderPage() {
   // A cached manifest is shown only once the fresh one has landed and the resume is applied;
   // before that its prefs and position are a snapshot of the previous visit.
   // Also held while webtoon detection reads the first page headers, so a strip never opens paged.
-  const guessing = autoWanted && webtoon === undefined
+  const guessing = autoWanted && !adopted && webtoon === undefined
   // A failure has something of its own to show, and a chapter without pages has none to wait for.
   useEffect(() => {
     // The end screen of a chapter whose only page never got drawn takes the place of that page.
@@ -1112,6 +1212,8 @@ export default function ReaderPage() {
     />
   ) : (
     manifest &&
+    // The heading in the strip has just said it.
+    !adopted &&
     (prefs.chapterBanner || held !== null) && (
       <ChapterBanner
         key={`banner-${manifest.chapterId}`}
@@ -1214,8 +1316,19 @@ export default function ReaderPage() {
         strip={
           mode === 'vertical'
             ? {
-                urls: shownUrls,
-                first,
+                chapterId,
+                urls: stripUrls,
+                first: stripFirst,
+                firstCut: stripStart?.cut ?? 0,
+                skipped: stripFirst - first,
+                above,
+                below,
+                divider: joined.divider,
+                onEnter: enterChapter,
+                onSeekOutside: seekToPage,
+                onDropAbove: joined.letGo,
+                makeRoom: joined.makeRoom,
+                onNoRoom: joined.noRoom,
                 page,
                 onPageChange: onStripPage,
                 seekVersion,
@@ -1231,7 +1344,7 @@ export default function ReaderPage() {
                 onPageWidth: onStripWidth,
                 tone,
                 gap: prefs.pageGap,
-                label: serverChapterLabel(manifest.label),
+                label: stripCore.label,
                 enhance,
                 enhanceMethod,
                 enhanceFallback: prefs.enhanceFallback,

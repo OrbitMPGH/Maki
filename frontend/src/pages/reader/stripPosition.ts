@@ -18,6 +18,8 @@ export interface StripPlace {
 /** A strip scroll position pinned to a rendered page so layout changes below it do not shift it. */
 export interface StripAnchor {
   page: number
+  /** The page's URL, which still finds it once the chapter above has gone from the strip. */
+  src?: string
   fraction: number
   height: number
   clipHeight: number

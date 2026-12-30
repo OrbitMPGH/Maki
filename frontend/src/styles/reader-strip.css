@@ -24,8 +24,60 @@
    as the strip lays out its pages, so the banner is neither drawn nor scrollable. `clip` on the one
    axis keeps a page zoomed wider than the strip pannable; `relative` places an enhanced overlay
    inside the clip. */
-.reader-strip-page {
+.reader-strip-page,
+/* One chapter's pages, with the shape its unloaded ones borrow. */
+.reader-strip-part {
   display: contents;
+}
+/* The line a chapter ends at. */
+.reader-strip-end {
+  height: 1px;
+}
+/* The heading between two chapters of one strip (ChapterDivider). It stands straight on the ground, so
+   its lines are shades of whatever ink the ground asks for (.reader-ground-text). */
+.reader-divider {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, var(--reader-page-max, 100%), 640px);
+  padding: 28px 16px;
+  text-align: center;
+}
+.reader-divider-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-section-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.01em;
+}
+.reader-divider-heading::before,
+.reader-divider-heading::after {
+  content: '';
+  flex: 1;
+  min-width: 16px;
+  height: 1px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.reader-divider-title {
+  max-width: 100%;
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
+}
+.reader-divider-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-meta);
+  color: color-mix(in srgb, currentColor 72%, transparent);
+}
+.reader-divider-line svg {
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--ok) 70%, currentColor);
 }
 .reader-strip-page[data-cut] {
   position: relative;
@@ -48,7 +100,7 @@
 /* Once a page has loaded, the rest borrow its shape (ContinuousView sets --page-aspect and
    --page-width from the pages so far), so the strip is close to its real length before they load
    and the scrollbar stays put. */
-.reader-continuous[data-shaped] .reader-page:not([data-loaded]) {
+.reader-strip-part[data-shaped] .reader-page:not([data-loaded]) {
   min-height: 0;
   aspect-ratio: 1 / var(--page-aspect);
 }
@@ -56,14 +108,14 @@
    with 1:1's scale already in it), so slices that come in several widths read as one column. Fit
    height keeps the typical page within the screen; a page taller than typical runs past it. A
    chapter of one page size comes out exactly as fitting each page on its own did. */
-.reader-continuous[data-shaped] .reader-fit-original {
+.reader-continuous .reader-strip-part[data-shaped] .reader-fit-original {
   width: min(var(--page-width), 100%);
   height: auto;
 }
-.reader-continuous[data-shaped][data-zoomed='true'] .reader-fit-original {
+.reader-continuous[data-zoomed='true'] .reader-strip-part[data-shaped] .reader-fit-original {
   width: var(--page-width);
 }
-.reader-continuous[data-shaped] .reader-fit-height {
+.reader-continuous .reader-strip-part[data-shaped] .reader-fit-height {
   width: min(var(--page-width), 100%, 100dvh / var(--page-aspect));
   height: auto;
   max-height: none;

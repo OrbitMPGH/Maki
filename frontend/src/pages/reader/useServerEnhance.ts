@@ -51,10 +51,22 @@ export function serverModelFor(
 }
 
 interface Tracked {
-  scope: string | null
   states: ReadonlyMap<number, ServerPageState>
+  shown: ReadonlySet<number>
   refused: boolean
 }
+const UNKNOWN: Tracked = { states: NONE, shown: NO_PAGES, refused: false }
+
+/** The other chapter the strip holds, and which of its pages are close enough to be asked about. */
+export interface BesideChapter {
+  chapterId: number
+  pageVersion: string
+  model: string | null
+  pages: number[]
+}
+
+const scopeKey = (chapterId: number, model: string | null, pageVersion: string | undefined) =>
+  model && pageVersion !== undefined ? `${chapterId}|${model}|${pageVersion}` : null
 
 /** Pages Enhance on `auto` has measured: the ones it wants upscaled and the ones it shows plain. */
 export interface AutoPages {
@@ -93,6 +105,10 @@ function chapterRest(from: number, pageCount: number, window: number[], plain: n
  * `next` after it, so the next chapter is ready before it opens; undefined means not known yet (the
  * manifest is loading). The server's leftovers are cancelled when it turns off, when the reader
  * unmounts and when the tab is closed.
+ *
+ * `beside` is the other chapter of a strip that holds two. The one below is asked for through `next`; its
+ * pages are followed here by the same push, and by one look each for those made earlier. What is known of
+ * it stays when it becomes the present one, and the other way round.
  */
 export function useServerEnhance(
   chapterId: number,
@@ -102,19 +118,35 @@ export function useServerEnhance(
   auto: AutoPages | null,
   next: { chapterId: number; pages: number[] } | null,
   whole: { from: number; pageCount: number } | null | undefined,
-): ServerEnhance | null {
-  const scope = model && pageVersion !== undefined ? `${chapterId}|${model}|${pageVersion}` : null
-  const scopeRef = useRef(scope)
-  scopeRef.current = scope
-  const [tracked, setTracked] = useState<Tracked>({ scope: null, states: NONE, refused: false })
-  const current: Tracked = tracked.scope === scope ? tracked : { scope, states: NONE, refused: false }
+  beside: BesideChapter | null = null,
+): { server: ServerEnhance | null; beside: ServerEnhance | null } {
+  const scope = scopeKey(chapterId, model, pageVersion)
+  const besideId = beside?.chapterId ?? null
+  const besideModel = beside?.model ?? null
+  const besideVersion = beside?.pageVersion
+  const besideScope = besideId === null ? null : scopeKey(besideId, besideModel, besideVersion)
+  const scopesRef = useRef<(string | null)[]>([])
+  scopesRef.current = [scope, besideScope]
+  const [tracked, setTracked] = useState<ReadonlyMap<string, Tracked>>(() => new Map())
+  const current = (scope !== null && tracked.get(scope)) || UNKNOWN
+  const other = (besideScope !== null && tracked.get(besideScope)) || UNKNOWN
   const statesRef = useRef(current.states)
   statesRef.current = current.states
+  const otherStatesRef = useRef(other.states)
+  otherStatesRef.current = other.states
+
+  /** Changes what is known of one chapter, and forgets every one the reader no longer holds. */
+  const change = useCallback((forScope: string | null, update: (known: Tracked) => Tracked) => {
+    if (forScope === null || !scopesRef.current.includes(forScope)) return
+    setTracked((previous) => {
+      const known = previous.get(forScope) ?? UNKNOWN
+      const next = update(known)
+      return next === known ? previous : new Map([...previous].filter(([key]) => scopesRef.current.includes(key))).set(forScope, next)
+    })
+  }, [])
 
   const merge = useCallback((forScope: string, updates: { page: number; state: ServerPageState }[]) => {
-    if (forScope !== scopeRef.current) return
-    setTracked((previous) => {
-      const base = previous.scope === forScope ? previous : { scope: forScope, states: NONE, refused: false }
+    change(forScope, (base) => {
       let next: Map<number, ServerPageState> | null = null
       for (const { page, state } of updates) {
         const known = base.states.get(page)
@@ -125,12 +157,9 @@ export function useServerEnhance(
       }
       return next ? { ...base, states: next } : base
     })
-  }, [])
+  }, [change])
 
-  const refuse = useCallback((forScope: string) => {
-    if (forScope !== scopeRef.current) return
-    setTracked((previous) => ({ ...(previous.scope === forScope ? previous : { scope: forScope, states: NONE }), refused: true }))
-  }, [])
+  const refuse = useCallback((forScope: string) => change(forScope, (known) => ({ ...known, refused: true })), [change])
 
   const only = auto?.wanted ?? null
   const plainKey = auto ? [...auto.plain].sort((a, b) => a - b).slice(0, MAX_CHAPTER_PAGES).join(',') : ''
@@ -248,10 +277,31 @@ export function useServerEnhance(
   }, [])
 
   useHubEvent<PageEnhancedEvent>(PAGE_ENHANCED, (event) => {
-    const live = scopeRef.current
-    if (!live || event.chapterId !== chapterId || event.model !== model) return
-    merge(live, [{ page: event.page, state: event.state }])
+    const live =
+      event.chapterId === chapterId && event.model === model ? scope
+      : event.chapterId === besideId && event.model === besideModel ? besideScope
+      : null
+    if (live) merge(live, [{ page: event.page, state: event.state }])
   })
+
+  // The answer to a request leaves the next chapter's pages out, and one made earlier is never pushed.
+  const besideKey = besideScope === null ? '' : beside!.pages.slice(0, MAX_PAGES).join(',')
+  const lookedAt = useRef(new Set<string>())
+  useEffect(() => {
+    if (besideScope === null || besideId === null || !besideModel || besideVersion === undefined || !besideKey) return
+    for (const page of besideKey.split(',').map(Number)) {
+      const key = `${besideScope}|${page}`
+      if (lookedAt.current.has(key) || SETTLED.has(otherStatesRef.current.get(page))) continue
+      lookedAt.current.add(key)
+      void serverEnhancedUrl(besideId, page, besideModel, besideVersion)
+        .then((url) => trackedFetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' }))
+        .then((response) => {
+          void response.body?.cancel()
+          if (response.ok) merge(besideScope, [{ page, state: 'ready' }])
+        })
+        .catch(() => {})
+    }
+  }, [besideScope, besideId, besideModel, besideVersion, besideKey, merge])
 
   const downSince = useRef<number | null>(null)
   useEffect(() => {
@@ -290,31 +340,42 @@ export function useServerEnhance(
     }
   }, [connected, active, scope, chapterId, model, pageVersion, windowKey, merge, refuse])
 
-  const [shownFor, setShownFor] = useState<{ scope: string | null; pages: ReadonlySet<number> }>({ scope: null, pages: NO_PAGES })
-  const reportShown = useCallback((page: number, on: boolean) => {
-    const live = scopeRef.current
-    setShownFor((previous) => {
-      const pages = previous.scope === live ? previous.pages : NO_PAGES
-      if (pages.has(page) === on) return previous.scope === live ? previous : { scope: live, pages }
-      const next = new Set(pages)
-      if (on) next.add(page)
-      else next.delete(page)
-      return { scope: live, pages: next }
-    })
-  }, [])
-  const shown = shownFor.scope === scope ? shownFor.pages : NO_PAGES
-
-  const reportMissing = useCallback((page: number) => {
-    const live = scopeRef.current
-    if (!live || statesRef.current.get(page) !== 'ready') return
-    setTracked((previous) => {
-      if (previous.scope !== live || previous.states.get(page) !== 'ready') return previous
-      const states = new Map(previous.states)
-      states.delete(page)
-      return { ...previous, states }
-    })
-    setRevived((count) => count + 1)
-  }, [])
+  const reportsFor = useCallback(
+    (forScope: string | null) => ({
+      reportShown: (page: number, on: boolean) =>
+        change(forScope, (known) => {
+          if (known.shown.has(page) === on) return known
+          const shown = new Set(known.shown)
+          if (on) shown.add(page)
+          else shown.delete(page)
+          return { ...known, shown }
+        }),
+      reportMissing: (page: number) => {
+        const again = forScope === scopesRef.current[0] && statesRef.current.get(page) === 'ready'
+        change(forScope, (known) => {
+          if (known.states.get(page) !== 'ready') return known
+          const states = new Map(known.states)
+          states.delete(page)
+          return { ...known, states }
+        })
+        if (again) setRevived((count) => count + 1)
+      },
+    }),
+    [change],
+  )
+  // The same pair for a chapter whether it is the present one or beside it, or its pages would report anew.
+  const reportsRef = useRef(new Map<string, ReturnType<typeof reportsFor>>())
+  const reportsOf = (forScope: string | null) => {
+    const key = forScope ?? ''
+    const known = reportsRef.current.get(key)
+    if (known) return known
+    const made = reportsFor(forScope)
+    for (const old of reportsRef.current.keys()) if (!scopesRef.current.includes(old)) reportsRef.current.delete(old)
+    reportsRef.current.set(key, made)
+    return made
+  }
+  const reports = reportsOf(scope)
+  const besideReports = reportsOf(besideScope)
 
   const all = current.states
   const states = useMemo(() => {
@@ -325,13 +386,19 @@ export function useServerEnhance(
     for (const page of plain) kept.delete(page)
     return kept
   }, [all, plainKey])
-  return useMemo(
-    () =>
-      active && model && pageVersion !== undefined
-        ? { chapterId, model, pageVersion, states, shown, reportShown, reportMissing }
-        : null,
-    [active, chapterId, model, pageVersion, states, shown, reportShown, reportMissing],
+  const { shown } = current
+  const server = useMemo(
+    () => (active && model && pageVersion !== undefined ? { chapterId, model, pageVersion, states, shown, ...reports } : null),
+    [active, chapterId, model, pageVersion, states, shown, reports],
   )
+  const besideServer = useMemo(
+    () =>
+      besideId !== null && besideModel && besideVersion !== undefined && !other.refused
+        ? { chapterId: besideId, model: besideModel, pageVersion: besideVersion, states: other.states, shown: other.shown, ...besideReports }
+        : null,
+    [besideId, besideModel, besideVersion, other, besideReports],
+  )
+  return { server, beside: besideServer }
 }
 
 /**

@@ -36,6 +36,8 @@ export interface ReaderManifest {
   seriesTitle: string
   label: string
   number: number | null
+  /** The chapter's own title, null when it has none worth showing. Absent on a manifest saved offline before it existed. */
+  title?: string | null
   pageCount: number
   /** Downloaded chapters in the series, and how many of them are read. Same pair the series page draws. */
   seriesChapterCount: number
@@ -274,6 +276,14 @@ export function manifestServedOffline(chapterId: number): boolean {
   return offlineManifests.has(chapterId)
 }
 
+/** A chapter's page list, asked for now, noting whether this device's offline copy gave it. */
+export async function fetchReaderManifest(chapterId: number): Promise<ReaderManifest> {
+  const { data, servedOffline } = await apiWithOrigin<ReaderManifest>(`/reader/chapter/${chapterId}`)
+  if (servedOffline) offlineManifests.add(chapterId)
+  else offlineManifests.delete(chapterId)
+  return data
+}
+
 export function useReaderManifest(chapterId: number) {
   return useQuery({
     queryKey: ['reader-manifest', chapterId],
@@ -293,10 +303,7 @@ export function useReaderManifest(chapterId: number) {
           // Fall through to normal fetch on network/parse error.
         }
       }
-      const { data, servedOffline } = await apiWithOrigin<ReaderManifest>(`/reader/chapter/${chapterId}`)
-      if (servedOffline) offlineManifests.add(chapterId)
-      else offlineManifests.delete(chapterId)
-      return data
+      return fetchReaderManifest(chapterId)
     },
     enabled: Number.isFinite(chapterId) && chapterId > 0,
     // The reader draws its own failure state, so the global error toast would only double it.
@@ -319,8 +326,13 @@ export function useReaderManifest(chapterId: number) {
  * object every page effect keys on, while this only feeds the end screen. The socket invalidates it
  * when a chapter of the series lands, which is what swaps "Last chapter on disk" for the next one.
  */
+const readerEndingUrl = (chapterId: number) => `/reader/chapter/${chapterId}/ending`
+
+/** The same answer once, for a step past the end that is made ready before the end is reached. */
+export const fetchReaderEnding = (chapterId: number) => api<ReaderEnding>(readerEndingUrl(chapterId))
+
 export function useReaderEnding(seriesId: number | undefined, chapterId: number, enabled = true) {
-  return useApiQuery<ReaderEnding>(['reader-ending', seriesId, chapterId], `/reader/chapter/${chapterId}/ending`, {
+  return useApiQuery<ReaderEnding>(['reader-ending', seriesId, chapterId], readerEndingUrl(chapterId), {
     enabled: enabled && seriesId != null,
     staleTime: 0,
     retry: false,
@@ -717,6 +729,14 @@ export function useBookmarks(chapterId: number) {
     enabled: Number.isFinite(chapterId) && chapterId > 0,
   })
 }
+
+/** Asks ahead, so a chapter that becomes the present one has its marks at once. */
+export const prefetchBookmarks = (queryClient: QueryClient, chapterId: number) =>
+  queryClient.prefetchQuery({
+    queryKey: ['reader-bookmarks', chapterId],
+    queryFn: () => api<BookmarkDto[]>(`/reader/chapter/${chapterId}/bookmarks`),
+    meta: { silent: true },
+  })
 
 export function useToggleBookmark(chapterId: number) {
   const queryClient = useQueryClient()

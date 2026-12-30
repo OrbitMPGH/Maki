@@ -51,7 +51,7 @@ function canvasOf(width: number, height: number, draw: (ctx: CanvasRenderingCont
 
 /**
  * What a Continuous strip shows, and nothing of it that is off screen: a chapter can be eighty pages
- * long. Each page's part lies where the page did.
+ * long. Each page's part lies where the page did, and so does a heading between two chapters.
  */
 function takeStrip(source: HTMLElement, strip: Element): HTMLElement {
   const copy = document.createElement('div')
@@ -64,11 +64,13 @@ function takeStrip(source: HTMLElement, strip: Element): HTMLElement {
     if (image ? !page.complete || page.naturalWidth === 0 : page.width === 0) continue
     if (page.classList.contains('reader-page') && !page.hasAttribute('data-loaded')) continue
     const box = paintedAt(page)
+    // A page cut short is seen in the box around it.
     const cut = page.closest('[data-cut]')
+    const seen = cut ? paintedAt(cut) : box
     const x = Math.max(box.left, frame.left)
-    const y = Math.max(box.top, frame.top)
+    const y = Math.max(box.top, seen.top, frame.top)
     const width = Math.min(box.right, right) - x
-    const height = Math.min(box.bottom, bottom, cut ? paintedAt(cut).bottom : bottom) - y
+    const height = Math.min(box.bottom, seen.bottom, bottom) - y
     if (width <= 0 || height <= 0 || width * height > CANVAS_MAX_PIXELS) continue
     if (getComputedStyle(page).visibility === 'hidden') continue
     const canvas = canvasOf(width, height, (ctx) =>
@@ -82,6 +84,21 @@ function takeStrip(source: HTMLElement, strip: Element): HTMLElement {
       filter: page.style.filter,
     })
     copy.append(canvas)
+  }
+  const view = source.getBoundingClientRect()
+  for (const heading of strip.querySelectorAll<HTMLElement>('.reader-divider')) {
+    const box = heading.getBoundingClientRect()
+    if (box.height === 0 || box.bottom <= view.top || box.top >= view.bottom) continue
+    const twin = heading.cloneNode(true) as HTMLElement
+    Object.assign(twin.style, {
+      position: 'absolute',
+      left: `${box.left - view.left}px`,
+      top: `${box.top - view.top}px`,
+      width: `${heading.offsetWidth}px`,
+      transform: `scale(${box.width / heading.offsetWidth})`,
+      transformOrigin: 'left top',
+    })
+    copy.append(twin)
   }
   return copy
 }

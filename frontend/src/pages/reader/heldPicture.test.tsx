@@ -76,6 +76,25 @@ it('copies only what a strip has on screen, each part where it was', async () =>
   expect(parts.every((part) => part.style.width === '400px')).toBe(true)
 })
 
+it('copies the heading between two chapters, and a page cut at its top from there on', async () => {
+  const page = document.createElement('div')
+  page.className = 'reader-root'
+  const image = (style: string) =>
+    `<img class="reader-page" data-loaded alt="" src="${PIXEL}" style="display:block;width:400px;height:600px;${style}">`
+  page.innerHTML = `<div class="reader-surface" style="position:absolute;top:0;left:0;width:500px;height:700px;overflow:auto"><div class="reader-continuous" style="display:block;width:400px">${image('')}<div class="reader-divider" style="width:300px;height:100px;padding:0">Ch. 2</div><div data-cut="true" style="display:flow-root;height:500px;overflow:clip">${image('margin-top:-100px')}</div></div></div>`
+  document.body.append(page)
+  const surface = page.querySelector<HTMLElement>('.reader-surface')!
+  await Promise.all([...page.querySelectorAll('img')].map((img) => img.decode()))
+  surface.scrollTop = 200
+  const parts = [...takePicture(surface).children] as HTMLElement[]
+  expect(parts.map((part) => [part.tagName, part.style.top, part.style.left])).toEqual([
+    ['CANVAS', '0px', '0px'],
+    ['CANVAS', '500px', '0px'],
+    ['DIV', '400px', '0px'],
+  ])
+  expect([parts[2].textContent, parts[2].style.width]).toEqual(['Ch. 2', '300px'])
+})
+
 it('shows the picture for the chapter being opened and no other, where it was scrolled to', async () => {
   const page = await pageOnScreen()
   page.querySelector('.reader-surface')!.scrollTop = 500
