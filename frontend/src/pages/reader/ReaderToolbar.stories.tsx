@@ -6,35 +6,105 @@ import ReaderToolbar from './ReaderToolbar'
 
 type ToolbarProps = ComponentProps<typeof ReaderToolbar>
 
+/** The groups the bars take, laid out flat so a story names only what it changes. */
+interface FlatProps extends Pick<ToolbarProps, 'manifest' | 'prefs' | 'autoScroll' | 'visible' | 'onHold' | 'onReveal'> {
+  page: number
+  pageLabel: string
+  bookmarkedPages?: ReadonlySet<number>
+  readingCounted: boolean
+  onSeek: (page: number) => void
+  onPrevChapter: () => void
+  onNextChapter: () => void
+  onPrefs: ToolbarProps['settings']['onPrefs']
+  selection: ToolbarProps['settings']['selection']
+  onSelection: ToolbarProps['settings']['onSelection']
+  source: ToolbarProps['settings']['source']
+  autoProfileId: number | null
+  profiles: ToolbarProps['settings']['profiles']
+  incognito: boolean
+  onIncognito: (value: boolean) => void
+  zoom: number
+  zoomMax: number
+  onZoomIn: () => void
+  onZoomOut: () => void
+  onZoomReset: () => void
+  bookmarked: boolean
+  bookmarkDisabled: boolean
+  onToggleBookmark: () => void
+  noteCount: number
+  notesOpen: boolean
+  onToggleNotes: () => void
+  serverEnhancing?: boolean
+  stripOpen: boolean
+  onToggleStrip: () => void
+  fullscreen: boolean
+  onToggleFullscreen: () => void
+  onShortcuts: () => void
+}
+
 // The page owns the prefs, so a toggle has to land somewhere for the control to move.
-function StatefulToolbar(props: ToolbarProps) {
+function StatefulToolbar(props: FlatProps) {
   const [prefs, setPrefs] = useState(props.prefs)
   const [selection, setSelection] = useState(props.selection)
   const [incognito, setIncognito] = useState(props.incognito)
   return (
     <ReaderToolbar
-      {...props}
+      manifest={props.manifest}
       prefs={prefs}
-      onPrefs={(patch) => {
-        props.onPrefs(patch)
-        setPrefs((current) => ({ ...current, ...patch }))
+      place={{
+        page: props.page,
+        pageLabel: props.pageLabel,
+        bookmarkedPages: props.bookmarkedPages,
+        readingCounted: props.readingCounted,
+        hasPrevious: props.manifest.previousChapterId !== null,
+        hasNext: props.manifest.nextChapterId !== null,
+        onSeek: props.onSeek,
+        onPrevChapter: props.onPrevChapter,
+        onNextChapter: props.onNextChapter,
       }}
-      selection={selection}
-      onSelection={(next) => {
-        props.onSelection(next)
-        setSelection(next)
+      zoom={{ level: props.zoom, max: props.zoomMax, onIn: props.onZoomIn, onOut: props.onZoomOut, onReset: props.onZoomReset }}
+      bookmark={{ on: props.bookmarked, disabled: props.bookmarkDisabled, onToggle: props.onToggleBookmark }}
+      notes={{ count: props.noteCount, open: props.notesOpen, onToggle: props.onToggleNotes }}
+      enhance={{ server: props.serverEnhancing ?? false, phase: null }}
+      autoScroll={props.autoScroll}
+      settings={{
+        onPrefs: (patch) => {
+          props.onPrefs(patch)
+          setPrefs((current) => ({ ...current, ...patch }))
+        },
+        autoLayout: false,
+        selection,
+        onSelection: (next) => {
+          props.onSelection(next)
+          setSelection(next)
+        },
+        source: props.source,
+        autoProfileId: props.autoProfileId,
+        profiles: props.profiles,
+        incognito,
+        onIncognito: (value) => {
+          props.onIncognito(value)
+          setIncognito(value)
+        },
+        hiddenCredits: null,
+        onTapZonesShown: () => {},
       }}
-      incognito={incognito}
-      onIncognito={(value) => {
-        props.onIncognito(value)
-        setIncognito(value)
+      tools={{
+        stripOpen: props.stripOpen,
+        onToggleStrip: props.onToggleStrip,
+        fullscreen: props.fullscreen,
+        onToggleFullscreen: props.onToggleFullscreen,
+        onShortcuts: props.onShortcuts,
       }}
+      visible={props.visible}
+      onHold={props.onHold}
+      onReveal={props.onReveal}
     />
   )
 }
 
 const meta = {
-  component: ReaderToolbar,
+  component: StatefulToolbar,
   tags: ['ai-generated'],
   parameters: { layout: 'fullscreen' },
   args: {
@@ -82,7 +152,7 @@ const meta = {
       </div>
     ),
   ],
-} satisfies Meta<typeof ReaderToolbar>
+} satisfies Meta<typeof StatefulToolbar>
 
 export default meta
 type Story = StoryObj<typeof meta>

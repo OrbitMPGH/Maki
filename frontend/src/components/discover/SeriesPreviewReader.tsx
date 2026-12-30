@@ -1,4 +1,4 @@
-import '../../styles/reader.css'
+import '../../styles/reader'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { actionFor, buildKeyMap, comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
 import { ActionIcon, Button, Center, Group, Portal, SegmentedControl, Stack, Text } from '@mantine/core'

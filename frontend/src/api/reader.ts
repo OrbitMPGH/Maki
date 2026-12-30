@@ -307,7 +307,7 @@ export function useReaderManifest(chapterId: number) {
     // then persist that stale page over the real one. `refetchOnMount: 'always'` only forces a
     // refetch on a real mount, though: with ReaderPage staying mounted across /read/:chapterId
     // changes, a chapter revisited without an unmount in between is served this cached manifest as-is.
-    // ReaderPage's `goToChapter` covers that by dropping the target's cache entry before navigating,
+    // The reader's `openChapter` covers that by dropping the target's cache entry before navigating,
     // and see ReaderPage for why the resume waits for a fetch instead of applying a cached value first.
     staleTime: Infinity,
     refetchOnMount: 'always',

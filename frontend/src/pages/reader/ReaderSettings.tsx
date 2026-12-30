@@ -1,4 +1,4 @@
-import '../../styles/reader.css'
+import '../../styles/reader'
 import { ActionIcon, Box, Button, Group, Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowAutofitHeight,

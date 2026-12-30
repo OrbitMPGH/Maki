@@ -1,4 +1,4 @@
-import '../../styles/reader.css'
+import '../../styles/reader'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect } from 'storybook/test'

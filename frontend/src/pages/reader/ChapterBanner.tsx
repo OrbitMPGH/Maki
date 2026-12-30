@@ -1,3 +1,4 @@
+import '../../styles/reader'
 import { useEffect, useState } from 'react'
 import { Plural, Trans } from '@lingui/react/macro'
 import { IconLoader2 } from '../../lib/icons'

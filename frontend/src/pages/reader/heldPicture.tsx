@@ -1,4 +1,4 @@
-import '../../styles/reader.css'
+import '../../styles/reader'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // iOS draws nothing on a canvas past 16.7 million pixels.

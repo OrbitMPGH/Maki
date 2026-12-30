@@ -1,0 +1,176 @@
+/* The end screen, shared with the Discover preview's last page (preview-end.css). */
+.reader-end .rating-scores {
+  --surface-hover: rgba(255, 255, 255, 0.08);
+}
+
+.reader-end {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: var(--reader-surface);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+  transition:
+    background-color var(--dur-slow) var(--ease-loop),
+    opacity var(--dur-fast) var(--ease-move);
+}
+.reader-end[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+/* End of chapter: a flat wash of the cover's sampled colour, mixed the way the Cover ground mixes
+   its tint. Always into the reader's own dark, so no theme or reader ground can lighten it. */
+.reader-root .reader-end[data-tint] {
+  background-color: color-mix(in srgb, var(--reader-surface) 90%, var(--reader-end-tint));
+}
+.reader-end-body {
+  position: relative;
+  width: min(620px, 100%);
+  display: grid;
+  gap: 28px;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
+.reader-end-top {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.reader-end-finished {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+}
+.reader-end-cover {
+  width: 112px;
+  aspect-ratio: 2 / 3;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: var(--radius-thumb);
+  border: 1px solid var(--reader-border-strong);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.85);
+}
+.reader-end-heading {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.reader-end-eyebrow {
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--reader-ink-3);
+}
+.reader-end-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-display);
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--reader-ink);
+  overflow-wrap: anywhere;
+}
+.reader-end-series {
+  overflow: hidden;
+  color: var(--reader-ink-3);
+  font-size: var(--type-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-end-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: var(--type-micro);
+  color: var(--reader-ink-3);
+}
+.reader-end-meter-track {
+  --bar-track: var(--reader-border);
+  flex: 1;
+  max-width: 220px;
+}
+.reader-end-timeleft {
+  font-size: var(--type-micro);
+  color: var(--reader-ink-3);
+}
+.reader-end-next {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-top: 22px;
+  border-top: 1px solid var(--reader-border);
+}
+.reader-end-next-label {
+  font-family: var(--font-display);
+  font-size: var(--type-section-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.01em;
+  color: var(--reader-ink);
+}
+.reader-end-note {
+  max-width: 46ch;
+  font-size: var(--type-body);
+  color: var(--reader-ink-3);
+}
+.reader-end-gap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 46ch;
+  margin-top: 4px;
+  font-size: var(--type-body);
+  line-height: 1.4;
+  color: var(--reader-ink);
+}
+/* The dark theme's amber: this screen stays dark in every theme, where a light theme's --warn is too dim. */
+.reader-end-gap svg {
+  flex: none;
+  margin-top: 1px;
+  color: #d6a327;
+}
+.reader-end-complete {
+  display: flex;
+  flex-direction: column;
+  margin-top: 14px;
+}
+.reader-end-quiet {
+  --button-color: var(--reader-ink-2);
+  --button-hover: var(--reader-border);
+}
+.reader-end-hint {
+  margin-top: 10px;
+  font-size: var(--type-micro);
+  color: var(--reader-ink-4);
+}
+@media (hover: none) {
+  .reader-end-hint {
+    display: none;
+  }
+}
+@media (max-width: 47.9375em) {
+  .reader-end-cover {
+    width: 84px;
+  }
+  .reader-end-finished {
+    gap: 16px;
+  }
+}
+
+.reader-end .mantine-Rating-starSymbol:not([data-filled]) {
+  fill: rgba(255, 255, 255, 0.3);
+  stroke: rgba(255, 255, 255, 0.3);
+}
+
+.reader-root[data-ground='light'] .reader-end {
+  background-color: var(--reader-surface);
+}

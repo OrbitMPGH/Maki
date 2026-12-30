@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 
+/** Closer than this to an edge, in pixels, is at it. */
+export const STRIP_BOTTOM_EPSILON = 2
+
 /** Where the continuous strip is scrolled to, measured by ContinuousView on scroll. */
 export interface StripPlace {
   /** The page the reader counts as current (the one owning the middle band). */

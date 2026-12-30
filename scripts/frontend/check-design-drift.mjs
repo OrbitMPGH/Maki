@@ -195,7 +195,7 @@ const SCALE_EXCEPTIONS = [
   ['styles/home.css', '.continue-hero-title', FITS_TITLE],
   ['styles/home.css', '.continue-hero[data-empty] .continue-hero-title', FITS_TITLE],
   ['styles/taste.css', '.taste-headline', 'the owner kept it larger than a page title'],
-  ['styles/reader.css', '.reader-card-title', 'the card grows with the screen, counted in --rc'],
+  ['styles/reader-pages.css', '.reader-card-title', 'the card grows with the screen, counted in --rc'],
   ['components/MetadataSiteIcon.tsx', 'fontSize', 'letters of a drawn icon, in viewBox units'],
   ['sourceIcons.ts', 'fontSize', 'initials that stand in for a favicon, a share of the tile'],
 ]
