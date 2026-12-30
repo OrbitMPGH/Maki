@@ -404,104 +404,168 @@ a:focus-visible > .taste-cover {
   color: var(--ink-3);
   font-size: var(--type-body);
 }
-/* The chart takes whatever height the panel has beside the pace panel, so a reader with no
-   length comparison under it gets taller bars rather than an empty block. */
+/* The series that were stopped, each cover at the point it was left. `--cover` is a cover's width and
+   `--rows` how many rows they need. */
 .taste-stops {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  margin-top: 22px;
+  margin-top: 20px;
 }
-.taste-stops-bars {
+.taste-stops-line {
   position: relative;
-  display: grid;
-  flex: 1 0 150px;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  align-items: end;
-  gap: 5px;
-  max-height: 320px;
-  padding-top: 24px;
+  height: calc(var(--rows) * (var(--cover) * 1.5 + 8px) + 12px);
+  border-bottom: 1px solid var(--border-strong);
 }
-.taste-stops-bar {
-  position: relative;
+.taste-stop {
+  position: absolute;
+  bottom: calc(8px + var(--row) * (var(--cover) * 1.5 + 8px));
   display: block;
-  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
-  background: color-mix(in srgb, var(--brand) 32%, var(--surface-2));
+  width: var(--cover);
 }
-/* The median is a line at its own value (`--at`, 0 to 1), not a mark on a bar: the bar it falls in
-   can be empty. Half a bar gap is added at each end, so 0.4 lands between the fourth and fifth. */
-.taste-stops-median {
-  position: absolute;
-  z-index: 1;
-  inset-block: 0;
-  inset-inline-start: calc(var(--at) * (100% + 5px) - 3.5px);
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  pointer-events: none;
+.taste-stop .taste-cover {
+  box-shadow: var(--shadow-cover);
 }
-.taste-stops-median > span {
+.taste-stop-more {
   position: absolute;
-  top: 0;
-  left: 50%;
-  translate: -50% 0;
+  bottom: 4px;
+  inset-inline-end: 4px;
   padding: 1px 6px;
-  border-radius: var(--radius-2xs);
-  background: var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
   color: var(--ink-hi);
   font-size: var(--type-badge);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
+  font-weight: var(--fw-bold);
 }
-/* Near either end the label lines up with the line instead of running past the chart. */
-.taste-stops-median[data-edge='start'] > span {
-  inset-inline: 0 auto;
-  translate: none;
+.taste-stop-share {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
 }
-.taste-stops-median[data-edge='end'] > span {
-  inset-inline: auto 0;
-  translate: none;
+.taste-stops-mid {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  border-inline-start: 2px dashed var(--brand);
+  translate: -1px 0;
+  pointer-events: none;
+}
+[dir='rtl'] .taste-stops-mid {
+  translate: 1px 0;
 }
 .taste-stops-axis {
   position: relative;
-  height: 78px;
-  border-top: 1px solid var(--border-strong);
-}
-.taste-stops-start {
-  position: absolute;
-  bottom: 0;
-  inset-inline-start: 0;
-  color: var(--ink-4);
-  font-size: var(--type-badge);
-}
-.taste-stops-pin {
-  position: absolute;
-  top: 8px;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  width: 30px;
-  translate: -50% 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
   color: var(--ink-3);
-  font-size: var(--type-badge);
-  font-weight: var(--fw-semibold);
-  text-decoration: none;
+  font-size: var(--type-meta);
 }
-[dir='rtl'] .taste-stops-pin {
+.taste-stops-mid-label {
+  position: absolute;
+  color: var(--brand-fg);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+  translate: -50% 0;
+}
+[dir='rtl'] .taste-stops-mid-label {
   translate: 50% 0;
 }
-.taste-stops-pin::before {
-  content: '';
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  width: 1px;
-  height: 8px;
-  background: var(--border-strong);
+/* Beside one of the end labels there is no room for it, so it goes a line down. */
+.taste-stops-axis[data-low] {
+  padding-bottom: 1.5em;
 }
-.taste-stops-cover {
-  width: 26px;
+.taste-stops-axis[data-low] .taste-stops-mid-label {
+  top: calc(8px + 1.5em);
+}
+:is(.taste-stops-mid-label, [dir='rtl'] .taste-stops-mid-label)[data-edge] {
+  translate: none;
+}
+.taste-stops-mid-label[data-edge='start'] {
+  inset-inline-start: 0;
+}
+.taste-stops-mid-label[data-edge='end'] {
+  inset-inline: auto 0;
+}
+.taste-few {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.taste-few-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-decoration: none;
+}
+.taste-few-item .taste-cover {
+  flex: 0 0 84px;
+}
+.taste-few-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 14rem;
+}
+.taste-few-title {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+/* The ones with the least left, and the way back into the first. */
+.taste-closest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-block: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+.taste-closest[data-bare] {
+  padding-top: 0;
+  border-top: 0;
+}
+.taste-closest-list {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.taste-closest-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.taste-closest-item .taste-cover {
+  width: 32px;
+}
+@media (max-width: 36em) {
+  .taste-closest-list {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .taste-closest-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    white-space: normal;
+  }
+  .taste-closest-item .taste-cover {
+    width: 56px;
+  }
 }
 .taste-stops-finished {
   display: inline-flex;

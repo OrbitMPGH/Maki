@@ -1,7 +1,7 @@
 /* --- Stats ---------------------------------------------------------------- */
 /* The page, its rail and its figures. The days, the shelves and the badges are in stats-diary.css,
    stats-shelves.css and stats-badges.css; styles/stats.ts loads the four in that order. */
-/* Rank rows and feed rows share a thumbnail. Small enough that a missing cover reads as a plain
+/* The thumbnail of a feed row. Small enough that a missing cover reads as a plain
    placeholder block rather than a hole in the layout. */
 .stats-avatar {
   border-radius: 50%;
@@ -10,14 +10,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.stats-row-rank {
-  width: 18px;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-bold);
-  text-align: end;
 }
 
 /* --- Stats: the period figures row ----------------------------------------- */
@@ -46,18 +38,10 @@
   }
 }
 
-/* A phone gets two figures per row, and the rank rows drop the thumbnail: at 360px a cover, a title
-   and a right-aligned number leave the title two words wide. */
+/* A phone gets two figures per row. */
 @media (max-width: 47.9375em) {
   .figure-strip.stats-figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .stats-row-ranked .thumb {
-    display: none;
-  }
-  /* Without its cover a row is one line of text, so it keeps the height of a finger. */
-  .stats-row-ranked > .series-line {
-    min-height: 32px;
   }
 }
 
@@ -94,6 +78,10 @@
   margin-top: 0;
 }
 /* Rows stacked directly in a section keep the same gap the two-panel grids use inside a row. */
+/* A section with nothing under its heading isn't there. Its link in the rail leads to the next one. */
+.stats-section:not(:has(> .section-header ~ *)) {
+  display: none;
+}
 .stats-section > * + * {
   margin-top: var(--mantine-spacing-lg);
 }
@@ -344,7 +332,7 @@
 .stats-grid-main {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
-.stats-grid-main[data-empty] {
+.stats-grid-main[data-single] {
   grid-template-columns: minmax(0, 1fr);
 }
 /* Panels in a row keep their own height, so a short or empty one does not stretch to its neighbour. */
@@ -415,8 +403,7 @@
   .stats-hist-bar,
   .stats-dumbbell-line,
   .stats-dumbbell-dot,
-  .stats-lean-bar,
-  .stats-stack-seg
+  .stats-lean-bar
 ) {
   transition: none;
 }

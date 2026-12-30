@@ -200,6 +200,13 @@ export default function StatsPage() {
     setYear(pickedYear)
     setMonth(pickedMonth)
   }
+  const onRange = (next: RangePreset, nextYear?: number) => {
+    if (nextYear !== undefined) {
+      setYear(nextYear)
+      setMonth(null)
+    }
+    setPreset(next)
+  }
   const sectionProps: StatsSectionProps = {
     userId: viewUserId,
     range,
@@ -207,6 +214,8 @@ export default function StatsPage() {
     preset,
     windowLabel,
     onMonth: showMonth,
+    earliestYear,
+    onRange,
   }
   const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 

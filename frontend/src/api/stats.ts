@@ -58,29 +58,25 @@ export interface StatsInsightsDto {
   bookmarksAdded: number
 }
 
-export interface BacklogSeriesDto {
-  seriesId: number
-  title: string
-  coverUrl: string | null
-  read: number
-  unread: number
-}
-
 export interface BacklogDto {
   unreadChapters: number
   seriesWithUnread: number
   hoursAtPace: number | null
-  top: BacklogSeriesDto[]
 }
 
-export interface MidwaySeriesDto {
+export interface SeriesLeftDto {
   seriesId: number
   title: string
   coverUrl: string | null
   read: number
-  held: number
+  /** Unread chapters on disk. */
+  left: number
+  /** At the reader's usual pace. Null without one. */
   etaSeconds: number | null
-  lastReadAt: string
+  /** Complete and wholly on disk, so the last chapter is its end. */
+  finishes: boolean
+  /** Only on `lastRead`. */
+  lastReadAt?: string | null
 }
 
 export interface CreatorReturnDto {
@@ -109,7 +105,12 @@ export interface RatingGapDto {
 export interface StatsStandingDto {
   behaviour: ReadingBehaviour
   backlog: BacklogDto
-  midway: MidwaySeriesDto[]
+  /** Started series with chapters left, the shortest way to the end first. */
+  finishNext: SeriesLeftDto[]
+  /** The series read last. Null when nothing was ever read. */
+  lastRead: SeriesLeftDto | null
+  /** Null under three timed sittings. */
+  medianSittingSeconds: number | null
   creators: CreatorReturnDto[]
   /** Null without a MangaBaka dump, or with fewer than three rated series. */
   ratings: RatingGapDto | null

@@ -29,6 +29,189 @@
   }
 }
 
+/* Chapters at one side of the foot and time at the other; under each other on a narrow cover. */
+.stats-cover-foot {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+/* Finish next: one rail, with the name of a group over its first cover. */
+.finish-next {
+  --rail-item-w: 160px;
+  gap: 12px;
+}
+.finish-next-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.finish-next-group {
+  display: flex;
+  align-items: flex-end;
+  flex: 1;
+  min-height: 1.5em;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.finish-next-item[data-starts]:not(:first-child) {
+  margin-inline-start: 16px;
+}
+.finish-next-backlog {
+  margin: var(--mantine-spacing-sm) 0 0;
+}
+.finish-next-wait {
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+  padding-top: calc(1.5em + 8px);
+}
+.finish-next-wait-cover {
+  flex: 0 0 160px;
+  width: 160px;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+
+/* What you read: covers, the first one over two columns and two rows. */
+.what-read {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+}
+@media (min-width: 75em) {
+  .what-read[data-both] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  }
+}
+.what-read-most,
+.what-read-barely {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.what-read-most > li,
+.what-read-barely > li {
+  position: relative;
+  min-width: 0;
+}
+.what-read-most {
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+}
+.what-read-most[data-few] {
+  grid-template-columns: repeat(var(--columns), minmax(0, 200px));
+}
+.what-read-most > li[data-big] {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+.what-read-barely {
+  grid-template-columns: repeat(4, minmax(0, 160px));
+}
+@media (min-width: 75em) {
+  .what-read[data-both] .what-read-barely {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* A phone has three columns, in sixths so that two covers can share a row. */
+@media (max-width: 47.9375em) {
+  .what-read-most,
+  .what-read-most[data-few] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .what-read-most > li,
+  .what-read-most > li[data-big] {
+    grid-column: span 2;
+    grid-row: auto;
+  }
+  .what-read-most > li[data-phone='half'] {
+    grid-column: span 3;
+  }
+  .what-read-most > li[data-phone='big'] {
+    grid-column: span 4;
+    grid-row: span 2;
+  }
+}
+/* Four on a phone leave no room for a name: the cover is the name, and a screen reader still gets it. */
+@container (max-width: 5.5rem) {
+  .what-read-barely .cover-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* A big cover beside small ones is as high as their two rows, whatever that does to its ratio. */
+@media (min-width: 48em) {
+  .what-read-most[data-fill] > li[data-big] > .cover-card {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+  }
+}
+@media (max-width: 47.9375em) {
+  .what-read-most > li[data-phone='big']:not(:only-child) > .cover-card {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+  }
+}
+.what-read-most > li[data-big] .cover-poster {
+  aspect-ratio: auto;
+}
+.what-read-most > li[data-big] .cover-title {
+  font-size: var(--type-section);
+}
+@media (max-width: 47.9375em) {
+  .what-read-most > li[data-phone='half'] .cover-title {
+    font-size: var(--type-section);
+  }
+}
+
+/* A quiet window: the series read last, large, and the way back into it. */
+.quiet-last {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+}
+.quiet-last-wait {
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+.quiet-last-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-section-title);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.quiet-last-progress {
+  margin: 8px 0 14px;
+  color: var(--ink-2);
+  font-size: var(--type-body);
+}
+.quiet-wider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  color: var(--ink-2);
+}
+@media (max-width: 47.9375em) {
+  .quiet-last {
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
 /* Where the reader's series stand: one segment per group, as wide as its share. */
 .stats-stand {
   display: flex;
@@ -98,10 +281,6 @@
 .stats-row:has(> .series-line) {
   display: block;
   padding-block: 5px;
-}
-/* Mid-way rows share one value width, so their meters end in one column. */
-.stats-row-midway .series-line-end {
-  min-width: 4rem;
 }
 .stats-row:first-child {
   padding-top: 0;
@@ -270,47 +449,9 @@
   color: var(--ink-3);
 }
 
-/* Stacked read/unread bars per series. The bar's own width is inline, relative to the largest. */
-.stats-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
-  gap: 8px 12px;
-  align-items: center;
-  font-size: var(--type-meta);
-}
-.stats-stack-label {
-  min-width: 0;
-}
-.stats-stack-bar {
-  display: flex;
-  gap: 2px;
-  height: 10px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-}
-.stats-stack-seg {
-  height: 100%;
-  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
-}
-.stats-stack-seg.is-read {
-  background: var(--brand);
-}
-.stats-stack-seg.is-unread {
-  background: var(--neutral);
-}
-.stats-stack-value {
-  color: var(--ink-3);
-  font-weight: var(--fw-bold);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
 @media (max-width: 47.9375em) {
   .stats-lean {
     grid-template-columns: minmax(0, 6rem) minmax(0, 1fr) 3rem;
-  }
-  .stats-stack {
-    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
   }
   /* A 7rem title column cut most series names to a few letters, so the title takes its own line
      over the track, which keeps the full width. */

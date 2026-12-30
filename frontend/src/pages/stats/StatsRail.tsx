@@ -17,6 +17,20 @@ import {
   type StatsSectionKey,
 } from './sectionList'
 
+/** Whether a section has anything on the page: one with nothing to show takes no room (stats.css). */
+const isShown = (el: Element) => el.getClientRects().length > 0
+
+/** Where a link leads: its own section, else the next one that is there, else the last one before it. */
+function sectionTarget(key: StatsSectionKey): HTMLElement | null {
+  const at = STATS_SECTIONS.findIndex((s) => s.key === key)
+  const inTurn = [...STATS_SECTIONS.slice(at), ...STATS_SECTIONS.slice(0, at).reverse()]
+    .map((s) => document.getElementById(sectionElementId(s.key)))
+    .filter((el) => el !== null)
+  return inTurn.find(isShown) ?? inTurn[0] ?? null
+}
+
+const sectionKeyOf = (el: Element) => el.id.slice('stats-'.length) as StatsSectionKey
+
 /**
  * The strip of section links pinned under the app header. Highlights whichever section is in the
  * upper part of the viewport. A click writes `?section=` so the link can be shared; scrolling
@@ -47,7 +61,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     const requested = searchParams.get('section')
     if (!isStatsSectionKey(requested)) return
     if (requested === 'rhythm' && isDayKey(searchParams.get('day')) && pendingScrollRestore() === null) return jumpToDiary()
-    const jump = () => document.getElementById(sectionElementId(requested))?.scrollIntoView({ block: 'start' })
+    const jump = () => sectionTarget(requested)?.scrollIntoView({ block: 'start' })
     jump()
     let userMoved = false
     const stop = () => {
@@ -78,22 +92,23 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     const top = (elements[0] ? pageTopEdge(elements[0]) : 0) + 80
     const sectionForViewport = (): StatsSectionKey => {
       const bottom = pageViewportHeight() * 0.45
-      const inBand = elements.find((el) => {
+      const shown = elements.filter(isShown)
+      const inBand = shown.find((el) => {
         const rect = el.getBoundingClientRect()
         return rect.top < bottom && rect.bottom > top
       })
-      if (inBand) return inBand.id.slice('stats-'.length) as StatsSectionKey
-      let nearest = elements[0]
-      for (const el of elements) {
+      if (inBand) return sectionKeyOf(inBand)
+      let nearest = shown[0]
+      for (const el of shown) {
         if (el.getBoundingClientRect().top <= bottom) nearest = el
       }
-      return (nearest?.id.slice('stats-'.length) as StatsSectionKey | undefined) ?? STATS_SECTIONS[0].key
+      return nearest ? sectionKeyOf(nearest) : STATS_SECTIONS[0].key
     }
     const visible = new Set<string>()
     const observer = new IntersectionObserver(
       (records) => {
         for (const r of records) {
-          const key = r.target.id.slice('stats-'.length)
+          const key = sectionKeyOf(r.target)
           if (r.isIntersecting) visible.add(key)
           else visible.delete(key)
         }
@@ -197,10 +212,9 @@ export function StatsRail({ end }: { end?: ReactNode }) {
             className={isActive ? 'stats-rail-link is-active' : 'stats-rail-link'}
             aria-current={isActive ? 'location' : undefined}
             onClick={() => {
-              document
-                .getElementById(sectionElementId(s.key))
-                ?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
-              setActive(s.key)
+              const target = sectionTarget(s.key)
+              target?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
+              setActive(target ? sectionKeyOf(target) : s.key)
               setSearchParams(
                 (prev) => {
                   const next = new URLSearchParams(prev)

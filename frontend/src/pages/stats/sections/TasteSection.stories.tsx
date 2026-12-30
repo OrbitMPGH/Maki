@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import {
+  activityFor,
   activityHandler,
   insightsFor,
   insightsHandler,
@@ -39,32 +40,33 @@ export const Default: Story = {
   },
 }
 
-const newReaderStanding = () => {
-  const base = standingFor('sparse')
-  return { ...base, behaviour: { ...base.behaviour, chaptersRead: 0, readingDays: 0 } }
-}
-
-/** A new reader has no history at all, so there is nothing to wait for but more reading. */
-export const NewReader: Story = {
+/** Nothing to say about the window: the section is empty, and the page leaves its heading out too. */
+export const QuietWindow: Story = {
   parameters: {
     msw: [
-      activityHandler('sparse'),
+      http.get(api('/stats/activity'), () => HttpResponse.json({ ...activityFor('2026-09-20', '2026-10-19', 'sparse'), topTags: [] })),
       insightsHandler('sparse'),
-      http.get(api('/stats/standing'), () => HttpResponse.json(newReaderStanding())),
+      standingHandler('sparse'),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('.stats-layout')?.childElementCount).toBe(0))
+  },
+}
+
+/** No ratings and no creator read twice: their panels aren't there, and the rest takes the room. */
+export const SomePanels: Story = {
+  parameters: {
+    msw: [
+      activityHandler(),
+      insightsHandler(),
+      http.get(api('/stats/standing'), () => HttpResponse.json({ ...standingFor('rich'), ratings: null, creators: [] })),
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Not enough reading yet to say what your taste is/)).toBeVisible()
-    await expect(canvas.queryByText('Lean')).toBeNull()
-  },
-}
-
-/** A long-standing reader looking at a window with nothing in it is not a new reader. */
-export const QuietWindow: Story = {
-  parameters: { msw: [activityHandler('sparse'), insightsHandler('sparse'), standingHandler('sparse')] },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Nothing read in this window/)).toBeVisible()
-    await expect(canvas.queryByText(/Not enough reading yet/)).toBeNull()
+    await expect(await canvas.findByText('Era')).toBeVisible()
+    await waitFor(() => expect(canvas.queryByText('You vs the crowd')).toBeNull())
+    await expect(canvas.queryByText('Creators you return to')).toBeNull()
   },
 }
 

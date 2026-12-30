@@ -12,4 +12,8 @@ export interface StatsSectionProps {
   windowLabel: string
   /** Sets the page's window to one month. */
   onMonth?: (year: number, month: number) => void
+  /** The first year with any activity, where All time starts. */
+  earliestYear?: number
+  /** Sets the page's window. `year` goes with the preset of that name. */
+  onRange?: (preset: RangePreset, year?: number) => void
 }

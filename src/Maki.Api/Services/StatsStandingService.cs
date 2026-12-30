@@ -9,8 +9,8 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Maki.Api.Services;
 
 /// <summary>
-/// Where a reader stands over all time: how they read, what is left, what they are partway through,
-/// which creators they keep coming back to, and how their ratings sit against the community's.
+/// Where a reader stands over all time: how they read, what is left and what is nearest its end, which
+/// creators they keep coming back to, and how their ratings sit against the community's.
 /// <para>
 /// Per-user rows are read with filters off and an explicit user, because an admin may be looking at
 /// somebody else. The <c>Series</c> reads keep the caller's filter, same as
@@ -25,19 +25,12 @@ public class StatsStandingService(
     UserMetricsService metrics,
     MangaBakaLocalStore mangaBaka,
     ICurrentUser currentUser,
-    IMemoryCache cache,
-    TimeProvider clock)
+    IMemoryCache cache)
 {
     private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
 
-    private const int BacklogTop = 8;
-    private const int MidwayTop = 6;
-
-    /// <summary>
-    /// How recently a part-read series must have been read to count as midway. On hold and Dropped
-    /// series are left out whatever their date.
-    /// </summary>
-    internal static readonly TimeSpan MidwayRecent = TimeSpan.FromDays(60);
+    internal const int FinishNextTop = 24;
+    private const int MinSittings = 3;
     private const int CreatorsTop = 8;
     private const int CreatorMinSeries = 2;
     private const int RatedTop = 12;
@@ -45,9 +38,10 @@ public class StatsStandingService(
 
     private sealed record SeriesRow(
         int Id, string Title, string? CoverPath, DateTime? LastMetadataRefresh,
-        string? AuthorStory, string? AuthorArt, int? MangaBakaId);
+        string? AuthorStory, string? AuthorArt, int? MangaBakaId, SeriesStatus Status, int? TotalChapters,
+        bool Archived);
 
-    private sealed record ProgressRow(int SeriesId, int ChapterId, bool Watched, DateTime UpdatedAt);
+    private sealed record ProgressRow(int SeriesId, int ChapterId, bool Watched);
 
     /// <param name="userId">Resolved through <see cref="UserViewResolver"/>; no permission check here.</param>
     public async Task<StatsStandingDto> GetAsync(int userId, CancellationToken ct)
@@ -80,7 +74,8 @@ public class StatsStandingService(
         var series = await db.Series.AsNoTracking()
             .Where(s => s.Incognito != IncognitoMode.Full)
             .Select(s => new SeriesRow(
-                s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh, s.AuthorStory, s.AuthorArt, s.MangaBakaId))
+                s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh, s.AuthorStory, s.AuthorArt, s.MangaBakaId,
+                s.Status, s.TotalChapters, s.ArchivedAt != null))
             .ToDictionaryAsync(s => s.Id, ct);
 
         if (userId != currentUser.UserId)
@@ -93,6 +88,7 @@ public class StatsStandingService(
                 Savoured = [.. readingBehaviour.Savoured.Where(b => Visible(b.SeriesId))],
                 Devoured = [.. readingBehaviour.Devoured.Where(b => Visible(b.SeriesId))],
                 Abandoned = [.. readingBehaviour.Abandoned.Where(b => Visible(b.SeriesId))],
+                Dropped = [.. readingBehaviour.Dropped?.Where(b => Visible(b.SeriesId)) ?? []],
                 Binge = readingBehaviour.Binge is { } binge
                     ? binge with { Examples = [.. binge.Examples.Where(e => Visible(e.SeriesId))] }
                     : null,
@@ -118,19 +114,10 @@ public class StatsStandingService(
                 .Where(p => p.UserId == userId && p.Completed && p.UnreadAt == null &&
                             db.Chapters.IgnoreQueryFilters().Any(c => c.Id == p.ChapterId &&
                                 (c.ChapterFileId != null || c.FileRemovedAt != null)))
-                .Select(p => new ProgressRow(p.SeriesId, p.ChapterId, p.Watched, p.UpdatedAt))
+                .Select(p => new ProgressRow(p.SeriesId, p.ChapterId, p.Watched))
                 .ToListAsync(ct))
             .Where(p => series.ContainsKey(p.SeriesId))
             .ToList();
-
-        // Last touch includes chapters still in progress, not only finished ones: somebody halfway
-        // through a long chapter yesterday is reading the series now. Watched ticks and imports
-        // (PageCount 0) are not reading and must not make a series look current.
-        var lastTouched = await db.ChapterProgress.AsNoTracking().IgnoreQueryFilters()
-            .Where(p => p.UserId == userId && p.UnreadAt == null && !p.Watched && p.PageCount > 0)
-            .GroupBy(p => p.SeriesId)
-            .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
 
         var perSeries = progress
             .GroupBy(p => p.SeriesId)
@@ -138,17 +125,14 @@ public class StatsStandingService(
             {
                 var read = g.Select(p => p.ChapterId).Distinct().Count();
                 var have = Math.Max(read, held.GetValueOrDefault(g.Key));
-                return (SeriesId: g.Key, Read: read, Held: have, Unread: have - read,
-                    LastReadAt: lastTouched.GetValueOrDefault(g.Key),
-                    ReadNotWatched: g.Count(p => !p.Watched));
+                return (SeriesId: g.Key, Read: read, Held: have, ReadNotWatched: g.Count(p => !p.Watched));
             })
             .ToList();
 
         string? Cover(SeriesRow s) => SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh);
 
         // ---- backlog ----
-        // Totals cover everything the reader holds and has not read, started or not. The named list
-        // sticks to started series, or it would just be the biggest things nobody has opened.
+        // Everything the reader holds and has not read, started or not.
         var readBySeries = perSeries.ToDictionary(p => p.SeriesId, p => p.Read);
         var libraryUnread = held
             .Where(h => series.ContainsKey(h.Key))
@@ -156,34 +140,52 @@ public class StatsStandingService(
             .Where(u => u > 0)
             .ToList();
         var unreadTotal = libraryUnread.Sum();
-        var withUnread = perSeries.Where(p => p.Unread > 0).ToList();
         var backlog = new BacklogDto(
             unreadTotal,
             libraryUnread.Count,
-            pace is double secs ? unreadTotal * secs / 3600 : null,
-            [.. withUnread
-                .OrderByDescending(p => p.Unread).ThenBy(p => series[p.SeriesId].Title)
-                .Take(BacklogTop)
-                .Select(p => new BacklogSeriesDto(
-                    p.SeriesId, series[p.SeriesId].Title, Cover(series[p.SeriesId]), p.Read, p.Unread))]);
+            pace is double secs ? unreadTotal * secs / 3600 : null);
 
-        // ---- midway ----
-        var recentAfter = clock.GetUtcNow().UtcDateTime - MidwayRecent;
-        var shelved = (await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
-                .Where(s => s.UserId == userId &&
-                            (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped))
-                .Select(s => s.SeriesId)
+        // ---- finish next, and the series read last ----
+        // Marking unread and watched ticks are not reading. Bulk ticks and imports are, but they carry the
+        // time they were made, so they only date a series where nothing else does.
+        var opened = (await db.ChapterProgress.AsNoTracking().IgnoreQueryFilters()
+                .Where(p => p.UserId == userId)
+                .WhereReading()
+                .GroupBy(p => p.SeriesId)
+                .Select(g => new
+                {
+                    SeriesId = g.Key,
+                    At = g.Max(p => p.UpdatedAt),
+                    ReadAt = g.Max(p => !p.BulkMarked && p.PageCount > 0 ? (DateTime?)p.UpdatedAt : null)
+                })
                 .ToListAsync(ct))
-            .ToHashSet();
-        var midway = withUnread
-            .Where(p => p.ReadNotWatched > 0 && p.LastReadAt >= recentAfter && !shelved.Contains(p.SeriesId))
-            .OrderByDescending(p => p.LastReadAt)
-            .Take(MidwayTop)
-            .Select(p => new MidwaySeriesDto(
-                p.SeriesId, series[p.SeriesId].Title, Cover(series[p.SeriesId]), p.Read, p.Held,
-                pace is double secs ? (int)Math.Round(p.Unread * secs) : null,
-                DateTime.SpecifyKind(p.LastReadAt, DateTimeKind.Utc)))
+            .Where(o => series.ContainsKey(o.SeriesId))
             .ToList();
+        var shelved = await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => s.UserId == userId &&
+                        (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped))
+            .ToDictionaryAsync(s => s.SeriesId, s => s.Status, ct);
+        var left = await UnreadOnDisk.CountAsync(db, userId, [.. opened.Select(o => o.SeriesId)], ct);
+        SeriesLeftDto Left(int id) => new(
+            id, series[id].Title, Cover(series[id]), readBySeries.GetValueOrDefault(id), left.GetValueOrDefault(id),
+            pace is double secs ? (int)Math.Round(left.GetValueOrDefault(id) * secs) : null);
+
+        var finishNext = opened
+            .Where(o => left.ContainsKey(o.SeriesId) && !shelved.ContainsKey(o.SeriesId) && !series[o.SeriesId].Archived)
+            .Select(o => Left(o.SeriesId))
+            .OrderBy(s => s.Left).ThenBy(s => s.Title).ThenBy(s => s.SeriesId)
+            .Take(FinishNextTop)
+            .ToList();
+        var whole = await WholeAsync(userId, [.. finishNext.Select(s => series[s.SeriesId])], ct);
+        finishNext = [.. finishNext.Select(s => whole.Contains(s.SeriesId) ? s with { Finishes = true } : s)];
+
+        var last = opened
+            .Where(o => !(shelved.TryGetValue(o.SeriesId, out var status) && status == ReadingStatus.Dropped))
+            .OrderByDescending(o => o.ReadAt != null).ThenByDescending(o => o.ReadAt ?? o.At).ThenBy(o => o.SeriesId)
+            .FirstOrDefault();
+        var lastRead = last is null
+            ? null
+            : Left(last.SeriesId) with { LastReadAt = DateTime.SpecifyKind(last.ReadAt ?? last.At, DateTimeKind.Utc) };
 
         // ---- creators ----
         // ReadCounts.ReadFor semantics: a watched season is not a creator somebody reads.
@@ -194,9 +196,57 @@ public class StatsStandingService(
         var ratings = await RatingsAsync(userId, series, ct);
         var fullyRead = (await metrics.GetAsync(userId, ct)).SeriesFullyRead;
 
-        var dto = new StatsStandingDto(readingBehaviour, backlog, midway, creators, ratings, fullyRead);
+        var dto = new StatsStandingDto(
+            readingBehaviour, backlog, finishNext, lastRead, await MedianSittingAsync(userId, ct), creators, ratings,
+            fullyRead);
         cache.Set(key, dto, CacheFor);
         return dto;
+    }
+
+    /// <summary>
+    /// The complete series with no chapter missing: each one is on disk or read, and the list is as long as
+    /// the catalogue says the series is.
+    /// </summary>
+    private async Task<HashSet<int>> WholeAsync(int userId, IReadOnlyList<SeriesRow> candidates, CancellationToken ct)
+    {
+        var complete = candidates.Where(s => s.Status == SeriesStatus.Completed).ToList();
+        if (complete.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = complete.Select(s => s.Id).ToList();
+        var seen = ReadCounts.SeenFor(db, userId);
+        var lists = await db.Chapters.AsNoTracking().IgnoreQueryFilters()
+            .Where(c => ids.Contains(c.SeriesId))
+            .GroupBy(c => c.SeriesId)
+            .Select(g => new
+            {
+                SeriesId = g.Key,
+                Count = g.Count(),
+                Highest = g.Max(c => c.Number),
+                Missing = g.Count(c => c.ChapterFileId == null && !seen.Any(p => p.ChapterId == c.Id))
+            })
+            .ToDictionaryAsync(x => x.SeriesId, ct);
+        return complete
+            .Where(s => lists.TryGetValue(s.Id, out var list) && list.Missing == 0 &&
+                        Math.Max(list.Count, list.Highest ?? 0) >= (s.TotalChapters ?? 0))
+            .Select(s => s.Id)
+            .ToHashSet();
+    }
+
+    private async Task<int?> MedianSittingAsync(int userId, CancellationToken ct)
+    {
+        var rows = await db.VisibleReadingSessions().AsNoTracking().IgnoreQueryFilters()
+            .Where(s => s.UserId == userId)
+            .OrderBy(s => s.StartedAt)
+            .ToListAsync(ct);
+        var seconds = ReadingSessionService.Combine(rows)
+            .Select(s => s.ActiveSeconds)
+            .Where(s => s > 0)
+            .Order()
+            .ToList();
+        return seconds.Count < MinSittings ? null : seconds[seconds.Count / 2];
     }
 
     /// <summary>

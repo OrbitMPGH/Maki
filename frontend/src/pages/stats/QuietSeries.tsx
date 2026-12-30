@@ -1,36 +1,18 @@
-import { useState, type MouseEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Button, Collapse, Text } from '@mantine/core'
 import { Plural, Trans } from '@lingui/react/macro'
-import { useNavigate } from 'react-router-dom'
-import { api } from '../../api/client'
 import type { BehaviourSeries } from '../../api/hooks'
-import { readerContinueKey } from '../../api/reader'
 import { formatRecentDate } from '../../format'
 import { StatsCover } from './StatsCover'
+import { isPlainPress, useOpenNextChapter } from './useOpenNextChapter'
 
 /** Covers shown before "Show all": two rows on a wide screen. */
 const FIRST = 18
 
 function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: BehaviourSeries) => void }) {
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const openNext = useOpenNextChapter()
   const { seriesId, title, coverUrl, lastReadAt } = item
   const date = lastReadAt ? formatRecentDate(lastReadAt) : ''
-
-  // The chapter is looked up on the press: this list is cached for longer than a resume point holds.
-  // Your own list only; the resume point is always the signed-in reader's.
-  const openChapter = async (e: MouseEvent) => {
-    if (!onDrop || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    e.preventDefault()
-    const at = await queryClient
-      .fetchQuery({
-        queryKey: readerContinueKey(seriesId),
-        queryFn: () => api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`),
-      })
-      .catch(() => null)
-    navigate(at ? `/read/${at.chapterId}` : `/series/${seriesId}`)
-  }
 
   return (
     <li className="stats-quiet-item">
@@ -39,7 +21,12 @@ function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: Be
         title={title}
         coverUrl={coverUrl}
         to={`/series/${seriesId}`}
-        onClick={(e) => void openChapter(e)}
+        onClick={(e) => {
+          // Your own list only.
+          if (!onDrop || !isPlainPress(e)) return
+          e.preventDefault()
+          void openNext(seriesId)
+        }}
         small={
           date && (
             <Trans comment="On the cover of a series nobody has read for a while: the day it was last read">

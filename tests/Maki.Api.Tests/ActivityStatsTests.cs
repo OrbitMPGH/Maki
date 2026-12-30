@@ -594,6 +594,10 @@ public sealed class ActivityStatsTests : IDisposable
         Assert.Equal(43, stats.Totals.ChaptersRead);
         Assert.Equal("Quick Read", stats.TopRead[0].Title);
         Assert.Equal(40, stats.TopRead[0].Count);
+
+        // Each list carries the other's number too.
+        Assert.Equal(600, stats.TopRead[0].Seconds);
+        Assert.Equal(3, stats.TopByTime[0].Count);
     }
 
     [Fact]

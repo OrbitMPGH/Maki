@@ -15,6 +15,7 @@ import { ReadTrackingEmpty } from '../ReadTrackingEmpty'
 import { ChartSkeleton } from '../ChartSkeleton'
 import { HourMatrix } from '../charts/HourMatrix'
 import { Diary } from '../diary/Diary'
+import { isQuiet } from '../reading/quietWindow'
 import { StatsInsight } from '../StatsSection'
 import { MIN_SITTINGS, MIN_TIMED_SECONDS } from '../sampleSize'
 import type { StatsSectionProps } from './types'
@@ -109,6 +110,9 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
   // year says so in its own caption.
   const diary =
     progressOn && heatmap ? <Diary days={heatmap} biggestDay={standing?.behaviour.biggestDay} userId={userId} /> : null
+
+  // Hours and habits of one or two days say nothing about a habit.
+  if (diary && activity && isQuiet(activity.totals)) return diary
 
   if (rhythm.totalSeconds === 0) {
     return (

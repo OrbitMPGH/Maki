@@ -19,6 +19,8 @@ export type StatsCoverProps = Target & {
   /** A figure in the place of the title, in larger type: "1h 40m". */
   big?: ReactNode
   small?: ReactNode
+  /** Beside `small`, at the far side of the line: the time next to the chapters. */
+  end?: ReactNode
   /** Read of all there is. */
   bar?: { value: number; max: number }
   /** Place in a ranking, top left. */
@@ -27,6 +29,8 @@ export type StatsCoverProps = Target & {
   corner?: ReactNode
   /** The width it is drawn at, for the browser's choice of file. */
   sizes?: string
+  /** Said on hover and focus, for a cover whose foot doesn't name the series or where a press leads. */
+  tip?: string
 }
 
 /**
@@ -39,10 +43,12 @@ export function StatsCover({
   coverUrl,
   big,
   small,
+  end,
   bar,
   rank,
   corner,
   sizes = '160px',
+  tip,
   to,
   onClick,
   onPress,
@@ -67,12 +73,16 @@ export function StatsCover({
       <div className="cover-scrim" />
       <div className="cover-meta">
         {big !== undefined && <VisuallyHidden>{title}</VisuallyHidden>}
-        <span className={big === undefined ? 'cover-title' : 'cover-title stats-cover-big'} title={title}>
+        <span
+          className={big === undefined ? 'cover-title' : 'cover-title stats-cover-big'}
+          title={tip ? undefined : title}
+        >
           {big ?? title}
         </span>
         {small && (
-          <div className="cover-row">
+          <div className={end ? 'cover-row stats-cover-foot' : 'cover-row'}>
             <span>{small}</span>
+            {end && <span>{end}</span>}
           </div>
         )}
         {bar && (
@@ -96,20 +106,20 @@ export function StatsCover({
 
   if (to !== undefined) {
     return (
-      <Link to={to} className="cover-card" onClick={onClick}>
+      <Link to={to} className="cover-card" onClick={onClick} data-tip={tip}>
         {poster}
       </Link>
     )
   }
   if (onPress) {
     return (
-      <UnstyledButton className="cover-card stats-cover-button" onClick={onPress}>
+      <UnstyledButton className="cover-card stats-cover-button" onClick={onPress} data-tip={tip}>
         {poster}
       </UnstyledButton>
     )
   }
   return (
-    <div className="cover-card" data-still>
+    <div className="cover-card" data-still data-tip={tip}>
       {poster}
     </div>
   )

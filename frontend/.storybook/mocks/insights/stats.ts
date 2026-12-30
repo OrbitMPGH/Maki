@@ -134,7 +134,7 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
         { bucket: '2026-10-17', chaptersRead: 3, chaptersDownloaded: 3, seriesAdded: 2, readingSeconds: 1100 },
         { bucket: '2026-10-18', chaptersRead: 1, chaptersDownloaded: 0, seriesAdded: 0, readingSeconds: 400 },
       ],
-      topRead: [{ seriesId: 5, title: seriesById(5).title, coverUrl: cover(5), count: 4 }],
+      topRead: [{ seriesId: 5, title: seriesById(5).title, coverUrl: cover(5), count: 4, seconds: 1500 }],
       leastRead: [],
       topGenres: [{ name: 'Romance', weight: 4 }],
       topTags: [],
@@ -142,7 +142,7 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
       added: [{ ...ref(5), at: daysAgo(2), providerId: null }],
       removed: [],
       dropped: [],
-      topByTime: [{ seriesId: 5, title: seriesById(5).title, seconds: 1500, coverUrl: cover(5) }],
+      topByTime: [{ seriesId: 5, title: seriesById(5).title, seconds: 1500, coverUrl: cover(5), count: 4 }],
     }
   }
 
@@ -177,12 +177,16 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
       [5, 0.17],
       [9, 0.12],
       [3, 0.09],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f) })),
+      [10, 0.04],
+      [8, 0.03],
+      [12, 0.02],
+      [4, 0.02],
+    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f), seconds: share(f) * 400 })),
     leastRead: [
       [7, 0.01],
       [11, 0.01],
       [2, 0.02],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f) })),
+    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f), seconds: share(f) * 400 })),
     topGenres: [
       { name: 'Fantasy', weight: 54 },
       { name: 'Adventure', weight: 31 },
@@ -207,9 +211,15 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
     dropped: feedDropped,
     topByTime: [
       [1, 0.34],
-      [6, 0.2],
-      [5, 0.18],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, seconds: Math.round(readingSeconds * f), coverUrl: cover(id) })),
+      [5, 0.2],
+      [6, 0.18],
+      [10, 0.1],
+      [9, 0.07],
+      [3, 0.05],
+      [12, 0.03],
+      [8, 0.02],
+      [4, 0.01],
+    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, seconds: Math.round(readingSeconds * f), coverUrl: cover(id), count: share(f) })),
   }
 }
 
@@ -328,9 +338,9 @@ const behaviour = (rich: boolean): ReadingBehaviour => ({
     : [],
   abandoned: rich
     ? [
-        { ...ref(7), value: '', measure: 0.31, lastReadAt: daysAgo(74) },
-        { ...ref(11), value: '', measure: 0.24, lastReadAt: daysAgo(41) },
-        { ...ref(12), value: '', measure: 0.12, lastReadAt: daysAgo(120) },
+        { ...ref(7), value: '', measure: 0.31, lastReadAt: daysAgo(74), chaptersLeft: 41 },
+        { ...ref(11), value: '', measure: 0.24, lastReadAt: daysAgo(41), chaptersLeft: 37 },
+        { ...ref(12), value: '', measure: 0.12, lastReadAt: daysAgo(120), chaptersLeft: 88 },
       ]
     : [],
   stopPointHistogram: rich ? [3, 4, 3, 2, 1, 1, 0, 1, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -341,8 +351,10 @@ export function standingFor(kind: StatsKind): StatsStandingDto {
   if (kind !== 'rich') {
     return {
       behaviour: behaviour(false),
-      backlog: { unreadChapters: 0, seriesWithUnread: 0, hoursAtPace: null, top: [] },
-      midway: [],
+      backlog: { unreadChapters: 0, seriesWithUnread: 0, hoursAtPace: null },
+      finishNext: [],
+      lastRead: { ...ref(5), read: 4, left: 24, etaSeconds: null, finishes: false, lastReadAt: daysAgo(2) },
+      medianSittingSeconds: null,
       creators: [],
       ratings: null,
       seriesFullyRead: 0,
@@ -354,21 +366,18 @@ export function standingFor(kind: StatsKind): StatsStandingDto {
       unreadChapters: 482,
       seriesWithUnread: 7,
       hoursAtPace: 56,
-      top: [
-        { ...ref(8), read: 0, unread: 210 },
-        { ...ref(7), read: 12, unread: 108 },
-        { ...ref(3), read: 40, unread: 48 },
-        { ...ref(6), read: 150, unread: 53 },
-        { ...ref(11), read: 20, unread: 37 },
-        { ...ref(1), read: 131, unread: 11 },
-      ],
     },
-    midway: [
-      { ...ref(3), read: 40, held: 88, etaSeconds: 20_160, lastReadAt: daysAgo(2) },
-      { ...ref(6), read: 150, held: 203, etaSeconds: 22_260, lastReadAt: daysAgo(1) },
-      { ...ref(11), read: 20, held: 57, etaSeconds: null, lastReadAt: daysAgo(15) },
-      { ...ref(7), read: 12, held: 120, etaSeconds: 45_360, lastReadAt: daysAgo(30) },
+    finishNext: [
+      { ...ref(1), read: 131, left: 11, etaSeconds: 4620, finishes: false },
+      { ...ref(4), read: 30, left: 14, etaSeconds: 5880, finishes: true },
+      { ...ref(9), read: 22, left: 21, etaSeconds: 8820, finishes: false },
+      { ...ref(11), read: 20, left: 37, etaSeconds: 15_540, finishes: false },
+      { ...ref(3), read: 40, left: 48, etaSeconds: 20_160, finishes: false },
+      { ...ref(6), read: 150, left: 53, etaSeconds: 22_260, finishes: false },
+      { ...ref(7), read: 12, left: 108, etaSeconds: 45_360, finishes: false },
     ],
+    lastRead: { ...ref(6), read: 150, left: 53, etaSeconds: 22_260, finishes: false, lastReadAt: daysAgo(1) },
+    medianSittingSeconds: 1680,
     creators: [
       { name: 'Aoi Mizuhara', story: true, art: true, seriesRead: 2, chaptersRead: 179 },
       { name: 'Mei Okabe', story: false, art: true, seriesRead: 1, chaptersRead: 96 },

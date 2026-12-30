@@ -44,6 +44,19 @@ export const Ranked: Story = {
   args: { rank: 1, small: '33 ch.', corner: <span className="cover-badge">3h 7m</span> },
 }
 
+/** Chapters at one end of the foot and time at the other. */
+export const TwoFigures: Story = {
+  args: { rank: 2, small: '30 ch.', end: '2h 54m' },
+}
+
+/** What a press does, for a cover whose foot names neither the series nor that. */
+export const WithATip: Story = {
+  args: { big: '1h 40m', small: '17 ch. left', tip: `Read ${seriesById(3).title}` },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link')).toHaveAttribute('data-tip', `Read ${seriesById(3).title}`)
+  },
+}
+
 /** Twice the width: the figure is larger, the rest keeps its size. */
 export const Large: Story = {
   args: { big: '1h 40m', small: '17 ch. left', bar: { value: 40, max: 57 }, rank: 1, sizes: '320px' },
