@@ -10,6 +10,7 @@ import { SectionHeader } from '../../../components/ui/SectionHeader'
 import { formatCalendarDate, formatNumber, formatTimeSpent } from '../../../format'
 import { IconTrophy } from '../../../lib/icons'
 import { ChartSkeleton } from '../ChartSkeleton'
+import { RewindShelf } from '../RewindShelf'
 import { ReadTrackingEmpty } from '../ReadTrackingEmpty'
 import { StatsFailed } from '../StatsFailed'
 import { daysSoFar, delta } from '../StatsRange'
@@ -192,6 +193,8 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
         <WhatYouRead activity={activity} />
 
         <ReadingFeed activity={activity} asked={feedAsked} />
+
+        <RewindShelf userId={userId} />
       </Stack>
     </>
   )

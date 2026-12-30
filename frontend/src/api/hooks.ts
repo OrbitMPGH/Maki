@@ -5878,6 +5878,10 @@ export interface Achievement {
   unlockedAt: string | null
   /** Set only on stored rows; posted back to stamp the unlock as seen. */
   unlockId: number | null
+  /** When each of `tiers` was reached, null for one that is not held. */
+  reachedAt?: (string | null)[] | null
+  /** What each of `tiers` is called, null for a badge without tiers. */
+  tierNames?: string[] | null
 }
 
 export interface LevelInfo {

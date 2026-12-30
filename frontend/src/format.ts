@@ -38,6 +38,7 @@ const dayAndMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', m
 const dayAndLongMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'long' }))
 const shortMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'short' }))
 const monthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'short', year: '2-digit' }))
+const longMonthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'long', year: 'numeric' }))
 const longMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'long' }))
 const dateOnly = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium' }))
 const calendarDate = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeZone: 'UTC' }))
@@ -302,6 +303,9 @@ export function formatMonthBucket(bucket: string): string {
   // Local time for the same reason as monthName.
   return monthYear().format(new Date(year, month - 1, 1))
 }
+
+/** "November 2026". `month` is 1 to 12. */
+export const formatLongMonthYear = (year: number, month: number): string => longMonthYear().format(new Date(year, month - 1, 1))
 
 /** "2026-03-14" as the stats buckets carry it, rendered "14 Mar" or "Mar 14" by language. */
 export function formatDayBucket(bucket: string): string {

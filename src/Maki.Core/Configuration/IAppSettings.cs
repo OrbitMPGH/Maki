@@ -354,6 +354,15 @@ public static class SettingKeys
     /// </summary>
     public const string UiRewind = "ui.rewind";
 
+    /// <summary>The years and months whose Rewind a reader played, as "2026,2026-11", so the shelf in Stats stops calling them new.</summary>
+    public const string UiRewindPlayed = "ui.rewindplayed";
+
+    /// <summary>
+    /// The last month and year the inbox was told about, as JSON. Its own row, because the job writes it while
+    /// the reader may be saving <see cref="UiRewindPlayed"/>. See <c>RewindReadyJob</c>.
+    /// </summary>
+    public const string UiRewindTold = "ui.rewindtold";
+
     /// <summary>
     /// Which supplementary rails the series page shows, as a <see cref="SeriesSectionsSpec"/> JSON
     /// blob. Unset = both on.

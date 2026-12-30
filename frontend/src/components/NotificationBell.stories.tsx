@@ -58,7 +58,7 @@ export const AchievementBadge: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const title = await body.findByText('Achievement unlocked: Night Owl')
     const row = title.closest('.bell-event') as HTMLElement
-    await expect(row.querySelector('.mantine-ThemeIcon-root')).not.toBeNull()
+    await expect(row.querySelector('.badge-filling')).not.toBeNull()
   },
 }
 

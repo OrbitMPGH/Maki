@@ -491,7 +491,9 @@ export function libraryFor(kind: 'rich' | 'empty'): LibraryComposition {
   }
 }
 
-const ach = (a: Partial<Achievement> & Pick<Achievement, 'key' | 'name' | 'description' | 'icon'>): Achievement => ({
+const TIER_NAMES = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Legend']
+
+const ach = (a: Partial<Achievement> & Pick<Achievement, 'key' | 'name' | 'description' | 'icon'>): Achievement => withTiers({
   track: 'Reader',
   graded: true,
   hidden: false,
@@ -505,8 +507,17 @@ const ach = (a: Partial<Achievement> & Pick<Achievement, 'key' | 'name' | 'descr
   ...a,
 })
 
+/** The day of every tier it has, each 20 days before the next, as the server sends them along. */
+const withTiers = (a: Achievement): Achievement => ({
+  ...a,
+  tierNames: a.graded ? TIER_NAMES.slice(0, a.tiers.length) : null,
+  reachedAt: a.tiers.map((_, i) =>
+    i < a.tier && a.unlockedAt ? new Date(Date.parse(a.unlockedAt) - (a.tier - 1 - i) * 20 * 86_400_000).toISOString() : null,
+  ),
+})
+
 export const achievements: Achievement[] = [
-  ach({ key: 'chapters', name: 'Page Turner', description: 'Read chapters.', icon: 'book', tier: 3, tierName: 'Gold', value: 612, nextThreshold: 1000, unlockedAt: daysAgo(40) }),
+  ach({ key: 'reader', name: 'Page Turner', description: 'Read chapters.', icon: 'book', tier: 3, tierName: 'Gold', value: 612, nextThreshold: 1000, unlockedAt: daysAgo(40) }),
   ach({ key: 'marathoner', name: 'Marathoner', description: 'Spend time in the reader.', icon: 'clock', tier: 2, tierName: 'Silver', value: 213_000, nextThreshold: 360_000, tiers: [36_000, 108_000, 360_000], unlockedAt: daysAgo(60) }),
   ach({ key: 'finisher', name: 'Finisher', description: 'Finish series.', icon: 'flag', tier: 1, tierName: 'Bronze', value: 9, nextThreshold: 25, tiers: [5, 25, 75], unlockedAt: daysAgo(90) }),
   ach({ key: 'explorer', name: 'Explorer', description: 'Read across genres.', icon: 'compass', tier: 0, value: 3, nextThreshold: 8, tiers: [8, 15, 25] }),

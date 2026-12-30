@@ -3818,6 +3818,20 @@ msgstr "Discover Weekly is ready"
 msgid "inbox.discoverWeekly.body"
 msgstr "{count, plural, one {# new series} other {# new series}} picked for this week."
 
+#. {period} arrives worded: the name of a month ("November") or a year ("2026").
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.title"
+msgstr "Your {period} is ready"
+
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.body"
+msgstr "{unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}."
+
+#. The same with the reader's most read series.
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.namedBody"
+msgstr "{unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}, and a lot of {series}."
+
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
 msgid "inbox.relatedWork.title"
 msgstr "{kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}"
@@ -5166,6 +5180,10 @@ msgstr "Check followed creators for new series"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.discoverWeekly"
 msgstr "Pick Discover Weekly series"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.rewindReady"
+msgstr "Announce finished Rewinds"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.readingStatusRules"

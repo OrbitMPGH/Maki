@@ -6,7 +6,7 @@ const IDS = `
 sign-in api-keys appearance reduce-motion accessibility text-size high-contrast colour-palette larger-controls
 underline-links reduce-transparency readable-font text-spacing notification-timing series-cards language
 title-language discover-rating home-screen series-page series-page-width notification-prefs related-work-notifications
-discover-weekly-notifications upscaling-gpu-notifications push-notifications reader skip-recap hide-credit-pages
+discover-weekly-notifications rewind-notifications upscaling-gpu-notifications push-notifications reader skip-recap hide-credit-pages
 progress-rail adaptive-scrolling page-backgrounds max-page-width tap-zone-layouts keyboard-shortcuts progress
 rating-prompts ratings reading-status opds koreader-sync offline-reading kavita-sync root-folders low-disk-hold
 root-folder-rules naming chapter-title-format name-parsing drop-folder library-files page-conversion upscaling

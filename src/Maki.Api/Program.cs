@@ -1641,6 +1641,15 @@ try
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(12))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
 
+        // "Your November is ready". Reaches each reader soon after their own midnight on the 1st.
+        q.AddJob<Maki.Api.Jobs.RewindReadyJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.RewindReadyJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.RewindReadyJob.Key)
+            .WithIdentity("rewind-ready-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(4))
+            .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
+
         // New sequels and spin-offs of library series, same schedule as the follow check.
         q.AddJob<Maki.Api.Jobs.RelatedWorkWatchJob>(j => j
             .WithIdentity(Maki.Api.Jobs.RelatedWorkWatchJob.Key));

@@ -52,6 +52,7 @@ public static class JobLabels
         [nameof(SourceDiscoveryJob)] = "health.job.sourceDiscovery",
         [nameof(RelatedWorkWatchJob)] = "health.job.relatedWorkWatch",
         [nameof(RetryFailedDownloadsJob)] = "health.job.retryFailedDownloads",
+        [nameof(RewindReadyJob)] = "health.job.rewindReady",
         [nameof(ScheduledBackupJob)] = "health.job.scheduledBackup",
         [nameof(ScoreStandingsWarmJob)] = "health.job.scoreStandingsWarm",
         [nameof(ScrobbleJob)] = "health.job.scrobble",
