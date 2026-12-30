@@ -3067,6 +3067,10 @@ msgstr "{haveCount} / {totalCount, plural, one {# wanted} other {# wanted}}"
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 
+#: src/components/MarkChaptersViewer.tsx
+msgid "{hereLabel} starts here"
+msgstr "{hereLabel} starts here"
+
 #: src/components/home/ContinueHeroViews.tsx
 msgid "{hereTitle} in progress"
 msgstr "{hereTitle} in progress"
@@ -3283,6 +3287,10 @@ msgstr "{known, plural, one {# chapter} other {# chapters}}"
 #: src/pages/reader/PagedView.tsx
 msgid "{label} - page {pageNumber}"
 msgstr "{label} - page {pageNumber}"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "{label} · {where}"
+msgstr "{label} · {where}"
 
 #. A button tooltip followed by the keyboard key that does the same
 #: src/pages/reader/barParts.ts
@@ -9999,6 +10007,7 @@ msgstr "Channel"
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -10670,6 +10679,7 @@ msgstr "Clean up read files"
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ListControls.tsx
 #: src/components/MarkChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/RelinkFilesModal.tsx
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/ui/ListToolbar.tsx
@@ -11175,6 +11185,10 @@ msgstr "Config on a network share"
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Confirm"
 msgstr "Confirm"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "Confirm {hereLabel}"
+msgstr "Confirm {hereLabel}"
 
 #: src/pages/ImportPage.tsx
 msgid "Confirm metadata matches"
@@ -14032,9 +14046,14 @@ msgstr "Enhancing pages for readers"
 msgid "Enjoyment"
 msgstr "Enjoyment"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/components/series/LastPagesEnlarged.tsx
 msgid "Enlarge"
 msgstr "Enlarge"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Enlarge {name}"
+msgstr "Enlarge {name}"
 
 #: src/components/series/LastPagesEnlarged.tsx
 msgid "Enlarge last pages"
@@ -20906,6 +20925,7 @@ msgstr "Next is {hereTitle}"
 msgid "Next is {next}"
 msgstr "Next is {next}"
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -24391,6 +24411,7 @@ msgstr "Phones and other computers can open Maki at this computer's address, por
 msgid "Pick {number} of {count}"
 msgstr "Pick {number} of {count}"
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 msgid "Pick a chapter"
 msgstr "Pick a chapter"
@@ -24772,6 +24793,7 @@ msgstr "Previous download"
 msgid "Previous file"
 msgstr "Previous file"
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -30710,6 +30732,10 @@ msgstr "Star on GitHub"
 #: src/pages/rewind/scenes/year.tsx
 msgid "Start"
 msgstr "Start"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "Start {activeLabel} here"
+msgstr "Start {activeLabel} here"
 
 #: src/components/home/ContinueHero.tsx
 msgid "Start {seriesTitle}, {chapterLabel}"

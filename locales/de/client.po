@@ -3458,6 +3458,10 @@ msgstr "{haveCount} / {totalCount, plural, one {# gewünscht} other {# gewünsch
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, one {Menü, # Gesundheitsproblem} other {Menü, # Gesundheitsprobleme}}"
 
+#: src/components/MarkChaptersViewer.tsx
+msgid "{hereLabel} starts here"
+msgstr ""
+
 #: src/components/home/ContinueHeroViews.tsx
 #, fuzzy
 msgid "{hereTitle} in progress"
@@ -3706,6 +3710,10 @@ msgstr "{known, plural, one {# Kapitel} other {# Kapitel}}"
 #, fuzzy
 msgid "{label} - page {pageNumber}"
 msgstr "{label} - Seite {pageNumber}"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "{label} · {where}"
+msgstr ""
 
 #. A button tooltip followed by the keyboard key that does the same
 #: src/pages/reader/barParts.ts
@@ -11559,6 +11567,7 @@ msgstr "Kanal"
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -12352,6 +12361,7 @@ msgstr "Gelesene Dateien aufräumen"
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ListControls.tsx
 #: src/components/MarkChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/RelinkFilesModal.tsx
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/ui/ListToolbar.tsx
@@ -12948,6 +12958,10 @@ msgstr ""
 #, fuzzy
 msgid "Confirm"
 msgstr "Bestätigen"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "Confirm {hereLabel}"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -16349,10 +16363,15 @@ msgstr "Seiten werden für Leser verbessert"
 msgid "Enjoyment"
 msgstr "Lesespaß"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/components/series/LastPagesEnlarged.tsx
 #, fuzzy
 msgid "Enlarge"
 msgstr "Vergrößern"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Enlarge {name}"
+msgstr ""
 
 #: src/components/series/LastPagesEnlarged.tsx
 #, fuzzy
@@ -24477,6 +24496,7 @@ msgstr "Als Nächstes folgt {hereTitle}"
 msgid "Next is {next}"
 msgstr ""
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -28567,6 +28587,7 @@ msgstr "Telefone und andere Computer können Maki unter der Adresse dieses Compu
 msgid "Pick {number} of {count}"
 msgstr ""
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 #, fuzzy
 msgid "Pick a chapter"
@@ -29025,6 +29046,7 @@ msgstr ""
 msgid "Previous file"
 msgstr ""
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -36065,6 +36087,10 @@ msgstr "Stern auf GitHub vergeben"
 #, fuzzy
 msgid "Start"
 msgstr "Starten"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "Start {activeLabel} here"
+msgstr ""
 
 #: src/components/home/ContinueHero.tsx
 #, fuzzy

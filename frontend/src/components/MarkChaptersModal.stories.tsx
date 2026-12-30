@@ -34,6 +34,9 @@ const msw = (answer: ChapterMarksDto = marks(), found: ChapterStartsSuggestion =
     http.get(api('/chapterfile/7/marks/thumb/:n'), ({ params }) =>
       new HttpResponse(pageSvg('7', String(params.n), () => 'Quiet Pen').body, { headers: { 'Content-Type': 'image/svg+xml' } }),
     ),
+    http.get(api('/reader/file/7/page/:n'), ({ params }) =>
+      new HttpResponse(pageSvg('7', String(params.n), () => 'Quiet Pen').body, { headers: { 'Content-Type': 'image/svg+xml' } }),
+    ),
     http.post(api('/chapterfile/7/marks/suggest'), () => HttpResponse.json(found)),
     http.put(api('/chapterfile/7/marks'), async ({ request }) => {
       saved(await request.json())
@@ -107,6 +110,21 @@ export const MoveAStart: Story = {
     await expect(dialog.getByRole('button', { name: 'p. 13, first page of Ch. 12' })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'p. 12' })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled()
+  },
+}
+
+/** One page at nearly the size of the window: leaf with the arrow keys and mark from there. */
+export const Enlarged: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await dialog.findByRole('button', { name: 'Enlarge p. 4' }))
+    const viewer = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'p. 4' }))
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(await viewer.findByRole('img', { name: 'p. 5' })).toBeVisible()
+    await userEvent.click(viewer.getByRole('button', { name: 'Start Ch. 11 here' }))
+    await expect(await viewer.findByText('Ch. 11 starts here')).toBeVisible()
+    await userEvent.click(viewer.getByRole('button', { name: 'Next page' }))
+    await expect(await viewer.findByRole('button', { name: 'Start Ch. 12 here' })).toBeVisible()
   },
 }
 

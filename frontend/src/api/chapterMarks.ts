@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { apiPost, apiPut, useApiMutation, useApiQuery } from './apiHelpers'
 import { apiRootNow } from './client'
+import { avifParam, avifSupportNow } from '../lib/avifSupport'
 
 export interface MarkedChapterDto {
   id: number
@@ -77,4 +78,13 @@ export function useSaveChapterMarks() {
 export function marksThumbUrl(fileId: number, page: number, version: string): string | null {
   const root = apiRootNow()
   return root === null ? null : `${root}${base(fileId)}/thumb/${page}?v=${encodeURIComponent(version)}`
+}
+
+/** The page as the reader shows it, by its position in the file. */
+export function marksPageUrl(fileId: number, page: number, version: string): string | null {
+  const root = apiRootNow()
+  const avif = avifSupportNow()
+  if (root === null || avif === null) return null
+  const query = [`v=${encodeURIComponent(`${fileId}-${version}`)}`, avifParam(avif)].filter(Boolean).join('&')
+  return `${root}/reader/file/${fileId}/page/${page}?${query}`
 }

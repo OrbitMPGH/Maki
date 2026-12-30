@@ -13,11 +13,12 @@ import {
 } from '../api/chapterMarks'
 import { chapterLabel } from '../format'
 import { displayChapterTitle } from '../lib/chapterTitle'
-import { IconWand, IconX } from '../lib/icons'
+import { IconArrowsMaximize, IconWand, IconX } from '../lib/icons'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { notifications } from '../lib/toast'
 import { useImageReveal } from '../lib/useImageReveal'
 import { useKeptValue } from '../lib/useKeptValue'
+import { MarkChaptersViewer } from './MarkChaptersViewer'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
 import { Modal } from './ui/Modal'
@@ -31,14 +32,14 @@ export interface MarkedFile {
   fileName: string
 }
 
-interface Start {
+export interface Start {
   page: number
   /** Suggested without the page itself naming the chapter. */
   unsure?: boolean
 }
 
 /** Chapter number to where it starts. */
-type Starts = ReadonlyMap<number, Start>
+export type Starts = ReadonlyMap<number, Start>
 
 /** Picks where each chapter of a volume file starts, for a file whose page names do not say. */
 export function MarkChaptersModal({ file, onClose }: { file: MarkedFile | null; onClose: () => void }) {
@@ -118,6 +119,7 @@ function Marker({
   )
   const [active, setActive] = useState<number | null>(() => chapters.find((c) => c.page === null)?.number ?? null)
   const [found, setFound] = useState<ChapterStartsSuggestion | null>(null)
+  const [viewing, setViewing] = useState<number | null>(null)
   const grid = useRef<HTMLDivElement>(null)
 
   const change = (next: Starts, nowActive: number | null) => {
@@ -134,6 +136,19 @@ function Marker({
 
   const show = (page: number) =>
     grid.current?.children[page]?.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' })
+
+  /** The first page in sight, so Enlarge carries on from where the grid is scrolled to. */
+  const firstInSight = () => {
+    const pages = [...(grid.current?.children ?? [])]
+    const top = grid.current?.parentElement?.getBoundingClientRect().top ?? 0
+    return Math.max(0, pages.findIndex((el) => el.getBoundingClientRect().bottom > top + 40))
+  }
+
+  const closeViewer = () => {
+    const page = viewing
+    setViewing(null)
+    if (page !== null) grid.current?.children[page]?.scrollIntoView({ block: 'nearest' })
+  }
 
   const pickPage = (page: number) => {
     const here = byPage.get(page)
@@ -305,15 +320,25 @@ function Marker({
           </div>
         </div>
         <div className="marks-main">
-          <Text size="sm" c="var(--ink-2)" className="marks-prompt" aria-live="polite">
-            {activeLabel ? (
-              <Trans>
-                Click the first page of <b>{activeLabel}</b>.
-              </Trans>
-            ) : (
-              <Trans>Pick a chapter to move its start.</Trans>
-            )}
-          </Text>
+          <div className="marks-head">
+            <Text size="sm" c="var(--ink-2)" className="marks-prompt" aria-live="polite">
+              {activeLabel ? (
+                <Trans>
+                  Click the first page of <b>{activeLabel}</b>.
+                </Trans>
+              ) : (
+                <Trans>Pick a chapter to move its start.</Trans>
+              )}
+            </Text>
+            <Button
+              size="xs"
+              variant="default"
+              leftSection={<IconArrowsMaximize size={16} />}
+              onClick={() => setViewing(firstInSight())}
+            >
+              <Trans>Enlarge</Trans>
+            </Button>
+          </div>
           <div className="marks-scroll">
             <div className="marks-pages" ref={grid}>
               {Array.from({ length: pageCount }, (_, page) => {
@@ -327,6 +352,7 @@ function Marker({
                     unsure={here?.unsure}
                     active={here !== undefined && here.number === active}
                     onClick={() => pickPage(page)}
+                    onEnlarge={() => setViewing(page)}
                   />
                 )
               })}
@@ -334,6 +360,21 @@ function Marker({
           </div>
         </div>
       </div>
+      <MarkChaptersViewer
+        fileId={file.fileId}
+        version={data.version}
+        pageCount={pageCount}
+        page={viewing}
+        onPage={setViewing}
+        onClose={closeViewer}
+        pageName={pageName}
+        chapters={chapters}
+        starts={starts}
+        active={active}
+        onActive={setActive}
+        onMark={pickPage}
+        onClear={clear}
+      />
       <ModalFooter
         status={
           marked > 0 && marked < total ? (
@@ -369,6 +410,7 @@ function Page({
   unsure,
   active,
   onClick,
+  onEnlarge,
 }: {
   src: string | null
   name: string
@@ -376,21 +418,29 @@ function Page({
   unsure?: boolean
   active: boolean
   onClick: () => void
+  onEnlarge: () => void
 }) {
   const { t } = useLingui()
   const reveal = useImageReveal(src)
   return (
-    <UnstyledButton
+    <div
       className="marks-page"
       data-start={chapter !== null || undefined}
       data-unsure={unsure || undefined}
       data-active={active || undefined}
-      aria-label={chapter ? t`${name}, first page of ${chapter}` : name}
-      onClick={onClick}
     >
-      {src && <img {...reveal} src={src} alt="" loading="lazy" decoding="async" />}
-      {chapter && <span className="marks-page-chapter">{chapter}</span>}
-      <span className="marks-page-n">{name}</span>
-    </UnstyledButton>
+      <UnstyledButton
+        className="marks-page-pick"
+        aria-label={chapter ? t`${name}, first page of ${chapter}` : name}
+        onClick={onClick}
+      >
+        {src && <img {...reveal} src={src} alt="" loading="lazy" decoding="async" />}
+        {chapter && <span className="marks-page-chapter">{chapter}</span>}
+        <span className="marks-page-n">{name}</span>
+      </UnstyledButton>
+      <UnstyledButton className="marks-page-enlarge" aria-label={t`Enlarge ${name}`} onClick={onEnlarge}>
+        <IconArrowsMaximize size={16} />
+      </UnstyledButton>
+    </div>
   )
 }

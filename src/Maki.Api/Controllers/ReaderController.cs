@@ -1,4 +1,5 @@
-﻿using Maki.Api.Configuration;
+﻿using Maki.Api.Auth;
+using Maki.Api.Configuration;
 using Maki.Api.Dtos;
 using Maki.Api.Localization;
 using Maki.Api.Services;
@@ -15,6 +16,7 @@ using Maki.Core.Security;
 using Maki.Core.Io;
 using Maki.Data;
 using Maki.Data.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
@@ -495,7 +497,18 @@ public class ReaderController(
     public async Task<IActionResult> Page(int id, int page, CancellationToken ct)
     {
         var slice = await reader.PageSliceAsync(id, ct);
-        if (slice is null || page < 0 || page >= slice.PageCount)
+        return slice is null ? NotFound() : await ServePageAsync(slice, page, ct);
+    }
+
+    /// <summary>A page by its position in a whole file, for finding where its chapters start.</summary>
+    [HttpGet("file/{id:int}/page/{page:int}")]
+    [Authorize(Policy = Policies.EditMetadata)]
+    public async Task<IActionResult> FilePage(int id, int page, [FromServices] ChapterMarksService files, CancellationToken ct) =>
+        await files.WholeFileAsync(id, ct) is { } slice ? await ServePageAsync(slice, page, ct) : NotFound();
+
+    private async Task<IActionResult> ServePageAsync(ReaderService.PageSlice slice, int page, CancellationToken ct)
+    {
+        if (page < 0 || page >= slice.PageCount)
         {
             return NotFound();
         }
