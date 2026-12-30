@@ -25,6 +25,11 @@ public class OidcLoginIssuerRepairService(MakiDbContext db, OidcRuntimeOptions o
             return;
         }
 
+        await RunAfterMarkerCheckAsync(ct);
+    }
+
+    internal async Task RunAfterMarkerCheckAsync(CancellationToken ct = default)
+    {
         if (oidc.Authority.Length == 0)
         {
             logger.LogInformation("OIDC login issuer repair postponed: no authority is configured yet");

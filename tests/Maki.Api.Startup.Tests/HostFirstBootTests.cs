@@ -82,6 +82,37 @@ public sealed class HostFirstBootTests
         Assert.Empty(noisy);
     }
 
+    /// <summary>
+    /// Second boot against a warm, migrated database exercises the fast migration check and the
+    /// batched repair-marker query end-to-end without warnings, errors, or redundant backups.
+    /// </summary>
+    [Fact]
+    public void Host_WarmRestartOnUpToDateDb_LogsNoErrorsOrWarnings_AndSkipsBackup()
+    {
+        using var dir = new IsolatedConfigDir(seedDatabase: true);
+
+        // First boot seeds all one-time repair markers.
+        using (var first = ConfigDirCollection.CreateQuietFactory())
+        {
+            _ = first.Services;
+        }
+
+        // Second boot starts warm against the up-to-date database.
+        using (var warm = ConfigDirCollection.CreateQuietFactory())
+        {
+            _ = warm.Services;
+        }
+
+        var backupDir = Path.Combine(dir.Path, "backups");
+        Assert.Empty(Directory.Exists(backupDir) ? Directory.GetFiles(backupDir, "*-auto.zip") : []);
+
+        var noisy = Directory.GetFiles(Path.Combine(dir.Path, "logs"), "*.log")
+            .SelectMany(ReadLinesShared)
+            .Where(line => line.Contains("[ERR]") || line.Contains("[WRN]"))
+            .ToList();
+        Assert.Empty(noisy);
+    }
+
     private static string ReadAllShared(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
