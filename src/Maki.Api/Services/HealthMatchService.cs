@@ -162,20 +162,55 @@ public class HealthMatchService(MakiDbContext db)
     }
 
     /// <summary><see cref="OwnerAsync"/>'s answer for many paths: only series sharing the first folder are compared.</summary>
-    internal sealed class SeriesFolders(IEnumerable<(int Id, int RootFolderId, string FolderName)> series)
+    internal sealed class SeriesFolders
     {
-        private readonly ILookup<(int, string), (int Id, string FolderName)> byTop = series
-            .ToLookup(s => (s.RootFolderId, Top(s.FolderName)), s => (s.Id, s.FolderName));
+        private static readonly StringComparer TopComparer =
+            Compare == StringComparison.Ordinal ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-        public int? OwnerOf(int rootId, string path) => byTop[(rootId, Top(path))]
-            .Where(s => Contains(s.FolderName, path))
-            .OrderByDescending(s => s.FolderName.Length).Select(s => (int?)s.Id).FirstOrDefault();
+        private readonly Dictionary<int, Dictionary<string, List<(int Id, string FolderName)>>> byRoot = [];
 
-        private static string Top(string path)
+        public SeriesFolders(IEnumerable<(int Id, int RootFolderId, string FolderName)> series)
         {
-            var separator = path.IndexOfAny(['/', '\\']);
-            var top = separator < 0 ? path : path[..separator];
-            return Compare == StringComparison.Ordinal ? top : top.ToUpperInvariant();
+            foreach (var s in series)
+            {
+                if (!byRoot.TryGetValue(s.RootFolderId, out var byTop))
+                {
+                    byTop = new Dictionary<string, List<(int Id, string FolderName)>>(TopComparer);
+                    byRoot[s.RootFolderId] = byTop;
+                }
+                var top = TopSpan(s.FolderName).ToString();
+                if (!byTop.TryGetValue(top, out var list))
+                {
+                    list = [];
+                    byTop[top] = list;
+                }
+                list.Add((s.Id, s.FolderName));
+            }
+        }
+
+        public int? OwnerOf(int rootId, string path)
+        {
+            if (!byRoot.TryGetValue(rootId, out var byTop)) return null;
+            var lookup = byTop.GetAlternateLookup<ReadOnlySpan<char>>();
+            if (!lookup.TryGetValue(TopSpan(path), out var candidates)) return null;
+            int? bestId = null;
+            var bestLen = -1;
+            foreach (var (id, folderName) in candidates)
+            {
+                if (folderName.Length > bestLen && Contains(folderName, path))
+                {
+                    bestLen = folderName.Length;
+                    bestId = id;
+                }
+            }
+            return bestId;
+        }
+
+        private static ReadOnlySpan<char> TopSpan(string path)
+        {
+            var span = path.AsSpan();
+            var separator = span.IndexOfAny('/', '\\');
+            return separator < 0 ? span : span[..separator];
         }
     }
 
