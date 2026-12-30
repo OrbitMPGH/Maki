@@ -10,6 +10,7 @@ using Maki.Data;
 using Maki.Data.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -445,6 +446,198 @@ public sealed class UpgradeProfilesApiTests : IDisposable
         Assert.Equal("Zeta", Assert.Single(second.Rows).SeriesTitle);
         var onlyZeta = await Evaluation(db).CutoffUnmetAsync(zeta, 1, 50, default);
         Assert.Equal(1, onlyZeta.Total);
+    }
+
+    private async Task<UpgradePreviewDto> Preview(MakiDbContext db, UpgradeProfileWriteDto body, int? id) =>
+        Value<UpgradePreviewDto>(await Profiles(db).Preview(body, id, Evaluation(db), default));
+
+    private static UpgradeProfileWriteDto BodyOf(UpgradeProfile p) => new(
+        p.Name, [.. p.Tiers.Select(t => new ProfileTierDto(QualityNames.Tier(t.Tier), t.Allowed, t.Grouped))],
+        QualityNames.Tier(p.Cutoff), p.UpgradesEnabled, p.MinScoreDelta, p.UpgradeUntilScore,
+        [.. p.FormatScores.Select(f => new FormatScoreDto(f.FormatId, f.Score))], p.PageTolerancePercent,
+        p.AllowReplacingUnknown, p.ResolutionWeight, p.CompressionWeight, p.Description, p.MaxTierScoreDrop);
+
+    [Fact]
+    public async Task Preview_of_the_saved_default_counts_what_cutoff_unmet_lists()
+    {
+        var wide = SeedFormat("Wide", new FormatCondition(FormatConditionType.MinWidth, "1400", true, false));
+        var profile = SeedProfile("Default", QualityTier.Scanlator, scores: [new(wide, 10)], upgradeUntilScore: 10);
+        _db.SetConfig((SettingKeys.UpgradesDefaultProfileId, profile.ToString()));
+        var alpha = _db.SeedSeries("Alpha");
+        var zeta = _db.SeedSeries("Zeta");
+        SeedFile(alpha, 1, QualityTier.Aggregator);
+        SeedFile(alpha, 2, QualityTier.Scanlator, width: 1000);
+        SeedFile(alpha, 3, QualityTier.Scanlator, width: 1600);
+        SeedFile(alpha, 4, QualityTier.Aggregator, measured: false);
+        SeedFile(zeta, 1, QualityTier.Unknown);
+        var protectedFile = SeedFile(zeta, 2, QualityTier.Aggregator);
+        using (var setup = _db.NewContext())
+        {
+            setup.ChapterFiles.Single(f => f.Id == protectedFile).Trusted = true;
+            setup.SaveChanges();
+        }
+
+        using var db = _db.NewContext();
+        var body = BodyOf(db.UpgradeProfiles.Single());
+        var preview = await Preview(db, body, profile);
+        var listed = await Evaluation(db).CutoffUnmetAsync(null, 1, 50, default);
+
+        Assert.Equal(3, listed.Total);
+        Assert.Equal((2, 1, 3, 0, 1, 1),
+            (preview.SeriesCount, preview.GoodEnough, preview.ToGo, preview.KeptUnknown, preview.Trusted, preview.Unmeasured));
+        Assert.Equal([("volume", 0), ("official", 0), ("scanlator", 2), ("aggregator", 3), ("unknown", 1)],
+            preview.Tiers.Select(t => (t.Tier, t.Files)));
+        // One of each kind first, and no target for a file whose kind already does.
+        Assert.Equal([("Alpha", 1m, "aggregator", "scanlator"), ("Zeta", 1m, "unknown", "scanlator")],
+            preview.Examples.Select(e => (e.SeriesTitle, e.ChapterNumber!.Value, e.Tier, e.Target!)));
+
+        var leavesUnknown = await Preview(db, body with { AllowReplacingUnknown = false }, profile);
+        Assert.Equal((2, 1), (leavesUnknown.ToGo, leavesUnknown.KeptUnknown));
+    }
+
+    [Fact]
+    public async Task Preview_names_no_target_when_only_the_score_is_short()
+    {
+        var profile = SeedProfile("Never satisfied", QualityTier.Official, upgradeUntilScore: 10000);
+        var series = _db.SeedSeries("Pinned", configure: s => s.UpgradeProfileId = profile);
+        SeedFile(series, 1, QualityTier.Official);
+        using var db = _db.NewContext();
+
+        var preview = await Preview(db, BodyOf(db.UpgradeProfiles.Single()), profile);
+
+        var example = Assert.Single(preview.Examples);
+        Assert.Equal(("official", null, 0), (example.Tier, example.Target, example.Score));
+    }
+
+    [Fact]
+    public async Task Preview_covers_only_the_series_of_the_profile_and_an_unused_one_counts_as_the_default()
+    {
+        var pinnedProfile = SeedProfile("Pinned", QualityTier.Official);
+        var defaultProfile = SeedProfile("Default", QualityTier.Official);
+        var spare = SeedProfile("Spare", QualityTier.Official);
+        _db.SetConfig((SettingKeys.UpgradesDefaultProfileId, defaultProfile.ToString()));
+        var pinned = _db.SeedSeries("Pinned", configure: s => s.UpgradeProfileId = pinnedProfile);
+        var follower = _db.SeedSeries("Follower");
+        SeedFile(pinned, 1, QualityTier.Aggregator);
+        SeedFile(follower, 1, QualityTier.Aggregator);
+        SeedFile(follower, 2, QualityTier.Scanlator);
+        using var db = _db.NewContext();
+
+        async Task<(int, int)> Counted(int? id)
+        {
+            var p = await Preview(db, ProfileBody(name: ""), id);
+            return (p.SeriesCount, p.ToGo);
+        }
+
+        Assert.Equal((1, 1), await Counted(pinnedProfile));
+        Assert.Equal((1, 2), await Counted(defaultProfile));
+        Assert.Equal((0, 2), await Counted(spare));
+        Assert.Equal((0, 2), await Counted(null));
+        Assert.Equal((0, 2), await Counted(999));
+    }
+
+    [Fact]
+    public async Task Preview_checks_the_rules_and_changes_nothing()
+    {
+        var id = SeedProfile("Strict", QualityTier.Official);
+        using var db = _db.NewContext();
+
+        var refused = await Profiles(db).Preview(ProfileBody(pageTolerance: 101), id, Evaluation(db), default);
+        await Preview(db, ProfileBody(name: "Other", cutoff: "aggregator", minScoreDelta: 7), id);
+
+        Assert.Equal("error.upgrades.pageToleranceRange", Code(refused));
+        Assert.False(db.ChangeTracker.HasChanges());
+        using var check = _db.NewContext();
+        var stored = Assert.Single(check.UpgradeProfiles.ToList());
+        Assert.Equal(("Strict", QualityTier.Official, 1, 1), (stored.Name, stored.Cutoff, stored.MinScoreDelta, stored.Version));
+    }
+
+    [Fact]
+    public async Task Preview_leaves_out_series_the_caller_cannot_see()
+    {
+        var profile = SeedProfile("P", QualityTier.Official);
+        var visible = _db.SeedSeries("Visible", configure: s => s.UpgradeProfileId = profile);
+        var hidden = _db.SeedSeries("Hidden", configure: s => s.UpgradeProfileId = profile);
+        SeedFile(visible, 1, QualityTier.Aggregator);
+        SeedFile(hidden, 1, QualityTier.Aggregator);
+        var reader = _db.SeedUser("reader", allRootFolders: false);
+        using (var setup = _db.NewContext())
+        {
+            var rootFolderId = setup.Series.Single(s => s.Id == visible).RootFolderId;
+            setup.UserRootFolders.Add(new UserRootFolder { UserId = reader, RootFolderId = rootFolderId });
+            setup.SaveChanges();
+        }
+
+        using var db = _db.NewContext(reader, allRootFolders: false);
+        var preview = await Preview(db, ProfileBody(), profile);
+
+        Assert.Equal((1, 1), (preview.SeriesCount, preview.ToGo));
+        Assert.Equal("Visible", Assert.Single(preview.Examples).SeriesTitle);
+    }
+
+    [Fact]
+    public async Task Preview_sees_a_file_that_changed_since_the_last_one()
+    {
+        var profile = SeedProfile("P", QualityTier.Official);
+        var series = _db.SeedSeries("S", configure: s => s.UpgradeProfileId = profile);
+        var file = SeedFile(series, 1, QualityTier.Aggregator);
+        SeedFile(series, 2, QualityTier.Aggregator);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        async Task<(int, int, int)> Counted(string cutoff)
+        {
+            using var db = _db.NewContext();
+            var evaluation = new UpgradeEvaluationService(db, TestQuality.Create(), cache);
+            var p = Value<UpgradePreviewDto>(await Profiles(db).Preview(ProfileBody(cutoff: cutoff), profile, evaluation, default));
+            return (p.GoodEnough, p.ToGo, p.Trusted);
+        }
+
+        Assert.Equal((0, 2, 0), await Counted("official"));
+        Assert.Equal((2, 0, 0), await Counted("aggregator"));
+        using (var setup = _db.NewContext())
+        {
+            setup.ChapterFiles.Single(f => f.Id == file).Trusted = true;
+            setup.SaveChanges();
+        }
+
+        Assert.Equal((0, 1, 1), await Counted("official"));
+        SeedFile(series, 3, QualityTier.Aggregator);
+        Assert.Equal((0, 2, 1), await Counted("official"));
+    }
+
+    [Fact]
+    public async Task Saving_a_profile_as_it_was_read_keeps_every_value()
+    {
+        var format = SeedFormat("Wide", new FormatCondition(FormatConditionType.MinWidth, "1400", true, false));
+        int id;
+        using (var setup = _db.NewContext())
+        {
+            // The cutoff in the middle of a tie, a tie of three and a kind that isn't allowed above it.
+            var profile = new UpgradeProfile
+            {
+                Name = "Tied", Description = "Note", Cutoff = QualityTier.Scanlator, UpgradesEnabled = true,
+                MinScoreDelta = 0, MaxTierScoreDrop = null, UpgradeUntilScore = 10000,
+                FormatScores = [new FormatScore(format, -100)], ResolutionWeight = 3, CompressionWeight = 4,
+                PageTolerancePercent = 0, AllowReplacingUnknown = false,
+                Tiers =
+                [
+                    new(QualityTier.Volume, false), new(QualityTier.Official, true),
+                    new(QualityTier.Scanlator, true, Grouped: true), new(QualityTier.Aggregator, true, Grouped: true),
+                    new(QualityTier.Unknown, false)
+                ]
+            };
+            setup.UpgradeProfiles.Add(profile);
+            setup.SaveChanges();
+            id = profile.Id;
+        }
+
+        using var db = _db.NewContext();
+        var before = UpgradeProfileDto.From(db.UpgradeProfiles.AsNoTracking().Single(), 0);
+        await Profiles(db).Update(id, BodyOf(db.UpgradeProfiles.AsNoTracking().Single()), default);
+
+        using var check = _db.NewContext();
+        var after = UpgradeProfileDto.From(check.UpgradeProfiles.Single(), 0);
+        Assert.Equal(JsonSerializer.Serialize(before with { Version = 2 }), JsonSerializer.Serialize(after));
     }
 
     [Fact]

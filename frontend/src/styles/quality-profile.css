@@ -1,0 +1,542 @@
+/* A quality profile in its window (components/settings/qualityProfiles): the ladder, and beside it what the
+   profile would do to the files there are. */
+.quality-profile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  align-items: start;
+  gap: var(--mantine-spacing-lg);
+}
+.quality-profile-main {
+  min-width: 0;
+}
+.quality-profile-side {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+}
+@media (max-width: 60em) {
+  .quality-profile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quality-profile-side {
+    position: static;
+  }
+}
+.quality-profile-page,
+.quality-profile-fields {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+}
+.quality-profile-fields {
+  padding: var(--mantine-spacing-xs) 0;
+}
+.quality-profile-names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--mantine-spacing-md);
+}
+.quality-profile-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+@media (max-width: 47.9375em) {
+  .quality-profile-names {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A switch at the end of its line, with what off does beside its name. */
+.quality-switch {
+  display: flex;
+  align-items: center;
+  gap: 2px 12px;
+}
+.quality-switch-label {
+  color: var(--ink);
+  font-size: var(--type-body);
+}
+.quality-switch-help {
+  flex: 1;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+
+/* --- The ladder --- */
+.ladder {
+  container: ladder / inline-size;
+}
+.ladder-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.ladder-title {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.ladder-files {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.ladder-body {
+  position: relative;
+}
+.ladder-list,
+.ladder-never-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ladder-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding-block: 3px;
+  padding-inline: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+.ladder-row + .ladder-row {
+  margin-top: 6px;
+}
+/* Kinds that count the same are one card. */
+.ladder-row + .ladder-row[data-tied] {
+  margin-top: -1px;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.ladder-row:has(+ .ladder-row[data-tied]) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.ladder-line {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 18%, var(--surface));
+}
+.ladder-line-text,
+.ladder-line-short {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.ladder-line-short {
+  display: none;
+}
+.ladder-flag {
+  flex: none;
+  margin-inline-end: 2px;
+  color: var(--brand-fg);
+}
+/* While one is held the others make room, and it stays under the finger. */
+.ladder-body[data-sorting] {
+  user-select: none;
+}
+.ladder-body[data-sorting] .ladder-row:not([data-held]) {
+  transition: transform var(--dur-base) var(--ease-move);
+}
+.ladder-row[data-held] {
+  z-index: 1;
+  border-radius: var(--radius-surface);
+  background-color: var(--surface-2);
+  box-shadow: var(--shadow-object);
+}
+.ladder-line[data-held] {
+  background-color: color-mix(in srgb, var(--brand) 18%, var(--surface-2));
+}
+.ladder-row[data-mark]::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: -5px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+}
+.ladder-row[data-mark='after']::before {
+  top: auto;
+  bottom: -5px;
+}
+.ladder-grip {
+  all: unset;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 34px;
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+}
+.ladder-grip:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.ladder-grip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.ladder-row[data-held] .ladder-grip {
+  cursor: grabbing;
+}
+.ladder-arrows {
+  display: flex;
+  flex: none;
+}
+.ladder-kind {
+  display: flex;
+  flex: none;
+  width: 6.5rem;
+}
+.ladder-tie {
+  flex: none;
+  width: 9.5rem;
+}
+.ladder-tie-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.2;
+}
+.ladder-tie-button:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.ladder-tie-button[aria-pressed='true'] {
+  color: var(--brand-fg);
+  font-weight: var(--fw-semibold);
+}
+.ladder-share {
+  display: flex;
+  flex: 1;
+  height: 6px;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink-3) 22%, transparent);
+}
+.ladder-share > span {
+  border-radius: var(--radius-pill);
+  transition: width var(--dur-slow) var(--ease-move);
+}
+.ladder-count {
+  flex: none;
+  min-width: 3.25rem;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  text-align: end;
+}
+/* The numbers of the choices before, until the new ones are there. */
+:is(.ladder-count, .ladder-share, .quality-effect-numbers) {
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+:is(.ladder-count, .ladder-share, .quality-effect-numbers)[data-stale] {
+  opacity: 0.5;
+}
+.ladder-never {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-surface);
+  transition:
+    background-color var(--dur-base) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
+}
+.ladder-never[data-over] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.ladder-never-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.ladder-never-title > svg {
+  flex: none;
+}
+.ladder-never-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+/* The rows give up their widths first, then the words of "Same as above", then the bar. */
+@container ladder (width < 38rem) {
+  .ladder-kind {
+    width: 6rem;
+  }
+  .ladder-tie {
+    width: auto;
+  }
+  .ladder-tie-button:not([aria-pressed='true']) > .ladder-tie-text {
+    display: none;
+  }
+}
+@container ladder (width < 30rem) {
+  .ladder-row {
+    gap: 4px;
+  }
+  .ladder-tie-text,
+  .ladder-share,
+  .ladder-line-text {
+    display: none;
+  }
+  .ladder-line-short {
+    display: block;
+  }
+  .ladder-tie-button {
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+  }
+  .ladder-tie-button[aria-pressed='true'] {
+    background: var(--brand-soft);
+  }
+  .ladder-kind {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+  .ladder-row > .ladder-tie {
+    margin-inline-start: auto;
+  }
+  .ladder-count {
+    min-width: 2.75rem;
+  }
+  /* The arrows come after the number, where the thumb is. */
+  .ladder-arrows,
+  .ladder-ban {
+    order: 1;
+  }
+  .ladder-never {
+    padding: 10px 6px;
+  }
+  .ladder-never .ladder-row {
+    flex-wrap: wrap;
+  }
+  .ladder-never-hint {
+    flex: 1 0 100%;
+    order: 2;
+    padding: 0 6px 4px;
+  }
+  .ladder-never-hint:empty {
+    display: none;
+  }
+  .ladder-never .ladder-count {
+    margin-inline-start: auto;
+  }
+}
+@container ladder (width < 20rem) {
+  .ladder-grip {
+    width: 20px;
+  }
+  .ladder-count {
+    min-width: 2.5rem;
+  }
+  .ladder-row {
+    gap: 2px;
+    padding-inline: 2px;
+  }
+  .ladder-arrows > *,
+  .ladder-ban,
+  .ladder-tie-button {
+    width: 28px;
+    min-width: 28px;
+  }
+}
+
+/* --- What is behind the three rows --- */
+.quality-profile-rows {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+}
+.quality-profile-rows > .drill-row {
+  min-height: 48px;
+  padding-inline: 14px;
+  border-radius: 0;
+}
+.quality-profile-rows > .drill-row:focus-visible {
+  outline-offset: -2px;
+}
+.quality-profile-rows > .drill-row + .drill-row {
+  border-top: 1px solid var(--hairline);
+}
+.quality-profile-rows .drill-row-label {
+  flex: 0 1 auto;
+}
+.quality-profile-rows .drill-row-value {
+  flex: 1;
+  max-width: none;
+  min-width: 7rem;
+  text-align: end;
+  white-space: normal;
+}
+.quality-points {
+  display: block;
+}
+.quality-points::first-letter {
+  text-transform: uppercase;
+}
+.quality-delete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.quality-format {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  color: var(--ink);
+  font-size: var(--type-body);
+}
+.quality-format > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quality-format + .quality-format {
+  border-top: 1px solid var(--hairline);
+}
+
+/* --- With these choices --- */
+.quality-effect-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0;
+}
+.quality-effect-numbers {
+  min-width: 0;
+}
+div.quality-effect-numbers,
+.quality-effect-wait {
+  display: grid;
+  gap: 12px;
+}
+.quality-effect-figure {
+  margin: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-feature);
+  line-height: 1.2;
+}
+.quality-effect-lead,
+.quality-effect-unused {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+.quality-effect-unused > strong {
+  color: var(--ink-hi);
+}
+.quality-effect-parts {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+.quality-effect-parts > span {
+  flex: 0 1 0;
+  background: var(--neutral);
+  transition: flex-grow var(--dur-slow) var(--ease-move);
+}
+.quality-effect-parts > [data-part='good'] {
+  background: var(--ok-bar);
+}
+.quality-effect-parts > [data-part='left'] {
+  background: var(--info);
+}
+.quality-effect-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+}
+.quality-effect-examples {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.quality-effect-sub {
+  margin: 0;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+}
+.quality-effect-swap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 3px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+[dir='rtl'] .quality-effect-swap > svg {
+  scale: -1 1;
+}
+.quality-effect-bar {
+  margin-bottom: 4px;
+}
+.quality-effect-sheet {
+  display: grid;
+  gap: 10px;
+  max-height: 48dvh;
+  padding-block: 4px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.quality-effect-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  color: var(--ink);
+  font-size: var(--type-body);
+}
+.quality-effect-toggle strong {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.quality-effect-toggle > svg {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--dur-medium) var(--ease-move);
+}
+.quality-effect-toggle[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}

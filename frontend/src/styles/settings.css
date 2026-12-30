@@ -138,6 +138,9 @@ button.settings-row-head:hover,
 .settings-row-head:hover .settings-row-chevron {
   color: var(--ink-hi);
 }
+[dir='rtl'] .settings-row-head[aria-haspopup='dialog'] > .settings-row-chevron {
+  scale: -1 1;
+}
 .settings-row[data-open] .settings-row-chevron {
   transform: rotate(180deg);
 }
