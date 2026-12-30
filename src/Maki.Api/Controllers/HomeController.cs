@@ -111,18 +111,6 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
     private sealed record SeriesCardMeta(
         int Id, string Title, string? CoverPath, DateTime? LastMetadataRefresh, string? ContentRating, NewChapterMonitorMode MonitorNewItems);
 
-    private sealed record RecentCandidate(int SeriesId, DateTime AddedAt, IReadOnlyList<int> Batch);
-
-    private sealed class SharedBundleState(
-        Dictionary<int, SeriesCardMeta> seriesMeta,
-        HashSet<int> unmonitoredSeries,
-        Dictionary<int, NextChapter?> nextCache)
-    {
-        public Dictionary<int, SeriesCardMeta> SeriesMeta { get; } = seriesMeta;
-        public HashSet<int> UnmonitoredSeries { get; } = unmonitoredSeries;
-        public Dictionary<int, NextChapter?> NextCache { get; } = nextCache;
-    }
-
     /// <summary>
     /// The reading list: every series with something left to read, most recently read first,
     /// whether the reader stopped part-way through a chapter or between two. A series resumes its
@@ -154,13 +142,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
     /// <summary>Far more than a list holds: the most new chapters the client may ask about at once.</summary>
     private const int MaxCatchUpChapters = 5000;
 
-    private async Task<HomeReadingList> ReadingListAsync(
-        int limit,
-        bool withRun,
-        CancellationToken ct,
-        SharedBundleState? shared = null,
-        IReadOnlyCollection<int>? extraSeriesIds = null,
-        IReadOnlyCollection<int>? extraFirstChunkIds = null)
+    private async Task<HomeReadingList> ReadingListAsync(int limit, bool withRun, CancellationToken ct)
     {
         // One bounded, index-ordered pass over the newest progress rows, grouped in memory. The list
         // is "most recently read first", so the newest RecentProgressScan rows contain every series
@@ -264,69 +246,22 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
 
         if (candidates.Count == 0)
         {
-            if (shared is not null && extraSeriesIds is { Count: > 0 })
-            {
-                await LoadSeriesMetaAsync(extraSeriesIds, shared.SeriesMeta, shared.UnmonitoredSeries, ct);
-                if (extraFirstChunkIds is { Count: > 0 })
-                {
-                    await ResolveRecentNextForAsync(extraFirstChunkIds, shared.UnmonitoredSeries, shared.NextCache, ct);
-                }
-            }
-
             return new HomeReadingList([], new Dictionary<int, NextChapter>(), new HashSet<int>());
         }
 
         var seriesIds = candidates.Select(c => c.SeriesId).ToList();
-        Dictionary<int, SeriesCardMeta> titles;
-        HashSet<int> unmonitored;
-        if (shared is not null)
-        {
-            titles = shared.SeriesMeta;
-            unmonitored = shared.UnmonitoredSeries;
-            var toLoad = extraSeriesIds is { Count: > 0 }
-                ? seriesIds.Concat(extraSeriesIds).Distinct().Where(id => !titles.ContainsKey(id)).ToList()
-                : seriesIds.Where(id => !titles.ContainsKey(id)).ToList();
-            if (toLoad.Count > 0)
-            {
-                await LoadSeriesMetaAsync(toLoad, titles, unmonitored, ct);
-            }
-        }
-        else
-        {
-            titles = new Dictionary<int, SeriesCardMeta>(seriesIds.Count);
-            unmonitored = [];
-            await LoadSeriesMetaAsync(seriesIds, titles, unmonitored, ct);
-        }
+        var (titles, unmonitored) = await LoadSeriesMetaAsync(seriesIds, ct);
 
         // Resolved a chunk at a time, in the same newest-first order, so the chapter lists of the
         // later candidates are only read when the list is still short of `limit`.
         var items = new List<HomeReadingItem>();
         var nextBySeries = new Dictionary<int, NextChapter>();
-        var firstChunk = true;
         foreach (var chunk in candidates.Chunk(Math.Min(candidates.Count, limit + 24)))
         {
             var chunkIds = chunk.Select(c => c.SeriesId).ToList();
-            IReadOnlyCollection<int> resolveIds = firstChunk && shared is not null && extraFirstChunkIds is { Count: > 0 }
-                ? chunkIds.Concat(extraFirstChunkIds.Where(id => !rereads.ContainsKey(id))).Distinct().ToList()
-                : chunkIds;
-            firstChunk = false;
-
             var next = await continueReading.NextForAsync(
-                resolveIds, ct, followPass: true, withRun: withRun,
+                chunkIds, ct, followPass: true, withRun: withRun,
                 knownUnmonitored: unmonitored, knownRereads: rereads);
-
-            // Share results with RecentlyAdded only for series not in an active reread pass, since
-            // RecentlyAdded uses followPass: false.
-            if (shared is not null)
-            {
-                foreach (var id in resolveIds)
-                {
-                    if (!rereads.ContainsKey(id))
-                    {
-                        shared.NextCache[id] = next.GetValueOrDefault(id);
-                    }
-                }
-            }
 
             foreach (var latest in chunk)
             {
@@ -403,11 +338,8 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             rereads.Keys.ToHashSet());
     }
 
-    private async Task LoadSeriesMetaAsync(
-        IReadOnlyCollection<int> seriesIds,
-        Dictionary<int, SeriesCardMeta> target,
-        HashSet<int> unmonitored,
-        CancellationToken ct)
+    private async Task<(Dictionary<int, SeriesCardMeta> Titles, HashSet<int> Unmonitored)> LoadSeriesMetaAsync(
+        IReadOnlyCollection<int> seriesIds, CancellationToken ct)
     {
         var rows = await db.Series
             .AsNoTracking()
@@ -416,57 +348,18 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Select(s => new SeriesCardMeta(
                 s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh, s.ContentRating, s.MonitorNewItems))
             .ToListAsync(ct);
+        var titles = new Dictionary<int, SeriesCardMeta>(rows.Count);
+        var unmonitored = new HashSet<int>();
         foreach (var row in rows)
         {
-            target[row.Id] = row;
+            titles[row.Id] = row;
             if (row.MonitorNewItems == NewChapterMonitorMode.None)
             {
                 unmonitored.Add(row.Id);
             }
         }
-    }
 
-    private async Task<Dictionary<int, NextChapter>> ResolveRecentNextForAsync(
-        IReadOnlyCollection<int> seriesIds,
-        HashSet<int> unmonitored,
-        Dictionary<int, NextChapter?>? nextCache,
-        CancellationToken ct)
-    {
-        if (nextCache is null)
-        {
-            return await continueReading.NextForAsync(
-                seriesIds, ct, followPass: false, withRun: false, knownUnmonitored: unmonitored, knownRereads: null);
-        }
-
-        var missing = new List<int>();
-        foreach (var id in seriesIds)
-        {
-            if (!nextCache.ContainsKey(id))
-            {
-                missing.Add(id);
-            }
-        }
-
-        if (missing.Count > 0)
-        {
-            var fetched = await continueReading.NextForAsync(
-                missing, ct, followPass: false, withRun: false, knownUnmonitored: unmonitored, knownRereads: null);
-            foreach (var id in missing)
-            {
-                nextCache[id] = fetched.GetValueOrDefault(id);
-            }
-        }
-
-        var result = new Dictionary<int, NextChapter>(seriesIds.Count);
-        foreach (var id in seriesIds)
-        {
-            if (nextCache.TryGetValue(id, out var next) && next is not null)
-            {
-                result[id] = next;
-            }
-        }
-
-        return result;
+        return (titles, unmonitored);
     }
 
     /// <summary>Takes a series off this user's reading rails until they next read it.</summary>
@@ -540,11 +433,10 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
     /// </para>
     /// </summary>
     [HttpGet("recently-added")]
-    public async Task<IActionResult> RecentlyAdded([FromQuery] int limit = MaxRailItems, CancellationToken ct = default) =>
-        Ok(await BuildRecentlyAddedAsync(limit, shared: null, ct));
-
-    private async Task<List<RecentCandidate>> LoadRecentCandidatesAsync(CancellationToken ct)
+    public async Task<IActionResult> RecentlyAdded([FromQuery] int limit = MaxRailItems, CancellationToken ct = default)
     {
+        limit = Math.Clamp(limit, 1, MaxRailItems);
+
         // Archived series are left out before the take, or a burst of their files would crowd the rail.
         var recentFiles = await db.ChapterFiles
             .AsNoTracking()
@@ -555,46 +447,24 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Select(f => new { f.Id, f.SeriesId, f.DateAdded })
             .ToListAsync(ct);
 
-        return recentFiles
+        var candidates = recentFiles
             .GroupBy(f => f.SeriesId)
-            .Select(g => new RecentCandidate(
-                g.Key,
-                g.Max(f => f.DateAdded),
-                NewChapterBatch.Latest(g.Select(f => new NewChapterBatch.File(f.Id, f.DateAdded)))))
+            .Select(g => new
+            {
+                SeriesId = g.Key,
+                AddedAt = g.Max(f => f.DateAdded),
+                Batch = NewChapterBatch.Latest(g.Select(f => new NewChapterBatch.File(f.Id, f.DateAdded))),
+            })
             .OrderByDescending(g => g.AddedAt)
             .ToList();
-    }
 
-    private async Task<List<HomeRecentSeriesItem>> BuildRecentlyAddedAsync(
-        int limit, SharedBundleState? shared, CancellationToken ct, List<RecentCandidate>? preloadedCandidates = null)
-    {
-        limit = Math.Clamp(limit, 1, MaxRailItems);
-
-        var candidates = preloadedCandidates ?? await LoadRecentCandidatesAsync(ct);
         if (candidates.Count == 0)
         {
-            return [];
+            return Ok(Array.Empty<HomeRecentSeriesItem>());
         }
 
         var seriesIds = candidates.Select(g => g.SeriesId).ToList();
-        Dictionary<int, SeriesCardMeta> titles;
-        HashSet<int> unmonitored;
-        if (shared is not null)
-        {
-            titles = shared.SeriesMeta;
-            unmonitored = shared.UnmonitoredSeries;
-            var missingIds = seriesIds.Where(id => !titles.ContainsKey(id)).ToList();
-            if (missingIds.Count > 0)
-            {
-                await LoadSeriesMetaAsync(missingIds, titles, unmonitored, ct);
-            }
-        }
-        else
-        {
-            titles = new Dictionary<int, SeriesCardMeta>(seriesIds.Count);
-            unmonitored = [];
-            await LoadSeriesMetaAsync(seriesIds, titles, unmonitored, ct);
-        }
+        var (titles, unmonitored) = await LoadSeriesMetaAsync(seriesIds, ct);
 
         // Resolved a chunk at a time, like Reading: series with nothing new left to read drop out,
         // so later candidates are only looked at while the rail is still short. The first chunk is
@@ -607,7 +477,13 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         {
             var chunk = candidates.GetRange(start, Math.Min(chunkSize, candidates.Count - start));
             start += chunk.Count;
-            var next = await ResolveRecentNextForAsync(chunk.Select(c => c.SeriesId).ToList(), unmonitored, shared?.NextCache, ct);
+            var next = await continueReading.NextForAsync(
+                chunk.Select(c => c.SeriesId).ToList(),
+                ct,
+                followPass: false,
+                withRun: false,
+                knownUnmonitored: unmonitored,
+                knownRereads: null);
             var batchFileIds = chunk.SelectMany(c => c.Batch).ToList();
             var batchChapters = await db.Chapters
                 .AsNoTracking()
@@ -653,7 +529,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             chunkSize = Math.Max(2 * (limit - items.Count), MinRecentChunk);
         }
 
-        return items;
+        return Ok(items);
     }
 
     /// <summary>
@@ -770,7 +646,6 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
         var continueSection = sections.FirstOrDefault(s => s.Key == HomeSections.ContinueReading);
         var continueOn = continueSection?.Enabled ?? false;
-        var recentOn = On(HomeSections.RecentlyAdded);
         var glanceOn = continueOn && (continueSection?.Options?.TryGetValue(HomeHeroOptions.Glance, out var g) == true
             ? g
             : HomeHeroOptions.ContinueDefaults[HomeHeroOptions.Glance]);
@@ -785,6 +660,10 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         // client's immediate follow-up requests to coalesce onto.
         var bgCt = hostLifetime.ApplicationStopping;
 
+        var recentTask = On(HomeSections.RecentlyAdded)
+            ? ScopedBundleRunner.RunAsync<HomeController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.RecentlyAdded(MaxRailItems, ct), ct)
+            : Task.FromResult<object?>(null);
         var fromAnimeTask = On(HomeSections.FromAnime)
             ? ScopedBundleRunner.RunAsync<HomeController>(
                 scopeFactory, HttpContext, currentUser, locale,
@@ -813,36 +692,12 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 bgCt)
             : Task.FromResult<object?>(null);
 
-        var catchUp = HttpContext.RequestServices.GetService<CatchUpService>();
-
-        // When both Reading and RecentlyAdded run, pre-fetch RecentlyAdded candidates so Series
-        // metadata and ContinueReading resolution batch across the union of both rails in one pass.
-        HomeReadingResponse? reading = null;
-        object? recentlyAdded;
-        if (continueOn && recentOn)
-        {
-            var recentCandidates = await LoadRecentCandidatesAsync(ct);
-            var shared = new SharedBundleState([], [], []);
-            var extraRecentSeriesIds = recentCandidates.Select(c => c.SeriesId).ToList();
-            var extraRecentChunkIds = recentCandidates.Take(MaxRailItems).Select(c => c.SeriesId).ToList();
-            var list = await ReadingListAsync(
-                MaxRailItems, withRun: catchUp is not null, ct, shared, extraRecentSeriesIds, extraRecentChunkIds);
-            reading = new HomeReadingResponse(list.Items, catchUp is null ? null : await catchUp.CountAsync(list, ct));
-            recentlyAdded = await BuildRecentlyAddedAsync(MaxRailItems, shared, ct, recentCandidates);
-        }
-        else
-        {
-            if (continueOn)
-            {
-                var list = await ReadingListAsync(MaxRailItems, withRun: catchUp is not null, ct);
-                reading = new HomeReadingResponse(list.Items, catchUp is null ? null : await catchUp.CountAsync(list, ct));
-            }
-
-            recentlyAdded = recentOn ? await BuildRecentlyAddedAsync(MaxRailItems, shared: null, ct) : null;
-        }
+        var reading = continueOn
+            ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct, HttpContext.RequestServices.GetService<CatchUpService>()))
+            : null;
 
         // The lead card's Last pages, so its pill draws with the card instead of a round trip later.
-        var lead = reading?.ContinueReading.FirstOrDefault();
+        var lead = (reading as HomeReadingResponse)?.ContinueReading.FirstOrDefault();
         var leadLastPages = lead is null
             ? null
             : new
@@ -862,6 +717,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         // time zone of their own a reader's season starts and ends by UTC here.
         var rewindCard = await rewind.CardAsync(currentUser.UserId, 0, ct);
 
+        var recentlyAdded = await ScopedBundleRunner.OrNullAsync(recentTask, HttpContext, "recentlyAdded", ct);
         var fromAnime = await ScopedBundleRunner.OrNullAsync(fromAnimeTask, HttpContext, "fromAnime", ct);
 
         Task<object?>[] slowTasks = [popularTask, recommendedTask, followingFeedTask];

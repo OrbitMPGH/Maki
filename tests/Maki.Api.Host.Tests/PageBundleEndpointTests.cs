@@ -513,9 +513,9 @@ public sealed class PageBundleEndpointTests : IDisposable
             Assert.Equal(standaloneRecent, bundleDoc.RootElement.GetProperty("recentlyAdded").GetRawText());
         }
 
-        // Batched UserSettings + shared Series/ContinueReading keeps home/bundle well below its unoptimized fan-out
-        // (including the CatchUp and Rewind sections added to /home/bundle).
-        Assert.True(homeSql <= 42, $"Expected <= 42 SQL queries for /home/bundle, saw {homeSql}");
+        // Batched UserSettings + merged UserSeriesStates + knownUnmonitored/knownRereads trims SQL while
+        // keeping RecentlyAdded parallel with Reading/CatchUp/Rewind on WAL SQLite.
+        Assert.True(homeSql <= 46, $"Expected <= 46 SQL queries for /home/bundle, saw {homeSql}");
 
         // Exact parity and warm shared-cache SQL drop on /series/{id}/page.
         var standaloneSummary = await adminClient.GetStringAsync($"/api/v1/series/{seriesAId}/chapter-summary");
