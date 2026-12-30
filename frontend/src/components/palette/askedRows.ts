@@ -8,17 +8,16 @@ import { IconBook, IconChecks, IconDownload, IconRefresh, IconStar } from '../..
 import { isArchived } from '../../lib/series'
 import type { Asked } from './asked'
 import { chapterByNumberQuery, type NumberedChapter } from './chapterByNumber'
-import type { ActionDone, PaletteAction } from './paletteActions'
+import type { PaletteAction } from './paletteActions'
 import type { Part, Press, Row } from './rows'
 import type { Doer } from './useDoer'
+import type { Work } from './useRunner'
 
 const ROW = 'asked'
 
 interface Hands {
   doer: Doer
-  go: (press: Extract<Press, { to: string }>) => void
-  /** Does something that takes a moment, with the row's own sign of it. */
-  work: (key: string, run: () => Promise<ActionDone | void>) => void
+  work: Work
   start: (key: string, action: PaletteAction) => void
 }
 
@@ -27,7 +26,7 @@ export function useAskedRow(
   asked: Asked | null,
   series: SeriesDto | undefined,
   rested: boolean,
-  { doer, go, work, start }: Hands,
+  { doer, work, start }: Hands,
   locale: string,
 ): Row | null {
   const { can } = useAuth()
@@ -72,13 +71,12 @@ export function useAskedRow(
     const chapters = { to: `/series/${series.id}?tab=chapters` }
     const mark = async (found: NumberedChapter | null) => {
       const ids = found?.unreadUpTo ?? []
-      if (ids.length > 0) return doer.markRead(series, ids)
-      go(chapters)
+      return ids.length > 0 ? doer.markRead(series, ids) : chapters
     }
     const read = async (found: NumberedChapter | null) =>
-      go(found?.onDisk ? { to: `/read/${found.chapterId}` } : chapters)
+      found?.onDisk ? { to: `/read/${found.chapterId}` } : chapters
     // Enter can come before the answer: then the answer is waited for, and does what its row would.
-    const ask = (then: (found: NumberedChapter | null) => Promise<ActionDone | void>): Press => ({
+    const ask = (then: (found: NumberedChapter | null) => ReturnType<Parameters<Work>[1]>): Press => ({
       act: () =>
         work(ROW, async () =>
           then(await queryClient.fetchQuery(chapterByNumberQuery(series.id, number, asked.volume, marks))),
@@ -109,7 +107,7 @@ export function useAskedRow(
     }
     if (data && !data.onDisk) {
       const missing = t`${chapter} isn't on disk`
-      if (!canDownload) return row({ icon: IconBook, title: missing, line: title }, { does: 'open', press: chapters })
+      if (!canDownload || isArchived(series)) return row({ icon: IconBook, title: missing, line: title }, { does: 'open', press: chapters })
       const download: Part = {
         id: 'do',
         label: t`Download`,
@@ -131,5 +129,5 @@ export function useAskedRow(
       { does: 'read', press: data ? { to: `/read/${data.chapterId}` } : ask(read) },
       data?.chapterId,
     )
-  }, [asked, series, number, marks, data, canDownload, canCheck, doer, go, work, start, queryClient, locale])
+  }, [asked, series, number, marks, data, canDownload, canCheck, doer, work, start, queryClient, locale])
 }

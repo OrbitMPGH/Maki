@@ -550,7 +550,7 @@ public class ContinueReadingService(MakiDbContext db)
             .FirstOrDefaultAsync(ct);
 
         List<int>? unread = null;
-        if (upTo && chapter.Number is not null)
+        if (upTo)
         {
             unread = await UnreadUpToAsync();
         }
@@ -580,9 +580,23 @@ public class ContinueReadingService(MakiDbContext db)
         }
 
         // The rule of the chapter table's own menu (chaptersUpTo in readUpTo.ts): by number, and by volume first
-        // where a number comes back in another volume.
+        // where a number comes back in another volume. For a whole volume, everything up to that volume.
         async Task<List<int>> UnreadUpToAsync()
         {
+            var finished = await db.ChapterProgress
+                .AsNoTracking()
+                .OwnedByScopeUser(db)
+                .Where(p => p.SeriesId == seriesId && p.Completed && p.UnreadAt == null)
+                .Select(p => p.ChapterId)
+                .ToHashSetAsync(ct);
+            if (chapter.Number is null)
+            {
+                return chapters
+                    .Where(c => c.ChapterFileId is not null && c.Volume <= chapter.Volume && !finished.Contains(c.Id))
+                    .Select(c => c.Id)
+                    .ToList();
+            }
+
             var paths = await db.ChapterFiles
                 .AsNoTracking()
                 .Where(f => f.SeriesId == seriesId)
@@ -597,12 +611,6 @@ public class ContinueReadingService(MakiDbContext db)
                 .GroupBy(c => (c.Language.ToLowerInvariant(), c.Number))
                 .Any(g => g.Select(c => c.Volume).Distinct().Skip(1).Any());
             var last = repeats ? chapter.Volume ?? VolumeOfFile(chapter.ChapterFileId) : null;
-            var finished = await db.ChapterProgress
-                .AsNoTracking()
-                .OwnedByScopeUser(db)
-                .Where(p => p.SeriesId == seriesId && p.Completed && p.UnreadAt == null)
-                .Select(p => p.ChapterId)
-                .ToHashSetAsync(ct);
 
             return rows
                 .Where(c => c.ChapterFileId is not null && !finished.Contains(c.Id) &&

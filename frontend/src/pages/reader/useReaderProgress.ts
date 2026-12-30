@@ -51,9 +51,9 @@ const OFFSET_EPSILON = 0.005
  *
  * `complete` rides along on every write once set, so a completion never depends on the server
  * deriving it from the page index. `false` is sent too, to stop the server deriving one; leave it
- * undefined to let it. The returned `settle` hands off to a caller about to write
- * the same chapter itself: it drops the pending write and waits out the one in flight, so two
- * completing writes never race each other into a double completion.
+ * undefined to let it. The returned `handOver` is for a caller that writes a chapter being left itself: it
+ * drops the pending write and puts the caller's after the ones on their way and before any later one. So
+ * two completing writes never race, and a slow write cannot land after a newer one of a chapter gone back to.
  *
  * `offset` is how far down `page` the continuous strip is (0 to 1), sent with the position. Leave it
  * undefined where it has no meaning (the paged layouts), which the server stores as the page's top.
@@ -109,7 +109,7 @@ export function useReaderProgress(
   // Chained onto the previous send rather than tracked standalone: heartbeat and debounce saves
   // overlap, and tracking only the last one let an older, slower request land after a newer save
   // or after the final flush and regress the persisted position. Chaining serializes them, so
-  // `settle()` draining `inflight.current` waits for every send still queued, in order.
+  // whatever `handOver` puts behind `inflight.current` waits for every send still queued, in order.
   /** The reader is still where it was sent to and nothing has been written: the opening is held. */
   const holding = useCallback(() => {
     const start = opened.current
@@ -241,10 +241,12 @@ export function useReaderProgress(
     }
   }, [enabled, clock, holding])
 
-  const settle = useCallback(() => {
+  const handOver = useCallback((write: () => Promise<void>): Promise<void> => {
     clearTimeout(timer.current)
     pending.current = false
-    return inflight.current
+    const written = inflight.current.then(write)
+    inflight.current = written.catch(() => {})
+    return written
   }, [])
 
   /** Takes the next position as where the chapter opened: the reader moved there itself, before anything was written. */
@@ -255,5 +257,5 @@ export function useReaderProgress(
     }
   }, [])
 
-  return { settle, rebase, holding }
+  return { handOver, rebase, holding }
 }

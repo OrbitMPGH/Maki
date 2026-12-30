@@ -54,7 +54,10 @@ public class CatchUpService(
 
     private sealed record Part(HomeReadingItem Item, string Group, int[] Chapters);
 
-    /// <summary>Null when there is nothing to play.</summary>
+    /// <summary>
+    /// Null when there is nothing to play. Home asks for this on every visit, so it never opens a file:
+    /// that would wake the library's disks. The chapters of a file that is read as one are counted each.
+    /// </summary>
     public async Task<HomeCatchUp?> CountAsync(HomeReadingList list, CancellationToken ct)
     {
         var parts = await PartsAsync(list, ct);
@@ -63,7 +66,7 @@ public class CatchUpService(
             return null;
         }
 
-        var chapters = (await SeriesAsync([.. parts.Where(p => p.Group == New)], ct)).SelectMany(s => s.Chapters).ToList();
+        var chapters = (await SeriesAsync([.. parts.Where(p => p.Group == New)], openFiles: false, ct)).SelectMany(s => s.Chapters).ToList();
         return new HomeCatchUp(
             parts.Count,
             chapters.Count,
@@ -71,7 +74,7 @@ public class CatchUpService(
     }
 
     public async Task<CatchUpResponse> ListAsync(HomeReadingList list, CancellationToken ct) =>
-        new(await SeriesAsync(await PartsAsync(list, ct), ct));
+        new(await SeriesAsync(await PartsAsync(list, ct), openFiles: true, ct));
 
     /// <summary>
     /// What is left of a list made earlier, perhaps on another day or read on another device since. Only
@@ -84,9 +87,9 @@ public class CatchUpService(
             .Select(s => s.SeriesId);
         var chapters = await db.Chapters
             .AsNoTracking()
-            .Where(c => EF.Parameter(chapterIds).Contains(c.Id) && c.ChapterFileId != null)
+            .Where(c => EF.Parameter(chapterIds).Contains(c.Id))
             .Where(c => db.Series.Active().Any(s => s.Id == c.SeriesId) && !shelved.Contains(c.SeriesId))
-            .Select(c => new { c.Id, c.SeriesId })
+            .Select(c => new { c.Id, c.SeriesId, OnDisk = c.ChapterFileId != null })
             .ToListAsync(ct);
         var progress = await db.ChapterProgress
             .AsNoTracking()
@@ -103,7 +106,13 @@ public class CatchUpService(
             var start = passes.TryGetValue(chapter.SeriesId, out var at) ? at : (DateTime?)null;
             if (row is { Completed: true } && RereadPass.Counts(row.CompletedAt, start))
             {
+                // Its file may have been cleaned up since. It is read all the same.
                 read.Add(chapter.Id);
+                continue;
+            }
+
+            if (!chapter.OnDisk)
+            {
                 continue;
             }
 
@@ -221,7 +230,7 @@ public class CatchUpService(
         return false;
     }
 
-    private async Task<List<CatchUpSeries>> SeriesAsync(List<Part> parts, CancellationToken ct)
+    private async Task<List<CatchUpSeries>> SeriesAsync(List<Part> parts, bool openFiles, CancellationToken ct)
     {
         if (parts.Count == 0)
         {
@@ -237,9 +246,11 @@ public class CatchUpService(
 
         // Chapters whose file does not say where each begins open on the same pages, so they are read as one.
         // Only a file with several chapters in it has to be looked into.
-        var sharing = parts
-            .SelectMany(p => p.Chapters.Where(rows.ContainsKey).GroupBy(id => rows[id].ChapterFileId).Where(g => g.Count() > 1).SelectMany(g => g))
-            .ToList();
+        var sharing = openFiles
+            ? parts
+                .SelectMany(p => p.Chapters.Where(rows.ContainsKey).GroupBy(id => rows[id].ChapterFileId).Where(g => g.Count() > 1).SelectMany(g => g))
+                .ToList()
+            : [];
         var wholeFile = (await reader.SlicesAsync(sharing, ct)).Where(s => s.Value.IsWholeFile).Select(s => s.Key).ToHashSet();
 
         var paces = await estimates.PacesAsync(await profiles.ModesAsync([.. parts.Select(p => p.Item.SeriesId)], ct), ct);

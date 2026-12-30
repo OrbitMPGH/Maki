@@ -28,6 +28,8 @@ export function rateRows(
       ({ value, score, word }) =>
         !text || value === exact || score.startsWith(text) || (Number.isNaN(Number(text)) && nameFit(query, prepareTitle(word)) !== null),
     )
+    // "1" is meant as a 1 before it is the start of a 10.
+    .sort((a, b) => Number(b.score === text || b.value === exact) - Number(a.score === text || a.value === exact))
     .map(({ value, score, word }) => ({
       look: 'score',
       key: `score-${value}`,

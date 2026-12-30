@@ -25,6 +25,7 @@ import { useSeriesOutlook } from '../../api/releases'
 import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { serverChapterLabel } from '../../format'
+import { useAuth } from '../../auth/AuthProvider'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { useConnectivity } from '../../lib/connectivity'
 import { useDocumentTitle } from '../../lib/documentTitle'
@@ -32,6 +33,7 @@ import { DUR, pacedMs } from '../../lib/motion'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { noteReading } from '../../lib/shownProgress'
+import { bindSitting } from '../../lib/sitting'
 import { notifications } from '../../lib/toast'
 import { useStableActions } from '../../lib/useStableActions'
 import { isAdaptiveDebugEnabled } from './adaptiveDebug'
@@ -143,6 +145,8 @@ export default function ReaderPage() {
   const { chapterId: param } = useParams()
   const chapterId = Number(param)
   const { t } = useLingui()
+  // Before anything here asks what comes next, or a reload in a sitting would first answer without it.
+  bindSitting(useAuth().me?.id ?? null)
   const queryClient = useQueryClient()
   const {
     data: manifest,
@@ -725,9 +729,10 @@ export default function ReaderPage() {
   // Lives here rather than inside the progress hook so a chapter change can hand its banked
   // seconds to the same flush that writes the position out.
   // On a phone the notes and the chapter list cover the page, so nothing is being read while one is up.
-  const clock = useReadingClock(tracking, (notesOpen || chaptersOpen) && phoneSheet, autoScrolling)
+  const pageCovered = (notesOpen || chaptersOpen) && phoneSheet
+  const clock = useReadingClock(tracking, pageCovered, autoScrolling)
   const stripOffset = useStripOffset(stripTracker, mode === 'vertical' && tracking && !finished, chapterId, recordedTo, resumedAt)
-  const { settle: settleProgress, rebase: rebaseProgress, holding: holdingProgress } = useReaderProgress(
+  const { handOver: handOverProgress, rebase: rebaseProgress, holding: holdingProgress } = useReaderProgress(
     manifest?.chapterId,
     manifest?.seriesId,
     finished ? pageCount - 1 : recordedTo,
@@ -861,7 +866,7 @@ export default function ReaderPage() {
     holdCompletion,
     clock,
     stripOffset,
-    settleProgress,
+    handOverProgress,
     holdingProgress,
     invalidateProgress,
     ahead,
@@ -1117,9 +1122,11 @@ export default function ReaderPage() {
     besideId,
     chapterOpen,
     page: shownTo,
-    readThrough: finished || (recordedTo >= pageCount - 1 && !holdCompletion),
+    atLastPage: pageCount > 0 && recordedTo >= pageCount - 1 && !holdCompletion,
+    finished,
+    peeked: peekFor === chapterId,
     atEnd,
-    paused: notesOpen && phoneSheet,
+    paused: pageCovered,
     autoScrolling,
     incognito,
     ahead,
@@ -1181,8 +1188,8 @@ export default function ReaderPage() {
     [zoom, zoomIn, zoomOut, zoomReset],
   )
   const barBookmark = useMemo<BarBookmark>(
-    () => ({ on: bookmarked, disabled: bookmarkDisabled, onToggle: act.bookmark }),
-    [bookmarked, bookmarkDisabled, act],
+    () => ({ on: bookmarked, disabled: bookmarkDisabled, offline: bookmarkOffline, onToggle: act.bookmark }),
+    [bookmarked, bookmarkDisabled, bookmarkOffline, act],
   )
   const noteCount = manifest?.noteCount ?? 0
   const barNotes = useMemo<BarNotes>(() => ({ count: noteCount, open: notesOpen, onToggle: act.notes }), [noteCount, notesOpen, act])

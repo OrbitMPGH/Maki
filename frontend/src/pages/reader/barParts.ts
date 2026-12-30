@@ -51,8 +51,10 @@ export interface BarZoom {
 
 export interface BarBookmark {
   on: boolean
-  /** Offline: a toggle cannot be queued and replayed safely. */
+  /** Offline, or the chapter's bookmarks are still loading. */
   disabled: boolean
+  /** A toggle cannot be queued and replayed safely. */
+  offline: boolean
   onToggle: () => void
 }
 

@@ -17,12 +17,13 @@ import { actionRow, findActions, useActions } from './actions'
 import { parseAsked } from './asked'
 import { useAskedRow } from './askedRows'
 import { catalogueRows, useCatalogueAnswers } from './catalogueRows'
-import type { ActionDone, PaletteAction } from './paletteActions'
+import type { PaletteAction } from './paletteActions'
 import { findPages, findSettingRows, NOTIFICATIONS, pageRows, type Waiting } from './placeRows'
 import { FIT, hasGoodMatch, mergeRanked, MOST_SERIES, rankSeries } from './rank'
 import type { Press, Row } from './rows'
 import { bestRow, otherTitle, seriesRow, useNextChapter } from './seriesRows'
 import type { Doer } from './useDoer'
+import type { Work } from './useRunner'
 import { vocabulary } from './words'
 
 /** One series is asked about once the typing has rested this long. */
@@ -31,7 +32,7 @@ const REST = 150
 export interface Hands {
   doer: Doer
   go: (press: Extract<Press, { to: string }>) => void
-  work: (key: string, run: () => Promise<ActionDone | void>) => void
+  work: Work
   start: (key: string, action: PaletteAction, choice?: string) => void
   openTitle: (item: RecommendationItem) => void
   /** Enter on the row that waits for the catalogue. */
@@ -90,9 +91,9 @@ export function useRows(typed: string, navItems: readonly NavItem[], waiting: Wa
     (of: SeriesDto) =>
       work(`series-${of.id}`, async () => {
         const found = await queryClient.fetchQuery(continueReadingQuery(of.id))
-        go({ to: found ? `/read/${found.chapterId}` : `/series/${of.id}` })
+        return { to: found ? `/read/${found.chapterId}` : `/series/${of.id}` }
       }),
-    [work, go, queryClient],
+    [work, queryClient],
   )
 
   const merged = useMemo(() => {

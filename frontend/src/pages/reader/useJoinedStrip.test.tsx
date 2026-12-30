@@ -6,7 +6,7 @@ import { i18n } from '@lingui/core'
 import { makeManifest } from '../../../.storybook/mocks/entry/fixtures'
 import { StoryProviders } from '../../../.storybook/StoryProviders'
 import type { ReaderManifest } from '../../api/reader'
-import { getSitting, resetSitting } from '../../lib/sitting'
+import { getSitting, reconcileSitting, resetSitting } from '../../lib/sitting'
 
 const seen = vi.hoisted(() => ({ bank: 0 }))
 vi.mock('./useReadingClock', async (original) => {
@@ -33,6 +33,7 @@ vi.mock('./usePageUrls', async (original) => {
 })
 
 import ReaderPage from './ReaderPage'
+import { joinedStartOf } from './useJoinedStrip'
 import { setProgressDebounceForTest } from './useReaderProgress'
 
 const PAGES = 6
@@ -69,6 +70,8 @@ let writes: Write[]
 let manifests: Record<number, ReaderManifest>
 let recaps: Record<number, unknown>
 let gone: Record<number, unknown>
+/** While set, a position written for this chapter waits. */
+let stuck: { chapter: number; until: Promise<void> } | null
 let path: string
 let root: Root
 let host: HTMLDivElement
@@ -81,6 +84,7 @@ beforeEach(() => {
   writes = []
   recaps = {}
   gone = {}
+  stuck = null
   seen.bank = 0
   manifests = { 5: chapter(5, { resumePage: 2 }), 6: chapter(6), 7: chapter(7) }
   setProgressDebounceForTest(20, 20)
@@ -91,6 +95,7 @@ beforeEach(() => {
     if (!id) return json({}, 404)
     if (rest === '/progress') {
       writes.push({ chapter: Number(id), ...JSON.parse(String(init?.body)) })
+      if (stuck?.chapter === Number(id)) await stuck.until
       return json({})
     }
     if (rest === '/recap') return json(recaps[Number(id)] ?? { page: null, offset: null })
@@ -153,6 +158,14 @@ const toEndOf5 = async () => {
   await until(() => expect(parts()).toEqual([5, 6]))
 }
 
+it('starts a joined chapter below its banner, whatever the recap says', () => {
+  expect(joinedStartOf(1, 0, null)).toBeNull()
+  expect(joinedStartOf(1, 0.4, null)).toEqual({ page: 1, cut: 0.4, recap: false })
+  expect(joinedStartOf(1, 0.4, { page: 0, offset: 0.5 })).toEqual({ page: 1, cut: 0.4, recap: true })
+  expect(joinedStartOf(1, 0.4, { page: 1, offset: 0.1 })).toEqual({ page: 1, cut: 0.4, recap: true })
+  expect(joinedStartOf(1, 0.4, { page: 3, offset: 0.1 })).toEqual({ page: 3, cut: 0.1, recap: true })
+})
+
 describe('the joined strip', () => {
   it('finishes the chapter above and opens the next where the middle is', async () => {
     await toEndOf5()
@@ -186,6 +199,29 @@ describe('the joined strip', () => {
     // Moving inside it is reading it again.
     await middleOn(5, 3)
     await until(() => expect(writes.at(-1)).toMatchObject({ chapter: 5, pageIndex: 3 }))
+  })
+
+  it('writes nothing newer for a chapter while an older position of it is still on its way', async () => {
+    await toEndOf5()
+    await middleOn(6, 0)
+    await until(() => expect(path).toBe('/read/6'))
+    await middleOn(6, 1)
+    await until(() => expect(writes.at(-1)).toMatchObject({ chapter: 6, pageIndex: 1 }))
+    let land = () => {}
+    stuck = { chapter: 6, until: new Promise((resolve) => (land = resolve)) }
+    writes = []
+    await middleOn(5, 5)
+    await until(() => expect(path).toBe('/read/5'))
+    await until(() => expect(writes.map((write) => write.chapter)).toEqual([6]))
+    await middleOn(6, 2)
+    await until(() => expect(path).toBe('/read/6'))
+    await middleOn(6, 3)
+    await until(() => expect(badge()).toBe(`Page 4 of ${PAGES}`))
+    await rest(120)
+    expect(writes.filter((write) => write.chapter === 6)).toHaveLength(1)
+    stuck = null
+    await act(async () => land())
+    await until(() => expect(writes.at(-1)).toMatchObject({ chapter: 6, pageIndex: 3 }))
   })
 
   it('lets the chapter above go three screens in, with the page on the screen in its place', async () => {
@@ -262,6 +298,44 @@ describe('the joined strip', () => {
     await until(() => expect(path).toBe('/read/5'))
     expect(inBar()).toBe('1 of 2 series')
     expect(getSitting().sitting).toMatchObject({ done: [5], current: 6 })
+  })
+
+  it('takes the joined chapter away again when it was read elsewhere, until it has been scrolled into', async () => {
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await startSitting()
+    await middleOn(5, 4)
+    await until(() => expect(parts()).toEqual([5, 6]))
+    const leave = () => act(async () => reconcileSitting([6, 20], { left: [{ chapterId: 20, page: 0, pageCount: 0 }], read: [6] }))
+    await leave()
+    await until(() => expect(parts()).toEqual([5]))
+    expect(badge()).toBe(`Page 5 of ${PAGES}`)
+  })
+
+  it('does not finish a chapter of a sitting that was only opened at its last page', async () => {
+    manifests[4] = chapter(4)
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await startSitting()
+    // Turning back out of its first page opens 5 at its end, as the tile of its last page does.
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await act(async () =>
+      root.render(
+        <StoryProviders router={{ path: '/read/:chapterId', initialEntries: [`/read/5?page=${PAGES}`] }}>
+          <Where />
+          <ReaderPage />
+        </StoryProviders>,
+      ),
+    )
+    await until(() => expect(badge()).toBe(last))
+    await rest(120)
+    expect(inBar()).toBe('1 of 2 series')
+    expect(writes.filter((write) => write.chapter === 5)).toEqual([])
+    expect(getSitting().sitting?.done).toEqual([])
+    // Moving in it and reaching the end again is reading it.
+    await middleOn(5, 3)
+    await until(() => expect(badge()).toBe(`Page 4 of ${PAGES}`))
+    await middleOn(5, 5)
+    await until(() => expect(getSitting().sitting?.done).toEqual([5]))
   })
 
   it('goes on with the next series of a sitting when the next chapter cannot be opened', async () => {

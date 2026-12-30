@@ -17,7 +17,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { ListError, SkeletonRows } from '../ui/ListState'
 import { Note } from '../ui/Note'
 import { SearchInput } from '../ui/SearchInput'
-import type { ActionDone, PaletteAction } from './paletteActions'
+import type { PaletteAction } from './paletteActions'
 import { PaletteFoot } from './PaletteFoot'
 import { PaletteRows } from './PaletteRows'
 import type { Waiting } from './placeRows'
@@ -25,6 +25,7 @@ import { moved, optionId, type MoveKey, type Part, type Place, type Press, type 
 import { backgroundRows, rateRows } from './steps'
 import type { Doer } from './useDoer'
 import { useRows } from './useRows'
+import type { Work } from './useRunner'
 
 export interface PaletteBodyProps {
   navItems: readonly NavItem[]
@@ -36,7 +37,7 @@ export interface PaletteBodyProps {
   doer: Doer
   busy: string | null
   failure: string | null
-  work: (key: string, run: () => Promise<ActionDone | void>) => void
+  work: Work
   forgetFailure: () => void
   go: (press: Extract<Press, { to: string }>) => void
   openTitle: (item: RecommendationItem) => void
@@ -82,7 +83,7 @@ export function PaletteBody({
   const { i18n } = useLinguiRender()
   const label = useLabel()
   const { precision } = useRatingFormat()
-  const { background, setBackground, backgrounds } = useThemeChoice()
+  const { background, setBackground, previewBackground, backgrounds } = useThemeChoice()
   const [text, setText] = useState(startWith)
   // The letter shows first, the results for it right after.
   const searched = useDeferredValue(text)
@@ -158,7 +159,8 @@ export function PaletteBody({
   let choice = choiceMade?.scope === scope ? choiceMade : null
   if (!choice && !unsettled && rows.length > 0) {
     // Kept from the first list for these words, so that whatever arrives later doesn't take its place.
-    const index = Math.max(0, rows.findIndex((row) => 'now' in row && row.now))
+    // A step starts on what is set now, until something is typed.
+    const index = typed ? 0 : Math.max(0, rows.findIndex((row) => 'now' in row && row.now))
     choice = { scope, key: rows[index].key, part: rows[index].parts[0].id, index }
     setChoice(choice)
   }
@@ -264,14 +266,14 @@ export function PaletteBody({
   // The background of the chosen row is there to be looked at. Leaving without choosing puts the old one back.
   const shownGround = step?.kind === 'background' && chosen?.look === 'ground' ? chosen.option.id : null
   useEffect(() => {
-    if (opened && shownGround) setBackground(shownGround)
-  }, [opened, shownGround, setBackground])
+    if (opened && shownGround) previewBackground(shownGround)
+  }, [opened, shownGround, previewBackground])
   useEffect(() => {
     if (step?.kind !== 'background' || !opened) return
     return () => {
-      if (!keeps.current) setBackground(step.before)
+      if (!keeps.current) previewBackground(step.before)
     }
-  }, [step, opened, setBackground])
+  }, [step, opened, previewBackground])
 
   useLayoutEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0

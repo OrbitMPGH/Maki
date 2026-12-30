@@ -71,7 +71,7 @@ function StatefulToolbar(props: FlatProps) {
         onNextChapter: props.onNextChapter,
       }}
       zoom={{ level: props.zoom, max: props.zoomMax, onIn: props.onZoomIn, onOut: props.onZoomOut, onReset: props.onZoomReset }}
-      bookmark={{ on: props.bookmarked, disabled: props.bookmarkDisabled, onToggle: props.onToggleBookmark }}
+      bookmark={{ on: props.bookmarked, disabled: props.bookmarkDisabled, offline: props.bookmarkDisabled, onToggle: props.onToggleBookmark }}
       notes={{ count: props.noteCount, open: props.notesOpen, onToggle: props.onToggleNotes }}
       enhance={{ server: props.serverEnhancing ?? false, phase: null }}
       autoScroll={props.autoScroll}

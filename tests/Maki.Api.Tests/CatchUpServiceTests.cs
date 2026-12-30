@@ -348,6 +348,20 @@ public sealed class CatchUpServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_chapter_read_since_is_read_even_when_its_file_is_gone()
+    {
+        var id = Series("Series", read: 2, readOn: 1);
+        var third = Chapter(id, 3, arrived: null);
+        var fourth = Chapter(id, 4);
+        Progress(id, third, day: 2);
+
+        var left = await LeftAsync([third, fourth]);
+
+        Assert.Equal([fourth], left.Left.Select(c => c.ChapterId));
+        Assert.Equal([third], left.Read);
+    }
+
+    [Fact]
     public async Task Chapters_of_a_file_that_does_not_split_are_read_as_one()
     {
         var id = _db.SeedSeries("Volumes");
@@ -379,6 +393,15 @@ public sealed class CatchUpServiceTests : IDisposable
 
         var chapter = Assert.Single(Assert.Single(await ListAsync()).Chapters);
         Assert.Equal((second, 2m, 4m), (chapter.ChapterId, chapter.Number, chapter.EndNumber));
+
+        // They came after chapter 1 was read, and Home counts them without opening the file.
+        using (var db = _db.NewContext())
+        {
+            db.ChapterFiles.Single(f => f.Id == file).DateAdded = Day(5);
+            db.SaveChanges();
+        }
+
+        Assert.Equal(3, (await CountAsync())!.NewChapters);
     }
 
     [Fact]

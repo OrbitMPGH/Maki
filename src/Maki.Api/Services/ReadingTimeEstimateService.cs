@@ -84,18 +84,19 @@ public class ReadingTimeEstimateService(MakiDbContext db)
         }
 
         var seriesIds = readerModes.Keys.ToList();
-        var own = (await TimedChapters()
-                .Where(x => seriesIds.Contains(x.SeriesId))
-                .Select(x => new { x.SeriesId, x.UpdatedAt, x.ReadSeconds })
+        var timed = TimedChapters();
+        var own = (await db.Series
+                .Where(s => seriesIds.Contains(s.Id))
+                .SelectMany(s => timed.Where(x => x.SeriesId == s.Id).OrderByDescending(x => x.UpdatedAt).Take(MaximumSamples))
+                .Select(x => new { x.SeriesId, x.ReadSeconds })
                 .ToListAsync(ct))
-            .ToLookup(x => x.SeriesId);
+            .ToLookup(x => x.SeriesId, x => x.ReadSeconds);
         var paces = new Dictionary<int, ReadingPace>();
         var general = new Dictionary<bool, ReadingPace?>();
         foreach (var (seriesId, mode) in readerModes)
         {
             var scrolling = mode == ReaderPrefsSpec.ModeVertical;
-            var samples = own[seriesId].OrderByDescending(x => x.UpdatedAt).Take(MaximumSamples).Select(x => x.ReadSeconds).ToList();
-            if (PaceOf(samples, scrolling, seriesSpecific: true) is not { } pace)
+            if (PaceOf([.. own[seriesId]], scrolling, seriesSpecific: true) is not { } pace)
             {
                 if (!general.TryGetValue(scrolling, out var shared))
                 {

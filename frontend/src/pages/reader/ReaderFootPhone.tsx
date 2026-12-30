@@ -152,7 +152,10 @@ export default function ReaderFootPhone({
           aria-pressed={bookmark.on}
           aria-disabled={bookmark.disabled || undefined}
           // A finger gets no tooltip, so the press says why.
-          onClick={bookmark.disabled ? () => notifications.show({ message: t`Bookmarks need a connection` }) : bookmark.onToggle}
+          onClick={() => {
+            if (bookmark.offline) notifications.show({ message: t`Bookmarks need a connection` })
+            else if (!bookmark.disabled) bookmark.onToggle()
+          }}
         />
         <Tool
           icon={

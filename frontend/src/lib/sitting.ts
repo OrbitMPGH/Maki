@@ -173,7 +173,8 @@ export interface SittingStop {
 
 /**
  * The chapter after `chapterId`: the next one further down the list, or the first one left when it was
- * the last. `usable` leaves out what can't be opened now.
+ * the last. A chapter that isn't `usable` can't be opened now: it ends its series' part, as a missing
+ * number does, so that nothing is passed over without a word.
  */
 export function nextInSitting(
   { sitting, passed }: SittingState,
@@ -184,12 +185,19 @@ export function nextInSitting(
   let here = false
   let first: SittingStop | null = null
   for (const series of sitting.series) {
+    let before = series.chapters.some((c) => c.id === chapterId)
     for (const chapter of series.chapters) {
       if (chapter.id === chapterId) {
         here = true
+        before = false
         continue
       }
-      if (!isLeft(sitting, chapter.id) || passed.includes(series.id) || !usable(chapter.id)) continue
+      if (!isLeft(sitting, chapter.id) || passed.includes(series.id)) continue
+      if (!usable(chapter.id)) {
+        // One before the chapter on screen has been passed already.
+        if (before) continue
+        break
+      }
       if (here) return { series, chapter }
       first ??= { series, chapter }
     }
@@ -263,13 +271,15 @@ export const askedOf = (sitting: Sitting, open: number | null = null) =>
 
 /**
  * Takes in what the server says about the chapters in `asked`. One read elsewhere drops out. One that is
- * gone ends its series' part, as a missing number does.
+ * gone ends its series' part, as a missing number does; with unread ones after it, the end no longer
+ * says that nothing is left.
  */
 export function reconcileSitting(asked: number[], { left, read: readSince }: SittingAnswer): void {
   const { sitting } = state
   if (!sitting) return
   const pages = new Map(left.map((c) => [c.chapterId, c]))
   let changed = false
+  let { whole } = sitting
   const series = sitting.series
     .map((s) => {
       const chapters: SittingChapter[] = []
@@ -279,7 +289,8 @@ export function reconcileSitting(asked: number[], { left, read: readSince }: Sit
         if (!isLeft(sitting, chapter.id) || !asked.includes(chapter.id)) {
           chapters.push(chapter)
         } else if (at) {
-          if (!ended) chapters.push(at.page === chapter.page && at.pageCount === chapter.pageCount ? chapter : { ...chapter, page: at.page, pageCount: at.pageCount })
+          if (ended) whole = false
+          else chapters.push(at.page === chapter.page && at.pageCount === chapter.pageCount ? chapter : { ...chapter, page: at.page, pageCount: at.pageCount })
         } else if (!readSince.includes(chapter.id)) {
           ended = true
         }
@@ -289,7 +300,7 @@ export function reconcileSitting(asked: number[], { left, read: readSince }: Sit
       return { ...s, chapters }
     })
     .filter((s) => s.chapters.length > 0)
-  if (changed) set({ sitting: { ...sitting, series } })
+  if (changed) set({ sitting: { ...sitting, series, whole } })
 }
 
 /** A chapter that turned out to be unreadable: like one that is gone, it ends its series' part. */

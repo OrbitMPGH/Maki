@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../api/client'
 import {
@@ -13,7 +13,7 @@ import {
 } from '../../api/reader'
 import { serverChapterLabel } from '../../format'
 import { announce } from '../../lib/announce'
-import { dropUnreadable, finishChapter } from '../../lib/sitting'
+import { dropUnreadable, inSitting, useSitting } from '../../lib/sitting'
 import { settleQueuedProgress } from '../../pwa/progressQueue'
 import ChapterDivider from './ChapterDivider'
 import { CREDITS_MIN_PAGES, creditWindow, tailCut } from './creditWindow'
@@ -46,6 +46,13 @@ export interface JoinedStart {
 }
 
 export type JoinedStarts = ReadonlyMap<number, JoinedStart>
+
+/** Below the credit pages, the banner in the first page shown, and the recap where that is skipped. */
+export function joinedStartOf(first: number, headOffset: number, recap: { page: number; offset: number } | null): JoinedStart | null {
+  if (!recap) return headOffset > 0 ? { page: first, cut: headOffset, recap: false } : null
+  if (recap.page > first) return { page: recap.page, cut: recap.offset, recap: true }
+  return { page: first, cut: Math.max(headOffset, recap.page === first ? recap.offset : 0), recap: true }
+}
 
 type Edges = Pick<CreditsVisit, 'head' | 'tail' | 'cut'>
 
@@ -136,16 +143,26 @@ export function useJoinedStrip({
   const [waited, setWaited] = useState<number | null>(null)
 
   const open = vertical && !atEnd && resumedFor === chapterId && manifest?.chapterId === chapterId
+  const kept = useRef(new Map<number, Kept>())
+  // The chapter below was read elsewhere or is gone since it was joined, so the sitting goes on with another
+  // one. Once it has been scrolled into it stays.
+  const { sitting } = useSitting()
+  const overtaken =
+    linkState !== null &&
+    linkState.upper === chapterId &&
+    !kept.current.has(linkState.lower) &&
+    inSitting(sitting, chapterId) &&
+    !inSitting(sitting, linkState.lower)
   const holds =
     linkState !== null &&
     open &&
+    !overtaken &&
     (linkState.lower === chapterId || (linkState.upper === chapterId && prefs.autoNextChapter))
   const link = holds ? linkState : null
   useEffect(() => {
     if (linkState && !holds) setLink(null)
   }, [linkState, holds])
 
-  const kept = useRef(new Map<number, Kept>())
   /** The chapters finished by crossing out of them, with the read count that made: their page lists are older than that. */
   const finished = useRef(new Map<number, number>())
   if (open && manifest) kept.current.set(chapterId, { core, manifest, edges })
@@ -253,11 +270,11 @@ export function useJoinedStrip({
       return
     }
     const recapEnd = skips && recap?.page != null && recap.page <= window.last ? recap : null
-    const start: JoinedStart | null = recapEnd
-      ? { page: Math.max(window.first, recapEnd.page!), cut: recapEnd.page! >= window.first ? (recapEnd.offset ?? 0) : 0, recap: true }
-      : credits && credits.headOffset > 0 && credits.headOffset < 1
-        ? { page: window.first, cut: credits.headOffset, recap: false }
-        : null
+    const start = joinedStartOf(
+      window.first,
+      credits && credits.headOffset < 1 ? credits.headOffset : 0,
+      recapEnd && { page: recapEnd.page!, offset: recapEnd.offset ?? 0 },
+    )
     setStarts((all) => {
       const held = new Map([...all].filter(([key]) => key === chapterId))
       if (start && (start.cut > 0 || start.page > window.first)) held.set(id, start)
@@ -392,7 +409,8 @@ export function useStripCrossing({
 }) {
   /** The chapter asked for. The address takes a draw to follow, and the strip may report again before it. */
   const entering = useRef<number | null>(null)
-  useEffect(() => {
+  // A layout effect: the strip reports again from an effect of its own, which would find it still set.
+  useLayoutEffect(() => {
     entering.current = null
   }, [chapterId])
 
@@ -412,7 +430,6 @@ export function useStripCrossing({
     void saveLeaving({ complete: down })
     const seriesReadCount = manifest.seriesReadCount + (finishes && !manifest.completed ? 1 : 0)
     if (finishes) finished.current.set(chapterId, seriesReadCount)
-    if (down && !holdingProgress()) finishChapter(chapterId)
     const adopted = adopt(
       id,
       {

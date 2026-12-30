@@ -115,6 +115,26 @@ it('takes out what was read elsewhere, ends a part at a chapter that is gone, an
   // 21 is gone, and 22 comes after it.
   expect(getSitting().sitting?.series.map((s) => [s.id, s.chapters.map((c) => c.id)])).toEqual([[1, [11]], [3, [31]]])
   expect(secondsOf(getSitting().sitting!.series[1].chapters)).toBe(450)
+  // It could still be read, so the end can't say that nothing is left.
+  expect(getSitting().sitting?.whole).toBe(false)
+})
+
+it('still has everything in it when a series is gone whole', () => {
+  startSitting(series(), true)
+  enterChapter(11)
+  reconcileSitting(askedOf(getSitting().sitting!, 11), {
+    left: [12, 31].map((chapterId) => ({ chapterId, page: 0, pageCount: 0 })), read: [],
+  })
+  expect(getSitting().sitting).toMatchObject({ whole: true, series: [{ id: 1 }, { id: 3 }] })
+})
+
+it('ends a series at a chapter that is not on this device, and goes on with the next one', () => {
+  startSitting(series(), true)
+  const without = (...ids: number[]) => (id: number) => !ids.includes(id)
+  expect(nextInSitting(getSitting(), 11, without(12))?.chapter.id).toBe(21)
+  expect(nextInSitting(getSitting(), 12, without(21))?.chapter.id).toBe(31)
+  // One before the chapter on screen has been passed already.
+  expect(nextInSitting(getSitting(), 22, without(21))?.chapter.id).toBe(31)
 })
 
 it('ends a part at a chapter that can\'t be opened', () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { flushProgress, readerCreditsQuery, type ReaderManifest } from '../../api/reader'
+import { finishChapter } from '../../lib/sitting'
 import { warmChapter } from '../../lib/warmChapter'
 import { useHeldPicture } from './heldPicture'
 import { creditWindow } from './creditWindow'
@@ -52,7 +53,7 @@ export function useChapterChange({
   holdCompletion,
   clock,
   stripOffset,
-  settleProgress,
+  handOverProgress,
   holdingProgress,
   invalidateProgress,
   ahead,
@@ -74,7 +75,7 @@ export function useChapterChange({
   holdCompletion: boolean
   clock: ReadingClock
   stripOffset: number | undefined
-  settleProgress: () => Promise<void>
+  handOverProgress: (write: () => Promise<void>) => Promise<void>
   holdingProgress: () => boolean
   invalidateProgress: (seriesId: number) => void
   /** What follows by the chapter's own page list, and by the end screen's live answer while that is up. */
@@ -97,6 +98,8 @@ export function useChapterChange({
     }
   }, [])
   const {
+    resumedFor,
+    peekFor,
     atEnd,
     setAtEnd,
     setEndChapter,
@@ -136,8 +139,12 @@ export function useChapterChange({
       // Same gate as the position writer: before the resume lands, `page` is 0 and not a position.
       // A chapter still held where it was opened (an asked page, or its end after turning back into
       // it) is left without a write, so passing through it never completes it.
-      if (!manifest || !tracking || (!finished && holdingProgress())) return null
+      if (!manifest) return null
       const done = complete || finished
+      const held = !finished && (tracking ? holdingProgress() : peekFor === manifest.chapterId)
+      // Incognito too, where nothing is written but the sitting still goes on.
+      if (done && !held && resumedFor === manifest.chapterId) finishChapter(manifest.chapterId)
+      if (!tracking || held) return null
       // Banked time belongs to the chapter being left, and the next chapter's clock starts
       // from nothing, so it has to go out with this write or it is lost.
       const seconds = clock.take()
@@ -145,10 +152,9 @@ export function useChapterChange({
       const at = done ? pageCount - 1 : recordedTo
       // Where in a tall slice the reader left it, or going back a chapter would reopen it at the slice's top.
       const offset = done ? undefined : liveStripOffset(stripTracker, recordedTo, stripOffset)
-      // The chain keeps running after navigating, so the position still lands, and
-      // settle-then-flush stays in order.
-      const flushed = (async () => {
-        await settleProgress()
+      // The chain keeps running after navigating, so the position still lands, and what is
+      // written after going back into this chapter stays behind it.
+      const flushed = handOverProgress(async () => {
         const completed = done || (holdCompletion ? false : undefined)
         // Nothing resends this write once the reader has moved on, so a failure (a Wi-Fi blip, a
         // server restart) gets one more try. Without the seconds, which may have been counted.
@@ -158,7 +164,7 @@ export function useChapterChange({
           await flushProgress(leftId, seriesId, at, completed, undefined, pageCount, offset).catch(() => {})
         })
         invalidateProgress(seriesId)
-      })()
+      })
       return Promise.race([flushed, new Promise<void>((resolve) => setTimeout(resolve, FLUSH_WAIT_MS))])
     },
     [
@@ -171,9 +177,11 @@ export function useChapterChange({
       recordedTo,
       stripTracker,
       stripOffset,
-      settleProgress,
+      handOverProgress,
       holdCompletion,
       invalidateProgress,
+      peekFor,
+      resumedFor,
     ],
   )
 

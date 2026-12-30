@@ -1,16 +1,14 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { plural, t } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { askCatchUpLeft } from '../../api/home'
 import type { ReaderManifest } from '../../api/reader'
-import { useAuth } from '../../auth/AuthProvider'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { serverChapterLabel } from '../../format'
 import { useConnectivity } from '../../lib/connectivity'
 import {
   addReadingTime,
   askedOf,
-  bindSitting,
   endSitting,
   enterChapter,
   finishChapter,
@@ -66,7 +64,9 @@ export function useReaderSitting({
   besideId,
   chapterOpen,
   page,
-  readThrough,
+  atLastPage,
+  finished,
+  peeked,
   atEnd,
   paused,
   autoScrolling,
@@ -80,8 +80,12 @@ export function useReaderSitting({
   chapterOpen: boolean
   /** The furthest page on screen. */
   page: number
-  /** The last page was reached, on the condition that completes the chapter. */
-  readThrough: boolean
+  /** The page on record is the last one, on the condition that completes the chapter. */
+  atLastPage: boolean
+  /** The end was reached and the chapter is written as read. */
+  finished: boolean
+  /** Opened at a page it was sent to, only to be looked at. */
+  peeked: boolean
   atEnd: boolean
   /** Something covers the page, so nothing is being read. */
   paused: boolean
@@ -90,7 +94,6 @@ export function useReaderSitting({
   ahead: NextStop | null
 }): { status: ReactNode; footStatus: ReactNode; stripNext: { hasNext: boolean; label: string | null } } {
   const { i18n } = useLingui()
-  bindSitting(useAuth().me?.id ?? null)
   const { sitting } = useSitting()
   const offline = useConnectivity() === 'offline'
   // Looking back from the chapter below into one that is finished is still part of it.
@@ -120,9 +123,18 @@ export function useReaderSitting({
   useEffect(() => {
     if (chapterOpen) enterChapter(chapterId)
   }, [chapterOpen, chapterId, incognito])
+  // Finished when the reader's own writes say so. One opened at its last page (a one-page chapter, or one
+  // turned back into) has written nothing yet; leaving it forward finishes it, see `saveLeaving`.
+  const opened = useRef<{ chapterId: number; page: number; moved: boolean } | null>(null)
   useEffect(() => {
-    if (chapterOpen && readThrough) finishChapter(chapterId)
-  }, [chapterOpen, readThrough, chapterId, incognito])
+    if (!chapterOpen) {
+      opened.current = null
+      return
+    }
+    if (opened.current?.chapterId !== chapterId) opened.current = { chapterId, page, moved: false }
+    else if (opened.current.page !== page) opened.current.moved = true
+    if (finished || (atLastPage && (opened.current.moved || (atEnd && !peeked)))) finishChapter(chapterId)
+  }, [chapterOpen, chapterId, page, atLastPage, finished, atEnd, peeked, incognito])
 
   // A list read to its end is over once the reader is left.
   useEffect(

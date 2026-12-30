@@ -288,6 +288,10 @@ export function useServerEnhance(
   const besideKey = besideScope === null ? '' : beside!.pages.slice(0, MAX_PAGES).join(',')
   const lookedAt = useRef(new Set<string>())
   useEffect(() => {
+    // A chapter that has left the strip is asked about again when it comes back.
+    for (const key of lookedAt.current) {
+      if (!scopesRef.current.includes(key.slice(0, key.lastIndexOf('|')))) lookedAt.current.delete(key)
+    }
     if (besideScope === null || besideId === null || !besideModel || besideVersion === undefined || !besideKey) return
     for (const page of besideKey.split(',').map(Number)) {
       const key = `${besideScope}|${page}`

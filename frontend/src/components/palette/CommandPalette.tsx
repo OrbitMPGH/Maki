@@ -83,16 +83,6 @@ export function CommandPaletteModal({ navItems, waiting = NOTHING_WAITS, opened,
 
   // Opened again while it still fades out, it starts anew too.
   const [opening, setOpening] = useState(0)
-  const { busy, failure, work, forget } = useRunner(opened, opening, onClose)
-  const [wasOpened, setWasOpened] = useState(opened)
-  if (wasOpened !== opened) {
-    setWasOpened(opened)
-    if (opened) {
-      setOpening(opening + 1)
-      forget()
-    }
-  }
-
   // Discover's window opens once this one has gone, or the two would share the focus.
   const next = useRef<RecommendationItem | null>(null)
   const later = useRef<number>(undefined)
@@ -112,6 +102,16 @@ export function CommandPaletteModal({ navItems, waiting = NOTHING_WAITS, opened,
       onClose()
     },
   })
+  const { busy, failure, work, forget } = useRunner(opened, opening, onClose, go)
+  const [wasOpened, setWasOpened] = useState(opened)
+  if (wasOpened !== opened) {
+    setWasOpened(opened)
+    if (opened) {
+      setOpening(opening + 1)
+      forget()
+    }
+  }
+
   const exited = useCallback(() => {
     const item = next.current
     next.current = null

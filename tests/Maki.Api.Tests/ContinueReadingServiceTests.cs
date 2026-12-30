@@ -407,6 +407,19 @@ public class ContinueReadingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Up_to_a_whole_volume_is_every_volume_up_to_it()
+    {
+        var seriesId = _db.SeedSeries();
+        var one = SeedVolume(seriesId, 1);
+        var two = SeedVolume(seriesId, 2);
+        var three = SeedVolume(seriesId, 3);
+        SeedVolume(seriesId, 4);
+        Read(seriesId, one);
+
+        Assert.Equal([two, three], (await ByNumber(seriesId, 3, upTo: true))!.UnreadUpTo!);
+    }
+
+    [Fact]
     public async Task A_number_prefers_the_copy_on_disk_in_the_language_read()
     {
         var seriesId = _db.SeedSeries();

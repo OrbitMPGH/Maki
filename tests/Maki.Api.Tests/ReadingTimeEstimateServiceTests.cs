@@ -91,7 +91,8 @@ public class ReadingTimeEstimateServiceTests : IDisposable
         var strips = _db.SeedSeries("Strips", configure: s => s.Type = SeriesTypes.Manhwa);
         var pagedTarget = _db.SeedSeries("Paged target", configure: s => s.Type = SeriesTypes.Manga);
         var stripTarget = _db.SeedSeries("Strip target", configure: s => s.Type = SeriesTypes.Manhwa);
-        SeedTimedChapters(timed, 120, 180, 240);
+        // More than the pace looks back over: the oldest ones are slow, and must not count.
+        SeedTimedChapters(timed, [.. Enumerable.Repeat(900, 120), .. Enumerable.Repeat(120, 100)]);
         SeedTimedChapters(strips, 600, 600, 620);
         var modes = new Dictionary<int, string>
         {

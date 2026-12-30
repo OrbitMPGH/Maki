@@ -540,9 +540,13 @@ export interface ContinuePoint {
 export const continueReadingQuery = (seriesId: number) =>
   queryOptions({
     queryKey: readerContinueKey(seriesId),
-    // Nothing left to read is an empty answer, which a query takes for a failure.
+    // Nothing left to read is an empty answer, which a query takes for a failure. A lost connection stays a
+    // failure, or it would read as nothing left.
     queryFn: async () =>
-      (await api<ContinuePoint | null>(`/reader/series/${seriesId}/continue`).catch(() => null)) ?? null,
+      (await api<ContinuePoint | null>(`/reader/series/${seriesId}/continue`).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      })) ?? null,
     meta: { silent: true },
   })
 
