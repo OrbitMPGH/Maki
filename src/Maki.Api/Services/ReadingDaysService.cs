@@ -128,16 +128,22 @@ public class ReadingDaysService(MakiDbContext db, IUserSettingsStore userSetting
     private async Task<Dictionary<DateOnly, int>> PagesAsync(
         int userId, DateTime utcStart, DateTime utcEnd, TimeZoneInfo zone, CancellationToken ct)
     {
-        var visible = (await db.Series.AsNoTracking()
-                .Where(s => s.Incognito != IncognitoMode.Full)
-                .Select(s => s.Id)
-                .ToListAsync(ct))
-            .ToHashSet();
         var rows = await db.ChapterProgress.AsNoTracking().IgnoreQueryFilters()
             .Where(p => p.UserId == userId && !p.Watched && p.PageCount > 0 &&
                         p.UnreadAt == null && p.ReadSeconds > 0 && p.UpdatedAt >= utcStart && p.UpdatedAt < utcEnd)
             .Select(p => new { p.SeriesId, p.Completed, p.PageCount, p.PageIndex, p.UpdatedAt })
             .ToListAsync(ct);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = rows.Select(p => p.SeriesId).Distinct().ToList();
+        var visible = (await db.Series.AsNoTracking()
+                .Where(s => ids.Contains(s.Id) && s.Incognito != IncognitoMode.Full)
+                .Select(s => s.Id)
+                .ToListAsync(ct))
+            .ToHashSet();
         return rows
             .Where(p => visible.Contains(p.SeriesId))
             .GroupBy(p => DateOnly.FromDateTime(Local(p.UpdatedAt, zone)))

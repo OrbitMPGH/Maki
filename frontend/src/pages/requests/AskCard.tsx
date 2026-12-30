@@ -22,8 +22,14 @@ const PICKS = 3
 /** Enough to still have three once those somebody asked for are out. */
 const CANDIDATES = 12
 
+interface PicksProps {
+  requests: readonly SeriesRequest[] | undefined
+  /** Your requests could not be read, so there is no telling what you already asked for. */
+  failed: boolean
+}
+
 /** The top of a member's Requests page: a field that searches the catalogue, and three picks to ask for. */
-export function AskCard({ requests }: { requests: readonly SeriesRequest[] | undefined }) {
+export function AskCard({ requests, failed }: PicksProps) {
   const { t } = useLingui()
   const navigate = useNavigate()
   const titleId = useId()
@@ -51,19 +57,19 @@ export function AskCard({ requests }: { requests: readonly SeriesRequest[] | und
           onClear={() => setText('')}
         />
       </form>
-      <Picks requests={requests} />
+      <Picks requests={requests} failed={failed} />
     </Panel>
   )
 }
 
 /** The first of Discover's own picks that are not here and that nobody is waiting for. */
-function Picks({ requests }: { requests: readonly SeriesRequest[] | undefined }) {
+function Picks({ requests, failed }: PicksProps) {
   const { t } = useLingui()
   const { data: metadata } = useMetadataSettings()
   const { data: hasLibrary } = useHasLibrary()
   const { data: rootFolders } = useRootFolders()
   const seriesIdFor = useSeriesIdLookup()
-  const enabled = Boolean(metadata?.dumpPresent) && hasLibrary === true
+  const enabled = Boolean(metadata?.dumpPresent) && hasLibrary === true && !failed
   // The empty request is Discover's default one, so this shares its cache there and on the server.
   const picks = useRecommendations({}, enabled)
   const [open, setOpen] = useState<RecommendationItem | null>(null)
@@ -75,7 +81,7 @@ function Picks({ requests }: { requests: readonly SeriesRequest[] | undefined })
     .slice(0, CANDIDATES)
   const asked = useAskedFor(candidates.map((item) => item.providerId))
   const loading = picks.isLoading || asked.isLoading || requests === undefined
-  const shown = loading ? [] : candidates.filter((item) => !asked.data?.[item.providerId]).slice(0, PICKS)
+  const shown = loading || failed ? [] : candidates.filter((item) => !asked.data?.[item.providerId]).slice(0, PICKS)
 
   return (
     <>

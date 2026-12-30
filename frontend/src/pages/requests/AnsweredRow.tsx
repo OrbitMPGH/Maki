@@ -104,8 +104,6 @@ export const AnsweredRow = memo(function AnsweredRow({
                   </Trans>
                 </span>
               </>
-            ) : r.waiting ? (
-              <Plural value={r.waiting} one="# chapter in the queue" other="# chapters in the queue" />
             ) : (
               <Trans>No source has listed a chapter yet</Trans>
             )}

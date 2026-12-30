@@ -90,8 +90,8 @@ public class SeriesRequest : IUserOwned
 
     /// <summary>
     /// When a request an admin kept for later comes back to be decided. Null for any other. Stays set once it
-    /// is back, until somebody answers. <see cref="ResolvedByUserId"/> holds who kept it until the admins are
-    /// told of its return.
+    /// is back, until somebody answers. <see cref="ResolvedAt"/> and <see cref="ResolvedByUserId"/> hold when
+    /// it was kept and by whom, until the admins are told of its return.
     /// </summary>
     public DateTime? ReturnsAt { get; set; }
 
@@ -112,6 +112,7 @@ public class SeriesRequest : IUserOwned
     public decimal? OriginalChapterStart { get; set; }
     public decimal? OriginalChapterEnd { get; set; }
 
+    /// <summary>When it was answered. On one that is still pending: see <see cref="ReturnsAt"/>.</summary>
     public DateTime? ResolvedAt { get; set; }
     public int? ResolvedByUserId { get; set; }
 

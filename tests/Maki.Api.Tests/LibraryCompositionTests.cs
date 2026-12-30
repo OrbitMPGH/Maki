@@ -482,6 +482,13 @@ public sealed class LibraryCompositionTests : IDisposable
                 Title = "Slow", Status = SeriesRequestStatus.Approved,
                 Created = now.AddDays(-10), ResolvedAt = now.AddDays(-10).AddHours(20)
             });
+            // Kept for later, which is no answer.
+            db.SeriesRequests.Add(new SeriesRequest
+            {
+                UserId = admin, Kind = SeriesRequestKind.NewSeries, MetadataProviderId = "4",
+                Title = "Kept", Status = SeriesRequestStatus.Pending,
+                Created = now.AddDays(-10), ResolvedAt = now, ReturnsAt = now.AddMonths(1)
+            });
             // Resolved outside the 90-day window: excluded.
             db.SeriesRequests.Add(new SeriesRequest
             {

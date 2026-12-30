@@ -31,8 +31,7 @@ describe('tabOf', () => {
     const approved = (over: Partial<SeriesRequest>) => tabOf(request(1, { status: 'Approved', seriesId: 9, ...over }), NOW)
     expect(approved({ have: 58, wanted: 220 })).toBe('way')
     expect(approved({ have: 220, wanted: 220 })).toBe('done')
-    // Queued on request though the series' settings don't want them.
-    expect(approved({ kind: 'Chapters', have: 0, wanted: 0, waiting: 5 })).toBe('way')
+    expect(approved({ kind: 'Chapters', have: 1, wanted: 5, waiting: 4 })).toBe('way')
     // Added, and no source has listed a chapter.
     expect(approved({ have: 0, wanted: 0, waiting: 0 })).toBe('way')
     expect(approved({ kind: 'Chapters', have: 0, wanted: 0, waiting: 0 })).toBe('done')

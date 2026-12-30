@@ -2239,6 +2239,12 @@ msgstr "Bu istek zaten farklı bir kök klasöre onaylandı"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "Bu istek daha önce onaylandı ve o seri o zamandan beri silindi. Reddedin ve yeni bir istek isteyin."
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#. English: The chapters of this request were changed in the meantime. Check them, then approve it again.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr ""
+
 #. English: The last chapter can't be lower than the first
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy

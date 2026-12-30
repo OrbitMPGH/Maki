@@ -56,7 +56,7 @@ export interface SeriesRequest {
   contentRating: string | null
   /** Chapters in the range on disk. Null, like the next three, without a series you can open. */
   have: number | null
-  /** Chapters in the range on disk or still to come: all here once `have` reaches it. */
+  /** Chapters in the range on disk or still to come, queued ones included: all here once `have` reaches it. */
   wanted: number | null
   /** Of the missing ones, those in the download queue. */
   waiting: number | null
@@ -66,6 +66,8 @@ export interface SeriesRequest {
   firstChapterNumber?: number | null
   /** Of the missing ones, those released after the answer. They are in `wanted`, and nobody asked for them. */
   newer?: number
+  /** The series is in a folder you can't open. `seriesId` and `queuedCount` are null then. */
+  hidden?: boolean
   /** Everybody who asked, first one first. Only yourself unless you are an admin. */
   people: RequestPerson[]
   /** How many people besides you are on it. */
@@ -172,6 +174,8 @@ export function useApproveSeriesRequest() {
       rootFolderId?: number | null
       monitorNewItems?: string
       note?: string | null
+      /** The range on screen. The server refuses when another admin has changed it since. */
+      seen: { chapterStart: number | null; chapterEnd: number | null }
     }) => apiPost<SeriesRequest>(`/requests/${id}/approve`, body),
     // The card says what went wrong, where it was pressed.
     meta: { silent: true },

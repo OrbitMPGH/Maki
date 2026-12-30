@@ -106,6 +106,25 @@ export const AnotherAdminWasFirst: Story = {
   },
 }
 
+export const RangeChangedMeanwhile: Story = {
+  parameters: {
+    msw: [
+      http.post(api('/requests/:id/approve'), async ({ request }) => {
+        const { seen } = (await request.json()) as { seen?: { chapterStart: number | null; chapterEnd: number | null } }
+        return seen?.chapterStart === 151 && seen.chapterEnd === 203
+          ? HttpResponse.json({ code: 'error.requests.changedMeanwhile', error: 'The chapters were changed' }, { status: 409 })
+          : failWith(500, 'No range was sent')
+      }),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const card = await cardOf(canvas, CROWN)
+    await userEvent.click(await card.findByRole('button', { name: `Download 18: ${CROWN}` }))
+    await expect(await card.findByText('The chapters were changed')).toBeVisible()
+    await expect(card.getByRole('button', { name: `Download 18: ${CROWN}` })).toBeEnabled()
+  },
+}
+
 export const ApproveFails: Story = {
   parameters: { msw: [http.post(api('/requests/:id/approve'), () => failWith(500, 'The disk is full'))] },
   play: async ({ canvas, userEvent }) => {

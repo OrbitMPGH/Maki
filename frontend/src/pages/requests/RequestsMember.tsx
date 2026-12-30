@@ -42,7 +42,7 @@ export function RequestsMember() {
   return (
     <SurfaceFrame pageStyle="operational">
       <PageHeader compact title={t`Requests`} />
-      <AskCard requests={requests} />
+      <AskCard requests={requests} failed={phase === 'error' || phase === 'offline'} />
 
       {phase === 'pending' ? (
         <Panel p={0} className="request-frame request-yours delayed-fallback" aria-hidden>

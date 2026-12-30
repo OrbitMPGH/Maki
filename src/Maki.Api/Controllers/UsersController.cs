@@ -1,3 +1,4 @@
+using System.Data;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
 using Maki.Api.Hubs;
@@ -309,10 +310,14 @@ public class UsersController(
         }
 
         var name = user.UserName ?? string.Empty;
+        // Holds the write lock from here on, or somebody who joins one of this account's requests in between
+        // would lose it with the account.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await SeriesRequestPeople.ForgetAsync(db, user.Id, ct);
         await ChapterNoteCleanup.ForgetAuthorAsync(db, user.Id, ct);
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         snapshots.Evict(id);
         OpdsAccessService.EvictUser(id);
         kavitaUser.Invalidate();

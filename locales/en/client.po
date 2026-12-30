@@ -271,11 +271,6 @@ msgstr "{0, plural, one {# chapter has no number to move.} other {# chapters hav
 msgid "{0, plural, one {# chapter in {y}} other {# chapters in {y}}}"
 msgstr "{0, plural, one {# chapter in {y}} other {# chapters in {y}}}"
 
-#. placeholder {0}: r.waiting
-#: src/pages/requests/AnsweredRow.tsx
-msgid "{0, plural, one {# chapter in the queue} other {# chapters in the queue}}"
-msgstr "{0, plural, one {# chapter in the queue} other {# chapters in the queue}}"
-
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 msgid "{0, plural, one {# chapter moves onto a volume} other {# chapters move onto volumes}}"
@@ -348,6 +343,7 @@ msgstr "{0, plural, one {# chapter, {size}} other {# chapters, {size}}}"
 #: src/pages/activity/DownloadingNow.tsx
 #: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/requests/DecideCard.tsx
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, one {# chapter} other {# chapters}}"
 
@@ -1755,10 +1751,6 @@ msgstr "{chapters, plural, one {Prepare ahead: # chapter} other {Prepare ahead: 
 #: src/pages/stats/diary/DayPanel.tsx
 msgid "{chapters} ch."
 msgstr "{chapters} ch."
-
-#: src/pages/requests/DecideCard.tsx
-msgid "{chapters} chapters"
-msgstr "{chapters} chapters"
 
 #: src/components/needsYou/describe.ts
 msgid "{chapters} of {title}"

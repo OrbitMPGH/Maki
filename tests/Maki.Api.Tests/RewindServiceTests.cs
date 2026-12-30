@@ -633,9 +633,12 @@ public sealed class RewindServiceTests : IDisposable
         // The running year is never new.
         Assert.Equal(["2026-11", "2026-10", "2025-5", "2025"], await New());
 
-        await Service().SavePlayedAsync(Reader, 2026, 11, CancellationToken.None);
-        await Service().SavePlayedAsync(Reader, 2026, 11, CancellationToken.None);
-        await Service().SavePlayedAsync(Reader, 2025, null, CancellationToken.None);
+        await Service().SavePlayedAsync(Reader, 2026, 11, 0, CancellationToken.None);
+        await Service().SavePlayedAsync(Reader, 2026, 11, 0, CancellationToken.None);
+        await Service().SavePlayedAsync(Reader, 2025, null, 0, CancellationToken.None);
+        // Not over yet, so it is still new when it is.
+        await Service().SavePlayedAsync(Reader, 2026, 12, 0, CancellationToken.None);
+        await Service().SavePlayedAsync(Reader, 2026, null, 0, CancellationToken.None);
 
         Assert.Equal("2025,2026-11", _settings.Values[(Reader, SettingKeys.UiRewindPlayed)]);
         Assert.Equal(["2026-10", "2025-5"], await New());

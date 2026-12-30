@@ -233,7 +233,7 @@ public class StatsController(
         await rewind.SaveCardAsync(currentUser.UserId, year, utcOffsetMinutes, update, ct);
         if (update.Page != null || update.Watched == true)
         {
-            await rewind.SavePlayedAsync(currentUser.UserId, year, null, ct);
+            await rewind.SavePlayedAsync(currentUser.UserId, year, null, utcOffsetMinutes, ct);
         }
 
         return NoContent();
@@ -290,14 +290,15 @@ public class StatsController(
 
     /// <summary>The caller played this year or month, so its card on the shelf is no longer new.</summary>
     [HttpPut("rewind/played/{year:int}")]
-    public async Task<IActionResult> RewindPlayed(int year, [FromQuery] int? month, CancellationToken ct)
+    public async Task<IActionResult> RewindPlayed(
+        int year, [FromQuery] int? month, CancellationToken ct, [FromQuery] int utcOffsetMinutes = 0)
     {
-        if (InvalidPeriod(year, month, 0) is { } invalid)
+        if (InvalidPeriod(year, month, utcOffsetMinutes) is { } invalid)
         {
             return invalid;
         }
 
-        await rewind.SavePlayedAsync(currentUser.UserId, year, month, ct);
+        await rewind.SavePlayedAsync(currentUser.UserId, year, month, utcOffsetMinutes, ct);
         return NoContent();
     }
 

@@ -44,6 +44,15 @@ export const Pressable: Story = {
   },
 }
 
+/** An address can name a day from before the grid. Tab still reaches it. */
+export const OlderDaySelected: Story = {
+  args: { selected: '2020-02-01', onPress: fn() },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole('region', { name: 'Reading days' })).toBeVisible()
+    await expect(canvasElement.querySelectorAll('.stats-heatmap-cell[tabindex="0"]')).toHaveLength(1)
+  },
+}
+
 export const NewReader: Story = {
   args: {
     days: [

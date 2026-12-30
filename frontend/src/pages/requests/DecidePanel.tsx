@@ -161,6 +161,9 @@ export function DecidePanel({
       } else {
         setFailure(error)
         setBusy(null)
+        if (error instanceof ApiError && error.code === 'error.requests.changedMeanwhile') {
+          void queryClient.invalidateQueries({ queryKey: ['requests'] })
+        }
       }
     } finally {
       onHold(r.id, false)
@@ -174,6 +177,7 @@ export function DecidePanel({
         rootFolderId: asksFolder ? (folder?.id ?? null) : null,
         monitorNewItems: asksFolder ? monitor : undefined,
         note: note.trim() || null,
+        seen: { chapterStart: r.chapterStart, chapterEnd: r.chapterEnd },
       }),
     )
 

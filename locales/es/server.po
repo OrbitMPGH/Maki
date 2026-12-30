@@ -2241,6 +2241,12 @@ msgstr "Esta solicitud ya se aprobó en una carpeta raíz distinta"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "Esta solicitud se aprobó antes y esa serie se ha eliminado desde entonces. Recházala y pide una nueva solicitud."
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#. English: The chapters of this request were changed in the meantime. Check them, then approve it again.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr ""
+
 #. English: The last chapter can't be lower than the first
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy

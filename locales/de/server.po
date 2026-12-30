@@ -2241,6 +2241,12 @@ msgstr "Diese Anfrage wurde bereits in einen anderen Root-Ordner genehmigt"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "Diese Anfrage wurde bereits genehmigt, aber die Serie wurde seitdem gelöscht. Lehne sie ab und bitte um eine neue Anfrage."
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#. English: The chapters of this request were changed in the meantime. Check them, then approve it again.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr ""
+
 #. English: The last chapter can't be lower than the first
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy

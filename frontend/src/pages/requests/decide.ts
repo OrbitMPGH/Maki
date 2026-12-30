@@ -13,9 +13,8 @@ export function tabOf(r: SeriesRequest, now: number): RequestTab {
   if (r.status === 'Rejected' || r.seriesId === null) return 'done'
   const have = r.have ?? 0
   const wanted = r.wanted ?? 0
-  // Chapters nobody wanted before are in the queue without counting as wanted. A new series has none at
-  // all until a source lists them.
-  const coming = have < wanted || (r.waiting ?? 0) > 0 || (r.kind === 'NewSeries' && wanted === 0)
+  // A new series has no chapters at all until a source lists them.
+  const coming = have < wanted || (r.kind === 'NewSeries' && wanted === 0)
   return coming ? 'way' : 'done'
 }
 

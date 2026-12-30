@@ -37,12 +37,14 @@ export function useTakeBack() {
       cover: coverUrl,
       did: t`Request taken back`,
       onUndo: async () => {
+        // The range as it was asked for, unless others are still on the one an admin adjusted.
+        const original = request.editedAt !== null && request.others === 0
         const again = await askForSeries({
           kind: request.kind,
           metadataProviderId: request.metadataProviderId,
           seriesId: request.kind === 'Chapters' ? request.seriesId : null,
-          chapterStart: request.chapterStart,
-          chapterEnd: request.chapterEnd,
+          chapterStart: original ? request.originalChapterStart : request.chapterStart,
+          chapterEnd: original ? request.originalChapterEnd : request.chapterEnd,
           note: request.note,
         })
         willReturn(`request:${again.id}`)

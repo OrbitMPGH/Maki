@@ -107,7 +107,8 @@ export function ReadingHeatmap({
     setLastSelected(selected)
     if (selected) setFocusedDate(selected)
   }
-  const activeDate = focusedDate <= todayKey ? focusedDate : todayKey
+  // An address can name a day from before the first square, which leaves the grid without a tab stop.
+  const activeDate = focusedDate >= columns[0][0].date && focusedDate <= todayKey ? focusedDate : todayKey
 
   const onCellKeyDown = (weekIdx: number, dayIdx: number, e: KeyboardEvent<HTMLElement>) => {
     if (onPress && (e.key === 'Enter' || e.key === ' ')) {

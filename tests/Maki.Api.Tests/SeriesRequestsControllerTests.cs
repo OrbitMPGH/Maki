@@ -1449,7 +1449,7 @@ public class SeriesRequestsControllerTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_yes_leads_to_the_series_only_when_everybody_who_asked_can_open_it(bool allFolders)
+    public async Task A_yes_leads_to_the_series_only_for_those_who_can_open_it(bool allFolders)
     {
         var second = _db.SeedUser("second", MakiPermission.None, allFolders);
         var seriesId = _db.SeedSeries(configure: s => s.MangaBakaId = 555);
@@ -1457,8 +1457,43 @@ public class SeriesRequestsControllerTests : IDisposable
 
         await AsAdmin().Approve(id, new ApproveSeriesRequestBody(), default);
 
-        var raised = Assert.Single(_inbox.Raised, r => r.Type == InboxEventType.RequestApproved);
-        Assert.Equal(allFolders ? $"/series/{seriesId}" : $"/requests?request={id}", raised.Message.Url);
+        var raised = _inbox.Raised.Where(r => r.Type == InboxEventType.RequestApproved).ToList();
+        if (allFolders)
+        {
+            Assert.Equal($"/series/{seriesId}", Assert.Single(raised).Message.Url);
+            Assert.Equal(InboxAudience.Request(id), raised[0].Audience);
+            return;
+        }
+
+        Assert.Equal(2, raised.Count);
+        var open = raised.Single(r => r.Audience == InboxAudience.User(_reader)).Message;
+        Assert.Equal(((int?)seriesId, $"/series/{seriesId}"), (open.SeriesId, open.Url));
+        var closed = raised.Single(r => r.Audience == InboxAudience.User(second)).Message;
+        Assert.Equal((null, $"/requests?request={id}", "inbox.request.approvedInLibrary"), (closed.SeriesId, closed.Url, closed.Key));
+        Assert.Null(closed.Params!["queued"]);
+    }
+
+    [Fact]
+    public async Task A_yes_to_another_range_than_the_one_on_screen_is_refused()
+    {
+        var seriesId = SeedSeriesWithChapters(1m, 2m, 3m);
+        var id = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("Chapters", SeriesId: seriesId), default)).Id;
+        await AsAdmin().Edit(id, new EditSeriesRequestBody(1, 2), default);
+
+        var refused = Assert.IsType<ConflictObjectResult>(
+            await AsAdmin().Approve(id, new ApproveSeriesRequestBody(Seen: new SeenRange()), default));
+
+        Assert.Contains("error.requests.changedMeanwhile", System.Text.Json.JsonSerializer.Serialize(refused.Value));
+        using (var db = _db.NewContext())
+        {
+            Assert.Equal(SeriesRequestStatus.Pending, db.SeriesRequests.Single(r => r.Id == id).Status);
+            Assert.Empty(db.DownloadQueue);
+        }
+
+        var yes = Body<SeriesRequestDto>(
+            await AsAdmin().Approve(id, new ApproveSeriesRequestBody(Seen: new SeenRange(1, 2)), default));
+        Assert.Equal(("Approved", 2), (yes.Status, yes.QueuedCount));
     }
 
     [Fact]
@@ -1517,6 +1552,40 @@ public class SeriesRequestsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_return_is_told_when_whoever_kept_it_is_gone_and_the_list_no_longer_names_them()
+    {
+        var id = SeedShared("1", (_reader, null));
+        var other = SeedShared("2", (_reader, null));
+        await AsAdmin().KeepForLater(id, default);
+        await AsAdmin().KeepForLater(other, default);
+        SetReturn(id, DateTime.UtcNow.AddMinutes(-1));
+        SetReturn(other, DateTime.UtcNow.AddMinutes(-1));
+        using (var db = _db.NewContext())
+        {
+            // What deleting the account leaves behind.
+            db.SeriesRequests.Single(r => r.Id == id).ResolvedByUserId = null;
+            db.SaveChanges();
+        }
+
+        var rows = Body<List<SeriesRequestDto>>(await AsAdmin().List(ct: default));
+
+        Assert.All(rows, r => Assert.Null(r.ResolvedBy));
+        Assert.Equal(2, _inbox.Raised.Count(r => r.Message.Key == "inbox.request.returned"));
+    }
+
+    [Fact]
+    public async Task Who_kept_a_request_for_later_stays_with_the_admins()
+    {
+        var id = SeedShared("1", (_reader, null));
+        await AsAdmin().KeepForLater(id, default);
+
+        var mine = Assert.Single(Body<List<SeriesRequestDto>>(await AsReader().List(ct: default)));
+
+        Assert.NotNull(mine.ReturnsAt);
+        Assert.Equal((null, null), (mine.ResolvedBy, mine.ResolvedAt));
+    }
+
+    [Fact]
     public async Task An_answer_ends_keeping_for_later_and_an_answered_request_is_not_kept()
     {
         var decided = SeedShared("1", (_reader, null));
@@ -1553,6 +1622,36 @@ public class SeriesRequestsControllerTests : IDisposable
         Assert.Equal(2, Body<Dictionary<int, int>>(await AsAdmin().Missing(default))[created.Id]);
         Assert.Equal(2, Body<SeriesRequestDto>(
             await AsAdmin().Approve(created.Id, new ApproveSeriesRequestBody(), default)).QueuedCount);
+    }
+
+    [Fact]
+    public async Task With_every_chapter_here_or_on_its_way_nothing_is_missing()
+    {
+        var seriesId = SeedSeriesWithChapters(1m, 2m);
+        Stock(seriesId, onDisk: [1m], queued: [2m]);
+        var created = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("Chapters", SeriesId: seriesId), default));
+
+        Assert.Equal(0, Body<Dictionary<int, int>>(await AsAdmin().Missing(default))[created.Id]);
+    }
+
+    [Fact]
+    public async Task Chapters_nobody_wanted_before_are_awaited_once_a_yes_has_queued_them()
+    {
+        var seriesId = SeedSeriesWithChapters(1m, 2m, 3m);
+        Stock(seriesId, onDisk: [1m], queued: []);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Where(c => c.SeriesId == seriesId).ToList().ForEach(c => c.Wanted = false);
+            db.SaveChanges();
+        }
+
+        var created = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("Chapters", SeriesId: seriesId), default));
+        await AsAdmin().Approve(created.Id, new ApproveSeriesRequestBody(), default);
+
+        var request = Assert.Single(Body<List<SeriesRequestDto>>(await AsReader().List(ct: default)));
+        Assert.Equal((1, 3, 2, 0), (request.Have, request.Wanted, request.Waiting, request.Newer));
     }
 
     // ---- what the list knows ----
@@ -1654,7 +1753,7 @@ public class SeriesRequestsControllerTests : IDisposable
         var limited = Controller(_reader, "reader", MakiPermission.None, rootFolderIds: new HashSet<int> { 9999 });
         var request = Assert.Single(Body<List<SeriesRequestDto>>(await limited.List(ct: default)));
 
-        Assert.Equal(seriesId, request.SeriesId);
+        Assert.Equal((true, null, null), (request.Hidden, request.SeriesId, request.QueuedCount));
         Assert.Equal((null, null, null, null), (request.Have, request.Wanted, request.Waiting, request.FirstChapterId));
     }
 

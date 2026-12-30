@@ -99,7 +99,9 @@ export function useRewindPlayed() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ year, month }: Pick<RewindDto, 'year' | 'month'>) =>
-      apiPut<void>(`/stats/rewind/played/${year}${month === null ? '' : `?month=${month}`}`),
+      apiPut<void>(
+        `/stats/rewind/played/${year}?utcOffsetMinutes=${new Date().getTimezoneOffset()}${month === null ? '' : `&month=${month}`}`,
+      ),
     // A card that stays new is not worth a toast.
     meta: { silent: true },
     onMutate: ({ year, month }) => notNew(queryClient, year, month),

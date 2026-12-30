@@ -356,8 +356,18 @@ public class RewindService(
             reads.Where(r => !r.Volumes).Sum(r => r.Value), reads.Where(r => r.Volumes).Sum(r => r.Value), named ? top : null);
     }
 
-    public async Task SavePlayedAsync(int userId, int year, int? month, CancellationToken ct)
+    /// <summary>
+    /// Remembers that somebody played a finished year or month. A running one is left out: its card is only new
+    /// once it is over.
+    /// </summary>
+    public async Task SavePlayedAsync(int userId, int year, int? month, int utcOffsetMinutes, CancellationToken ct)
     {
+        var start = new DateOnly(year, month ?? 1, 1);
+        if (await TodayAsync(userId, utcOffsetMinutes, ct) < (month == null ? start.AddYears(1) : start.AddMonths(1)))
+        {
+            return;
+        }
+
         await Saving.WaitAsync(ct);
         try
         {

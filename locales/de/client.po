@@ -291,11 +291,6 @@ msgstr "{0, plural, one {# Kapitel hat keine Nummer zum Verschieben.} other {# K
 msgid "{0, plural, one {# chapter in {y}} other {# chapters in {y}}}"
 msgstr ""
 
-#. placeholder {0}: r.waiting
-#: src/pages/requests/AnsweredRow.tsx
-msgid "{0, plural, one {# chapter in the queue} other {# chapters in the queue}}"
-msgstr ""
-
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -375,6 +370,7 @@ msgstr ""
 #: src/pages/activity/DownloadingNow.tsx
 #: src/pages/activity/QueueHistory.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
+#: src/pages/requests/DecideCard.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter} other {# chapters}}"
 msgstr "{0, plural, one {# Kapitel} other {# Kapitel}}"
@@ -1966,10 +1962,6 @@ msgstr "{chapters, plural, one {Vorbereiten: # Kapitel} other {Vorbereiten: # Ka
 
 #: src/pages/stats/diary/DayPanel.tsx
 msgid "{chapters} ch."
-msgstr ""
-
-#: src/pages/requests/DecideCard.tsx
-msgid "{chapters} chapters"
 msgstr ""
 
 #: src/components/needsYou/describe.ts

@@ -2241,6 +2241,12 @@ msgstr "이 요청은 이미 다른 루트 폴더에 승인되었습니다"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "이 요청은 이전에 승인되었고 이후 해당 시리즈가 삭제되었습니다. 거부하고 새 요청을 받으세요."
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#. English: The chapters of this request were changed in the meantime. Check them, then approve it again.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr ""
+
 #. English: The last chapter can't be lower than the first
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy

@@ -1557,6 +1557,11 @@ msgstr "This request was already approved into a different root folder"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "This request was approved earlier and that series has since been deleted. Reject it and ask for a new request."
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr "The chapters of this request were changed in the meantime. Check them, then approve it again."
+
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.chapterRangeInvalid"
 msgstr "The last chapter can't be lower than the first"

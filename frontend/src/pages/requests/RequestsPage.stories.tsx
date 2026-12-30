@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../../.storybook/mocks/api'
 import { followedRequests } from '../../../.storybook/mocks/operations/requests'
@@ -14,6 +14,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+const askedAgain = fn()
 const noRequests = http.get(api('/requests'), () => HttpResponse.json([]))
 
 /** The admin's side has its own stories (RequestsAdmin.stories.tsx). */
@@ -74,6 +75,39 @@ export const ReaderTakesBack: Story = {
   },
 }
 
+/** An admin changed the range: Undo asks for the one this person had asked for. */
+export const ReaderUndoesTakingBack: Story = {
+  parameters: {
+    auth: 'reader',
+    msw: [
+      http.get(api('/requests'), () =>
+        HttpResponse.json([
+          {
+            ...followedRequests[0],
+            others: 0,
+            chapterStart: 1,
+            chapterEnd: 10,
+            editedAt: followedRequests[0].created,
+            originalChapterStart: 5,
+            originalChapterEnd: null,
+          },
+        ]),
+      ),
+      http.delete(api('/requests/:id'), () => new HttpResponse(null, { status: 204 })),
+      http.post(api('/requests'), async ({ request }) => {
+        askedAgain(await request.json())
+        return HttpResponse.json(followedRequests[0])
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    askedAgain.mockClear()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Take back the request for Starlit Ferry' }))
+    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('button', { name: /Undo/ }))
+    await waitFor(() => expect(askedAgain).toHaveBeenCalledWith(expect.objectContaining({ chapterStart: 5, chapterEnd: null })))
+  },
+}
+
 export const ReaderAsksAgain: Story = {
   parameters: { auth: 'reader', msw: [followed] },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -96,7 +130,8 @@ export const ReaderNoRequests: Story = {
 
 export const ReaderListFails: Story = {
   parameters: { auth: 'reader', msw: [http.get(api('/requests'), () => failWith(500, 'The database is locked'))] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText("Couldn't load requests", undefined, { timeout: 8000 })).toBeVisible()
+    await expect(canvasElement.querySelector('.request-picks')).toBeNull()
   },
 }

@@ -1,7 +1,7 @@
 import { memo, useRef } from 'react'
 import { Badge, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { chapterRangeInline, chapterRangeLabel, isAdjusted, type SeriesRequest } from '../../api/requests'
 import { TYPE_LABELS } from '../../components/CatalogueFilters'
 import { ContentRatingChip } from '../../components/ContentRatingChip'
@@ -55,7 +55,6 @@ export const DecideCard = memo(function DecideCard({
   const names = formatList(r.people.map((person) => person.name))
   const notes = r.people.filter((person) => person.note)
   const range = chapterRangeLabel(r.chapterStart, r.chapterEnd)
-  const chapters = r.chapterCount ? formatNumber(r.chapterCount) : null
   const here = r.seriesId !== null
   const type = r.type ? (TYPE_LABELS[r.type] ? renderLabel(TYPE_LABELS[r.type]) : r.type) : null
   const status = r.publicationStatus && r.publicationStatus !== 'Unknown' ? r.publicationStatus : null
@@ -118,7 +117,9 @@ export const DecideCard = memo(function DecideCard({
                 : [
                     type,
                     r.year,
-                    chapters && t`${chapters} chapters`,
+                    r.chapterCount ? (
+                      <Plural key="chapters" value={r.chapterCount} one="# chapter" other="# chapters" />
+                    ) : null,
                     status && renderLabel(seriesStatusVisual(status).label),
                     isMatureRating(r.contentRating) && <ContentRatingChip key="rating" rating={r.contentRating} />,
                   ]

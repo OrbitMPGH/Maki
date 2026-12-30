@@ -15,7 +15,7 @@ export type RequestStage = 'waiting' | 'later' | 'approving' | 'coming' | 'ready
 
 type Tracked = Pick<
   SeriesRequest,
-  'status' | 'returnsAt' | 'seriesId' | 'have' | 'wanted' | 'newer'
+  'status' | 'returnsAt' | 'seriesId' | 'hidden' | 'have' | 'wanted' | 'newer'
 >
 
 /** How many chapters the request is for: what came out after the answer was not asked for. */
@@ -25,9 +25,10 @@ export function stageOf(r: Tracked, now = Date.now()): RequestStage {
   if (r.status === 'Rejected') return 'refused'
   if (r.status === 'Processing') return 'approving'
   if (r.status === 'Pending') return r.returnsAt && new Date(r.returnsAt).getTime() > now ? 'later' : 'waiting'
+  if (r.hidden) return 'hidden'
   if (r.seriesId == null) return 'gone'
-  if (r.have == null) return 'hidden'
-  return r.have > 0 && r.have >= goalOf(r) ? 'ready' : 'coming'
+  const have = r.have ?? 0
+  return have > 0 && have >= goalOf(r) ? 'ready' : 'coming'
 }
 
 const UNDER_WAY: ReadonlySet<RequestStage> = new Set(['waiting', 'later', 'approving', 'coming'])

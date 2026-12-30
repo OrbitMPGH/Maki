@@ -209,7 +209,7 @@ export const followedRequests: SeriesRequest[] = [
     status: 'Approved',
     title: 'Tidewater Almanac',
     coverUrl: cover('Tidewater Almanac'),
-    seriesId: 90,
+    hidden: true,
     created: daysAgo(8),
     resolvedBy: 'Maki',
   }),

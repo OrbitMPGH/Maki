@@ -204,8 +204,8 @@ public class StatsStandingService(
     }
 
     /// <summary>
-    /// The complete series with no chapter missing: each one is on disk or read, and the list is as long as
-    /// the catalogue says the series is.
+    /// The complete series with no chapter missing: each one is on disk or read, and the list holds every
+    /// number up to the last one, which is the catalogue's when it knows of more.
     /// </summary>
     private async Task<HashSet<int>> WholeAsync(int userId, IReadOnlyList<SeriesRow> candidates, CancellationToken ct)
     {
@@ -217,22 +217,26 @@ public class StatsStandingService(
 
         var ids = complete.Select(s => s.Id).ToList();
         var seen = ReadCounts.SeenFor(db, userId);
-        var lists = await db.Chapters.AsNoTracking().IgnoreQueryFilters()
-            .Where(c => ids.Contains(c.SeriesId))
-            .GroupBy(c => c.SeriesId)
-            .Select(g => new
-            {
-                SeriesId = g.Key,
-                Count = g.Count(),
-                Highest = g.Max(c => c.Number),
-                Missing = g.Count(c => c.ChapterFileId == null && !seen.Any(p => p.ChapterId == c.Id))
-            })
-            .ToDictionaryAsync(x => x.SeriesId, ct);
+        var chapters = (await db.Chapters.AsNoTracking().IgnoreQueryFilters()
+                .Where(c => ids.Contains(c.SeriesId))
+                .Select(c => new
+                {
+                    c.SeriesId, c.Number, Missing = c.ChapterFileId == null && !seen.Any(p => p.ChapterId == c.Id)
+                })
+                .ToListAsync(ct))
+            .ToLookup(c => c.SeriesId);
         return complete
-            .Where(s => lists.TryGetValue(s.Id, out var list) && list.Missing == 0 &&
-                        Math.Max(list.Count, list.Highest ?? 0) >= (s.TotalChapters ?? 0))
+            .Where(s => chapters[s.Id].Any() && !chapters[s.Id].Any(c => c.Missing) &&
+                        HasEveryNumber([.. chapters[s.Id].Select(c => c.Number)], s.TotalChapters ?? 0))
             .Select(s => s.Id)
             .ToHashSet();
+    }
+
+    /// <summary>Two copies of a chapter, or one split into 10.1 and 10.2, are one number. Without numbers, as for a one-shot, the entries count.</summary>
+    private static bool HasEveryNumber(IReadOnlyList<decimal?> numbers, int total)
+    {
+        var whole = numbers.OfType<decimal>().Select(Math.Floor).Where(n => n >= 1).ToHashSet();
+        return whole.Count == 0 ? numbers.Count >= total : whole.Count >= Math.Max(total, whole.Max());
     }
 
     private async Task<int?> MedianSittingAsync(int userId, CancellationToken ct)

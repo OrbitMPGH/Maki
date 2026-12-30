@@ -12,7 +12,7 @@ namespace Maki.Api.Dtos;
 /// <param name="Synopsis">Plain text, at most 400 characters. Also null for a member whose content rating limit is below the series.</param>
 /// <param name="PublicationStatus">A <see cref="SeriesStatus"/>.</param>
 /// <param name="Have">Chapters in the range on disk. Null, like the three after it, without a series the caller can open.</param>
-/// <param name="Wanted">Chapters in the range on disk or still to come, so the request is done when <see cref="Have"/> reaches it.</param>
+/// <param name="Wanted">Chapters in the range on disk or still to come, queued ones included, so the request is done when <see cref="Have"/> reaches it.</param>
 /// <param name="Waiting">Of the missing ones, those in the download queue.</param>
 /// <param name="FirstChapterId">The first chapter in the range that can be read. Null while there is none.</param>
 /// <param name="People">Everybody on the request, in the order they asked. Holds only the caller for anybody but an admin.</param>
@@ -63,9 +63,18 @@ public record SeriesRequestDto(
     /// them, so an ongoing series is not unfinished again with every new chapter. Only on the list.
     /// </summary>
     public int Newer { get; init; }
+
+    /// <summary>
+    /// The series is in a folder the caller can't open. <see cref="SeriesId"/> and <see cref="QueuedCount"/>
+    /// are then null, as if there were none.
+    /// </summary>
+    public bool Hidden { get; init; }
 }
 
-/// <summary>That somebody else asked for a series, and since when. Who, how many and why stay with the admins.</summary>
+/// <summary>
+/// That somebody else asked for a series, and since when. Who and why stay with the admins, and how many
+/// with those who are on it.
+/// </summary>
 public record AskedForDto(string ProviderId, DateTime Asked);
 
 /// <summary>One person who asked, for admins and for that person.</summary>
@@ -90,10 +99,16 @@ public record CreateSeriesRequestBody(
 /// a series lives is an admin's call, not the requester's, since a requester may not even be able to
 /// see every root folder.
 /// </summary>
+/// <param name="Seen">
+/// The range the admin was looking at. The approval is refused when it has changed since. Null skips the check.
+/// </param>
 public record ApproveSeriesRequestBody(
     int? RootFolderId = null,
     string? MonitorNewItems = null,
-    string? Note = null);
+    string? Note = null,
+    SeenRange? Seen = null);
+
+public record SeenRange(decimal? ChapterStart = null, decimal? ChapterEnd = null);
 
 public record RejectSeriesRequestBody(string? Note = null);
 

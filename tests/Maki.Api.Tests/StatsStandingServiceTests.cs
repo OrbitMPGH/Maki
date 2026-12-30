@@ -248,9 +248,18 @@ public sealed class StatsStandingServiceTests : IDisposable
             db.SaveChanges();
         }
 
+        // Five entries of a series of five, and no chapter 3 among them.
+        var hole = SeedSeries("Hole", s => { s.Status = SeriesStatus.Completed; s.TotalChapters = 5; });
+        Seed(hole, downloaded: 5, read: 4);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.SeriesId == hole && c.Number == 3).Number = 4.5m;
+            db.SaveChanges();
+        }
+
         var next = (await StandingAsync()).FinishNext;
 
-        Assert.Equal(4, next.Count);
+        Assert.Equal(5, next.Count);
         Assert.Equal("Whole", Assert.Single(next, s => s.Finishes).Title);
     }
 
