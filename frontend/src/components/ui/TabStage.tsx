@@ -225,8 +225,16 @@ export function TabStage({
         ),
       )
     }
-    // Both, so the page keeps its height until the new one stands.
-    if (released) void Promise.allSettled(fades.map((fade) => fade.finished)).then(done)
+    // Both, so the page keeps its height until the new one stands. Cancel fill:forwards animations
+    // before unmounting the old tab body so Chromium drops its animated subtree promptly.
+    if (released) {
+      void Promise.allSettled(fades.map((fade) => fade.finished)).then(() => {
+        for (const fade of fades) fade.cancel()
+        done()
+      })
+    } else if (stage.old.some((old) => old.turn === turn)) {
+      done()
+    }
   }, [stage, keep])
 
   const wasAgain = useRef(again)

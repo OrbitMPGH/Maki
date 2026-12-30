@@ -94,9 +94,11 @@ function run(el: HTMLElement, frames: PropertyIndexedKeyframes, seconds: number,
     fill: 'backwards',
   })
   running.set(el, animation)
-  animation.onfinish = () => {
+  const drop = () => {
     if (running.get(el) === animation) running.delete(el)
   }
+  animation.onfinish = drop
+  animation.oncancel = drop
 }
 
 /** The top of the list under the bars pinned over it (its `scroll-margin-top`). */

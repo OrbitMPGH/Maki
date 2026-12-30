@@ -81,3 +81,15 @@ it('gives Escape to the tip on the focused control before a window hears of it',
   expect(heard).toHaveBeenCalledTimes(1)
   window.removeEventListener('keydown', heard, { capture: true })
 })
+
+it('clears hidden bubble content after the warm-morph window so closed targets are not retained', async () => {
+  await tap(badge('plain'))
+  expect(tip()).toBe('Not focusable')
+  await tap(badge('plain'))
+  expect(tip()).toBeNull()
+
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 350))
+  })
+  expect(document.querySelector('#tip-layer .tip-body')).toBeNull()
+})

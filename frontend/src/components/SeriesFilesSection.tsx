@@ -26,6 +26,7 @@ import type { SeriesFileDto } from '../api/types'
 import { formatBytes, serverChapterLabel } from '../format'
 import { LazyRowMenu } from './series/ChapterTableRows'
 import { FileQualityBadge } from './series/FileQualityBadge'
+import { useFileTableWindow } from './series/useFileTableWindow'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
@@ -112,6 +113,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [filesTbody, setFilesTbody] = useState<HTMLTableSectionElement | null>(null)
   const { data: fetchedFiles, isLoading, isFetching, refetch, error: filesError } = useSeriesFiles(seriesId)
   // The tab's count, already in from the page: Select takes its place before the listing lands.
   const { data: filesSummary } = useSeriesFilesSummary(seriesId)
@@ -210,6 +212,14 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
       else next.add(path)
       return next
     })
+
+  const tableWindow = useFileTableWindow(
+    files ?? [],
+    filesTbody,
+    `${seriesId}|${selectMode ? 'select' : 'view'}`,
+  )
+  const visibleFiles = files ? files.slice(tableWindow.start, tableWindow.end) : []
+  const fileColumnCount = 5 + (selectMode ? 1 : hasRowActions ? 1 : 0)
 
   const tableHead = (
     <Table.Thead>
@@ -403,14 +413,29 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
                   rather than pushing them into wrapping. */}
               <Table className="panel-table ops-table series-files-table" layout="fixed" highlightOnHover>
                 {tableHead}
-                <Table.Tbody>
-                  {files.map((f) => {
+                <Table.Tbody ref={setFilesTbody}>
+                  {tableWindow.padTop > 0 && (
+                    <tr
+                      key="file-virtual-pad-top"
+                      className="chapter-virtual-spacer"
+                      aria-hidden
+                      style={{ height: tableWindow.padTop }}
+                    >
+                      <td colSpan={fileColumnCount} />
+                    </tr>
+                  )}
+                  {visibleFiles.map((f, offset) => {
+                    const rowIndex = tableWindow.start + offset
                     const v = fileStatusVisual(f.status)
                     const { fileName } = f
                     const parsed = parsedElsewhere(f)
                     const parsedNote = parsed !== null && t`The file name says ${parsed}.`
                     return (
-                      <Table.Tr key={f.relativePath} data-muted={f.status === 'missing' || undefined}>
+                      <Table.Tr
+                        key={f.relativePath}
+                        data-file-idx={rowIndex}
+                        data-muted={f.status === 'missing' || undefined}
+                      >
                         {selectMode && (
                           <Table.Td className="files-cell-select">
                             <Checkbox
@@ -601,6 +626,16 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
                       </Table.Tr>
                     )
                   })}
+                  {tableWindow.padBottom > 0 && (
+                    <tr
+                      key="file-virtual-pad-bottom"
+                      className="chapter-virtual-spacer"
+                      aria-hidden
+                      style={{ height: tableWindow.padBottom }}
+                    >
+                      <td colSpan={fileColumnCount} />
+                    </tr>
+                  )}
                 </Table.Tbody>
               </Table>
             </Table.ScrollContainer>

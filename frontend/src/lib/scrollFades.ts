@@ -137,6 +137,17 @@ function unobserveStrip(strip: HTMLElement) {
     targetToStrip.delete(item)
   }
   activeStrips.delete(strip)
+  pendingMarks.delete(strip)
+}
+
+function cleanupRemovedStrips(nodes: NodeList) {
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement)) continue
+    if (activeStrips.has(node) && !node.isConnected) unobserveStrip(node)
+    for (const strip of node.querySelectorAll<HTMLElement>(STRIPS)) {
+      if (activeStrips.has(strip) && !strip.isConnected) unobserveStrip(strip)
+    }
+  }
 }
 
 /** Whether the items of a strip are others than before. */
@@ -217,7 +228,10 @@ if (typeof document !== 'undefined') {
     { capture: true, passive: true },
   )
   let cancelAdopt: (() => void) | null = null
-  new MutationObserver(() => {
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.removedNodes.length > 0) cleanupRemovedStrips(record.removedNodes)
+    }
     if (cancelAdopt) return
     cancelAdopt = afterPaint(() => {
       cancelAdopt = null

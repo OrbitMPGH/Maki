@@ -432,12 +432,15 @@
   border-bottom: 0;
 }
 .chapter-table tbody tr.chapter-virtual-spacer,
-.chapter-table tbody tr.chapter-virtual-spacer:hover {
+.chapter-table tbody tr.chapter-virtual-spacer:hover,
+.series-files-table tbody tr.chapter-virtual-spacer,
+.series-files-table tbody tr.chapter-virtual-spacer:hover {
   background-color: transparent !important;
   pointer-events: none;
   transition: none;
 }
-.chapter-table tbody tr.chapter-virtual-spacer > td {
+.chapter-table tbody tr.chapter-virtual-spacer > td,
+.series-files-table tbody tr.chapter-virtual-spacer > td {
   height: auto;
   padding: 0 !important;
   border-bottom: 0 !important;
