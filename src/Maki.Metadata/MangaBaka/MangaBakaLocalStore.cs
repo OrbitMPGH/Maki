@@ -154,16 +154,18 @@ public class MangaBakaLocalStore(
         IReadOnlyDictionary<long, int> NearTitles,
         bool PartOfTitle);
 
+    /// <param name="exactTitles">The series titled exactly like the query, when the caller has asked for them already.</param>
     internal async Task<LexicalContext> GetLexicalContextAsync(
         string query,
         string maxContentRating,
         IReadOnlyCollection<long>? restrictToIds = null,
         int limit = DefaultSearchLimit,
+        IReadOnlySet<long>? exactTitles = null,
         CancellationToken ct = default)
     {
         using var conn = Open();
         var (ranks, corrected) = await SearchLexicalIdsAsync(conn, query, maxContentRating, restrictToIds, limit, ct);
-        var exactTitles = await GetExactTitleIdsAsync(conn, query, ct);
+        exactTitles ??= await GetExactTitleIdsAsync(conn, query, ct);
         var nearTitles = await GetNearTitleIdsAsync(conn, query, ct);
         return new LexicalContext(ranks, corrected, exactTitles, nearTitles, await IsPartOfTitleAsync(conn, query, ct));
     }
@@ -528,7 +530,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         var allowedNames = allowed.Select((_, i) => $"$allow{i}").ToList();
         cmd.CommandText = $"""
-            SELECT s.id, {DisplayTitleSql("s")}, s.cover_raw_url, s.year, s.status, s.description, s.total_chapters
+            SELECT s.id, {DisplayTitleSql("s")}, s.cover_raw_url, s.year, s.status, s.description, s.total_chapters, s.type
             FROM series s
             WHERE s.id IN ({string.Join(",", wanted.Select(id => id.ToString(CultureInfo.InvariantCulture)))})
               AND s.type != 'novel'
@@ -551,7 +553,8 @@ public class MangaBakaLocalStore(
                 GetInt(reader, 3),
                 MangaBakaProvider.MapStatus(GetString(reader, 4)),
                 GetString(reader, 5),
-                ParseCount(GetString(reader, 6)));
+                ParseCount(GetString(reader, 6)),
+                SeriesTypes.Normalize(GetString(reader, 7)));
         }
 
         return wanted
@@ -651,7 +654,7 @@ public class MangaBakaLocalStore(
         using var cmd = BuildMatchCommand(
             conn,
             "series",
-            $"s.id, {DisplayTitleSql("s")}, s.cover_raw_url, s.year, s.status, s.description, s.total_chapters",
+            $"s.id, {DisplayTitleSql("s")}, s.cover_raw_url, s.year, s.status, s.description, s.total_chapters, s.type",
             match, allowed, restrictToIds, limit);
 
         var results = new List<MetadataSearchResult>();
@@ -665,7 +668,8 @@ public class MangaBakaLocalStore(
                 GetInt(reader, 3),
                 MangaBakaProvider.MapStatus(GetString(reader, 4)),
                 GetString(reader, 5),
-                ParseCount(GetString(reader, 6))));
+                ParseCount(GetString(reader, 6)),
+                SeriesTypes.Normalize(GetString(reader, 7))));
         }
 
         return results;
@@ -2307,7 +2311,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters,
-                   description, cover_x250_x1, cover_x250_x2, genres, {ThumbHashSql(conn)}
+                   description, cover_x250_x1, cover_x250_x2, genres, {ThumbHashSql(conn)}, type
             FROM series
             WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
               AND {(allowed is null ? "1=1" : $"content_rating IN ({string.Join(",", allowed.Select((_, i) => $"$allow{i}"))})")}
@@ -2336,7 +2340,10 @@ public class MangaBakaLocalStore(
                 null, null,
                 ThumbUrl: GetString(reader, 8),
                 ThumbUrlHiDpi: GetString(reader, 9),
-                ThumbHash: GetString(reader, 11));
+                ThumbHash: GetString(reader, 11))
+            {
+                Type = SeriesTypes.Normalize(GetString(reader, 12)),
+            };
         }
 
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();
@@ -2374,6 +2381,37 @@ public class MangaBakaLocalStore(
                 ParseStringArray(GetString(reader, 4)),
                 ParseHopTags(GetString(reader, 5)),
                 GetString(reader, 6));
+        }
+
+        return facts;
+    }
+
+    /// <summary>Type, synopsis, status, length and rating per series, in one query. Ids missing from the dump are absent.</summary>
+    public virtual async Task<IReadOnlyDictionary<long, CatalogueFacts>> GetFactsAsync(
+        IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0 || !await IsAvailableAsync(ct))
+        {
+            return new Dictionary<long, CatalogueFacts>();
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT id, type, description, status, total_chapters, content_rating
+            FROM series
+            WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
+            """;
+        var facts = new Dictionary<long, CatalogueFacts>(ids.Count);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            facts[reader.GetInt64(0)] = new CatalogueFacts(
+                SeriesTypes.Normalize(GetString(reader, 1)),
+                GetString(reader, 2),
+                MangaBakaProvider.MapStatus(GetString(reader, 3)),
+                ParseCount(GetString(reader, 4)),
+                GetString(reader, 5));
         }
 
         return facts;

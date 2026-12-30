@@ -118,6 +118,25 @@ public class ArtifactBuildGateTests
     }
 
     [Fact]
+    public async Task A_search_gets_its_turn_at_once_or_not_at_all()
+    {
+        var gate = new ArtifactBuildGate(NullLogger<ArtifactBuildGate>.Instance);
+        var job = await gate.EnterAsync("job", CancellationToken.None);
+        Assert.Null(gate.TryEnter());
+        job.Dispose();
+
+        var turn = gate.TryEnter();
+        Assert.NotNull(turn);
+        Assert.False(gate.IsIdle);
+        var next = gate.EnterAsync("next", CancellationToken.None);
+        Assert.False(next.IsCompleted);
+
+        turn.Dispose();
+        (await next.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        Assert.True(gate.IsIdle);
+    }
+
+    [Fact]
     public async Task PageConversionWorker_waits_while_foreground_upscaling_is_active()
     {
         var queue = new Maki.Api.Services.Upscaling.UpscaleQueue();

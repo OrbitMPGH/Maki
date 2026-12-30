@@ -43,6 +43,7 @@ const TYPE_ENTRIES: Partial<Record<InboxEventType, string>> = {
   newRelatedWork: 'related-work-notifications',
   upscalingGpuFound: 'upscaling-gpu-notifications',
   discoverWeekly: 'discover-weekly-notifications',
+  rewindReady: 'rewind-notifications',
 }
 
 export function NotificationPrefsSection() {

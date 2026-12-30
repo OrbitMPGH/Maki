@@ -93,7 +93,8 @@ export interface LibraryFilterPanelProps {
   activeCount: number
   onReset: () => void
   /** Closes the drawer and opens the tag manager. */
-  onManageTags: () => void
+  /** Absent for a user who may not edit tags. */
+  onManageTags?: () => void
 }
 
 export function nameOf(options: FilterOption[], value: string) {

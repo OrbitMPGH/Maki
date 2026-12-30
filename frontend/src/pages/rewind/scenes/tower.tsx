@@ -7,6 +7,7 @@ import type { Rgb } from '../flight/math'
 import { INOUT, MOVE, OUT, TAU, clamp, mix, mixRgb, rnd, smooth } from '../flight/math'
 import type { Place } from '../flight/pieces'
 import { F, H, O, ORD, RY, RZ, W, X, Y, Z, paint, set, setUv } from '../flight/pieces'
+import { pagesOf } from '../pages'
 import type { Pin, Scene, StopDef } from '../scene'
 import { EXTRA, PER_SHEET, ix } from '../scene'
 import { dayText, timeText } from '../texts'
@@ -184,6 +185,7 @@ export function towerStop(sc: Scene): StopDef {
   const rest = formatNumber(chapters - earlyChapters)
   const again = pause ? timeText(pause[1]) : ''
   const figure = 'tower'
+  const fromDays = pagesOf(year).includes('days')
 
   return {
     id: 'tower',
@@ -247,8 +249,8 @@ export function towerStop(sc: Scene): StopDef {
       from: () => ({ o: 1 }),
       text: [0.8, 0.18, 0.03],
       fn: (u, out, lay, leg) => {
-        // The bar of that day is used up, chapter by chapter, and grows again as a building.
-        const days = dayGeo(sc)
+        // The bar of that day is used up, chapter by chapter, and grows again as a building. Without the page of days they come from wherever they are.
+        const days = fromDays ? dayGeo(sc) : null
         const left = gone(u)
         const aside = p ? w * 0.2 * INOUT(u / 0.2) : 0
         pieces.forEach((i, k) => {
@@ -257,7 +259,7 @@ export function towerStop(sc: Scene): StopDef {
           const q = tile(k)
           if (e >= 1) return wear(out, lay, i, q)
           const { a } = leg
-          const low = days.sink(left, k)
+          const low = days?.sink(left, k) ?? 0
           for (let j = 0; j < F; j++) out[o + j] = a[o + j]
           out[o + O] = 1
           lay[i] = leg.la[i]

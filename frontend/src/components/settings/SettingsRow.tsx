@@ -2,7 +2,7 @@ import '../../styles/settings.css'
 import { useId, useState, type ReactNode } from 'react'
 import { Collapse, Skeleton, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconChevronDown } from '../../lib/icons'
+import { IconChevronDown, IconChevronRight } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState, type ListQuery } from '../ui/ListState'
 import { StatusDot } from '../ui/StatusDot'
@@ -80,7 +80,8 @@ export function SettingsRowsState({
 
 /**
  * One item in `SettingsRows`: its name, optional chips, a status as a dot and a word, a one-line
- * summary, and the item's own fields when opened. Without `onToggle` the row is a plain line.
+ * summary, and the item's own fields when opened. With `onOpen` it opens a window instead. Without either the
+ * row is a plain line.
  * `lazy` mounts the body only while open, so reopening starts from the saved values. Closed by its own
  * header with something unsaved in it, it stays as it is and the row says so; Cancel in the body drops it.
  */
@@ -94,6 +95,7 @@ export function SettingsRow({
   summary,
   opened = false,
   onToggle,
+  onOpen,
   lazy,
   unsaved: unsavedOutside = false,
   aside,
@@ -111,6 +113,8 @@ export function SettingsRow({
   summary?: ReactNode
   opened?: boolean
   onToggle?: () => void
+  /** Opens the item in a window of its own. */
+  onOpen?: () => void
   lazy?: boolean
   /** Something typed in it isn't saved, for text that is kept outside the body. Fields in the body report for themselves. */
   unsaved?: boolean
@@ -166,6 +170,13 @@ export function SettingsRow({
             </span>
           )}
           <IconChevronDown size={16} className="settings-row-chevron" aria-hidden />
+        </UnstyledButton>
+      ) : onOpen ? (
+        <UnstyledButton className="settings-row-head" aria-haspopup="dialog" onClick={onOpen}>
+          {lead ?? tile}
+          {text}
+          {state}
+          <IconChevronRight size={16} className="settings-row-chevron" aria-hidden />
         </UnstyledButton>
       ) : (
         <div className="settings-row-head">

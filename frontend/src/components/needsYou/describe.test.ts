@@ -66,6 +66,12 @@ describe('describeNeedsYou', () => {
     expect(labels(needsEntry({ id: 'y', kind: 'torrent-error', area: 'activity', actions: [call] }))).toEqual(['Go to Activity'])
   })
 
+  it('does not call Kavita down when only its account is gone', () => {
+    const gone = read(needsEntry({ id: 'kavita-down', kind: 'kavita-down', area: 'scrobble', actions: [], facts: { reason: 'health.check.kavitaAccountGone' } }))
+    expect([gone.title, gone.short]).toEqual(["Kavita's reading counts for nobody", 'No Kavita account'])
+    expect(gone.reason).toBe('The account chosen for it was deleted or disabled.')
+  })
+
   it('counts in plurals', () => {
     const noPages = (count: number) =>
       failedCause('notDelivered', 'error.download.noPages', 'comick', [retryFailed('error.download.noPages', 'comick')], { count })

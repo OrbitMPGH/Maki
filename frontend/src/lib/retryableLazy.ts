@@ -1,4 +1,4 @@
-import { createElement, lazy, type FunctionComponent, type ReactNode } from 'react'
+import { createElement, lazy, useEffect, useState, type FunctionComponent, type ReactNode } from 'react'
 import { realLoad, skipSpeculativeFetch, warmChunk } from './routePreload'
 
 /** The ones whose last import failed. */
@@ -41,4 +41,25 @@ export function retryableLazy<C extends (props: never) => ReactNode>(load: () =>
   /** For a change that waits for it: once this resolves, it renders without suspending. */
   Retryable.load = (): Promise<unknown> => (resolved ? Promise.resolve() : remembered())
   return Retryable
+}
+
+/**
+ * Whether a part's code is in, for a window that brings its own placeholder: Suspense would keep one up
+ * for 300 ms, however soon the code arrives. Code that failed counts too, so that rendering the part
+ * takes the failure to its boundary; call the second value there, and the next opening tries again.
+ */
+export function useLoaded(part: { load: () => Promise<unknown>; reset: () => void }, wanted: boolean): [boolean, () => void] {
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (!wanted || loaded) return
+    const go = () => setLoaded(true)
+    part.load().then(go, go)
+  }, [part, wanted, loaded])
+  return [
+    loaded,
+    () => {
+      part.reset()
+      setLoaded(false)
+    },
+  ]
 }

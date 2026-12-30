@@ -69,3 +69,23 @@ export const SaveFails: Story = {
     await expect(toastsSaying('Could not save')).toHaveLength(0)
   },
 }
+
+export const ReaderSeesTagsOnly: Story = {
+  parameters: { auth: 'reader' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Favourites')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Edit' })).toBeNull()
+  },
+}
+
+/** A permission taken away while the page is open: the server refuses without a body, and the text still says why. */
+export const RefusedWithoutAPermission: Story = {
+  parameters: {
+    msw: seriesMsw(http.put(api('/series/:id/tags'), () => new HttpResponse(null, { status: 403 }))),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Edit' }))
+    await userEvent.type(await canvas.findByLabelText('Your tags'), 'Weekend binge{Enter}')
+    await expect(await canvas.findByText('Failed to update tags: Your account is not allowed to do this.')).toBeVisible()
+  },
+}

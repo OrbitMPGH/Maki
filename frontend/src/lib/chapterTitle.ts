@@ -48,3 +48,11 @@ export function displayChapterTitle(
 
   return title
 }
+
+const ONLY_A_NUMBER = /^(?:chapter|chap|ch|episode|ep|cap[ií]tulo|cap|chapitre|kapitel|глава|第)?[\s.#:]*0*(\d+(?:\.\d+)?)\s*(?:話|话|화|章)?[\s.:]*$/i
+
+/** Whether a title says nothing but the chapter's own number ("Chapter 54"), for a place that shows the number beside it. */
+export function repeatsNumber(title: string, number: number | null): boolean {
+  const said = ONLY_A_NUMBER.exec(title.trim())?.[1]
+  return said !== undefined && number !== null && Number(said) === number
+}

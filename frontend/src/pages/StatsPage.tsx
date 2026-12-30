@@ -1,4 +1,4 @@
-import '../styles/stats.css'
+import '../styles/stats'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Select, Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -195,7 +195,28 @@ export default function StatsPage() {
   )
   const rangeStale = activityQuery.isPlaceholderData || insightsQuery.isPlaceholderData
 
-  const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
+  const showMonth = (pickedYear: number, pickedMonth: number) => {
+    setPreset('year')
+    setYear(pickedYear)
+    setMonth(pickedMonth)
+  }
+  const onRange = (next: RangePreset, nextYear?: number) => {
+    if (nextYear !== undefined) {
+      setYear(nextYear)
+      setMonth(null)
+    }
+    setPreset(next)
+  }
+  const sectionProps: StatsSectionProps = {
+    userId: viewUserId,
+    range,
+    previous,
+    preset,
+    windowLabel,
+    onMonth: showMonth,
+    earliestYear,
+    onRange,
+  }
   const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
   const phone = usePhoneWidth()

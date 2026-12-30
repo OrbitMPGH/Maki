@@ -1,4 +1,4 @@
-import '../../../styles/stats.css'
+import '../../../styles/stats'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useMediaQuery } from '@mantine/hooks'

@@ -1557,6 +1557,11 @@ msgstr "This request was already approved into a different root folder"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "This request was approved earlier and that series has since been deleted. Reject it and ask for a new request."
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr "The chapters of this request were changed in the meantime. Check them, then approve it again."
+
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.chapterRangeInvalid"
 msgstr "The last chapter can't be lower than the first"
@@ -1598,6 +1603,20 @@ msgstr "A series to request is required"
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.seriesGone"
 msgstr "The series this request is for is no longer in the library. Reject the request instead."
+
+#. The three inbox.request.reason.* sentences are what an admin's no to a request starts from. The person who
+#. asked reads them, so they are filled in in that person's language and the admin can change them.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.onlyRaws"
+msgstr "Only the raws exist so far. Ask again when it is translated."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.noRoom"
+msgstr "There is no room for it right now."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.notForUs"
+msgstr "It doesn't fit this library."
 
 #. Shown as the requester's name when the account no longer exists.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3282,6 +3301,15 @@ msgid "inbox.request.submitted.body"
 msgstr "{user} requested {title}"
 
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.title"
+msgstr "Back again"
+
+#. A request an admin kept for later is waiting for an answer once more. {user} asked for {title}.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.body"
+msgstr "{user} asked for {title}. It was kept for later."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "inbox.request.edited.title"
 msgstr "Your request was adjusted"
 
@@ -3817,6 +3845,20 @@ msgstr "Discover Weekly is ready"
 #: src/Maki.Api/Services/DiscoverWeeklyService.cs
 msgid "inbox.discoverWeekly.body"
 msgstr "{count, plural, one {# new series} other {# new series}} picked for this week."
+
+#. {period} arrives worded: the name of a month ("November") or a year ("2026").
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.title"
+msgstr "Your {period} is ready"
+
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.body"
+msgstr "{unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}."
+
+#. The same with the reader's most read series.
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.namedBody"
+msgstr "{unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}, and a lot of {series}."
 
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
 msgid "inbox.relatedWork.title"
@@ -4364,10 +4406,10 @@ msgid "notify.series.archived.title"
 msgstr "Series archived"
 
 #. {files} is "kept" when the files stayed on disk, "binned" when they went to the recycle bin and
-#. "deleted" when they were deleted for good.
+#. "deleted" when they were deleted for good. "partly" is when some of them could not be removed.
 #: src/Maki.Api/Services/SeriesArchiveService.cs
 msgid "notify.series.archived.body"
-msgstr "{series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} other {, files kept on disk}}"
+msgstr "{series} was archived{files, select, binned {, files moved to the recycle bin} deleted {, files deleted} partly {, some files could not be removed} other {, files kept on disk}}"
 
 #: src/Maki.Api/Controllers/SeriesController.cs
 msgid "notify.series.removed.title"
@@ -5049,6 +5091,10 @@ msgid "health.check.incompleteConfig"
 msgstr "{service}: configuration is incomplete"
 
 #: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.kavitaAccountGone"
+msgstr "Kavita: the Maki account its reading counts for was deleted or disabled. No reading progress is exchanged until you choose another one in Settings."
+
+#: src/Maki.Api/Services/HealthMonitor.cs
 msgid "health.check.connected"
 msgstr "{service}: connected"
 
@@ -5162,6 +5208,10 @@ msgstr "Check followed creators for new series"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.discoverWeekly"
 msgstr "Pick Discover Weekly series"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.rewindReady"
+msgstr "Announce finished Rewinds"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.readingStatusRules"

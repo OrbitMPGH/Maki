@@ -7,7 +7,6 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useLibraryComposition, useLibraryGrowth } from '../../../api/hooks'
 import type { LibraryCompositionTotals } from '../../../api/hooks'
-import { EmptyState } from '../../../components/ui/EmptyState'
 import { listState } from '../../../components/ui/ListState'
 import { StatsFailed } from '../StatsFailed'
 import { FigureStrip } from '../../../components/ui/FigureStrip'
@@ -193,6 +192,37 @@ export default function LibrarySection({ range }: StatsSectionProps) {
     { key: 'rating', label: t`Content rating`, items: ratingItems },
   ].filter((part) => part.items.some((item) => item.value > 0))
 
+  // A panel with nothing to show isn't there.
+  const showGrowth = growthQuery.isError || !growth || growthData.length > 0
+  const showComposition = composition.length > 0
+  const showSources = stats.bySource.some((s) => s.files > 0)
+  const requests = (
+    <FigureStrip
+      flush
+      figures={[
+        {
+          label: requestsLabel,
+          value: <Plural value={resolved} one="# resolved" other="# resolved" />,
+          zero: resolved === 0,
+          tip: t`Requests resolved in the last 90 days.`,
+          hint:
+            resolvedHours === null ? (
+              <Trans>{requestsOpen} open</Trans>
+            ) : (
+              <Trans>
+                {requestsOpen} open, median {resolvedHours}h
+              </Trans>
+            ),
+        },
+        {
+          label: t`Monitor catches`,
+          value: stats.monitorCatches,
+          hint: t`New chapters fetched automatically, last 30 days.`,
+        },
+      ]}
+    />
+  )
+
   if (seriesCount === 0) {
     return (
       <>
@@ -226,99 +256,104 @@ export default function LibrarySection({ range }: StatsSectionProps) {
       <Stack gap="lg">
         <TotalsTiles totals={stats.totals} />
 
-        <div className="stats-grid-main">
-          <Panel
-            p="md"
-            className="stats-windowed-panel"
-            data-stale={growthStale || undefined}
-            aria-busy={growthStale || undefined}
-          >
-            <Group justify="space-between" align="flex-start" className="panel-title-row">
-              <PanelTitle icon={IconTrendingUp}>{t`Growth`}</PanelTitle>
-              <SegmentedControl
-                aria-label={t`Growth`}
-                size="xs"
-                value={growthMetric}
-                onChange={(v) => setGrowthMetric(v as 'series' | 'size')}
-                data={[
-                  { value: 'series', label: t`Series` },
-                  { value: 'size', label: t`Disk size` },
-                ]}
-              />
-            </Group>
-            {growthQuery.isError && !growth ? (
-              <StatsFailed inCard title={t`Couldn't load library growth`} query={growthQuery} />
-            ) : !growth ? (
-              <ChartSkeleton h={240} />
-            ) : growthData.length > 0 ? (
-              <>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={4}>
-                  {t`Total`}
-                </Text>
-                <AreaChart
-                  h={170}
-                  data={growthData}
-                  dataKey="bucket"
-                  curveType="monotone"
-                  withGradient
-                  withXAxis={false}
-                  {...statsChartProps}
-                  gridProps={statsGridProps}
-                  xAxisProps={growthXAxis}
-                  yAxisProps={growthYAxis}
-                  valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
-                  series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
-                />
-                <Text size="xs" fw={600} c="var(--ink-3)" mt="xs" mb={4}>
-                  {t`Added`}
-                </Text>
-                <BarChart
-                  h={110}
-                  data={growthData}
-                  dataKey="bucket"
-                  {...statsChartProps}
-                  gridProps={statsGridProps}
-                  xAxisProps={growthXAxis}
-                  yAxisProps={growthYAxis}
-                  valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
-                  series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
-                />
-              </>
-            ) : (
-              <EmptyState compact mood="asleep" title={t`Nothing to show yet.`} />
-            )}
-          </Panel>
-
-          <Panel p="md" className={composition.length === 0 ? 'stats-panel-start' : undefined}>
-            <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
-            {composition.length === 0 ? (
-              <EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />
-            ) : (
-              <Stack gap="md">
-                {composition.map((part) => (
-                  <div key={part.key}>
-                    <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                      {part.label}
+        {(showGrowth || showComposition) && (
+          <div className="stats-grid-main" data-single={!(showGrowth && showComposition) || undefined}>
+            {showGrowth && (
+              <Panel
+                p="md"
+                className="stats-windowed-panel"
+                data-stale={growthStale || undefined}
+                aria-busy={growthStale || undefined}
+              >
+                <Group justify="space-between" align="flex-start" className="panel-title-row">
+                  <PanelTitle icon={IconTrendingUp}>{t`Growth`}</PanelTitle>
+                  <SegmentedControl
+                    aria-label={t`Growth`}
+                    size="xs"
+                    value={growthMetric}
+                    onChange={(v) => setGrowthMetric(v as 'series' | 'size')}
+                    data={[
+                      { value: 'series', label: t`Series` },
+                      { value: 'size', label: t`Disk size` },
+                    ]}
+                  />
+                </Group>
+                {growthQuery.isError && !growth ? (
+                  <StatsFailed inCard title={t`Couldn't load library growth`} query={growthQuery} />
+                ) : !growth ? (
+                  <ChartSkeleton h={240} />
+                ) : (
+                  <>
+                    <Text size="xs" fw={600} c="var(--ink-3)" mb={4}>
+                      {t`Total`}
                     </Text>
-                    <SplitBar items={part.items} />
-                  </div>
-                ))}
-              </Stack>
+                    <AreaChart
+                      h={170}
+                      data={growthData}
+                      dataKey="bucket"
+                      curveType="monotone"
+                      withGradient
+                      withXAxis={false}
+                      {...statsChartProps}
+                      gridProps={statsGridProps}
+                      xAxisProps={growthXAxis}
+                      yAxisProps={growthYAxis}
+                      valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
+                      series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
+                    />
+                    <Text size="xs" fw={600} c="var(--ink-3)" mt="xs" mb={4}>
+                      {t`Added`}
+                    </Text>
+                    <BarChart
+                      h={110}
+                      data={growthData}
+                      dataKey="bucket"
+                      {...statsChartProps}
+                      gridProps={statsGridProps}
+                      xAxisProps={growthXAxis}
+                      yAxisProps={growthYAxis}
+                      valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
+                      series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
+                    />
+                  </>
+                )}
+              </Panel>
             )}
-          </Panel>
-        </div>
 
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" className="stats-grid-start">
-          <Panel p="md">
-            <PanelTitle icon={IconCloudDownload}>{t`Sources`}</PanelTitle>
-            <SourceReliability sources={stats.bySource} reliability={stats.sourceReliability} />
-          </Panel>
+            {showComposition && (
+              <Panel p="md">
+                <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
+                <Stack gap="md">
+                  {composition.map((part) => (
+                    <div key={part.key}>
+                      <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
+                        {part.label}
+                      </Text>
+                      <SplitBar items={part.items} />
+                    </div>
+                  ))}
+                </Stack>
+              </Panel>
+            )}
+          </div>
+        )}
 
-          <Panel p="md">
-            <PanelTitle icon={IconDatabase}>{t`Biggest on disk`}</PanelTitle>
-            {stats.largest.length === 0 ? (
-              <EmptyState compact mood="asleep" title={t`Nothing downloaded yet.`} />
-            ) : (
+        <SimpleGrid cols={{ base: 1, md: showSources ? 2 : 1 }} spacing="lg" className="stats-grid-start">
+          {showSources && (
+            <Panel p="md">
+              <PanelTitle icon={IconCloudDownload}>{t`Sources`}</PanelTitle>
+              <SourceReliability sources={stats.bySource} reliability={stats.sourceReliability} />
+            </Panel>
+          )}
+
+          {stats.largest.length === 0 ? (
+            <Panel p="md">
+              <PanelTitle icon={IconDatabase}>{t`Requests and monitoring`}</PanelTitle>
+              {requests}
+            </Panel>
+          ) : (
+            <Panel p="md">
+              <PanelTitle icon={IconDatabase}>{t`Biggest on disk`}</PanelTitle>
               <ul className="stats-rows">
                 {stats.largest.map((s) => {
                   return (
@@ -336,36 +371,13 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                   )
                 })}
               </ul>
-            )}
 
-            <div className="stats-panel-part">
-              <PanelTitle order={4}>{t`Requests and monitoring`}</PanelTitle>
-              <FigureStrip
-                flush
-                figures={[
-                  {
-                    label: requestsLabel,
-                    value: <Plural value={resolved} one="# resolved" other="# resolved" />,
-                    zero: resolved === 0,
-                    tip: t`Requests resolved in the last 90 days.`,
-                    hint:
-                      resolvedHours === null ? (
-                        <Trans>{requestsOpen} open</Trans>
-                      ) : (
-                        <Trans>
-                          {requestsOpen} open, median {resolvedHours}h
-                        </Trans>
-                      ),
-                  },
-                  {
-                    label: t`Monitor catches`,
-                    value: stats.monitorCatches,
-                    hint: t`New chapters fetched automatically, last 30 days.`,
-                  },
-                ]}
-              />
-            </div>
-          </Panel>
+              <div className="stats-panel-part">
+                <PanelTitle order={4}>{t`Requests and monitoring`}</PanelTitle>
+                {requests}
+              </div>
+            </Panel>
+          )}
         </SimpleGrid>
 
         {stats.topGenres.length > 0 && (

@@ -29,8 +29,9 @@ public class KavitaUserResolver(IServiceScopeFactory scopeFactory, SettingsServi
 
     /// <summary>
     /// The bound user, or null when there is nobody to attribute Kavita's reading to — in which case
-    /// every Kavita path skips rather than guessing. Falls back to the lowest-numbered enabled admin so
-    /// that an upgraded single-user install needs no configuration at all.
+    /// every Kavita path skips rather than guessing. With no account chosen it is the lowest-numbered enabled
+    /// admin, so that an upgraded single-user install needs no configuration at all. A chosen account that was
+    /// deleted or disabled is nobody: the next admin in line would get somebody else's reading.
     /// </summary>
     public async Task<int?> ResolveAsync(CancellationToken ct = default)
     {
@@ -42,16 +43,10 @@ public class KavitaUserResolver(IServiceScopeFactory scopeFactory, SettingsServi
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
-        int? resolved = null;
-        if (int.TryParse(await settings.GetAsync(SettingKeys.KavitaUserId, ct), out var configured) &&
-            configured > 0 &&
-            await db.Users.AnyAsync(u => u.Id == configured && !u.Disabled && !u.PendingSetup, ct))
-        {
-            resolved = configured;
-        }
-
-        resolved ??= await db.Users
-            .Where(u => !u.Disabled && !u.PendingSetup && (u.Permissions & MakiPermission.Admin) != 0)
+        var configured = await ConfiguredAsync(ct);
+        var resolved = await db.Users
+            .Where(u => !u.Disabled && !u.PendingSetup &&
+                        (configured == null ? (u.Permissions & MakiPermission.Admin) != 0 : u.Id == configured))
             .OrderBy(u => u.Id)
             .Select(u => (int?)u.Id)
             .FirstOrDefaultAsync(ct);
@@ -59,6 +54,13 @@ public class KavitaUserResolver(IServiceScopeFactory scopeFactory, SettingsServi
         _cached = new CacheEntry(DateTime.UtcNow, resolved);
         return resolved;
     }
+
+    /// <summary>Whether an account was chosen that can no longer sign in, which stops everything Kavita reports.</summary>
+    public async Task<bool> ChosenAccountGoneAsync(CancellationToken ct = default) =>
+        await ConfiguredAsync(ct) is not null && await ResolveAsync(ct) is null;
+
+    private async Task<int?> ConfiguredAsync(CancellationToken ct) =>
+        int.TryParse(await settings.GetAsync(SettingKeys.KavitaUserId, ct), out var id) && id > 0 ? id : null;
 
     /// <summary>Drops the cache so a settings change takes effect without waiting for it to lapse.</summary>
     public void Invalidate() => _cached = null;

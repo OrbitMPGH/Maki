@@ -12,8 +12,10 @@ import { api } from './client'
 import { inboxPrefsQuery, invalidateInbox, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
+import { createNeedsYouWatch } from './needsYouWatch'
 import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
+import { REQUEST_LISTS } from './requests'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 import { DIRECT_PROTOCOL } from './directReleases'
 import {
@@ -245,6 +247,7 @@ export function useLiveEvents() {
     let historyTimer: ReturnType<typeof setTimeout> | null = null
     let queueTimer: ReturnType<typeof setTimeout> | null = null
     let needsYouTimer: ReturnType<typeof setTimeout> | null = null
+    const mayChangeNeedsYou = createNeedsYouWatch(queryClient)
     const scheduleQueueRefetch = () => {
       if (queueTimer !== null) return
       queueTimer = setTimeout(() => {
@@ -333,6 +336,8 @@ export function useLiveEvents() {
       if (ids.length > 0) {
         void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
       }
+      // How far each request is, for an open Requests page.
+      void queryClient.invalidateQueries(REQUEST_LISTS)
       seriesList.flush()
     }
     const scheduleSeriesRefresh = () => {
@@ -444,8 +449,7 @@ export function useLiveEvents() {
             void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
           }, 1000)
         }
-        // Progress never makes or settles something that needs a person; every other change may.
-        if (item.status !== 'Downloading' && needsYouTimer === null) {
+        if (mayChangeNeedsYou(item) && needsYouTimer === null) {
           needsYouTimer = setTimeout(() => {
             needsYouTimer = null
             void queryClient.invalidateQueries({ queryKey: ['needs-you'] })
@@ -591,6 +595,12 @@ export function useLiveEvents() {
         invalidateKeys(queryClient, ['requests', 'needs-you'])
       })
 
+      // A request was answered, changed, joined or left. For the people on it and the admins, and it
+      // says no more than that: the list has the rest.
+      listen(conn, 'requestChanged', () => {
+        invalidateKeys(queryClient, ['requests', 'needs-you'])
+      })
+
       // Addressed to one user's group, not a broadcast: this is somebody's own mail.
       listen(conn, 'inboxNotification', async (item: InboxPush) => {
         // The push carries the recipient's new unread count, so the badge updates without a
@@ -636,6 +646,7 @@ export function useLiveEvents() {
                 ? undefined
                 : {
                     label: seriesTitle,
+                    chapterId: readChapterId,
                     onClick: () => {
                       // A repeat may have replaced the row since; then there is nothing left to mark.
                       void apiPost(`/inbox/${item.id}/read`)

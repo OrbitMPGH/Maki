@@ -96,6 +96,14 @@ public sealed class ArtifactBuildGate(ILogger<ArtifactBuildGate> logger)
             }
         }
 
+        return Enter();
+    }
+
+    /// <summary>The gate when nobody has it, or null at once. For builds a search starts, which must not wait.</summary>
+    public BuildLease? TryEnter() => _gate.Wait(0) ? Enter() : null;
+
+    private BuildLease Enter()
+    {
         lock (_sync)
         {
             if (_idle.Task.IsCompleted)

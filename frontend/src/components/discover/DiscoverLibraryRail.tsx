@@ -1,17 +1,18 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
+import { Badge, Button, Group, SegmentedControl, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconBook, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
 import { rememberCoverFlight } from '../../lib/pageTransition'
 import type { MangaBakaDetail, RecommendationItem } from '../../api/hooks'
-import { useCreateSeriesRequest, useSeriesRequests, type SeriesRequest } from '../../api/requests'
+import { useAskedFor, useCreateSeriesRequest, useSeriesRequests, type SeriesRequest } from '../../api/requests'
 import { useAuth } from '../../auth/AuthProvider'
 import { RequestForm } from '../RequestForm'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useIncognitoOptions, type IncognitoMode } from '../ui/incognito'
 import { useLabel } from '../../i18n-context'
 import { INCOGNITO_HELP, MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '../series/SeriesActionsMenu'
@@ -23,6 +24,7 @@ import { RestoreArchivedButton, useIsArchivedSeries } from './ArchivedRestore'
 import { Callout } from '../ui/Callout'
 import { Tooltip } from '../ui/Tooltip'
 import { readLabel, useReadyChapter } from './followAdds'
+import { JoinRequest } from './JoinRequest'
 import type { AddToLibrary } from './useAddToLibrary'
 
 /** The add card's pages: Folder, Incognito and Automation open from the first; Quality from Automation. */
@@ -79,7 +81,12 @@ export function DiscoverLibraryRail({
 
   // Without AddSeries the same panel asks an admin for the title instead of adding it. The server
   // enforces both halves independently; this only decides which form to draw.
-  const { data: myRequests } = useSeriesRequests('all', !canAdd)
+  const queryClient = useQueryClient()
+  const { data: myRequests, isLoading: requestsLoading } = useSeriesRequests('all', !canAdd)
+  const { data: askedFor, isLoading: askedLoading } = useAskedFor([item.providerId], !canAdd && seriesId == null)
+  const asked = askedFor?.[item.providerId]
+  /** Somebody asked for the series, and this person wants only some of its chapters. */
+  const [ownRange, setOwnRange] = useState(false)
 
   const [chapterStart, setChapterStart] = useState<number | ''>('')
   const [chapterEnd, setChapterEnd] = useState<number | ''>('')
@@ -120,6 +127,7 @@ export function DiscoverLibraryRail({
     item.providerId,
   )
   const resolutionNote = myRequest?.resolutionNote
+  const others = myRequest?.others ?? 0
   const title = detail?.title ?? item.title
 
   const goToLibrary = (fromBar = false) => {
@@ -139,13 +147,14 @@ export function DiscoverLibraryRail({
     navigate(`/read/${ready.id}`)
   }
 
-  const request = () => {
+  /** Without a range it is for everything, which joins the request somebody else made for that. */
+  const request = (range = true) => {
     createRequest.mutate(
       {
         kind: 'NewSeries',
         metadataProviderId: item.providerId,
-        chapterStart: chapterStart === '' ? null : chapterStart,
-        chapterEnd: chapterEnd === '' ? null : chapterEnd,
+        chapterStart: !range || chapterStart === '' ? null : chapterStart,
+        chapterEnd: !range || chapterEnd === '' ? null : chapterEnd,
         note: note.trim() || null,
       },
       {
@@ -155,6 +164,11 @@ export function DiscoverLibraryRail({
             message: t`An admin will see it on the Requests page.`,
             color: 'var(--ok)',
           })
+        },
+        // Most likely it was approved a moment ago: the panel then turns into the library's.
+        onError: () => {
+          void queryClient.invalidateQueries({ queryKey: ['requests'] })
+          void queryClient.invalidateQueries({ queryKey: ['series'] })
         },
       },
     )
@@ -242,7 +256,7 @@ export function DiscoverLibraryRail({
   // The bar repeats only a one-press action. A request needs its form, so it stays up in the card.
   const barAction =
     showOwned && ready ? (
-      <Button size="sm" leftSection={<IconBook size={16} />} onClick={read}>
+      <Button size="sm" leftSection={<IconBook size={16} />} data-read={ready.id} onClick={read}>
         {readLabel(ready)}
       </Button>
     ) : showOwned ? (
@@ -304,7 +318,7 @@ export function DiscoverLibraryRail({
             <Trans>In your library</Trans>
           </PanelTitle>
           {ready && (
-            <Button fullWidth mb="xs" leftSection={<IconBook size={16} />} onClick={read}>
+            <Button fullWidth mb="xs" leftSection={<IconBook size={16} />} data-read={ready.id} onClick={read}>
               {readLabel(ready)}
             </Button>
           )}
@@ -525,7 +539,29 @@ export function DiscoverLibraryRail({
           <Callout tone="warn" role="alert" icon={IconClock}>
             <Trans>An admin decides where it lands and what gets downloaded.</Trans>
           </Callout>
+          {others > 0 && (
+            <Text size="xs" c="var(--ink-3)" mt="xs">
+              <Plural value={others} one="You and # other" other="You and # others" />
+            </Text>
+          )}
         </>
+      ) : requestsLoading || askedLoading ? (
+        // Which of the two forms it will be is not known yet.
+        <Stack gap="sm" aria-hidden className="delayed-fallback">
+          <Skeleton h={18} w="70%" />
+          <Skeleton h={12} />
+          <Skeleton h={60} />
+          <Skeleton h={36} />
+        </Stack>
+      ) : asked && !ownRange ? (
+        <JoinRequest
+          asked={asked}
+          note={note}
+          onNote={setNote}
+          onJoin={() => request(false)}
+          onOther={() => setOwnRange(true)}
+          pending={createRequest.isPending}
+        />
       ) : (
         <>
           <PanelTitle order={2}>
@@ -554,9 +590,14 @@ export function DiscoverLibraryRail({
             onChapterStart={setChapterStart}
             onChapterEnd={setChapterEnd}
             onNote={setNote}
-            onSubmit={request}
+            onSubmit={() => request()}
             pending={createRequest.isPending}
           />
+          {asked && (
+            <Button fullWidth mt={4} size="xs" variant="subtle" onClick={() => setOwnRange(false)}>
+              <Trans>Back</Trans>
+            </Button>
+          )}
         </>
       )}
     </div>

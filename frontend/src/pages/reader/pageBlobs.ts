@@ -7,7 +7,7 @@ import { jpegXlAccept } from '../../lib/enhance/jpegXl'
  * had fetched, so turns there waited on the server even for the page just read.
  *
  * Least recently used first in `entries`, capped by bytes. Everything is dropped once no reader is
- * mounted.
+ * mounted, apart from pages a warm-up still pins (`pinPage`, `lib/warmChapter.ts`).
  */
 
 /** Scaled by the device's reported memory where the browser reports it; Safari does not, and keeps the top cap. */
@@ -23,6 +23,8 @@ interface Entry {
   objectUrl: string | null
   bytes: number
   pending: Promise<string | null>
+  /** Warm-ups that keep the page while no reader is mounted. */
+  pins: Set<symbol>
 }
 
 const entries = new Map<string, Entry>()
@@ -34,13 +36,17 @@ function touch(src: string, entry: Entry) {
   entries.set(src, entry)
 }
 
+function drop(src: string, entry: Entry) {
+  entries.delete(src)
+  if (!entry.objectUrl) return
+  URL.revokeObjectURL(entry.objectUrl)
+  totalBytes -= entry.bytes
+}
+
 function trim() {
   for (const [src, entry] of entries) {
     if (totalBytes <= MAX_BYTES) return
-    if (!entry.objectUrl) continue
-    URL.revokeObjectURL(entry.objectUrl)
-    totalBytes -= entry.bytes
-    entries.delete(src)
+    if (entry.objectUrl) drop(src, entry)
   }
 }
 
@@ -62,7 +68,7 @@ export function holdPage(src: string): Promise<string | null> {
     touch(src, known)
     return known.pending
   }
-  const entry: Entry = { objectUrl: null, bytes: 0, pending: Promise.resolve(null) }
+  const entry: Entry = { objectUrl: null, bytes: 0, pending: Promise.resolve(null), pins: new Set() }
   entry.pending = jpegXlAccept()
     .then((headers) => fetch(src, { credentials: 'same-origin', headers }))
     .then((res) => (res.ok && res.headers.get('content-type')?.startsWith('image/') ? res.blob() : null))
@@ -86,14 +92,31 @@ export function holdPage(src: string): Promise<string | null> {
   return entry.pending
 }
 
-/** Counts a mounted reader; the returned release drops every held page once the last one leaves. */
+/**
+ * Fetches a page for a reader that is not open yet. It stays in memory until the returned release, or
+ * until a reader mounts and takes it over. The memory cap still counts it.
+ */
+export function pinPage(src: string): () => void {
+  void holdPage(src)
+  const entry = entries.get(src)
+  if (!entry) return () => {}
+  const pin = Symbol()
+  entry.pins.add(pin)
+  return () => {
+    if (entry.pins.delete(pin) && entry.pins.size === 0 && users === 0 && entries.get(src) === entry) drop(src, entry)
+  }
+}
+
+/**
+ * Counts a mounted reader; the returned release drops every held page once the last one leaves. A
+ * mounting reader takes over what was pinned for it, so those pages go with it too.
+ */
 export function retainHeldPages(): () => void {
   users++
+  for (const entry of entries.values()) entry.pins.clear()
   return () => {
     users--
     if (users > 0) return
-    for (const entry of entries.values()) if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl)
-    entries.clear()
-    totalBytes = 0
+    for (const [src, entry] of entries) if (entry.pins.size === 0) drop(src, entry)
   }
 }

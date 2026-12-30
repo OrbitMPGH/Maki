@@ -448,6 +448,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'rewind-notifications',
+    tab: 'preferences',
+    since: 'next',
+    title: msg`A Rewind is ready`,
+    within: 'notification-prefs',
+    nested: true,
+    keywords: msg({
+      message: `rewind, month, monthly, year in review, recap, notification`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'upscaling-gpu-notifications',
     tab: 'preferences',
     since: '0.39.0',
@@ -1476,27 +1488,6 @@ export function entryKeywords(entry: SettingsEntry, render: (m: MessageDescripto
     .split(',')
     .map((k) => k.trim().toLowerCase())
     .filter(Boolean)
-}
-
-/**
- * For the command palette (Settings itself uses `findSettings`). Substring match over the title, the
- * tab's own label and the keyword list, so "rtl", "cloudflare" and "reading" all land somewhere
- * sensible. Deliberately not fuzzy: a settings list this small gets noisier from fuzziness, not more useful.
- *
- * Takes a renderer rather than reading the descriptors itself, because it is a plain function and
- * cannot call a hook. Pass `_` from `useLingui()`, and key the caller's memo on `i18n.locale`.
- */
-export function matchesSettingsQuery(
-  entry: SettingsEntry,
-  query: string,
-  render: (m: MessageDescriptor) => string,
-): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return false
-  if (render(entry.title).toLowerCase().includes(q)) return true
-  if (entryKeywords(entry, render).some((k) => k.includes(q))) return true
-  const tab = SETTINGS_TABS.find((candidate) => candidate.key === entry.tab)
-  return tab ? render(tab.label).toLowerCase().includes(q) : false
 }
 
 /** Deep link the command palette hands to the router. */

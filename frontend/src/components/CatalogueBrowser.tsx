@@ -87,6 +87,8 @@ const MAX_SEARCH = 200
 export interface CatalogueSeed {
   sort: BrowseSort
   filters: RecommendationFilters
+  /** Search for this rather than browse. */
+  query?: string
 }
 
 /**
@@ -211,7 +213,7 @@ export function CatalogueBrowser({
   // After the default above, so a default landing in the same commit is overwritten, not the seed.
   useEffect(() => {
     if (!seededBrowse) return
-    setQuery('')
+    setQuery(seededBrowse.query ?? '')
     hydrateFilters(seededBrowse.filters)
     setApplied(normalizeFilters(seededBrowse.filters))
     setSort(seededBrowse.sort)

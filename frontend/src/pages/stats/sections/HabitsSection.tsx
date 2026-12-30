@@ -2,7 +2,6 @@ import { Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, Plural, Select, useLingui } from '@lingui/react/macro'
 import {
   IconBookmark,
-  IconBooks,
   IconChartHistogram,
   IconHourglass,
   IconLightning,
@@ -16,7 +15,6 @@ import { StatsFailed } from '../StatsFailed'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatNumber, formatPercent, formatReadingTime } from '../../../format'
-import { BacklogBars } from '../charts/BacklogBars'
 import { StandBar } from '../charts/StandBar'
 import { StopHistogram } from '../charts/StopHistogram'
 import { QuietSeries } from '../QuietSeries'
@@ -81,7 +79,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
   const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
   const { data: standing } = standingQuery
   const { data: library } = useLibraryComposition(!!activity?.readTrackingAvailable)
-  const { dropped, drop } = useDropQuietSeries()
+  const { dropped, drop } = useDropQuietSeries(standing?.behaviour.abandoned)
 
   const activityPhase = listState(activityQuery)
   if (activityPhase === 'error' || activityPhase === 'offline') {
@@ -107,7 +105,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
     return <HabitsSkeleton />
   }
 
-  const { behaviour, backlog, seriesFullyRead } = standing
+  const { behaviour, seriesFullyRead } = standing
   const { seriesStarted, seriesFinished, seriesReading, finishRate, medianStopPoint, stopPointHistogram } = behaviour
 
   const quietSeries = quietOrder(behaviour.abandoned, dropped)
@@ -122,9 +120,6 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
   }
   const finishRatePct = finishRate !== null ? formatPercent(finishRate) : null
   const stopPointPct = medianStopPoint !== null ? formatPercent(medianStopPoint) : null
-  const backlogDuration =
-    backlog.hoursAtPace !== null ? formatReadingTime(backlog.hoursAtPace * 3600) : null
-  const unread = backlog.unreadChapters
 
   const { savoured, devoured } = behaviour
   const panels = [hasStops, savoured.length > 0, devoured.length > 0].filter(Boolean).length
@@ -132,7 +127,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
     ? `${formatNumber(seriesFullyRead)}/${formatNumber(library.totals.seriesCount)}`
     : formatNumber(seriesFullyRead)
 
-  if (total === 0 && panels === 0 && unread === 0) return <ReadTrackingEmpty />
+  if (total === 0 && panels === 0) return null
 
   return (
     <>
@@ -206,40 +201,6 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             {savoured.length > 0 && <PacePanel icon={IconHourglass} title={t`Slowest pace`} items={savoured} />}
             {devoured.length > 0 && <PacePanel icon={IconLightning} title={t`Fastest pace`} items={devoured} />}
           </SimpleGrid>
-        )}
-
-        {backlog.unreadChapters > 0 && (
-          <Panel p="md">
-            <PanelTitle icon={IconBooks}>{t`Backlog`}</PanelTitle>
-            <p className="panel-title-note stats-panel-sub">
-              {backlogDuration ? (
-                <Trans>
-                  <Plural value={unread} one="# chapter" other="# chapters" /> you own but
-                  have not read. At your pace that is about {backlogDuration}.
-                </Trans>
-              ) : (
-                <Trans>
-                  <Plural value={unread} one="# chapter" other="# chapters" /> you own but
-                  have not read.
-                </Trans>
-              )}
-            </p>
-            {backlog.top.length > 0 && (
-              <>
-                <BacklogBars items={backlog.top} />
-                <ul className="stats-legend">
-                  <li>
-                    <span className="stats-legend-swatch" style={{ background: 'var(--brand)' }} aria-hidden />
-                    {t`Read`}
-                  </li>
-                  <li>
-                    <span className="stats-legend-swatch" style={{ background: 'var(--neutral)' }} aria-hidden />
-                    {t`Unread`}
-                  </li>
-                </ul>
-              </>
-            )}
-          </Panel>
         )}
       </Stack>
     </>

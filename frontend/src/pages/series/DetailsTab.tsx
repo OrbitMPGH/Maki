@@ -68,6 +68,7 @@ export function DetailsTab({
     highestReadChapter,
     belowFoldReady,
     changeTab,
+    can,
     canEditMetadata,
     canManageSources,
     bundleReady,
@@ -135,6 +136,7 @@ export function DetailsTab({
                 }
                 onMarkWatched={markAnimeWatched}
                 onRead={readFromAnime}
+                readChapterId={animeResume.resumeDownloaded ? animeResume.resumeChapterId : null}
                 onDismiss={() => void dismissAnimeResume()}
             />
         )}
@@ -243,10 +245,14 @@ export function DetailsTab({
                     </div>
                   </div>
               )}
-              <Divider mt="sm" color="var(--hairline)" />
-              <div data-part="own-tags">
-                <SeriesTagsEditor seriesId={series.id} tagIds={series.tagIds} />
-              </div>
+              {(can('ManageTags') || series.tagIds.length > 0) && (
+                <>
+                  <Divider mt="sm" color="var(--hairline)" />
+                  <div data-part="own-tags">
+                    <SeriesTagsEditor seriesId={series.id} tagIds={series.tagIds} />
+                  </div>
+                </>
+              )}
               {((series.links?.length ?? 0) > 0 || communityScore != null || sourceRatings.length > 0) && (
                   <div data-part="scores">
                     <Divider mb="sm" color="var(--hairline)" />

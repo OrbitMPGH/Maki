@@ -6,6 +6,7 @@ import {
   type ReaderManifest,
 } from '../../api/reader'
 import { avifSupport, avifSupportNow } from '../../lib/avifSupport'
+import { openingPage } from '../../lib/warmChapter'
 import { holdPage, retainHeldPages } from './pageBlobs'
 
 const EMPTY_URLS: string[] = []
@@ -139,28 +140,30 @@ export function usePreload(
 }
 
 /**
- * Fetches the first `count` pages of another chapter so a turn into it lands on loaded images.
- * The manifest fetched here is only used for its page count and version; actual chapter entry
- * still fetches the authoritative manifest so progress and `pageVersion` are never stale.
- * Neither request writes reading progress.
+ * Fetches `count` pages of another chapter, from the one it opens at, so a turn into it lands on loaded
+ * images. The manifest fetched here only says which pages those are; actual chapter entry still fetches
+ * the authoritative one, so progress and `pageVersion` are never stale. Neither request writes reading
+ * progress.
  */
 export function useWarmChapter(chapterId: number | null, active: boolean, count: number) {
-  const known = useRef<{ chapterId: number; pageCount: number; version: string } | null>(null)
+  const known = useRef<{ chapterId: number; list: ReaderManifest } | null>(null)
 
   useEffect(() => {
     if (chapterId == null || !active || count <= 0) return
     let cancelled = false
 
     void (async () => {
-      let info = known.current?.chapterId === chapterId ? known.current : null
-      if (!info) {
-        const manifest = await api<ReaderManifest>(`/reader/chapter/${chapterId}`)
+      let list = known.current?.chapterId === chapterId ? known.current.list : null
+      if (!list) {
+        list = await api<ReaderManifest>(`/reader/chapter/${chapterId}`)
         if (cancelled) return
-        info = { chapterId, pageCount: manifest.pageCount, version: manifest.pageVersion }
-        known.current = info
+        known.current = { chapterId, list }
       }
-      for (let i = 0; i < Math.min(count, info.pageCount); i++) {
-        const src = pageUrlNow(chapterId, i, false, info.version) ?? (await pageUrl(chapterId, i, false, info.version))
+      const { pageCount, pageVersion } = list
+      // The page before the one it opens on may share a spread with it.
+      const from = Math.max(0, openingPage(list) - 1)
+      for (let i = from; i < Math.min(from + count, pageCount); i++) {
+        const src = pageUrlNow(chapterId, i, false, pageVersion) ?? (await pageUrl(chapterId, i, false, pageVersion))
         if (cancelled) return
         void holdPage(src)
       }

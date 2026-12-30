@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupSpreads, pairRuns, shiftedStart, wideFromSizes } from '../pages/reader/useSpreads'
+import { groupSpreads, pairRuns, shiftedStart, turnsFrom, wideFromSizes } from '../pages/reader/useSpreads'
 
 type Size = readonly [number, number] | null
 const PAGE: Size = [800, 1200]
@@ -94,5 +94,26 @@ describe('double page pairing', () => {
 
   it('shows every page alone outside double page', () => {
     expect(groupSpreads(3, null)).toEqual([[0], [1], [2]])
+  })
+})
+
+describe('what a turn brings up', () => {
+  const single = [[0], [1], [2]]
+  const name = ({ back, forward }: ReturnType<typeof turnsFrom>) =>
+    [back, forward].map((turn) => turn && `${turn.spread.join('-')}:${turn.half}`)
+
+  it('is the spread before and the one after, and nothing past the ends', () => {
+    const pairs = [[0], [1, 2], [3]]
+    expect(pairs.map((_, i) => name(turnsFrom(pairs, i, null)))).toEqual([[null, '1-2:0'], ['0:0', '3:0'], ['1-2:0', null]])
+    expect(name(turnsFrom([], 0, null))).toEqual([null, null])
+  })
+
+  it('is the other half of a wide page shown in halves', () => {
+    const wide = { 1: true }
+    expect(name(turnsFrom(single, 0, { half: 0, wide }))).toEqual([null, '1:0'])
+    expect(name(turnsFrom(single, 1, { half: 0, wide }))).toEqual(['0:0', '1:1'])
+    expect(name(turnsFrom(single, 1, { half: 1, wide }))).toEqual(['1:0', '2:0'])
+    // Going back lands on the half read last.
+    expect(name(turnsFrom(single, 2, { half: 0, wide }))).toEqual(['1:1', null])
   })
 })

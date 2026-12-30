@@ -127,6 +127,8 @@ function Offer({ year, watched, page, onHide, onLeave }: OfferProps) {
     setWanted(true)
   }
   if (wanted && isLoadingError) close()
+  // Every read of the year can be gone since the card was offered, and Rewind has nothing to show without one.
+  if (data?.reads.length === 0) return null
 
   return (
     <section

@@ -303,10 +303,10 @@ public class ReaderController(
         var seriesFinished = slice.Series.Status == SeriesStatus.Completed &&
             await RatingCheckpointService.FinishedAsync(db, currentUser.UserId, slice.Series.Id, ct);
         var finishesSeries = false;
-        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is { } thisNumber)
+        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is not null)
         {
-            var highest = await SeriesFinishRule.HighestNumberAsync(db, slice.Series.Id, ct);
-            finishesSeries = SeriesFinishRule.Closes(slice.Series.Status, (double)thisNumber, highest);
+            finishesSeries = (await SeriesFinishRule.EndAsync(db, slice.Series.Id, ct))
+                .ClosedBy(slice.Series.Status, slice.Chapter);
         }
 
         // The same median the series page's time to finish uses, so the two never disagree about
@@ -329,6 +329,9 @@ public class ReaderController(
             ? await creditStore.GetAsync(slice, ct)
             : null;
         var sizes = sizesRead is null ? null : await sizesRead;
+        var previousNumber = previous is int previousId
+            ? await db.Chapters.AsNoTracking().Where(c => c.Id == previousId).Select(c => c.Number).FirstOrDefaultAsync(ct)
+            : null;
 
         return Ok(new
         {
@@ -337,6 +340,7 @@ public class ReaderController(
             seriesTitle = slice.Series.Title,
             label = ChapterLabel.For(slice.Chapter),
             number = slice.Chapter.Number,
+            title = ChapterTitles.Meaningful(slice.Chapter, filePath: slice.ArchivePath),
             pageCount = slice.PageCount,
             seriesChapterCount = ending.ChapterCount,
             seriesReadCount = ending.ReadCount,
@@ -350,6 +354,7 @@ public class ReaderController(
             resumeOffset = ReaderService.ResumeOffsetFor(saved, slice.PageCount, userState?.RereadStartedAt),
             completed = saved?.Completed ?? false,
             previousChapterId = previous,
+            previousChapterNumber = previousNumber,
             nextChapterId = next,
             nextChapterLabel = ending.NextLabel,
             nextChapterNumber = ending.NextNumber,
@@ -511,9 +516,10 @@ public class ReaderController(
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
         var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
         var cleaned = !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
-        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
+        var order = ReaderPageOrder.Tag(slice.Pages);
+        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{representation}\"");
         var etag = cleaned
-            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\"")
+            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{marks!.Suffix}\"")
             : asStored;
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
@@ -869,7 +875,7 @@ public class ReaderController(
 
         var webp = MediaCoverController.AcceptsWebp(Request);
         var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue(
-            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
+            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}{ReaderPageOrder.Tag(slice.Pages)}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
         Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
         if (Request.GetTypedHeaders().IfNoneMatch.Any(t => t.Equals(etag)))
         {
@@ -1345,15 +1351,32 @@ public class ReaderController(
             .FirstOrDefaultAsync(ct);
         if (inProgress is not null)
         {
-            return Ok(new ContinuePointDto(inProgress.ChapterId, inProgress.PageIndex));
+            var chapter = await db.Chapters
+                .AsNoTracking()
+                .Where(c => c.Id == inProgress.ChapterId)
+                .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
+                .FirstAsync(ct);
+            return Ok(new ContinuePointDto(
+                inProgress.ChapterId, inProgress.PageIndex,
+                ChapterLabel.For(chapter.Number, chapter.Volume, chapter.Title, chapter.IsOneShot), inProgress.PageCount));
         }
 
         var next = await continueReading.NextForAsync(seriesId, ct, followPass: true);
 
         return next is null
             ? this.NotFoundMessage(localizer, "error.reader.nothingToRead")
-            : Ok(new ContinuePointDto(next.ChapterId, 0));
+            : Ok(new ContinuePointDto(next.ChapterId, 0, next.Label));
     }
+
+    /// <summary>
+    /// The chapter a typed number names, for the search window: <c>number</c> is "54" or "12.5", <c>volume</c> only
+    /// counts in a series that starts over in every volume, and <c>upTo</c> adds the unread chapters up to it.
+    /// 204 when the series has no such chapter.
+    /// </summary>
+    [HttpGet("series/{seriesId:int}/chapter")]
+    public async Task<IActionResult> ChapterByNumber(
+        int seriesId, [FromQuery] decimal number, [FromQuery] int? volume, [FromQuery] bool upTo, CancellationToken ct) =>
+        await continueReading.ByNumberAsync(seriesId, number, volume, upTo, ct) is { } chapter ? Ok(chapter) : NoContent();
 
     /// <summary>
     /// The last pages read in a series, newest first, for the series page's and Home's Last pages
@@ -1383,4 +1406,5 @@ public class ReaderController(
     }
 }
 
-public sealed record ContinuePointDto(int ChapterId, int Page);
+/// <param name="PageCount">0 for a chapter that hasn't been opened.</param>
+public sealed record ContinuePointDto(int ChapterId, int Page, string? Label = null, int PageCount = 0);

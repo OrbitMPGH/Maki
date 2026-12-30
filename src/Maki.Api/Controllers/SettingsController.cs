@@ -994,9 +994,7 @@ public class SettingsController(
             return Ok(new WatermarkSettings(false));
         }
 
-        var marked = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "");
-        var series = await marked.Select(r => r.SeriesId).Distinct().CountAsync(ct);
-        var files = await marked.CountAsync(ct);
+        var (series, files) = await worker.MarkedAsync(ct);
         var (searched, total) = await worker.ProgressAsync(ct);
         var current = worker.Current;
         var working = current.Series is null || current.Idle

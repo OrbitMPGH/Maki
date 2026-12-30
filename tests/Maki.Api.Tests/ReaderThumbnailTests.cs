@@ -84,6 +84,57 @@ public class ReaderThumbnailTests
         }
     }
 
+    /// <summary>The order of folders in an archive changed after v0.42.0, and what was cached by page number is another page's picture.</summary>
+    [Fact]
+    public async Task A_file_with_several_folders_does_not_get_the_pictures_of_the_old_page_order()
+    {
+        var root = Directory.CreateTempSubdirectory("maki-thumb-order-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "v1.cbz");
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+            {
+                foreach (var folder in new[] { "Ch 1 extra", "Ch 1" })
+                {
+                    using var stream = zip.CreateEntry($"{folder}/001.jpg", CompressionLevel.NoCompression).Open();
+                    stream.Write(new Raster(400, 600, new Rgba(30, 90, 30), bands: 3).EncodeJpeg(80));
+                }
+            }
+
+            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+            var size = new FileInfo(path).Length;
+            var info = await archives.GetAsync(1, size, 0, path);
+            Assert.Equal("Ch 1/001.jpg", info.Pages[0]);
+            var slice = new ReaderService.PageSlice(1, 1, path, size, info.Pages, 0, info.Pages.Count, 1);
+            var paths = new AppPaths(Path.Combine(root, "config"));
+            var old = Path.Combine(paths.ReaderCacheDir, "1", $"{slice.ArchiveVersion}-0.webp");
+            Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+            await File.WriteAllBytesAsync(old, [1]);
+            var thumbnails = new ReaderThumbnailCache(
+                paths, new ReaderService(null!, archives, null!, null!, null!, NullLogger<ReaderService>.Instance), NullLogger<ReaderThumbnailCache>.Instance);
+
+            var served = await thumbnails.GetOrRenderAsync(slice, 0, CancellationToken.None, webp: true);
+
+            Assert.NotEqual(old, served);
+            Assert.Equal(200, ImageCodec.Identify(await File.ReadAllBytesAsync(served!)).Width);
+
+            // The upscaled pages go by the same rule, and their cache knows the new names.
+            var key = Maki.Api.Services.Upscaling.UpscaleWorkKey.Of(slice, 0, "span-s", "-w1f");
+            Assert.Equal(slice.ArchiveVersion + ReaderPageOrder.Mark, key.ArchiveVersion);
+            var match = Maki.Api.Services.Upscaling.UpscaleCache.FileName().Match(
+                $"{key.ArchiveVersion}{key.Marks}-{key.AbsIndex}.{key.Model}.{Maki.Api.Services.Upscaling.UpscaleCache.Generation}.webp");
+            Assert.Equal([size.ToString(), "1", "0", "span-s"], match.Groups.Values.Skip(1).Take(4).Select(g => g.Value));
+
+            // One folder, or none, keeps its name and with it what is cached.
+            Assert.Equal("", ReaderPageOrder.Tag(["Ch 1/001.jpg", "Ch 1/002.jpg"]));
+            Assert.Equal("", ReaderPageOrder.Tag(["001.jpg", "002.jpg"]));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task One_render_runs_per_key_and_the_rest_wait_for_it()
     {

@@ -1,0 +1,368 @@
+/* --- Requests, for admins -------------------------------------------------- */
+.requests-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  container-type: inline-size;
+}
+.requests-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.requests-cards > .panel,
+.requests-rows > .panel {
+  scroll-margin-top: calc(var(--page-top-edge) + 16px);
+}
+
+/* What was asked, and the answers beside it. Too narrow for that, the answers go below. */
+.requests-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 360px);
+  gap: 16px 20px;
+  align-items: start;
+}
+.requests-card-cover {
+  width: 112px;
+  aspect-ratio: 2 / 3;
+}
+.thumb.requests-card-cover[data-size] {
+  --thumb-w: 112px;
+}
+.requests-card-text {
+  min-width: 0;
+}
+.requests-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.requests-card-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-section);
+  font-weight: var(--fw-bold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.requests-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+.requests-card-link:hover {
+  text-decoration: underline;
+}
+.requests-card-meta {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+
+.requests-asked {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.requests-faces {
+  display: flex;
+  flex: none;
+}
+.requests-face {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(var(--brand-soft), var(--brand-soft)) var(--surface);
+  box-shadow: 0 0 0 2px var(--surface);
+  color: var(--brand-fg);
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+}
+.requests-face + .requests-face {
+  margin-inline-start: -8px;
+}
+.requests-asked-text {
+  flex: 1;
+  min-width: 0;
+}
+.requests-asked-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 26px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  overflow-wrap: anywhere;
+}
+.requests-asked-line b {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+.requests-note-by {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+
+/* A text that opens on a press. */
+.requests-folded {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  color: var(--ink-2);
+  font-size: var(--type-body);
+  line-height: 1.5;
+  text-align: start;
+}
+.requests-folded-text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.requests-folded-text[data-open] {
+  display: block;
+}
+/* Closed to its name, with the chevron right beside it. */
+.requests-folded-text[data-named] {
+  flex: 0 1 auto;
+}
+.requests-folded-chevron {
+  flex: none;
+  margin-bottom: 3px;
+  color: var(--ink-3);
+  transition: rotate var(--dur-base) var(--ease-move);
+}
+.requests-folded[aria-expanded='true'] .requests-folded-chevron {
+  rotate: 180deg;
+}
+button.requests-folded:hover {
+  color: var(--ink-hi);
+}
+.requests-note {
+  width: fit-content;
+  max-width: min(100%, 68ch);
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-thumb);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.requests-synopsis {
+  max-width: 78ch;
+  margin-top: 14px;
+  font-size: var(--type-meta);
+}
+
+/* --- The answers --- */
+/* A ground of their own out to the card's edges, so what was asked and what you do about it are two things. */
+.requests-decide {
+  align-self: stretch;
+  min-width: 0;
+  margin: calc(-1 * var(--mantine-spacing-md));
+  margin-inline-start: 0;
+  padding: var(--mantine-spacing-md);
+  border-inline-start: 1px solid var(--border);
+  border-start-end-radius: calc(var(--radius-surface) - 1px);
+  border-end-end-radius: calc(var(--radius-surface) - 1px);
+  background: var(--surface-2);
+}
+.requests-decide .drill-row {
+  min-height: 40px;
+  padding-block: 6px;
+}
+.requests-decide :is(.requests-folder, .drill-row) + .drill-row {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+.requests-decide .drill-row-label {
+  flex: 1 0 auto;
+}
+.requests-later .drill-row-label {
+  flex: 1;
+}
+/* A folder's end tells it apart, so a long one takes a second line. */
+.requests-decide .drill-row-value {
+  display: -webkit-box;
+  max-width: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+  text-align: end;
+  white-space: normal;
+}
+.requests-folder[data-waits] .drill-row {
+  background: var(--warn-soft);
+}
+.requests-folder[data-waits] :is(.drill-row-icon, .drill-row-value) {
+  color: var(--warn);
+}
+.requests-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* Clear of the focus ring around the row above. */
+  padding: 10px 10px 0;
+}
+.requests-problem {
+  margin-block: 8px;
+}
+.requests-page > .requests-problem {
+  margin-block: 0;
+}
+.requests-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.requests-page > .requests-buttons {
+  justify-content: flex-end;
+  margin-top: 0;
+}
+/* Long labels take a line each instead of being cut. */
+.requests-yes {
+  flex: 999 0 auto;
+}
+.requests-yes + * {
+  flex: 1 0 auto;
+}
+.requests-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.requests-reason {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.requests-reason:hover {
+  background: var(--surface-hover);
+}
+.requests-reason[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-fg);
+  font-weight: var(--fw-semibold);
+}
+.requests-later {
+  margin-inline: -10px;
+}
+.requests-later-name {
+  display: block;
+}
+
+/* --- What a card folds into --- */
+.requests-line {
+  --tint: var(--ok-soft);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.requests-line-text {
+  flex: 1;
+  min-width: 0;
+}
+.requests-line-main {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.requests-line-sub {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  overflow-wrap: anywhere;
+}
+.requests-line-end {
+  flex: none;
+}
+
+/* --- On their way, and Done --- */
+.requests-way {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.requests-way > .progress-bar {
+  flex: 1;
+  max-width: 260px;
+}
+.requests-reply {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+@container (max-width: 820px) {
+  .requests-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .requests-decide {
+    grid-column: 1 / -1;
+    margin-block-start: 0;
+    margin-inline-start: calc(-1 * var(--mantine-spacing-md));
+    border-top: 1px solid var(--border);
+    border-inline-start: 0;
+    border-start-end-radius: 0;
+    border-end-start-radius: calc(var(--radius-surface) - 1px);
+  }
+}
+@container (max-width: 480px) {
+  /* The cover beside the title only, and all else over the whole width. */
+  .requests-card {
+    gap: 14px;
+  }
+  .requests-card-text {
+    display: contents;
+  }
+  .requests-card-top {
+    min-width: 0;
+  }
+  .requests-asked,
+  .requests-synopsis {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .requests-buttons > button {
+    padding-inline: 12px;
+  }
+  .requests-decide .drill-row-value {
+    -webkit-line-clamp: 4;
+  }
+  .requests-card-cover {
+    width: 72px;
+  }
+  .thumb.requests-card-cover[data-size] {
+    --thumb-w: 72px;
+  }
+}
+@media (pointer: coarse) {
+  .requests-decide .drill-row,
+  .requests-reason {
+    min-height: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .requests-reason[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}

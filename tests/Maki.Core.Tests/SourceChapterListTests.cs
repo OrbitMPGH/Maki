@@ -46,6 +46,19 @@ public class SourceChapterListTests
     }
 
     [Fact]
+    public void An_extra_with_a_volume_does_not_stop_the_seasons()
+    {
+        var extra = Labelled("Vol. 2 Extra", "x");
+        Assert.Equal((null, 2), (extra.Number, extra.Volume));
+
+        var result = SourceChapterList.Normalize([Labelled("S2 - Chapter 1", "b"), Labelled("Chapter 1", "a"), extra]);
+
+        Assert.Equal(1, result.Single(c => c.SourceChapterId == "a").Volume);
+        Assert.Equal(2, result.Single(c => c.SourceChapterId == "b").Volume);
+        Assert.Equal(2, result.Single(c => c.SourceChapterId == "x").Volume);
+    }
+
+    [Fact]
     public void A_season_that_counts_on_is_no_volume()
     {
         var result = SourceChapterList.Normalize([Labelled("S2 - Chapter 51", "b"), Labelled("Chapter 50", "a")]);

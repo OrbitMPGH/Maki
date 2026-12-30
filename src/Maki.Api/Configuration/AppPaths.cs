@@ -42,7 +42,7 @@ public class AppPaths
         var configured = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return ExpandHome(configured.Trim());
+            return FromSetting(configured.Trim(), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         }
 
         return Directory.Exists("/config")
@@ -56,6 +56,23 @@ public class AppPaths
     /// </summary>
     internal static string ExpandHome(string path) =>
         ExpandHome(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    /// <summary>
+    /// The folder MAKI_CONFIG_DIR names. Up to 0.42 a "~" was taken as typed, so a library that is still in that
+    /// folder, with none in the home folder, stays in use instead of Maki starting empty.
+    /// </summary>
+    internal static string FromSetting(string path, string home, Func<string, bool>? hasDatabase = null)
+    {
+        hasDatabase ??= folder => File.Exists(Path.Combine(folder, "maki.db"));
+        var typed = path.StartsWith('~') && hasDatabase(path);
+        if (typed && string.IsNullOrEmpty(home))
+        {
+            return path;
+        }
+
+        var expanded = ExpandHome(path, home);
+        return typed && !hasDatabase(expanded) ? path : expanded;
+    }
 
     internal static string ExpandHome(string path, string home)
     {

@@ -39,6 +39,25 @@ public record RerankerOptions(string ModelsRootDirectory)
     public string MergesUrl { get; init; } =
         Environment.GetEnvironmentVariable("MAKI_RERANKER_MERGES_URL") ?? DefaultMergesUrl;
 
+    // Of the files at the pinned commit. A file from another address goes by its size alone.
+    internal string? ModelSha256
+    {
+        get => field ?? (ModelUrl == DefaultModelUrl ? "3defdef1ae34e119bd704216087743e79665934c96aebabcb6077c239dc3ae66" : null);
+        init;
+    }
+
+    internal string? VocabSha256
+    {
+        get => field ?? (VocabUrl == DefaultVocabUrl ? "62a861857691f39b92935580e929a31e7869056e5de5119ef81f5c62ffa1a4b5" : null);
+        init;
+    }
+
+    internal string? MergesSha256
+    {
+        get => field ?? (MergesUrl == DefaultMergesUrl ? "34c90c55c32ada402c943c79555515b9eea2cbaf5bbcd970b012a2bc8e0ad331" : null);
+        init;
+    }
+
     public bool Enabled { get; init; } =
         !string.Equals(Environment.GetEnvironmentVariable(EnabledVariable), "0", StringComparison.Ordinal);
 

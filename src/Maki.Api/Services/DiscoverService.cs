@@ -766,6 +766,16 @@ public class DiscoverService(
             }
         }
 
+        // The figures and the count leave out what the caller never wants shown, as the list below does.
+        if (request.Filters?.Hidden is { Count: > 0 } hidden &&
+            await HiddenWorksAsync(vector, works, hidden, owned, ct) is { Count: > 0 } hiddenWorks)
+        {
+            works = works.Where(id => !hiddenWorks.Contains(id)).ToArray();
+            visibleWorks = allowed.Count < ContentRating.All.Length
+                ? await VisibleWorkCountAsync(vector, works, allowed, ct)
+                : works.Length;
+        }
+
         // 600 rather than 300: the in-memory path already scans and sorts the whole index whatever
         // the page size is, so the only cost of a deeper page is the hydration query, and browsing a
         // filtered catalogue is exactly the case where people keep pressing Load more.
@@ -811,6 +821,38 @@ public class DiscoverService(
 
     /// <summary>Works read from the dump when the index holds none of a creator's.</summary>
     private const int MaxFigureReads = 600;
+
+    /// <summary>
+    /// Which of a creator's works carry a never-show term. Works the index lacks are read from the dump
+    /// under the limit the figures have; above it only the owned ones, which are counted on their own.
+    /// </summary>
+    internal async Task<HashSet<long>> HiddenWorksAsync(
+        VectorIndex? index, IReadOnlyList<long> works, IReadOnlyList<CatalogueTerm> terms, IReadOnlySet<long>? owned,
+        CancellationToken ct)
+    {
+        var hidden = new HashSet<long>();
+        var missing = new List<long>();
+        var plan = index?.Plan(new RecommendationFilters(Hidden: terms));
+        foreach (var id in works)
+        {
+            if (index is null || !index.TryGetRow(id, out var row))
+            {
+                missing.Add(id);
+            }
+            else if (!index.Matches(row, plan!))
+            {
+                hidden.Add(id);
+            }
+        }
+
+        if (missing.Count > MaxFigureReads)
+        {
+            missing = missing.Where(id => owned?.Contains(id) == true).ToList();
+        }
+
+        hidden.UnionWith(await store.GetHiddenIdsAsync(missing, terms, ct));
+        return hidden;
+    }
 
     /// <summary>
     /// The figures over a creator's works. Year and score come from the vector index, which holds the
@@ -1347,7 +1389,7 @@ public class DiscoverService(
     /// <summary>Shapes a title-index hit like a semantic one so the UI renders one card type.</summary>
     private static MangaBakaRecommendation ToRecommendation(MetadataSearchResult hit) =>
         new(hit.ProviderId, hit.Title, hit.CoverUrl, hit.Year, hit.Description,
-            hit.Status, null, hit.TotalChapters, [], [], false, null, null);
+            hit.Status, null, hit.TotalChapters, [], [], false, null, null) { Type = hit.Type };
 
     private async Task EnsureAvailableAsync(CancellationToken ct)
     {

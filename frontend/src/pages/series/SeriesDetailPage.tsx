@@ -26,6 +26,7 @@ import { useChaptersTab } from './useChaptersTab'
 import { useDetails } from './useDetails'
 import { useLucky } from './useLucky'
 import { useSeriesActions } from './useSeriesActions'
+import { useSeriesPaletteActions } from './useSeriesPaletteActions'
 import { useSeriesPage } from './useSeriesPage'
 import { useSeriesRating } from './useSeriesRating'
 import { useSeriesWindows } from './useSeriesWindows'
@@ -80,6 +81,7 @@ function SeriesDetailBody({ handed }: { handed: HandedCover | null }) {
   const windows = useSeriesWindows()
   const rating = useSeriesRating(page)
   const actions = useSeriesActions(page, windows)
+  useSeriesPaletteActions(page.series, page.canEditMetadata)
   const details = useDetails(page)
   const chapters = useChaptersTab(page, windows)
   const {

@@ -51,24 +51,6 @@
 .mantine-Modal-root[data-phone='full'] .mantine-Modal-content[data-full-screen] {
   border-top: var(--safe-top) solid transparent;
 }
-/* The palette: its field stays on top while the results scroll, with the X beside it. */
-.command-palette-window[data-phone] .mantine-Modal-header {
-  position: absolute;
-  top: 0;
-  z-index: 3;
-  inset-inline-end: 0;
-  width: auto;
-  min-height: 0;
-  padding: 10px;
-  border: 0;
-  background: none;
-}
-.command-palette-window[data-phone] .command-palette-field {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--surface-raised);
-}
 .mantine-Drawer-root[data-phone='sheet'] .mantine-Drawer-body {
   flex: 1 1 auto;
   min-height: 0;

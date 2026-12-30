@@ -6,7 +6,7 @@ import type { Place } from '../flight/pieces'
 import { C0, E0, F, H, O, W, X, Y, Z } from '../flight/pieces'
 import type { Pin, Scene, StopDef } from '../scene'
 import { EXTRA, chaptersOf, ix } from '../scene'
-import { chaptersText, dayText, monthText } from '../texts'
+import { chaptersText, dayText, monthText, ownMonth } from '../texts'
 import type { Chapter } from '../year'
 import { Column, Figure, Heading, Say } from '../words'
 import { nightAway } from './clock'
@@ -102,8 +102,10 @@ export function dayGeo(sc: Scene, room?: number): DayGeo {
 function After({ sc }: { sc: Scene }) {
   const { year } = sc
   const { to } = year.streak
+  const month = ownMonth(year)
   let off = 0
   while (to + 1 + off < year.days && !year.perDay[to + 1 + off]) off++
+  if (to + 1 >= year.days && year.month !== null) return <Trans>Right up to the end of {month}.</Trans>
   if (to + 1 >= year.days) return year.over ? <Trans>Right up to New Year’s Eve.</Trans> : <Trans>And it is still going.</Trans>
   if (off === 1) return <Trans>Then a day off. One.</Trans>
   return <Plural value={off} one="Then # day off." other="Then # days off." />

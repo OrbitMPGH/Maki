@@ -53,6 +53,7 @@ import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDeta
 import { warmDiscoverDetailModal } from '../components/discover/discoverDetailModalChunk'
 import { FollowingRail, useFollowingHeld } from '../components/discover/FollowingRail'
 import { ContinueHero, ContinueHeroEmpty, ContinueHeroSkeleton, type HeroQueue } from '../components/home/ContinueHero'
+import { CatchUp } from '../components/home/CatchUp'
 import { ContinueRail } from '../components/home/ContinueRail'
 import { DiscoverZone, type HomeSeparation } from '../components/home/HomeZones'
 import { OfflineHome } from '../components/home/OfflineHome'
@@ -314,10 +315,15 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
         {/* Without a hero to ride in, the glance is a strip above the rail. */}
         {!heroOn('continue') && glanceNode}
         {!heroOn('continue') && (
-          <SectionHeader icon={IconBook} title={t`Continue reading`} count={continueReading.length} />
+          <SectionHeader
+            icon={IconBook}
+            title={t`Continue reading`}
+            count={continueReading.length}
+            action={<CatchUp catchUp={reading?.catchUp} />}
+          />
         )}
         {heroOn('continue') ? (
-          <ContinueHero items={continueReading} glance={glanceNode} queue={queueOf('continue')} />
+          <ContinueHero items={continueReading} catchUp={reading?.catchUp} glance={glanceNode} queue={queueOf('continue')} />
         ) : (
           <ContinueRail items={continueReading} />
         )}

@@ -157,6 +157,27 @@ public sealed class ReaderEndingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_manifest_names_the_chapter_and_the_number_before_it()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        var first = AddChapter(series, 1.5m);
+        var second = AddChapter(series, 2);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == first).Title = "(1r0n)";
+            db.Chapters.Single(c => c.Id == second).Title = "The Lantern";
+            db.SaveChanges();
+        }
+
+        var opening = await ManifestAsync(first);
+        Assert.Equal(JsonValueKind.Null, opening.GetProperty("title").ValueKind);
+        Assert.Equal(JsonValueKind.Null, opening.GetProperty("previousChapterNumber").ValueKind);
+        var after = await ManifestAsync(second);
+        Assert.Equal("The Lantern", after.GetProperty("title").GetString());
+        Assert.Equal(1.5m, after.GetProperty("previousChapterNumber").GetDecimal());
+    }
+
+    [Fact]
     public async Task A_chapter_whose_file_is_gone_says_it_had_one_and_has_no_next_at_the_end()
     {
         var series = SeedSeries(SeriesStatus.Ongoing);
@@ -225,6 +246,22 @@ public sealed class ReaderEndingTests : IDisposable
         SeedFinished(series);
 
         Assert.True((await ManifestAsync(last)).GetProperty("seriesFinished").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("A lamp at the ferry landing", "A lamp at the ferry landing")]
+    [InlineData("(1r0n)", null)]
+    [InlineData(null, null)]
+    public async Task The_manifest_carries_the_chapters_own_title_and_no_release_group_tag(string? stored, string? shown)
+    {
+        var chapter = AddChapter(SeedSeries(SeriesStatus.Ongoing), 1);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == chapter).Title = stored;
+            db.SaveChanges();
+        }
+
+        Assert.Equal(shown, (await ManifestAsync(chapter)).GetProperty("title").GetString());
     }
 
     [Fact]

@@ -27,7 +27,11 @@ public record AchievementDto(
     /// posts it back to stamp the unlock as seen, which is what stops it firing on every chapter
     /// after the one that earned it.
     /// </summary>
-    int? UnlockId = null);
+    int? UnlockId = null,
+    /// <summary>When each of <see cref="Tiers"/> was reached, null for one that is not held.</summary>
+    IReadOnlyList<DateTime?>? ReachedAt = null,
+    /// <summary>What each of <see cref="Tiers"/> is called. Null for a badge without tiers.</summary>
+    IReadOnlyList<string>? TierNames = null);
 
 /// <param name="Progress">0..1 through the current level.</param>
 public record LevelDto(int Level, long Xp, long IntoLevel, long LevelSpan, long NextLevelXp, double Progress);

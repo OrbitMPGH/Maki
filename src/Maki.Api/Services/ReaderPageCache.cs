@@ -196,8 +196,13 @@ public static class ReaderPageCache
             var files = new List<(string Path, long Size, DateTime Used)>();
             var total = 0L;
             var everything = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.None };
-            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*.jpg", everything))
+            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", everything))
             {
+                if (file.Extension is not (".jpg" or ".webp"))
+                {
+                    continue;
+                }
+
                 try
                 {
                     files.Add((file.FullName, file.Length, file.LastWriteTimeUtc));

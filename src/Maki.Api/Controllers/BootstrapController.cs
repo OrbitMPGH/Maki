@@ -1,3 +1,4 @@
+using Maki.Api.Auth;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Security;
@@ -19,7 +20,6 @@ public class BootstrapController(ICurrentUser currentUser) : ControllerBase
         CancellationToken ct)
     {
         var isAdmin = currentUser.Has(MakiPermission.Admin);
-        var canAddSeries = currentUser.Has(MakiPermission.AddSeries);
         var sp = HttpContext.RequestServices;
 
         var auth = ScopedBundleRunner.CreateInline<AuthController>(HttpContext);
@@ -48,7 +48,7 @@ public class BootstrapController(ICurrentUser currentUser) : ControllerBase
 
         var progressSummary = await ScopedBundleRunner.RunInlineAsync<ProgressController>(HttpContext, (c, _) => c.Summary(null, ct));
         var readerUsed = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Used(ct));
-        var rootFolders = canAddSeries
+        var rootFolders = currentUser.Permissions.MayPickRootFolder()
             ? await ScopedBundleRunner.RunInlineAsync<RootFolderController>(HttpContext, (c, _) => c.List(ct))
             : null;
         var seriesLookup = await ScopedBundleRunner.RunInlineAsync<SeriesController>(HttpContext, (c, _) => c.Lookup(ct));

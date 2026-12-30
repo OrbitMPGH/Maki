@@ -146,6 +146,12 @@ try
     logRuntime = MakiLogging.Configure(paths, loggingOptions);
 
     startupLog = MakiLogging.CreateLogger("Startup");
+    if (paths.ConfigDir.StartsWith('~'))
+    {
+        startupLog.LogWarning("MAKI_CONFIG_DIR starts with ~ and an older Maki made a folder of that name, which is still used: " +
+                              "{Folder}. Move it to the home folder, or write the whole path", Path.GetFullPath(paths.ConfigDir));
+    }
+
     if (ConfigFolderChecks.NetworkFileSystem(paths.ConfigDir) is { } share)
     {
         startupLog.LogWarning("The config folder {Folder} is on a network share ({Share}). SQLite is not reliable there " +
@@ -332,7 +338,13 @@ try
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
         client.Timeout = TimeSpan.FromMinutes(30);
     });
-    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SearchProfileCache>();
+    builder.Services.AddSingleton(sp => new Maki.Metadata.SearchProfiles.SearchProfileCache(
+        sp.GetRequiredService<Maki.Metadata.SearchProfiles.SearchProfileOptions>(),
+        sp.GetRequiredService<EmbeddingOptions>(),
+        sp.GetRequiredService<ILogger<Maki.Metadata.SearchProfiles.SearchProfileCache>>())
+    {
+        EnterBuild = sp.GetRequiredService<Maki.Api.Jobs.ArtifactBuildGate>().TryEnter,
+    });
     builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SearchProfileInstaller>();
 
     // ~16 MB compressed against the vote graph's ~1 MB, so the same generous timeout matters more
@@ -463,7 +475,12 @@ try
         client.Timeout = TimeSpan.FromMinutes(15);
     });
     builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.CrossEncoderReranker>();
-    builder.Services.AddSingleton<Maki.Metadata.SearchProfiles.SynopsisIndex>();
+    builder.Services.AddSingleton(sp => new Maki.Metadata.SearchProfiles.SynopsisIndex(
+        sp.GetRequiredService<MangaBakaDumpOptions>(),
+        sp.GetRequiredService<ILogger<Maki.Metadata.SearchProfiles.SynopsisIndex>>())
+    {
+        EnterBuild = sp.GetRequiredService<Maki.Api.Jobs.ArtifactBuildGate>().TryEnter,
+    });
     builder.Services.AddSingleton<ISimilarSeries>(sp => sp.GetRequiredService<SimilarSeriesService>());
     builder.Services.AddSingleton<DescriptiveSearcher>();
 
@@ -1137,6 +1154,7 @@ try
     builder.Services.AddScoped<BaoziChapterRenumberRepairService>();
     builder.Services.AddScoped<TapasChapterRenumberRepairService>();
     builder.Services.AddScoped<ActivityStatsService>();
+    builder.Services.AddScoped<ReadingDaysService>();
     builder.Services.AddScoped<UserViewResolver>();
     builder.Services.AddScoped<LibraryCompositionService>();
     builder.Services.AddScoped<StatsInsightsService>();
@@ -1209,6 +1227,7 @@ try
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscalePrepareService>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Upscaling.UpscalePrepareService>());
     builder.Services.AddScoped<ReadingTimeEstimateService>();
+    builder.Services.AddScoped<CatchUpService>();
     builder.Services.AddScoped<SeriesReadingStatsService>();
     builder.Services.AddScoped<SeriesAfterService>();
     builder.Services.AddScoped<OpdsCatalogService>();
@@ -1623,6 +1642,15 @@ try
             .ForJob(Maki.Api.Jobs.DiscoverWeeklyJob.Key)
             .WithIdentity("discover-weekly-trigger")
             .StartAt(scheduleAnchor.AddMinutes(12).AddSeconds(33))
+            .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
+
+        // "Your November is ready". Reaches each reader soon after their own midnight on the 1st.
+        q.AddJob<Maki.Api.Jobs.RewindReadyJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.RewindReadyJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.RewindReadyJob.Key)
+            .WithIdentity("rewind-ready-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(4))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
 
         // New sequels and spin-offs of library series, same schedule as the follow check.

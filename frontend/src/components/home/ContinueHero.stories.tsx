@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../../.storybook/mocks/api'
-import { continueReading, notStarted, progressSummary } from '../../../.storybook/mocks/home'
+import { catchUp, continueReading, notStarted, progressSummary } from '../../../.storybook/mocks/home'
 import { heatmapDays } from '../../../.storybook/mocks/insights/stats'
 import { ContinueHero } from './ContinueHero'
 import { ReadingWeeks } from './ReadingWeeks'
@@ -37,6 +37,33 @@ export const NextUpStrip: Story = {
     // The lead is the hero, so the strip holds everyone else and each poster opens the reader.
     await expect(canvas.queryByRole('link', { name: /Ashen Crown Regression/ })).not.toBeNull()
     await expect(canvas.getAllByRole('link', { name: /Lanterns Over Kasumi/ }).length).toBeGreaterThan(0)
+  },
+}
+
+/** Quiet, at the far end of the heading: Continue above it is the filled one. */
+export const WithCatchUp: Story = {
+  args: { catchUp },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: /^Catch up, 3 new/ })).toBeVisible()
+  },
+}
+
+/** On a phone it stands on the heading's own line, over the filters. */
+export const WithCatchUpOnAPhone: Story = {
+  args: { catchUp },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    const button = await canvas.findByRole('button', { name: /^Catch up, 3 new/ })
+    const heading = canvas.getByRole('heading', { level: 2, name: 'Next up' })
+    const [a, b] = [button.getBoundingClientRect(), heading.getBoundingClientRect()]
+    await expect(Math.abs(a.top + a.height / 2 - (b.top + b.height / 2))).toBeLessThan(4)
+  },
+}
+
+export const WithCatchUpBeside: Story = {
+  args: { catchUp, queue: 'beside' },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: /^Catch up, 3 new/ })).toBeVisible()
   },
 }
 

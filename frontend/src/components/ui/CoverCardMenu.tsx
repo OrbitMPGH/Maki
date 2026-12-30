@@ -117,7 +117,11 @@ function CoverCardMenuDropdown({
           <Trans>Open series</Trans>
         </Menu.Item>
         {continueAt && (
-          <Menu.Item leftSection={<IconBook size={16} />} onClick={() => navigate(`/read/${continueAt.chapterId}`)}>
+          <Menu.Item
+            leftSection={<IconBook size={16} />}
+            data-read={continueAt.chapterId}
+            onClick={() => navigate(`/read/${continueAt.chapterId}`)}
+          >
             <Trans>Continue reading</Trans>
           </Menu.Item>
         )}

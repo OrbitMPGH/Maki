@@ -632,7 +632,7 @@ function ProfileEditor({
       <Switch
         size="sm"
         label={t`Advance to the next chapter at the end`}
-        description={t`Still stops when chapters in between aren't downloaded.`}
+        description={t`In Continuous the next chapter follows below the last page; chapters missing in between still stop it.`}
         checked={prefs.autoNextChapter}
         onChange={(e) => set({ autoNextChapter: e.currentTarget.checked })}
       />

@@ -59,6 +59,25 @@ export const WithWindowPicker: Story = {
   },
 }
 
+/** A section with nothing under its heading isn't on the page, and its link leads to the next one. */
+export const WithAnEmptySection: Story = {
+  render: (args) => (
+    <div className="stats-layout" style={{ padding: 16 }}>
+      <StatsRail {...args} />
+      {STATS_SECTIONS.map((s) => (
+        <StatsSection key={s.key} sectionKey={s.key} icon={s.icon} title={s.key}>
+          {s.key === 'taste' ? null : <div style={{ height: 320 }} />}
+        </StatsSection>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(canvasElement.querySelector('#stats-taste')).not.toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: /Taste/ }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: /Habits/ })).toHaveAttribute('aria-current', 'location'))
+  },
+}
+
 /** The Library link carries a chip because that section covers everyone, not the selected reader. */
 export const DeepLinked: Story = {
   parameters: { router: { initialEntries: ['/stats?section=library'] } },

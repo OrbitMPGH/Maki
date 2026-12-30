@@ -50,6 +50,7 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         "ease-table-trigger",
         "page-share-trigger",
         "ranker-trigger",
+        "search-profiles-trigger",
         "reader-cohorts-trigger",
     ];
 

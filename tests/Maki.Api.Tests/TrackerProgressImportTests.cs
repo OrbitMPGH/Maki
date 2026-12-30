@@ -473,4 +473,20 @@ public sealed class TrackerProgressImportTests : IDisposable
             throw new NotSupportedException();
         public string EntryUrl(string remoteId) => remoteId;
     }
+
+    [Fact]
+    public async Task Nothing_is_marked_where_the_numbers_start_over_in_each_volume()
+    {
+        var id = _db.SeedSeries("Series", configure: s => s.AniListId = 100);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.AddRange(from v in Enumerable.Range(1, 2) from n in Enumerable.Range(1, 3)
+                select new Chapter { SeriesId = id, Number = n, Volume = v, Language = "en" });
+            db.SaveChanges();
+        }
+
+        await ImportAsync(Tracker(2));
+
+        Assert.Empty(Read(id));
+    }
 }

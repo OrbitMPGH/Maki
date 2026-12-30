@@ -29,5 +29,11 @@ public static class VolumeNumbering
         return false;
     }
 
+    /// <summary>The same, over a series in several languages: two of them can disagree about the volume of one chapter 1.</summary>
+    public static bool Restarts(IEnumerable<(decimal? Number, int? Volume, string Language)> chapters) => chapters
+        .Where(c => c is { Number: 1, Volume: not null })
+        .GroupBy(c => c.Language)
+        .Any(g => Restarts(g.Select(c => (c.Number, c.Volume))));
+
     public static bool SameVolume(int? a, int? b) => a is null || b is null || a == b;
 }

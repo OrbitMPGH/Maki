@@ -8,6 +8,8 @@ import { dateAt } from './year'
 
 export const dayText = (y: RewindYear, d: number): string => formatLongDay(dateAt(y, d))
 export const monthText = (m: Month, style: 'short' | 'long' = 'long'): string => monthName(m.month, style)
+/** "November", for a Rewind of one month. */
+export const ownMonth = (y: RewindYear): string => monthName(y.month ?? 1)
 /** 5.2 is "05:12". */
 export const timeText = (h: number): string => {
   const minutes = Math.floor(h * 60 + 1e-6)

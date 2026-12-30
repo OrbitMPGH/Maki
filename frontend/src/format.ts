@@ -38,6 +38,7 @@ const dayAndMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', m
 const dayAndLongMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'long' }))
 const shortMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'short' }))
 const monthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'short', year: '2-digit' }))
+const longMonthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'long', year: 'numeric' }))
 const longMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'long' }))
 const dateOnly = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium' }))
 const calendarDate = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeZone: 'UTC' }))
@@ -49,6 +50,10 @@ const longWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'long' }
 const narrowWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'narrow' }))
 const hourOnly = cached((l) => new Intl.DateTimeFormat(l, { hour: 'numeric', minute: '2-digit' }))
 const weekdayDate = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short' }))
+const longWeekdayDate = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long' }))
+const longWeekdayDateYear = cached(
+  (l) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+)
 const weekdayDateTime = cached(
   (l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }),
 )
@@ -303,6 +308,9 @@ export function formatMonthBucket(bucket: string): string {
   return monthYear().format(new Date(year, month - 1, 1))
 }
 
+/** "November 2026". `month` is 1 to 12. */
+export const formatLongMonthYear = (year: number, month: number): string => longMonthYear().format(new Date(year, month - 1, 1))
+
 /** "2026-03-14" as the stats buckets carry it, rendered "14 Mar" or "Mar 14" by language. */
 export function formatDayBucket(bucket: string): string {
   const [year, month, day] = bucket.split('-').map(Number)
@@ -313,6 +321,15 @@ export function formatDayBucket(bucket: string): string {
 /** Either stats bucket shape: "2026-03" as a month, "2026-03-14" as a day. */
 export function formatStatsBucket(bucket: string): string {
   return bucket.split('-').length === 2 ? formatMonthBucket(bucket) : formatDayBucket(bucket)
+}
+
+/** Either stats bucket in full, for a heading: "Friday, December 18", with the year when it isn't this one, or "December 2026". */
+export function formatLongBucket(bucket: string): string {
+  const [year, month, day] = bucket.split('-').map(Number)
+  if (!year || !month) return bucket
+  if (!day) return longMonthYear().format(new Date(year, month - 1, 1))
+  const date = new Date(year, month - 1, day)
+  return (year === new Date().getFullYear() ? longWeekdayDate() : longWeekdayDateYear()).format(date)
 }
 
 /**

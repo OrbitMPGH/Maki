@@ -2,7 +2,7 @@ import { ensureCatalogGroup } from '../i18n'
 import { skipSpeculativeFetch, warmChunk } from '../lib/routePreload'
 
 export const loadCommandPalette = () =>
-  Promise.all([import('./CommandPalette'), ensureCatalogGroup('settings')]).then(([m]) => m)
+  Promise.all([import('./palette/CommandPalette'), ensureCatalogGroup('settings')]).then(([m]) => m)
 
 let warmed = false
 /** Fetches the palette's chunk once a pointer or focus reaches the search pill. */

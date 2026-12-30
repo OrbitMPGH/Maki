@@ -296,6 +296,15 @@ public class EventBroadcaster(IHubContext<EventsHub> hubContext, IServiceScopeFa
             new { requestId, title, requestedBy });
 
     /// <summary>
+    /// A request was answered or changed, or somebody joined or left it. For the people on it and the
+    /// admins. It carries the id alone: each of them reads the request through the filtered list, so the
+    /// broadcast cannot tell one member about another.
+    /// </summary>
+    public virtual Task RequestChanged(int requestId, IEnumerable<int> userIds) =>
+        hubContext.Clients.Groups([EventsHub.AdminGroup, .. userIds.Select(EventsHub.UserGroup)])
+            .SendAsync("requestChanged", new { requestId });
+
+    /// <summary>
     /// Progress of the MangaBaka dump refresh. Admins only, like the rest of the instance
     /// machinery: it is a 350 MB transfer nobody else can start, stop or act on.
     /// </summary>

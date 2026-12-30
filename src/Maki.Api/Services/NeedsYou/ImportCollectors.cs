@@ -85,7 +85,7 @@ internal sealed class SeriesRequestCollector : INeedsYouCollector
         // approval a restart cut short holds its claim for as long as SeriesRequestsController honours it.
         var staleBefore = context.Now - Controllers.SeriesRequestsController.ApprovalClaimLifetime;
         var waiting = context.Db.SeriesRequests.IgnoreQueryFilters().AsNoTracking().Where(r =>
-            r.Status == SeriesRequestStatus.Pending ||
+            (r.Status == SeriesRequestStatus.Pending && (r.ReturnsAt == null || r.ReturnsAt <= context.Now)) ||
             (r.Status == SeriesRequestStatus.Processing && r.ApprovalClaimedAtUtc < staleBefore));
         var count = await waiting.CountAsync(ct);
         if (count == 0)

@@ -631,6 +631,7 @@ export function FollowToast({ clock, onClose }: { clock: UndoClock; onClose: () 
           size="xs"
           variant={action === 'read' ? 'filled' : 'default'}
           leftSection={action === 'read' ? <IconBook size={16} /> : undefined}
+          data-read={action === 'read' ? (about.chapter?.id ?? undefined) : undefined}
           aria-label={action === 'read' ? t`Read ${about.title}` : undefined}
           loading={undoing}
           onClick={() => {
