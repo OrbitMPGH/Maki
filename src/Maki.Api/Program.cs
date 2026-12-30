@@ -1154,6 +1154,7 @@ try
     builder.Services.AddScoped<BaoziChapterRenumberRepairService>();
     builder.Services.AddScoped<TapasChapterRenumberRepairService>();
     builder.Services.AddScoped<ActivityStatsService>();
+    builder.Services.AddScoped<ReadingDaysService>();
     builder.Services.AddScoped<UserViewResolver>();
     builder.Services.AddScoped<LibraryCompositionService>();
     builder.Services.AddScoped<StatsInsightsService>();

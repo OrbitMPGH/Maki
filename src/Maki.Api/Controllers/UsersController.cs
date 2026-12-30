@@ -309,6 +309,7 @@ public class UsersController(
         }
 
         var name = user.UserName ?? string.Empty;
+        await SeriesRequestPeople.ForgetAsync(db, user.Id, ct);
         await ChapterNoteCleanup.ForgetAuthorAsync(db, user.Id, ct);
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);

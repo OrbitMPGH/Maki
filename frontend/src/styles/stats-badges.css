@@ -1,0 +1,7 @@
+/* The level, the goals and the badges in Progress. */
+
+.stats-goal-done {
+  display: block;
+  margin-inline: auto;
+  color: var(--ok);
+}

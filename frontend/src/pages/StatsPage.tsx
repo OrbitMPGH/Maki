@@ -1,4 +1,4 @@
-import '../styles/stats.css'
+import '../styles/stats'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Select, Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'

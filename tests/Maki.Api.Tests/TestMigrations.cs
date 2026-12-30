@@ -44,6 +44,7 @@ internal static class TestMigrations
         "20261114051403_ChapterFileNamedByMaki",
         "20261118153056_ResetChapterStripHashes",
         "20261202001900_UpscaleFactor",
+        "20261228080358_RereadStartedAt",
     ];
 
     private static readonly object BuildLock = new();

@@ -157,3 +157,80 @@ export function useStatsStanding(userId?: number, enabled = true) {
     staleTime: 5 * 60 * 1000,
   })
 }
+
+export interface ReadingDaySeriesDto {
+  /** Null once the series has left the library, or when you cannot see it. */
+  seriesId: number | null
+  title: string
+  coverUrl: string | null
+  chapters: number
+  seconds: number
+}
+
+/** One local day with reading on it. `date` is "yyyy-MM-dd". */
+export interface ReadingDayDto {
+  date: string
+  /** Chapters and whole volumes, as the year grid counts them. */
+  chapters: number
+  /** Of those, the whole volumes, which the bars of the timeline leave out. */
+  volumes: number
+  seconds: number
+  pages: number
+  /** Most chapters first, then most time. Eight at most; `seriesCount` is all of them. */
+  series: ReadingDaySeriesDto[]
+  seriesCount: number
+}
+
+export interface ReadingDayNoteDto {
+  id: number
+  seriesId: number
+  seriesTitle: string
+  chapterId: number
+  chapterNumber: number | null
+  volume: number | null
+  chapterTitle: string | null
+  /** Counted from zero. Null for a note on the whole chapter. */
+  page: number | null
+  text: string
+  created: string
+}
+
+export interface ReadingDayDetailDto {
+  date: string
+  chapters: number
+  volumes: number
+  seconds: number
+  pages: number
+  /** Seconds per local hour, 24 of them. */
+  hours: number[]
+  series: ReadingDaySeriesDto[]
+  /** Your own, oldest first. Empty for another reader. */
+  notes: ReadingDayNoteDto[]
+}
+
+/** The days with reading between two inclusive local dates, oldest first. Days without are left out. */
+export function useReadingDays(from: string, to: string, userId?: number, enabled = true) {
+  return useQuery({
+    queryKey: ['stats', 'days', from, to, userId ?? 'me'],
+    queryFn: () =>
+      api<ReadingDayDto[]>(
+        `/stats/days?from=${from}&to=${to}&utcOffsetMinutes=${new Date().getTimezoneOffset()}` +
+          (userId ? `&userId=${userId}` : ''),
+      ),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Everything on one day. All zeros when nothing was read. Asks nothing while `date` is undefined. */
+export function useReadingDay(date: string | undefined, userId?: number) {
+  return useQuery({
+    queryKey: ['stats', 'day', date, userId ?? 'me'],
+    queryFn: () =>
+      api<ReadingDayDetailDto>(
+        `/stats/day/${date}?utcOffsetMinutes=${new Date().getTimezoneOffset()}` + (userId ? `&userId=${userId}` : ''),
+      ),
+    enabled: date !== undefined,
+    placeholderData: keepPreviousData,
+  })
+}

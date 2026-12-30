@@ -1,4 +1,5 @@
-﻿using Maki.Api.Controllers;
+﻿using System.Data.Common;
+using Maki.Api.Controllers;
 using Maki.Api.Dtos;
 using Maki.Api.Hubs;
 using Maki.Api.Services;
@@ -7,8 +8,12 @@ using Maki.Core.Entities;
 using Maki.Core.Metadata;
 using Maki.Core.Security;
 using Maki.Core.Sources;
+using Maki.Data;
+using Maki.Metadata.MangaBaka;
+using Maki.Metadata.Tests;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -69,9 +74,9 @@ public class SeriesRequestsControllerTests : IDisposable
 
     private SeriesRequestsController Controller(
         int userId, string userName, MakiPermission permissions, IReadOnlySet<int>? rootFolderIds = null,
-        bool loginNamesVisible = false)
+        bool loginNamesVisible = false, MakiDbContext? context = null, MangaBakaLocalStore? catalogue = null)
     {
-        var db = _db.NewContext(userId, allRootFolders: rootFolderIds is null);
+        var db = context ?? _db.NewContext(userId, allRootFolders: rootFolderIds is null);
         var creation = new SeriesCreationService(
             db, [_metadata],
             coverService: null!, sourceMatchService: null!, chapterSyncService: null!,
@@ -91,7 +96,8 @@ public class SeriesRequestsControllerTests : IDisposable
             new TestCurrentUser(userId, userName, permissions,
                 allRootFolders: rootFolderIds is null, rootFolderIds: rootFolderIds),
             NullLogger<SeriesRequestsController>.Instance,
-            new FakeAppSettings().Set(SettingKeys.LoginNamesVisible, loginNamesVisible ? "true" : "false"));
+            new FakeAppSettings().Set(SettingKeys.LoginNamesVisible, loginNamesVisible ? "true" : "false"),
+            catalogue);
     }
 
     private SeriesRequestsController AsReader() => Controller(_reader, "reader", MakiPermission.None);
@@ -1019,7 +1025,332 @@ public class SeriesRequestsControllerTests : IDisposable
         Assert.IsType<NotFoundResult>(await AsReader().Delete(id, default));
     }
 
+    // ---- people ----
+
+    private static readonly DateTime Asked = T0.UtcDateTime;
+
+    /// <summary>A request with these people on it, in this order, a day apart. The first one asked first.</summary>
+    private int SeedShared(string providerId, params (int UserId, string? Note)[] people)
+    {
+        using var db = _db.NewContext();
+        var request = new SeriesRequest
+        {
+            UserId = people[0].UserId, Note = people[0].Note, Kind = SeriesRequestKind.NewSeries,
+            MetadataProviderId = providerId, Title = $"Series {providerId}", Created = Asked,
+            People = [.. people.Select((p, i) => new SeriesRequestPerson { UserId = p.UserId, Note = p.Note, Created = Asked.AddDays(i) })],
+        };
+        db.SeriesRequests.Add(request);
+        db.SaveChanges();
+        return request.Id;
+    }
+
+    [Fact]
+    public async Task Whoever_asks_is_on_their_request_with_their_note()
+    {
+        var created = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("NewSeries", MetadataProviderId: "1", Note: "Please"), default));
+
+        using var db = _db.NewContext();
+        var person = Assert.Single(db.SeriesRequestPeople.ToList());
+        Assert.Equal((created.Id, _reader, "Please"), (person.RequestId, person.UserId, person.Note));
+        Assert.True(created.Mine);
+        Assert.Equal(0, created.Others);
+    }
+
+    [Fact]
+    public async Task A_member_sees_the_requests_they_are_on_and_no_others()
+    {
+        var second = _db.SeedUser("second", MakiPermission.None);
+        var joined = SeedShared("1", (second, null), (_reader, null));
+        SeedShared("2", (second, null));
+        SeedShared("3", (_admin, null), (second, null));
+
+        var mine = Body<List<SeriesRequestDto>>(await AsReader().List(ct: default));
+
+        Assert.Equal([joined], mine.Select(r => r.Id));
+        Assert.Equal(3, Body<List<SeriesRequestDto>>(
+            await Controller(second, "second", MakiPermission.None).List(ct: default)).Count);
+        Assert.Equal(3, Body<List<SeriesRequestDto>>(await AsAdmin().List(ct: default)).Count);
+    }
+
+    [Fact]
+    public async Task A_member_never_reads_a_name_or_a_note_of_somebody_else()
+    {
+        var second = _db.SeedUser("second", MakiPermission.None, configure: u => u.DisplayName = "Sekander");
+        SeedShared("1", (second, "Do not tell reader"), (_reader, "Mine"));
+
+        // Also where the instance shows login names, and in the raw answer.
+        foreach (var loginNames in new[] { false, true })
+        {
+            var controller = Controller(_reader, "reader", MakiPermission.None, loginNamesVisible: loginNames);
+            var list = Body<List<SeriesRequestDto>>(await controller.List(ct: default));
+            var json = System.Text.Json.JsonSerializer.Serialize(list);
+            var request = Assert.Single(list);
+
+            Assert.DoesNotContain("Sekander", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("second", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Do not tell", json, StringComparison.Ordinal);
+            Assert.Equal((_reader, "reader", "Mine"), (request.UserId, request.RequestedBy, request.Note));
+            Assert.Equal(Asked.AddDays(1), request.Created);
+            Assert.Equal((1, true), (request.Others, request.Mine));
+            Assert.Equal([_reader], request.People.Select(p => p.Id));
+        }
+    }
+
+    [Fact]
+    public async Task An_admin_reads_everybody_in_the_order_they_asked()
+    {
+        var second = _db.SeedUser("second", MakiPermission.None);
+        SeedShared("1", (second, "First"), (_reader, null));
+
+        var request = Assert.Single(Body<List<SeriesRequestDto>>(await AsAdmin().List(ct: default)));
+
+        Assert.Equal([("second", "First"), ("reader", null)], request.People.Select(p => (p.Name, p.Note)));
+        Assert.Equal((second, "second", "First"), (request.UserId, request.RequestedBy, request.Note));
+        Assert.Equal((2, false), (request.Others, request.Mine));
+    }
+
+    [Fact]
+    public async Task The_next_person_takes_the_place_of_the_first_who_leaves()
+    {
+        var second = _db.SeedUser("second", MakiPermission.None);
+        var id = SeedShared("1", (_reader, "Mine"), (second, "Theirs"), (_admin, null));
+
+        Assert.IsType<NoContentResult>(await AsReader().Delete(id, default));
+
+        Assert.Empty(Body<List<SeriesRequestDto>>(await AsReader().List(ct: default)));
+        using (var db = _db.NewContext())
+        {
+            var request = db.SeriesRequests.Include(r => r.People).Single();
+            Assert.Equal((second, "Theirs"), (request.UserId, request.Note));
+            Assert.Equal([_admin, second], request.People.Select(p => p.UserId).Order());
+        }
+
+        // Somebody who joined later leaves without changing whose it is.
+        using (var db = _db.NewContext())
+        {
+            var request = db.SeriesRequests.Include(r => r.People).Single();
+            Assert.True(request.Leave(_admin));
+            Assert.Equal(second, request.UserId);
+            Assert.False(request.Leave(second));
+        }
+    }
+
+    [Fact]
+    public async Task A_next_person_already_waiting_on_the_same_series_is_not_asked_twice()
+    {
+        var second = _db.SeedUser("second", MakiPermission.None);
+        var shared = SeedShared("1", (_reader, null), (second, null), (_admin, null));
+        var own = SeedShared("1", (second, null));
+
+        Assert.IsType<NoContentResult>(await AsReader().Delete(shared, default));
+
+        using var db = _db.NewContext();
+        Assert.Equal(_admin, db.SeriesRequests.Single(r => r.Id == shared).UserId);
+        Assert.Equal([_admin], db.SeriesRequestPeople.Where(p => p.RequestId == shared).Select(p => p.UserId));
+        Assert.Equal(second, db.SeriesRequests.Single(r => r.Id == own).UserId);
+    }
+
+    [Fact]
+    public async Task Deleting_an_account_leaves_what_others_asked_for_too()
+    {
+        var second = _db.SeedUser("second", MakiPermission.None);
+        var shared = SeedShared("1", (_reader, "Mine"), (second, "Theirs"));
+        var joined = SeedShared("2", (second, null), (_reader, null));
+        SeedShared("3", (_reader, null));
+
+        using (var db = _db.NewContext())
+        {
+            var user = db.Users.Single(u => u.Id == _reader);
+            await SeriesRequestPeople.ForgetAsync(db, _reader, default);
+            db.Users.Remove(user);
+            await db.SaveChangesAsync();
+        }
+
+        using var check = _db.NewContext();
+        Assert.Equal([shared, joined], check.SeriesRequests.OrderBy(r => r.Id).Select(r => r.Id));
+        Assert.All(check.SeriesRequests.ToList(), r => Assert.Equal(second, r.UserId));
+        Assert.All(check.SeriesRequestPeople.ToList(), p => Assert.Equal(second, p.UserId));
+    }
+
+    // ---- what the list knows ----
+
+    /// <summary>Links a file to the given chapters of a series and queues the ones asked for.</summary>
+    private void Stock(int seriesId, decimal[] onDisk, decimal[] queued)
+    {
+        using var db = _db.NewContext();
+        foreach (var chapter in db.Chapters.Where(c => c.SeriesId == seriesId).ToList())
+        {
+            if (chapter.Number is { } n && onDisk.Contains(n))
+            {
+                chapter.ChapterFile = new ChapterFile { SeriesId = seriesId, RelativePath = $"{n}.cbz" };
+            }
+            else if (chapter.Number is { } q && queued.Contains(q))
+            {
+                db.DownloadQueue.Add(new DownloadQueueItem { SeriesId = seriesId, ChapterId = chapter.Id, Status = QueueStatus.Queued });
+            }
+        }
+
+        db.SaveChanges();
+    }
+
+    private int SeedChaptersRequest(int seriesId, decimal? start, decimal? end)
+    {
+        using var db = _db.NewContext();
+        var request = new SeriesRequest
+        {
+            UserId = _reader, Kind = SeriesRequestKind.Chapters, SeriesId = seriesId, Title = "S",
+            ChapterStart = start, ChapterEnd = end, Status = SeriesRequestStatus.Approved, Created = Asked,
+        };
+        db.SeriesRequests.Add(request);
+        db.SaveChanges();
+        return request.Id;
+    }
+
+    [Fact]
+    public async Task A_request_counts_the_chapters_of_its_range()
+    {
+        var seriesId = SeedSeriesWithChapters(10m, 2m, 1m, 3m, 4m, 5m);
+        Stock(seriesId, onDisk: [10m, 3m, 1m], queued: [4m]);
+        int first, third;
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = null, IsOneShot = true });
+            // Unwanted, and removed on purpose: neither is coming.
+            db.Chapters.Single(c => c.Number == 2m).Wanted = false;
+            db.Chapters.Single(c => c.Number == 5m).FileRemovedAt = Asked;
+            db.SaveChanges();
+            first = db.Chapters.Single(c => c.Number == 1m).Id;
+            third = db.Chapters.Single(c => c.Number == 3m).Id;
+        }
+
+        var all = SeedChaptersRequest(seriesId, null, null);
+        var some = SeedChaptersRequest(seriesId, 2m, 9m);
+        var none = SeedChaptersRequest(seriesId, 50m, null);
+
+        var byId = Body<List<SeriesRequestDto>>(await AsAdmin().List(ct: default)).ToDictionary(r => r.Id);
+
+        Assert.Equal((3, 5, 1, first), (byId[all].Have, byId[all].Wanted, byId[all].Waiting, byId[all].FirstChapterId));
+        Assert.Equal((1, 2, 1, third), (byId[some].Have, byId[some].Wanted, byId[some].Waiting, byId[some].FirstChapterId));
+        Assert.Equal((0, 0, 0, null), (byId[none].Have, byId[none].Wanted, byId[none].Waiting, byId[none].FirstChapterId));
+    }
+
+    [Fact]
+    public async Task A_series_out_of_reach_is_not_counted_for_its_requester()
+    {
+        var seriesId = SeedSeriesWithChapters(1m);
+        Stock(seriesId, onDisk: [1m], queued: []);
+        SeedChaptersRequest(seriesId, null, null);
+
+        var limited = Controller(_reader, "reader", MakiPermission.None, rootFolderIds: new HashSet<int> { 9999 });
+        var request = Assert.Single(Body<List<SeriesRequestDto>>(await limited.List(ct: default)));
+
+        Assert.Equal(seriesId, request.SeriesId);
+        Assert.Equal((null, null, null, null), (request.Have, request.Wanted, request.Waiting, request.FirstChapterId));
+    }
+
+    private static MangaBakaLocalStore Catalogue(DumpDbBuilder dump) =>
+        new(new MangaBakaDumpOptions(dump.Path, ""), NullLogger<MangaBakaLocalStore>.Instance);
+
+    [Fact]
+    public async Task A_request_carries_what_the_catalogue_says()
+    {
+        using var dump = new DumpDbBuilder();
+        dump.AddSeries(1, "One", description: "**Loud** " + new string('a', 500), status: "completed", type: "manhwa",
+            totalChapters: "120", contentRating: "safe");
+        dump.AddSeries(2, "Two", description: "Hush", contentRating: "pornographic");
+        dump.AddSeries(7, "Seven", description: "In the library", status: "releasing");
+        SeedShared("1", (_reader, null));
+        SeedShared("2", (_reader, null));
+        SeedShared("3", (_reader, null));
+        SeedChaptersRequest(_db.SeedSeries("Seven", configure: s => s.MangaBakaId = 7), null, null);
+
+        async Task<Dictionary<string, SeriesRequestDto>> ListAsync(int userId, MakiPermission permissions) =>
+            Body<List<SeriesRequestDto>>(await Controller(userId, "x", permissions, catalogue: Catalogue(dump)).List(ct: default))
+                .ToDictionary(r => r.Title);
+        var admin = await ListAsync(_admin, MakiPermission.Admin);
+        var member = await ListAsync(_reader, MakiPermission.None);
+
+        var one = admin["Series 1"];
+        Assert.Equal(("manhwa", "Completed", 120, "safe"), (one.Type, one.PublicationStatus, one.ChapterCount, one.ContentRating));
+        Assert.StartsWith("Loud aaa", one.Synopsis, StringComparison.Ordinal);
+        Assert.Equal(400, one.Synopsis!.Length);
+        Assert.Equal("In the library", admin["S"].Synopsis);
+        Assert.Equal((null, null, null), (admin["Series 3"].Type, admin["Series 3"].Synopsis, admin["Series 3"].PublicationStatus));
+        // An admin decides on it, so they read it. A member's own limit holds for them.
+        Assert.Equal("Hush", admin["Series 2"].Synopsis);
+        Assert.Null(member["Series 2"].Synopsis);
+        Assert.Equal(one.Synopsis, member["Series 1"].Synopsis);
+    }
+
+    [Fact]
+    public async Task Five_hundred_requests_take_as_many_queries_as_three()
+    {
+        using var dump = new DumpDbBuilder();
+        dump.AddSeries(1, "One");
+        var second = _db.SeedUser("second", MakiPermission.None);
+        var seriesId = SeedSeriesWithChapters(1m, 2m, 3m);
+        Stock(seriesId, onDisk: [1m], queued: [2m]);
+
+        void Seed(int from, int count)
+        {
+            using var db = _db.NewContext();
+            for (var i = from; i < from + count; i++)
+            {
+                var request = new SeriesRequest
+                {
+                    UserId = _reader, Title = $"{i}", Created = Asked, Status = SeriesRequestStatus.Approved,
+                    Kind = i % 2 == 0 ? SeriesRequestKind.NewSeries : SeriesRequestKind.Chapters,
+                    MetadataProviderId = i % 2 == 0 ? $"{i}" : null, SeriesId = i % 2 == 0 ? null : seriesId,
+                };
+                request.People.Add(new SeriesRequestPerson { UserId = _reader, Created = Asked });
+                request.People.Add(new SeriesRequestPerson { UserId = second, Created = Asked });
+                db.SeriesRequests.Add(request);
+            }
+
+            db.SaveChanges();
+        }
+
+        async Task<(int Rows, int Queries)> CountAsync(int userId, MakiPermission permissions)
+        {
+            var counter = new QueryCounter();
+            var scope = new DataScope();
+            scope.SetUser(userId, true);
+            using var context = new MakiDbContext(
+                new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(counter).Options, scope);
+            var list = Body<List<SeriesRequestDto>>(
+                await Controller(userId, "x", permissions, context: context, catalogue: Catalogue(dump)).List(ct: default));
+            return (list.Count, counter.Count);
+        }
+
+        Seed(1, 3);
+        var few = await CountAsync(_admin, MakiPermission.Admin);
+        var fewMine = await CountAsync(_reader, MakiPermission.None);
+        Seed(4, 497);
+        var many = await CountAsync(_admin, MakiPermission.Admin);
+        var manyMine = await CountAsync(_reader, MakiPermission.None);
+
+        Assert.Equal((3, 500), (few.Rows, many.Rows));
+        Assert.Equal((3, 500), (fewMine.Rows, manyMine.Rows));
+        Assert.Equal(few.Queries, many.Queries);
+        Assert.Equal(fewMine.Queries, manyMine.Queries);
+        Assert.InRange(many.Queries, 1, 6);
+    }
+
     // ---- doubles ----
+
+    private sealed class QueryCounter : DbCommandInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Count++;
+            return ValueTask.FromResult(result);
+        }
+    }
 
     private sealed class RecordingBroadcaster() : EventBroadcaster(null!, null!)
     {

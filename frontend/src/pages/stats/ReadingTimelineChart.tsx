@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { axisTicks, labelEvery } from './chartAxis'
 
 interface Datum {
+  /** What `onPress` and `tip` are called with. The label when left out. */
+  key?: string
   bucket: string
   Chapters?: number
   Hours?: number
@@ -10,6 +12,7 @@ interface Datum {
 /**
  * Lightweight SVG bar chart for the Reading timeline so opening Stats never parses or mounts
  * Recharts above the fold. Matches `.stats-chart` and `.mantine-ChartTooltip-tooltip` styling.
+ * With `onPress` a bar's whole column is a button. `tip` adds to the tooltip, under the figure.
  */
 export default function ReadingTimelineChart({
   data,
@@ -17,12 +20,16 @@ export default function ReadingTimelineChart({
   metric,
   unit,
   label,
+  onPress,
+  tip,
 }: {
   data: Datum[]
   bucketCount: number
   metric: 'chapters' | 'time'
   unit?: string
   label: string
+  onPress?: (bucket: string) => void
+  tip?: (bucket: string) => ReactNode
 }) {
   const [hovered, setHovered] = useState<number | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -77,7 +84,7 @@ export default function ReadingTimelineChart({
       <svg
         viewBox={`0 0 ${width} ${height}`}
         style={{ width: '100%', height: '100%', display: 'block', overflow: 'visible' }}
-        role="img"
+        role={onPress ? 'group' : 'img'}
         aria-label={label}
       >
         {ticks.map((t, i) => {
@@ -116,6 +123,7 @@ export default function ReadingTimelineChart({
           const y = padTop + plotH - h
           const isHover = hovered === i
           const showLabel = i % xStep === 0
+          const press = onPress && (() => onPress(d.key ?? d.bucket))
           return (
             <g
               key={d.bucket}
@@ -124,7 +132,17 @@ export default function ReadingTimelineChart({
               onMouseEnter={() => setHovered(i)}
               onFocus={() => setHovered(i)}
               onBlur={() => setHovered((cur) => (cur === i ? null : cur))}
-              style={{ outline: 'none' }}
+              role={press && 'button'}
+              onClick={press}
+              onKeyDown={
+                press &&
+                ((e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  press()
+                })
+              }
+              style={{ outline: 'none', cursor: press && 'pointer' }}
             >
               <rect
                 x={padLeft + i * slotW}
@@ -183,6 +201,7 @@ export default function ReadingTimelineChart({
             {label}: {activeVal}
             {unit ?? ''}
           </div>
+          {tip?.(active.key ?? active.bucket)}
         </div>
       )}
     </div>

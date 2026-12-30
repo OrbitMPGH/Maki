@@ -979,7 +979,7 @@ msgid "{0, plural, one {All of them in # day.} other {All of them in # days.}}"
 msgstr ""
 
 #. placeholder {0}: result.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "{0, plural, one {Approved, queued # chapter} other {Approved, queued # chapters}}"
 msgstr "{0, plural, other {已批准，已将 # 个章节加入队列}}"
@@ -1225,7 +1225,7 @@ msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plura
 msgstr "{0, plural, other {已加入 # 个章节。}} {1, plural, other {有 # 个章节不在 {displayName} 上，因此保持原样。}}"
 
 #. placeholder {0}: r.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "{0, plural, one {queued # chapter} other {queued # chapters}}"
 msgstr "{0, plural, other {已排队 # 个章节}}"
@@ -1658,7 +1658,7 @@ msgstr "{applied, plural, other {已升级 # 个}}"
 msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, other {已导入 # 个评分}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgctxt "request and chapter range"
 msgid "{approvingTitle}: {approvingRange}"
@@ -2084,7 +2084,7 @@ msgstr "{count, plural, other {# 部你评分较高的动画}}"
 msgid "{count, plural, one {# cancelled} other {# cancelled}}"
 msgstr "{count, plural, other {已取消 # 个}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "{count, plural, one {# ch.} other {# ch.}}"
 msgstr "{count, plural, other {# 章}}"
@@ -2923,7 +2923,7 @@ msgstr ""
 msgid "{downloads} waiting"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "{editingTitle}, asked for {editingAskedFor}"
 msgstr "{editingTitle}，请求内容：{editingAskedFor}"
@@ -3578,7 +3578,7 @@ msgstr "已从 {target} 移除 {key}"
 msgid "{kind, select, both {Story and art} story {Story} art {Art} other {}}"
 msgstr "{kind, select, both {原作与作画} story {原作} art {作画} other {}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "{kind, select, up {Up {pct} on the period before.} down {Down {pct} on the period before.} flat {About the same as the period before.} none {} other {}}"
 msgstr "{kind, select, up {相比前一时段上升 {pct}。} down {相比前一时段下降 {pct}。} flat {与前一时段基本持平。} none {} other {}}"
@@ -4605,13 +4605,13 @@ msgstr ""
 msgid "{others, plural, one {{model} and # more on {device}} other {{model} and # more on {device}}}"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcome}, {queued}"
 msgstr "{outcome}，{queued}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcomeLine}. {resolutionNote}"
@@ -5089,7 +5089,7 @@ msgstr "{requested, plural, other {# 个已提交待批准}}"
 msgid "{requested, plural, one {Requested # replacement} other {Requested # replacements}}"
 msgstr "{requested, plural, other {已请求 # 个替换版本}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request byline"
 msgid "{requestedBy}, <0/>"
@@ -6567,12 +6567,12 @@ msgstr ""
 msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
 msgstr "<0>{0}</0> 列出子章节（1.1、1.2、…），而 <1>{1}</1> 列出整章。页面匹配后，Maki 会合并拆分的章节；停用两个来源之一，其余重复项即会去掉。"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
 msgstr "{days, plural, other {持续 # 天，阅读}}<0>{chapters, plural, other {# 章}}</0>。{trend}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "{days, plural, other {持续 # 天，阅读}}<0>{chapters, plural, other {# 章}}</0><1>，其中大多在 <2>{hour}</2> 之后</1>。{trend}"
@@ -6623,7 +6623,7 @@ msgstr ""
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "磁盘上有 <0>{seriesCount, plural, other {# 个系列}}</0>，共 <1>{diskSize}</1>。"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> 阅读时长<1>，还没有读完的章节。</1>"
@@ -8141,7 +8141,7 @@ msgstr "活跃自"
 msgid "Activity"
 msgstr "活动"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingFeed.tsx
 #, fuzzy
 msgid "Activity feed"
 msgstr "活动动态"
@@ -8240,7 +8240,7 @@ msgstr "在此添加推荐栏"
 msgid "Add a root folder first"
 msgstr "请先添加根文件夹"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Add a root folder first, in Settings under Library."
 msgstr "请先在设置的资料库部分添加根文件夹。"
@@ -8439,17 +8439,17 @@ msgstr ""
 msgid "Adds chapters you don't have yet"
 msgstr "包含你还没有的章节"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Adds the series to your library, then queues the chapters."
 msgstr "将系列加入资料库，然后把章节加入队列。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted by {editedBy}, asked for {askedFor}"
 msgstr "由 {editedBy} 调整，请求内容为 {askedFor}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted, asked for {askedFor}"
 msgstr "已调整，请求内容为 {askedFor}"
@@ -8567,7 +8567,7 @@ msgstr "聚合站"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -8604,7 +8604,7 @@ msgid "All {allColumns}"
 msgstr ""
 
 #: src/components/ui/RailEndCard.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "All {total}"
 msgstr "全部 {total}"
@@ -9425,27 +9425,27 @@ msgstr "应用通过测试且不改变章节标识的更新。其他更新需等
 msgid "Applying"
 msgstr "正在应用"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approval in progress"
 msgstr "正在审批"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve"
 msgstr "批准"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve {title}"
 msgstr "批准 {title}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "批准并加入队列"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve request"
 msgstr "批准请求"
@@ -9456,12 +9456,13 @@ msgstr "批准请求"
 msgid "Approve volume releases automatically"
 msgstr "自动批准卷发布"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved"
 msgstr "已批准"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved by {resolvedBy}"
 msgstr "由 {resolvedBy} 批准"
@@ -9471,7 +9472,7 @@ msgstr "由 {resolvedBy} 批准"
 msgid "Approved request"
 msgstr "已批准的请求"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approving adds the series and queues the chapters."
 msgstr "批准后会添加系列并将章节加入队列。"
@@ -10116,7 +10117,7 @@ msgctxt "rating"
 msgid "Bad"
 msgstr "差"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "Badges"
 msgstr "徽章"
@@ -10139,7 +10140,7 @@ msgstr "进度条"
 msgid "Barely nudges. A show you loved stays below a book you never rated."
 msgstr "影响很小。你喜欢的动画仍会排在从未评分的书籍之后。"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Barely touched"
 msgstr "几乎未读"
@@ -10761,7 +10762,9 @@ msgstr "无法登录"
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/ImportPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/EditRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -10777,7 +10780,8 @@ msgstr "取消"
 msgid "Cancel operation"
 msgstr "取消操作"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Cancel request"
 msgstr "取消请求"
@@ -10787,7 +10791,7 @@ msgstr "取消请求"
 msgid "Cancel scan"
 msgstr "取消扫描"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Cancel this request?"
 msgstr "取消此请求？"
@@ -11108,7 +11112,7 @@ msgstr "更改设置"
 msgid "Change the chapter language of {label}"
 msgstr "更改 {label} 的章节语言"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "更改章节范围"
@@ -11433,12 +11437,13 @@ msgstr "章节"
 #: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
@@ -11925,7 +11930,7 @@ msgid "Choose a match"
 msgstr "选择匹配项"
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "选择根文件夹"
@@ -13244,7 +13249,7 @@ msgstr "无法加载画质配置文件"
 msgid "Couldn't load recommendations"
 msgstr "无法加载推荐"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "无法加载请求"
@@ -14110,7 +14115,7 @@ msgstr ""
 msgid "Date"
 msgstr "日期"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Day by day"
 msgstr "逐日"
@@ -14419,7 +14424,8 @@ msgstr "删除已读、自动删除、清理、磁盘空间、保留、移除已
 msgid "Delete reply"
 msgstr "删除回复"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Delete request"
 msgstr "删除请求"
@@ -14486,7 +14492,7 @@ msgstr "要删除这条笔记吗？"
 msgid "Delete this reply?"
 msgstr "删除此回复？"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Delete this request?"
 msgstr "取消此请求？"
@@ -15678,7 +15684,7 @@ msgstr "编辑笔记"
 msgid "Edit rail"
 msgstr "编辑推荐栏"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Edit request"
 msgstr "编辑请求"
@@ -16370,7 +16376,7 @@ msgstr "你读过的内容全都是 <0>{oneType}</0>。"
 msgid "Everything you read, told in two minutes."
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Everything you started, you kept reading."
 msgstr "你开始阅读的内容都坚持读下去了。"
@@ -17248,7 +17254,7 @@ msgstr "已读完，不足 {cutoffText} 章"
 msgid "Finishes"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "first"
 msgstr "第一个"
@@ -17646,7 +17652,7 @@ msgstr "法语"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "From"
 msgstr "从"
@@ -18311,7 +18317,7 @@ msgstr "读者群体"
 msgid "Growth"
 msgstr "增长"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "h"
 msgstr "小时"
@@ -18854,7 +18860,7 @@ msgstr "恐怖"
 msgid "Hour of day and weekday"
 msgstr "一天中的时段和星期几"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Hours"
 msgstr "小时"
@@ -20709,7 +20715,7 @@ msgid "Later week"
 msgstr "更晚的一周"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "latest"
 msgstr "最新"
@@ -20773,7 +20779,7 @@ msgstr "偏好"
 msgid "Least like anything else you read"
 msgstr "与你读过的其他作品最不相似"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Leave a field blank for no bound. Approving queues exactly this range."
 msgstr "字段留空表示没有边界。批准后会将此范围准确加入队列。"
@@ -22686,7 +22692,7 @@ msgstr "元数据已保存"
 msgid "Method"
 msgstr "方法"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Mid-way"
 msgstr "中途"
@@ -22876,7 +22882,7 @@ msgstr "月"
 
 #: src/pages/rewind/scenes/race.tsx
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 msgid "Month by month"
 msgstr ""
 
@@ -22921,7 +22927,7 @@ msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "More actions for {title}"
 msgstr "{title} 的更多操作"
@@ -23092,7 +23098,7 @@ msgid "Most preferred first."
 msgstr "最优先的排在前面。"
 
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Most read"
 msgstr "阅读最多"
@@ -23679,7 +23685,7 @@ msgstr "有新章节可用"
 
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "New chapters"
 msgstr "新章节"
@@ -23798,7 +23804,7 @@ msgstr "新建规则"
 msgid "New sequels and spin-offs"
 msgstr "新续作与衍生作"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "New series"
@@ -24021,7 +24027,7 @@ msgstr "夜色"
 msgid "No"
 msgstr "否"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "No activity in {windowLabel}."
 msgstr "{windowLabel}内没有活动。"
@@ -24134,7 +24140,8 @@ msgstr "系列中没有此编号的章节"
 msgid "No chapters"
 msgstr "没有章节"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No chapters finished in this period."
 msgstr "此期间没有读完的章节。"
@@ -24600,7 +24607,7 @@ msgstr "还没有可预览的页面。"
 msgid "No pages"
 msgstr "没有页面"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No pending requests"
 msgstr "没有待处理的请求"
@@ -24635,7 +24642,8 @@ msgstr "尚未指定质量配置"
 msgid "No quality profiles yet"
 msgstr "还没有画质配置文件"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No reading time recorded."
 msgstr "没有记录阅读时间。"
@@ -24676,12 +24684,12 @@ msgstr "尚无常看的创作者"
 msgid "No repositories yet"
 msgstr "尚无仓库"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No requests yet"
 msgstr "还没有请求"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No resolved requests"
 msgstr "没有已解决的请求"
@@ -24696,7 +24704,7 @@ msgid "no retries"
 msgstr ""
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "还没有根文件夹"
@@ -25224,7 +25232,7 @@ msgstr "不可用"
 #: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
@@ -25663,7 +25671,7 @@ msgid "Note"
 msgstr "笔记"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Note (optional)"
 msgstr "备注（可选）"
@@ -25993,7 +26001,7 @@ msgstr "未选择任何项时会搜索全部。"
 msgid "Nothing sent yet"
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "目前没有读到一半的系列。"
@@ -26249,7 +26257,7 @@ msgstr ""
 msgid "Now {nowText}"
 msgstr "当前 {nowText}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Now {range}"
 msgstr "现在 {range}"
@@ -26914,7 +26922,7 @@ msgstr "在第 {pageNumber} 页打开 {pageChapter}"
 
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open {title}"
 msgstr "打开 {title}"
@@ -27104,7 +27112,7 @@ msgstr "打开搜索"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open series"
 msgstr "打开系列"
@@ -27925,7 +27933,8 @@ msgid "Paused: converting the next file would leave less than 1 GB free on the l
 msgstr "已暂停：转换下一个文件会使资料库所在磁盘的可用空间少于 1 GB。"
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Pending"
 msgstr "待处理"
@@ -29743,7 +29752,7 @@ msgstr "Real-ESRGAN"
 msgid "Reason"
 msgstr "原因"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reason (optional)"
 msgstr "原因（可选）"
@@ -30110,22 +30119,23 @@ msgstr "将此项注册为客户端的重定向 URI。"
 msgid "registered as it is"
 msgstr "按原样登记"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject"
 msgstr "拒绝"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject {title}"
 msgstr "拒绝 {title}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "拒绝请求"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected"
 msgstr "已拒绝"
@@ -30135,7 +30145,7 @@ msgstr "已拒绝"
 msgid "Rejected after downloading the full chapter"
 msgstr "下载完整章节后被拒绝"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected by {resolvedBy}"
 msgstr "由 {resolvedBy} 拒绝"
@@ -30964,7 +30974,7 @@ msgstr "请求 {seriesTitle} 的章节"
 msgid "Request logging"
 msgstr "请求日志"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Request rejected"
 msgstr "请求已拒绝"
@@ -30985,7 +30995,7 @@ msgstr "申请已处理"
 #: src/pages/AddSeriesPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Request series"
 msgstr "请求系列"
@@ -31036,7 +31046,8 @@ msgstr "已请求，管理员会在请求页面看到它"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/nav.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Requests"
 msgstr "请求"
@@ -31223,7 +31234,7 @@ msgid "Resolution weight"
 msgstr "分辨率权重"
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Resolved"
 msgstr "已解决"
@@ -31829,7 +31840,7 @@ msgstr "罗马音标题"
 #: src/components/library/libraryGroups.ts
 #: src/pages/health/FilesTab.tsx
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Root folder"
 msgstr "根文件夹"
@@ -32277,7 +32288,7 @@ msgstr "保存路径"
 msgid "Save picture"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Save range"
 msgstr "保存范围"
@@ -34506,7 +34517,8 @@ msgstr ""
 msgid "Shown on this device until the server's page is ready, and whenever the server can't be used."
 msgstr "在服务器的页面准备好之前，以及服务器无法使用时，都会在此设备上显示。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Shown to whoever asked"
 msgstr "显示给提出请求的人"
@@ -37287,12 +37299,12 @@ msgstr "已应用替换。"
 msgid "The replies under it go with it. This can't be undone."
 msgstr "其下的回复也会一并删除。此操作无法撤销。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "The request for {removingTitle} is removed. This can't be undone."
 msgstr "请求 {removingTitle} 已删除。此操作无法撤销。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "The requester doesn't choose this."
 msgstr "请求者无法选择此项。"
@@ -38321,7 +38333,7 @@ msgstr "档位"
 msgid "Tier order"
 msgstr "层级顺序"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Time"
 msgstr "时间"
@@ -38486,7 +38498,7 @@ msgstr "改为"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "To"
 msgstr "至"
@@ -40796,6 +40808,7 @@ msgid "What you reach for"
 msgstr "你常读的题材"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "What you read"
@@ -40906,7 +40919,7 @@ msgstr "推荐来源"
 msgid "Where the series sits in a list sorted by title"
 msgstr "系列在按标题排序的列表中所处的位置"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Where the time went"
 msgstr "时间花在哪里"

@@ -1,4 +1,4 @@
-import '../../styles/stats.css'
+import '../../styles/stats'
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Box, Group, Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -18,9 +18,19 @@ export { HEAT_SHADES, heatLevel }
 
 /**
  * A GitHub-style year of reading. Columns are weeks, rows are weekdays starting Monday, with the
- * grid ending on the current week so today sits in the last column.
+ * grid ending on the current week so today sits in the last column. With `onPress` the squares are
+ * buttons: a click, Enter or Space hands over the day, `selected` is the one marked, and both are
+ * "yyyy-MM-dd".
  */
-export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
+export function ReadingHeatmap({
+  days,
+  selected,
+  onPress,
+}: {
+  days: HeatmapDay[]
+  selected?: string
+  onPress?: (date: string) => void
+}) {
   const { i18n, t } = useLingui()
   const { columns, monthLabels, todayKey, daysSoFar, daysRead, chaptersRead } = useMemo(() => {
     const byDate = new Map(days.map((d) => [d.date.slice(0, 10), d]))
@@ -84,10 +94,20 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
   }, [columns])
 
   // Single-tab-stop roving focus: default to today (last active cell) and move with arrow keys.
-  const [focusedDate, setFocusedDate] = useState<string>(todayKey)
+  const [focusedDate, setFocusedDate] = useState<string>(selected ?? todayKey)
+  const [lastSelected, setLastSelected] = useState(selected)
+  if (selected !== lastSelected) {
+    setLastSelected(selected)
+    if (selected) setFocusedDate(selected)
+  }
   const activeDate = focusedDate <= todayKey ? focusedDate : todayKey
 
   const onCellKeyDown = (weekIdx: number, dayIdx: number, e: KeyboardEvent<HTMLElement>) => {
+    if (onPress && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      onPress(columns[weekIdx][dayIdx].date)
+      return
+    }
     let nextW = weekIdx
     let nextD = dayIdx
     if (e.key === 'ArrowRight') nextW += 1
@@ -191,6 +211,10 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                       aria-label={tip}
                       data-tip={tip}
                       data-empty={level === 0 || undefined}
+                      data-selected={cell.date === selected || undefined}
+                      role={onPress && 'button'}
+                      aria-pressed={onPress && cell.date === selected}
+                      onClick={onPress && (() => onPress(cell.date))}
                       onFocus={() => setFocusedDate(cell.date)}
                       onKeyDown={(e) => onCellKeyDown(i, dayIdx, e)}
                       style={{ background: HEAT_SHADES[level] }}

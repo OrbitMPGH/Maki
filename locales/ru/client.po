@@ -979,7 +979,7 @@ msgid "{0, plural, one {All of them in # day.} other {All of them in # days.}}"
 msgstr ""
 
 #. placeholder {0}: result.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "{0, plural, one {Approved, queued # chapter} other {Approved, queued # chapters}}"
 msgstr "{0, plural, one {Одобрено, в очередь добавлена # глава} few {Одобрено, в очередь добавлены # главы} many {Одобрено, в очередь добавлено # глав} other {Одобрено, в очередь добавлена # глава}}"
@@ -1225,7 +1225,7 @@ msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plura
 msgstr "{0, plural, one {В очереди: # глава.} few {В очереди: # главы.} many {В очереди: # глав.} other {В очереди: # главы.}} {1, plural, one {# отсутствует в {displayName}, поэтому оставлена как есть.} few {# отсутствуют в {displayName}, поэтому оставлены как есть.} many {# отсутствуют в {displayName}, поэтому оставлены как есть.} other {# отсутствуют в {displayName}, поэтому оставлены как есть.}}"
 
 #. placeholder {0}: r.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "{0, plural, one {queued # chapter} other {queued # chapters}}"
 msgstr "{0, plural, one {добавлена в очередь # глава} few {добавлены в очередь # главы} many {добавлено в очередь # глав} other {добавлена в очередь # глава}}"
@@ -1658,7 +1658,7 @@ msgstr "{applied, plural, one {Улучшено: #} few {Улучшено: #} ma
 msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, one {Импортирована # оценка} few {Импортированы # оценки} many {Импортировано # оценок} other {Импортирована # оценка}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgctxt "request and chapter range"
 msgid "{approvingTitle}: {approvingRange}"
@@ -2084,7 +2084,7 @@ msgstr "{count, plural, one {# аниме, которое вы высоко оц
 msgid "{count, plural, one {# cancelled} other {# cancelled}}"
 msgstr "{count, plural, one {Отменено: #} few {Отменено: #} many {Отменено: #} other {Отменено: #}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "{count, plural, one {# ch.} other {# ch.}}"
 msgstr "{count, plural, one {# гл.} few {# гл.} many {# гл.} other {# гл.}}"
@@ -2923,7 +2923,7 @@ msgstr ""
 msgid "{downloads} waiting"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "{editingTitle}, asked for {editingAskedFor}"
 msgstr "{editingTitle}, запрошено: {editingAskedFor}"
@@ -3578,7 +3578,7 @@ msgstr "Клавиша {key} удалена из {target}"
 msgid "{kind, select, both {Story and art} story {Story} art {Art} other {}}"
 msgstr "{kind, select, both {Сценарий и художник} story {Сценарий} art {Художник} other {}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "{kind, select, up {Up {pct} on the period before.} down {Down {pct} on the period before.} flat {About the same as the period before.} none {} other {}}"
 msgstr "{kind, select, up {Вверх на {pct} по сравнению с предыдущим периодом.} down {Вниз на {pct} по сравнению с предыдущим периодом.} flat {Примерно так же, как в предыдущем периоде.} none {} other {}}"
@@ -4605,13 +4605,13 @@ msgstr ""
 msgid "{others, plural, one {{model} and # more on {device}} other {{model} and # more on {device}}}"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcome}, {queued}"
 msgstr "{outcome}, {queued}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcomeLine}. {resolutionNote}"
@@ -5089,7 +5089,7 @@ msgstr "{requested, plural, one {# серия отправлена на одоб
 msgid "{requested, plural, one {Requested # replacement} other {Requested # replacements}}"
 msgstr "{requested, plural, one {Запрошена # замена} few {Запрошены # замены} many {Запрошено # замен} other {Запрошены # замены}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request byline"
 msgid "{requestedBy}, <0/>"
@@ -6567,12 +6567,12 @@ msgstr ""
 msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
 msgstr "<0>{0}</0> перечисляет подглавы (1.1, 1.2, …), а <1>{1}</1> перечисляет целые главы. Maki объединяет разделённые главы, когда совпадают их страницы; отключение одного из двух источников убирает остальные."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
 msgstr "<0>{chapters, plural, one {# глава} few {# главы} many {# глав} other {# главы}}</0> за {days, plural, one {# день чтения} few {# дня чтения} many {# дней чтения} other {# дня чтения}}. {trend}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, one {# глава} few {# главы} many {# глав} other {# главы}}</0> за {days, plural, one {# день чтения} few {# дня чтения} many {# дней чтения} other {# дня чтения}}<1>, в основном после <2>{hour}</2></1>. {trend}"
@@ -6623,7 +6623,7 @@ msgstr ""
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "<0>{seriesCount, plural, one {# серия} few {# серии} many {# серий} other {# серии}}</0>, занимают <1>{diskSize}</1> на диске."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> чтения<1>, пока ни одна глава не дочитана.</1>"
@@ -8141,7 +8141,7 @@ msgstr "Активен с"
 msgid "Activity"
 msgstr "Активность"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingFeed.tsx
 #, fuzzy
 msgid "Activity feed"
 msgstr "Лента активности"
@@ -8240,7 +8240,7 @@ msgstr "Добавить ряд здесь"
 msgid "Add a root folder first"
 msgstr "Сначала добавьте корневую папку"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Add a root folder first, in Settings under Library."
 msgstr "Сначала добавьте корневую папку в Настройках, в разделе «Библиотека»."
@@ -8439,17 +8439,17 @@ msgstr ""
 msgid "Adds chapters you don't have yet"
 msgstr "Добавляет главы, которых у вас ещё нет"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Adds the series to your library, then queues the chapters."
 msgstr "Добавляет серию в библиотеку, а затем ставит главы в очередь."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted by {editedBy}, asked for {askedFor}"
 msgstr "Изменено: {editedBy}, запрошено: {askedFor}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted, asked for {askedFor}"
 msgstr "Изменено, запрошено: {askedFor}"
@@ -8567,7 +8567,7 @@ msgstr "Агрегатор"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -8604,7 +8604,7 @@ msgid "All {allColumns}"
 msgstr ""
 
 #: src/components/ui/RailEndCard.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "All {total}"
 msgstr "Все: {total}"
@@ -9425,27 +9425,27 @@ msgstr "Применять обновления, которые проходят
 msgid "Applying"
 msgstr "Применяется"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approval in progress"
 msgstr "Одобрение выполняется"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve"
 msgstr "Одобрить"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve {title}"
 msgstr "Одобрить {title}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "Одобрить и добавить в очередь"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve request"
 msgstr "Одобрить запрос"
@@ -9456,12 +9456,13 @@ msgstr "Одобрить запрос"
 msgid "Approve volume releases automatically"
 msgstr "Одобрять релизы томов автоматически"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved"
 msgstr "Одобрено"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved by {resolvedBy}"
 msgstr "Одобрено пользователем {resolvedBy}"
@@ -9471,7 +9472,7 @@ msgstr "Одобрено пользователем {resolvedBy}"
 msgid "Approved request"
 msgstr "Одобренный запрос"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approving adds the series and queues the chapters."
 msgstr "Одобрение добавляет серию и ставит главы в очередь."
@@ -10116,7 +10117,7 @@ msgctxt "rating"
 msgid "Bad"
 msgstr "Плохо"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "Badges"
 msgstr "Значки"
@@ -10139,7 +10140,7 @@ msgstr "Полоса"
 msgid "Barely nudges. A show you loved stays below a book you never rated."
 msgstr "Почти не влияет. Любимое шоу остаётся ниже книги, которую вы вообще не оценивали."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Barely touched"
 msgstr "Почти не затронуто"
@@ -10761,7 +10762,9 @@ msgstr "Не удаётся войти"
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/ImportPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/EditRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -10777,7 +10780,8 @@ msgstr "Отмена"
 msgid "Cancel operation"
 msgstr "Отменить операцию"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Cancel request"
 msgstr "Отменить запрос"
@@ -10787,7 +10791,7 @@ msgstr "Отменить запрос"
 msgid "Cancel scan"
 msgstr "Отменить сканирование"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Cancel this request?"
 msgstr "Отменить этот запрос?"
@@ -11108,7 +11112,7 @@ msgstr "Изменить настройки"
 msgid "Change the chapter language of {label}"
 msgstr "Изменить язык глав для {label}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "Изменить диапазон глав"
@@ -11433,12 +11437,13 @@ msgstr "главы"
 #: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
@@ -11925,7 +11930,7 @@ msgid "Choose a match"
 msgstr "Выберите совпадение"
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "Выберите корневую папку"
@@ -13244,7 +13249,7 @@ msgstr "Не удалось загрузить профили качества"
 msgid "Couldn't load recommendations"
 msgstr "Не удалось загрузить рекомендации"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "Не удалось загрузить запросы"
@@ -14110,7 +14115,7 @@ msgstr ""
 msgid "Date"
 msgstr "Дата"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Day by day"
 msgstr "День за днём"
@@ -14419,7 +14424,8 @@ msgstr "удалить прочитанное, автоудаление, очи�
 msgid "Delete reply"
 msgstr "Удалить ответ"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Delete request"
 msgstr "Удалить запрос"
@@ -14486,7 +14492,7 @@ msgstr "Удалить эту заметку?"
 msgid "Delete this reply?"
 msgstr "Удалить этот ответ?"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Delete this request?"
 msgstr "Удалить этот запрос?"
@@ -15678,7 +15684,7 @@ msgstr "Изменить заметку"
 msgid "Edit rail"
 msgstr "Изменить подборку"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Edit request"
 msgstr "Изменить запрос"
@@ -16370,7 +16376,7 @@ msgstr "Всё, что вы читали, было <0>{oneType}</0>."
 msgid "Everything you read, told in two minutes."
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Everything you started, you kept reading."
 msgstr "Всё начатое вы продолжили читать."
@@ -17248,7 +17254,7 @@ msgstr "Завершено, меньше {cutoffText} глав"
 msgid "Finishes"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "first"
 msgstr "первый"
@@ -17646,7 +17652,7 @@ msgstr "Французский"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "From"
 msgstr "От"
@@ -18311,7 +18317,7 @@ msgstr "Группы читателей"
 msgid "Growth"
 msgstr "Рост"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "h"
 msgstr "ч"
@@ -18854,7 +18860,7 @@ msgstr "Ужасы"
 msgid "Hour of day and weekday"
 msgstr "Час дня и день недели"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Hours"
 msgstr "Часы"
@@ -20709,7 +20715,7 @@ msgid "Later week"
 msgstr "Следующая неделя"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "latest"
 msgstr "последний"
@@ -20773,7 +20779,7 @@ msgstr "Предпочтения"
 msgid "Least like anything else you read"
 msgstr "Меньше всего похоже на всё остальное, что вы читаете"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Leave a field blank for no bound. Approving queues exactly this range."
 msgstr "Оставьте поле пустым, чтобы не ограничивать. Одобрение добавляет в очередь ровно этот диапазон."
@@ -22686,7 +22692,7 @@ msgstr "Метаданные сохранены"
 msgid "Method"
 msgstr "Метод"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Mid-way"
 msgstr "На середине"
@@ -22876,7 +22882,7 @@ msgstr "Месяц"
 
 #: src/pages/rewind/scenes/race.tsx
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 msgid "Month by month"
 msgstr ""
 
@@ -22921,7 +22927,7 @@ msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "More actions for {title}"
 msgstr "Ещё действия для {title}"
@@ -23092,7 +23098,7 @@ msgid "Most preferred first."
 msgstr "Сначала самые предпочтительные."
 
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Most read"
 msgstr "Больше всего прочитано"
@@ -23679,7 +23685,7 @@ msgstr "Доступна новая глава"
 
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "New chapters"
 msgstr "Новые главы"
@@ -23798,7 +23804,7 @@ msgstr "Новое правило"
 msgid "New sequels and spin-offs"
 msgstr "Новые продолжения и спин-оффы"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "New series"
@@ -24021,7 +24027,7 @@ msgstr "Ночь"
 msgid "No"
 msgstr "Нет"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "No activity in {windowLabel}."
 msgstr "Нет активности за период {windowLabel}."
@@ -24134,7 +24140,8 @@ msgstr "в серии нет главы с таким номером"
 msgid "No chapters"
 msgstr "Нет глав"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No chapters finished in this period."
 msgstr "За этот период ни одна глава не дочитана."
@@ -24600,7 +24607,7 @@ msgstr "Страницы для предпросмотра пока нет."
 msgid "No pages"
 msgstr "Нет страниц"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No pending requests"
 msgstr "Нет ожидающих запросов"
@@ -24635,7 +24642,8 @@ msgstr "Профиль качества ещё не назначен"
 msgid "No quality profiles yet"
 msgstr "Профилей качества пока нет"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No reading time recorded."
 msgstr "Время чтения не записано."
@@ -24676,12 +24684,12 @@ msgstr "Пока нет авторов, к которым ты возвраща�
 msgid "No repositories yet"
 msgstr "Репозиториев пока нет"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No requests yet"
 msgstr "Запросов пока нет"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No resolved requests"
 msgstr "Нет решённых запросов"
@@ -24696,7 +24704,7 @@ msgid "no retries"
 msgstr ""
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "Корневых папок пока нет"
@@ -25224,7 +25232,7 @@ msgstr "Недоступно"
 #: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
@@ -25663,7 +25671,7 @@ msgid "Note"
 msgstr "Заметка"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Note (optional)"
 msgstr "Примечание (необязательно)"
@@ -25993,7 +26001,7 @@ msgstr "Если ничего не выбрано, поиск идёт по вс
 msgid "Nothing sent yet"
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "Сейчас нет серий, прочитанных наполовину."
@@ -26249,7 +26257,7 @@ msgstr ""
 msgid "Now {nowText}"
 msgstr "Сейчас {nowText}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Now {range}"
 msgstr "Сейчас {range}"
@@ -26914,7 +26922,7 @@ msgstr "Открыть {pageChapter} на странице {pageNumber}"
 
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open {title}"
 msgstr "Открыть {title}"
@@ -27104,7 +27112,7 @@ msgstr "Открыть поиск"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open series"
 msgstr "Открыть серию"
@@ -27925,7 +27933,8 @@ msgid "Paused: converting the next file would leave less than 1 GB free on the l
 msgstr "На паузе: преобразование следующего файла оставит на диске библиотеки меньше 1 ГБ свободного места."
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Pending"
 msgstr "Ожидает"
@@ -29743,7 +29752,7 @@ msgstr "Real-ESRGAN"
 msgid "Reason"
 msgstr "Причина"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reason (optional)"
 msgstr "Причина (необязательно)"
@@ -30110,22 +30119,23 @@ msgstr "Укажите это как redirect URI клиента."
 msgid "registered as it is"
 msgstr "регистрируется как есть"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject"
 msgstr "Отклонить"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject {title}"
 msgstr "Отклонить {title}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "Отклонить запрос"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected"
 msgstr "Отклонено"
@@ -30135,7 +30145,7 @@ msgstr "Отклонено"
 msgid "Rejected after downloading the full chapter"
 msgstr "Отклонено после загрузки всей главы"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected by {resolvedBy}"
 msgstr "Отклонено пользователем {resolvedBy}"
@@ -30964,7 +30974,7 @@ msgstr "Запросить главы {seriesTitle}"
 msgid "Request logging"
 msgstr "Журнал запросов"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Request rejected"
 msgstr "Запрос отклонён"
@@ -30985,7 +30995,7 @@ msgstr "Запрос обработан"
 #: src/pages/AddSeriesPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Request series"
 msgstr "Запросить серию"
@@ -31036,7 +31046,8 @@ msgstr "Запрошено, администратор увидит это на 
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/nav.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Requests"
 msgstr "Запросы"
@@ -31223,7 +31234,7 @@ msgid "Resolution weight"
 msgstr "Вес разрешения"
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Resolved"
 msgstr "Разрешено"
@@ -31829,7 +31840,7 @@ msgstr "Название в латинице"
 #: src/components/library/libraryGroups.ts
 #: src/pages/health/FilesTab.tsx
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Root folder"
 msgstr "Корневая папка"
@@ -32277,7 +32288,7 @@ msgstr "Сохранить путь"
 msgid "Save picture"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Save range"
 msgstr "Сохранить диапазон"
@@ -34506,7 +34517,8 @@ msgstr ""
 msgid "Shown on this device until the server's page is ready, and whenever the server can't be used."
 msgstr "Показывается на этом устройстве, пока страница сервера не готова, и всякий раз, когда сервер нельзя использовать."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Shown to whoever asked"
 msgstr "Показывается тому, кто отправил запрос"
@@ -37287,12 +37299,12 @@ msgstr "Замена применена."
 msgid "The replies under it go with it. This can't be undone."
 msgstr "Ответы под ним уйдут вместе с ним. Это нельзя отменить."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "The request for {removingTitle} is removed. This can't be undone."
 msgstr "Запрос для {removingTitle} будет удалён. Это действие нельзя отменить."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "The requester doesn't choose this."
 msgstr "Запросивший этого не выбирает."
@@ -38321,7 +38333,7 @@ msgstr "Уровень"
 msgid "Tier order"
 msgstr "Порядок уровней"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Time"
 msgstr "Время"
@@ -38486,7 +38498,7 @@ msgstr "на"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "To"
 msgstr "До"
@@ -40796,6 +40808,7 @@ msgid "What you reach for"
 msgstr "К чему вы тянетесь"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "What you read"
@@ -40906,7 +40919,7 @@ msgstr "Откуда берутся подборки"
 msgid "Where the series sits in a list sorted by title"
 msgstr "Где серия стоит в списке, отсортированном по названию"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Where the time went"
 msgstr "Куда ушло время"

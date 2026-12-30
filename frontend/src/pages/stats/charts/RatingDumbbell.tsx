@@ -1,4 +1,4 @@
-import '../../../styles/stats.css'
+import '../../../styles/stats'
 import { Fragment } from 'react'
 import { Link } from 'react-router-dom'
 import { VisuallyHidden } from '@mantine/core'

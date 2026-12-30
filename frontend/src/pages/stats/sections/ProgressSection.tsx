@@ -14,7 +14,6 @@ import {
   IconInfoCircle,
   IconRanking,
   IconTarget,
-  IconTrophy,
 } from '../../../lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useAchievements, useProgressSummary, useLeaderboard } from '../../../api/hooks'
@@ -27,11 +26,8 @@ import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatNumber } from '../../../format'
 import { useLabel } from '../../../i18n-context'
-import {
-  AchievementGrid,
-  closestToNextTier,
-  formatAchievementValue,
-} from '../AchievementGrid'
+import { closestToNextTier, formatAchievementValue } from '../AchievementGrid'
+import { BadgesPanel } from '../BadgesPanel'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
 import { Callout } from '../../../components/ui/Callout'
@@ -196,7 +192,6 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   const levelSpan = formatNumber(level.levelSpan)
   const streak = summary.currentStreak
   const best = summary.longestStreak
-  const total = formatNumber(summary.total)
 
   return (
     <>
@@ -318,19 +313,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
         )}
       </SimpleGrid>
 
-      {achievements && achievements.length > 0 && (
-        <Panel p="md">
-          <Group justify="space-between" align="baseline" className="panel-title-row">
-            <PanelTitle icon={IconTrophy}>
-              <Trans>Badges</Trans>
-            </PanelTitle>
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>All {total}</Trans>
-            </Text>
-          </Group>
-          <AchievementGrid achievements={achievements} />
-        </Panel>
-      )}
+      {achievements && achievements.length > 0 && <BadgesPanel achievements={achievements} total={summary.total} />}
     </>
   )
 }

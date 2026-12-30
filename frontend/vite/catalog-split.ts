@@ -72,6 +72,7 @@ function sliceForOrigin(file: string): CatalogSlice {
       norm !== 'src/pages/stats/StatsRange.ts' &&
       norm !== 'src/pages/stats/AchievementBadge.tsx' &&
       norm !== 'src/pages/stats/AchievementGrid.tsx' &&
+      norm !== 'src/pages/stats/BadgesPanel.tsx' &&
       norm !== 'src/pages/stats/StatsSection.tsx' &&
       norm !== 'src/pages/stats/SeriesLink.tsx' &&
       norm !== 'src/pages/stats/sections/ProgressSection.tsx')

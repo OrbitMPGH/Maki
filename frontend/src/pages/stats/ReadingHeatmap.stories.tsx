@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, fn } from 'storybook/test'
 import { daysAgo } from '../../../.storybook/mocks/api'
 import { heatmapDays } from '../../../.storybook/mocks/insights'
 import { ReadingHeatmap } from './ReadingHeatmap'
@@ -19,6 +19,20 @@ export const Year: Story = {
     await expect(await canvas.findByRole('heading', { name: 'Reading days' })).toBeVisible()
     await expect(await canvas.findByText('Less')).toBeVisible()
     await expect(canvas.queryByText(/Nothing read in the last/)).toBeNull()
+  },
+}
+
+/** With a day to open, every square is a button and the open one is ringed. */
+export const Pressable: Story = {
+  args: { selected: daysAgo(9).slice(0, 10), onPress: fn() },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const open = await canvas.findByRole('button', { pressed: true })
+    await expect(open).toHaveAttribute('data-date', args.selected)
+    await expect(open).toHaveAttribute('tabindex', '0')
+    await userEvent.click(canvasElement.querySelector(`[data-date="${daysAgo(16).slice(0, 10)}"]`)!)
+    await expect(args.onPress).toHaveBeenLastCalledWith(daysAgo(16).slice(0, 10))
+    await userEvent.keyboard('{ArrowRight}{Enter}')
+    await expect(args.onPress).toHaveBeenLastCalledWith(args.selected)
   },
 }
 

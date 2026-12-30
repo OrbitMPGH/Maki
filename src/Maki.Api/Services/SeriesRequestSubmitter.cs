@@ -80,7 +80,7 @@ public class SeriesRequestSubmitter(
 
     /// <summary>
     /// Saves a filled request unless an identical one is already pending. "Already pending" is read
-    /// through the context's query filter, as the controller always did: a requester's own rows, or
+    /// through the context's query filter, as the controller always did: the requests somebody is on, or
     /// every user's for an admin or a background scope.
     /// <para>
     /// The upfront check narrows the common case, but two submits landing at the same instant can
@@ -120,6 +120,11 @@ public class SeriesRequestSubmitter(
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
         {
+            foreach (var person in request.People.ToList())
+            {
+                db.Entry(person).State = EntityState.Detached;
+            }
+
             db.Entry(request).State = EntityState.Detached;
             return new(null, SeriesRequestSubmitError.AlreadyPending);
         }

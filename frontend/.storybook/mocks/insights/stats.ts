@@ -12,7 +12,13 @@ import type {
   ProgressSummary,
   ReadingBehaviour,
 } from '../../../src/api/hooks'
-import type { StatsInsightsDto, StatsStandingDto } from '../../../src/api/stats'
+import type {
+  ReadingDayDetailDto,
+  ReadingDayDto,
+  ReadingDaySeriesDto,
+  StatsInsightsDto,
+  StatsStandingDto,
+} from '../../../src/api/stats'
 import type { UserSummary } from '../../../src/api/auth'
 import { adminMe, cover, daysAgo, readerMe } from '../api'
 import { catalogue, seriesById } from '../shared'
@@ -519,6 +525,36 @@ export const heatmapDays: HeatmapDay[] = Array.from({ length: 365 }, (_, i) => {
   const chapters = n < 0.45 ? 0 : n < 0.75 ? 1 + Math.floor(n * 4) : n < 0.93 ? 4 + Math.floor(n * 8) : 12 + Math.floor(n * 14)
   return { date: daysAgo(i).slice(0, 10), chapters, seconds: chapters * 400 }
 }).filter((d) => d.chapters > 0)
+
+const daySeries = (day: HeatmapDay): ReadingDaySeriesDto[] =>
+  [1, 3, 6].slice(0, day.chapters).map((id, i, all) => ({
+    seriesId: id,
+    title: seriesById(id).title,
+    coverUrl: cover(id),
+    chapters: i === 0 ? day.chapters - all.length + 1 : 1,
+    seconds: (i === 0 ? day.chapters - all.length + 1 : 1) * 400,
+  }))
+
+/** The days of `heatmapDays` in a range, oldest first, as `stats/days` has them. */
+export const readingDaysFor = (from: string, to: string): ReadingDayDto[] =>
+  heatmapDays
+    .filter((d) => d.date >= from && d.date <= to)
+    .reverse()
+    .map((d) => ({ ...d, volumes: 0, pages: d.chapters * 21, series: daySeries(d), seriesCount: daySeries(d).length }))
+
+export const readingDayFor = (date: string): ReadingDayDetailDto => {
+  const day = readingDaysFor(date, date)[0]
+  return {
+    date,
+    chapters: day?.chapters ?? 0,
+    volumes: 0,
+    seconds: day?.seconds ?? 0,
+    pages: day?.pages ?? 0,
+    hours: Array.from({ length: 24 }, (_, h) => (h === 21 ? (day?.seconds ?? 0) : 0)),
+    series: day?.series ?? [],
+    notes: [],
+  }
+}
 
 export const leaderboard: LeaderboardRow[] = [
   { userId: 1, name: 'Maki', level: 12, chaptersRead: 1284, currentStreak: 6 },

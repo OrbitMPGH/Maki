@@ -14,6 +14,8 @@ import {
   libraryGrowthFor,
   progressSettings,
   progressSummaryRich,
+  readingDayFor,
+  readingDaysFor,
   standingFor,
   users,
   type StatsKind,
@@ -56,6 +58,14 @@ export const libraryGrowthHandler = (kind: 'rich' | 'empty' = 'rich') =>
 
 export const yearsHandler = (years: number[] = [2024, 2025, 2026]) =>
   http.get(api('/stats/years'), () => HttpResponse.json(years))
+
+export const readingDaysHandlers = () => [
+  http.get(api('/stats/days'), ({ request }) => {
+    const { from, to } = range(request)
+    return HttpResponse.json(readingDaysFor(from, to))
+  }),
+  http.get(api('/stats/day/:date'), ({ params }) => HttpResponse.json(readingDayFor(String(params.date)))),
+]
 
 export const rewindHandler = () =>
   http.get(api('/stats/rewind'), ({ request }) =>
@@ -131,6 +141,7 @@ export const insightsHandlers: HttpHandler[] = [
   standingHandler(),
   libraryHandler(),
   libraryGrowthHandler(),
+  ...readingDaysHandlers(),
   rewindHandler(),
   http.put(api('/stats/rewind/card/:year'), () => new HttpResponse(null, { status: 204 })),
 

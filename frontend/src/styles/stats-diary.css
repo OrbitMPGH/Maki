@@ -1,0 +1,306 @@
+/* Stats by the day and the hour: the charts over time, the year grid, the hours, the feed. */
+
+.stats-chart .recharts-cartesian-axis-tick text {
+  font-size: var(--type-micro);
+}
+/* The chart tooltip is a popover surface like Menu and Popover, not Mantine's stock paper. */
+[data-mantine-color-scheme] .mantine-ChartTooltip-tooltip {
+  padding: 8px 10px;
+  border: 1px solid var(--border-raised);
+  border-radius: var(--mantine-radius-default);
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
+  font-size: var(--type-meta);
+}
+.mantine-ChartTooltip-tooltipLabel {
+  margin-bottom: 4px;
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.mantine-ChartTooltip-tooltipItemName {
+  color: var(--ink-2);
+}
+.mantine-ChartTooltip-tooltipItemData {
+  color: var(--ink-hi);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
+   --surface-2; the minimum width makes the grid scroll sideways on a phone instead of shrinking
+   to dots. */
+.stats-matrix-scroll {
+  overflow-x: auto;
+}
+.stats-matrix {
+  display: grid;
+  grid-template-columns: max-content repeat(24, minmax(12px, 1fr));
+  gap: 3px;
+  align-items: center;
+  min-width: 26rem;
+  padding-block: 5px;
+  padding-inline-end: 5px;
+}
+/* Rows are there for the grid role only; the cells lay out on the parent grid. */
+.stats-matrix-row {
+  display: contents;
+}
+.stats-matrix-label {
+  padding-inline-end: 6px;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.stats-matrix-hour {
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+  text-align: center;
+  white-space: nowrap;
+}
+.stats-matrix-cell {
+  aspect-ratio: 1;
+  border-radius: var(--radius-2xs);
+  background: var(--surface-2);
+  transition:
+    background-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-fast) var(--ease-move),
+    transform var(--dur-fast) var(--ease-move);
+}
+.stats-matrix-cell:hover,
+.stats-matrix-cell:focus-visible {
+  position: relative;
+  z-index: 1;
+  transform: scale(1.06);
+}
+.stats-matrix-cell:hover {
+  box-shadow: 0 0 0 1.5px var(--ink-hi);
+}
+.stats-matrix-cell:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* The whole day on a phone's width. A row is a box here, and answers a press as one (HourMatrix). */
+@media (max-width: 36em) {
+  .stats-matrix {
+    grid-template-columns: max-content repeat(24, minmax(0, 1fr));
+    gap: 3px 1px;
+    min-width: 0;
+    padding-inline-end: 0;
+  }
+  .stats-matrix-row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+  }
+  .stats-matrix-cell {
+    height: 1.5rem;
+    aspect-ratio: auto;
+  }
+}
+
+/* Reading heatmap: fluid 53-week CSS grid on wide screens, horizontally scrollable on phones. */
+.stats-heatmap-scroll {
+  overflow-x: auto;
+}
+.stats-heatmap-inner {
+  min-width: 742px;
+  padding: 4px 5px 5px 4px;
+}
+.stats-heatmap-months {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 4px;
+}
+.stats-heatmap-month {
+  overflow: visible;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  white-space: nowrap;
+}
+.stats-heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(0, 1fr));
+  gap: 3px;
+}
+.stats-heatmap-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.stats-heatmap-cell {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-2xs);
+  transition:
+    background-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-fast) var(--ease-move),
+    transform var(--dur-fast) var(--ease-move);
+}
+.stats-heatmap-cell-future {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.stats-heatmap-cell[data-empty] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent);
+}
+.stats-heatmap-cell[role='button'] {
+  cursor: pointer;
+}
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):hover,
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):focus-visible {
+  position: relative;
+  z-index: 1;
+  transform: scale(1.1);
+}
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):hover {
+  box-shadow: 0 0 0 1.5px var(--ink-hi);
+}
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* The open day. The gap in the panel's colour keeps the ring apart from any shade of the square. */
+.stats-heatmap-cell[data-selected]:not(.stats-heatmap-cell-future) {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 2.5px var(--ink-hi);
+}
+
+/* Rhythm: Habits in numbers fills its column cleanly as a 2x3 figure grid + bookmarks footer. */
+.stats-habits-panel {
+  display: flex;
+  flex-direction: column;
+}
+.figure-strip.stats-habits-figures {
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+/* Value, label and hint share three row tracks with the cell beside them, so a value that wraps
+   (Prime time's "9:00 PM to 12:00 AM") keeps both labels on one level. */
+.figure-strip.stats-habits-figures > .figure-strip-item {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 3px;
+}
+.stats-habits-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: var(--mantine-spacing-xs);
+  padding: 0.65rem 1.1rem 0.15rem;
+  border-top: 1px solid var(--border);
+}
+.stats-habits-footer-label {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.stats-habits-footer .figure {
+  color: var(--ink-hi);
+  font-size: var(--type-figure);
+  font-weight: var(--fw-bold);
+  line-height: 1.05;
+}
+.stats-habits-footer .figure[data-zero] {
+  color: var(--ink-4);
+}
+
+/* Activity feed: multi-column grid on wide screens so short rows don't leave a void before dates. */
+.stats-feed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.stats-feed-row {
+  padding-block: 3px;
+}
+@media (min-width: 56rem) {
+  .stats-feed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 28px;
+  }
+}
+@media (min-width: 100rem) {
+  .stats-feed {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px 32px;
+  }
+}
+.stats-matrix-scale {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-label);
+}
+.stats-matrix-scale > span {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-2xs);
+}
+
+/* Column histogram: value above each bar, bucket label under it. Bar height is inline. */
+.stats-hist {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  align-items: end;
+  height: 140px;
+}
+.stats-hist-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  min-width: 0;
+}
+.stats-hist-bar {
+  min-height: 2px;
+  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
+  background: var(--brand);
+  transition: height var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
+}
+.stats-hist-value {
+  color: var(--ink-2);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-bold);
+  text-align: center;
+}
+.stats-hist-note {
+  display: flex;
+  justify-content: center;
+  min-height: calc(var(--type-micro) * 1.4);
+  color: var(--neutral);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-bold);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+/* At either end of the axis the median note lines up with the chart edge rather than past it. */
+.stats-hist-col:first-child .stats-hist-note {
+  justify-content: flex-start;
+}
+.stats-hist-col:last-child .stats-hist-note {
+  justify-content: flex-end;
+}
+.stats-hist-label {
+  padding-top: 4px;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  text-align: center;
+  white-space: nowrap;
+}

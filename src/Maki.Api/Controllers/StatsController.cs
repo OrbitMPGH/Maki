@@ -32,6 +32,7 @@ public class StatsController(
     StatsStandingService standing,
     LibraryCompositionService library,
     RewindService rewind,
+    ReadingDaysService days,
     ICurrentUser currentUser,
     UserViewResolver userView) : ControllerBase
 {
@@ -105,6 +106,46 @@ public class StatsController(
         }
 
         return Ok(await activity.StatsAsync(target, from, to, utcOffsetMinutes, ct));
+    }
+
+    /// <summary>
+    /// Every day with reading on it over an inclusive local-date range: its sums, as the timeline and the
+    /// year grid have them, and up to eight of its series. Offset semantics as in <see cref="Activity"/>.
+    /// </summary>
+    [HttpGet("days")]
+    public async Task<IActionResult> Days(
+        [FromQuery] DateOnly from, [FromQuery] DateOnly to,
+        [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
+    {
+        if (!userView.TryResolve(userId, out var target))
+        {
+            return Forbid();
+        }
+
+        if (InvalidWindow(from, to, utcOffsetMinutes) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return Ok(await days.DaysAsync(target, from, to, utcOffsetMinutes, ct));
+    }
+
+    /// <summary>One day with all its series, its hours, and the notes the caller wrote on it.</summary>
+    [HttpGet("day/{date}")]
+    public async Task<IActionResult> Day(
+        DateOnly date, [FromQuery] int utcOffsetMinutes, [FromQuery] int? userId, CancellationToken ct)
+    {
+        if (!userView.TryResolve(userId, out var target))
+        {
+            return Forbid();
+        }
+
+        if (InvalidWindow(date, date, utcOffsetMinutes) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return Ok(await days.DayAsync(target, date, utcOffsetMinutes, ct));
     }
 
     /// <summary>

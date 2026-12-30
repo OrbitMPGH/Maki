@@ -8,7 +8,7 @@ namespace Maki.Api.Tests;
 public class StatsControllerTests
 {
     private static StatsController Controller() => new(
-        new TestLocalizer(), null!, null!, null!, null!, null!, new TestCurrentUser(1),
+        new TestLocalizer(), null!, null!, null!, null!, null!, null!, new TestCurrentUser(1),
         new UserViewResolver(new TestCurrentUser(1)));
 
     [Fact]
@@ -59,8 +59,30 @@ public class StatsControllerTests
     {
         var limited = new TestCurrentUser(1, permissions: MakiPermission.None);
         var controller = new StatsController(
-            new TestLocalizer(), null!, null!, null!, null!, null!, limited, new UserViewResolver(limited));
+            new TestLocalizer(), null!, null!, null!, null!, null!, null!, limited, new UserViewResolver(limited));
 
         Assert.IsType<ForbidResult>(await controller.Rewind(2026, 0, userId: 2, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_days_of_somebody_else_need_admin()
+    {
+        var limited = new TestCurrentUser(1, permissions: MakiPermission.None);
+        var controller = new StatsController(
+            new TestLocalizer(), null!, null!, null!, null!, null!, null!, limited, new UserViewResolver(limited));
+        var day = new DateOnly(2026, 1, 1);
+
+        Assert.IsType<ForbidResult>(await controller.Days(day, day, 0, userId: 2, CancellationToken.None));
+        Assert.IsType<ForbidResult>(await controller.Day(day, 0, userId: 2, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Days_reject_a_range_that_ends_before_it_starts()
+    {
+        var result = await Controller().Days(
+            new DateOnly(2026, 1, 2), new DateOnly(2026, 1, 1), utcOffsetMinutes: 0, userId: null, CancellationToken.None);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal("error.stats.invalidDateRange", bad.Value!.GetType().GetProperty("code")!.GetValue(bad.Value));
     }
 }

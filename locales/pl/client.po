@@ -979,7 +979,7 @@ msgid "{0, plural, one {All of them in # day.} other {All of them in # days.}}"
 msgstr ""
 
 #. placeholder {0}: result.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "{0, plural, one {Approved, queued # chapter} other {Approved, queued # chapters}}"
 msgstr "{0, plural, one {Zatwierdzono, dodano do kolejki # rozdział} few {Zatwierdzono, dodano do kolejki # rozdziały} many {Zatwierdzono, dodano do kolejki # rozdziałów} other {Zatwierdzono, dodano do kolejki # rozdziału}}"
@@ -1225,7 +1225,7 @@ msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plura
 msgstr "{0, plural, one {Dodano do kolejki # rozdział.} few {Dodano do kolejki # rozdziały.} many {Dodano do kolejki # rozdziałów.} other {Dodano do kolejki # rozdziału.}} {1, plural, one {# nie jest na {displayName}, więc zostawiono go bez zmian.} few {# nie są na {displayName}, więc zostawiono je bez zmian.} many {# nie ma na {displayName}, więc zostawiono je bez zmian.} other {# nie jest na {displayName}, więc zostawiono go bez zmian.}}"
 
 #. placeholder {0}: r.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "{0, plural, one {queued # chapter} other {queued # chapters}}"
 msgstr "{0, plural, one {dodano do kolejki # rozdział} few {dodano do kolejki # rozdziały} many {dodano do kolejki # rozdziałów} other {dodano do kolejki # rozdziału}}"
@@ -1658,7 +1658,7 @@ msgstr "{applied, plural, one {# ulepszony} few {# ulepszone} many {# ulepszonyc
 msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, one {Zaimportowano # ocenę} few {Zaimportowano # oceny} many {Zaimportowano # ocen} other {Zaimportowano # oceny}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgctxt "request and chapter range"
 msgid "{approvingTitle}: {approvingRange}"
@@ -2084,7 +2084,7 @@ msgstr "{count, plural, one {# anime dobrze ocenionego przez Ciebie} few {# anim
 msgid "{count, plural, one {# cancelled} other {# cancelled}}"
 msgstr "{count, plural, one {# anulowane} few {# anulowane} many {# anulowanych} other {# anulowanego}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "{count, plural, one {# ch.} other {# ch.}}"
 msgstr "{count, plural, one {# rozdz.} few {# rozdz.} many {# rozdz.} other {# rozdz.}}"
@@ -2923,7 +2923,7 @@ msgstr ""
 msgid "{downloads} waiting"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "{editingTitle}, asked for {editingAskedFor}"
 msgstr "{editingTitle}, poproszono o {editingAskedFor}"
@@ -3578,7 +3578,7 @@ msgstr "Usunięto {key} z: {target}"
 msgid "{kind, select, both {Story and art} story {Story} art {Art} other {}}"
 msgstr "{kind, select, both {Scenariusz i rysunki} story {Scenariusz} art {Rysunki} other {}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "{kind, select, up {Up {pct} on the period before.} down {Down {pct} on the period before.} flat {About the same as the period before.} none {} other {}}"
 msgstr "{kind, select, up {W górę o {pct} w porównaniu z poprzednim okresem.} down {W dół o {pct} w porównaniu z poprzednim okresem.} flat {Mniej więcej tyle samo co w poprzednim okresie.} none {} other {}}"
@@ -4605,13 +4605,13 @@ msgstr ""
 msgid "{others, plural, one {{model} and # more on {device}} other {{model} and # more on {device}}}"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcome}, {queued}"
 msgstr "{outcome}, {queued}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcomeLine}. {resolutionNote}"
@@ -5089,7 +5089,7 @@ msgstr "{requested, plural, one {Wysłano do zatwierdzenia: #} few {Wysłano do 
 msgid "{requested, plural, one {Requested # replacement} other {Requested # replacements}}"
 msgstr "{requested, plural, one {Zlecono # zamiennik} few {Zlecono # zamienniki} many {Zlecono # zamienników} other {Zlecono # zamiennika}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request byline"
 msgid "{requestedBy}, <0/>"
@@ -6567,12 +6567,12 @@ msgstr ""
 msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
 msgstr "<0>{0}</0> podaje podrozdziały (1.1, 1.2, …), a <1>{1}</1> całe rozdziały. Maki scala podzielone rozdziały, gdy ich strony się zgadzają; wyłączenie jednego z tych dwóch źródeł usuwa resztę."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
 msgstr "<0>{chapters, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}</0> w ciągu {days, plural, one {# dnia czytania} few {# dni czytania} many {# dni czytania} other {# dnia czytania}}. {trend}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}</0> w ciągu {days, plural, one {# dnia czytania} few {# dni czytania} many {# dni czytania} other {# dnia czytania}}<1>, głównie po <2>{hour}</2></1>. {trend}"
@@ -6623,7 +6623,7 @@ msgstr ""
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "<0>{seriesCount, plural, one {# seria} few {# serie} many {# serii} other {# serii}}</0> i <1>{diskSize}</1> na dysku."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> czytania<1>, żaden rozdział jeszcze nie został ukończony.</1>"
@@ -8141,7 +8141,7 @@ msgstr "Aktywny od"
 msgid "Activity"
 msgstr "Aktywność"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingFeed.tsx
 #, fuzzy
 msgid "Activity feed"
 msgstr "Kanał aktywności"
@@ -8240,7 +8240,7 @@ msgstr "Dodaj tutaj sekcję"
 msgid "Add a root folder first"
 msgstr "Najpierw dodaj folder główny"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Add a root folder first, in Settings under Library."
 msgstr "Najpierw dodaj folder główny w Ustawieniach, w sekcji Biblioteka."
@@ -8439,17 +8439,17 @@ msgstr ""
 msgid "Adds chapters you don't have yet"
 msgstr "Dodaje rozdziały, których jeszcze nie masz"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Adds the series to your library, then queues the chapters."
 msgstr "Dodaje serię do biblioteki, a potem ustawia rozdziały w kolejce."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted by {editedBy}, asked for {askedFor}"
 msgstr "Skorygowano przez {editedBy}, poproszono o {askedFor}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted, asked for {askedFor}"
 msgstr "Skorygowano, poproszono o {askedFor}"
@@ -8567,7 +8567,7 @@ msgstr "Agregator"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -8604,7 +8604,7 @@ msgid "All {allColumns}"
 msgstr ""
 
 #: src/components/ui/RailEndCard.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "All {total}"
 msgstr "Wszystkie: {total}"
@@ -9425,27 +9425,27 @@ msgstr "Stosuj aktualizacje, które przechodzą test i nie zmieniają tożsamoś
 msgid "Applying"
 msgstr "Stosowanie"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approval in progress"
 msgstr "Zatwierdzanie w toku"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve"
 msgstr "Zatwierdź"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve {title}"
 msgstr "Zatwierdź {title}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "Zatwierdź i dodaj do kolejki"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve request"
 msgstr "Zatwierdź prośbę"
@@ -9456,12 +9456,13 @@ msgstr "Zatwierdź prośbę"
 msgid "Approve volume releases automatically"
 msgstr "Zatwierdzaj wydania tomów automatycznie"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved"
 msgstr "Zatwierdzono"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved by {resolvedBy}"
 msgstr "Zatwierdzono przez {resolvedBy}"
@@ -9471,7 +9472,7 @@ msgstr "Zatwierdzono przez {resolvedBy}"
 msgid "Approved request"
 msgstr "Zatwierdzona prośba"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approving adds the series and queues the chapters."
 msgstr "Zatwierdzenie dodaje serię i ustawia rozdziały w kolejce."
@@ -10116,7 +10117,7 @@ msgctxt "rating"
 msgid "Bad"
 msgstr "Słaba"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "Badges"
 msgstr "Odznaki"
@@ -10139,7 +10140,7 @@ msgstr "Pasek"
 msgid "Barely nudges. A show you loved stays below a book you never rated."
 msgstr "Prawie nie wpływa. Uwielbiane anime pozostaje niżej niż nieoceniona manga."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Barely touched"
 msgstr "Ledwo zaczęte"
@@ -10761,7 +10762,9 @@ msgstr "Nie można się zalogować"
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/ImportPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/EditRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -10777,7 +10780,8 @@ msgstr "Anuluj"
 msgid "Cancel operation"
 msgstr "Anuluj operację"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Cancel request"
 msgstr "Anuluj prośbę"
@@ -10787,7 +10791,7 @@ msgstr "Anuluj prośbę"
 msgid "Cancel scan"
 msgstr "Anuluj skanowanie"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Cancel this request?"
 msgstr "Anulować to zgłoszenie?"
@@ -11108,7 +11112,7 @@ msgstr "Zmień ustawienia"
 msgid "Change the chapter language of {label}"
 msgstr "Zmień język rozdziałów dla {label}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "Zmień zakres rozdziałów"
@@ -11433,12 +11437,13 @@ msgstr "rozdziały"
 #: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
@@ -11925,7 +11930,7 @@ msgid "Choose a match"
 msgstr "Wybierz dopasowanie"
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "Wybierz folder główny"
@@ -13244,7 +13249,7 @@ msgstr "Nie udało się wczytać profili jakości"
 msgid "Couldn't load recommendations"
 msgstr "Nie udało się wczytać rekomendacji"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "Nie udało się wczytać próśb"
@@ -14110,7 +14115,7 @@ msgstr ""
 msgid "Date"
 msgstr "Data"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Day by day"
 msgstr "Dzień po dniu"
@@ -14419,7 +14424,8 @@ msgstr "usuwanie przeczytanych, automatyczne usuwanie, porządkowanie, miejsce n
 msgid "Delete reply"
 msgstr "Usuń odpowiedź"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Delete request"
 msgstr "Usuń prośbę"
@@ -14486,7 +14492,7 @@ msgstr "Usunąć tę notatkę?"
 msgid "Delete this reply?"
 msgstr "Usunąć tę odpowiedź?"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Delete this request?"
 msgstr "Usunąć to zgłoszenie?"
@@ -15678,7 +15684,7 @@ msgstr "Edytuj notatkę"
 msgid "Edit rail"
 msgstr "Edytuj sekcję"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Edit request"
 msgstr "Edytuj prośbę"
@@ -16370,7 +16376,7 @@ msgstr "Wszystko, co czytasz, to <0>{oneType}</0>."
 msgid "Everything you read, told in two minutes."
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Everything you started, you kept reading."
 msgstr "Wszystko, co zaczęto, było kontynuowane."
@@ -17248,7 +17254,7 @@ msgstr "Ukończone, poniżej {cutoffText} rozdziałów"
 msgid "Finishes"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "first"
 msgstr "pierwszy"
@@ -17646,7 +17652,7 @@ msgstr "Francuski"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "From"
 msgstr "Od"
@@ -18311,7 +18317,7 @@ msgstr "Grupy czytelników"
 msgid "Growth"
 msgstr "Wzrost"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "h"
 msgstr "godz."
@@ -18854,7 +18860,7 @@ msgstr "Horror"
 msgid "Hour of day and weekday"
 msgstr "Godzina i dzień tygodnia"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Hours"
 msgstr "Godziny"
@@ -20709,7 +20715,7 @@ msgid "Later week"
 msgstr "Późniejszy tydzień"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "latest"
 msgstr "najnowszy"
@@ -20773,7 +20779,7 @@ msgstr "Preferencje"
 msgid "Least like anything else you read"
 msgstr "Najmniej podobne do tego, co czytasz"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Leave a field blank for no bound. Approving queues exactly this range."
 msgstr "Pozostaw pole puste, aby nie ustawiać granicy. Zatwierdzenie dodaje do kolejki dokładnie ten zakres."
@@ -22686,7 +22692,7 @@ msgstr "Zapisano metadane"
 msgid "Method"
 msgstr "Metoda"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Mid-way"
 msgstr "W połowie"
@@ -22876,7 +22882,7 @@ msgstr "Miesiąc"
 
 #: src/pages/rewind/scenes/race.tsx
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 msgid "Month by month"
 msgstr ""
 
@@ -22921,7 +22927,7 @@ msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "More actions for {title}"
 msgstr "Więcej działań dla {title}"
@@ -23092,7 +23098,7 @@ msgid "Most preferred first."
 msgstr "Najbardziej preferowane na górze."
 
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Most read"
 msgstr "Najczęściej czytane"
@@ -23679,7 +23685,7 @@ msgstr "Dostępny nowy rozdział"
 
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "New chapters"
 msgstr "Nowe rozdziały"
@@ -23798,7 +23804,7 @@ msgstr "Nowa reguła"
 msgid "New sequels and spin-offs"
 msgstr "Nowe kontynuacje i spin-offy"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "New series"
@@ -24021,7 +24027,7 @@ msgstr "Noc"
 msgid "No"
 msgstr "Nie"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "No activity in {windowLabel}."
 msgstr "Brak aktywności w okresie {windowLabel}."
@@ -24134,7 +24140,8 @@ msgstr "w serii nie ma rozdziału o tym numerze"
 msgid "No chapters"
 msgstr "Brak rozdziałów"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No chapters finished in this period."
 msgstr "W tym okresie nie ukończono żadnego rozdziału."
@@ -24600,7 +24607,7 @@ msgstr "Brak strony do podglądu."
 msgid "No pages"
 msgstr "Brak stron"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No pending requests"
 msgstr "Brak oczekujących próśb"
@@ -24635,7 +24642,8 @@ msgstr "Nie przypisano jeszcze profilu jakości"
 msgid "No quality profiles yet"
 msgstr "Brak profili jakości"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No reading time recorded."
 msgstr "Nie zarejestrowano czasu czytania."
@@ -24676,12 +24684,12 @@ msgstr "Brak jeszcze powracających twórców"
 msgid "No repositories yet"
 msgstr "Brak repozytoriów"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No requests yet"
 msgstr "Brak zgłoszeń"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No resolved requests"
 msgstr "Brak rozwiązanych zgłoszeń"
@@ -24696,7 +24704,7 @@ msgid "no retries"
 msgstr ""
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "Nie ma jeszcze folderów głównych"
@@ -25224,7 +25232,7 @@ msgstr "Niedostępne"
 #: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
@@ -25663,7 +25671,7 @@ msgid "Note"
 msgstr "Notatka"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Note (optional)"
 msgstr "Notatka (opcjonalnie)"
@@ -25993,7 +26001,7 @@ msgstr "Nic nie zaznaczone oznacza wyszukiwanie we wszystkich."
 msgid "Nothing sent yet"
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "Żadna seria nie jest teraz przeczytana do połowy."
@@ -26249,7 +26257,7 @@ msgstr ""
 msgid "Now {nowText}"
 msgstr "Teraz: {nowText}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Now {range}"
 msgstr "Teraz {range}"
@@ -26914,7 +26922,7 @@ msgstr "Otwórz {pageChapter} na stronie {pageNumber}"
 
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open {title}"
 msgstr "Otwórz {title}"
@@ -27104,7 +27112,7 @@ msgstr "Otwórz wyszukiwanie"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open series"
 msgstr "Otwórz serię"
@@ -27925,7 +27933,8 @@ msgid "Paused: converting the next file would leave less than 1 GB free on the l
 msgstr "Wstrzymano: konwersja kolejnego pliku zostawiłaby na dysku z biblioteką mniej niż 1 GB wolnego miejsca."
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Pending"
 msgstr "Oczekujące"
@@ -29743,7 +29752,7 @@ msgstr "Real-ESRGAN"
 msgid "Reason"
 msgstr "Przyczyna"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reason (optional)"
 msgstr "Powód (opcjonalnie)"
@@ -30110,22 +30119,23 @@ msgstr "Zarejestruj to jako adres przekierowania (redirect URI) klienta."
 msgid "registered as it is"
 msgstr "zarejestrowany bez zmian"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject"
 msgstr "Odrzuć"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject {title}"
 msgstr "Odrzuć {title}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "Odrzuć prośbę"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected"
 msgstr "Odrzucono"
@@ -30135,7 +30145,7 @@ msgstr "Odrzucono"
 msgid "Rejected after downloading the full chapter"
 msgstr "Odrzucone po pobraniu całego rozdziału"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected by {resolvedBy}"
 msgstr "Odrzucono przez {resolvedBy}"
@@ -30964,7 +30974,7 @@ msgstr "Poproś o rozdziały {seriesTitle}"
 msgid "Request logging"
 msgstr "Zapis żądań"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Request rejected"
 msgstr "Prośba odrzucona"
@@ -30985,7 +30995,7 @@ msgstr "Prośba rozpatrzona"
 #: src/pages/AddSeriesPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Request series"
 msgstr "Poproś o serię"
@@ -31036,7 +31046,8 @@ msgstr "Zgłoszono, administrator zobaczy to na stronie Prośby"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/nav.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Requests"
 msgstr "Prośby"
@@ -31223,7 +31234,7 @@ msgid "Resolution weight"
 msgstr "Waga rozdzielczości"
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Resolved"
 msgstr "Rozpatrzone"
@@ -31829,7 +31840,7 @@ msgstr "Tytuł w romanizacji"
 #: src/components/library/libraryGroups.ts
 #: src/pages/health/FilesTab.tsx
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Root folder"
 msgstr "Folder główny"
@@ -32277,7 +32288,7 @@ msgstr "Zapisz ścieżkę"
 msgid "Save picture"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Save range"
 msgstr "Zapisz zakres"
@@ -34506,7 +34517,8 @@ msgstr ""
 msgid "Shown on this device until the server's page is ready, and whenever the server can't be used."
 msgstr "Pokazywane na tym urządzeniu, dopóki strona serwera nie będzie gotowa, i zawsze, gdy serwera nie można użyć."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Shown to whoever asked"
 msgstr "Widoczne dla osoby, która poprosiła"
@@ -37287,12 +37299,12 @@ msgstr "Zastąpienie zostało zastosowane."
 msgid "The replies under it go with it. This can't be undone."
 msgstr "Odpowiedzi pod nią znikają razem z nią. Nie można tego cofnąć."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "The request for {removingTitle} is removed. This can't be undone."
 msgstr "Zgłoszenie dotyczące {removingTitle} zostanie usunięte. Tej zmiany nie można cofnąć."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "The requester doesn't choose this."
 msgstr "Osoba zgłaszająca tego nie wybiera."
@@ -38321,7 +38333,7 @@ msgstr "Poziom"
 msgid "Tier order"
 msgstr "Kolejność poziomów"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Time"
 msgstr "Czas"
@@ -38486,7 +38498,7 @@ msgstr "na"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "To"
 msgstr "Do"
@@ -40796,6 +40808,7 @@ msgid "What you reach for"
 msgstr "Po co sięgasz"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "What you read"
@@ -40906,7 +40919,7 @@ msgstr "Skąd biorą się propozycje"
 msgid "Where the series sits in a list sorted by title"
 msgstr "Miejsce serii na liście sortowanej po tytule"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Where the time went"
 msgstr "Na co poszedł czas"

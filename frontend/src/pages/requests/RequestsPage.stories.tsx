@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
-import { librarySeriesList } from '../../.storybook/mocks/entry/fixtures'
-import { ownRequests, requestsFor } from '../../.storybook/mocks/operations/requests'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { librarySeriesList } from '../../../.storybook/mocks/entry/fixtures'
+import { ownRequests, requestsFor } from '../../../.storybook/mocks/operations/requests'
 import RequestsPage from './RequestsPage'
 
 const meta = {

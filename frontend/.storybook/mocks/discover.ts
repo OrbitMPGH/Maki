@@ -18,6 +18,7 @@ import type { MetadataSearchResult, RootFolder, SeriesDto } from '../../src/api/
 import { DEFAULT_PREFS } from '../../src/pages/reader/prefs'
 import { api, cover, failWith, hoursAgo } from './api'
 import { librarySeries } from './home/fixtures'
+import { bareRequest } from './operations/requests'
 import {
   animeSignals,
   catalogueItem,
@@ -291,6 +292,7 @@ const librarySettings: LibrarySettings = {
 }
 
 const pendingRequest = (body: CreateSeriesRequestBody): SeriesRequest => ({
+  ...bareRequest,
   id: 700,
   kind: body.kind,
   status: 'Pending',

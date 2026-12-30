@@ -2,7 +2,25 @@ import { http, HttpResponse } from 'msw'
 import type { SeriesRequest } from '../../../src/api/requests'
 import { api, cover, daysAgo, hoursAgo } from '../api'
 
+/** What the server adds to a request it knows nothing more about. */
+export const bareRequest = {
+  returnsAt: null,
+  type: null,
+  synopsis: null,
+  publicationStatus: null,
+  chapterCount: null,
+  contentRating: null,
+  have: null,
+  wanted: null,
+  waiting: null,
+  firstChapterId: null,
+  people: [],
+  others: 0,
+  mine: true,
+} satisfies Partial<SeriesRequest>
+
 const request = (id: number, over: Partial<SeriesRequest>): SeriesRequest => ({
+  ...bareRequest,
   id,
   kind: 'NewSeries',
   status: 'Pending',
@@ -25,6 +43,10 @@ const request = (id: number, over: Partial<SeriesRequest>): SeriesRequest => ({
   editedBy: null,
   originalChapterStart: null,
   originalChapterEnd: null,
+  people: [
+    { id: over.userId ?? 2, name: over.requestedBy ?? 'Rin', note: over.note ?? null, created: hoursAgo(id * 5) },
+  ],
+  mine: (over.userId ?? 2) === 2,
   ...over,
 })
 

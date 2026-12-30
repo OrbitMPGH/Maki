@@ -10,6 +10,7 @@ import type { SeriesDto } from '../../../src/api/types'
 import type { UpgradeProfileDto } from '../../../src/api/upgrades'
 import type { SeriesRequest } from '../../../src/api/requests'
 import { cover, daysAgo } from '../api'
+import { bareRequest } from '../operations/requests'
 import { catalogue, seriesById, type CatalogueEntry } from '../shared'
 
 /** The page URL the real manifest flow produces; the shared handler answers it with a generated page. */
@@ -398,6 +399,7 @@ export const upgradeProfiles: UpgradeProfileDto[] = [
 
 export function seriesRequest(entry: CatalogueEntry, overrides: Partial<SeriesRequest> = {}): SeriesRequest {
   return {
+    ...bareRequest,
     id: 31,
     kind: 'NewSeries',
     status: 'Pending',

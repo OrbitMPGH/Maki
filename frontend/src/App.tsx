@@ -136,7 +136,7 @@ const ActivityPage = lazyRoute(
   '/activity',
   { idle: 'later' },
 )
-const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
+const RequestsPage = lazyRoute(() => import('./pages/requests/RequestsPage'), '/requests')
 const DiscoverPage = lazyRoute(
   () =>
     Promise.all([

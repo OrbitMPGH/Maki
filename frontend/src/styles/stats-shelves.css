@@ -1,0 +1,318 @@
+/* Stats by the series: covers, rows, and the bars that compare them. */
+
+/* StatsCover. A figure in the title's place, larger on a larger cover. */
+.stats-cover-button {
+  width: 100%;
+}
+.cover-card[data-still]:hover {
+  transform: none;
+}
+.stats-cover-big {
+  font-size: var(--type-body);
+  font-weight: var(--fw-bold);
+}
+@container (min-width: 9rem) {
+  .stats-cover-big {
+    font-size: var(--type-section);
+  }
+}
+@container (min-width: 15rem) {
+  .stats-cover-big {
+    font-size: var(--type-figure);
+  }
+}
+
+/* Where the reader's series stand: one segment per group, as wide as its share. */
+.stats-stand {
+  display: flex;
+  gap: 3px;
+  height: 44px;
+}
+.stats-stand-seg {
+  display: flex;
+  flex-basis: 0;
+  align-items: center;
+  min-width: 40px;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  font-weight: var(--fw-bold);
+}
+.stats-stand-seg[data-kind='finished'],
+.stats-stand-swatch[data-kind='finished'] {
+  background: var(--ok);
+  color: var(--ok-on);
+}
+.stats-stand-seg[data-kind='reading'],
+.stats-stand-swatch[data-kind='reading'] {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.stats-stand-seg[data-kind='quiet'],
+.stats-stand-swatch[data-kind='quiet'] {
+  background: var(--neutral);
+  color: var(--neutral-on);
+}
+
+/* The series gone quiet, as covers. */
+.stats-quiet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 40%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stats-quiet-rest {
+  padding-top: 12px;
+}
+.stats-quiet-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* A series line, or a picture, a title with a sub line or meter and a value on the right. */
+.stats-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stats-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+}
+.stats-row:has(> .series-line) {
+  display: block;
+  padding-block: 5px;
+}
+/* Mid-way rows share one value width, so their meters end in one column. */
+.stats-row-midway .series-line-end {
+  min-width: 4rem;
+}
+.stats-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.stats-row-title {
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-row-sub {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-row-value {
+  color: var(--ink);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+/* A sentence under the figure, so proportional: Onest's tabular 1 sits in a wide cell ("1 14 left"). */
+.stats-row-value small {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--type-label);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: normal;
+}
+.stats-row-meter {
+  margin-top: 5px;
+}
+
+/* 100% stacked bar. The 2px gaps separate segments without relying on their colours. */
+.stats-split {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+.stats-split-seg {
+  min-width: 3px;
+  height: 100%;
+  transition: flex-grow var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
+}
+
+/* Your rating against the community's on a 0-10 track. Dot and line positions are inline. */
+.stats-dumbbell {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: var(--type-meta);
+}
+.stats-dumbbell-title {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-dumbbell-track {
+  position: relative;
+  height: 14px;
+}
+.stats-dumbbell-track::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--hairline);
+}
+.stats-dumbbell-line {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--border-strong);
+  transition: left var(--dur-slide) var(--ease-move), width var(--dur-slide) var(--ease-move);
+}
+.stats-dumbbell-dot {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--neutral);
+  transition: left var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
+}
+.stats-dumbbell-dot.is-you {
+  background: var(--brand);
+}
+.stats-dumbbell-gap {
+  min-width: 3ch;
+  color: var(--ink-3);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.stats-dumbbell-gap.pos {
+  color: var(--brand-fg);
+}
+
+/* Diverging bars around a centre line: right is read more than owned, left owned more than read. */
+.stats-lean {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 3.5rem;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: var(--type-meta);
+}
+.stats-lean-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-lean-track {
+  position: relative;
+  height: 12px;
+}
+.stats-lean-track::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 1px;
+  background: var(--border-strong);
+}
+.stats-lean-bar {
+  position: absolute;
+  top: 1px;
+  height: 10px;
+  border-radius: var(--radius-2xs);
+  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
+}
+.stats-lean-bar.pos {
+  left: 50%;
+  background: var(--brand);
+}
+.stats-lean-bar.neg {
+  right: 50%;
+  background: var(--neutral);
+}
+.stats-lean-value {
+  color: var(--ink-3);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.stats-lean-value.pos {
+  color: var(--brand-fg);
+}
+.stats-lean-value.neg {
+  color: var(--ink-3);
+}
+
+/* Stacked read/unread bars per series. The bar's own width is inline, relative to the largest. */
+.stats-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: var(--type-meta);
+}
+.stats-stack-label {
+  min-width: 0;
+}
+.stats-stack-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+.stats-stack-seg {
+  height: 100%;
+  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
+}
+.stats-stack-seg.is-read {
+  background: var(--brand);
+}
+.stats-stack-seg.is-unread {
+  background: var(--neutral);
+}
+.stats-stack-value {
+  color: var(--ink-3);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 47.9375em) {
+  .stats-lean {
+    grid-template-columns: minmax(0, 6rem) minmax(0, 1fr) 3rem;
+  }
+  .stats-stack {
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  }
+  /* A 7rem title column cut most series names to a few letters, so the title takes its own line
+     over the track, which keeps the full width. */
+  .stats-dumbbell {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .stats-dumbbell-title {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+}

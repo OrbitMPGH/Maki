@@ -979,7 +979,7 @@ msgid "{0, plural, one {All of them in # day.} other {All of them in # days.}}"
 msgstr ""
 
 #. placeholder {0}: result.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "{0, plural, one {Approved, queued # chapter} other {Approved, queued # chapters}}"
 msgstr "{0, plural, other {承認済み、#章をキューに追加}}"
@@ -1225,7 +1225,7 @@ msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plura
 msgstr "{0, plural, other {#章をキューに追加しました。}} {1, plural, other {{displayName}にない#章はそのまま残しました。}}"
 
 #. placeholder {0}: r.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "{0, plural, one {queued # chapter} other {queued # chapters}}"
 msgstr "{0, plural, other {#章をキューに追加}}"
@@ -1658,7 +1658,7 @@ msgstr "{applied, plural, other {#件をアップグレード済み}}"
 msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, other {評価を#件インポート}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgctxt "request and chapter range"
 msgid "{approvingTitle}: {approvingRange}"
@@ -2084,7 +2084,7 @@ msgstr "{count, plural, other {高く評価したアニメ#件}}"
 msgid "{count, plural, one {# cancelled} other {# cancelled}}"
 msgstr "{count, plural, other {#件をキャンセル}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "{count, plural, one {# ch.} other {# ch.}}"
 msgstr "{count, plural, other {#章}}"
@@ -2923,7 +2923,7 @@ msgstr ""
 msgid "{downloads} waiting"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "{editingTitle}, asked for {editingAskedFor}"
 msgstr "{editingTitle}、{editingAskedFor}を依頼"
@@ -3578,7 +3578,7 @@ msgstr "{key}を{target}から削除しました"
 msgid "{kind, select, both {Story and art} story {Story} art {Art} other {}}"
 msgstr "{kind, select, both {原作・作画} story {原作} art {作画} other {}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "{kind, select, up {Up {pct} on the period before.} down {Down {pct} on the period before.} flat {About the same as the period before.} none {} other {}}"
 msgstr "{kind, select, up {前期間より {pct} 上昇しています。} down {前期間より {pct} 下落しています。} flat {前期間とほぼ同じです。} none {} other {}}"
@@ -4605,13 +4605,13 @@ msgstr ""
 msgid "{others, plural, one {{model} and # more on {device}} other {{model} and # more on {device}}}"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcome}, {queued}"
 msgstr "{outcome}、{queued}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcomeLine}. {resolutionNote}"
@@ -5089,7 +5089,7 @@ msgstr "{requested, plural, other {#件を承認待ちとして送信}}"
 msgid "{requested, plural, one {Requested # replacement} other {Requested # replacements}}"
 msgstr "{requested, plural, other {#件の差し替えを依頼しました}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request byline"
 msgid "{requestedBy}, <0/>"
@@ -6567,12 +6567,12 @@ msgstr ""
 msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
 msgstr "<0>{0}</0>は分割章（1.1、1.2、…）を、<1>{1}</1>は通常の章を掲載しています。Makiは、ページが一致すると分割章を結合します。2つのソースのうち一方を無効にすると、残りの分は取り除かれます。"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
 msgstr "<0>{chapters, plural, other {# 章}}</0>を{days, plural, other {# 日間}}で読了。{trend}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, other {# 章}}</0>を{days, plural, other {# 日間}}で読了<1>。多くは<2>{hour}</2>以降です</1>。{trend}"
@@ -6623,7 +6623,7 @@ msgstr ""
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "<0>{seriesCount, plural, other {# 件のシリーズ}}</0>、<1>{diskSize}</1>をディスク上に保存"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0>の読書<1>。まだ読み終えた章はありません。</1>"
@@ -8141,7 +8141,7 @@ msgstr "活動開始："
 msgid "Activity"
 msgstr "アクティビティ"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingFeed.tsx
 #, fuzzy
 msgid "Activity feed"
 msgstr "アクティビティフィード"
@@ -8240,7 +8240,7 @@ msgstr "ここにレールを追加"
 msgid "Add a root folder first"
 msgstr "先にルートフォルダーを追加してください"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Add a root folder first, in Settings under Library."
 msgstr "先に、設定のライブラリでルートフォルダーを追加してください。"
@@ -8439,17 +8439,17 @@ msgstr ""
 msgid "Adds chapters you don't have yet"
 msgstr "まだ持っていない章が追加されます"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Adds the series to your library, then queues the chapters."
 msgstr "シリーズをライブラリに追加してから、章をキューに入れます。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted by {editedBy}, asked for {askedFor}"
 msgstr "{editedBy}が調整、{askedFor}を依頼"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted, asked for {askedFor}"
 msgstr "調整済み、依頼：{askedFor}"
@@ -8567,7 +8567,7 @@ msgstr "アグリゲーター"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -8604,7 +8604,7 @@ msgid "All {allColumns}"
 msgstr ""
 
 #: src/components/ui/RailEndCard.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "All {total}"
 msgstr "すべて {total}"
@@ -9425,27 +9425,27 @@ msgstr "テストに合格し、章の識別子を変えないアップデート
 msgid "Applying"
 msgstr "適用中"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approval in progress"
 msgstr "承認処理中"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve"
 msgstr "承認"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve {title}"
 msgstr "{title}を承認"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "承認してキューに追加"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve request"
 msgstr "リクエストを承認"
@@ -9456,12 +9456,13 @@ msgstr "リクエストを承認"
 msgid "Approve volume releases automatically"
 msgstr "巻リリースを自動で承認"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved"
 msgstr "承認済み"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved by {resolvedBy}"
 msgstr "{resolvedBy}が承認"
@@ -9471,7 +9472,7 @@ msgstr "{resolvedBy}が承認"
 msgid "Approved request"
 msgstr "承認済みのリクエスト"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approving adds the series and queues the chapters."
 msgstr "承認すると、シリーズが追加され、章がキューに入ります。"
@@ -10116,7 +10117,7 @@ msgctxt "rating"
 msgid "Bad"
 msgstr "悪い"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "Badges"
 msgstr "バッジ"
@@ -10139,7 +10140,7 @@ msgstr "バー"
 msgid "Barely nudges. A show you loved stays below a book you never rated."
 msgstr "影響はごくわずかです。大好きなアニメでも、未評価の漫画より下に位置します。"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Barely touched"
 msgstr "ほとんど読んでいない"
@@ -10761,7 +10762,9 @@ msgstr "サインインできません"
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/ImportPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/EditRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -10777,7 +10780,8 @@ msgstr "キャンセル"
 msgid "Cancel operation"
 msgstr "操作をキャンセル"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Cancel request"
 msgstr "リクエストをキャンセル"
@@ -10787,7 +10791,7 @@ msgstr "リクエストをキャンセル"
 msgid "Cancel scan"
 msgstr "スキャンをキャンセル"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Cancel this request?"
 msgstr "このリクエストをキャンセルしますか？"
@@ -11108,7 +11112,7 @@ msgstr "設定を変更"
 msgid "Change the chapter language of {label}"
 msgstr "{label}の章の言語を変更"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "章の範囲を変更"
@@ -11433,12 +11437,13 @@ msgstr "章"
 #: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
@@ -11925,7 +11930,7 @@ msgid "Choose a match"
 msgstr "一致するものを選択"
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "ルートフォルダーを選択"
@@ -13244,7 +13249,7 @@ msgstr "品質プロファイルを読み込めませんでした"
 msgid "Couldn't load recommendations"
 msgstr "推薦を読み込めませんでした"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "リクエストを読み込めませんでした"
@@ -14110,7 +14115,7 @@ msgstr ""
 msgid "Date"
 msgstr "日付"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Day by day"
 msgstr "日ごと"
@@ -14419,7 +14424,8 @@ msgstr "既読を削除, 自動削除, 整理, ディスク容量, 保持期間,
 msgid "Delete reply"
 msgstr "返信を削除"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Delete request"
 msgstr "リクエストを削除"
@@ -14486,7 +14492,7 @@ msgstr "このノートを削除しますか？"
 msgid "Delete this reply?"
 msgstr "この返信を削除しますか？"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Delete this request?"
 msgstr "このリクエストを削除しますか？"
@@ -15678,7 +15684,7 @@ msgstr "ノートを編集"
 msgid "Edit rail"
 msgstr "レールを編集"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Edit request"
 msgstr "リクエストを編集"
@@ -16370,7 +16376,7 @@ msgstr "読んだ作品はすべて<0>{oneType}</0>でした。"
 msgid "Everything you read, told in two minutes."
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Everything you started, you kept reading."
 msgstr "始めた作品はすべて読み続けています。"
@@ -17248,7 +17254,7 @@ msgstr "読了、{cutoffText}章未満"
 msgid "Finishes"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "first"
 msgstr "最初"
@@ -17646,7 +17652,7 @@ msgstr "フランス語"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "From"
 msgstr "開始"
@@ -18311,7 +18317,7 @@ msgstr "読者のグループ"
 msgid "Growth"
 msgstr "成長"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "h"
 msgstr "時間"
@@ -18854,7 +18860,7 @@ msgstr "ホラー"
 msgid "Hour of day and weekday"
 msgstr "時間帯と曜日"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Hours"
 msgstr "時間"
@@ -20709,7 +20715,7 @@ msgid "Later week"
 msgstr "次の週"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "latest"
 msgstr "最新"
@@ -20773,7 +20779,7 @@ msgstr "傾向"
 msgid "Least like anything else you read"
 msgstr "読んだ他の作品に最も似ていないもの"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Leave a field blank for no bound. Approving queues exactly this range."
 msgstr "上限なしの場合は空欄にしてください。承認するとこの範囲をそのままキューに追加します。"
@@ -22686,7 +22692,7 @@ msgstr "メタデータを保存しました"
 msgid "Method"
 msgstr "方式"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Mid-way"
 msgstr "中盤"
@@ -22876,7 +22882,7 @@ msgstr "月"
 
 #: src/pages/rewind/scenes/race.tsx
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 msgid "Month by month"
 msgstr ""
 
@@ -22921,7 +22927,7 @@ msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "More actions for {title}"
 msgstr "{title}のその他の操作"
@@ -23092,7 +23098,7 @@ msgid "Most preferred first."
 msgstr "最も好ましいものから順に。"
 
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Most read"
 msgstr "最多読了"
@@ -23679,7 +23685,7 @@ msgstr "新しい章があります"
 
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "New chapters"
 msgstr "新しい章"
@@ -23798,7 +23804,7 @@ msgstr "新しいルール"
 msgid "New sequels and spin-offs"
 msgstr "新しい続編とスピンオフ"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "New series"
@@ -24021,7 +24027,7 @@ msgstr "ナイト"
 msgid "No"
 msgstr "いいえ"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "No activity in {windowLabel}."
 msgstr "{windowLabel}の活動はありません。"
@@ -24134,7 +24140,8 @@ msgstr "シリーズにこの番号の章がありません"
 msgid "No chapters"
 msgstr "章なし"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No chapters finished in this period."
 msgstr "この期間に読み終えた章はありません。"
@@ -24600,7 +24607,7 @@ msgstr "プレビューできるページはまだありません。"
 msgid "No pages"
 msgstr "ページなし"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No pending requests"
 msgstr "保留中のリクエストはありません"
@@ -24635,7 +24642,8 @@ msgstr "品質プロファイルはまだ割り当てられていません"
 msgid "No quality profiles yet"
 msgstr "品質プロファイルはまだありません"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No reading time recorded."
 msgstr "記録された読書時間はありません。"
@@ -24676,12 +24684,12 @@ msgstr "繰り返し読むクリエイターはいません"
 msgid "No repositories yet"
 msgstr "リポジトリはまだありません"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No requests yet"
 msgstr "リクエストはまだありません"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No resolved requests"
 msgstr "解決済みのリクエストはありません"
@@ -24696,7 +24704,7 @@ msgid "no retries"
 msgstr ""
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "ルートフォルダーはまだありません"
@@ -25224,7 +25232,7 @@ msgstr "利用できません"
 #: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
@@ -25663,7 +25671,7 @@ msgid "Note"
 msgstr "ノート"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Note (optional)"
 msgstr "メモ（任意）"
@@ -25993,7 +26001,7 @@ msgstr "何も選ばないと、すべてを検索します。"
 msgid "Nothing sent yet"
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "途中まで読んでいる作品はありません。"
@@ -26249,7 +26257,7 @@ msgstr ""
 msgid "Now {nowText}"
 msgstr "現在 {nowText}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Now {range}"
 msgstr "現在{range}"
@@ -26914,7 +26922,7 @@ msgstr "{pageChapter}の{pageNumber}ページで開く"
 
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open {title}"
 msgstr "{title}を開く"
@@ -27104,7 +27112,7 @@ msgstr "検索を開く"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open series"
 msgstr "シリーズを開く"
@@ -27925,7 +27933,8 @@ msgid "Paused: converting the next file would leave less than 1 GB free on the l
 msgstr "一時停止中：次のファイルを変換すると、ライブラリのドライブの空き容量が1 GB未満になるため。"
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Pending"
 msgstr "保留中"
@@ -29743,7 +29752,7 @@ msgstr "Real-ESRGAN"
 msgid "Reason"
 msgstr "理由"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reason (optional)"
 msgstr "理由（任意）"
@@ -30110,22 +30119,23 @@ msgstr "これをクライアントのリダイレクトURIとして登録して
 msgid "registered as it is"
 msgstr "そのまま登録されました"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject"
 msgstr "拒否"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject {title}"
 msgstr "{title}を却下"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "リクエストを拒否"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected"
 msgstr "拒否済み"
@@ -30135,7 +30145,7 @@ msgstr "拒否済み"
 msgid "Rejected after downloading the full chapter"
 msgstr "章全体のダウンロード後に却下されました"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected by {resolvedBy}"
 msgstr "{resolvedBy}が拒否"
@@ -30964,7 +30974,7 @@ msgstr "{seriesTitle}の章を依頼"
 msgid "Request logging"
 msgstr "リクエストのログ記録"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Request rejected"
 msgstr "リクエストを拒否しました"
@@ -30985,7 +30995,7 @@ msgstr "リクエストが解決しました"
 #: src/pages/AddSeriesPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Request series"
 msgstr "シリーズを依頼"
@@ -31036,7 +31046,8 @@ msgstr "依頼済み。管理者がRequestsページで確認します"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/nav.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Requests"
 msgstr "リクエスト"
@@ -31223,7 +31234,7 @@ msgid "Resolution weight"
 msgstr "解像度の重み"
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Resolved"
 msgstr "解決済み"
@@ -31829,7 +31840,7 @@ msgstr "ローマ字のタイトル"
 #: src/components/library/libraryGroups.ts
 #: src/pages/health/FilesTab.tsx
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Root folder"
 msgstr "ルートフォルダー"
@@ -32277,7 +32288,7 @@ msgstr "パスを保存"
 msgid "Save picture"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Save range"
 msgstr "範囲を保存"
@@ -34506,7 +34517,8 @@ msgstr ""
 msgid "Shown on this device until the server's page is ready, and whenever the server can't be used."
 msgstr "サーバーのページが準備できるまで、またサーバーを使えないときには、このデバイスで表示されます。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Shown to whoever asked"
 msgstr "依頼者に表示"
@@ -37287,12 +37299,12 @@ msgstr "置き換えを適用しました。"
 msgid "The replies under it go with it. This can't be undone."
 msgstr "その下の返信も一緒に削除されます。元に戻せません。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "The request for {removingTitle} is removed. This can't be undone."
 msgstr "{removingTitle}のリクエストが削除されます。この操作は取り消せません。"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "The requester doesn't choose this."
 msgstr "リクエストした人がこれを選ぶことはできません。"
@@ -38321,7 +38333,7 @@ msgstr "ティア"
 msgid "Tier order"
 msgstr "ティアの順序"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Time"
 msgstr "時間"
@@ -38486,7 +38498,7 @@ msgstr "から"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "To"
 msgstr "終了"
@@ -40796,6 +40808,7 @@ msgid "What you reach for"
 msgstr "よく手に取る作品"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "What you read"
@@ -40906,7 +40919,7 @@ msgstr "おすすめの根拠"
 msgid "Where the series sits in a list sorted by title"
 msgstr "タイトル順に並べたリストでのシリーズの位置"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Where the time went"
 msgstr "時間の使い道"

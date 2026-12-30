@@ -42,8 +42,14 @@ public class SeriesRequest : IUserOwned
 {
     public int Id { get; set; }
 
-    /// <summary>Who asked. The query filter keys on this; the Requests page ignores it for admins.</summary>
+    /// <summary>Who asked first. Everybody who asked, this person included, is in <see cref="People"/>.</summary>
     public int UserId { get; set; }
+
+    /// <summary>
+    /// Everybody who asked for this. The query filter keys on it, and the Requests page ignores it for
+    /// admins. <c>MakiDbContext</c> adds the row of <see cref="UserId"/> when a request is created without one.
+    /// </summary>
+    public List<SeriesRequestPerson> People { get; set; } = [];
 
     public SeriesRequestKind Kind { get; set; }
     public SeriesRequestStatus Status { get; set; }
@@ -71,7 +77,7 @@ public class SeriesRequest : IUserOwned
     /// <summary>Inclusive upper bound; null with a set <see cref="ChapterStart"/> means "from there on".</summary>
     public decimal? ChapterEnd { get; set; }
 
-    /// <summary>Free text from the requester, at most <see cref="NoteMaxLength"/> characters.</summary>
+    /// <summary>Free text from <see cref="UserId"/>, at most <see cref="NoteMaxLength"/> characters.</summary>
     public string? Note { get; set; }
 
     /// <summary>
@@ -81,6 +87,9 @@ public class SeriesRequest : IUserOwned
     public const int NoteMaxLength = 1000;
 
     public DateTime Created { get; set; }
+
+    /// <summary>When a request an admin kept for later comes back to be decided. Null for any other.</summary>
+    public DateTime? ReturnsAt { get; set; }
 
     /// <summary>
     /// When an admin last narrowed the range, and to whom. Doubles as the "has been edited" flag:
@@ -107,4 +116,33 @@ public class SeriesRequest : IUserOwned
 
     /// <summary>How many chapters approving it actually queued. Null until resolved.</summary>
     public int? QueuedCount { get; set; }
+
+    /// <summary>
+    /// Takes one person off the request; needs <see cref="People"/> loaded. When that was the first
+    /// person, the one who joined next takes their place, with their own note. False when nobody is left
+    /// and the request should go.
+    /// </summary>
+    public bool Leave(int userId)
+    {
+        People.RemoveAll(p => p.UserId == userId);
+        if (UserId == userId && People.OrderBy(p => p.Created).ThenBy(p => p.UserId).FirstOrDefault() is { } next)
+        {
+            UserId = next.UserId;
+            Note = next.Note;
+        }
+
+        return People.Count > 0;
+    }
+}
+
+/// <summary>One person's part in a <see cref="SeriesRequest"/>: that they asked, when, and in what words.</summary>
+public class SeriesRequestPerson : IUserOwned
+{
+    public int RequestId { get; set; }
+    public int UserId { get; set; }
+
+    /// <summary>At most <see cref="SeriesRequest.NoteMaxLength"/> characters. Only this person and admins may read it.</summary>
+    public string? Note { get; set; }
+
+    public DateTime Created { get; set; }
 }

@@ -1,4 +1,5 @@
-﻿using Maki.Api.Auth;
+﻿using System.Globalization;
+using Maki.Api.Auth;
 using Maki.Api.Dtos;
 using Maki.Api.Hubs;
 using Maki.Api.Localization;
@@ -9,10 +10,13 @@ using Maki.Core.Inbox;
 using Maki.Core.Metadata;
 using Maki.Core.Notifications;
 using Maki.Core.Security;
+using Maki.Core.Text;
 using Maki.Data;
 using Maki.Data.Identity;
+using Maki.Metadata.MangaBaka;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Controllers;
@@ -43,12 +47,13 @@ public class SeriesRequestsController(
     SeriesRequestSubmitter submitter,
     ICurrentUser currentUser,
     ILogger<SeriesRequestsController> logger,
-    IAppSettings? appSettings = null) : ControllerBase
+    IAppSettings? appSettings = null,
+    MangaBakaLocalStore? catalogue = null) : ControllerBase
 {
     private bool IsAdmin => currentUser.Has(MakiPermission.Admin);
 
     /// <summary>
-    /// Admins get every request; everyone else gets their own. <paramref name="status"/> is
+    /// Admins get every request; everyone else gets the ones they are on. <paramref name="status"/> is
     /// "pending" (the default the page opens on), "resolved", or "all".
     /// </summary>
     [HttpGet]
@@ -562,15 +567,18 @@ public class SeriesRequestsController(
     }
 
     /// <summary>
-    /// A requester withdrawing their own pending request, or an admin clearing any row. A requester
-    /// may not delete one that has been resolved — the resolution note is the answer they were given.
+    /// A requester taking themselves off a pending request, which goes when nobody else is on it, or an
+    /// admin clearing any row. A requester may not delete one that has been resolved: the resolution note
+    /// is the answer they were given.
     /// </summary>
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
-        var request = IsAdmin
-            ? await db.SeriesRequests.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id, ct)
-            : await db.SeriesRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
+        // Unfiltered with its people, or the one leaving would look like the last one on it.
+        var request = await db.SeriesRequests.IgnoreQueryFilters()
+            .Include(r => r.People)
+            .Where(r => IsAdmin || r.People.Any(p => p.UserId == currentUser.UserId))
+            .FirstOrDefaultAsync(r => r.Id == id, ct);
 
         if (request is null)
         {
@@ -587,8 +595,16 @@ public class SeriesRequestsController(
             return this.Conflict(localizer, "error.requests.alreadyResolved");
         }
 
-        db.SeriesRequests.Remove(request);
-        await db.SaveChangesAsync(ct);
+        if (IsAdmin)
+        {
+            db.SeriesRequests.Remove(request);
+            await db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            await SeriesRequestPeople.LeaveAsync(db, request, currentUser.UserId, ct);
+        }
+
         return NoContent();
     }
 
@@ -750,16 +766,30 @@ public class SeriesRequestsController(
     private static string ChapterLabel(decimal? number) =>
         number?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
 
+    private const int SynopsisLength = 400;
+
     /// <summary>
-    /// Resolves the requester, resolver and editor names in one query for the whole page, rather than
-    /// one lookup per row, each through <see cref="UserNameVisibility"/> so a login name stays hidden
-    /// from readers who may not see it.
+    /// Fills in the names, the people, the catalogue's facts and the chapters. Every lookup is one query
+    /// for the whole page, so five hundred requests cost as many queries as one.
     /// </summary>
     private async Task<List<SeriesRequestDto>> ToDtosAsync(IReadOnlyList<SeriesRequest> rows, CancellationToken ct)
     {
+        var requestIds = rows.Select(r => r.Id).ToList();
+        // Unfiltered for the count of others. Whose names and notes leave the server is decided below.
+        var people = (await db.SeriesRequestPeople.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => requestIds.Contains(p.RequestId))
+                .OrderBy(p => p.Created).ThenBy(p => p.UserId)
+                .ToListAsync(ct))
+            .ToLookup(p => p.RequestId);
+        var admin = IsAdmin;
+        var shown = rows.ToDictionary(
+            r => r.Id,
+            r => people[r.Id].Where(p => admin || p.UserId == currentUser.UserId).ToList());
+
         var ids = rows
-            .SelectMany(r => new int?[] { r.UserId, r.ResolvedByUserId, r.EditedByUserId })
+            .SelectMany(r => new int?[] { r.ResolvedByUserId, r.EditedByUserId, admin ? r.UserId : null })
             .OfType<int>()
+            .Concat(shown.Values.SelectMany(p => p.Select(x => x.UserId)))
             .Distinct()
             .ToList();
 
@@ -771,12 +801,125 @@ public class SeriesRequestsController(
             .ToDictionary(
                 u => u.Id,
                 u => UserNameVisibility.For(currentUser, u.Id, u.DisplayName, u.UserName, loginNamesVisible));
+        string NameOf(int userId) => names.GetValueOrDefault(userId) ?? localizer.Get("error.requests.unknownUser");
 
-        return [.. rows.Select(r => SeriesRequestDto.FromEntity(
-            r,
-            names.GetValueOrDefault(r.UserId) ?? localizer.Get("error.requests.unknownUser"),
-            r.ResolvedByUserId is int by ? names.GetValueOrDefault(by) : null,
-            r.EditedByUserId is int editor ? names.GetValueOrDefault(editor) : null))];
+        // Through the filter: how much of a series is here is not for somebody who cannot open it.
+        var seriesIds = rows.Select(r => r.SeriesId).OfType<int>().Distinct().ToList();
+        var catalogueIds = await db.Series.AsNoTracking()
+            .Where(s => seriesIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.MangaBakaId })
+            .ToDictionaryAsync(s => s.Id, s => (long?)s.MangaBakaId, ct);
+        var chapters = await ChaptersAsync(requestIds, [.. catalogueIds.Keys], ct);
+
+        long? CatalogueId(SeriesRequest r) =>
+            long.TryParse(r.MetadataProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                ? id
+                : r.SeriesId is int seriesId ? catalogueIds.GetValueOrDefault(seriesId) : null;
+        var facts = await FactsAsync([.. rows.Select(CatalogueId).OfType<long>().Distinct()], ct);
+
+        return [.. rows.Select(r =>
+        {
+            var on = shown[r.Id];
+            var own = on.FirstOrDefault(p => p.UserId == currentUser.UserId);
+            var fact = CatalogueId(r) is long id ? facts.GetValueOrDefault(id) : null;
+            var here = r.SeriesId is int seriesId && catalogueIds.ContainsKey(seriesId);
+            var counts = chapters.GetValueOrDefault(r.Id);
+            return new SeriesRequestDto(
+                r.Id,
+                r.Kind.ToString(),
+                r.Status.ToString(),
+                // A member reads the request as theirs, whoever asked first.
+                admin ? r.UserId : currentUser.UserId,
+                NameOf(admin ? r.UserId : currentUser.UserId),
+                r.MetadataProviderId,
+                r.SeriesId,
+                r.Title,
+                r.CoverUrl,
+                r.Year,
+                r.ChapterStart,
+                r.ChapterEnd,
+                admin ? r.Note : own?.Note,
+                admin ? r.Created : own?.Created ?? r.Created,
+                r.ResolvedAt,
+                r.ResolvedByUserId is int by ? names.GetValueOrDefault(by) : null,
+                r.ResolutionNote,
+                r.QueuedCount,
+                r.EditedAt,
+                r.EditedByUserId is int editor ? names.GetValueOrDefault(editor) : null,
+                // Only meaningful once edited: null is a legitimate bound, so the flag is EditedAt.
+                r.EditedAt is null ? null : r.OriginalChapterStart,
+                r.EditedAt is null ? null : r.OriginalChapterEnd,
+                r.ReturnsAt,
+                fact?.Type,
+                admin || ContentRating.Permits(fact?.ContentRating, currentUser.MaxContentRating)
+                    ? PlainSynopsis.Of(fact?.Description, SynopsisLength)
+                    : null,
+                fact?.Status.ToString(),
+                fact?.TotalChapters,
+                fact?.ContentRating,
+                here ? counts?.Have ?? 0 : null,
+                here ? counts?.Wanted ?? 0 : null,
+                here ? counts?.Waiting ?? 0 : null,
+                here ? counts?.FirstChapterId : null,
+                [.. on.Select(p => new RequestPersonDto(p.UserId, NameOf(p.UserId), p.Note, p.Created))],
+                people[r.Id].Count(p => p.UserId != currentUser.UserId),
+                own is not null);
+        })];
+    }
+
+    private sealed record RequestChapters(int RequestId, int Have, int Wanted, int Waiting, int? FirstChapterId);
+
+    /// <summary>
+    /// The chapters in each request's range, on the rule of <see cref="InRange"/>, for the series given.
+    /// Those have passed the caller's filter already, which one query over several tables cannot keep on
+    /// for the series alone.
+    /// </summary>
+    private async Task<Dictionary<int, RequestChapters>> ChaptersAsync(
+        IReadOnlyList<int> requestIds, IReadOnlyList<int> seriesIds, CancellationToken ct)
+    {
+        var inRange =
+            from r in db.SeriesRequests.IgnoreQueryFilters()
+            join c in db.Chapters on r.SeriesId equals c.SeriesId
+            where requestIds.Contains(r.Id) && seriesIds.Contains(c.SeriesId) &&
+                  ((r.ChapterStart == null && r.ChapterEnd == null) ||
+                   (c.Number != null &&
+                    (r.ChapterStart == null || c.Number >= r.ChapterStart) &&
+                    (r.ChapterEnd == null || c.Number <= r.ChapterEnd)))
+            select new { RequestId = r.Id, Chapter = c };
+
+        return await inRange
+            .GroupBy(x => x.RequestId)
+            .Select(g => new RequestChapters(
+                g.Key,
+                g.Count(x => x.Chapter.ChapterFileId != null),
+                // A chapter nobody wants, or one whose file was deleted on purpose, is never coming.
+                g.Count(x => x.Chapter.ChapterFileId != null || (x.Chapter.Wanted && x.Chapter.FileRemovedAt == null)),
+                g.Count(x => x.Chapter.ChapterFileId == null &&
+                             db.DownloadQueue.Any(q => q.ActiveChapterId == x.Chapter.Id)),
+                inRange
+                    .Where(x => x.RequestId == g.Key && x.Chapter.ChapterFileId != null)
+                    .OrderBy(x => x.Chapter.Number == null)
+                    .ThenBy(x => (double?)x.Chapter.Number)
+                    .ThenBy(x => x.Chapter.Volume)
+                    .ThenBy(x => x.Chapter.Id)
+                    .Select(x => (int?)x.Chapter.Id)
+                    .FirstOrDefault()))
+            .ToDictionaryAsync(x => x.RequestId, ct);
+    }
+
+    /// <summary>The page works without the catalogue, so one that cannot be read costs only these facts.</summary>
+    private async Task<IReadOnlyDictionary<long, CatalogueFacts>> FactsAsync(
+        IReadOnlyCollection<long> ids, CancellationToken ct)
+    {
+        try
+        {
+            return catalogue is null ? new Dictionary<long, CatalogueFacts>() : await catalogue.GetFactsAsync(ids, ct);
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogWarning(ex, "Could not read the local catalogue for the request list");
+            return new Dictionary<long, CatalogueFacts>();
+        }
     }
 
     private static string? Trimmed(string? value) =>

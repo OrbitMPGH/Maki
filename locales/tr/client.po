@@ -979,7 +979,7 @@ msgid "{0, plural, one {All of them in # day.} other {All of them in # days.}}"
 msgstr ""
 
 #. placeholder {0}: result.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "{0, plural, one {Approved, queued # chapter} other {Approved, queued # chapters}}"
 msgstr "{0, plural, one {Onaylandı, # bölüm kuyruğa alındı} other {Onaylandı, # bölüm kuyruğa alındı}}"
@@ -1225,7 +1225,7 @@ msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plura
 msgstr "{0, plural, one {# bölüm kuyruğa alındı.} other {# bölüm kuyruğa alındı.}} {1, plural, one {# {displayName} üzerinde yok, bu yüzden olduğu gibi bırakıldı.} other {# {displayName} üzerinde yok, bu yüzden olduğu gibi bırakıldı.}}"
 
 #. placeholder {0}: r.queuedCount
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "{0, plural, one {queued # chapter} other {queued # chapters}}"
 msgstr "{0, plural, one {# bölüm kuyruğa alındı} other {# bölüm kuyruğa alındı}}"
@@ -1658,7 +1658,7 @@ msgstr "{applied, plural, one {# yükseltildi} other {# yükseltildi}}"
 msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, one {# puan içe aktarıldı} other {# puan içe aktarıldı}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgctxt "request and chapter range"
 msgid "{approvingTitle}: {approvingRange}"
@@ -2084,7 +2084,7 @@ msgstr "{count, plural, one {Puanını iyi verdiğiniz # anime} other {Puanını
 msgid "{count, plural, one {# cancelled} other {# cancelled}}"
 msgstr "{count, plural, one {# iptal edildi} other {# iptal edildi}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "{count, plural, one {# ch.} other {# ch.}}"
 msgstr "{count, plural, one {# bl.} other {# bl.}}"
@@ -2923,7 +2923,7 @@ msgstr ""
 msgid "{downloads} waiting"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "{editingTitle}, asked for {editingAskedFor}"
 msgstr "{editingTitle}, {editingAskedFor} istendi"
@@ -3578,7 +3578,7 @@ msgstr "{key}, {target} için kaldırıldı"
 msgid "{kind, select, both {Story and art} story {Story} art {Art} other {}}"
 msgstr "{kind, select, both {Hikâye ve çizim} story {Hikâye} art {Çizim} other {}}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "{kind, select, up {Up {pct} on the period before.} down {Down {pct} on the period before.} flat {About the same as the period before.} none {} other {}}"
 msgstr "{kind, select, up {Önceki döneme göre {pct} arttı.} down {Önceki döneme göre {pct} azaldı.} flat {Önceki dönemle hemen hemen aynı.} none {} other {}}"
@@ -4605,13 +4605,13 @@ msgstr ""
 msgid "{others, plural, one {{model} and # more on {device}} other {{model} and # more on {device}}}"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcome}, {queued}"
 msgstr "{outcome}, {queued}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request outcome"
 msgid "{outcomeLine}. {resolutionNote}"
@@ -5089,7 +5089,7 @@ msgstr "{requested, plural, one {# onaya gönderildi} other {# onaya gönderildi
 msgid "{requested, plural, one {Requested # replacement} other {Requested # replacements}}"
 msgstr "{requested, plural, one {# yerine geçen kopya istendi} other {# yerine geçen kopya istendi}}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgctxt "request byline"
 msgid "{requestedBy}, <0/>"
@@ -6567,12 +6567,12 @@ msgstr ""
 msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
 msgstr "<0>{0}</0> ara bölümleri (1.1, 1.2, …) listelerken <1>{1}</1> tam bölümleri listeler. Maki, bölünmüş bölümleri sayfaları eşleştiğinde birleştirir; iki kaynaktan birini devre dışı bırakmak, yinelenen satırları kaldırır."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
 msgstr "<0>{chapters, plural, one {# bölüm} other {# bölüm}}</0> boyunca {days, plural, one {# okuma günü} other {# okuma günü}}. {trend}"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, one {# bölüm} other {# bölüm}}</0> boyunca {days, plural, one {# okuma günü} other {# okuma günü}}<1>, çoğu <2>{hour}</2> sonrasında</1>. {trend}"
@@ -6623,7 +6623,7 @@ msgstr ""
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "<0>{seriesCount, plural, one {# seri} other {# seri}}</0> ve diskte <1>{diskSize}</1>."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingInsight.tsx
 #, fuzzy
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
 msgstr "<0>{time}</0> okuma<1>, henüz bitirilmiş bölüm yok.</1>"
@@ -8141,7 +8141,7 @@ msgstr "Şu tarihten beri aktif"
 msgid "Activity"
 msgstr "Etkinlik"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/ReadingFeed.tsx
 #, fuzzy
 msgid "Activity feed"
 msgstr "Etkinlik akışı"
@@ -8240,7 +8240,7 @@ msgstr "Buraya bir raf ekle"
 msgid "Add a root folder first"
 msgstr "Önce bir kök klasör ekleyin"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Add a root folder first, in Settings under Library."
 msgstr "Önce Ayarlar'da, Kitaplık altında bir kök klasör ekleyin."
@@ -8439,17 +8439,17 @@ msgstr ""
 msgid "Adds chapters you don't have yet"
 msgstr "Henüz sahip olmadığınız bölümleri ekler"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Adds the series to your library, then queues the chapters."
 msgstr "Seriyi kitaplığınıza ekler, ardından bölümleri kuyruğa alır."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted by {editedBy}, asked for {askedFor}"
 msgstr "{editedBy} tarafından güncellendi, {askedFor} istendi"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Adjusted, asked for {askedFor}"
 msgstr "Güncellendi, {askedFor} istendi"
@@ -8567,7 +8567,7 @@ msgstr "Toplayıcı"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -8604,7 +8604,7 @@ msgid "All {allColumns}"
 msgstr ""
 
 #: src/components/ui/RailEndCard.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "All {total}"
 msgstr "Tümü: {total}"
@@ -9425,27 +9425,27 @@ msgstr "Testini geçen ve bölüm kimliğini değiştirmeyen güncellemeler uygu
 msgid "Applying"
 msgstr "Uygulanıyor"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approval in progress"
 msgstr "Onaylama sürüyor"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve"
 msgstr "Onayla"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approve {title}"
 msgstr "{title} onayla"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "Onayla ve kuyruğa al"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Approve request"
 msgstr "İsteği onayla"
@@ -9456,12 +9456,13 @@ msgstr "İsteği onayla"
 msgid "Approve volume releases automatically"
 msgstr "Cilt sürümlerini otomatik onayla"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved"
 msgstr "Onaylandı"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Approved by {resolvedBy}"
 msgstr "{resolvedBy} tarafından onaylandı"
@@ -9471,7 +9472,7 @@ msgstr "{resolvedBy} tarafından onaylandı"
 msgid "Approved request"
 msgstr "Onaylanan istek"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Approving adds the series and queues the chapters."
 msgstr "Onaylamak seriyi ekler ve bölümleri kuyruğa alır."
@@ -10116,7 +10117,7 @@ msgctxt "rating"
 msgid "Bad"
 msgstr "Kötü"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/pages/stats/BadgesPanel.tsx
 #, fuzzy
 msgid "Badges"
 msgstr "Rozetler"
@@ -10139,7 +10140,7 @@ msgstr "Çubuk"
 msgid "Barely nudges. A show you loved stays below a book you never rated."
 msgstr "Zar zor etkiler. Sevdiğiniz bir dizi, hiç derecelendirmediğiniz bir kitabın altında kalır."
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Barely touched"
 msgstr "Neredeyse hiç dokunulmadı"
@@ -10761,7 +10762,9 @@ msgstr "Oturum açılamıyor"
 #: src/pages/health/ScheduledPanel.tsx
 #: src/pages/ImportPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/EditRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -10777,7 +10780,8 @@ msgstr "İptal"
 msgid "Cancel operation"
 msgstr "İşlemi iptal et"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Cancel request"
 msgstr "İsteği iptal et"
@@ -10787,7 +10791,7 @@ msgstr "İsteği iptal et"
 msgid "Cancel scan"
 msgstr "Taramayı iptal et"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Cancel this request?"
 msgstr "Bu istek iptal edilsin mi?"
@@ -11108,7 +11112,7 @@ msgstr "Ayarları değiştir"
 msgid "Change the chapter language of {label}"
 msgstr "{label} bölüm dilini değiştir"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "Bölüm aralığını değiştir"
@@ -11433,12 +11437,13 @@ msgstr "bölüm"
 #: src/pages/reader/ChapterListWindow.tsx
 #: src/pages/reader/ReaderFootPhone.tsx
 #: src/pages/reader/ReaderSettings.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
@@ -11925,7 +11930,7 @@ msgid "Choose a match"
 msgstr "Bir eşleşme seçin"
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "Kök klasör seçin"
@@ -13244,7 +13249,7 @@ msgstr "Kalite profilleri yüklenemedi"
 msgid "Couldn't load recommendations"
 msgstr "Öneriler yüklenemedi"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "İstekler yüklenemedi"
@@ -14110,7 +14115,7 @@ msgstr ""
 msgid "Date"
 msgstr "Tarih"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Day by day"
 msgstr "Gün gün"
@@ -14419,7 +14424,8 @@ msgstr "okunmuşları sil, otomatik sil, temizlik, temizle, disk alanı, saklama
 msgid "Delete reply"
 msgstr "Yanıtı sil"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Delete request"
 msgstr "İsteği sil"
@@ -14486,7 +14492,7 @@ msgstr "Bu not silinsin mi?"
 msgid "Delete this reply?"
 msgstr "Bu yanıt silinsin mi?"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "Delete this request?"
 msgstr "Bu istek silinsin mi?"
@@ -15678,7 +15684,7 @@ msgstr "Notu düzenle"
 msgid "Edit rail"
 msgstr "Bölümü düzenle"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Edit request"
 msgstr "İsteği düzenle"
@@ -16370,7 +16376,7 @@ msgstr "Okuduğunuz her şey <0>{oneType}</0> türündeydi."
 msgid "Everything you read, told in two minutes."
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Everything you started, you kept reading."
 msgstr "Başladığınız her şeyi okumaya devam ettiniz."
@@ -17248,7 +17254,7 @@ msgstr "Bitirildi, {cutoffText} bölümden az"
 msgid "Finishes"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "first"
 msgstr "ilk"
@@ -17646,7 +17652,7 @@ msgstr "Fransızca"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "From"
 msgstr "Başlangıç"
@@ -18311,7 +18317,7 @@ msgstr "Okuyucu grupları"
 msgid "Growth"
 msgstr "Büyüme"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "h"
 msgstr "sa"
@@ -18854,7 +18860,7 @@ msgstr "Korku"
 msgid "Hour of day and weekday"
 msgstr "Günün saati ve haftanın günü"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Hours"
 msgstr "Saat"
@@ -20709,7 +20715,7 @@ msgid "Later week"
 msgstr "Sonraki hafta"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "latest"
 msgstr "en son"
@@ -20773,7 +20779,7 @@ msgstr "Okuma eğilimi"
 msgid "Least like anything else you read"
 msgstr "Okuduğunuz diğer şeylere en az benzeyen"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Leave a field blank for no bound. Approving queues exactly this range."
 msgstr "Sınır olmaması için bir alanı boş bırakın. Onaylamak tam olarak bu aralığı kuyruğa alır."
@@ -22686,7 +22692,7 @@ msgstr "Meta veri kaydedildi"
 msgid "Method"
 msgstr "Yöntem"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Mid-way"
 msgstr "Ortalarında"
@@ -22876,7 +22882,7 @@ msgstr "Ay"
 
 #: src/pages/rewind/scenes/race.tsx
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 msgid "Month by month"
 msgstr ""
 
@@ -22921,7 +22927,7 @@ msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "More actions for {title}"
 msgstr "{title} için daha fazla işlem"
@@ -23092,7 +23098,7 @@ msgid "Most preferred first."
 msgstr "En çok tercih edilen önce."
 
 #: src/pages/rewind/texts.ts
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Most read"
 msgstr "En çok okunan"
@@ -23679,7 +23685,7 @@ msgstr "Yeni bölüm mevcut"
 
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "New chapters"
 msgstr "Yeni bölümler"
@@ -23798,7 +23804,7 @@ msgstr "Yeni kural"
 msgid "New sequels and spin-offs"
 msgstr "Yeni devam ve yan hikayeler"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "New series"
@@ -24021,7 +24027,7 @@ msgstr "Gece"
 msgid "No"
 msgstr "Hayır"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "No activity in {windowLabel}."
 msgstr "{windowLabel} içinde etkinlik yok."
@@ -24134,7 +24140,8 @@ msgstr "seride bu numarada bir bölüm yok"
 msgid "No chapters"
 msgstr "Bölüm yok"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No chapters finished in this period."
 msgstr "Bu dönemde bitirilmiş bölüm yok."
@@ -24600,7 +24607,7 @@ msgstr "Henüz önizlenecek sayfa yok."
 msgid "No pages"
 msgstr "Sayfa yok"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No pending requests"
 msgstr "Bekleyen istek yok"
@@ -24635,7 +24642,8 @@ msgstr "Henüz atanmış kalite profili yok"
 msgid "No quality profiles yet"
 msgstr "Henüz kalite profili yok"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "No reading time recorded."
 msgstr "Kaydedilen okuma süresi yok."
@@ -24676,12 +24684,12 @@ msgstr "Henüz tekrar okuduğun içerik üreticisi yok"
 msgid "No repositories yet"
 msgstr "Henüz depo yok"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No requests yet"
 msgstr "Henüz istek yok"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "No resolved requests"
 msgstr "Çözümlenmiş istek yok"
@@ -24696,7 +24704,7 @@ msgid "no retries"
 msgstr ""
 
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "Henüz kök klasör yok"
@@ -25224,7 +25232,7 @@ msgstr "Kullanılamıyor"
 #: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ChapterList.tsx
 #: src/pages/reader/ReaderPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #: src/pages/series/ChaptersTab.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
@@ -25663,7 +25671,7 @@ msgid "Note"
 msgstr "Not"
 
 #: src/components/RequestForm.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Note (optional)"
 msgstr "Not (isteğe bağlı)"
@@ -25993,7 +26001,7 @@ msgstr "Hiçbiri seçilmezse hepsinde aranır."
 msgid "Nothing sent yet"
 msgstr ""
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/MidwayPanel.tsx
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "Şu anda yarım kalmış seri yok."
@@ -26249,7 +26257,7 @@ msgstr ""
 msgid "Now {nowText}"
 msgstr "Şimdi {nowText}"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Now {range}"
 msgstr "Şimdi {range}"
@@ -26914,7 +26922,7 @@ msgstr "{pageChapter} bölümünü {pageNumber}. sayfada aç"
 
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/ui/WideCard.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open {title}"
 msgstr "{title} adlı seriyi aç"
@@ -27104,7 +27112,7 @@ msgstr "Aramayı aç"
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/SeriesRows.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Open series"
 msgstr "Seriyi aç"
@@ -27925,7 +27933,8 @@ msgid "Paused: converting the next file would leave less than 1 GB free on the l
 msgstr "Duraklatıldı: sonraki dosyayı dönüştürmek kitaplık sürücüsünde 1 GB'tan az boş alan bırakır."
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Pending"
 msgstr "Beklemede"
@@ -29743,7 +29752,7 @@ msgstr "Real-ESRGAN"
 msgid "Reason"
 msgstr "Neden"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reason (optional)"
 msgstr "Neden (isteğe bağlı)"
@@ -30110,22 +30119,23 @@ msgstr "Bunu istemcinin yönlendirme URI'si olarak kaydedin."
 msgid "registered as it is"
 msgstr "olduğu gibi kaydedilir"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject"
 msgstr "Reddet"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
 #, fuzzy
 msgid "Reject {title}"
 msgstr "{title} reddet"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "İsteği reddet"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected"
 msgstr "Reddedildi"
@@ -30135,7 +30145,7 @@ msgstr "Reddedildi"
 msgid "Rejected after downloading the full chapter"
 msgstr "Bölümün tamamı indirildikten sonra reddedildi"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestRow.tsx
 #, fuzzy
 msgid "Rejected by {resolvedBy}"
 msgstr "{resolvedBy} tarafından reddedildi"
@@ -30964,7 +30974,7 @@ msgstr "{seriesTitle} serisinden bölüm iste"
 msgid "Request logging"
 msgstr "İstek günlüğü"
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Request rejected"
 msgstr "İstek reddedildi"
@@ -30985,7 +30995,7 @@ msgstr "İstek çözüldü"
 #: src/pages/AddSeriesPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Request series"
 msgstr "Seri iste"
@@ -31036,7 +31046,8 @@ msgstr "İstendi, bir yönetici bunu İstekler sayfasında görecek"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/nav.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestsAdmin.tsx
+#: src/pages/requests/RequestsMember.tsx
 #, fuzzy
 msgid "Requests"
 msgstr "İstekler"
@@ -31223,7 +31234,7 @@ msgid "Resolution weight"
 msgstr "Çözünürlük ağırlığı"
 
 #: src/pages/health/shared.ts
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RequestList.tsx
 #, fuzzy
 msgid "Resolved"
 msgstr "Sonuçlandırıldı"
@@ -31829,7 +31840,7 @@ msgstr "Latin alfabesiyle başlık"
 #: src/components/library/libraryGroups.ts
 #: src/pages/health/FilesTab.tsx
 #: src/pages/ImportPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "Root folder"
 msgstr "Kök klasör"
@@ -32277,7 +32288,7 @@ msgstr "Yolu kaydet"
 msgid "Save picture"
 msgstr ""
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "Save range"
 msgstr "Aralığı kaydet"
@@ -34506,7 +34517,8 @@ msgstr ""
 msgid "Shown on this device until the server's page is ready, and whenever the server can't be used."
 msgstr "Sunucunun sayfası hazır olana ve sunucu kullanılamadığında bu cihazda gösterilir."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
+#: src/pages/requests/RejectRequestModal.tsx
 #, fuzzy
 msgid "Shown to whoever asked"
 msgstr "İsteyen kişiye gösterilir"
@@ -37287,12 +37299,12 @@ msgstr "Değiştirme uygulandı."
 msgid "The replies under it go with it. This can't be undone."
 msgstr "Altındaki yanıtlar da onunla birlikte gider. Bu geri alınamaz."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/RemoveRequestDialog.tsx
 #, fuzzy
 msgid "The request for {removingTitle} is removed. This can't be undone."
 msgstr "{removingTitle} için istek silinecek. Bu işlem geri alınamaz."
 
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/ApproveRequestModal.tsx
 #, fuzzy
 msgid "The requester doesn't choose this."
 msgstr "İsteyen bunu seçmez."
@@ -38321,7 +38333,7 @@ msgstr "Kademe"
 msgid "Tier order"
 msgstr "Kademe sırası"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/TimelinePanel.tsx
 #, fuzzy
 msgid "Time"
 msgstr "Süre"
@@ -38486,7 +38498,7 @@ msgstr "yeni değer"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/components/ui/DrillControls.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/requests/EditRequestModal.tsx
 #, fuzzy
 msgid "To"
 msgstr "Bitiş"
@@ -40796,6 +40808,7 @@ msgid "What you reach for"
 msgstr "Sık tercih ettikleriniz"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "What you read"
@@ -40906,7 +40919,7 @@ msgstr "Seçimler nereden geliyor"
 msgid "Where the series sits in a list sorted by title"
 msgstr "Seri, başlığa göre sıralanmış bir listede nerede yer alır"
 
-#: src/pages/stats/sections/ReadingSection.tsx
+#: src/pages/stats/reading/WhatYouRead.tsx
 #, fuzzy
 msgid "Where the time went"
 msgstr "Sürenin nereye gittiği"

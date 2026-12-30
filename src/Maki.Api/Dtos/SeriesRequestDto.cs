@@ -3,9 +3,21 @@ using Maki.Core.Entities;
 namespace Maki.Api.Dtos;
 
 /// <summary>
-/// A request as the Requests page renders it. <see cref="RequestedBy"/> is the display name resolved
-/// server-side — the page is admin-facing and a bare user id tells nobody anything.
+/// A request as the Requests page renders it. For an admin <see cref="UserId"/>, <see cref="RequestedBy"/>,
+/// <see cref="Note"/> and <see cref="Created"/> are those of the first person; for anybody else always
+/// their own, whoever asked first.
 /// </summary>
+/// <param name="ReturnsAt">When a request kept for later comes back. Null for any other.</param>
+/// <param name="Type">From the local catalogue, like the four after it. Null without the catalogue, or when the series is not in it.</param>
+/// <param name="Synopsis">Plain text, at most 400 characters. Also null for a member whose content rating limit is below the series.</param>
+/// <param name="PublicationStatus">A <see cref="SeriesStatus"/>.</param>
+/// <param name="Have">Chapters in the range on disk. Null, like the three after it, without a series the caller can open.</param>
+/// <param name="Wanted">Chapters in the range on disk or still to come, so the request is done when <see cref="Have"/> reaches it.</param>
+/// <param name="Waiting">Of the missing ones, those in the download queue.</param>
+/// <param name="FirstChapterId">The first chapter in the range that can be read. Null while there is none.</param>
+/// <param name="People">Everybody on the request, in the order they asked. Holds only the caller for anybody but an admin.</param>
+/// <param name="Others">How many people besides the caller are on it.</param>
+/// <param name="Mine">The caller is one of its people.</param>
 public record SeriesRequestDto(
     int Id,
     string Kind,
@@ -28,34 +40,23 @@ public record SeriesRequestDto(
     DateTime? EditedAt,
     string? EditedBy,
     decimal? OriginalChapterStart,
-    decimal? OriginalChapterEnd)
-{
-    public static SeriesRequestDto FromEntity(
-        SeriesRequest r, string requestedBy, string? resolvedBy, string? editedBy) =>
-        new(r.Id,
-            r.Kind.ToString(),
-            r.Status.ToString(),
-            r.UserId,
-            requestedBy,
-            r.MetadataProviderId,
-            r.SeriesId,
-            r.Title,
-            r.CoverUrl,
-            r.Year,
-            r.ChapterStart,
-            r.ChapterEnd,
-            r.Note,
-            r.Created,
-            r.ResolvedAt,
-            resolvedBy,
-            r.ResolutionNote,
-            r.QueuedCount,
-            r.EditedAt,
-            editedBy,
-            // Only meaningful once edited — null is a legitimate bound, so the flag is EditedAt.
-            r.EditedAt is null ? null : r.OriginalChapterStart,
-            r.EditedAt is null ? null : r.OriginalChapterEnd);
-}
+    decimal? OriginalChapterEnd,
+    DateTime? ReturnsAt,
+    string? Type,
+    string? Synopsis,
+    string? PublicationStatus,
+    int? ChapterCount,
+    string? ContentRating,
+    int? Have,
+    int? Wanted,
+    int? Waiting,
+    int? FirstChapterId,
+    IReadOnlyList<RequestPersonDto> People,
+    int Others,
+    bool Mine);
+
+/// <summary>One person who asked, for admins and for that person.</summary>
+public record RequestPersonDto(int Id, string Name, string? Note, DateTime Created);
 
 /// <summary>
 /// What the client asks for. The title/cover/year snapshot is deliberately *not* taken from here —

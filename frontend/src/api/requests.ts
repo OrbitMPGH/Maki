@@ -6,6 +6,18 @@ import { api } from './client'
 export type SeriesRequestKind = 'NewSeries' | 'Chapters'
 export type SeriesRequestStatus = 'Pending' | 'Processing' | 'Approved' | 'Rejected'
 
+/** One person who asked for something. */
+export interface RequestPerson {
+  id: number
+  name: string
+  note: string | null
+  created: string
+}
+
+/**
+ * `userId`, `requestedBy`, `note` and `created` are the first person's for an admin, and always your
+ * own for anybody else.
+ */
 export interface SeriesRequest {
   id: number
   kind: SeriesRequestKind
@@ -32,6 +44,30 @@ export interface SeriesRequest {
   /** What the requester originally asked for; null unless `editedAt` is set. */
   originalChapterStart: number | null
   originalChapterEnd: number | null
+  /** When a request kept for later comes back. Null for any other. */
+  returnsAt: string | null
+  /** This and the next four are the local catalogue's. Null without it, or when it lacks the series. */
+  type: string | null
+  /** Plain text, at most 400 characters. */
+  synopsis: string | null
+  /** As on a series: "Ongoing", "Completed" and so on. */
+  publicationStatus: string | null
+  chapterCount: number | null
+  contentRating: string | null
+  /** Chapters in the range on disk. Null, like the next three, without a series you can open. */
+  have: number | null
+  /** Chapters in the range on disk or still to come: all here once `have` reaches it. */
+  wanted: number | null
+  /** Of the missing ones, those in the download queue. */
+  waiting: number | null
+  /** The first chapter in the range that can be read. */
+  firstChapterId: number | null
+  /** Everybody who asked, first one first. Only yourself unless you are an admin. */
+  people: RequestPerson[]
+  /** How many people besides you are on it. */
+  others: number
+  /** You are one of its people. */
+  mine: boolean
 }
 
 export interface CreateSeriesRequestBody {
