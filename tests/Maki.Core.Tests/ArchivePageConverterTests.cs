@@ -513,41 +513,15 @@ public class ArchivePageConverterTests : IDisposable
     }
 
     [Fact]
-    public async Task ProbePagesAsync_rejects_NotSmaller_archives_in_two_to_three_pages()
+    public async Task ProbePagesAsync_rejects_all_NotSmaller_archive_in_two_pages_and_keeps_mixed_archives()
     {
         var high = new PageConversionSettings(PageConversionFormat.Webp, PageConversionStop.High, false);
+        var lossless = new PageConversionSettings(PageConversionFormat.Webp, PageConversionStop.Lossless, false);
 
-        // One page that passes the 5% page floor, plus 19 pages that do not shrink at WebP High,
-        // sized so the one shrinking page saves less than 5% of the initial probed pair.
-        var shrinkingPage = Scan(220, 330, 700).EncodeJpeg(95);
-        Assert.True(shrinkingPage.Length >= PageConversion.MinPageBytes, $"shrinkingPage is only {shrinkingPage.Length} bytes");
-        var shrinkingConv = PageConversion.Convert(shrinkingPage, ".jpg", high);
-        Assert.True(shrinkingConv.Converted, shrinkingConv.Skipped?.ToString());
         var compactTemplate = Scan(1600, 2400, 710).EncodeJpeg(40);
         Assert.Equal(PageSkip.NotSmaller, PageConversion.Convert(compactTemplate, ".jpg", high).Skipped);
-        var singleSaved = shrinkingPage.Length - shrinkingConv.Bytes.Length;
-        Assert.True(singleSaved < (shrinkingPage.Length + compactTemplate.Length) * PageConversion.MinFileSaving,
-            $"Expected combined saving ({singleSaved}) < 5% of pair ({(shrinkingPage.Length + compactTemplate.Length) * PageConversion.MinFileSaving:F0})");
 
-        // Place the one shrinking page inside the middle third (index 6 of 20) so the probe hits it directly.
-        var entries = Enumerable.Range(0, 20)
-            .Select(i => ($"{i:000}.jpg", i == 6 ? shrinkingPage : compactTemplate))
-            .ToArray();
-        var source = Cbz("mostly-compact.cbz", entries);
-
-        // ProbePagesAsync sees 1 pass (below 5% combined) + 2 failures and rejects in 3 pages instead of 20.
-        var tieBreakerEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
-        ArchiveProbe probe;
-        using (ArchivePageConverter.ObservePageEncodes(tieBreakerEncodes.Add))
-        {
-            probe = await ArchivePageConverter.ProbePagesAsync(source, high, CancellationToken.None);
-        }
-
-        Assert.False(probe.Worth);
-        Assert.Empty(probe.Pages);
-        Assert.Equal(3, tieBreakerEncodes.Count);
-
-        // An all-NotSmaller 20-page archive rejects in 2 pages (90% fewer encodes).
+        // An all-NotSmaller 20-page archive rejects in 2 parallel probe encodes.
         var allCompact = Cbz("all-compact.cbz",
             [.. Enumerable.Range(0, 20).Select(i => ($"{i:000}.jpg", compactTemplate))]);
         var allCompactEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -560,6 +534,66 @@ public class ArchivePageConverterTests : IDisposable
         Assert.False(allProbe.Worth);
         Assert.Empty(allProbe.Pages);
         Assert.Equal(2, allCompactEncodes.Count);
+
+        // Mixed JPEG+PNG under Lossless: JPEG is skipped as Lossless while PNG converts to lossless WebP.
+        // The 2-page probe picks one of each format, returns Worth=true, and ConvertAsync never re-encodes the rejected JPEG.
+        var jpegPage = Scan(360, 540, 720).EncodeJpeg(95);
+        var pngPage = LineArt(600, 800, 721).EncodePng(compression: 1);
+        Assert.Equal(PageSkip.Lossless, PageConversion.Convert(jpegPage, ".jpg", lossless).Skipped);
+        Assert.True(PageConversion.Convert(pngPage, ".png", lossless).Converted);
+
+        var mixedLossless = Cbz("mixed-lossless.cbz",
+            [.. Enumerable.Range(0, 12).Select(i => i % 2 == 0 ? ($"{i:000}.jpg", jpegPage) : ($"{i:000}.png", pngPage))]);
+        var losslessEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var losslessTarget = Path.Combine(_dir, "mixed-lossless-out.cbz");
+        ArchiveProbe losslessProbe;
+        ArchiveConversionResult losslessResult;
+        using (ArchivePageConverter.ObservePageEncodes(losslessEncodes.Add))
+        {
+            losslessProbe = await ArchivePageConverter.ProbePagesAsync(mixedLossless, lossless, CancellationToken.None);
+            Assert.True(losslessProbe.Worth);
+            Assert.Single(losslessProbe.Pages);
+            Assert.Single(losslessProbe.Rejected ?? []);
+            Assert.Equal(PageSkip.Lossless, losslessProbe.Rejected![0].Page.Skipped);
+            losslessResult = await ArchivePageConverter.ConvertAsync(mixedLossless, losslessTarget, lossless, losslessProbe.AllPages, CancellationToken.None);
+        }
+
+        Assert.Equal(ArchiveConversionOutcome.Converted, losslessResult.Outcome);
+        Assert.Equal((6, 6), (losslessResult.PagesConverted, losslessResult.PagesKept));
+        Assert.Equal(12, losslessEncodes.Count);
+        Assert.Equal(1, losslessEncodes.Count(n => n == losslessProbe.Rejected![0].Name));
+
+        // Mixed archive clearing >5% overall where the 2-page probe hits 1 small passing page + 1 large failing page
+        // (saving <5% of the probed pair alone): Worth must still be true and the rejected probed page encoded once.
+        var smallPassing = Scan(220, 330, 700).EncodeJpeg(95);
+        Assert.True(smallPassing.Length >= PageConversion.MinPageBytes, $"smallPassing is only {smallPassing.Length} bytes");
+        var largePassing = Scan(800, 1200, 731).EncodeJpeg(95);
+        var smallConv = PageConversion.Convert(smallPassing, ".jpg", high);
+        Assert.True(smallConv.Converted, smallConv.Skipped?.ToString());
+        Assert.True(smallPassing.Length - smallConv.Bytes.Length < (smallPassing.Length + compactTemplate.Length) * PageConversion.MinFileSaving);
+
+        // Middle third of 12 pages is indices 4..7: index 4 is smallPassing, index 5 is compactTemplate, rest are largePassing.
+        var partialEntries = Enumerable.Range(0, 12)
+            .Select(i => ($"{i:000}.jpg", i == 4 ? smallPassing : i == 5 ? compactTemplate : largePassing))
+            .ToArray();
+        var partialArchive = Cbz("mixed-partial.cbz", partialEntries);
+        var partialEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var partialTarget = Path.Combine(_dir, "mixed-partial-out.cbz");
+        ArchiveProbe partialProbe;
+        ArchiveConversionResult partialResult;
+        using (ArchivePageConverter.ObservePageEncodes(partialEncodes.Add))
+        {
+            partialProbe = await ArchivePageConverter.ProbePagesAsync(partialArchive, high, CancellationToken.None);
+            Assert.True(partialProbe.Worth);
+            Assert.Contains(partialProbe.Pages, p => p.Name == "004.jpg");
+            Assert.Contains(partialProbe.Rejected ?? [], p => p.Name == "005.jpg" && !p.Page.Converted);
+            partialResult = await ArchivePageConverter.ConvertAsync(partialArchive, partialTarget, high, partialProbe.AllPages, CancellationToken.None);
+        }
+
+        Assert.Equal(ArchiveConversionOutcome.Converted, partialResult.Outcome);
+        Assert.Equal((11, 1), (partialResult.PagesConverted, partialResult.PagesKept));
+        Assert.Equal(12, partialEncodes.Count);
+        Assert.Equal(1, partialEncodes.Count(n => n == "005.jpg"));
     }
 
     [Fact]

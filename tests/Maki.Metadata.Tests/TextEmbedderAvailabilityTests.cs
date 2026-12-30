@@ -80,6 +80,45 @@ public class TextEmbedderAvailabilityTests : IDisposable
         Assert.Equal(0, embedder.RecentCount);
     }
 
+    [Fact]
+    public async Task Concurrent_reset_or_idle_unload_prevents_in_flight_query_from_repopulating_recent_cache()
+    {
+        var options = new EmbeddingOptions(_root, "", "", EmbeddingModelProfile.Base)
+        {
+            Enabled = true,
+            MapWeights = false,
+            Provider = EmbeddingProvider.Cpu,
+            PrecisionOverride = EmbeddingPrecision.Fp32,
+        };
+        Directory.CreateDirectory(options.ModelDirectory);
+        WriteTinyVocab(options.VocabPath);
+        File.WriteAllBytes(options.ModelPath, TinyEmbedderModel(options.Dimensions));
+
+        var store = new PreloadedModelStore(options);
+        using var embedder = new TextEmbedder(options, store, NullLogger<TextEmbedder>.Instance);
+
+        Assert.True(await embedder.EnsureReadyAsync());
+
+        // Simulate Reset landing after EmbedBatch completes but before EmbedQueries inserts into _recent.
+        embedder.BeforeCacheInsertForTest = () => embedder.Reset();
+        var afterReset = embedder.Embed("boxing manga");
+        Assert.Equal(options.Dimensions, afterReset.Length);
+        Assert.Equal(0, embedder.RecentCount);
+
+        // Simulate ReleaseIfIdle landing in the same window.
+        Assert.True(await embedder.EnsureReadyAsync());
+        embedder.BeforeCacheInsertForTest = () => Assert.True(embedder.ReleaseIfIdle(TimeSpan.Zero));
+        var afterUnload = embedder.Embed("boxing manga");
+        Assert.Equal(options.Dimensions, afterUnload.Length);
+        Assert.Equal(0, embedder.RecentCount);
+
+        // Without an intervening reset or unload, caching works normally.
+        embedder.BeforeCacheInsertForTest = null;
+        Assert.True(await embedder.EnsureReadyAsync());
+        _ = embedder.Embed("boxing manga");
+        Assert.Equal(1, embedder.RecentCount);
+    }
+
     private sealed class PreloadedModelStore(EmbeddingOptions options)
         : EmbeddingModelStore(new FakeDumpHttpClientFactory([]), options, NullLogger<EmbeddingModelStore>.Instance)
     {

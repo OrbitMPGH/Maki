@@ -974,9 +974,10 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
         Assert.True(reader.HasRetainedArena);
         var shrinksBeforeUnload = reader.ArenaShrinkCount;
 
-        // ReleaseIfIdle flushes the shared CPU arena once before disposing sessions and arena lease.
+        // ReleaseIfIdle flushes the shared CPU arena once using caller-owned output before disposing sessions.
         Assert.True(reader.ReleaseIfIdle(TimeSpan.Zero));
         Assert.Equal(shrinksBeforeUnload + 1, reader.ArenaShrinkCount);
+        Assert.True(reader.LastFlushUsedCallerOwnedOutput);
         Assert.False(reader.HasRetainedArena);
         Assert.False(reader.HasScratch);
 
@@ -1006,14 +1007,56 @@ public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture sha
 
         Assert.Equal(first, await inFlight);
 
-        // Dispose also flushes the shared arena before tearing down sessions.
+        // Dispose also flushes the shared arena once (even when another OrtCpuArena lease stays open).
+        using var otherLease = OrtCpuArena.TryAcquire();
         var shrinksBeforeDispose = reader.ArenaShrinkCount;
         reader.Dispose();
         Assert.Equal(shrinksBeforeDispose + 1, reader.ArenaShrinkCount);
+        Assert.True(reader.LastFlushUsedCallerOwnedOutput);
         Assert.False(reader.HasRetainedArena);
 
         // Repeated Dispose is a safe no-op.
         reader.Dispose();
         Assert.Equal(shrinksBeforeDispose + 1, reader.ArenaShrinkCount);
+    }
+
+    [Fact]
+    public async Task Dispose_and_ReleaseIfIdle_skip_redundant_flush_when_already_shrunk_or_never_read()
+    {
+        var credit = Fixture("ocr-credit-page.png");
+        using var src = ImageCodec.Load(credit);
+        using var standard = src.Resize(1000.0 / src.Width, vscale: 1435.0 / src.Height, kernel: Enums.Kernel.Lanczos3).Cast(Enums.BandFormat.Uchar);
+        var standardBytes = standard.JpegsaveBuffer(q: 88);
+
+        // PrepareAsync with 0 reads followed by Dispose must not run a dummy flush inference.
+        using (var prepared = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir))
+        {
+            await prepared.PrepareAsync();
+            Assert.Equal(0, prepared.ArenaShrinkCount);
+            prepared.Dispose();
+            Assert.Equal(0, prepared.ArenaShrinkCount);
+        }
+
+        // PrepareAsync with 0 reads followed by ReleaseIfIdle must not run a dummy flush inference.
+        using (var preparedIdle = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir))
+        {
+            await preparedIdle.PrepareAsync();
+            Assert.True(preparedIdle.ReleaseIfIdle(TimeSpan.Zero));
+            Assert.Equal(0, preparedIdle.ArenaShrinkCount);
+        }
+
+        // ShrinkArenaIfIdle followed by ReleaseIfIdle must flush once, not twice.
+        using var reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
+        Assert.NotNull(await reader.ReadAsync(standardBytes, 1, default));
+        Assert.True(reader.HasRetainedArena);
+        var shrinksAfterRead = reader.ArenaShrinkCount;
+
+        Assert.True(reader.ShrinkArenaIfIdle());
+        Assert.Equal(shrinksAfterRead + 1, reader.ArenaShrinkCount);
+        Assert.True(reader.LastFlushUsedCallerOwnedOutput);
+        Assert.False(reader.HasRetainedArena);
+
+        Assert.True(reader.ReleaseIfIdle(TimeSpan.Zero));
+        Assert.Equal(shrinksAfterRead + 1, reader.ArenaShrinkCount);
     }
 }

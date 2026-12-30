@@ -180,8 +180,11 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     private ArrayPool<float> _room = NewRoom();
 
     /// <summary>Instance-scoped scratch pools reused across restore, fill, and StillSeen passes and dropped on idle unload.</summary>
-    private volatile ScratchPools _scratch = new();
-    private long? _scratchUsed;
+    private readonly Lock _scratchSync = new();
+    private ScratchPools? _scratch;
+    private int _scratchActive;
+    private long _scratchLastUsed;
+    private bool _scratchDisposed;
 
     private static readonly float[] KnownFlag = [1f];
     private static readonly float[] UnknownFlag = [0f];
@@ -224,15 +227,9 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             }
 
             var scale = WatermarkCopies.Scale(width, height);
-            try
-            {
-                return Find(use.Session, scaled, scale, width, height, ref _input, _scratch, ct)
-                    .ConvertAll(f => f with { Patch = WatermarkPatch.Cut(scaled, f.Whole, scale) });
-            }
-            finally
-            {
-                _scratchUsed = Environment.TickCount64;
-            }
+            using var scratch = AcquireScratch();
+            return Find(use.Session, scaled, scale, width, height, ref _input, scratch.Pools, ct)
+                .ConvertAll(f => f with { Patch = WatermarkPatch.Cut(scaled, f.Whole, scale) });
         }
         finally
         {
@@ -269,7 +266,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
         const int size = JudgeWidth * JudgeHeight;
         var viewBytes = JudgeSizes.Length * 4 * size;
-        var pools = _scratch;
+        using var scratch = AcquireScratch();
+        var pools = scratch.Pools;
         var views = pools.Bytes.Rent(viewBytes);
         try
         {
@@ -288,7 +286,6 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         finally
         {
             pools.Bytes.Return(views);
-            _scratchUsed = Environment.TickCount64;
         }
     }
 
@@ -483,25 +480,19 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
 
         List<byte[]> Restored(Func<int, int, WatermarkSpot> spot)
         {
-            var pools = _scratch;
+            using var scratch = AcquireScratch();
+            var pools = scratch.Pools;
             var restored = new List<byte[]>();
-            try
+            foreach (var (rgb, width, height, x, y) in cutouts.Copies())
             {
-                foreach (var (rgb, width, height, x, y) in cutouts.Copies())
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var (hidden, touched) = Restore(restorer, rgb, width, Regions([spot(x, y)], width, height, LearnerContext)[0], pools);
-                    pools.Bools.Return(hidden);
-                    pools.Bools.Return(touched);
-                    restored.Add(rgb);
-                }
+                ct.ThrowIfCancellationRequested();
+                var (hidden, touched) = Restore(restorer, rgb, width, Regions([spot(x, y)], width, height, LearnerContext)[0], pools);
+                pools.Bools.Return(hidden);
+                pools.Bools.Return(touched);
+                restored.Add(rgb);
+            }
 
-                return restored;
-            }
-            finally
-            {
-                _scratchUsed = Environment.TickCount64;
-            }
+            return restored;
         }
 
         // A part the first estimate lacked comes out a little further each round. Its rim also comes and goes by a pixel, which is no growth.
@@ -575,7 +566,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         }
 
         // Known marks first and apart from the others: the restorer is told for a whole cut-out whether it gets one.
-        var pools = _scratch;
+        using var scratch = AcquireScratch();
+        var pools = scratch.Pools;
         var placed = Settle(rgb, width, height, spots);
         var changed = false;
         var again = new List<(Region Region, byte[] First)>();
@@ -671,8 +663,6 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
             {
                 pools.Bytes.Return(first);
             }
-
-            _scratchUsed = Environment.TickCount64;
         }
     }
 
@@ -1160,6 +1150,9 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
     }
 
     /// <summary>Adds the changed pixels on flat ground to <paramref name="hidden"/>, by the spread of the brightness in a window round each.</summary>
+    internal static void AddFlat(ReadOnlySpan<byte> rgb, int width, Region region, bool[] changed, bool[] hidden) =>
+        AddFlat(rgb, width, region, changed, hidden, new ScratchPools());
+
     private static void AddFlat(ReadOnlySpan<byte> rgb, int width, Region region, bool[] changed, bool[] hidden, ScratchPools pools)
     {
         var (w, h) = (region.Right - region.Left, region.Bottom - region.Top);
@@ -1176,6 +1169,8 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         {
             Span<long> sums = w <= 512 ? stackalloc long[w] : new long[w];
             Span<long> squares = w <= 512 ? stackalloc long[w] : new long[w];
+            sums.Clear();
+            squares.Clear();
             var rows = 0;
             for (var y = -Reach; y < h; y++)
             {
@@ -1525,12 +1520,14 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         }
 
         var modelsReleased = _judge.ReleaseIfIdle(idleFor) | _learner.ReleaseIfIdle(idleFor) | _restorer.ReleaseIfIdle(idleFor) | _filler.ReleaseIfIdle(idleFor);
-        if (_scratchUsed is { } scratchAt && Environment.TickCount64 - scratchAt >= idleFor.TotalMilliseconds
-            && !_detector.IsRunning && !_judge.IsRunning && !_learner.IsRunning && !_restorer.IsRunning && !_filler.IsRunning)
+        lock (_scratchSync)
         {
-            _scratch = new ScratchPools();
-            _scratchUsed = null;
-            released = true;
+            if (_scratch is not null && _scratchActive == 0 &&
+                Environment.TickCount64 - _scratchLastUsed >= idleFor.TotalMilliseconds)
+            {
+                _scratch = null;
+                released = true;
+            }
         }
 
         return released | modelsReleased;
@@ -1545,17 +1542,74 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         _learner.Dispose();
         _restorer.Dispose();
         _filler.Dispose();
-        _scratch = new ScratchPools();
-        _scratchUsed = null;
+        lock (_scratchSync)
+        {
+            _scratchDisposed = true;
+            if (_scratchActive == 0)
+            {
+                _scratch = null;
+            }
+        }
+    }
+
+    private ScratchLease AcquireScratch()
+    {
+        lock (_scratchSync)
+        {
+            if (_scratchDisposed)
+            {
+                return new ScratchLease(this, new ScratchPools(), tracked: false);
+            }
+
+            _scratch ??= new ScratchPools();
+            _scratchActive++;
+            return new ScratchLease(this, _scratch, tracked: true);
+        }
+    }
+
+    private void ReleaseScratch()
+    {
+        lock (_scratchSync)
+        {
+            _scratchLastUsed = Environment.TickCount64;
+            if (--_scratchActive == 0 && _scratchDisposed)
+            {
+                _scratch = null;
+            }
+        }
+    }
+
+    internal void ClearScratchForTest()
+    {
+        lock (_scratchSync)
+        {
+            if (_scratchActive == 0)
+            {
+                _scratch = null;
+            }
+        }
+    }
+
+    private readonly struct ScratchLease(WatermarkNet owner, ScratchPools pools, bool tracked) : IDisposable
+    {
+        public ScratchPools Pools => pools;
+
+        public void Dispose()
+        {
+            if (tracked)
+            {
+                owner.ReleaseScratch();
+            }
+        }
     }
 
     private sealed class ScratchPools
     {
         // Bounded instance-scoped pools dropped on idle unload so large restore buffers never pin
         // per-thread buckets inside ArrayPool<T>.Shared.
-        public ArrayPool<float> Floats { get; } = ArrayPool<float>.Create(1 << 22, 8);
-        public ArrayPool<byte> Bytes { get; } = ArrayPool<byte>.Create(1 << 22, 8);
-        public ArrayPool<bool> Bools { get; } = ArrayPool<bool>.Create(1 << 21, 8);
+        public ArrayPool<float> Floats { get; } = ArrayPool<float>.Create(1 << 22, 4);
+        public ArrayPool<byte> Bytes { get; } = ArrayPool<byte>.Create(1 << 22, 4);
+        public ArrayPool<bool> Bools { get; } = ArrayPool<bool>.Create(1 << 21, 4);
     }
 
     /// <summary>
@@ -1571,17 +1625,6 @@ public sealed class WatermarkNet(ILogger<WatermarkNet> logger, string folder) : 
         private long _lastUsed;
 
         public bool Failed { get; private set; }
-
-        public bool IsRunning
-        {
-            get
-            {
-                lock (_sync)
-                {
-                    return _running > 0;
-                }
-            }
-        }
 
         public Lease? Use()
         {

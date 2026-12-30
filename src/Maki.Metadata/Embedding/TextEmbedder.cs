@@ -55,6 +55,7 @@ public sealed class TextEmbedder(
     private readonly ReaderWriterLockSlim _sessionLock = new();
 
     private long _lastUsedTicks = DateTime.UtcNow.Ticks;
+    private long _sessionGeneration;
     private volatile InferenceSession? _session;
     private Tokenizer? _tokenizer;
     private bool _usesTokenTypeIds;
@@ -354,6 +355,7 @@ public sealed class TextEmbedder(
                 _tokenizer = null;
                 ActiveProvider = null;
                 DropMappedPages();
+                Interlocked.Increment(ref _sessionGeneration);
                 ClearRecent();
                 Interlocked.Exchange(ref _failedUntilTicks, 0);
                 logger.LogInformation("Text embedder reset; will reload on next use");
@@ -423,6 +425,7 @@ public sealed class TextEmbedder(
                 _tokenizer = null;
                 ActiveProvider = null;
                 DropMappedPages();
+                Interlocked.Increment(ref _sessionGeneration);
                 ClearRecent();
                 logger.LogInformation(
                     "Unloaded the text embedder after {Minutes:F0} idle minute(s); it reloads on next use",
@@ -595,6 +598,8 @@ public sealed class TextEmbedder(
         }
     }
 
+    internal Action? BeforeCacheInsertForTest { get; set; }
+
     /// <summary>Embeds one text, typically a search query.</summary>
     public float[] Embed(string text) => EmbedQueries([text])[0];
 
@@ -617,13 +622,17 @@ public sealed class TextEmbedder(
             }
         }
 
-        var fresh = EmbedBatch(texts);
+        var fresh = EmbedBatch(texts, out var generation);
+        BeforeCacheInsertForTest?.Invoke();
         lock (_recent)
         {
-            _recent.Enqueue((key, fresh));
-            if (_recent.Count > RememberedBatches)
+            if (Volatile.Read(ref _sessionGeneration) == generation)
             {
-                _recent.Dequeue();
+                _recent.Enqueue((key, fresh));
+                if (_recent.Count > RememberedBatches)
+                {
+                    _recent.Dequeue();
+                }
             }
         }
 
@@ -634,7 +643,9 @@ public sealed class TextEmbedder(
     internal static string BatchKey(IEnumerable<string> texts) => string.Concat(texts.Select(t => $"{t.Length}:{t}"));
 
     /// <summary>Embeds a batch in one forward pass; sequences are padded to the batch's longest.</summary>
-    public float[][] EmbedBatch(IReadOnlyList<string> texts)
+    public float[][] EmbedBatch(IReadOnlyList<string> texts) => EmbedBatch(texts, out _);
+
+    private float[][] EmbedBatch(IReadOnlyList<string> texts, out long generation)
     {
         // The read lock is what makes ReleaseIfIdle safe: the session cannot be disposed while any
         // pass holds it. Stamping on the way out rather than the way in means a long indexing pass
@@ -651,6 +662,7 @@ public sealed class TextEmbedder(
             {
                 if (_session is not null && _tokenizer is not null)
                 {
+                    generation = Volatile.Read(ref _sessionGeneration);
                     return EmbedBatchCore(texts);
                 }
             }

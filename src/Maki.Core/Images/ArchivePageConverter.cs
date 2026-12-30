@@ -90,6 +90,15 @@ public static class ArchivePageConverter
         string sourcePath, string targetPath, PageConversionSettings settings, CancellationToken ct) =>
         ConvertAsync(sourcePath, targetPath, settings, carried: null, ct);
 
+    /// <summary>
+    /// Converts the pages of <paramref name="sourcePath"/> into <paramref name="targetPath"/>.
+    /// When not splitting and the archive has at least six pages, stops early with
+    /// <see cref="ArchiveConversionOutcome.NotSmaller"/> as soon as written bytes already exceed
+    /// <c>sourceBytes * (1 - PageConversion.MinFileSaving)</c>. On an early bailout,
+    /// <see cref="ArchiveConversionResult.PagesConverted"/>, <see cref="ArchiveConversionResult.PagesKept"/>
+    /// and <see cref="ArchiveConversionResult.Skipped"/> reflect only the pages written before the bailout,
+    /// and <see cref="ArchiveConversionResult.ResultBytes"/> is 0.
+    /// </summary>
     /// <param name="carried">
     /// Pages the probe already evaluated (converted or rejected). One is reused as-is when an entry of that
     /// name has the same checksum and size, so the bytes it came from are the ones here; anything else is
@@ -243,6 +252,9 @@ public static class ArchivePageConverter
                 var lastSlotLimit = ImageWorkGate.ConversionLimit;
                 var lastSaturatesCores = false;
 
+                // Short archives (< 6 pages) finish in full so per-page skip counts stay complete and
+                // tiny-archive ZIP header overhead never triggers premature bailout; longer archives
+                // abort as soon as written bytes alone make MinFileSaving mathematically impossible.
                 var canBailNotSmaller = settings.SplitHeight is null && !settings.SplitOnly && order.Count >= 6;
 
                 async Task DrainHeadAsync()
@@ -685,7 +697,8 @@ public static class ArchivePageConverter
         (await ProbePagesAsync(path, settings, ct)).Worth;
 
     /// <summary>
-    /// <see cref="ProbeAsync"/>, keeping the pages it converted so the full pass does not encode them again.
+    /// <see cref="ProbeAsync"/>, keeping both the pages it converted and any it rejected so the full
+    /// pass does not encode them again.
     /// </summary>
     public static async Task<ArchiveProbe> ProbePagesAsync(string path, PageConversionSettings settings, CancellationToken ct)
     {
@@ -704,13 +717,12 @@ public static class ArchivePageConverter
                     return new ArchiveProbe(false, []);
                 }
 
-                picked = MiddleEntries(zip, 3, ct);
+                picked = MiddleEntries(zip, 2, ct);
             }
 
             try
             {
-                var (worth, kept, rejected) = await ProbePickedCoreAsync(picked, settings, ct);
-                return worth ? new ArchiveProbe(true, kept, rejected) : new ArchiveProbe(false, []);
+                return await ProbePickedCoreAsync(picked, settings, ct);
             }
             finally
             {
@@ -725,58 +737,47 @@ public static class ArchivePageConverter
     }
 
     /// <summary>
-    /// Encodes the first two picked pages in parallel via <see cref="Task.WhenAll"/>. When both convert or
-    /// the single converting page already clears <see cref="PageConversion.MinFileSaving"/> across all three
-    /// candidates, returns immediately carrying both converted and rejected decisions; when neither converts,
-    /// stops immediately; only when one barely passes and one fails does it encode the third tie-breaker page.
+    /// Encodes up to two picked middle pages in parallel via <see cref="Task.WhenAll"/> and returns
+    /// <see cref="ArchiveProbe.Worth"/> true when any picked page converts, carrying both converted
+    /// and rejected decisions so the full pass never encodes a probed page twice.
     /// </summary>
-    private static async Task<(bool Worth, List<ProbedPage> Kept, List<ProbedPage> Rejected)> ProbePickedCoreAsync(
+    private static async Task<ArchiveProbe> ProbePickedCoreAsync(
         List<MiddleEntry> picked, PageConversionSettings settings, CancellationToken ct)
     {
         if (picked.Count == 0)
         {
-            return (true, [], []);
+            return ArchiveProbe.Run;
         }
 
-        var initialCount = Math.Min(2, picked.Count);
-        var initialInputBytes = 0L;
-        for (var i = 0; i < initialCount; i++)
-        {
-            initialInputBytes += picked[i].Length;
-        }
-
-        Task<PageConversion.Page> EncodeOne(MiddleEntry entry, CancellationToken token) => Task.Run(() =>
-        {
-            var weight = PageConversion.WeightOf(entry.Buffer.Span, entry.Extension, settings, entry.Buffer.OpenRead);
-            var jxlThreads = ImageWorkGate.JxlThreadsFor(weight, background: true);
-            return ImageWorkGate.RunConversionAsync(
-                () =>
-                {
-                    NotifyPageEncode(entry.Name);
-                    return PageConversion.ConvertSpan(
-                        entry.Buffer.Span, entry.Buffer.OpenRead, entry.Extension, settings, jxlThreads);
-                },
-                weight, token, background: true);
-        }, token);
-
-        var initialTasks = new Task<PageConversion.Page>[initialCount];
-        for (var i = 0; i < initialCount; i++)
-        {
-            initialTasks[i] = EncodeOne(picked[i], ct);
-        }
-
-        var initialResults = await Task.WhenAll(initialTasks);
-        var kept = new List<ProbedPage>(picked.Count);
-        var rejected = new List<ProbedPage>(picked.Count);
-        var savedBytes = 0L;
-        for (var i = 0; i < initialCount; i++)
+        var tasks = new Task<PageConversion.Page>[picked.Count];
+        for (var i = 0; i < picked.Count; i++)
         {
             var entry = picked[i];
-            var page = initialResults[i];
+            tasks[i] = Task.Run(() =>
+            {
+                var weight = PageConversion.WeightOf(entry.Buffer.Span, entry.Extension, settings, entry.Buffer.OpenRead);
+                var jxlThreads = ImageWorkGate.JxlThreadsFor(weight, background: true);
+                return ImageWorkGate.RunConversionAsync(
+                    () =>
+                    {
+                        NotifyPageEncode(entry.Name);
+                        return PageConversion.ConvertSpan(
+                            entry.Buffer.Span, entry.Buffer.OpenRead, entry.Extension, settings, jxlThreads);
+                    },
+                    weight, ct, background: true);
+            }, ct);
+        }
+
+        var results = await Task.WhenAll(tasks);
+        var kept = new List<ProbedPage>(picked.Count);
+        var rejected = new List<ProbedPage>(picked.Count);
+        for (var i = 0; i < picked.Count; i++)
+        {
+            var entry = picked[i];
+            var page = results[i];
             if (page.Converted)
             {
                 kept.Add(new ProbedPage(entry.Name, entry.Crc32, entry.Length, page));
-                savedBytes += entry.Length - page.Bytes.Length;
             }
             else
             {
@@ -784,34 +785,7 @@ public static class ArchivePageConverter
             }
         }
 
-        if (kept.Count == 0)
-        {
-            return (false, [], rejected);
-        }
-
-        if (kept.Count == initialCount || picked.Count < 3)
-        {
-            return (true, kept, rejected);
-        }
-
-        // If the single converting page already saves >= MinFileSaving across all 3 candidates,
-        // the outcome is guaranteed true even if the 3rd page failed, so skip the serial tie-breaker.
-        var totalInputBytes = initialInputBytes + picked[2].Length;
-        if (savedBytes >= totalInputBytes * PageConversion.MinFileSaving)
-        {
-            return (true, kept, rejected);
-        }
-
-        var third = picked[2];
-        var thirdPage = await EncodeOne(third, ct);
-        if (thirdPage.Converted)
-        {
-            kept.Add(new ProbedPage(third.Name, third.Crc32, third.Length, thirdPage));
-            return (true, kept, rejected);
-        }
-
-        rejected.Add(new ProbedPage(third.Name, third.Crc32, third.Length, thirdPage));
-        return (false, kept, rejected);
+        return kept.Count > 0 ? new ArchiveProbe(true, kept, rejected) : new ArchiveProbe(false, []);
     }
 
     /// <summary>
