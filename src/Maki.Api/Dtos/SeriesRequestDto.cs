@@ -97,6 +97,9 @@ public record ApproveSeriesRequestBody(
 
 public record RejectSeriesRequestBody(string? Note = null);
 
+/// <summary>What a no says for each ready-made reason, before the admin changes it.</summary>
+public record RequestReasonsDto(string OnlyRaws, string NoRoom, string NotForUs, string HaveIt);
+
 /// <summary>
 /// An admin narrowing (or widening) what a pending request asks for — "1 to latest" trimmed to the
 /// first ten. Both bounds are sent every time, so clearing one back to "unbounded" is expressible;

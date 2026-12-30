@@ -82,6 +82,11 @@ public class SeriesRequestsController(
             .Take(500)
             .ToListAsync(ct);
 
+        if (IsAdmin)
+        {
+            await AnnounceReturnedAsync(ct);
+        }
+
         return Ok(await WithTrackAsync(await ToDtosAsync(rows, ct), ct));
     }
 
@@ -129,14 +134,16 @@ public class SeriesRequestsController(
             .ToList());
     }
 
-    /// <summary>Pending count for the nav badge. Cheap enough to poll; admin-only, like the page.</summary>
+    /// <summary>What waits for an answer now, for the nav badge. Cheap enough to poll; admin-only, like the page.</summary>
     [Authorize(Policy = Policies.Admin)]
     [HttpGet("pendingcount")]
     public async Task<IActionResult> PendingCount(CancellationToken ct)
     {
+        await AnnounceReturnedAsync(ct);
+        var now = DateTime.UtcNow;
         var count = await db.SeriesRequests
             .IgnoreQueryFilters()
-            .CountAsync(r => r.Status == SeriesRequestStatus.Pending, ct);
+            .CountAsync(r => r.Status == SeriesRequestStatus.Pending && (r.ReturnsAt == null || r.ReturnsAt <= now), ct);
 
         return Ok(new { count });
     }
@@ -328,7 +335,7 @@ public class SeriesRequestsController(
         inbox.Raise(InboxEventType.RequestEdited, new InboxMessage(
                 Key: "inbox.request.edited",
                 Params: InboxMessage.Args(new { title = edited.Title, range = RangeKey(start, end), start = ChapterLabel(start), end = ChapterLabel(end) }),
-                Url: "/requests"),
+                Url: PageOf(id)),
             InboxAudience.Request(edited.Id));
         await TellPeopleAsync(id);
 
@@ -473,6 +480,7 @@ public class SeriesRequestsController(
 
             request.Status = SeriesRequestStatus.Approved;
             request.ApprovalClaimedAtUtc = null;
+            request.ReturnsAt = null;
             request.QueuedCount = queued;
             request.ResolvedAt = DateTime.UtcNow;
             request.ResolvedByUserId = currentUser.UserId;
@@ -605,6 +613,7 @@ public class SeriesRequestsController(
             .Where(r => r.Id == id && r.Status == SeriesRequestStatus.Pending)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(r => r.Status, SeriesRequestStatus.Rejected)
+                .SetProperty(r => r.ReturnsAt, (DateTime?)null)
                 .SetProperty(r => r.ResolvedAt, resolvedAt)
                 .SetProperty(r => r.ResolvedByUserId, currentUser.UserId)
                 .SetProperty(r => r.ResolutionNote, note), ct);
@@ -621,6 +630,127 @@ public class SeriesRequestsController(
 
         return Ok((await ToDtosAsync([request], ct))[0]);
     }
+
+    /// <summary>
+    /// Keeps a request for later: it stays open for whoever asked, leaves the admins' list, and is back on it
+    /// after a month. Until its return is announced, <see cref="SeriesRequest.ResolvedByUserId"/> names the
+    /// admin who kept it.
+    /// </summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPost("{id:int}/later")]
+    public Task<IActionResult> KeepForLater(int id, CancellationToken ct) =>
+        SetReturnAsync(id, DateTime.UtcNow.AddMonths(1), currentUser.UserId, ct);
+
+    /// <summary>Puts a request kept for later back on the list at once.</summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpDelete("{id:int}/later")]
+    public Task<IActionResult> DecideNow(int id, CancellationToken ct) => SetReturnAsync(id, null, null, ct);
+
+    private async Task<IActionResult> SetReturnAsync(int id, DateTime? returnsAt, int? keptBy, CancellationToken ct)
+    {
+        // Conditional like Reject: an approval that finishes in between must not be left with a return date.
+        var affected = await db.SeriesRequests.IgnoreQueryFilters()
+            .Where(r => r.Id == id && r.Status == SeriesRequestStatus.Pending)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(r => r.ReturnsAt, returnsAt)
+                .SetProperty(r => r.ResolvedByUserId, keptBy), ct);
+        var request = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (request is null)
+        {
+            return NotFound();
+        }
+
+        if (affected != 1)
+        {
+            return await ResolveClaimConflictAsync(id, ct);
+        }
+
+        await TellPeopleAsync(id);
+        return Ok((await ToDtosAsync([request], ct))[0]);
+    }
+
+    /// <summary>
+    /// Tells the admins about each request whose month is over. No job looks for them: the list and the nav
+    /// badge do when an admin's app asks. Clearing the admin who kept it is the claim, so it is told once.
+    /// </summary>
+    private async Task AnnounceReturnedAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var returned = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.Status == SeriesRequestStatus.Pending && r.ReturnsAt <= now && r.ResolvedByUserId != null)
+            .Select(r => new
+            {
+                r.Id,
+                r.Title,
+                User = db.Users.Where(u => u.Id == r.UserId).Select(u => u.DisplayName ?? u.UserName).FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+        foreach (var request in returned)
+        {
+            var claimed = await db.SeriesRequests.IgnoreQueryFilters()
+                .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Pending && r.ReturnsAt <= now &&
+                            r.ResolvedByUserId != null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.ResolvedByUserId, (int?)null), ct);
+            if (claimed == 1)
+            {
+                inbox.Raise(InboxEventType.RequestSubmitted, new InboxMessage(
+                        Key: "inbox.request.returned",
+                        Params: InboxMessage.Args(new { user = request.User ?? string.Empty, title = request.Title }),
+                        Url: PageOf(request.Id)),
+                    InboxAudience.Admins);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The sentences the four reasons for a no start from, in the language of whoever asked first. The admin
+    /// can change them before they are sent.
+    /// </summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpGet("{id:int}/reasons")]
+    public async Task<IActionResult> Reasons(int id, CancellationToken ct)
+    {
+        var userId = await db.SeriesRequests.IgnoreQueryFilters()
+            .Where(r => r.Id == id).Select(r => (int?)r.UserId).FirstOrDefaultAsync(ct);
+        if (userId is null)
+        {
+            return NotFound();
+        }
+
+        var locale = await locales.ResolveAsync(userId.Value, ct);
+        return Ok(new RequestReasonsDto(
+            localizer.GetFor(locale, "inbox.request.reason.onlyRaws"),
+            localizer.GetFor(locale, "inbox.request.reason.noRoom"),
+            localizer.GetFor(locale, "inbox.request.reason.notForUs"),
+            localizer.GetFor(locale, "error.requests.alreadyInLibrary")));
+    }
+
+    /// <summary>
+    /// How many chapters a yes would queue, by request, for the open ones whose series is in the library: the
+    /// same chapters <see cref="QueueRangeAsync"/> takes, unwanted ones included, without those on their way.
+    /// </summary>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpGet("missing")]
+    public async Task<IActionResult> Missing(CancellationToken ct)
+    {
+        var missing = await (
+                from r in db.SeriesRequests.IgnoreQueryFilters()
+                join c in db.Chapters.IgnoreQueryFilters() on r.SeriesId equals c.SeriesId
+                where r.Status == SeriesRequestStatus.Pending && c.ChapterFileId == null &&
+                      ((r.ChapterStart == null && r.ChapterEnd == null) ||
+                       (c.Number != null &&
+                        (r.ChapterStart == null || c.Number >= r.ChapterStart) &&
+                        (r.ChapterEnd == null || c.Number <= r.ChapterEnd))) &&
+                      !db.DownloadQueue.Any(q => q.ActiveChapterId == c.Id)
+                group c by r.Id
+                into g
+                select new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        return Ok(missing);
+    }
+
+    /// <summary>The Requests page, opened on this one.</summary>
+    internal static string PageOf(int requestId) => $"/requests?request={requestId}";
 
     /// <summary>
     /// A requester taking themselves off a pending request, which goes when nobody else is on it, or an
@@ -743,6 +873,7 @@ public class SeriesRequestsController(
     {
         request.Status = SeriesRequestStatus.Approved;
         request.ApprovalClaimedAtUtc = null;
+        request.ReturnsAt = null;
         request.QueuedCount = 0;
         request.ResolvedAt = DateTime.UtcNow;
         request.ResolvedByUserId = currentUser.UserId;
@@ -779,6 +910,15 @@ public class SeriesRequestsController(
             ? queued > 0 ? "inbox.request.approvedQueued" : "inbox.request.approvedInLibrary"
             : "inbox.request.declined";
 
+        // Somebody on the request may not have the folder the series went to. The page says so, the
+        // series would be a dead end.
+        var opensSeries = approved && request.SeriesId is not null && !await db.SeriesRequestPeople
+            .IgnoreQueryFilters()
+            .Where(p => p.RequestId == request.Id)
+            .Join(db.Users, p => p.UserId, u => u.Id, (_, u) => u)
+            .AnyAsync(u => !u.AllRootFolders && !db.UserRootFolders.Any(g => g.UserId == u.Id &&
+                db.Series.IgnoreQueryFilters().Any(s => s.Id == request.SeriesId && s.RootFolderId == g.RootFolderId)), ct);
+
         inbox.Raise(
             approved ? InboxEventType.RequestApproved : InboxEventType.RequestRejected,
             new InboxMessage(
@@ -791,7 +931,7 @@ public class SeriesRequestsController(
                 }),
                 Level: approved ? NotificationLevel.Info : NotificationLevel.Warning,
                 SeriesId: approved ? request.SeriesId : null,
-                Url: approved && request.SeriesId is { } sid ? $"/series/{sid}" : "/requests"),
+                Url: opensSeries ? $"/series/{request.SeriesId}" : PageOf(request.Id)),
             InboxAudience.Request(request.Id));
         await TellPeopleAsync(request.Id);
 
@@ -875,14 +1015,14 @@ public class SeriesRequestsController(
         var seriesIds = rows.Select(r => r.SeriesId).OfType<int>().Distinct().ToList();
         var catalogueIds = await db.Series.AsNoTracking()
             .Where(s => seriesIds.Contains(s.Id))
-            .Select(s => new { s.Id, s.MangaBakaId })
-            .ToDictionaryAsync(s => s.Id, s => (long?)s.MangaBakaId, ct);
+            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh })
+            .ToDictionaryAsync(s => s.Id, ct);
         var chapters = await ChaptersAsync(requestIds, [.. catalogueIds.Keys], ct);
 
         long? CatalogueId(SeriesRequest r) =>
             long.TryParse(r.MetadataProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
                 ? id
-                : r.SeriesId is int seriesId ? catalogueIds.GetValueOrDefault(seriesId) : null;
+                : r.SeriesId is int seriesId ? catalogueIds.GetValueOrDefault(seriesId)?.MangaBakaId : null;
         var facts = await FactsAsync([.. rows.Select(CatalogueId).OfType<long>().Distinct()], ct);
 
         return [.. rows.Select(r =>
@@ -902,7 +1042,10 @@ public class SeriesRequestsController(
                 r.MetadataProviderId,
                 r.SeriesId,
                 r.Title,
-                r.CoverUrl,
+                // A request for chapters has no cover of its own.
+                r.CoverUrl ?? (r.SeriesId is int inLibrary && catalogueIds.TryGetValue(inLibrary, out var series)
+                    ? SeriesDto.CoverUrlFor(inLibrary, series.CoverPath, series.LastMetadataRefresh)
+                    : null),
                 r.Year,
                 r.ChapterStart,
                 r.ChapterEnd,

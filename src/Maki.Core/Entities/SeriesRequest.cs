@@ -88,7 +88,11 @@ public class SeriesRequest : IUserOwned
 
     public DateTime Created { get; set; }
 
-    /// <summary>When a request an admin kept for later comes back to be decided. Null for any other.</summary>
+    /// <summary>
+    /// When a request an admin kept for later comes back to be decided. Null for any other. Stays set once it
+    /// is back, until somebody answers. <see cref="ResolvedByUserId"/> holds who kept it until the admins are
+    /// told of its return.
+    /// </summary>
     public DateTime? ReturnsAt { get; set; }
 
     /// <summary>

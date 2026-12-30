@@ -5,6 +5,7 @@ using Maki.Api.Hubs;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Inbox;
 using Maki.Core.Metadata;
 using Maki.Core.Security;
 using Maki.Core.Sources;
@@ -1442,6 +1443,116 @@ public class SeriesRequestsControllerTests : IDisposable
         public override Task SeriesRequested(int requestId, string title, string requestedBy) => Task.CompletedTask;
 
         public override Task RequestChanged(int requestId, IEnumerable<int> userIds) => Task.CompletedTask;
+    }
+
+    /// <summary>Somebody on it may not have the folder, and the series would be a dead end for them.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_yes_leads_to_the_series_only_when_everybody_who_asked_can_open_it(bool allFolders)
+    {
+        var second = _db.SeedUser("second", MakiPermission.None, allFolders);
+        var seriesId = _db.SeedSeries(configure: s => s.MangaBakaId = 555);
+        var id = SeedShared("555", (_reader, null), (second, null));
+
+        await AsAdmin().Approve(id, new ApproveSeriesRequestBody(), default);
+
+        var raised = Assert.Single(_inbox.Raised, r => r.Type == InboxEventType.RequestApproved);
+        Assert.Equal(allFolders ? $"/series/{seriesId}" : $"/requests?request={id}", raised.Message.Url);
+    }
+
+    [Fact]
+    public async Task A_request_for_chapters_shows_the_cover_of_its_series()
+    {
+        var seriesId = SeedSeriesWithChapters(1m, 2m);
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == seriesId).CoverPath = "cover.jpg";
+            db.SaveChanges();
+        }
+
+        var created = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("Chapters", SeriesId: seriesId), default));
+
+        Assert.NotNull(created.CoverUrl);
+    }
+
+    // ---- keeping for later ----
+
+    private void SetReturn(int id, DateTime at)
+    {
+        using var db = _db.NewContext();
+        db.SeriesRequests.Single(r => r.Id == id).ReturnsAt = at;
+        db.SaveChanges();
+    }
+
+    private async Task<int> CountAsync() =>
+        (int)Body<object>(await AsAdmin().PendingCount(default)).GetType().GetProperty("count")!
+            .GetValue(Body<object>(await AsAdmin().PendingCount(default)))!;
+
+    [Fact]
+    public async Task A_request_kept_for_later_comes_back_once_and_tells_the_admins_once()
+    {
+        var id = SeedShared("1", (_reader, null));
+        SeedShared("2", (_reader, null));
+
+        var kept = Body<SeriesRequestDto>(await AsAdmin().KeepForLater(id, default));
+
+        Assert.Equal(("Pending", "admin"), (kept.Status, kept.ResolvedBy));
+        Assert.Contains(_events.Changed, c => c.Id == id && c.People.SequenceEqual([_reader]));
+        Assert.True(kept.ReturnsAt > DateTime.UtcNow.AddDays(27));
+        Assert.Equal(1, await CountAsync());
+        Assert.Empty(_inbox.Raised);
+
+        SetReturn(id, DateTime.UtcNow.AddMinutes(-1));
+        // The badge finds it, and neither the badge nor the list tells of it again.
+        Assert.Equal(2, await CountAsync());
+        var back = Body<List<SeriesRequestDto>>(await AsAdmin().List(ct: default)).Single(r => r.Id == id);
+
+        Assert.NotNull(back.ReturnsAt);
+        var raised = Assert.Single(_inbox.Raised);
+        Assert.Equal((InboxEventType.RequestSubmitted, "inbox.request.returned", $"/requests?request={id}"),
+            (raised.Type, raised.Message.Key, raised.Message.Url));
+        Assert.Equal(InboxAudienceKind.Admins, raised.Audience.Kind);
+    }
+
+    [Fact]
+    public async Task An_answer_ends_keeping_for_later_and_an_answered_request_is_not_kept()
+    {
+        var decided = SeedShared("1", (_reader, null));
+        var refused = SeedShared("2", (_reader, null));
+        await AsAdmin().KeepForLater(decided, default);
+        await AsAdmin().KeepForLater(refused, default);
+
+        Assert.Null(Body<SeriesRequestDto>(await AsAdmin().DecideNow(decided, default)).ReturnsAt);
+        Assert.Null(Body<SeriesRequestDto>(await AsAdmin().Reject(refused, new RejectSeriesRequestBody(), default)).ReturnsAt);
+        // The other admin was first.
+        Assert.IsType<ConflictObjectResult>(await AsAdmin().KeepForLater(refused, default));
+        Assert.IsType<NotFoundResult>(await AsAdmin().KeepForLater(9999, default));
+
+        using var db = _db.NewContext();
+        Assert.Equal(SeriesRequestStatus.Rejected, db.SeriesRequests.Single(r => r.Id == refused).Status);
+        Assert.Null(db.SeriesRequests.Single(r => r.Id == refused).ReturnsAt);
+    }
+
+    [Fact]
+    public async Task What_a_yes_would_queue_is_what_it_queues()
+    {
+        var seriesId = SeedSeriesWithChapters(1m, 2m, 3m, 4m, 5m, 6m);
+        Stock(seriesId, onDisk: [2m], queued: [3m]);
+        using (var db = _db.NewContext())
+        {
+            // Nobody wanted it yet, which is why somebody asks.
+            db.Chapters.Single(c => c.Number == 4m).Wanted = false;
+            db.SaveChanges();
+        }
+
+        var created = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("Chapters", SeriesId: seriesId, ChapterStart: 2, ChapterEnd: 5), default));
+
+        Assert.Equal(2, Body<Dictionary<int, int>>(await AsAdmin().Missing(default))[created.Id]);
+        Assert.Equal(2, Body<SeriesRequestDto>(
+            await AsAdmin().Approve(created.Id, new ApproveSeriesRequestBody(), default)).QueuedCount);
     }
 
     // ---- what the list knows ----

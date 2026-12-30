@@ -56,21 +56,24 @@ export function TimelinePanel({
     openDay(key)
     jumpToDiary({ smooth: true, focus: true })
   }
+  const bothFilled = !timelineIsEmpty(bars, 'chapters') && !timelineIsEmpty(bars, 'time')
   const opens = months ? onMonth !== undefined : summary?.enabled === true
   return (
     <Panel p="md">
       <Group justify="space-between" align="flex-start" className="panel-title-row">
         <PanelTitle icon={IconCalendarStats}>{timelineTitle}</PanelTitle>
-        <SegmentedControl
-          aria-label={timelineTitle}
-          size="xs"
-          value={metric}
-          onChange={(v) => onMetric(v as TimelineMetric)}
-          data={[
-            { value: 'chapters', label: t`Chapters` },
-            { value: 'time', label: t`Time` },
-          ]}
-        />
+        {bothFilled && (
+          <SegmentedControl
+            aria-label={timelineTitle}
+            size="xs"
+            value={metric}
+            onChange={(v) => onMetric(v as TimelineMetric)}
+            data={[
+              { value: 'chapters', label: t`Chapters` },
+              { value: 'time', label: t`Time` },
+            ]}
+          />
+        )}
       </Group>
       {timelineIsEmpty(bars, metric) ? (
         <EmptyState

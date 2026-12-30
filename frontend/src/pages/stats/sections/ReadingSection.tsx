@@ -69,6 +69,7 @@ export default function ReadingSection({
   windowLabel,
   earliestYear,
   onRange,
+  onMonth,
 }: StatsSectionProps) {
   const { t } = useLingui()
   const [pickedMetric, setMetric] = useState<TimelineMetric | null>(null)
@@ -175,7 +176,8 @@ export default function ReadingSection({
   const bars = timelineBars(range, activity.timeline)
   const noChapters = timelineIsEmpty(bars, 'chapters')
   const noTime = timelineIsEmpty(bars, 'time')
-  const metric = pickedMetric ?? (noChapters && !noTime ? 'time' : 'chapters')
+  // With one of the two empty the panel has no switch, so what was picked before must not stay.
+  const metric = noTime ? 'chapters' : noChapters ? 'time' : (pickedMetric ?? 'chapters')
   const standingPhase = listState(standingQuery)
   const own = userId === undefined
   const standingFailed = (title: string) =>
@@ -217,6 +219,9 @@ export default function ReadingSection({
                 onMetric={setMetric}
                 totals={activity.totals}
                 windowLabel={windowLabel}
+                range={range}
+                userId={userId}
+                onMonth={onMonth}
               />
             )}
             <FinishNext
@@ -228,7 +233,7 @@ export default function ReadingSection({
             <ReadingFeed activity={activity} asked={feedAsked} />
           </>
         )}
-        {/* The shelf of past Rewinds (`RewindShelf`) goes here, last in both cases. */}
+        <RewindShelf userId={userId} />
       </Stack>
     </>
   )

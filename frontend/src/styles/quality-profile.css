@@ -13,8 +13,10 @@
   position: sticky;
   top: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
+  overflow-wrap: anywhere;
   padding: var(--mantine-spacing-md);
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);

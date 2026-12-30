@@ -642,6 +642,9 @@ public sealed class NeedsYouServiceTests : IDisposable
         Seed(Request("Newer", SeriesRequestStatus.Pending, 1), Request("Oldest", SeriesRequestStatus.Pending, 9),
             Request("Cut short", SeriesRequestStatus.Processing, 5, Now.AddHours(-2)),
             Request("Being approved", SeriesRequestStatus.Processing, 5, Now), Request("Done", SeriesRequestStatus.Approved, 20));
+        var later = Request("Kept for later", SeriesRequestStatus.Pending, 30);
+        later.ReturnsAt = Now.AddDays(1);
+        Seed(later);
 
         var entry = Assert.Single(await ListAsync());
 

@@ -44,7 +44,7 @@ export interface SeriesRequest {
   /** What the requester originally asked for; null unless `editedAt` is set. */
   originalChapterStart: number | null
   originalChapterEnd: number | null
-  /** When a request kept for later comes back. Null for any other. */
+  /** When a request kept for later comes back, or came back. `resolvedBy` is who kept it, until it is back. Null for any other. */
   returnsAt: string | null
   /** This and the next four are the local catalogue's. Null without it, or when it lacks the series. */
   type: string | null
@@ -157,7 +157,7 @@ export function useEditSeriesRequest() {
       chapterStart: number | null
       chapterEnd: number | null
     }) => apiPut<SeriesRequest>(`/requests/${id}`, body),
-    { invalidates: ['requests'] },
+    { invalidates: ['requests'], meta: { silent: true } },
   )
 }
 
@@ -173,10 +173,12 @@ export function useApproveSeriesRequest() {
       monitorNewItems?: string
       note?: string | null
     }) => apiPost<SeriesRequest>(`/requests/${id}/approve`, body),
+    // The card says what went wrong, where it was pressed.
+    meta: { silent: true },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['requests'] })
       // Approving adds a series and queues chapters, both of which other pages are showing.
-      invalidateKeys(queryClient, ['series', 'queue', 'queue-summary'])
+      invalidateKeys(queryClient, ['series', 'queue', 'queue-summary', 'needs-you'])
     },
   })
 }
@@ -185,12 +187,12 @@ export function useRejectSeriesRequest() {
   return useApiMutation(
     ({ id, note }: { id: number; note?: string | null }) =>
       apiPost<SeriesRequest>(`/requests/${id}/reject`, { note }),
-    { invalidates: ['requests'] },
+    { invalidates: ['requests', 'needs-you'], meta: { silent: true } },
   )
 }
 
 export function useDeleteSeriesRequest() {
-  return useApiMutation(takeBackRequest, { invalidates: ['requests'] })
+  return useApiMutation(takeBackRequest, { invalidates: ['requests', 'needs-you'] })
 }
 
 /**
@@ -218,4 +220,39 @@ export function chapterRangeInline(start: number | null, end: number | null): st
   if (start != null && end != null) return start === end ? t`ch. ${start}` : t`ch. ${start}–${end}`
   if (start != null) return t`ch. ${start} onwards`
   return t`up to ch. ${end!}`
+}
+
+/** Whether an admin's change of the range still stands. One can also be put back. */
+export const isAdjusted = (r: SeriesRequest): boolean =>
+  r.editedAt !== null && (r.originalChapterStart !== r.chapterStart || r.originalChapterEnd !== r.chapterEnd)
+
+/* --- Deciding (admins) ----------------------------------------------------- */
+
+/** What a no says for each ready-made reason, in the language of whoever asked first. */
+export interface RequestReasons {
+  onlyRaws: string
+  noRoom: string
+  notForUs: string
+  haveIt: string
+}
+
+export function useRequestReasons(id: number, enabled: boolean) {
+  return useApiQuery<RequestReasons>(['requests', 'reasons', id], `/requests/${id}/reasons`, {
+    enabled,
+    staleTime: 300_000,
+  })
+}
+
+/** How many chapters a yes would queue, by request id. Only open requests whose series is in the library. */
+export function useRequestsMissing() {
+  return useApiQuery<Record<string, number>>(['requests', 'missing'], '/requests/missing')
+}
+
+/** Takes a request off the list for a month, or with `keep` false puts it back on it. */
+export function useKeepSeriesRequest() {
+  return useApiMutation(
+    ({ id, keep }: { id: number; keep: boolean }) =>
+      keep ? apiPost<SeriesRequest>(`/requests/${id}/later`) : apiDelete<SeriesRequest>(`/requests/${id}/later`),
+    { invalidates: ['requests', 'needs-you'], meta: { silent: true } },
+  )
 }

@@ -57,6 +57,11 @@ export const pendingRequests: SeriesRequest[] = [
     title: 'Starlit Ferry',
     coverUrl: cover('Starlit Ferry'),
     note: 'A friend recommended this one.\nIt has a short run, so it should be quick to fetch.',
+    type: 'manga',
+    publicationStatus: 'Completed',
+    chapterCount: 220,
+    synopsis:
+      'The last ferry of the night crosses a lake that is on no map. Its pilot takes one passenger at a time, and each of them pays with something they had forgotten they owned. When a girl boards with nothing to give, the pilot has to decide what the crossing is worth, and what waits on the far shore.',
   }),
   request(2, {
     kind: 'Chapters',
@@ -216,6 +221,9 @@ export const followedRequests: SeriesRequest[] = [
   }),
 ]
 
+const find = (id: unknown) => allRequests.find((r) => r.id === Number(id)) ?? pendingRequests[0]
+const inAMonth = () => new Date(Date.now() + 30 * 86_400_000).toISOString()
+
 export const requestsHandlers = [
   http.get(api('/requests/asked'), () => HttpResponse.json([])),
   http.get(api('/requests'), ({ request: req }) =>
@@ -234,16 +242,27 @@ export const requestsHandlers = [
   }),
   http.put(api('/requests/:id'), async ({ request: req, params }) => {
     const body = (await req.json()) as { chapterStart: number | null; chapterEnd: number | null }
-    const found = allRequests.find((r) => r.id === Number(params.id)) ?? pendingRequests[0]
+    const found = find(params.id)
     return HttpResponse.json({ ...found, ...body, editedAt: hoursAgo(0), editedBy: 'Maki' })
   }),
+  http.get(api('/requests/missing'), () => HttpResponse.json({ 2: 18, 4: 0 })),
+  http.get(api('/requests/:id/reasons'), () =>
+    HttpResponse.json({
+      onlyRaws: 'Only the raws exist so far. Ask again when it is translated.',
+      noRoom: 'There is no room for it right now.',
+      notForUs: "It doesn't fit this library.",
+      haveIt: 'This series is already in the library.',
+    }),
+  ),
+  http.post(api('/requests/:id/later'), ({ params }) => HttpResponse.json({ ...find(params.id), returnsAt: inAMonth() })),
+  http.delete(api('/requests/:id/later'), ({ params }) => HttpResponse.json({ ...find(params.id), returnsAt: null })),
   http.post(api('/requests/:id/approve'), ({ params }) => {
-    const found = allRequests.find((r) => r.id === Number(params.id)) ?? pendingRequests[0]
-    return HttpResponse.json({ ...found, status: 'Approved', resolvedBy: 'Maki', queuedCount: 24 })
+    const found = find(params.id)
+    return HttpResponse.json({ ...found, status: 'Approved', resolvedBy: 'Maki', resolvedAt: hoursAgo(0), queuedCount: 24 })
   }),
   http.post(api('/requests/:id/reject'), ({ params }) => {
-    const found = allRequests.find((r) => r.id === Number(params.id)) ?? pendingRequests[0]
-    return HttpResponse.json({ ...found, status: 'Rejected', resolvedBy: 'Maki' })
+    const found = find(params.id)
+    return HttpResponse.json({ ...found, status: 'Rejected', resolvedBy: 'Maki', resolvedAt: hoursAgo(0) })
   }),
   http.delete(api('/requests/:id'), () => new HttpResponse(null, { status: 204 })),
 ]

@@ -208,7 +208,7 @@ public class SeriesRequestSubmitter(
         inbox.Raise(InboxEventType.RequestSubmitted, new InboxMessage(
                 Key: "inbox.request.submitted",
                 Params: InboxMessage.Args(new { user = userName, title = request.Title }),
-                Url: "/requests"),
+                Url: Controllers.SeriesRequestsController.PageOf(request.Id)),
             InboxAudience.Admins);
 
         var locale = await locales.DefaultAsync(ct);

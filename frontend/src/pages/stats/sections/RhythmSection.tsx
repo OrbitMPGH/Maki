@@ -108,11 +108,14 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   // The diary counts chapters, not time, so it shows even when nothing was timed, and an empty
   // year says so in its own caption.
+  const quiet = activity !== undefined && isQuiet(activity.totals)
   const diary =
-    progressOn && heatmap ? <Diary days={heatmap} biggestDay={standing?.behaviour.biggestDay} userId={userId} /> : null
+    progressOn && heatmap ? (
+      <Diary days={heatmap} biggestDay={standing?.behaviour.biggestDay} userId={userId} alone={quiet} />
+    ) : null
 
   // Hours and habits of one or two days say nothing about a habit.
-  if (diary && activity && isQuiet(activity.totals)) return diary
+  if (diary && quiet) return diary
 
   if (rhythm.totalSeconds === 0) {
     return (

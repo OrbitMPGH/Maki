@@ -36,6 +36,7 @@ public class InboxRendererTests
         { "inbox.libraryImport.finished", new { imported = 3, failed = 0 } },
         { "inbox.libraryImport.finishedWithErrors", new { imported = 3, failed = 2 } },
         { "inbox.request.submitted", new { user = "alice", title = "Berserk" } },
+        { "inbox.request.returned", new { user = "alice", title = "Berserk" } },
         { "inbox.request.edited", new { title = "Berserk", range = "1-20" } },
         { "inbox.request.approvedQueued", new { title = "Berserk", queued = 4 } },
         { "inbox.request.approvedInLibrary", new { title = "Berserk", queued = 0 } },

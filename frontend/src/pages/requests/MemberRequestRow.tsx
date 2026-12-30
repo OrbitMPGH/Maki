@@ -4,7 +4,7 @@ import { Button } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Link, useNavigate } from 'react-router-dom'
 import { continueReadingQuery } from '../../api/reader'
-import { chapterRangeInline, chapterRangeLabel, type SeriesRequest } from '../../api/requests'
+import { chapterRangeInline, chapterRangeLabel, isAdjusted, type SeriesRequest } from '../../api/requests'
 import { SeriesLine } from '../../components/ui/SeriesLine'
 import { TimeAgo } from '../../components/ui/TimeAgo'
 import { chapterLabel, formatDate } from '../../format'
@@ -65,11 +65,14 @@ function ReadButton({ request: r, ready }: { request: SeriesRequest; ready: bool
 /** One request of a member: what they asked for, how far it is, and the one thing to do about it. */
 export function MemberRequestRow({
   request: r,
+  pointed,
   askAgain,
   onTakeBack,
   onAskAgain,
 }: {
   request: SeriesRequest
+  /** A notification led here. */
+  pointed: boolean
   askAgain: boolean
   onTakeBack: (request: SeriesRequest) => void
   onAskAgain: (request: SeriesRequest) => void
@@ -119,7 +122,7 @@ export function MemberRequestRow({
 
   const waiting = stage === 'waiting' || stage === 'later'
   return (
-    <li className="request-mine" data-reflow={`request:${r.id}`} data-stage={stage}>
+    <li className="request-mine" data-reflow={`request:${r.id}`} data-reflow-back={pointed ? 'row' : undefined} data-request={r.id} data-stage={stage}>
       <SeriesLine
         size="lg"
         seriesId={stage === 'coming' || stage === 'ready' ? r.seriesId : null}
@@ -145,7 +148,7 @@ export function MemberRequestRow({
           ),
         ]}
       >
-        {r.editedAt && (
+        {isAdjusted(r) && (
           <span className="request-mine-more">
             {editedBy ? (
               <Trans>

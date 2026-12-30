@@ -24,11 +24,14 @@ export function Diary({
   days,
   biggestDay,
   userId,
+  alone,
 }: {
   days: HeatmapDay[]
   /** The reader's biggest day ever, by Habits' count. */
   biggestDay?: string | null
   userId?: number
+  /** Nothing else stands in its section, so it needs no heading of its own. */
+  alone?: boolean
 }) {
   const { t } = useLingui()
   const beside = !useMediaQuery('(max-width: 61.9375em)', false, { getInitialValueInEffect: false })
@@ -90,7 +93,7 @@ export function Diary({
 
   return (
     <section id={DIARY_ID} className="diary" aria-label={t`Diary`}>
-      <SectionHeader icon={IconCalendar} title={t`Diary`} />
+      {!alone && <SectionHeader icon={IconCalendar} title={t`Diary`} />}
       <div className="diary-grid" data-alone={day === undefined || undefined}>
         <Panel p="md">
           <ReadingHeatmap days={days} selected={day} onPress={press} />

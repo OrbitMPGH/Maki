@@ -11,11 +11,13 @@ import { Reflow } from '../../components/ui/Reflow'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { SurfaceFrame } from '../../components/ui/SurfaceFrame'
 import { IconInbox } from '../../lib/icons'
+import { goToOnPage } from '../../lib/pageScroll'
 import { useLastExit } from '../../lib/reflow'
 import { AskAgainModal } from './AskAgainModal'
 import { AskCard } from './AskCard'
 import { MemberRequestRow } from './MemberRequestRow'
 import { canAskAgain, inOrder } from './track'
+import { useLinkedRequest } from './useLinkedRequest'
 import { useTakeBack } from './useTakeBack'
 import '../../styles/requests-member.css'
 
@@ -29,6 +31,10 @@ export function RequestsMember() {
   const takeBack = useTakeBack()
   const [asking, setAsking] = useState<SeriesRequest | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  const pointed = useLinkedRequest(query, ({ id }) => {
+    const row = list.current?.querySelector<HTMLElement>(`[data-request="${id}"]`)
+    if (row) goToOnPage(row, 'instant')
+  })
   const rows = inOrder(requests ?? [])
   // The panel stays until the last one has left it.
   const showList = useLastExit(rows.length)
@@ -72,6 +78,7 @@ export function RequestsMember() {
                   <MemberRequestRow
                     key={r.id}
                     request={r}
+                    pointed={pointed === r.id}
                     askAgain={canAskAgain(r, rows)}
                     onTakeBack={(request) => void takeBack(request)}
                     onAskAgain={setAsking}
