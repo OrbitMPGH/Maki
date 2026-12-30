@@ -130,7 +130,7 @@
     if (routeMeta) {
       var routes = JSON.parse(routeMeta.getAttribute('content') || '{}')
       var routeHrefs =
-        effectivePath === '/home' || effectivePath === '/home/'
+        effectivePath === '/' || effectivePath === '/home' || effectivePath === '/home/'
           ? routes.home
           : effectivePath === '/library' ||
               effectivePath === '/library/' ||

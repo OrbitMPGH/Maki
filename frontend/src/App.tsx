@@ -53,7 +53,7 @@ import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
-import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
+import { readRememberedStartPageTarget, rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { pageTopEdge } from './lib/pageEdges'
 import { usePhoneWidth } from './lib/phoneWidth'
 import { pageScroller } from './lib/pageScroll'
@@ -70,15 +70,14 @@ import { Tooltip } from './components/ui/Tooltip'
 const loadHomePage = () =>
   Promise.all([import('./pages/HomePage'), import('./styles/home.css'), import('./styles/hero-views.css')]).then(([m]) => m)
 const HomePage = lazyRoute(loadHomePage, '/home')
-if (
-  typeof window !== 'undefined' &&
-  (window.location.pathname === '/' ||
-    window.location.pathname === '/home' ||
-    window.location.pathname === '/home/')
-) {
-  // Through the route, so the page waits for this same load. A second call of its own would not wait
-  // for the stylesheets, which the bundler takes for loaded once they have been asked for.
-  void preloadRouteAsync('/home')
+if (typeof window !== 'undefined') {
+  const startTarget =
+    window.location.pathname === '/' ? (readRememberedStartPageTarget() ?? '/home') : window.location.pathname
+  if (startTarget === '/home' || startTarget === '/home/') {
+    // Through the route, so the page waits for this same load. A second call of its own would not wait
+    // for the stylesheets, which the bundler takes for loaded once they have been asked for.
+    void preloadRouteAsync('/home')
+  }
 }
 const LibraryPage = lazyRoute(
   () => Promise.all([import('./pages/LibraryPage'), import('./styles/library.css')]).then(([m]) => m),

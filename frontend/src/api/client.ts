@@ -4,6 +4,7 @@ import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '../pwa/contract'
 import { isUnreachable } from '../sw/net'
 import type { Me } from './auth'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
+import { recordBootInit } from '../lib/pwa/serviceWorker'
 
 export interface InitializeInfo {
   apiRoot: string
@@ -75,6 +76,7 @@ export function getInitialize(): Promise<InitializeInfo> {
     const info = (await res.json()) as InitializeInfo
     knownApiRoot = info.apiRoot
     knownInitialize = info
+    if (!servedOffline(res)) recordBootInit(info.apiRoot, info)
     return info
   })()
   initialize = pending

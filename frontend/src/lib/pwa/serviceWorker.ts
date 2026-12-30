@@ -1,4 +1,5 @@
-import { SW_URL, type PageToWorker } from '../../pwa/contract'
+import { cacheNames, SW_URL, type PageToWorker } from '../../pwa/contract'
+import { cachePut } from './cache'
 
 /**
  * Service workers, Cache Storage and Push exist only in a secure context. Most self-hosters reach
@@ -22,6 +23,67 @@ export function workerControlsPage(): boolean {
 
 let registered = false
 
+interface BootInitRecord {
+  apiRoot: string
+  payload: unknown
+}
+
+interface BootPayloadRecord {
+  userId: number
+  me: unknown
+  payload: unknown
+}
+
+const BOOT_RECORD_TTL_MS = 10_000
+let recordedInit: BootInitRecord | null = null
+let recordedBoot: BootPayloadRecord | null = null
+let bootRecordTimer: number | undefined
+let bootInFlight: Promise<unknown> | null = null
+
+function clearBootRecords() {
+  if (bootRecordTimer !== undefined) {
+    window.clearTimeout(bootRecordTimer)
+    bootRecordTimer = undefined
+  }
+  recordedInit = null
+  recordedBoot = null
+}
+
+function scheduleBootRecordExpiry() {
+  if (typeof window === 'undefined') return
+  if (bootRecordTimer !== undefined) window.clearTimeout(bootRecordTimer)
+  bootRecordTimer = window.setTimeout(clearBootRecords, BOOT_RECORD_TTL_MS)
+}
+
+/** Tracks the preloaded cold-boot hydration promise so SW warm-up waits for it instead of re-fetching. */
+export function trackBootInFlight(promise: Promise<unknown>): void {
+  bootInFlight = promise
+  void promise.finally(() => {
+    if (bootInFlight === promise) bootInFlight = null
+  })
+}
+
+/** Records the live `/initialize.json` response so a first-visit SW can seed its cache without a duplicate fetch. */
+export function recordBootInit(apiRoot: string, payload: unknown): void {
+  if (!pwaSupported()) return
+  recordedInit = { apiRoot, payload }
+  scheduleBootRecordExpiry()
+}
+
+/** Records the live `/api/v1/bootstrap` response so a first-visit SW can seed its cache without a duplicate fetch. */
+export function recordBootPayload(userId: number, me: unknown, payload: unknown): void {
+  if (!pwaSupported()) return
+  recordedBoot = { userId, me, payload }
+  scheduleBootRecordExpiry()
+}
+
+function jsonCacheResponse(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
 /**
  * Registers `/sw.js` once, from main.tsx, in production builds. `currentUser` reads the `me` query:
  * a number or null once known, undefined while it is still loading.
@@ -42,32 +104,65 @@ export function registerServiceWorker(currentUser: () => number | null | undefin
   void container.ready.then(repost)
   container.addEventListener('controllerchange', () => {
     repost()
-    void warmBootstrap(currentUser())
+    void warmBootstrap(currentUser)
   })
 }
 
 /**
  * On the first visit the page's bootstrap requests go out before the worker controls it, so neither
- * is cached and the next offline launch shows the login form. Once the worker takes control, they
- * are fetched again through it.
+ * is cached and the next offline launch shows the login form. Once the worker takes control, seed
+ * Cache Storage from the already-fetched boot payloads when available (avoiding duplicate cold-boot
+ * requests), falling back to a network fetch only for anything not already received.
  */
-async function warmBootstrap(userId: number | null | undefined): Promise<void> {
+export async function warmBootstrap(currentUser: () => number | null | undefined): Promise<void> {
   try {
-    const res = await fetch('/initialize.json', { cache: 'no-cache' })
-    if (!res.ok || userId === null) return
-    const { apiRoot } = (await res.json()) as { apiRoot?: unknown }
-    if (typeof apiRoot !== 'string') return
+    if (bootInFlight) await bootInFlight.catch(() => {})
+    const origin = window.location.origin
+    const init = recordedInit
+    const boot = recordedBoot
+    const userId = currentUser() ?? boot?.userId
+
+    let apiRoot: string | null = null
+    if (init) {
+      apiRoot = init.apiRoot
+      await cachePut(cacheNames.meta, `${origin}/initialize.json`, jsonCacheResponse(init.payload))
+    } else {
+      const res = await fetch('/initialize.json', { cache: 'no-cache' })
+      if (!res.ok) return
+      const parsed = (await res.json()) as { apiRoot?: unknown }
+      if (typeof parsed.apiRoot !== 'string') return
+      apiRoot = parsed.apiRoot
+    }
+
+    if (!apiRoot || userId === null) return
+
+    if (boot && (userId === undefined || boot.userId === userId)) {
+      const targetCache = cacheNames.data(boot.userId)
+      await Promise.all([
+        cachePut(targetCache, `${origin}${apiRoot}/auth/me`, jsonCacheResponse(boot.me)),
+        cachePut(targetCache, `${origin}${apiRoot}/bootstrap`, jsonCacheResponse(boot.payload)),
+      ])
+      clearBootRecords()
+      return
+    }
+
     const me = await fetch(`${apiRoot}/auth/me`, { credentials: 'same-origin' })
     await me.body?.cancel()
     if (!me.ok) return
     const headers: Record<string, string> = { 'X-Maki-Language': document.documentElement.lang || 'en' }
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (timeZone) headers['X-Maki-TimeZone'] = timeZone
-    const boot = await fetch(`${apiRoot}/bootstrap`, { credentials: 'same-origin', headers })
-    await boot.body?.cancel()
+    const res = await fetch(`${apiRoot}/bootstrap`, { credentials: 'same-origin', headers })
+    await res.body?.cancel()
   } catch {
     // Unreachable right now; the next controlled load caches both.
   }
+}
+
+/** Test-only reset for unit tests covering cold-boot SW cache seeding. */
+export function resetBootRecordsForTest(): void {
+  clearBootRecords()
+  bootInFlight = null
 }
 
 /**

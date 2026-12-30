@@ -32,7 +32,12 @@ import { ApiError, isOfflineUnavailable, UnauthorizedError } from './api/client'
 import { hydratePreloadedBoot } from './api/bundles'
 import { SERIES_LIST_KEY, seriesDetailKey, type MetadataSettings, type UiSettings } from './api/hooks'
 import type { SeriesDto } from './api/types'
-import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
+import {
+  isDiscoverAvailable,
+  readRememberedStartPageTarget,
+  rememberStartPageTarget,
+  resolveStartPageTarget,
+} from './lib/startPage'
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
 import { reportUnlessShownInline } from './lib/inlineErrors'
@@ -164,11 +169,15 @@ if (import.meta.env.PROD) {
 }
 
 // Start consuming the preloaded bootstrap, route bundle, and active route chunk alongside locale
-// loading so direct-entry pages render synchronously with warm data on the first commit. Both are
-// bounded so a slow server or network never leaves the page blank instead of rendering loaders.
+// loading so direct-entry pages (and "/" redirects) render synchronously with warm data on the
+// first commit without an extra sequential preload hop. Bounded so a slow network never stalls paint.
+const initialRoutePath =
+  window.location.pathname === '/'
+    ? (readRememberedStartPageTarget() ?? '/home')
+    : window.location.pathname
 const bootPromise = hydratePreloadedBoot(queryClient)
 const routePromise = Promise.race([
-  preloadRouteAsync(window.location.pathname).catch(() => {}),
+  preloadRouteAsync(initialRoutePath).catch(() => {}),
   new Promise<void>((r) => setTimeout(r, 250)),
 ])
 
