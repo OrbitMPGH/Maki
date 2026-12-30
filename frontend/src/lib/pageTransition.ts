@@ -604,6 +604,9 @@ function hideLanding(opening: string | null, leaving: string | null): () => void
 // How long the copy looks for its place on the new page. A list left scrolled needs a few frames to
 // mount the row again; a card that a filter took away never comes.
 const LANDING_MS = { opening: 1000, returning: 250 }
+// Without a known card to go back to it stands still over the new page meanwhile, and most pages have
+// none (Health, Settings), so it gets just the frames a list needs to mount its rows.
+const UNKNOWN_LANDING_FRAMES = 2
 
 /** The new page is drawn, but not painted yet. */
 async function touchDown(flight: Flight, opening: string | null, leaving: string | null, expected: CoverPlace | null) {
@@ -620,7 +623,9 @@ async function touchDown(flight: Flight, opening: string | null, leaving: string
   }
   const deadline = performance.now() + (opening ? LANDING_MS.opening : LANDING_MS.returning)
   let target = find()
-  while (!target && air === flight && performance.now() < deadline) {
+  const homeless = !opening && !expected
+  for (let frame = 0; !target && air === flight && performance.now() < deadline; frame++) {
+    if (homeless && frame === UNKNOWN_LANDING_FRAMES) break
     await nextFrame()
     if (air === flight) target = find()
   }
@@ -644,6 +649,7 @@ async function touchDown(flight: Flight, opening: string | null, leaving: string
     if (air !== flight) return
   }
   flight.end()
+  if (homeless && !target) return copy.leave()
   // The card underneath carries its title and badges, which the copy doesn't; a short fade hands over.
   copy.fade()
 }

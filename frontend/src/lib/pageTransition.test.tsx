@@ -82,6 +82,7 @@ async function open() {
           <Routes>
             <Route path="/library" element={kept ? null : <Library />} />
             <Route path="/series/:id" element={<Series />} />
+            <Route path="/health" element={<div>Health</div>} />
           </Routes>
         </main>
         <PageTransitionCommit />
@@ -178,6 +179,18 @@ it('fades when the card is no longer there to go back to', async () => {
   gone = ['7']
   appHistory.go(-1)
   await vi.waitFor(() => expect(link('8')).toBeTruthy())
+  await calm()
+})
+
+it('takes the cover away with the series page when the next page has no card for it', async () => {
+  link('7').click()
+  await vi.waitFor(() => expect(poster()).toBeTruthy())
+  await calm()
+  appHistory.push('/health')
+  await vi.waitFor(() => expect(poster()).toBeNull())
+  const drawnAt = performance.now()
+  await vi.waitFor(() => expect(ghosts()[0]?.style.zIndex).toBe('-1'), { interval: 5 })
+  expect(performance.now() - drawnAt).toBeLessThan(150)
   await calm()
 })
 
