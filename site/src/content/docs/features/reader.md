@@ -18,8 +18,12 @@ series page estimates time to finish from comparable chapters.
 - **Enhance** sharpens soft pages, with browser shaders or server upscaling. See
   [Page enhance](/Maki/features/page-enhance/).
 - Chapters with very tall pages open in continuous mode on their own.
-- In continuous mode, scrolling past the end of a chapter opens the next one. On touch, pull past
-  the end instead.
+- In continuous mode the next chapter follows below the last page, with a line that names it. Chapters
+  missing in between still stop you with a notice.
+- The **chapter list** (`L`, or the series name at the top) shows what you have read, finds a chapter by
+  number or title and goes there.
+- On a phone the controls have names: **Chapters**, **Pages**, **Bookmark**, **Notes** and **View**, which
+  holds the layout, zoom and page settings.
 - Continuous mode also moves a screen at a time with a tap on the top or bottom of the screen, or
   with `Space`, `Page Down` and `Page Up`. **Adaptive scrolling**, on by default, tries to keep
   panels and their dialogue together across those screen turns. Auto-scroll (`A`) has ten speeds
@@ -33,8 +37,8 @@ series page estimates time to finish from comparable chapters.
   ![Reader page bar along the bottom with one segment per page and a thumbnail shown above the hovered segment](../../../assets/ui/reader/page-bar.webp)
 
 - In the Single and Double layouts, pinch to zoom around the point between your fingers (or use
-  Ctrl and the scroll wheel, or a trackpad pinch), swipe sideways to turn the page, and use the
-  scroll wheel to turn pages too. Double-tap zooms in on the spot you tapped. Pinch and Ctrl and the
+  Ctrl and the scroll wheel, or a trackpad pinch), swipe sideways to turn the page, which follows
+  your finger, and use the scroll wheel to turn pages too. Double-tap zooms in on the spot you tapped. Pinch and Ctrl and the
   scroll wheel zoom in Continuous too.
 - Tap zones come in four layouts: Sides, L-shape, Kindle and Edges. Their size can be changed and
   back and forward swapped, and they are drawn on the page while you adjust them.
