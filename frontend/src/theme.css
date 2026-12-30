@@ -6727,13 +6727,14 @@ button.tag-chip.site-chip:hover {
   gap: var(--mantine-spacing-lg);
   align-items: start;
 }
-/* Panels down the reading column: synopsis, then tags. */
+/* Panels down the reading column: synopsis, tags, then the facts when that leaves the window shorter
+   (`useGlanceColumn`). */
 .detail-main {
   display: grid;
   gap: var(--mantine-spacing-lg);
   align-content: start;
 }
-/* The second column: reviews, then the facts panel under them. Reading material, not controls -
+/* The second column: reviews, then the facts panel when it isn't in the first. Reading material, not controls -
    adding lives in the band now, so this column has no reason to follow the scroll. */
 .detail-aside {
   align-self: start;
@@ -6746,7 +6747,7 @@ button.tag-chip.site-chip:hover {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 /* At a glance: label beside value, read down like the series page's Metadata panel but without a
-   hairline per row, so eight facts stay a short block under the reviews. */
+   hairline per row, so eight facts stay a short block in either column. */
 .detail-records {
   display: grid;
   grid-template-columns: 7.5rem minmax(0, 1fr);
@@ -6760,6 +6761,22 @@ button.tag-chip.site-chip:hover {
 .detail-record > dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Wide enough, the short facts go two to a row and the titles keep a row each. */
+.glance-panel {
+  container-type: inline-size;
+}
+@container (min-width: 32rem) {
+  .glance-panel > .detail-records {
+    grid-template-columns: 7.5rem minmax(0, 1fr) fit-content(8rem) minmax(0, 1fr);
+  }
+  .detail-record[data-wide] > dt {
+    grid-column: 1;
+  }
+  .detail-record[data-wide] > dd {
+    grid-column: 2 / -1;
+  }
 }
 
 /* Reviews as rows split by a hairline, the way the panel's other lists read, not cards in a card. */
@@ -6808,6 +6825,9 @@ button.tag-chip.site-chip:hover {
 }
 .review-panel > * > * {
   margin-bottom: var(--mantine-spacing-lg);
+}
+.review-panel:last-child > * > * {
+  margin-bottom: 0;
 }
 .review-panel[data-empty] {
   grid-template-rows: 0fr;

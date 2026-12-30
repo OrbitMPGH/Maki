@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconInfoCircle } from '../../lib/icons'
 import { altTitleLabel, readableTitles } from '../../api/titles'
@@ -13,9 +14,11 @@ import { PanelTitle } from '../ui/PanelTitle'
  * publication numbers the band doesn't carry.
  */
 export function DiscoverGlance({
+  ref,
   detail,
   onNavigate,
 }: {
+  ref?: Ref<HTMLDivElement>
   detail: MangaBakaDetail
   /** Closes the modal before a creator link navigates out from under it. */
   onNavigate: () => void
@@ -43,7 +46,7 @@ export function DiscoverGlance({
   if (!hasAny) return null
 
   return (
-    <Panel>
+    <Panel ref={ref} className="glance-panel">
       <PanelTitle order={2} icon={IconInfoCircle}>
         <Trans>At a glance</Trans>
       </PanelTitle>
@@ -84,12 +87,17 @@ export function DiscoverGlance({
             <span>{detail.finalVolume}</span>
           </DetailRecord>
         )}
-        {detail.nativeTitle && (
-          <DetailRecord label={t`Original title`}>{detail.nativeTitle}</DetailRecord>
+        {detail.contentRating && (
+          <DetailRecord label={t`Content rating`}>
+            {renderLabel(CONTENT_RATING_LABELS[detail.contentRating] ?? detail.contentRating)}
+          </DetailRecord>
         )}
-        {detail.romanizedTitle && <DetailRecord label={t`Romanized title`}>{detail.romanizedTitle}</DetailRecord>}
+        {detail.nativeTitle && (
+          <DetailRecord wide label={t`Original title`}>{detail.nativeTitle}</DetailRecord>
+        )}
+        {detail.romanizedTitle && <DetailRecord wide label={t`Romanized title`}>{detail.romanizedTitle}</DetailRecord>}
         {altTitles.length > 0 && (
-          <DetailRecord label={t`Also known as`}>
+          <DetailRecord wide label={t`Also known as`}>
             {altTitles.map((a, i) => (
               <span key={i}>
                 {i > 0 && ', '}
@@ -97,11 +105,6 @@ export function DiscoverGlance({
                 {altTitleLabel(a).slice(a.title.length)}
               </span>
             ))}
-          </DetailRecord>
-        )}
-        {detail.contentRating && (
-          <DetailRecord label={t`Content rating`}>
-            {renderLabel(CONTENT_RATING_LABELS[detail.contentRating] ?? detail.contentRating)}
           </DetailRecord>
         )}
       </dl>

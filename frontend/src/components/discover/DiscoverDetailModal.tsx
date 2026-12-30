@@ -43,6 +43,7 @@ import { PanelTitle } from '../ui/PanelTitle'
 import { DiscoverGlance } from './DiscoverGlance'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
 import { useAddToLibrary } from './useAddToLibrary'
+import { useGlanceColumn } from './useGlanceColumn'
 import { DiscoverReviews } from './DiscoverReviews'
 import { ScoreFigure, scoreWord } from './ScoreFigure'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
@@ -244,7 +245,7 @@ export function DiscoverDetailModal({
   }
   const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true, isOpen)
   // Started here so the external review sites are asked while the detail is still loading.
-  useCatalogueReviews(item?.providerId ?? null, isOpen)
+  const reviews = useCatalogueReviews(item?.providerId ?? null, isOpen)
   const { scope: diceScope, tumble } = useDiceTumble()
   const rerolling = useRef(false)
   const rerollTimer = useRef<number | undefined>(undefined)
@@ -513,6 +514,16 @@ export function DiscoverDetailModal({
   const why = item && onOpenedStop ? whyParts(item, weeklyReason) : null
   // One column, the width of `.detail-split`'s own: the panel follows the synopsis instead of the tags.
   const oneColumn = useMediaQuery('(max-width: 56.25em)', false, { getInitialValueInEffect: false })
+  const glance = useGlanceColumn({
+    detailId: detail?.providerId,
+    reviewCount: reviews.data
+      ? reviews.data.reviews.length + reviews.data.quickTakes.length
+      : reviews.isLoading
+        ? null
+        : 0,
+    oneColumn,
+  })
+  const glancePanel = detail && <DiscoverGlance ref={glance.glanceRef} detail={detail} onNavigate={onClose} />
   const whyPanel = why && (
     <WhyThisPick
       why={why}
@@ -897,8 +908,8 @@ export function DiscoverDetailModal({
           </Box>
 
           <div className="discover-body" ref={bodyRef}>
-          <div className="detail-split">
-              <div className="detail-main">
+          <div className="detail-split" ref={glance.splitRef}>
+              <div className="detail-main" ref={glance.mainRef}>
                 <Panel>
                   <Stack gap="md">
                     <PanelTitle order={2} icon={IconFileText}>
@@ -1011,20 +1022,19 @@ export function DiscoverDetailModal({
                 {oneColumn && whyPanel}
 
                 {detail && detail.tags.length > 0 && <DiscoverTags tags={detail.tags} />}
+
+                {glance.column === 'main' && glancePanel}
               </div>
 
               {/* The column beside the reading one: what other readers made of it, then the facts
-                  about it. Mounted only once there is something to put in it, which is what lets
-                  `.detail-split` drop the track and give the synopsis the whole width. */}
+                  about it when they fit better here than under the tags. Mounted only once there is
+                  something to put in it, which is what lets `.detail-split` drop the track and give
+                  the synopsis the whole width. */}
               {(detail || (whyPanel && !oneColumn)) && (
-                <div className="detail-aside">
+                <div className="detail-aside" ref={glance.asideRef}>
                   {!oneColumn && whyPanel}
-                  {detail && (
-                    <>
-                      <DiscoverReviews providerId={item?.providerId ?? detail.providerId} ids={detail} />
-                      <DiscoverGlance detail={detail} onNavigate={onClose} />
-                    </>
-                  )}
+                  {detail && <DiscoverReviews providerId={item?.providerId ?? detail.providerId} ids={detail} />}
+                  {glance.column === 'aside' && glancePanel}
                 </div>
               )}
             </div>
