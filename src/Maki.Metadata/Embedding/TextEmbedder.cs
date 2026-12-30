@@ -63,6 +63,8 @@ public sealed class TextEmbedder(
     public int Dimensions => options.Dimensions;
     public bool IsReady => _session is not null;
 
+    internal event Action? Unloaded;
+
     /// <summary>
     /// False when embeddings are off or the last load failed and is still in its backoff, so a
     /// caller can tell a cold model it may wait for from one that will not load.
@@ -366,6 +368,8 @@ public sealed class TextEmbedder(
         {
             _initLock.Release();
         }
+
+        Unloaded?.Invoke();
     }
 
     /// <summary>
@@ -403,6 +407,7 @@ public sealed class TextEmbedder(
             return false;
         }
 
+        var unloaded = false;
         try
         {
             if (!_sessionLock.TryEnterWriteLock(0))
@@ -425,7 +430,7 @@ public sealed class TextEmbedder(
                 logger.LogInformation(
                     "Unloaded the text embedder after {Minutes:F0} idle minute(s); it reloads on next use",
                     idle.TotalMinutes);
-                return true;
+                unloaded = true;
             }
             finally
             {
@@ -436,6 +441,13 @@ public sealed class TextEmbedder(
         {
             _initLock.Release();
         }
+
+        if (unloaded)
+        {
+            Unloaded?.Invoke();
+        }
+
+        return unloaded;
     }
 
     /// <summary>
