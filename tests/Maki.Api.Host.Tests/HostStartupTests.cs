@@ -336,6 +336,49 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
             scheduler.ListenerManager.GetJobListener(Maki.Api.Jobs.StartupRuns.ListenerName));
     }
 
+    [Fact]
+    public async Task Staggered_repeating_triggers_do_not_share_a_second()
+    {
+        var scheduler = await shared.Factory.Services.GetRequiredService<Quartz.ISchedulerFactory>().GetScheduler();
+        var completed = await scheduler.GetTrigger(new Quartz.TriggerKey("completed-downloads"));
+        Assert.NotNull(completed);
+        var anchor = completed!.StartTimeUtc.AddSeconds(-15);
+
+        string[] staggered =
+        [
+            "torrent-removal",
+            "upscaler-idle-unload-trigger",
+            "smart-download-trigger",
+            "health-check",
+            "artifact-idle-unload-trigger",
+            "retry-failed-downloads",
+            "embedder-idle-unload-trigger",
+            "source-discovery",
+            "browser-idle-shutdown-trigger",
+            "discover-weekly-trigger",
+            "scrobble-trigger",
+            "upgrade-volume-search-trigger",
+            "drop-folder-import-trigger",
+            "scheduled-backup-trigger",
+            "import-lists-trigger",
+            "read-file-cleanup",
+            "anime-signal-trigger",
+            "manga-list-signal-trigger",
+        ];
+
+        var seenSeconds = new Dictionary<int, string>();
+        foreach (var name in staggered)
+        {
+            var trigger = await scheduler.GetTrigger(new Quartz.TriggerKey(name));
+            Assert.NotNull(trigger);
+            var secondInMinute = ((int)Math.Round((trigger!.StartTimeUtc - anchor).TotalSeconds) % 60 + 60) % 60;
+            Assert.True(secondInMinute % 15 != 0, $"{name} lands on a 15s completed-downloads mark (offset {secondInMinute}s)");
+            Assert.False(seenSeconds.TryGetValue(secondInMinute, out var other),
+                $"{name} shares second offset {secondInMinute}s with {other}");
+            seenSeconds[secondInMinute] = name;
+        }
+    }
+
     /// <summary>
     /// wwwroot is gitignored and holds the built SPA, so a checkout that never built the frontend
     /// (CI's backend job) has none, and the host warns about it on every boot. An empty one is

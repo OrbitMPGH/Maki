@@ -1337,46 +1337,49 @@ try
         // polls keep the default so a long stall cannot cause a catch-up burst.
         // StartupSequence pulls the artifact jobs and the jobs in its Followers list forward, so for
         // those the offsets below are only the latest a first run can start.
+        // Anchored once so second-level stagger offsets keep repeating jobs off the same tick.
+        var scheduleAnchor = DateTimeOffset.UtcNow;
+
         // The first source sync waits for the artifact builds (StartupSequence.Followers), or +20 at
         // the latest. It launches a headless browser (MangaFire), and doing that while the indexes
         // were building added ~120 MB of native memory at exactly the builds' peak.
         q.ScheduleJob<Maki.Api.Jobs.RefreshMonitoredSeriesJob>(t => t
             .WithIdentity(Maki.Api.Jobs.RefreshMonitoredSeriesJob.TriggerName)
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
+            .StartAt(scheduleAnchor.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.RefreshMonitoredSeriesJob.Tick).RepeatForever()));
 
         // Source discovery starts after the first monitored refresh has had its turn, and skips any run
         // that would overlap the refresh or an artifact build (SourceDiscoveryJob.Execute).
         q.ScheduleJob<Maki.Api.Jobs.SourceDiscoveryJob>(t => t
             .WithIdentity("source-discovery")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
+            .StartAt(scheduleAnchor.AddMinutes(30).AddSeconds(23))
             .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.SourceDiscoveryJob.Tick).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.MetadataRefreshJob>(t => t
             .WithIdentity("metadata-refresh")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(15))
+            .StartAt(scheduleAnchor.AddMinutes(15))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         q.ScheduleJob<Maki.Api.Jobs.HousekeepingJob>(t => t
             .WithIdentity("housekeeping")
-            .StartAt(DateTimeOffset.UtcNow.AddHours(1))
+            .StartAt(scheduleAnchor.AddHours(1))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Off unless an admin or a series opts in; the job finds nothing to do until then.
         q.ScheduleJob<Maki.Api.Jobs.ReadFileCleanupJob>(t => t
             .WithIdentity("read-file-cleanup")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
+            .StartAt(scheduleAnchor.AddMinutes(30).AddSeconds(53))
             .WithSimpleSchedule(s => s.WithIntervalInHours(6).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Hourly tick; each custom source is probed at most every six hours (CustomSourceHealthJob.Every).
         q.ScheduleJob<Maki.Api.Jobs.CustomSourceHealthJob>(t => t
             .WithIdentity("custom-source-health")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(10))
+            .StartAt(scheduleAnchor.AddMinutes(10))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.CustomSourceRepositoryJob>(t => t
             .WithIdentity("custom-source-repositories")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
+            .StartAt(scheduleAnchor.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever()));
 
         // Stable job key so a failed Suwayomi search can run it early (HealthCheckJob.RequestSoonAsync).
@@ -1384,22 +1387,22 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.HealthCheckJob.Key)
             .WithIdentity("health-check")
-            .StartAt(DateTimeOffset.UtcNow.AddSeconds(10))
+            .StartAt(scheduleAnchor.AddSeconds(10))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(15).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.CompletedDownloadJob>(t => t
             .WithIdentity("completed-downloads")
-            .StartAt(DateTimeOffset.UtcNow.AddSeconds(15))
+            .StartAt(scheduleAnchor.AddSeconds(15))
             .WithSimpleSchedule(s => s.WithIntervalInSeconds(15).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.TorrentRemovalJob>(t => t
             .WithIdentity("torrent-removal")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(1))
+            .StartAt(scheduleAnchor.AddMinutes(1).AddSeconds(3))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(2).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.RetryFailedDownloadsJob>(t => t
             .WithIdentity("retry-failed-downloads")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(18))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(5).RepeatForever()));
 
         // Five-minute tick, independent of the scrobble sync so this works with the built-in
@@ -1412,7 +1415,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.SmartDownloadJob.Key)
             .WithIdentity("smart-download-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(1))
+            .StartAt(scheduleAnchor.AddMinutes(1).AddSeconds(8))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(5).RepeatForever()));
 
         // Every-minute tick; ScrobbleService decides whether the configured interval
@@ -1424,7 +1427,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ScrobbleJob.Key)
             .WithIdentity("scrobble-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(3))
+            .StartAt(scheduleAnchor.AddMinutes(3).AddSeconds(35))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Every-minute tick; DropFolderImportService decides whether the configured interval has elapsed.
@@ -1432,7 +1435,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.DropFolderImportJob.Key)
             .WithIdentity("drop-folder-import-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(42))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Every-minute tick; ImportListService decides whether the configured interval has elapsed.
@@ -1441,7 +1444,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ImportListJob.Key)
             .WithIdentity("import-lists-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(10))
+            .StartAt(scheduleAnchor.AddMinutes(10).AddSeconds(50))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Hourly tick; AnimeSignalSyncService decides whether its own (much longer) interval has
@@ -1452,7 +1455,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.AnimeSignalJob.Key)
             .WithIdentity("anime-signal-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(5))
+            .StartAt(scheduleAnchor.AddMinutes(5).AddSeconds(56))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Hourly tick; MangaListSignalService reads each opted-in list once a day. The switch in the
@@ -1461,7 +1464,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.MangaListSignalJob.Key)
             .WithIdentity("manga-list-signal-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
+            .StartAt(scheduleAnchor.AddMinutes(20).AddSeconds(58))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Stable job key so the settings endpoint can trigger a refresh on demand. Without a dump
@@ -1619,7 +1622,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.DiscoverWeeklyJob.Key)
             .WithIdentity("discover-weekly-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(12))
+            .StartAt(scheduleAnchor.AddMinutes(12).AddSeconds(33))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
 
         // New sequels and spin-offs of library series, same schedule as the follow check.
@@ -1663,7 +1666,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.EmbedderIdleUnloadJob.Key)
             .WithIdentity("embedder-idle-unload-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(20))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         q.AddJob<Maki.Api.Jobs.UpscalerIdleUnloadJob>(j => j
@@ -1671,7 +1674,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.UpscalerIdleUnloadJob.Key)
             .WithIdentity("upscaler-idle-unload-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(1))
+            .StartAt(scheduleAnchor.AddMinutes(1).AddSeconds(5))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // The same for the discovery artifacts, ticking every minute for the same reason as the
@@ -1683,7 +1686,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ArtifactIdleUnloadJob.Key)
             .WithIdentity("artifact-idle-unload-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(12))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // And the headless browsers, whose processes are native memory the heap work never sees.
@@ -1695,7 +1698,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.BrowserIdleShutdownJob.Key)
             .WithIdentity("browser-idle-shutdown-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(6))
+            .StartAt(scheduleAnchor.AddMinutes(6).AddSeconds(27))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Opt-in scheduled backup (backup.scheduled). The job itself decides whether the newest
@@ -1705,7 +1708,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ScheduledBackupJob.Key)
             .WithIdentity("scheduled-backup-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(25))
+            .StartAt(scheduleAnchor.AddMinutes(25).AddSeconds(48))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Image cache rebuild. Registered with no trigger at all: it re-downloads a poster per
@@ -1786,7 +1789,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.UpgradeVolumeSearchJob.Key)
             .WithIdentity("upgrade-volume-search-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(40))
+            .StartAt(scheduleAnchor.AddMinutes(40).AddSeconds(38))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever()));
 
         // GitHub releases poll, daily. Stable key so settings can trigger a check on demand.

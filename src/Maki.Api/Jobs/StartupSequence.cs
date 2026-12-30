@@ -63,8 +63,9 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         new("custom-source-health", TimeSpan.FromSeconds(150)),
         new("custom-source-repositories", TimeSpan.FromMinutes(3)),
         new("chapter-file-measure-trigger", TimeSpan.FromMinutes(3)),
-        // Clear of the first scrobble pass at +3, so the two don't hit the trackers together.
-        new("import-lists-trigger", TimeSpan.FromMinutes(4)),
+        // Clear of the first scrobble pass at +3, so the two don't hit the trackers together;
+        // offset off the whole minute so its per-minute repeat does not collide with other followers.
+        new("import-lists-trigger", TimeSpan.FromSeconds(250)),
         new("koreader-document-index-trigger", TimeSpan.FromMinutes(4)),
         // A scan probes sources too, so it waits for the first monitored sync to get going.
         new("upgrade-scan-trigger", TimeSpan.FromMinutes(5)),

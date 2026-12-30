@@ -11,10 +11,10 @@ namespace Maki.Api.Services;
 /// source warning once the site is back. Runs off the request: sixty series on a browser-driven
 /// source take minutes, and the page polls <see cref="Progress"/> instead of holding a connection.
 /// <para>
-/// Each series goes through <see cref="RefreshMonitoredSeriesJob.RefreshSeriesAsync"/>, not a bare
-/// sync, so chapters released during the outage are queued and announced exactly as the scheduled
-/// refresh would have. A bare sync inserts them as known, and the next scheduled pass then sees
-/// nothing new and never queues them.
+/// Each series goes through <see cref="RefreshMonitoredSeriesJob.RefreshSeriesAsync"/> narrowed to
+/// that source's failing mapping(s), not a bare sync and not every other source on the series, so
+/// chapters released during the outage are queued and announced without launching unrelated sources
+/// (such as a browser-driven source) for every series.
 /// </para>
 /// </summary>
 public class HealthSourceRecovery(
@@ -26,6 +26,9 @@ public class HealthSourceRecovery(
 
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>();
     private readonly ConcurrentDictionary<string, Status> _running = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether any source recovery pass is currently queued or running.</summary>
+    public bool IsBusy => !_running.IsEmpty;
 
     public Status? Progress(string source) => _running.GetValueOrDefault(source);
 
@@ -63,42 +66,61 @@ public class HealthSourceRecovery(
         }
     }
 
-    private async Task RunAsync(string source, CancellationToken ct)
+    internal async Task RunAsync(string source, CancellationToken ct)
     {
-        List<int> seriesIds;
+        List<(int SeriesId, int[] MappingIds)> targets;
         using (var scope = scopeFactory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            seriesIds = await Failing(db, source).Select(m => m.SeriesId).Distinct().ToListAsync(ct);
+            var rows = await Failing(db, source)
+                .Select(m => new { m.SeriesId, m.Id })
+                .ToListAsync(ct);
+            targets = rows
+                .GroupBy(r => r.SeriesId)
+                .Select(g => (g.Key, g.Select(x => x.Id).ToArray()))
+                .ToList();
         }
 
         var refresh = ActivatorUtilities.CreateInstance<RefreshMonitoredSeriesJob>(services);
         var done = 0;
-        _running[source] = new Status(done, seriesIds.Count);
-        foreach (var seriesId in seriesIds)
+        _running[source] = new Status(done, targets.Count);
+        try
         {
-            try
+            foreach (var (seriesId, mappingIds) in targets)
             {
-                await refresh.RefreshSeriesAsync(seriesId, ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Refresh failed for series {SeriesId}", seriesId);
-            }
+                try
+                {
+                    await refresh.RefreshSeriesAsync(seriesId, ct, mappingIds: mappingIds);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Refresh failed for series {SeriesId}", seriesId);
+                }
 
-            _running[source] = new Status(++done, seriesIds.Count);
+                _running[source] = new Status(++done, targets.Count);
+            }
+        }
+        finally
+        {
+            if (targets.Count > 0)
+            {
+                await refresh.ReleaseBrowsersIfIdleAsync();
+            }
         }
 
-        logger.LogInformation("Refreshed {Count} series failing on {Source}", seriesIds.Count, source);
+        logger.LogInformation("Refreshed {Count} series failing on {Source}", targets.Count, source);
 
         // Without this the grouped warning keeps its old count until the next scheduled check.
         using (var scope = scopeFactory.CreateScope())
         {
-            await scope.ServiceProvider.GetRequiredService<HealthMonitor>().RefreshAsync(ct);
+            if (scope.ServiceProvider.GetService<HealthMonitor>() is { } monitor)
+            {
+                await monitor.RefreshAsync(ct);
+            }
         }
     }
 }
