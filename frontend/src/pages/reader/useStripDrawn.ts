@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 
 /** How long the rest of the screen is waited for once its first page is there. */
 const REST_MS = 300
@@ -10,9 +11,10 @@ const REST_MS = 300
 export function useStripDrawn(rootRef: RefObject<HTMLElement | null>, active: boolean, onDrawn: () => void) {
   useEffect(() => {
     if (!active) return
-    let stopped = false
     let since: number | null = null
     let place = ''
+    // Decoded while the strip is still finding its place, or the picture would stay a frame longer for it.
+    const decoded = new Map<HTMLImageElement, boolean>()
     let frame = requestAnimationFrame(function look(now) {
       const strip = rootRef.current?.querySelector(':scope > .reader-surface > .reader-continuous')
       const surface = strip?.parentElement
@@ -26,23 +28,26 @@ export function useStripDrawn(rootRef: RefObject<HTMLElement | null>, active: bo
           return box.height > 0 && box.top < bottom && box.bottom > top
         })
         const loaded = pages.filter((page) => page.hasAttribute('data-loaded'))
+        for (const page of loaded) {
+          if (decoded.has(page)) continue
+          decoded.set(page, false)
+          const done = () => decoded.set(page, true)
+          page.decode().then(done, done)
+        }
         const first = pages.length > 0 ? pages[0] === loaded[0] : failed
         if (!first) since = null
         else since ??= now
         const stood = place
         place = `${surface.scrollTop}:${surface.scrollHeight}`
-        if (since !== null && stood === place && (loaded.length === pages.length || now - since > REST_MS)) {
-          void Promise.allSettled(loaded.map((page) => page.decode())).then(() => {
-            if (!stopped) onDrawn()
-          })
+        const drawable = loaded.every((page) => decoded.get(page))
+        if (since !== null && stood === place && drawable && (loaded.length === pages.length || now - since > REST_MS)) {
+          // In this frame, not in the one after it.
+          flushSync(onDrawn)
           return
         }
       }
       frame = requestAnimationFrame(look)
     })
-    return () => {
-      stopped = true
-      cancelAnimationFrame(frame)
-    }
+    return () => cancelAnimationFrame(frame)
   }, [rootRef, active, onDrawn])
 }
