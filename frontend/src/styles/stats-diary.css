@@ -1,8 +1,5 @@
 /* Stats by the day and the hour: the charts over time, the year grid, the hours, the feed. */
 
-.stats-chart .recharts-cartesian-axis-tick text {
-  font-size: var(--type-micro);
-}
 /* The chart tooltip is a popover surface like Menu and Popover, not Mantine's stock paper. */
 [data-mantine-color-scheme] .mantine-ChartTooltip-tooltip {
   padding: 8px 10px;

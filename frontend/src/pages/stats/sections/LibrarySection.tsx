@@ -1,8 +1,5 @@
 import { useMemo, useState } from 'react'
 import { Group, SegmentedControl, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
-import { AreaChart, BarChart } from '@mantine/charts'
-import '@mantine/charts/styles.css'
-import { statsChartProps, statsGridProps, statsSeriesColor, statsXAxisProps } from '../chartTheme'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useLibraryComposition, useLibraryGrowth } from '../../../api/hooks'
@@ -16,6 +13,7 @@ import { TagChip, TagChips } from '../../../components/ui/TagChip'
 import { formatBytes, formatNumber, formatPercent, formatStatsBucket } from '../../../format'
 import { ChartSkeleton } from '../ChartSkeleton'
 import { seriesStatusVisual, statusColor } from '../../../components/ui/status'
+import { LibraryGrowthCharts } from '../charts/LibraryGrowthCharts'
 import { SplitBar } from '../charts/SplitBar'
 import type { SplitBarItem } from '../charts/SplitBar'
 import {
@@ -98,19 +96,13 @@ export default function LibrarySection({ range }: StatsSectionProps) {
     () =>
       (growth ?? []).map((g) => ({
         bucket: formatStatsBucket(g.bucket),
-        Added: growthMetric === 'size' ? g.bytesAdded : g.seriesAdded,
-        Total: growthMetric === 'size' ? g.cumulativeBytes : g.cumulative,
+        added: growthMetric === 'size' ? g.bytesAdded : g.seriesAdded,
+        total: growthMetric === 'size' ? g.cumulativeBytes : g.cumulative,
       })),
     // The bucket labels are locale-bound: without i18n.locale here, a language switch would leave
     // the previous language's month names cached until the data changed too.
     [growth, growthMetric, i18n.locale],
   )
-  // Both charts on one band axis with the same ticks, so a step in Total sits over the bar that
-  // made it and the gridlines line up. syncWithTicks drops the extra lines at the plot edges.
-  const growthXAxis = statsXAxisProps(growthData.length)
-  // A series count has no fractions, so the axis must not tick at 0.5.
-  const growthYAxis =
-    growthMetric === 'series' ? { ...statsChartProps.yAxisProps, allowDecimals: false } : statsChartProps.yAxisProps
 
   const topSource = useMemo(() => {
     if (!stats?.sourceReliability.length) return null
@@ -283,39 +275,12 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                 ) : !growth ? (
                   <ChartSkeleton h={240} />
                 ) : (
-                  <>
-                    <Text size="xs" fw={600} c="var(--ink-3)" mb={4}>
-                      {t`Total`}
-                    </Text>
-                    <AreaChart
-                      h={170}
-                      data={growthData}
-                      dataKey="bucket"
-                      curveType="monotone"
-                      withGradient
-                      withXAxis={false}
-                      {...statsChartProps}
-                      gridProps={statsGridProps}
-                      xAxisProps={growthXAxis}
-                      yAxisProps={growthYAxis}
-                      valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
-                      series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
-                    />
-                    <Text size="xs" fw={600} c="var(--ink-3)" mt="xs" mb={4}>
-                      {t`Added`}
-                    </Text>
-                    <BarChart
-                      h={110}
-                      data={growthData}
-                      dataKey="bucket"
-                      {...statsChartProps}
-                      gridProps={statsGridProps}
-                      xAxisProps={growthXAxis}
-                      yAxisProps={growthYAxis}
-                      valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
-                      series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
-                    />
-                  </>
+                  <LibraryGrowthCharts
+                    data={growthData}
+                    metric={growthMetric}
+                    totalLabel={t`Total`}
+                    addedLabel={t`Added`}
+                  />
                 )}
               </Panel>
             )}

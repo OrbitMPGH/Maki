@@ -63,8 +63,8 @@ import { useShortcut } from './lib/shortcuts'
 import { Tooltip } from './components/ui/Tooltip'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
-// in the initial bundle. Stats in particular pulls @mantine/charts and recharts, and Settings and
-// Discover are the two largest pages in the app, and none of which someone landing on Home needs.
+// in the initial bundle. Stats, Settings and Discover are large pages that someone landing on Home
+// does not need up front.
 // Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
 // opened from covers all over the app and often by script, also load once the app is idle.
 const loadHomePage = () =>
