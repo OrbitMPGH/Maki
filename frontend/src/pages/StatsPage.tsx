@@ -48,18 +48,19 @@ const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProp
 }
 
 /**
- * Defers mounting below-the-fold Stats sections until they near the viewport or idle slices
- * catch up, so opening Stats only pays for the visible Reading section on the first frame. Going
- * Back mounts them all at once: one growing in later above the restored offset would move it.
+ * Defers mounting below-the-fold Stats sections until after the first frame paints (or when they
+ * near the viewport), so opening Stats only pays for the visible Reading section on the first
+ * frame without waiting on a multi-second timer. Going Back mounts them all at once: one growing
+ * in later above the restored offset would move it.
  */
-function DeferredStatsSection({
+export function DeferredStatsSection({
   index,
   children,
 }: {
   index: number
   children: ReactNode
 }) {
-  const [ready, setReady] = useState(index === 0)
+  const [ready, setReady] = useState(() => index === 0 || pendingScrollRestore() !== null)
   const hostRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -70,13 +71,19 @@ function DeferredStatsSection({
 
   useEffect(() => {
     if (ready) return
+    let cancelled = false
+    const mount = () => {
+      if (cancelled) return
+      setReady(true)
+    }
+
     const el = hostRef.current
     let observer: IntersectionObserver | null = null
     if (el && typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver(
         (entries) => {
           if (entries.some((e) => e.isIntersecting)) {
-            setReady(true)
+            mount()
             observer?.disconnect()
           }
         },
@@ -84,12 +91,29 @@ function DeferredStatsSection({
       )
       observer.observe(el)
     }
-    const timer = window.setTimeout(() => setReady(true), 1200 + index * 250)
+
+    let raf1 = 0
+    let raf2 = 0
+    let idleId = 0
+    raf1 = window.requestAnimationFrame(() => {
+      if (cancelled) return
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(mount, { timeout: 100 })
+      } else {
+        raf2 = window.requestAnimationFrame(mount)
+      }
+    })
+
     return () => {
+      cancelled = true
       observer?.disconnect()
-      window.clearTimeout(timer)
+      if (raf1) window.cancelAnimationFrame(raf1)
+      if (raf2) window.cancelAnimationFrame(raf2)
+      if (idleId && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId)
+      }
     }
-  }, [index, ready])
+  }, [ready])
 
   if (!ready) {
     return (
@@ -197,7 +221,7 @@ export default function StatsPage() {
     range.from,
     range.to,
     viewUserId,
-    !!activityQuery.data?.readTrackingAvailable,
+    activityQuery.data?.readTrackingAvailable !== false,
   )
   const rangeStale = activityQuery.isPlaceholderData || insightsQuery.isPlaceholderData
 
