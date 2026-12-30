@@ -15,7 +15,8 @@ import { TabStage } from '../../components/ui/TabStage'
 import { Thumb } from '../../components/ui/Thumb'
 import { IconArrowLeft, IconBook, IconSearch } from '../../lib/icons'
 import { useShownInline } from '../../lib/inlineErrors'
-import { handedCover } from '../../lib/pageTransition'
+import { useCoverTint } from '../../lib/coverTint'
+import { coverInAir, handedCover } from '../../lib/pageTransition'
 import { ChaptersTab } from './ChaptersTab'
 import { DetailsTab } from './DetailsTab'
 import { FilesTab } from './FilesTab'
@@ -41,16 +42,19 @@ export default function SeriesDetailPage() {
 /**
  * Opened from a cover, the page is first drawn as its skeleton with that cover and title in it, which
  * takes a slow device a tenth of the whole page's time and gives the flying cover its place to land.
+ * Both are drawn in one element, which the page change is still fading in when the page replaces the skeleton.
  */
 function SeriesArrival({ id }: { id: string | undefined }) {
   const [handed] = useState(() => handedCover(id))
   const [whole, setWhole] = useState(!handed)
+  const [flying] = useState(() => coverInAir(id))
+  useCoverTint(handed?.src, flying)
   // Asked here already, so the first draw doesn't hold the data back.
   useSeriesPageBundle(Number(id))
   useEffect(() => {
     if (handed) startTransition(() => setWhole(true))
   }, [handed])
-  return whole ? <SeriesDetailBody handed={handed} /> : <SeriesWaiting handed={handed} />
+  return <div>{whole ? <SeriesDetailBody handed={handed} /> : <SeriesWaiting handed={handed} />}</div>
 }
 
 function SeriesWaiting({ handed }: { handed: HandedCover | null }) {

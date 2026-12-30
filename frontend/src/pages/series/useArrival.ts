@@ -13,7 +13,10 @@ function partsAround(el: Element): Element[] {
   return el.querySelector(STAYS) ? [...el.children].flatMap(partsAround) : [el]
 }
 
-/** Fades the page in around the poster and title it was opened with, once its data takes the skeleton's place. */
+/**
+ * Fades the page in around the poster and title it was opened with, once its data takes the skeleton's
+ * place. The band's art has nothing standing in for it in the skeleton, so it always fades in.
+ */
 export function useArrival(handed: boolean, loaded: boolean): RefObject<HTMLDivElement | null> {
   const surface = useRef<HTMLDivElement>(null)
   const since = useRef<number | null>(null)
@@ -25,7 +28,13 @@ export function useArrival(handed: boolean, loaded: boolean): RefObject<HTMLDivE
     }
     const waited = since.current !== null && performance.now() - since.current > SEEN_MS
     since.current = null
-    if (!waited || !surface.current || reduceMotion()) return
+    if (!surface.current || reduceMotion()) return
+    if (!waited) {
+      surface.current
+        .querySelector('.series-hero-ground')
+        ?.animate({ opacity: [0, 1] }, { duration: pacedMs(DUR.slow), easing: EASE_MOVE_CSS })
+      return
+    }
     for (const part of partsAround(surface.current)) {
       part.animate({ opacity: [0, 1] }, { duration: pacedMs(DUR.medium), easing: EASE_MOVE_CSS })
     }

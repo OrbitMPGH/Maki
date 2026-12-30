@@ -1628,6 +1628,10 @@ html[data-theme-transition]::view-transition-group(root) {
 html[data-page-settling] :is(.discover-rail, .series-row) {
   content-visibility: visible;
 }
+/* Not in the page that is on its way out (linger), whose rows know their heights. */
+html[data-page-settling] [data-lingering] :is(.discover-rail, .series-row) {
+  content-visibility: auto;
+}
 /* The cover a flight left or is about to land on (takeOff and hideLanding in lib/pageTransition.ts). */
 html[data-cover-landing] img.series-hero-poster,
 img[data-cover-landing] {
@@ -5975,8 +5979,9 @@ button.tag-chip.site-chip:hover {
 
 /* The series page band takes the cover's colour (`--hero-tint`, sampled by SeriesHero) into its
    ground and along its top edge, and its scrims fade to that ground, so the top and sides carry the
-   cover's hue. The bottom still ends on the page ground, so there is no step under the tabs. No
-   colour to sample leaves the plain ground. The Discover modal sets none of this. */
+   cover's hue. The bottom is masked away rather than painted in the page ground: while the ground
+   eases from the last page's colour (lib/coverTint.ts), a painted end stood out as a hard line under
+   the tabs. No colour to sample leaves the plain ground. The Discover modal sets none of this. */
 @property --hero-tint-dose {
   syntax: '<number>';
   inherits: true;
@@ -5985,7 +5990,13 @@ button.tag-chip.site-chip:hover {
 .app-main-hero .series-hero {
   --hero-scrim: color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(14% * var(--hero-tint-dose)), var(--app-bg));
   --hero-hairline: color-mix(in srgb, var(--hero-tint, var(--hairline)) calc(38% * var(--hero-tint-dose)), var(--hairline));
+  background: transparent;
+}
+.series-hero-ground {
+  position: absolute;
+  inset: 0;
   background: var(--hero-scrim);
+  mask-image: linear-gradient(180deg, black 34%, rgba(0, 0, 0, 0.4) 72%, transparent 100%);
 }
 /* The cover was sampled after the page came up: its colour eases in, as the ground's does. */
 .app-main-hero .series-hero[data-tint-late] {
@@ -6012,9 +6023,7 @@ button.tag-chip.site-chip:hover {
           180deg,
           color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(20% * var(--hero-tint-dose)), var(--app-bg)) 0%,
           color-mix(in srgb, color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(16% * var(--hero-tint-dose)), var(--app-bg)) 45%, transparent) 14%,
-          transparent 34%,
-          color-mix(in srgb, var(--app-bg) 60%, transparent) 72%,
-          var(--app-bg) 100%
+          transparent 34%
   );
 }
 

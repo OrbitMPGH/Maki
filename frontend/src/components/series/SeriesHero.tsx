@@ -351,7 +351,9 @@ export function SeriesHero({
             data-tint-late={sampled?.late || undefined}
             data-pages={strip?.open || undefined}
         >
-            <HeroBackdrop coverUrl={series.coverUrl} fullCover />
+            <div className="series-hero-ground">
+                <HeroBackdrop coverUrl={series.coverUrl} fullCover />
+            </div>
 
             <div className="series-hero-body">
                 <OfflineBanner />

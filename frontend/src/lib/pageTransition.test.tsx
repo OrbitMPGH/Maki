@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { Activity, useEffect } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
-import { Link, Route, Routes, unstable_HistoryRouter as HistoryRouter } from 'react-router-dom'
+import { Link, Route, Routes, unstable_HistoryRouter as HistoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import '../theme.css'
 import { appHistory, handedCover, PageTransitionCommit, rememberCoverFlight } from './pageTransition'
@@ -13,6 +13,7 @@ const start = window.location.href
 let gone: string[] = []
 let drawn: string[] = []
 let posterLeft = 40
+let kept = false
 
 function Library() {
   useEffect(() => void drawn.push('library'), [])
@@ -29,6 +30,11 @@ function Library() {
     </div>
   )
 }
+/** Hidden rather than let go of while another page shows, as KeptPages does. */
+function KeptLibrary() {
+  const { pathname } = useLocation()
+  return kept ? <Activity mode={pathname === '/library' ? 'visible' : 'hidden'}><Library /></Activity> : null
+}
 function Series() {
   useEffect(() => void drawn.push('series'), [])
   return (
@@ -43,19 +49,20 @@ let host: HTMLElement
 const link = (id: string) => host.querySelector<HTMLElement>(`a[href="/series/${id}"]`)!
 const ghosts = () => [...document.querySelectorAll<HTMLElement>('.cover-ghost')]
 const poster = () => host.querySelector<HTMLElement>('img.series-hero-poster')
+const lingering = () => document.querySelector<HTMLElement>('[data-lingering]')
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Nothing in the air, and no cover left hidden. */
 const calm = () =>
   vi.waitFor(() => {
     expect(ghosts()).toHaveLength(0)
-    expect(document.querySelectorAll('[data-cover-landing]')).toHaveLength(0)
-    const page = host.querySelector('main')?.firstElementChild
+    expect(document.querySelectorAll('[data-cover-landing], [data-lingering]')).toHaveLength(0)
+    const page = [...(host.querySelector('main')?.children ?? [])].find((el) => el.getClientRects().length > 0)
     if (!page) return
     expect(page.getAnimations()).toHaveLength(0)
     expect(getComputedStyle(page).opacity).toBe('1')
   }, 3000)
 
-beforeEach(async () => {
+async function open() {
   // The test browser asks for less motion.
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (media) => ({ matches: false, media, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
@@ -71,8 +78,9 @@ beforeEach(async () => {
     root.render(
       <HistoryRouter history={appHistory as never}>
         <main id="main">
+          <KeptLibrary />
           <Routes>
-            <Route path="/library" element={<Library />} />
+            <Route path="/library" element={kept ? null : <Library />} />
             <Route path="/series/:id" element={<Series />} />
           </Routes>
         </main>
@@ -84,6 +92,10 @@ beforeEach(async () => {
   appHistory.replace('/library')
   await vi.waitFor(() => expect(link('7')).toBeTruthy())
   await calm()
+}
+beforeEach(async () => {
+  kept = false
+  await open()
 })
 afterEach(async () => {
   await calm()
@@ -174,4 +186,43 @@ it('flies from a remembered cover, and lets go of it for any other page', async 
   appHistory.push('/series/8')
   expect(Math.round(ghosts()[0].getBoundingClientRect().left)).toBe(450)
   await vi.waitFor(() => expect(poster()).toBeTruthy())
+})
+
+it('stands the old page under the new one until it has faded, on the spot and out of reach', async () => {
+  const before = link('8').getBoundingClientRect()
+  link('7').click()
+  await vi.waitFor(() => expect(poster()).toBeTruthy())
+  const old = lingering()!
+  expect(old.inert).toBe(true)
+  expect(getComputedStyle(old).zIndex).toBe('-1')
+  const now = old.querySelector('a[href="/series/8"]')!.getBoundingClientRect()
+  expect([now.left, now.top]).toEqual([before.left, before.top])
+  await calm()
+  expect(old.isConnected).toBe(false)
+})
+
+it('hands a kept page back as it was, also when Back comes while it fades', async () => {
+  root.unmount()
+  host.remove()
+  kept = true
+  await open()
+  const page = link('7').closest<HTMLElement>('main > div')!
+  link('7').click()
+  await vi.waitFor(() => expect(poster()).toBeTruthy())
+  expect(lingering()).toBe(page)
+  expect(page.getClientRects()).not.toHaveLength(0)
+  await calm()
+  expect(page.getClientRects()).toHaveLength(0)
+  expect(page.inert).toBe(false)
+
+  appHistory.go(-1)
+  await vi.waitFor(() => expect(page.getClientRects()).not.toHaveLength(0))
+  await calm()
+  link('8').click()
+  await vi.waitFor(() => expect(lingering()).toBe(page))
+  appHistory.go(-1)
+  await vi.waitFor(() => expect(poster()).toBeNull())
+  await calm()
+  expect(getComputedStyle(page).position).toBe('static')
+  expect(page.inert).toBe(false)
 })
