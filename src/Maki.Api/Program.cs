@@ -1898,27 +1898,6 @@ try
     {
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
-        // A fresh install has nothing to protect yet, and the backup would query tables that no
-        // migration has created, logging an error on every first boot.
-        var applied = db.Database.GetAppliedMigrations().ToList();
-        var allMigrations = db.Database.GetMigrations().ToList();
-        var pending = allMigrations.Except(applied, StringComparer.OrdinalIgnoreCase).ToList();
-        BackupInfo? preMigrationBackup = null;
-        var freshDatabase = applied.Count == 0;
-        var newerThanBuild = HealthMonitor.NewerMigrations(applied, allMigrations);
-        if (newerThanBuild.Count > 0)
-        {
-            startupLog.LogError(
-                "The database has {Count} migration(s) this build does not know (latest {Latest}). It was written by a newer version, "
-                + "and running this older one against it can corrupt data. Restore the pre-upgrade backup from the backups folder, or upgrade again",
-                newerThanBuild.Count, newerThanBuild[^1]);
-        }
-        if (pending.Count > 0 && !freshDatabase)
-        {
-            startupLog.LogInformation("{Count} pending migration(s); taking pre-migration backup", pending.Count);
-            preMigrationBackup = scope.ServiceProvider.GetRequiredService<BackupService>()
-                .CreateAsync("auto", CancellationToken.None).GetAwaiter().GetResult();
-        }
         // One process per config: with nothing else attached, a lock row older than this process can
         // only be a dead run's. Run even when no migrations are pending, because EF commits migration
         // history before releasing __EFMigrationsLock and a kill in that window leaves a stale lock.
@@ -1933,6 +1912,27 @@ try
         else if (migrationLock == MigrationLockState.KeptNewer)
         {
             startupLog.LogInformation("Left the migration lock in place: it was taken after this process started, so another start may hold it");
+        }
+
+        // A fresh install has nothing to protect yet, and the backup would query tables that no
+        // migration has created, logging an error on every first boot. On a warm, up-to-date DB with
+        // no abandoned lock, StartupMigrations skips EF Core's assembly-wide GetMigrations() reflection.
+        var migrations = StartupMigrations.Check(db.Database, abandonedLock: migrationLock != MigrationLockState.None);
+        var pending = migrations.Pending;
+        BackupInfo? preMigrationBackup = null;
+        var freshDatabase = migrations.FreshDatabase;
+        if (migrations.NewerThanBuild.Count > 0)
+        {
+            startupLog.LogError(
+                "The database has {Count} migration(s) this build does not know (latest {Latest}). It was written by a newer version, "
+                + "and running this older one against it can corrupt data. Restore the pre-upgrade backup from the backups folder, or upgrade again",
+                migrations.NewerThanBuild.Count, migrations.NewerThanBuild[^1]);
+        }
+        if (pending.Count > 0 && !freshDatabase)
+        {
+            startupLog.LogInformation("{Count} pending migration(s); taking pre-migration backup", pending.Count);
+            preMigrationBackup = scope.ServiceProvider.GetRequiredService<BackupService>()
+                .CreateAsync("auto", CancellationToken.None).GetAwaiter().GetResult();
         }
         // Enable WAL before applying pending migrations so a fresh install or multi-migration
         // upgrade avoids per-migration rollback-journal fsyncs while staying crash-safe.
@@ -1983,32 +1983,13 @@ try
                 .GetAwaiter().GetResult();
         }
 
-        // Seed the activity log from pre-existing data (once, marker-gated). Runs
-        // before Kestrel/Quartz so live event hooks can't overlap the backfill window.
-        scope.ServiceProvider.GetRequiredService<StatsBackfillService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        scope.ServiceProvider.GetRequiredService<UpgradeProfileSeeder>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        scope.ServiceProvider.GetRequiredService<SourceQualitySeeder>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Stitches historical ReadingTime events into ReadingSessions once, so sittings exist
-        // on the stats page from the first release rather than only for reads after upgrade.
-        scope.ServiceProvider.GetRequiredService<ReadingSessionBackfillService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Series finished before the Completed reading status existed get it, so the trackers hear.
-        scope.ServiceProvider.GetRequiredService<SeriesCompletionBackfillService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // After the backfill, so rows it just seeded are already keyed and this pass has nothing
-        // left to do for them.
-        scope.ServiceProvider.GetRequiredService<SeriesIdentityRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        scope.ServiceProvider.GetRequiredService<ImportPathRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+        // Read every one-time startup repair/backfill marker in one query so warm starts skip
+        // compiling and executing 15 separate AppConfig marker lookups. Runs before Kestrel/Quartz
+        // so live event hooks and syncs cannot overlap the backfill window.
+        var presentStartupMarkers = StartupRepairs.LoadPresentMarkersAsync(db, CancellationToken.None)
+            .GetAwaiter().GetResult();
+        StartupRepairs.RunBeforeCoverRepointAsync(scope.ServiceProvider, presentStartupMarkers, CancellationToken.None)
+            .GetAwaiter().GetResult();
 
         CoverService.RepointStoredCoversAsync(
                 scope.ServiceProvider.GetRequiredService<MakiDbContext>(), scope.ServiceProvider.GetRequiredService<AppPaths>())
@@ -2029,24 +2010,8 @@ try
                 .LogWarning(ex, "Could not move shortlist entries onto merged MangaBaka ids at startup");
         }
 
-        // Rewrites any pre-existing bare-sub AspNetUserLogins rows for the oidc provider to the
-        // issuer-scoped key format. See OidcLoginIssuerRepairService.
-        scope.ServiceProvider.GetRequiredService<OidcLoginIssuerRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Folds ChapterFile rows that name one file twice (re-run torrent imports). Before Quartz
-        // so the completed-download poll cannot be inserting while this reads.
-        scope.ServiceProvider.GetRequiredService<ChapterFileDuplicateRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Renumbers Baozi Manhua chapters synced before chapter numbers came from the site's label
-        // instead of the zero-based chapter_slot. Same ordering reason as the duplicate repair above.
-        scope.ServiceProvider.GetRequiredService<BaoziChapterRenumberRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // The same for Tapas series whose episodes are titled "118. Homecoming".
-        scope.ServiceProvider.GetRequiredService<TapasChapterRenumberRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+        StartupRepairs.RunAfterShortlistRekeyAsync(scope.ServiceProvider, presentStartupMarkers, CancellationToken.None)
+            .GetAwaiter().GetResult();
 
         // The auth.* settings configure things built exactly once — the cookie's Secure policy, HSTS,
         // which proxies are trusted, the lockout thresholds — so they are read here, before the

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.MangaBaka;
@@ -85,6 +84,8 @@ public class ReaderCohortInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// The schema this build understands. Bumped only when <c>cohort_item</c> or <c>item_global</c>
     /// change shape in a way <see cref="ReaderCohortCache"/> could not read; a newer artifact is
@@ -129,21 +130,23 @@ public class ReaderCohortInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        ReaderCohortManifest? manifest;
-        try
+        var fetch = await ArtifactManifestCheck.FetchAsync<ReaderCohortManifest>(
+            client, settings, SettingKeys.RecommendationsReaderCohortsGeneratedAt, manifestUrl,
+            hasLocalArtifact: cache.HasArtifact, force, Time, ct);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            // Deserialized from a string rather than the response bytes: a manifest written by a
-            // Windows tool can carry a UTF-8 BOM, which byte-level JSON parsing rejects outright.
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<ReaderCohortManifest>(json);
+            return new ReaderCohortResult(false, "install.readerCohorts.current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
             // Debug, not warning: until an artifact is published this is the normal state of every
             // install, and it must not fill logs with something nobody can act on.
-            logger.LogDebug(ex, "Reader cohort manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Reader cohort manifest unavailable at {Url}", manifestUrl);
             return new ReaderCohortResult(false, "install.readerCohorts.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         var compact = SelectCompact(manifest);
         if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
@@ -177,6 +180,8 @@ public class ReaderCohortInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(
+                settings, SettingKeys.RecommendationsReaderCohortsGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
             return new ReaderCohortResult(false, "install.readerCohorts.current");
         }
 
@@ -206,10 +211,8 @@ public class ReaderCohortInstaller(
                 await cache.SwapDatabaseAsync(staging, ct);
             }
 
-            await settings.SetAsync(
-                SettingKeys.RecommendationsReaderCohortsGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, SettingKeys.RecommendationsReaderCohortsGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed reader cohorts ({Rows} cohort rows)", rows);
 

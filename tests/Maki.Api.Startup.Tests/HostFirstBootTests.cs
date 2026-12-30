@@ -1,5 +1,7 @@
 using Maki.Api.Tests;
+using Maki.Data;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Maki.Api.Startup.Tests;
 
@@ -64,7 +66,13 @@ public sealed class HostFirstBootTests
         using var dir = new IsolatedConfigDir(seedDatabase: false);
         using (var factory = new WebApplicationFactory<Program>())
         {
-            _ = factory.Services;
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var check = StartupMigrations.Check(db.Database, abandonedLock: false);
+            Assert.True(check.UsedFastPath);
+            Assert.False(check.FreshDatabase);
+            Assert.Empty(check.Pending);
+            Assert.Empty(check.NewerThanBuild);
         }
 
         var backupDir = Path.Combine(dir.Path, "backups");
@@ -74,6 +82,43 @@ public sealed class HostFirstBootTests
         Assert.False(File.Exists(Path.Combine(dir.Path, Maki.Api.Services.Upscaling.UpscaleEngineState.FileName)));
         Assert.DoesNotContain(Directory.GetFiles(Path.Combine(dir.Path, "logs"), "*.log").SelectMany(ReadLinesShared),
             line => line.Contains("upscale engine", StringComparison.OrdinalIgnoreCase) || line.Contains("OpenVINO", StringComparison.Ordinal));
+
+        var noisy = Directory.GetFiles(Path.Combine(dir.Path, "logs"), "*.log")
+            .SelectMany(ReadLinesShared)
+            .Where(line => line.Contains("[ERR]") || line.Contains("[WRN]"))
+            .ToList();
+        Assert.Empty(noisy);
+    }
+
+    /// <summary>
+    /// Second boot against a warm, migrated database exercises the fast migration check and the
+    /// batched repair-marker query end-to-end without warnings, errors, or redundant backups.
+    /// </summary>
+    [Fact]
+    public void Host_WarmRestartOnUpToDateDb_LogsNoErrorsOrWarnings_AndSkipsBackup()
+    {
+        using var dir = new IsolatedConfigDir(seedDatabase: true);
+
+        // First boot seeds all one-time repair markers.
+        using (var first = ConfigDirCollection.CreateQuietFactory())
+        {
+            _ = first.Services;
+        }
+
+        // Second boot starts warm against the up-to-date database.
+        using (var warm = ConfigDirCollection.CreateQuietFactory())
+        {
+            using var scope = warm.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var check = StartupMigrations.Check(db.Database, abandonedLock: false);
+            Assert.True(check.UsedFastPath);
+            Assert.False(check.FreshDatabase);
+            Assert.Empty(check.Pending);
+            Assert.Empty(check.NewerThanBuild);
+        }
+
+        var backupDir = Path.Combine(dir.Path, "backups");
+        Assert.Empty(Directory.Exists(backupDir) ? Directory.GetFiles(backupDir, "*-auto.zip") : []);
 
         var noisy = Directory.GetFiles(Path.Combine(dir.Path, "logs"), "*.log")
             .SelectMany(ReadLinesShared)

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.MangaBaka;
@@ -98,6 +97,8 @@ public class EaseInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>Tied to the channel's kill switch, default on, like the co-read installer.</summary>
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
         !string.Equals(await settings.GetAsync(SettingKeys.RecommendationsEase, ct), "false", StringComparison.OrdinalIgnoreCase);
@@ -117,19 +118,22 @@ public class EaseInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        EaseManifest? manifest;
-        try
+        var fetch = await ArtifactManifestCheck.FetchAsync<EaseManifest>(
+            client, settings, SettingKeys.RecommendationsEaseGeneratedAt, manifestUrl,
+            hasLocalArtifact: cache.HasArtifact, force, Time, ct);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            // From a string, not the bytes: a manifest written on Windows can carry a BOM.
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<EaseManifest>(json);
+            return new EaseResult(false, "install.ease.current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
             // Debug: until an artifact is published this is every install's normal state.
-            logger.LogDebug(ex, "Also-finished table manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Also-finished table manifest unavailable at {Url}", manifestUrl);
             return new EaseResult(false, "install.ease.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         var compact = SelectCompact(manifest);
         if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
@@ -163,6 +167,8 @@ public class EaseInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(
+                settings, SettingKeys.RecommendationsEaseGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
             return new EaseResult(false, "install.ease.current");
         }
 
@@ -193,10 +199,8 @@ public class EaseInstaller(
                 await cache.SwapDatabaseAsync(staging, ct);
             }
 
-            await settings.SetAsync(
-                SettingKeys.RecommendationsEaseGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, SettingKeys.RecommendationsEaseGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed the also-finished table ({Weights} weights)", weights);
             return new EaseResult(true, "install.ease.installed", weights, new { weights });
