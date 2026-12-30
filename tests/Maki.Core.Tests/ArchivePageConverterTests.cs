@@ -513,7 +513,7 @@ public class ArchivePageConverterTests : IDisposable
     }
 
     [Fact]
-    public async Task NotSmaller_multi_page_archive_with_one_marginally_shrinking_page_bails_out_early()
+    public async Task ProbePagesAsync_rejects_NotSmaller_archives_in_two_to_three_pages()
     {
         var high = new PageConversionSettings(PageConversionFormat.Webp, PageConversionStop.High, false);
 
@@ -536,27 +536,58 @@ public class ArchivePageConverterTests : IDisposable
         var source = Cbz("mostly-compact.cbz", entries);
 
         // ProbePagesAsync sees 1 pass (below 5% combined) + 2 failures and rejects in 3 pages instead of 20.
-        var probe = await ArchivePageConverter.ProbePagesAsync(source, high, CancellationToken.None);
+        var tieBreakerEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        ArchiveProbe probe;
+        using (ArchivePageConverter.ObservePageEncodes(tieBreakerEncodes.Add))
+        {
+            probe = await ArchivePageConverter.ProbePagesAsync(source, high, CancellationToken.None);
+        }
+
         Assert.False(probe.Worth);
         Assert.Empty(probe.Pages);
+        Assert.Equal(3, tieBreakerEncodes.Count);
 
-        // Direct ConvertAsync bails out after a single parallel probe wave (at most ConversionLimit, <= 4 pages)
-        // instead of encoding all 20 pages, and leaves no output/partial.
-        var target = Path.Combine(_dir, "mostly-compact-out.cbz");
-        var result = await ArchivePageConverter.ConvertAsync(source, target, high, CancellationToken.None);
-        Assert.Equal(ArchiveConversionOutcome.NotSmaller, result.Outcome);
-        Assert.True(result.PagesConverted + result.PagesKept <= 4,
-            $"Expected early bailout in <= 4 pages, processed {result.PagesConverted + result.PagesKept}");
-        Assert.False(File.Exists(target));
-        Assert.False(File.Exists(target + ".partial"));
-
-        // An all-NotSmaller 20-page archive also bails out in a single parallel wave (<= 4 pages, >= 80% fewer encodes).
+        // An all-NotSmaller 20-page archive rejects in 2 pages (90% fewer encodes).
         var allCompact = Cbz("all-compact.cbz",
             [.. Enumerable.Range(0, 20).Select(i => ($"{i:000}.jpg", compactTemplate))]);
-        var allResult = await ArchivePageConverter.ConvertAsync(allCompact, Path.Combine(_dir, "all-compact-out.cbz"), high, CancellationToken.None);
-        Assert.Equal(ArchiveConversionOutcome.NotSmaller, allResult.Outcome);
-        Assert.True(allResult.PagesConverted + allResult.PagesKept <= 4,
-            $"Expected early bailout in <= 4 pages, processed {allResult.PagesConverted + allResult.PagesKept}");
+        var allCompactEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        ArchiveProbe allProbe;
+        using (ArchivePageConverter.ObservePageEncodes(allCompactEncodes.Add))
+        {
+            allProbe = await ArchivePageConverter.ProbePagesAsync(allCompact, high, CancellationToken.None);
+        }
+
+        Assert.False(allProbe.Worth);
+        Assert.Empty(allProbe.Pages);
+        Assert.Equal(2, allCompactEncodes.Count);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_bails_out_immediately_when_written_bytes_exceed_saving_bound()
+    {
+        // 19 large already-compact WebP pages (>96% of archive bytes) followed by 6 small compressible JPEGs:
+        // once the written output exceeds sourceBytes * (1 - MinFileSaving), ConvertAsync bails out without
+        // encoding the trailing JPEGs.
+        var keptWebp = Scan(800, 1200, 760).EncodeWebp(85);
+        var trailingJpg = Scan(220, 330, 761).EncodeJpeg(95);
+        var entries = Enumerable.Range(0, 19).Select(i => ($"{i:000}.webp", keptWebp))
+            .Concat(Enumerable.Range(19, 6).Select(i => ($"{i:000}.jpg", trailingJpg)))
+            .ToArray();
+        var source = Cbz("math-bailout.cbz", entries);
+        var target = Path.Combine(_dir, "math-bailout-out.cbz");
+
+        var encodedNames = new System.Collections.Concurrent.ConcurrentBag<string>();
+        ArchiveConversionResult result;
+        using (ArchivePageConverter.ObservePageEncodes(encodedNames.Add))
+        {
+            result = await ArchivePageConverter.ConvertAsync(source, target, Webp, CancellationToken.None);
+        }
+
+        Assert.Equal(ArchiveConversionOutcome.NotSmaller, result.Outcome);
+        Assert.False(File.Exists(target));
+        Assert.False(File.Exists(target + ".partial"));
+        Assert.True(encodedNames.Count < entries.Length,
+            $"Expected mathematical bailout before processing all {entries.Length} entries, saw {encodedNames.Count}");
     }
 
     [Fact]
@@ -574,22 +605,7 @@ public class ArchivePageConverterTests : IDisposable
             .ToArray();
         var source = Cbz("mixed-converting-12.cbz", entries);
 
-        // 1) Direct ConvertAsync (inline probe): every page including 005.jpg (NotSmaller) is encoded exactly once.
-        var directEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
-        ArchiveConversionResult directResult;
-        var directTarget = Path.Combine(_dir, "mixed-direct-out.cbz");
-        using (ArchivePageConverter.ObservePageEncodes(directEncodes.Add))
-        {
-            directResult = await ArchivePageConverter.ConvertAsync(source, directTarget, high, CancellationToken.None);
-        }
-
-        Assert.Equal(ArchiveConversionOutcome.Converted, directResult.Outcome);
-        Assert.Equal((9, 3), (directResult.PagesConverted, directResult.PagesKept));
-        Assert.Equal(12, directEncodes.Count);
-        Assert.Equal(12, directEncodes.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(1, directEncodes.Count(n => n == "005.jpg"));
-
-        // 2) ProbePagesAsync + ConvertAsync(probe.AllPages): rejected probed page 005.jpg is carried and never re-encoded.
+        // ProbePagesAsync + ConvertAsync(probe.AllPages): rejected probed page 005.jpg is carried and never re-encoded.
         var splitEncodes = new System.Collections.Concurrent.ConcurrentBag<string>();
         var splitTarget = Path.Combine(_dir, "mixed-probed-out.cbz");
         ArchiveProbe probe;
@@ -608,18 +624,15 @@ public class ArchivePageConverterTests : IDisposable
         Assert.Equal(12, splitEncodes.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(1, splitEncodes.Count(n => n == "005.jpg"));
 
-        // Verify the kept 005.jpg bytes in both output archives match the original bytes verbatim.
-        foreach (var outPath in new[] { directTarget, splitTarget })
-        {
-            using var zip = ZipFile.OpenRead(outPath);
-            using var ms = new MemoryStream();
-            using (var s = zip.GetEntry("005.jpg")!.Open()) s.CopyTo(ms);
-            Assert.Equal(compact, ms.ToArray());
-        }
+        // Verify the kept 005.jpg bytes in the output archive match the original bytes verbatim.
+        using var zip = ZipFile.OpenRead(splitTarget);
+        using var ms = new MemoryStream();
+        using (var s = zip.GetEntry("005.jpg")!.Open()) s.CopyTo(ms);
+        Assert.Equal(compact, ms.ToArray());
     }
 
     [Fact]
-    public async Task Genuinely_compressible_multi_page_archive_converts_identically_with_inline_probe()
+    public async Task Genuinely_compressible_multi_page_archive_converts_identically_with_probed_pages()
     {
         var entries = Enumerable.Range(0, 12)
             .Select(i => ($"{i:000}.jpg", Scan(400, 600, 800 + i).EncodeJpeg(95)))
@@ -632,7 +645,7 @@ public class ArchivePageConverterTests : IDisposable
         Assert.True(probe.Worth);
 
         var directResult = await ArchivePageConverter.ConvertAsync(source, targetDirect, Webp, CancellationToken.None);
-        var probedResult = await ArchivePageConverter.ConvertAsync(source, targetProbed, Webp, probe.Pages, CancellationToken.None);
+        var probedResult = await ArchivePageConverter.ConvertAsync(source, targetProbed, Webp, probe.AllPages, CancellationToken.None);
 
         Assert.Equal(ArchiveConversionOutcome.Converted, directResult.Outcome);
         Assert.Equal(ArchiveConversionOutcome.Converted, probedResult.Outcome);
