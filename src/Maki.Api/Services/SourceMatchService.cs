@@ -1310,6 +1310,11 @@ public partial class SourceMatchService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (added.Count > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
+        }
+
         await SaveSearchStatesAsync(series, outcomes, mapped, ct);
         await SaveNearMissesAsync(series, outcomes, mapped, dismissed, ct);
 

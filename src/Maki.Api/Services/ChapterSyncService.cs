@@ -529,6 +529,8 @@ public partial class ChapterSyncService(
             await db.SaveChangesAsync(ct);
         }
 
+        ChapterFoldPreviewService.Invalidate();
+
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {
             await RepointQueuedAsync(mappingId, newIdByOld, ct);

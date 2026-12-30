@@ -173,6 +173,7 @@ public class SeriesArchiveService(
         series.ArchivedByUserId = userId;
         await db.SaveChangesAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
+        ChapterFoldPreviewService.Invalidate();
         return cancelled;
     }
 
@@ -283,6 +284,7 @@ public class SeriesArchiveService(
         var result = new SeriesArchiveResult(SeriesArchiveStatus.Ok);
         ClearArchive(series);
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
 
         if (redownloadRemoved)
         {

@@ -299,6 +299,7 @@ public class SourceMappingRemovalService(
             mapping.Series!.NumberingClash = NumberingClashDetector.WithoutSource(mapping.Series.NumberingClash, mapping.SourceName);
             await db.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
+            ChapterFoldPreviewService.Invalidate();
         }
 
         foreach (var (id, seriesIdOfRow) in cancelled)

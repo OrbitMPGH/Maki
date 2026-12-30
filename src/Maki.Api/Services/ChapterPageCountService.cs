@@ -162,6 +162,11 @@ public class ChapterPageCountService(
             }
         }
 
+        if (counted > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
+        }
+
         if (counted + failed > 0)
         {
             logger.LogInformation(
