@@ -51,6 +51,8 @@ function sliceForOrigin(file: string): CatalogSlice {
   if (
     norm === 'src/pages/SettingsPage.tsx' ||
     norm.startsWith('src/pages/settings/') ||
+    // The search window lists every setting, so it loads this slice with its own code.
+    norm.startsWith('src/components/palette/') ||
     (norm.startsWith('src/components/settings/') &&
       norm !== 'src/components/settings/RatingCategoriesModal.tsx' &&
       norm !== 'src/components/settings/SaveButton.tsx') ||

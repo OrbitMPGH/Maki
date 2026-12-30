@@ -5,7 +5,7 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
 } from './lib/icons'
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   useAnnouncements,
@@ -618,10 +618,14 @@ function AppShellRoutes() {
   const { data: needsYou } = useNeedsYouSummary()
   const healthIssues = needsYou?.health ?? 0
   const healthTone = needsYou?.healthBlocked ? 'danger' : 'warn'
-  const badges: NavBadges = {
-    '/requests': { count: pendingRequests?.count ?? 0 },
-    '/health': { count: healthIssues, tone: healthTone },
-  }
+  const waitingRequests = pendingRequests?.count ?? 0
+  const badges = useMemo(
+    (): NavBadges => ({
+      '/requests': { count: waitingRequests },
+      '/health': { count: healthIssues, tone: healthTone },
+    }),
+    [waitingRequests, healthIssues, healthTone],
+  )
   const [paletteOpened, { open: openPalette, close: closePalette }] = useDisclosure(false)
   useShortcut('app.search', openPalette, { inFields: true })
   const [paletteWords, setPaletteWords] = useState('')
@@ -950,7 +954,13 @@ function AppShellRoutes() {
         }}
       >
         {(committed) => (
-          <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} startWith={paletteWords} onClose={closePalette} />
+          <CommandPaletteModal
+            navItems={allItems}
+            waiting={badges}
+            opened={committed && paletteOpened}
+            startWith={paletteWords}
+            onClose={closePalette}
+          />
         )}
       </LazyOverlay>
 

@@ -1,4 +1,6 @@
+using Maki.Api.Controllers;
 using Maki.Core.Entities;
+using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Data;
@@ -25,6 +27,12 @@ public record NextChapter(int ChapterId, string Label, int UnreadChapters, Previ
 
 /// <summary>The read chapter before the next one, for reading it again.</summary>
 public record PreviousChapter(int ChapterId, string Label);
+
+/// <summary>The chapter a typed number names in one series, whether it is on disk or not.</summary>
+/// <param name="Page">Where the reader stopped in it, 0 when it was never opened or is finished.</param>
+/// <param name="UnreadUpTo">The unread chapters on disk up to and including it, when asked for.</param>
+public record NumberedChapter(
+    int ChapterId, string Label, bool OnDisk, bool Read, int Page, int PageCount, IReadOnlyList<int>? UnreadUpTo);
 
 /// <summary>
 /// Resolves "what do I read next" for a <em>set</em> of series in a fixed number of queries.
@@ -390,4 +398,121 @@ public class ContinueReadingService(MakiDbContext db)
     /// <summary>Convenience wrapper for the single-series reader endpoint.</summary>
     public async Task<NextChapter?> NextForAsync(int seriesId, CancellationToken ct, bool followPass = false) =>
         (await NextForAsync(new[] { seriesId }, ct, followPass)).GetValueOrDefault(seriesId);
+
+    /// <summary>
+    /// The chapter "54" names in a series, or null without one. In a series that starts over in every volume
+    /// it is the one in <paramref name="volume"/>, else in the volume the reader is in. Anywhere else the
+    /// volume isn't looked at, because sources disagree on it. A series on disk as whole volumes answers with
+    /// the volume of that number. Of several copies, the one on disk in the language being read.
+    /// </summary>
+    public async Task<NumberedChapter?> ByNumberAsync(
+        int seriesId, decimal number, int? volume, bool upTo, CancellationToken ct)
+    {
+        var chapters = await db.Chapters
+            .AsNoTracking()
+            .Where(c => c.SeriesId == seriesId)
+            .Select(c => new { c.Id, c.Number, c.Volume, c.IsOneShot, c.ChapterFileId, c.Language })
+            .ToListAsync(ct);
+        var restarts = VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume)));
+        var named = chapters.Where(c => c.Number == number).ToList();
+        if (named.Count > 0 && restarts && volume is not null)
+        {
+            named.RemoveAll(c => c.Volume != volume);
+        }
+        else if (named.Count == 0)
+        {
+            named = chapters.Where(c => c is { Number: null, IsOneShot: false, Volume: not null } && c.Volume == number).ToList();
+        }
+
+        if (named.Count == 0)
+        {
+            return null;
+        }
+
+        var place = named.Count > 1 && await NextForAsync(seriesId, ct, followPass: true) is { } next
+            ? chapters.Find(c => c.Id == next.ChapterId)
+            : null;
+        var current = named.Count > 1 && restarts ? await VolumeBeingReadAsync() : null;
+        var chapter = named
+            .OrderByDescending(c => current is not null && c.Volume == current)
+            .ThenByDescending(c => c.ChapterFileId != null)
+            .ThenByDescending(c => place is not null && SourceLanguages.Same(c.Language, place.Language))
+            .ThenBy(c => c.Volume ?? int.MaxValue)
+            .ThenBy(c => c.Id)
+            .First();
+
+        var progress = await db.ChapterProgress
+            .AsNoTracking()
+            .OwnedByScopeUser(db)
+            .Where(p => p.ChapterId == chapter.Id && p.UnreadAt == null)
+            .Select(p => new { p.Completed, p.PageIndex, p.PageCount })
+            .FirstOrDefaultAsync(ct);
+
+        List<int>? unread = null;
+        if (upTo && chapter.Number is not null)
+        {
+            unread = await UnreadUpToAsync();
+        }
+
+        return new NumberedChapter(
+            chapter.Id,
+            ChapterLabel.For(chapter.Number, chapter.Volume, null, chapter.IsOneShot),
+            chapter.ChapterFileId is not null,
+            progress?.Completed ?? false,
+            progress is { Completed: false } ? progress.PageIndex : 0,
+            progress?.PageCount ?? 0,
+            unread);
+
+        // The last volume with something read in it, or the one after it once every chapter of it is.
+        async Task<int?> VolumeBeingReadAsync()
+        {
+            var opened = await db.ChapterProgress
+                .AsNoTracking()
+                .OwnedByScopeUser(db)
+                .Where(p => p.SeriesId == seriesId && p.UnreadAt == null)
+                .Select(p => new { p.ChapterId, p.Completed })
+                .ToDictionaryAsync(p => p.ChapterId, p => p.Completed, ct);
+            var last = chapters.Where(c => opened.ContainsKey(c.Id)).Max(c => c.Volume);
+            return last is not null && chapters.Where(c => c.Volume == last && c.ChapterFileId is not null).All(c => opened.GetValueOrDefault(c.Id))
+                ? chapters.Where(c => c.Volume > last).Min(c => c.Volume) ?? last
+                : last;
+        }
+
+        // The rule of the chapter table's own menu (chaptersUpTo in readUpTo.ts): by number, and by volume first
+        // where a number comes back in another volume.
+        async Task<List<int>> UnreadUpToAsync()
+        {
+            var paths = await db.ChapterFiles
+                .AsNoTracking()
+                .Where(f => f.SeriesId == seriesId)
+                .Select(f => new { f.Id, f.RelativePath })
+                .ToDictionaryAsync(f => f.Id, f => f.RelativePath, ct);
+            var rows = chapters
+                .Where(c => c.Number is not null)
+                .Select(c => (c.Id, Number: c.Number!.Value, c.ChapterFileId, c.Language, Volume: c.Volume ?? VolumeOfFile(c.ChapterFileId)))
+                .ToList();
+            var repeats = rows
+                .Where(c => c.Volume is not null)
+                .GroupBy(c => (c.Language.ToLowerInvariant(), c.Number))
+                .Any(g => g.Select(c => c.Volume).Distinct().Skip(1).Any());
+            var last = repeats ? chapter.Volume ?? VolumeOfFile(chapter.ChapterFileId) : null;
+            var finished = await db.ChapterProgress
+                .AsNoTracking()
+                .OwnedByScopeUser(db)
+                .Where(p => p.SeriesId == seriesId && p.Completed && p.UnreadAt == null)
+                .Select(p => p.ChapterId)
+                .ToHashSetAsync(ct);
+
+            return rows
+                .Where(c => c.ChapterFileId is not null && !finished.Contains(c.Id) &&
+                            (last is null || c.Volume is null || c.Volume == last ? c.Number <= chapter.Number : c.Volume < last))
+                .Select(c => c.Id)
+                .ToList();
+
+            int? VolumeOfFile(int? file) =>
+                file is { } id && int.TryParse(ChapterController.VolumeFileLabel(paths.GetValueOrDefault(id))?.Split('-')[0], out var named)
+                    ? named
+                    : null;
+        }
+    }
 }

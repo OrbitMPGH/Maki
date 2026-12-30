@@ -2309,59 +2309,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-size: var(--type-label);
   font-weight: var(--fw-semibold);
 }
-/* Autosize sizes its content to min-content, and a nowrap title then widened the list past a phone
-   screen with a sideways scrollbar. Titles truncate inside the panel instead. */
-.command-palette-list .mantine-ScrollArea-content {
-  min-width: 0 !important;
-}
-/* The keyboard's row has to stand out from a list of near-identical rows, so it takes the accent the
-   active nav link uses. */
-.command-palette-rows-wrap {
-  position: relative;
-}
-.command-palette-highlight {
-  position: absolute;
-  top: 0;
-  inset-inline: var(--mantine-spacing-xs);
-  border-radius: var(--radius-thumb);
-  background: color-mix(in srgb, var(--brand) 14%, transparent);
-  opacity: 0;
-  pointer-events: none;
-}
-.command-palette-highlight[data-animated] {
-  transition:
-    transform var(--dur-fast) var(--ease-move),
-    height var(--dur-fast) var(--ease-move),
-    opacity var(--dur-fast) var(--ease-move);
-}
-.command-palette-item {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  border-radius: var(--radius-thumb);
-  color: inherit;
-  text-decoration: none;
-}
-.command-palette-item svg {
-  transition: color var(--dur-fast) var(--ease-move);
-}
-.command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
-  background: color-mix(in srgb, var(--brand) 14%, transparent);
-}
-.command-palette-item[data-active='true'] svg {
-  color: var(--brand-fg);
-}
-/* The matched part of a result: accent text rather than a highlighter block, which would fight the
-   active row's tint. */
-.command-palette-item mark {
-  background: transparent;
-  color: var(--brand-fg);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
 
 /* One row of the bell, the activity menu or the notifications page: a series line that is the whole
    row, so it carries the row's own space. */

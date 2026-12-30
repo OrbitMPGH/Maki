@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReaderPrefs } from '../pages/reader/prefs'
 import type { QualityTierName } from './upgrades'
 import { t } from '@lingui/core/macro'
@@ -528,13 +528,21 @@ export function useReadingMap(seriesId: number, enabled = true) {
 /** A Last pages tile's link: the chapter in the reader at that page (from 1, as the reader's `?page=` takes it). */
 export const readerPageHref = (chapterId: number, page: number) => `/read/${chapterId}?page=${page + 1}`
 
-const continueReadingQuery = (seriesId: number) =>
+export interface ContinuePoint {
+  chapterId: number
+  page: number
+  /** The server's label. Absent from servers older than the field. */
+  label?: string | null
+  /** 0 for a chapter that hasn't been opened. */
+  pageCount?: number
+}
+
+export const continueReadingQuery = (seriesId: number) =>
   queryOptions({
     queryKey: readerContinueKey(seriesId),
-    queryFn: () =>
-      api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(
-        () => null,
-      ),
+    // Nothing left to read is an empty answer, which a query takes for a failure.
+    queryFn: async () =>
+      (await api<ContinuePoint | null>(`/reader/series/${seriesId}/continue`).catch(() => null)) ?? null,
     meta: { silent: true },
   })
 
@@ -550,7 +558,7 @@ export function useContinueReading(seriesId: number, enabled = true) {
  * Past `capMs` it answers with what is cached.
  */
 export async function continueAfterReader(queryClient: QueryClient, seriesId: number, capMs = 2000) {
-  const cached = () => queryClient.getQueryData<{ chapterId: number; page: number } | null>(readerContinueKey(seriesId)) ?? null
+  const cached = () => queryClient.getQueryData<ContinuePoint | null>(readerContinueKey(seriesId)) ?? null
   const fresh = readerExit().then(() => queryClient.fetchQuery({ ...continueReadingQuery(seriesId), staleTime: 0 }))
   return Promise.race([
     fresh.catch(cached),
@@ -794,6 +802,26 @@ export function useRestoreChaptersState(seriesId: number) {
       invalidates: readStateKeys(seriesId),
       onError: () => invalidateKeys(queryClient, readStateKeys(seriesId)),
     },
+  )
+}
+
+/**
+ * Marks chapters read for a caller that knows the series only when it marks. `undo` puts the rows back as
+ * they were. Both reject without a message of their own.
+ */
+export function useMarkRead() {
+  const queryClient = useQueryClient()
+  return useCallback(
+    async (seriesId: number, chapterIds: number[]) => {
+      const changed = () => invalidateKeys(queryClient, readStateKeys(seriesId))
+      const { updated, before } = await markInChunks(
+        chapterIds,
+        (ids) => apiPost<MarkAnswer>('/reader/chapters/state', { chapterIds: ids, state: 'read' }),
+        postRestore,
+      ).finally(changed)
+      return { updated, undo: () => restoreInChunks(before, postRestore).finally(changed) }
+    },
+    [queryClient],
   )
 }
 

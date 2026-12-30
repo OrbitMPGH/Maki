@@ -1347,7 +1347,7 @@ public class DiscoverService(
     /// <summary>Shapes a title-index hit like a semantic one so the UI renders one card type.</summary>
     private static MangaBakaRecommendation ToRecommendation(MetadataSearchResult hit) =>
         new(hit.ProviderId, hit.Title, hit.CoverUrl, hit.Year, hit.Description,
-            hit.Status, null, hit.TotalChapters, [], [], false, null, null);
+            hit.Status, null, hit.TotalChapters, [], [], false, null, null) { Type = hit.Type };
 
     private async Task EnsureAvailableAsync(CancellationToken ct)
     {

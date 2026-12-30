@@ -159,6 +159,11 @@ msgstr "{0, plural, =1 {This release can't be used} other {# releases can't be u
 msgid "{0, plural, one {{1} of # file} other {{2} of # files}}"
 msgstr "{0, plural, one {{1} of # file} other {{2} of # files}}"
 
+#. placeholder {0}: item.unreadChapters
+#: src/components/palette/seriesRows.ts
+msgid "{0, plural, one {{chapter}, # unread} other {{chapter}, # unread}}"
+msgstr "{0, plural, one {{chapter}, # unread} other {{chapter}, # unread}}"
+
 #. placeholder {0}: example.spanDays
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "{0, plural, one {{chapters} ch. in # day} other {{chapters} ch. in # days}}"
@@ -322,6 +327,7 @@ msgstr "{0, plural, one {# chapter, {size}} other {# chapters, {size}}}"
 #. placeholder {0}: g.chapters
 #. placeholder {0}: goal.target
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/palette/PaletteRows.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -1586,9 +1592,17 @@ msgstr "{chapter} finished"
 msgid "{chapter} finished · {next} is next"
 msgstr "{chapter} finished · {next} is next"
 
+#: src/components/palette/askedRows.ts
+msgid "{chapter} isn't on disk"
+msgstr "{chapter} isn't on disk"
+
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter}, {share} in"
 msgstr "{chapter}, {share} in"
+
+#: src/components/palette/seriesRows.ts
+msgid "{chapter}, new today"
+msgstr "{chapter}, new today"
 
 #: src/components/pageconversion/TargetSheet.tsx
 msgid "{chapter}, page {page}"
@@ -1597,6 +1611,10 @@ msgstr "{chapter}, page {page}"
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter}, page {page} of {pageCount}"
 msgstr "{chapter}, page {page} of {pageCount}"
+
+#: src/components/palette/seriesRows.ts
+msgid "{chapter}, page {pageNumber} of {pageCount}"
+msgstr "{chapter}, page {pageNumber} of {pageCount}"
 
 #: src/pages/health/FileReview.tsx
 msgid "{chapterCount, plural, one {{chapters} still reads from this file, so it shows as downloaded but cannot be opened.} other {{chapters} still read from this file, so they show as downloaded but cannot be opened.}}"
@@ -1809,6 +1827,10 @@ msgstr "{count, plural, =1 {Look at the file} other {Look at # files}}"
 msgid "{count, plural, one {{names} didn't respond, so its reviews are missing for now.} other {{names} didn't respond, so their reviews are missing for now.}}"
 msgstr "{count, plural, one {{names} didn't respond, so its reviews are missing for now.} other {{names} didn't respond, so their reviews are missing for now.}}"
 
+#: src/components/palette/askedRows.ts
+msgid "{count, plural, one {{title}, marks # chapter} other {{title}, marks # chapters}}"
+msgstr "{count, plural, one {{title}, marks # chapter} other {{title}, marks # chapters}}"
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "{count, plural, one {# anime you scored well} other {# anime you scored well}}"
 msgstr "{count, plural, one {# anime you scored well} other {# anime you scored well}}"
@@ -1915,6 +1937,10 @@ msgstr "{count, plural, one {# hidden. Fewer like this} other {# hidden. Fewer l
 msgid "{count, plural, one {# ignored} other {# ignored}}"
 msgstr "{count, plural, one {# ignored} other {# ignored}}"
 
+#: src/components/palette/placeRows.ts
+msgid "{count, plural, one {# issue to look at} other {# issues to look at}}"
+msgstr "{count, plural, one {# issue to look at} other {# issues to look at}}"
+
 #: src/pages/settings/ServerOverview.tsx
 msgid "{count, plural, one {# job runs by itself.} other {# jobs run by themselves.}} <0>See them on Health</0>"
 msgstr "{count, plural, one {# job runs by itself.} other {# jobs run by themselves.}} <0>See them on Health</0>"
@@ -1990,6 +2016,10 @@ msgstr "{count, plural, one {# removed until next read} other {# removed until n
 #: src/pages/health/RepairsTab.tsx
 msgid "{count, plural, one {# replacement} other {# replacements}}"
 msgstr "{count, plural, one {# replacement} other {# replacements}}"
+
+#: src/components/palette/placeRows.ts
+msgid "{count, plural, one {# request waits for you} other {# requests wait for you}}"
+msgstr "{count, plural, one {# request waits for you} other {# requests wait for you}}"
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "{count, plural, one {# rule, {active} on} other {# rules, {active} on}}"
@@ -2603,6 +2633,10 @@ msgstr "{exposed} read or watched elsewhere"
 msgid "{failed, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{failed, plural, one {# download failed} other {# downloads failed}}"
 
+#: src/components/QueueActions.tsx
+msgid "{failed, plural, one {# failed download} other {# failed downloads}}"
+msgstr "{failed, plural, one {# failed download} other {# failed downloads}}"
+
 #: src/components/ActivityButton.tsx
 msgid "{failed, plural, one {# failed} other {# failed}}"
 msgstr "{failed, plural, one {# failed} other {# failed}}"
@@ -2877,6 +2911,14 @@ msgstr "{groupSize, plural, one {Compared with the # most popular series of its 
 #: src/components/discover/ScoreFigure.tsx
 msgid "{groupSize, plural, one {Compared with the # most popular series.} other {Compared with the # most popular series.}}"
 msgstr "{groupSize, plural, one {Compared with the # most popular series.} other {Compared with the # most popular series.}}"
+
+#: src/components/palette/seriesRows.ts
+msgid "{have, plural, one {# chapter, not started} other {# chapters, not started}}"
+msgstr "{have, plural, one {# chapter, not started} other {# chapters, not started}}"
+
+#: src/components/palette/seriesRows.ts
+msgid "{have, plural, one {# chapter, read} other {# chapters, all read}}"
+msgstr "{have, plural, one {# chapter, read} other {# chapters, all read}}"
 
 #: src/components/ui/CoverCard.tsx
 msgid "{have, plural, one {# chapter} other {# chapters}}"
@@ -3886,6 +3928,11 @@ msgstr "{newChapterCount, plural, one {# new} other {# new}}"
 msgid "{newChapters, plural, one {+# chapter} other {+# chapters}}"
 msgstr "{newChapters, plural, one {+# chapter} other {+# chapters}}"
 
+#: src/components/palette/useDoer.ts
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "{newChapters, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
+msgstr "{newChapters, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
+
 #: src/components/import/ManualImport.tsx
 msgid "{newCount, plural, one {# new} other {# new}}"
 msgstr "{newCount, plural, one {# new} other {# new}}"
@@ -4154,6 +4201,10 @@ msgstr "{queued, plural, one {Auto-matching # series in the background.} other {
 msgid "{queued, plural, one {Looking for sources for # series} other {Looking for sources for # series}}"
 msgstr "{queued, plural, one {Looking for sources for # series} other {Looking for sources for # series}}"
 
+#: src/components/palette/useDoer.ts
+msgid "{queued, plural, one {Queued # chapter} other {Queued # chapters}}"
+msgstr "{queued, plural, one {Queued # chapter} other {Queued # chapters}}"
+
 #: src/components/series/restoreToast.tsx
 msgid "{queued, plural, one {Queued # removed chapter} other {Queued # removed chapters}}"
 msgstr "{queued, plural, one {Queued # removed chapter} other {Queued # removed chapters}}"
@@ -4214,6 +4265,10 @@ msgstr "{ratingName}, pages hidden"
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "{ratio} times as fast as ONNX Runtime on this server."
 msgstr "{ratio} times as fast as ONNX Runtime on this server."
+
+#: src/components/palette/seriesRows.ts
+msgid "{read} of {have} chapters read"
+msgstr "{read} of {have} chapters read"
 
 #: src/components/settings/ProgressSection.tsx
 msgid "{read} of {wanted}"
@@ -5032,6 +5087,14 @@ msgstr "{title}, {which}"
 msgid "{title}, back to the top"
 msgstr "{title}, back to the top"
 
+#: src/components/palette/askedRows.ts
+msgid "{title}, nothing left to mark"
+msgstr "{title}, nothing left to mark"
+
+#: src/components/palette/askedRows.ts
+msgid "{title}, page {page} of {pageCount}"
+msgstr "{title}, page {page} of {pageCount}"
+
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "{title}, stopped {stopped} in"
 msgstr "{title}, stopped {stopped} in"
@@ -5217,6 +5280,10 @@ msgstr "{turnedOn, plural, one {# turned on} other {# turned on}}"
 msgid "{type} outside action and romance"
 msgstr "{type} outside action and romance"
 
+#: src/components/palette/askedRows.ts
+msgid "{typedLabel} isn't in the list"
+msgstr "{typedLabel} isn't in the list"
+
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "{typeLabel} (another profile)"
 msgstr "{typeLabel} (another profile)"
@@ -5318,6 +5385,7 @@ msgstr "{unwantedCount, plural, one {# hidden} other {# hidden}}"
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
 msgstr "{updated, plural, one {# file updated} other {# files updated}}"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/series/useChapterActions.ts
 msgid "{updated, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
 msgstr "{updated, plural, one {Marked read: # chapter} other {Marked read: # chapters}}"
@@ -5425,6 +5493,10 @@ msgstr "{waited, plural, one {# title has waited more than six months.} other {#
 #: src/pages/health/RunningPanel.tsx
 msgid "{waiting, plural, one {# chapter left} other {# chapters left}}"
 msgstr "{waiting, plural, one {# chapter left} other {# chapters left}}"
+
+#: src/components/palette/actions.ts
+msgid "{waiting, plural, one {# download queued} other {# downloads queued}}"
+msgstr "{waiting, plural, one {# download queued} other {# downloads queued}}"
 
 #: src/pages/health/RunningPanel.tsx
 msgid "{waiting, plural, one {# file left} other {# files left}}"
@@ -5599,9 +5671,41 @@ msgstr "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {da
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{ctrlEnter}</0> opens the series"
+msgstr "<0>{ctrlEnter}</0> opens the series"
+
 #: src/components/series/ChapterTableRows.tsx
 msgid "<0>{downloadedCount}/{total}</0> downloaded"
 msgstr "<0>{downloadedCount}/{total}</0> downloaded"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> does it"
+msgstr "<0>{enter}</0> does it"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> opens"
+msgstr "<0>{enter}</0> opens"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> opens the series"
+msgstr "<0>{enter}</0> opens the series"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> reads"
+msgstr "<0>{enter}</0> reads"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{enter}</0> shows the choices"
+msgstr "<0>{enter}</0> shows the choices"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{escape}</0> closes"
+msgstr "<0>{escape}</0> closes"
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>{escape}</0> goes back"
+msgstr "<0>{escape}</0> goes back"
 
 #: src/pages/stats/sections/LibrarySection.tsx
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
@@ -5630,6 +5734,10 @@ msgstr "<0>MAKI_ALLOW_LOCAL_LOGIN</0> is set in this instance's environment, so 
 #: src/pages/discover/FeedbackLab.tsx
 msgid "<0>Seen elsewhere</0> stops a title being recommended without changing taste."
 msgstr "<0>Seen elsewhere</0> stops a title being recommended without changing taste."
+
+#: src/components/palette/PaletteFoot.tsx
+msgid "<0>Tab</0> more"
+msgstr "<0>Tab</0> more"
 
 #: src/pages/rewind/scenes/type.tsx
 msgid "<0>The after-dinner</0> binge reader"
@@ -7011,7 +7119,7 @@ msgstr "Add rail"
 msgid "Add rule"
 msgstr "Add rule"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/useRows.ts
 #: src/components/settings/UsersSection.tsx
 #: src/nav.ts
 #: src/pages/AddSeriesPage.tsx
@@ -7049,6 +7157,10 @@ msgstr "Add unread series as plan-to-read"
 #: src/components/settings/UsersSection.tsx
 msgid "Add user"
 msgstr "Add user"
+
+#: src/components/palette/words.ts
+msgid "add, new series"
+msgstr "add, new series"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 msgid "added"
@@ -7426,6 +7538,7 @@ msgid "Already on your shelf, so your own reading counts instead"
 msgstr "Already on your shelf, so your own reading counts instead"
 
 #: src/api/upgrades.ts
+#: src/components/palette/useDoer.ts
 msgid "Already queued"
 msgstr "Already queued"
 
@@ -8014,9 +8127,10 @@ msgctxt "series"
 msgid "Archive series"
 msgstr "Archive series"
 
-#: src/components/CommandPalette.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/LibraryShelves.tsx
+#: src/components/palette/placeRows.ts
+#: src/components/palette/seriesRows.ts
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesWindows.tsx
@@ -8308,6 +8422,7 @@ msgstr "Avoided"
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
+#: src/components/palette/PaletteBody.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
 #: src/components/TagBrowserModal.tsx
@@ -8414,6 +8529,7 @@ msgstr "Back to the shelf"
 msgid "Back to this week"
 msgstr "Back to this week"
 
+#: src/components/palette/actions.ts
 #: src/pages/settings/SystemCards.tsx
 msgid "Back up now"
 msgstr "Back up now"
@@ -8423,6 +8539,8 @@ msgid "Back up on a schedule"
 msgstr "Back up on a schedule"
 
 #: src/components/AppearancePicker.tsx
+#: src/components/palette/actions.ts
+#: src/components/palette/PaletteBody.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/registry.ts
@@ -8432,6 +8550,14 @@ msgstr "Background"
 #: src/components/AppearanceAnnouncementModal.tsx
 msgid "Background and accent colour are now picked separately. Tinted black is the new default; pick Night to keep the old look. Both are under Settings, Preferences."
 msgstr "Background and accent colour are now picked separately. Tinted black is the new default; pick Night to keep the old look. Both are under Settings, Preferences."
+
+#: src/components/palette/PaletteBody.tsx
+msgid "Background changed"
+msgstr "Background changed"
+
+#: src/components/palette/words.ts
+msgid "background, theme, dark, light, dark mode, light mode, night mode"
+msgstr "background, theme, dark, light, dark mode, light mode, night mode"
 
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Backlog"
@@ -8454,6 +8580,7 @@ msgstr "Backup & restore"
 msgid "Backup and cache tools"
 msgstr "Backup and cache tools"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/settings/SystemCards.tsx
 msgid "Backup created"
 msgstr "Backup created"
@@ -8473,6 +8600,10 @@ msgstr "Backup is old"
 #: src/api/inbox.ts
 msgid "Backup taken"
 msgstr "Backup taken"
+
+#: src/components/palette/words.ts
+msgid "backup, back up, back up now, save a backup"
+msgstr "backup, back up, back up now, save a backup"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -9575,6 +9706,10 @@ msgstr "Chapter upgraded"
 msgid "chapter, at {firstTime}"
 msgstr "chapter, at {firstTime}"
 
+#: src/components/palette/words.ts
+msgid "chapter, ch, chap"
+msgstr "chapter, ch, chap"
+
 #: src/components/settings/ProgressSection.tsx
 msgid "chapters"
 msgstr "chapters"
@@ -9586,6 +9721,8 @@ msgstr "chapters"
 #: src/components/library/libraryColumns.ts
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/askedRows.ts
+#: src/components/palette/seriesRows.ts
 #: src/components/RequestForm.tsx
 #: src/components/series/ChapterRangeBar.tsx
 #: src/components/series/SeriesChapterMap.tsx
@@ -9791,6 +9928,10 @@ msgstr "Chat ID"
 msgid "Check"
 msgstr "Check"
 
+#: src/components/palette/askedRows.ts
+msgid "Check {title} for chapters"
+msgstr "Check {title} for chapters"
+
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Check a series"
 msgstr "Check a series"
@@ -9822,6 +9963,10 @@ msgstr "Check every (minutes)"
 msgid "Check FlareSolverr"
 msgstr "Check FlareSolverr"
 
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "Check for chapters"
+msgstr "Check for chapters"
+
 #: src/components/RecommendationModelSwitch.tsx
 msgid "Check for prebuilt now"
 msgstr "Check for prebuilt now"
@@ -9849,6 +9994,15 @@ msgstr "Check the connection"
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Check the new path before saving."
 msgstr "Check the new path before saving."
+
+#. Words typed into the search window, separated by commas.
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "check, refresh"
+msgstr "check, refresh"
+
+#: src/components/palette/words.ts
+msgid "check, refresh, check for chapters"
+msgstr "check, refresh, check for chapters"
 
 #: src/pages/health/FileReview.tsx
 msgid "Checked"
@@ -10183,7 +10337,6 @@ msgstr "Client ID"
 msgid "Client secret"
 msgstr "Client secret"
 
-#: src/components/CommandPalette.tsx
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/followAdds.tsx
 #: src/components/discover/FollowingRail.tsx
@@ -10195,6 +10348,7 @@ msgstr "Client secret"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LuckyButton.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
+#: src/components/palette/CommandPalette.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
@@ -10693,6 +10847,7 @@ msgstr "Continue from the anime"
 
 #: src/api/hooks.ts
 #: src/components/home/ContinueHero.tsx
+#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/MetadataGatePage.tsx
@@ -11508,7 +11663,7 @@ msgstr "Couldn't search for that title"
 msgid "Couldn't search the whole queue"
 msgstr "Couldn't search the whole queue"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 msgid "Couldn't search your library"
 msgstr "Couldn't search your library"
 
@@ -12469,6 +12624,11 @@ msgstr "Dismissed until {until}"
 msgid "Display name"
 msgstr "Display name"
 
+#: src/components/palette/PaletteRows.tsx
+msgctxt "heading over things the search window can do"
+msgid "Do"
+msgstr "Do"
+
 #: src/pages/settings/SystemCards.tsx
 msgid "Docker and systemd start it again on their own. Otherwise start it yourself."
 msgstr "Docker and systemd start it again on their own. Otherwise start it yourself."
@@ -12542,6 +12702,7 @@ msgstr "Doujinshi"
 msgid "Down"
 msgstr "Down"
 
+#: src/components/palette/askedRows.ts
 #: src/pages/series/SeriesWindows.tsx
 #: src/pages/series/useSelectionActions.ts
 msgid "Download"
@@ -12877,13 +13038,24 @@ msgid "Downloads of {title} are paused"
 msgstr "Downloads of {title} are paused"
 
 #: src/components/ActivityButton.tsx
+#: src/components/palette/actions.ts
+#: src/components/palette/useDoer.ts
 #: src/components/QueuePause.tsx
 msgid "Downloads paused"
 msgstr "Downloads paused"
 
+#: src/components/palette/useDoer.ts
 #: src/components/QueuePause.tsx
 msgid "Downloads paused until {time}"
 msgstr "Downloads paused until {time}"
+
+#: src/components/palette/actions.ts
+msgid "Downloads paused until {until}"
+msgstr "Downloads paused until {until}"
+
+#: src/components/palette/useDoer.ts
+msgid "Downloads resumed"
+msgstr "Downloads resumed"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Downloads the torrents Maki picks."
@@ -14221,10 +14393,9 @@ msgstr "Filters"
 msgid "Filters do not apply to a link"
 msgstr "Filters do not apply to a link"
 
-#. placeholder {0}: searched.trim()
-#: src/components/CommandPalette.tsx
-msgid "Find “{0}” in Settings"
-msgstr "Find “{0}” in Settings"
+#: src/components/palette/placeRows.ts
+msgid "Find “{typed}” in Settings"
+msgstr "Find “{typed}” in Settings"
 
 #: src/components/SourceCompareModal.tsx
 msgid "Find a better copy of {pickLabel}"
@@ -14639,6 +14810,7 @@ msgstr "Follows the order set in Settings, but Madokami's digital chapters go fi
 msgid "Follows the order set in Settings."
 msgstr "Follows the order set in Settings."
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 msgid "For 1 hour"
 msgstr "For 1 hour"
@@ -14705,6 +14877,7 @@ msgstr "Forward arrow"
 msgid "Found"
 msgstr "Found"
 
+#: src/components/palette/placeRows.ts
 #: src/components/settings/SettingsFind.tsx
 msgid "Found by “{by}”"
 msgstr "Found by “{by}”"
@@ -16265,6 +16438,10 @@ msgstr "In sleep"
 msgid "In step"
 msgstr "In step"
 
+#: src/components/palette/PaletteRows.tsx
+msgid "In the catalogue"
+msgstr "In the catalogue"
+
 #: src/pages/discover/ShortlistTab.tsx
 msgid "In the library"
 msgstr "In the library"
@@ -16297,6 +16474,7 @@ msgstr "in your library"
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/PreviewEnd.tsx
 #: src/components/discover/WhyThisPick.tsx
+#: src/components/palette/PaletteRows.tsx
 #: src/components/SourceReleases.tsx
 msgid "In your library"
 msgstr "In your library"
@@ -16789,10 +16967,6 @@ msgstr "jpeg xl, jxl, colour pages, color pages, banding, gradients, webp"
 #: src/components/series/EditMetadataModal.tsx
 msgid "JPEG, PNG, GIF or WebP, up to 10 MB."
 msgstr "JPEG, PNG, GIF or WebP, up to 10 MB."
-
-#: src/components/CommandPalette.tsx
-msgid "Jump to a series, page or setting…"
-msgstr "Jump to a series, page or setting…"
 
 #: src/pages/activity/QueueSide.tsx
 msgid "Just finished"
@@ -18586,9 +18760,17 @@ msgstr "Mark read"
 msgid "Mark read or unread"
 msgstr "Mark read or unread"
 
+#: src/components/palette/askedRows.ts
+msgid "Mark read up to {chapter}"
+msgstr "Mark read up to {chapter}"
+
 #: src/components/series/ChapterTableRows.tsx
 msgid "Mark read up to here"
 msgstr "Mark read up to here"
+
+#: src/components/palette/words.ts
+msgid "mark read, mark as read, mark read to, mark read up to, mark, read, read to, read up to, read until"
+msgstr "mark read, mark as read, mark read to, mark read up to, mark, read, read to, read up to, read until"
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/components/series/VolumeShelf.tsx
@@ -20432,11 +20614,11 @@ msgstr "No match found."
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/PaletteBody.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/RecommendedTab.tsx
@@ -21690,6 +21872,10 @@ msgstr "Nothing new matched this week"
 msgid "Nothing of theirs is in the searchable part of the catalogue."
 msgstr "Nothing of theirs is in the searchable part of the catalogue."
 
+#: src/components/palette/seriesRows.ts
+msgid "Nothing on disk yet"
+msgstr "Nothing on disk yet"
+
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Nothing on your shortlist"
 msgstr "Nothing on your shortlist"
@@ -21819,6 +22005,10 @@ msgstr "Nothing to show yet."
 msgid "Nothing was installed from it."
 msgstr "Nothing was installed from it."
 
+#: src/components/palette/useDoer.ts
+msgid "Nothing was marked read. The files are missing or can't be opened."
+msgstr "Nothing was marked read. The files are missing or can't be opened."
+
 #: src/components/RenameSeriesModal.tsx
 msgid "Nothing was renamed"
 msgstr "Nothing was renamed"
@@ -21877,9 +22067,9 @@ msgstr "Notification timing"
 msgid "Notification URLs"
 msgstr "Notification URLs"
 
-#: src/components/CommandPalette.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/NotificationBell.tsx
+#: src/components/palette/placeRows.ts
 #: src/components/settings/NotificationPrefsSection.tsx
 #: src/lib/toast.tsx
 #: src/nav.ts
@@ -21922,6 +22112,7 @@ msgstr "Notifications: {notificationMode}"
 msgid "Notify"
 msgstr "Notify"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/RelinkFilesModal.tsx
 msgid "Now"
 msgstr "Now"
@@ -22198,6 +22389,7 @@ msgstr "On hold after {autoHoldDays, plural, one {# day} other {# days}}, droppe
 msgid "On hold at ch. {at}"
 msgstr "On hold at ch. {at}"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/components/ui/WideCard.tsx
 #: src/pages/reader/ChapterList.tsx
@@ -22659,6 +22851,7 @@ msgstr "Open search"
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/needsYou/links.ts
+#: src/components/palette/seriesRows.ts
 #: src/components/series/AnimeResumeCallout.tsx
 #: src/components/series/ChapterMap.tsx
 #: src/components/ui/CoverCardMenu.tsx
@@ -22974,7 +23167,6 @@ msgstr "Pacing"
 msgid "Packaging"
 msgstr "Packaging"
 
-#: src/components/CommandPalette.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/reader/PageScrubber.tsx
@@ -23116,6 +23308,7 @@ msgstr "Paged layouts only. Pages fetched ahead."
 msgid "Paged layouts turn the page from the left and right edges. Continuous scrolls from the top and bottom."
 msgstr "Paged layouts turn the page from the left and right edges. Continuous scrolls from the top and bottom."
 
+#: src/components/palette/PaletteRows.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/reader/ReaderFootPhone.tsx
@@ -23300,6 +23493,7 @@ msgid "Pause"
 msgstr "Pause"
 
 #: src/components/ActivityButton.tsx
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #: src/pages/health/RunningPanel.tsx
 msgid "Pause downloads"
@@ -23320,6 +23514,10 @@ msgstr "Pause the running pass?"
 #: src/pages/activity/UpNext.tsx
 msgid "Pause this series"
 msgstr "Pause this series"
+
+#: src/components/palette/words.ts
+msgid "pause, pause downloads, hold downloads, stop downloads"
+msgstr "pause, pause downloads, hold downloads, stop downloads"
 
 #: src/components/ActivityButton.tsx
 #: src/pages/activity/QueueChips.tsx
@@ -23483,6 +23681,14 @@ msgstr "Pick languages"
 #: src/components/LinkChaptersModal.tsx
 msgid "Pick one file"
 msgstr "Pick one file"
+
+#: src/components/palette/actions.ts
+msgid "Pick something for me"
+msgstr "Pick something for me"
+
+#: src/components/palette/words.ts
+msgid "pick something, lucky, random, dice, surprise me, what to read"
+msgstr "pick something, lucky, random, dice, surprise me, what to read"
 
 #: src/components/SourceCompareModal.tsx
 msgid "Pick the one that looks best and Maki downloads it again from there."
@@ -24134,6 +24340,14 @@ msgstr "Ranked lower: <0>{0}</0>"
 msgid "Rate"
 msgstr "Rate"
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Rate {ratedTitle}"
+msgstr "Rate {ratedTitle}"
+
+#: src/components/palette/askedRows.ts
+msgid "Rate {title}"
+msgstr "Rate {title}"
+
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Rate a few series to compare yourself with the crowd."
 msgstr "Rate a few series to compare yourself with the crowd."
@@ -24179,12 +24393,22 @@ msgstr "Rate series"
 
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPill.tsx
+#: src/pages/series/useSeriesPaletteActions.ts
 msgid "Rate this series"
 msgstr "Rate this series"
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 msgid "Rate this series so far"
 msgstr "Rate this series so far"
+
+#: src/components/palette/words.ts
+msgid "rate, score"
+msgstr "rate, score"
+
+#. Words typed into the search window, separated by commas.
+#: src/pages/series/useSeriesPaletteActions.ts
+msgid "rate, score, my rating"
+msgstr "rate, score, my rating"
 
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Rate, thumb or hide a title and it shows here."
@@ -24203,12 +24427,14 @@ msgstr "Rated"
 msgid "Rated {rating}"
 msgstr "Rated {rating}"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ChapterEndRating.tsx
 #: src/pages/series/useSeriesRating.ts
 msgid "Rated {rating}/10"
 msgstr "Rated {rating}/10"
 
+#: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/series/SeriesHeader.tsx
@@ -24321,6 +24547,7 @@ msgstr "Read"
 #: src/components/discover/followAdds.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/NotificationBell.tsx
+#: src/components/palette/seriesRows.ts
 #: src/components/series/AfterThisPanel.tsx
 #: src/components/series/ChapterTableRows.tsx
 #: src/lib/toast.tsx
@@ -24348,6 +24575,11 @@ msgstr "Read {0} directly."
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Read {0} through FlareSolverr. The source will use it too."
 msgstr "Read {0} through FlareSolverr. The source will use it too."
+
+#: src/components/palette/askedRows.ts
+#: src/components/palette/seriesRows.ts
+msgid "Read {chapter}"
+msgstr "Read {chapter}"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "Read {chapterLbl}"
@@ -24528,10 +24760,18 @@ msgstr "Read today to keep it going"
 msgid "Read within (days)"
 msgstr "Read within (days)"
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Read, find or do anything"
+msgstr "Read, find or do anything"
+
 #: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
 msgid "Read, not on disk"
 msgstr "Read, not on disk"
+
+#: src/components/palette/words.ts
+msgid "read, open"
+msgstr "read, open"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -25852,7 +26092,7 @@ msgstr "Request replacement"
 msgid "Request resolved"
 msgstr "Request resolved"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/useRows.ts
 #: src/components/RequestForm.tsx
 #: src/nav.ts
 #: src/pages/AddSeriesPage.tsx
@@ -26224,6 +26464,10 @@ msgctxt "series"
 msgid "Restoring the series can download the chapters again."
 msgstr "Restoring the series can download the chapters again."
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Results"
+msgstr "Results"
+
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
@@ -26245,6 +26489,7 @@ msgstr "Resume at"
 
 #: src/components/ActivityButton.tsx
 #: src/components/needsYou/describe.ts
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
 #: src/pages/health/RunningPanel.tsx
@@ -26262,6 +26507,10 @@ msgstr "Resume downloads for this series"
 #: src/pages/activity/UpNext.tsx
 msgid "Resume this series"
 msgstr "Resume this series"
+
+#: src/components/palette/words.ts
+msgid "resume, resume downloads, start downloads, unpause"
+msgstr "resume, resume downloads, start downloads, unpause"
 
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Resumed since you saved it"
@@ -26330,6 +26579,11 @@ msgstr "Retry failed downloads"
 #: src/components/needsYou/describe.ts
 msgid "Retry the repair"
 msgstr "Retry the repair"
+
+#. Words typed into the search window, separated by commas.
+#: src/components/QueueActions.tsx
+msgid "retry, retry failed, try again, failed"
+msgstr "retry, retry failed, try again, failed"
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/activity/parts.tsx
@@ -27383,11 +27637,11 @@ msgstr "Scroll up or previous page"
 msgid "Scroll webtoon chapters"
 msgstr "Scroll webtoon chapters"
 
-#: src/components/CommandPalette.tsx
 #: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/layout/PhoneBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
+#: src/components/palette/CommandPalette.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
@@ -27466,9 +27720,9 @@ msgstr "Search file paths"
 msgid "Search for"
 msgstr "Search for"
 
-#: src/components/CommandPalette.tsx
-msgid "Search for “{typed}”"
-msgstr "Search for “{typed}”"
+#: src/components/palette/useRows.ts
+msgid "Search for “{query}”"
+msgstr "Search for “{query}”"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Search for volume releases"
@@ -27505,10 +27759,6 @@ msgstr "Search missing"
 #: src/components/CatalogueSearchField.tsx
 msgid "Search mode"
 msgstr "Search mode"
-
-#: src/components/CommandPalette.tsx
-msgid "Search or jump to…"
-msgstr "Search or jump to…"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Search or paste a series URL"
@@ -27635,6 +27885,11 @@ msgstr "Searching for missing chapters"
 msgid "Searching sources for a match…"
 msgstr "Searching sources for a match…"
 
+#: src/components/palette/catalogueRows.ts
+#: src/components/palette/PaletteRows.tsx
+msgid "Searching the catalogue"
+msgstr "Searching the catalogue"
+
 #: src/components/CreditPicker.tsx
 #: src/components/ReleaseSearchModal.tsx
 msgid "Searching…"
@@ -27655,6 +27910,10 @@ msgstr "Season {number} part {part} ends at ch. {coveredTo}"
 #: src/components/settings/SettingsIndex.tsx
 msgid "Sections on this tab"
 msgstr "Sections on this tab"
+
+#: src/components/palette/useRows.ts
+msgid "See all results for “{query}”"
+msgstr "See all results for “{query}”"
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/SetupWizard.tsx
@@ -28316,8 +28575,8 @@ msgstr "Sets the targets for files no rule covers."
 msgid "Setting up {gpuName}"
 msgstr "Setting up {gpuName}"
 
-#: src/components/CommandPalette.tsx
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/palette/placeRows.ts
 #: src/components/settings/SettingsPhoneList.tsx
 #: src/nav.ts
 #: src/pages/health/RunningPanel.tsx
@@ -29262,6 +29521,10 @@ msgstr "Someone who withdraws from society and stays shut in at home for months 
 #: src/components/needsYou/describe.ts
 msgid "Something needs a look"
 msgstr "Something needs a look"
+
+#: src/components/palette/actions.ts
+msgid "Something unfinished in your library"
+msgstr "Something unfinished in your library"
 
 #: src/api/queue.ts
 msgid "Something went wrong, Maki will try again"
@@ -32594,6 +32857,10 @@ msgstr "Type a rating"
 msgid "Type mix"
 msgstr "Type mix"
 
+#: src/components/palette/PaletteBody.tsx
+msgid "Type to narrow the list"
+msgstr "Type to narrow the list"
+
 #: src/components/CreditPicker.tsx
 msgid "Type to search…"
 msgstr "Type to search…"
@@ -32919,6 +33186,7 @@ msgstr "Until a time I choose"
 msgid "Until dismissed"
 msgstr "Until dismissed"
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 msgid "Until I resume"
 msgstr "Until I resume"
@@ -32927,6 +33195,7 @@ msgstr "Until I resume"
 msgid "Until it gets worse"
 msgstr "Until it gets worse"
 
+#: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
 msgid "Until tomorrow morning"
 msgstr "Until tomorrow morning"
@@ -33685,6 +33954,10 @@ msgstr "Volume searches per run"
 #: src/api/inbox.ts
 msgid "Volume upgraded"
 msgstr "Volume upgraded"
+
+#: src/components/palette/words.ts
+msgid "volume, vol, v"
+msgstr "volume, vol, v"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -34721,7 +34994,7 @@ msgstr "Your last request was rejected."
 msgid "Your library"
 msgstr "Your library"
 
-#: src/components/CommandPalette.tsx
+#: src/components/palette/PaletteBody.tsx
 msgid "Your library can't be searched offline."
 msgstr "Your library can't be searched offline."
 
@@ -34758,6 +35031,7 @@ msgstr "your range"
 msgid "Your range"
 msgstr "Your range"
 
+#: src/components/palette/PaletteRows.tsx
 #: src/components/series/RatingPanel.tsx
 #: src/components/series/RatingPanelOpener.tsx
 msgid "Your rating"

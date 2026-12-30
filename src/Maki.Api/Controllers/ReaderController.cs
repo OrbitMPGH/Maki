@@ -1350,15 +1350,32 @@ public class ReaderController(
             .FirstOrDefaultAsync(ct);
         if (inProgress is not null)
         {
-            return Ok(new ContinuePointDto(inProgress.ChapterId, inProgress.PageIndex));
+            var chapter = await db.Chapters
+                .AsNoTracking()
+                .Where(c => c.Id == inProgress.ChapterId)
+                .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
+                .FirstAsync(ct);
+            return Ok(new ContinuePointDto(
+                inProgress.ChapterId, inProgress.PageIndex,
+                ChapterLabel.For(chapter.Number, chapter.Volume, chapter.Title, chapter.IsOneShot), inProgress.PageCount));
         }
 
         var next = await continueReading.NextForAsync(seriesId, ct, followPass: true);
 
         return next is null
             ? this.NotFoundMessage(localizer, "error.reader.nothingToRead")
-            : Ok(new ContinuePointDto(next.ChapterId, 0));
+            : Ok(new ContinuePointDto(next.ChapterId, 0, next.Label));
     }
+
+    /// <summary>
+    /// The chapter a typed number names, for the search window: <c>number</c> is "54" or "12.5", <c>volume</c> only
+    /// counts in a series that starts over in every volume, and <c>upTo</c> adds the unread chapters up to it.
+    /// 204 when the series has no such chapter.
+    /// </summary>
+    [HttpGet("series/{seriesId:int}/chapter")]
+    public async Task<IActionResult> ChapterByNumber(
+        int seriesId, [FromQuery] decimal number, [FromQuery] int? volume, [FromQuery] bool upTo, CancellationToken ct) =>
+        await continueReading.ByNumberAsync(seriesId, number, volume, upTo, ct) is { } chapter ? Ok(chapter) : NoContent();
 
     /// <summary>
     /// The last pages read in a series, newest first, for the series page's and Home's Last pages
@@ -1388,4 +1405,5 @@ public class ReaderController(
     }
 }
 
-public sealed record ContinuePointDto(int ChapterId, int Page);
+/// <param name="PageCount">0 for a chapter that hasn't been opened.</param>
+public sealed record ContinuePointDto(int ChapterId, int Page, string? Label = null, int PageCount = 0);
