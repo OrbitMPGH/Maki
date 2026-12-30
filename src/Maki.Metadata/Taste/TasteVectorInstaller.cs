@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.Embedding;
@@ -87,6 +86,8 @@ public class TasteVectorInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>
     /// The schema this build understands. Bumped only when <c>item_vectors</c> changes shape in a
     /// way <see cref="VectorIndexCache"/> could not read; a newer artifact is refused, not half-read.
@@ -134,21 +135,24 @@ public class TasteVectorInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        TasteVectorManifest? manifest;
-        try
+        var hasLocal = options.HasArtifact && !index.LayerLoadFailed(options.ActivePath);
+        var fetch = await ArtifactManifestCheck.FetchAsync<TasteVectorManifest>(
+            client, settings, SettingKeys.RecommendationsTasteVectorsGeneratedAt, manifestUrl,
+            hasLocalArtifact: hasLocal, force, Time, ct);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            // Deserialized from a string rather than the response bytes: a manifest written by a
-            // Windows tool can carry a UTF-8 BOM, which byte-level JSON parsing rejects outright.
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<TasteVectorManifest>(json);
+            return new TasteVectorResult(false, "install.tasteVectors.current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
             // Debug, not warning: until an artifact is published this is the normal state of every
             // install, and it must not fill logs with something nobody can act on.
-            logger.LogDebug(ex, "Taste vector manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Taste vector manifest unavailable at {Url}", manifestUrl);
             return new TasteVectorResult(false, "install.tasteVectors.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
         if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
@@ -183,6 +187,8 @@ public class TasteVectorInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(
+                settings, SettingKeys.RecommendationsTasteVectorsGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
             return new TasteVectorResult(false, "install.tasteVectors.current");
         }
 
@@ -224,10 +230,8 @@ public class TasteVectorInstaller(
                 await index.ReplaceLayerAsync(staging, options.DatabasePath, ct);
             }
 
-            await settings.SetAsync(
-                SettingKeys.RecommendationsTasteVectorsGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, SettingKeys.RecommendationsTasteVectorsGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed behavioural vectors ({Items} series)", items);
             return new TasteVectorResult(true, "install.tasteVectors.installed", items, new { items });

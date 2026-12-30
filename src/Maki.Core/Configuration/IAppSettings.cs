@@ -806,6 +806,13 @@ public static class SettingKeys
     public const string RecommendationsPrebuiltGeneratedAt = "recommendations.prebuiltgeneratedat";
 
     /// <summary>
+    /// Companion key for an artifact installer's <c>*GeneratedAt</c> setting: records when the
+    /// manifest was last checked, the manifest URL checked, and its ETag so restarts within the
+    /// freshness window skip redundant outbound manifest requests.
+    /// </summary>
+    public static string ArtifactManifestCheckKey(string generatedAtKey) => $"{generatedAtKey}.check";
+
+    /// <summary>
     /// Which embedding model to use: "base" (the only selectable tier) or "off". "large" was
     /// retired as a selectable option; any account still holding it is migrated to "base" on
     /// startup (see Program.cs).

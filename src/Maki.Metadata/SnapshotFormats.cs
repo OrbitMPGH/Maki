@@ -16,4 +16,5 @@ internal static class SnapshotFormats
     public const string Vectors = "vectors-1";
     public const string Catalogue = "catalogue-1";
     public const string Standings = "standings-1";
+    public const string Rails = "rails-1";
 }

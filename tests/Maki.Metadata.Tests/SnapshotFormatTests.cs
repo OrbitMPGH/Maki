@@ -94,4 +94,31 @@ public sealed class SnapshotFormatTests : IDisposable
 
         Assert.Equal(("standings-1", "221C7123E9D86C09CC0C28FE0B1337797FA1EA39BF81976F2F8773CC62F02921"), (SnapshotFormats.Standings, Body(standings.SnapshotPath)));
     }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public async Task The_browse_rails_snapshot_matches_the_recorded_bytes()
+    {
+        Seed();
+        var store = new MangaBakaLocalStore(Options, NullLogger<MangaBakaLocalStore>.Instance);
+        var items = await store.GetBrowseAsync(BrowseFeed.Popular, 10);
+        var file = new BrowseRailFile(Options)
+        {
+            Time = new FixedTime(new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero)),
+        };
+        var stamp = file.CurrentStamp("format")!;
+        Assert.True(file.Save("format", stamp, [new SavedBrowseRail("popular", "discover.rail.popular", "Popular", null, items)]));
+        try
+        {
+            Assert.Equal(("rails-1", "0520E70D9807C84A14356445BAA8BF447D0E1E5237B399953474A47454AD3BB1"), (SnapshotFormats.Rails, Body(file.PathFor("format"))));
+        }
+        finally
+        {
+            File.Delete(file.PathFor("format"));
+        }
+    }
 }

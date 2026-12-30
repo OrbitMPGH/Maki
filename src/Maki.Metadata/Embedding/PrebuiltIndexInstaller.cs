@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.MangaBaka;
@@ -74,6 +73,8 @@ public class PrebuiltIndexInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>True while a download is in flight.</summary>
     public bool Installing => _installGate.CurrentCount == 0;
 
@@ -135,19 +136,21 @@ public class PrebuiltIndexInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        PrebuiltIndexManifest? manifest;
-        try
+        var fetch = await ArtifactManifestCheck.FetchAsync<PrebuiltIndexManifest>(
+            client, settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifestUrl,
+            hasLocalArtifact: HasValidLocalIndex(), force, Time, ct, requireInstalledAt: false);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            // Deserialized from a string rather than the response bytes: a manifest written by a
-            // Windows tool can carry a UTF-8 BOM, which byte-level JSON parsing rejects outright.
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<PrebuiltIndexManifest>(json);
+            return new PrebuiltIndexResult(false, CurrentReason);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
-            logger.LogDebug(ex, "Prebuilt index manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Prebuilt index manifest unavailable at {Url}", manifestUrl);
             return new PrebuiltIndexResult(false, "install.prebuiltIndex.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
         if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
@@ -179,6 +182,8 @@ public class PrebuiltIndexInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(
+                settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
             return new PrebuiltIndexResult(false, CurrentReason);
         }
 
@@ -243,10 +248,8 @@ public class PrebuiltIndexInstaller(
                 store.InvalidateCache();
             }
 
-            await settings.SetAsync(
-                SettingKeys.RecommendationsPrebuiltGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, SettingKeys.RecommendationsPrebuiltGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed the prebuilt embedding index ({Rows} series)", rows);
             return new PrebuiltIndexResult(true, "install.prebuiltIndex.installed", rows, new { rows });
@@ -263,6 +266,11 @@ public class PrebuiltIndexInstaller(
             _installGate.Release();
         }
     }
+
+    private bool HasValidLocalIndex() =>
+        store.HasAnySource
+        && store.Count() >= MinRows
+        && string.Equals(store.GetModelVersion(), options.ModelVersion, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// True when the published artifact is newer than what we installed, or when the local index

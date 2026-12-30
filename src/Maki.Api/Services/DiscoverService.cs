@@ -330,8 +330,15 @@ public class DiscoverService(
         Rebuild,
     }
 
-    private static readonly string BuildIdentity =
-        typeof(DiscoverService).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+    private static readonly string BuildIdentity = ComputeRailsIdentity();
+
+    private static string ComputeRailsIdentity()
+    {
+        var spec = string.Create(
+            CultureInfo.InvariantCulture,
+            $"v1|refill={RefillRailSize}|lead={GenreLeadRails}|rails={string.Join(',', Rails.Select(r => $"{r.Feed}:{r.Key}:{r.Title}"))}|genres={string.Join(',', Genres)}");
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(spec)));
+    }
 
     private sealed class RailSet(string name)
     {

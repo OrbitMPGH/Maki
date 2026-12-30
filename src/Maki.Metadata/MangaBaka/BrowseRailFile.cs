@@ -43,7 +43,7 @@ public sealed class BrowseRailFile(MangaBakaDumpOptions options)
         return dump.Exists
             ? new BrowseRailStamp(
                 string.Create(CultureInfo.InvariantCulture,
-                    $"{SnapshotFile.BuildIdentity}|{build}|{dump.LastWriteTimeUtc.Ticks}:{dump.Length}"),
+                    $"{SnapshotFormats.Rails}|{build}|{dump.LastWriteTimeUtc.Ticks}:{dump.Length}"),
                 Time.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
             : null;
     }
