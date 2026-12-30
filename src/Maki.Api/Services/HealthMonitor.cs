@@ -92,12 +92,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     /// The applied migrations only a newer version can have written, oldest first. One that sorts before the
     /// newest known one came from a branch that was dropped, which says nothing about the version.
     /// </summary>
-    internal static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known)
-    {
-        var newest = known.Max(StringComparer.OrdinalIgnoreCase);
-        return applied.Where(id => StringComparer.OrdinalIgnoreCase.Compare(id, newest) > 0)
-            .Order(StringComparer.OrdinalIgnoreCase).ToList();
-    }
+    internal static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known) =>
+        StartupMigrations.NewerMigrations(applied, known);
 
     private static bool IsOffline(string? paramsJson) => HealthParams(paramsJson).GetValueOrDefault("offline") is true;
 
@@ -374,7 +370,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     running ? "health.check.schedulerRunning" : "health.check.schedulerPaused");
                 var reachable = await db.Database.CanConnectAsync(ct);
                 var newer = reachable
-                    ? NewerMigrations(await db.Database.GetAppliedMigrationsAsync(ct), db.Database.GetMigrations())
+                    ? StartupMigrations.NewerMigrations(await db.Database.GetAppliedMigrationsAsync(ct), db.Database.GetMigrations())
                     : [];
                 // Startup keeps running on a database a newer build wrote, so this row is the warning admins see.
                 if (newer.Count > 0)

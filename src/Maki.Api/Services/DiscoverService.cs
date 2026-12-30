@@ -330,8 +330,20 @@ public class DiscoverService(
         Rebuild,
     }
 
-    private static readonly string BuildIdentity =
-        typeof(DiscoverService).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+    private static readonly string BuildIdentity = ComputeRailsIdentity();
+
+    /// <summary>
+    /// Stable hash of the rail layout and depth specification. Changes to browse query ordering,
+    /// rating filters, or wire trimming in <see cref="SlimForCache"/> require bumping
+    /// <see cref="SnapshotFormats.Rails"/> as well.
+    /// </summary>
+    internal static string ComputeRailsIdentity()
+    {
+        var spec = string.Create(
+            CultureInfo.InvariantCulture,
+            $"v1|refill={RefillRailSize}|lead={GenreLeadRails}|rails={string.Join(',', Rails.Select(r => $"{r.Feed}:{r.Key}:{r.Title}"))}|genres={string.Join(',', Genres)}");
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(spec)));
+    }
 
     private sealed class RailSet(string name)
     {
@@ -1370,12 +1382,20 @@ public class DiscoverService(
         var index = await vectorIndex.GetAsync(ct);
         var plan = index?.Plan(filters);
         var unindexed = ids.Where(id => id > 0 && (index is null || !index.TryGetRow(id, out _))).ToList();
-        var passing = await store.FilterIdsAsync(unindexed, filters, ct);
-        var rows = await store.GetProfileRowsAsync(passing.ToList(), ct);
+        IReadOnlyDictionary<long, MangaBakaProfileRow>? rows = null;
+        if (unindexed.Count > 0)
+        {
+            var passing = await store.FilterIdsAsync(unindexed, filters, ct);
+            if (passing.Count > 0)
+            {
+                rows = await store.GetProfileRowsAsync(passing.ToList(), ct);
+            }
+        }
+
         return hits
             .Where((_, i) => index is not null && index.TryGetRow(ids[i], out var row)
                 ? index.Matches(row, plan!)
-                : rows.TryGetValue(ids[i], out var profile) && MatchesByName(filters, profile))
+                : rows is not null && rows.TryGetValue(ids[i], out var profile) && MatchesByName(filters, profile))
             .ToList();
     }
 

@@ -23,6 +23,13 @@ public static class SeriesFolders
             .Where(f => f.SeriesId == series.Id)
             .Select(f => f.RelativePath)
             .ToListAsync(ct);
+        return await ForKnownPathsAsync(db, series, paths, ct);
+    }
+
+    /// <summary>Same as <see cref="ForAsync"/>, reusing relative paths the caller already loaded.</summary>
+    internal static async Task<List<string>> ForKnownPathsAsync(
+        MakiDbContext db, Series series, IEnumerable<string> paths, CancellationToken ct)
+    {
         var folders = new List<string> { series.FolderName };
         var seen = new HashSet<string>(folders, LibraryPaths.FolderComparer);
         var elsewhere = paths.Select(LibraryPaths.TopFolder)

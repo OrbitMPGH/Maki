@@ -92,6 +92,7 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
             return this.Fail(localizer, "error.tags.labelExists", new { label = tag.Label });
         }
 
+        SeriesPageSharedCache.InvalidateTags();
         return Ok(new TagDto(tag.Id, tag.Label, tag.Color, await SeriesCount(tag.Id, ct)));
     }
 
@@ -120,6 +121,7 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
         db.Tags.Remove(tag);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        SeriesPageSharedCache.InvalidateTags();
         return NoContent();
     }
 
@@ -158,6 +160,7 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
             await db.SaveChangesAsync(ct);
             return series.Count;
         });
+        SeriesPageSharedCache.InvalidateTags();
         return Ok(new { updated });
     }
 

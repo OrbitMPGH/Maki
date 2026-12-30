@@ -339,6 +339,7 @@ public class SeriesCreationService(
 
         folderNameLock.Dispose();
         providerLock?.Dispose();
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
 
         // Before the announcement, so a tag-scoped notification connection hears about a series a
         // rule tagged.

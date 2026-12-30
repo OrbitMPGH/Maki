@@ -542,6 +542,9 @@ public partial class ChapterSyncService(
             await db.SaveChangesAsync(ct);
         }
 
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {
             await RepointQueuedAsync(mappingId, newIdByOld, ct);
@@ -939,6 +942,7 @@ public partial class ChapterSyncService(
         series.LastCheckAt = now;
         series.NextCheckAt = now + plan.Interval;
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
     }
 
     /// <summary>

@@ -44,6 +44,7 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
 
         db.UpgradeProfiles.Add(profile);
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         return StatusCode(StatusCodes.Status201Created, UpgradeProfileDto.From(profile, 0));
     }
 
@@ -64,6 +65,7 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
 
         profile.Version++;
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         var counts = await SeriesCountsAsync(ct);
         return Ok(UpgradeProfileDto.From(profile, counts.GetValueOrDefault(id)));
     }
@@ -102,6 +104,7 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
 
         db.UpgradeProfiles.Remove(profile);
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         return NoContent();
     }
 

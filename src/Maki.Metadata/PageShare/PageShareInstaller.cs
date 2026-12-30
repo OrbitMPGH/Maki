@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.MangaBaka;
@@ -96,6 +95,8 @@ public class PageShareInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>Tied to the penalty's kill switch, default on.</summary>
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
         !string.Equals(await settings.GetAsync(SettingKeys.RecommendationsPageShare, ct), "false", StringComparison.OrdinalIgnoreCase);
@@ -115,17 +116,21 @@ public class PageShareInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        PageShareManifest? manifest;
-        try
+        var fetch = await ArtifactManifestCheck.FetchAsync<PageShareManifest>(
+            client, settings, GeneratedAtKey, manifestUrl,
+            hasLocalArtifact: cache.HasArtifact, force, Time, ct);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<PageShareManifest>(json);
+            return new PageShareResult(false, "install.pageShare.current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
-            logger.LogDebug(ex, "Page-share table manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Page-share table manifest unavailable at {Url}", manifestUrl);
             return new PageShareResult(false, "install.pageShare.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
         {
@@ -156,6 +161,7 @@ public class PageShareInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(settings, GeneratedAtKey, manifestUrl, fetch.ETag, Time, ct);
             return new PageShareResult(false, "install.pageShare.current");
         }
 
@@ -181,10 +187,8 @@ public class PageShareInstaller(
             var rows = ValidateStaged(staging, manifest.RowCount);
 
             await cache.SwapDatabaseAsync(staging, ct);
-            await settings.SetAsync(
-                GeneratedAtKey,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, GeneratedAtKey, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed the page-share table from {Tag} ({Rows} series)", Tag, rows);
             return new PageShareResult(true, "install.pageShare.installed", rows, new { rows });

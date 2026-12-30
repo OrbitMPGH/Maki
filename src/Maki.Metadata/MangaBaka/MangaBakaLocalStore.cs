@@ -3003,6 +3003,10 @@ public class MangaBakaLocalStore(
     /// works — the relation and matched-genre/tag fields are left empty.
     /// </summary>
     /// <param name="releasedSince">Leave out anything first published before this day, or undated.</param>
+    /// <remarks>
+    /// Saved browse rail snapshots outlive updates under <see cref="SnapshotFormats.Rails"/>; bump
+    /// it whenever query ordering, rating filters, or wire trimming changes.
+    /// </remarks>
     public virtual async Task<IReadOnlyList<MangaBakaRecommendation>> GetBrowseAsync(
         BrowseFeed feed, int limit, string? genre = null,
         RecommendationFilters? filters = null, CancellationToken ct = default, DateOnly? releasedSince = null)
@@ -3233,6 +3237,10 @@ public class MangaBakaLocalStore(
     /// of distinct series once in batch. Any genre that still falls short after title deduplication
     /// falls back to <see cref="GetBrowseAsync"/> for its deeper tail.
     /// </summary>
+    /// <remarks>
+    /// Saved genre rail snapshots outlive updates under <see cref="SnapshotFormats.Rails"/>; bump
+    /// it whenever query ordering, rating filters, or wire trimming changes.
+    /// </remarks>
     public virtual async Task<IReadOnlyDictionary<string, IReadOnlyList<MangaBakaRecommendation>>> GetGenreBrowseBatchAsync(
         IReadOnlyList<string> genres, int limit, RecommendationFilters? filters = null, CancellationToken ct = default)
     {

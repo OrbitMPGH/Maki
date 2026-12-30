@@ -266,6 +266,15 @@ public class UsersController(
         }
 
         var rootFolderIds = await RootFolderIdsAsync(user, ct);
+        var foldersChanged = allFoldersBefore != user.AllRootFolders
+            || (!user.AllRootFolders && grantsBefore is not null && !grantsBefore.SetEquals(rootFolderIds));
+        if (foldersChanged)
+        {
+            ReleaseOutlookService.Invalidate();
+            ChapterFoldPreviewService.Invalidate();
+            SeriesPageSharedCache.InvalidateScopeDependent();
+        }
+
         if (alerts is not null && user.Id != currentUser.UserId)
         {
             if (!string.IsNullOrEmpty(request.Password))
@@ -278,8 +287,6 @@ public class UsersController(
                 await alerts.RaiseAsync(user.Id, AccountSecurityAlerts.PermissionsChanged, ct: ct, devices: devices);
             }
 
-            var foldersChanged = allFoldersBefore != user.AllRootFolders
-                || (!user.AllRootFolders && grantsBefore is not null && !grantsBefore.SetEquals(rootFolderIds));
             if (foldersChanged)
             {
                 await alerts.RaiseAsync(user.Id, AccountSecurityAlerts.FolderAccessChanged, ct: ct, devices: devices);

@@ -53,13 +53,32 @@ public class SeriesPageController(
         var locale = requestLocale.Locale;
         var sp = HttpContext.RequestServices;
         var seriesCtrl = ScopedBundleRunner.CreateInline<SeriesController>(HttpContext);
+        var outlookService = sp.GetService<ReleaseOutlookService>();
 
-        var seriesObj = ScopedBundleRunner.UnwrapResult(await seriesCtrl.Get(
+        // Memoize ForKnownSeriesWithReleasesAsync so a Completed series checking CompleteHintLeftOut
+        // or Ending shares the exact ReleaseOutlookDto with the page bundle's outlook field.
+        ReleaseOutlookDto? cachedOutlook = null;
+        var outlookLoaded = false;
+        async Task<ReleaseOutlookDto?> GetOutlookAsync(Series knownSeries)
+        {
+            if (!outlookLoaded)
+            {
+                outlookLoaded = true;
+                cachedOutlook = outlookService is not null
+                    ? await outlookService.ForKnownSeriesWithReleasesAsync(knownSeries, ct)
+                    : null;
+            }
+
+            return cachedOutlook;
+        }
+
+        var (entity, series, readerPrefs, rereadStartedAt) = await seriesCtrl.GetWithEntityAsync(
             id,
             sp.GetRequiredService<ReadFileCleanupService>(),
             ct,
-            sp.GetService<ReleaseOutlookService>()));
-        if (seriesObj is not SeriesDto series)
+            outlookService,
+            GetOutlookAsync);
+        if (entity is null || series is null || readerPrefs is null)
         {
             return NotFound();
         }
@@ -67,6 +86,8 @@ public class SeriesPageController(
         var canManageSources = currentUser.Has(MakiPermission.ManageSources);
         var isAdmin = currentUser.Has(MakiPermission.Admin);
         var hasAnime = !string.IsNullOrEmpty(series.AnimeStart) || !string.IsNullOrEmpty(series.AnimeEnd);
+        var scopeKey = SeriesPageSharedCache.ScopeKey(db.Scope);
+        var userId = currentUser.UserId;
 
         // Run three balanced concurrent lanes:
         // 1) MangaBaka + vector caches (separate DB),
@@ -99,21 +120,35 @@ public class SeriesPageController(
                     User = HttpContext.User,
                     RequestAborted = ct,
                 };
-                var qCtrl = ScopedBundleRunner.CreateInline<QueueController>(ctx);
-                var queuePause = ScopedBundleRunner.UnwrapResult(await qCtrl.GetPause(ct));
-                var sources = await ScopedBundleRunner.RunInlineAsync<SearchController>(
-                    ctx,
-                    (c, sp2) => c.ListSources(
-                        sp2.GetRequiredService<MakiDbContext>(),
-                        sp2.GetRequiredService<CustomRepositoryStore>(),
-                        ct));
-                var upgradeProfiles = await ScopedBundleRunner.RunInlineAsync<UpgradeProfilesController>(ctx, (c, _) => c.List(ct));
-                var sCtrl = ScopedBundleRunner.CreateInline<SettingsController>(ctx);
-                var ratings = ScopedBundleRunner.UnwrapResult(await sCtrl.GetRatings(ct));
+                var diskHold = s.GetService<DownloadDiskHold>();
+                var queuePause = await SeriesPageSharedCache.GetQueuePauseAsync(
+                    cache, scopeKey, diskHold?.Current,
+                    async () => ScopedBundleRunner.UnwrapResult(
+                        await ScopedBundleRunner.CreateInline<QueueController>(ctx).GetPause(ct)));
+                var sources = await SeriesPageSharedCache.GetSourcesAsync(
+                    cache, isAdmin, scopeKey,
+                    () => ScopedBundleRunner.RunInlineAsync<SearchController>(
+                        ctx,
+                        (c, sp2) => c.ListSources(
+                            sp2.GetRequiredService<MakiDbContext>(),
+                            sp2.GetRequiredService<CustomRepositoryStore>(),
+                            ct)));
+                var upgradeProfiles = await SeriesPageSharedCache.GetUpgradeProfilesAsync(
+                    cache, scopeKey,
+                    () => ScopedBundleRunner.RunInlineAsync<UpgradeProfilesController>(ctx, (c, _) => c.List(ct)));
+                var ratings = await SeriesPageSharedCache.GetRatingsAsync(
+                    cache, userId,
+                    async () => ScopedBundleRunner.UnwrapResult(
+                        await ScopedBundleRunner.CreateInline<SettingsController>(ctx).GetRatings(ct)));
                 var sourcePriority = isAdmin
-                    ? ScopedBundleRunner.UnwrapResult(await sCtrl.GetSourcePriority(ct))
+                    ? await SeriesPageSharedCache.GetSourcePriorityAsync(
+                        cache,
+                        async () => ScopedBundleRunner.UnwrapResult(
+                            await ScopedBundleRunner.CreateInline<SettingsController>(ctx).GetSourcePriority(ct)))
                     : null;
-                var tags = await ScopedBundleRunner.RunInlineAsync<TagsController>(ctx, (c, _) => c.List(ct));
+                var tags = await SeriesPageSharedCache.GetTagsAsync(
+                    cache, scopeKey,
+                    () => ScopedBundleRunner.RunInlineAsync<TagsController>(ctx, (c, _) => c.List(ct)));
                 var shortlistIds = await ScopedBundleRunner.RunInlineAsync<ShortlistController>(ctx, (c, _) => c.Ids(ct));
                 return (queuePause, sources, upgradeProfiles, ratings, sourcePriority, tags, shortlistIds);
             });
@@ -141,26 +176,35 @@ public class SeriesPageController(
                 })
             : Task.FromResult<(object? sourceMappings, object? nearMisses, object? sourceQuality)>((null, null, null));
 
-        var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Continue(id, ct));
-        int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
-        // In the bundle so the hero's Last pages segment draws with the page instead of a round trip later.
-        var lastPages = await ScopedBundleRunner.RunInlineAsync<ReaderController>(
-            HttpContext, (c, s) => c.LastPages(id, s.GetRequiredService<ReadingTrailService>(), ct: ct));
+        // Resolve chapter summary, continue point, and linked file ids in one shared scan of
+        // Chapters, ChapterProgress, and DownloadQueue instead of querying each table twice.
+        var (chapterSummary, continueAt, linkedFileIds) = await BuildChapterSummaryAndContinueAsync(
+            db, id, entity.MonitorNewItems == NewChapterMonitorMode.None, rereadStartedAt, ct);
 
-        var chapterSummary = await BuildChapterSummaryAsync(db, id, nextChapterId, ct);
-        var readingStats = ScopedBundleRunner.UnwrapResult(await seriesCtrl.ReadingStats(
-            id, sp.GetRequiredService<SeriesReadingStatsService>(), ct));
-        var filesSummary = ScopedBundleRunner.UnwrapResult(await seriesCtrl.FilesSummary(
-            id, cache, ct));
-        var scrobble = ScopedBundleRunner.UnwrapResult(await seriesCtrl.Scrobble(id, ct));
+        // In the bundle so the hero's Last pages segment draws with the page instead of a round trip later.
+        var readerService = sp.GetRequiredService<ReaderService>();
+        var trailService = sp.GetRequiredService<ReadingTrailService>();
+        object? lastPages = await trailService.LastPagesAsync(
+            id,
+            9,
+            async (chapterId, token) => (await readerService.PageSliceAsync(chapterId, token))?.PageCount,
+            readerPrefs.Prefs,
+            ct);
+
+        var readingStats = await sp.GetRequiredService<SeriesReadingStatsService>()
+            .ForAsync(currentUser.UserId, id, entity.Type, DateTime.UtcNow, ct);
+        object? filesSummary = await SeriesFilesSummary.ForKnownSeriesAsync(
+            db, cache, entity, entity.RootFolder?.Path, linkedFileIds, ct);
+        var scrobble = ScopedBundleRunner.UnwrapResult(await seriesCtrl.ScrobbleForAsync(entity, ct));
         var conversionHistory = isAdmin
-            ? ScopedBundleRunner.UnwrapResult(await seriesCtrl.PageConversionHistory(
-                id, sp.GetRequiredService<PageConversionUndoService>(), ct))
+            ? (object?)await sp.GetRequiredService<PageConversionUndoService>()
+                .HistoryAsync(id, ct, knownHasRoot: entity.RootFolder is not null)
             : null;
         var queue = await ScopedBundleRunner.RunInlineAsync<QueueController>(HttpContext, (c, _) => c.List(1, 200, id, ct));
-        var outlook = await ScopedBundleRunner.RunInlineAsync<ReleaseOutlookController>(HttpContext, (c, _) => c.ForSeries(id, ct));
-        var scanStatus = await ScopedBundleRunner.RunInlineAsync<UpgradesController>(
-            HttpContext, (c, s) => c.ScanStatus(id, s.GetRequiredService<UpgradeScanTracker>(), ct));
+        object? outlook = outlookService is not null
+            ? await GetOutlookAsync(entity)
+            : await ScopedBundleRunner.RunInlineAsync<ReleaseOutlookController>(HttpContext, (c, _) => c.ForSeries(id, ct));
+        object? scanStatus = sp.GetRequiredService<UpgradeScanTracker>().Status(id);
         var animeResume = hasAnime
             ? await ScopedBundleRunner.RunInlineAsync<AnimeResumeController>(HttpContext, (c, _) => c.Get(id, ct))
             : null;
@@ -206,33 +250,55 @@ public class SeriesPageController(
         [FromServices] MakiDbContext db,
         CancellationToken ct)
     {
-        if (!await db.Series.AsNoTracking().AnyAsync(s => s.Id == id, ct))
+        var series = await db.Series.AsNoTracking()
+            .Where(s => s.Id == id)
+            .Select(s => new { s.MonitorNewItems })
+            .FirstOrDefaultAsync(ct);
+        if (series is null)
         {
             return NotFound();
         }
 
-        var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Continue(id, ct));
-        int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
-        return Ok(await BuildChapterSummaryAsync(db, id, nextChapterId, ct));
+        var rereadStartedAt = await RereadPass.StartAsync(db, id, ct);
+        var (summary, _, _) = await BuildChapterSummaryAndContinueAsync(
+            db, id, series.MonitorNewItems == NewChapterMonitorMode.None, rereadStartedAt, ct);
+        return Ok(summary);
     }
 
-    private static async Task<ChapterSummaryDto> BuildChapterSummaryAsync(
-        MakiDbContext db, int seriesId, int? nextChapterId, CancellationToken ct)
+    private static async Task<(ChapterSummaryDto Summary, ContinuePointDto? ContinueAt, HashSet<int> LinkedFileIds)>
+        BuildChapterSummaryAndContinueAsync(
+            MakiDbContext db, int seriesId, bool unmonitored, DateTime? rereadPass, CancellationToken ct)
     {
-        // Read before the rows, as in QueueController.SeriesChapters.
-        var coveredChapterIds = await DirectReleaseService.CoveredChaptersAsync(db, [seriesId], ct);
-        var queuedChapterIds = (await db.DownloadQueue
-                .AsNoTracking()
-                .Where(q => q.SeriesId == seriesId && q.ChapterId != null
-                    && q.Status != QueueStatus.Completed
-                    && q.Status != QueueStatus.Failed
-                    && q.Status != QueueStatus.Cancelled)
-                .Select(q => q.ChapterId!.Value)
-                .ToListAsync(ct))
-            .ToHashSet();
-        queuedChapterIds.UnionWith(coveredChapterIds);
+        // Combine DirectReleaseService.CoveredChaptersAsync and active scraper/chapter queue ids
+        // into one DownloadQueue query for this series.
+        var activeQueue = await db.DownloadQueue
+            .AsNoTracking()
+            .Where(q => q.SeriesId == seriesId
+                && q.Status != QueueStatus.Completed
+                && q.Status != QueueStatus.Failed
+                && q.Status != QueueStatus.Cancelled
+                && (q.ChapterId != null || (q.Protocol == AcquisitionProtocol.Direct && q.ReleaseInfoJson != null)))
+            .Select(q => new { q.ChapterId, q.Protocol, q.ReleaseInfoJson })
+            .ToListAsync(ct);
 
-        // Project only the minimal columns needed for counters; nextChapter is fetched by PK below.
+        var queuedChapterIds = new HashSet<int>();
+        foreach (var q in activeQueue)
+        {
+            if (q.ChapterId is int cid)
+            {
+                queuedChapterIds.Add(cid);
+            }
+
+            if (q.Protocol == AcquisitionProtocol.Direct && q.ReleaseInfoJson is not null)
+            {
+                foreach (var coveredId in DirectReleaseService.RequestedIn(q.ReleaseInfoJson))
+                {
+                    queuedChapterIds.Add(coveredId);
+                }
+            }
+        }
+
+        // Single Chapters scan feeding counters, linked file ids, and ContinueReadingService fallback.
         var rows = await db.Chapters
             .AsNoTracking()
             .Where(c => c.SeriesId == seriesId)
@@ -240,15 +306,82 @@ public class SeriesPageController(
             {
                 c.Id,
                 c.Number,
+                c.Volume,
+                c.IsOneShot,
                 c.Wanted,
+                c.Language,
                 c.ChapterFileId,
                 HasRemovedFile = c.FileRemovedAt != null,
                 IsDelisted = c.DelistedAt != null,
             })
             .ToListAsync(ct);
 
+        // Single ChapterProgress scan for this series covering completed ids, watched ids, and the
+        // newest resumable in-progress row (matching ReaderController.Continue's exact rules).
+        var progressRows = await db.ChapterProgress
+            .AsNoTracking()
+            .OwnedByScopeUser(db)
+            .Where(p => p.SeriesId == seriesId && (p.Completed || (p.UnreadAt == null && p.PageIndex > 0)))
+            .Select(p => new { p.ChapterId, p.Completed, p.Watched, p.UnreadAt, p.PageIndex, p.PageCount, p.UpdatedAt, p.CompletedAt })
+            .ToListAsync(ct);
+
+        var allCompletedIds = new HashSet<int>();
+        var passCompletedIds = new HashSet<int>();
+        var passWatchedIds = new HashSet<int>();
+        var linkedFileIds = new HashSet<int>();
+        var onDiskChapterIds = new HashSet<int>();
+        var continueRows = new List<ContinueReadingService.Row>(rows.Count);
+        foreach (var c in rows)
+        {
+            var hasFile = c.ChapterFileId is not null;
+            if (c.ChapterFileId is int fid)
+            {
+                linkedFileIds.Add(fid);
+                onDiskChapterIds.Add(c.Id);
+            }
+
+            continueRows.Add(new ContinueReadingService.Row(
+                c.Id, seriesId, c.Number, c.Volume, c.IsOneShot, hasFile, c.Wanted, c.Language));
+        }
+
+        int? inProgressChapterId = null;
+        var inProgressPage = 0;
+        var inProgressPageCount = 0;
+        DateTime inProgressAt = default;
+        foreach (var p in progressRows)
+        {
+            if (p.Completed)
+            {
+                allCompletedIds.Add(p.ChapterId);
+                if (RereadPass.Counts(p.CompletedAt, rereadPass))
+                {
+                    passCompletedIds.Add(p.ChapterId);
+                    if (p.Watched)
+                    {
+                        passWatchedIds.Add(p.ChapterId);
+                    }
+                }
+            }
+
+            var isResumable = p.UnreadAt == null && p.PageIndex > 0 &&
+                (!p.Completed || (rereadPass != null && p.CompletedAt <= rereadPass && p.UpdatedAt > rereadPass &&
+                                  p.PageIndex < p.PageCount - 1));
+            if (isResumable && onDiskChapterIds.Contains(p.ChapterId) &&
+                (inProgressChapterId is null || p.UpdatedAt > inProgressAt))
+            {
+                inProgressChapterId = p.ChapterId;
+                inProgressPage = p.PageIndex;
+                inProgressPageCount = p.PageCount;
+                inProgressAt = p.UpdatedAt;
+            }
+        }
+
+        int? targetChapterId = inProgressChapterId
+            ?? ContinueReadingService.NextChapterIdForKnown(continueRows, passCompletedIds, passWatchedIds, unmonitored);
+
+        ContinuePointDto? continueAt = null;
         NextChapterInfoDto? nextChapter = null;
-        if (nextChapterId is int nid)
+        if (targetChapterId is int nid)
         {
             var nc = await db.Chapters
                 .AsNoTracking()
@@ -266,6 +399,10 @@ public class SeriesPageController(
                 .FirstOrDefaultAsync(ct);
             if (nc is not null)
             {
+                var label = ChapterLabel.For(nc.Number, nc.Volume, nc.Title, nc.IsOneShot);
+                continueAt = inProgressChapterId is not null
+                    ? new ContinuePointDto(nc.Id, inProgressPage, label, inProgressPageCount)
+                    : new ContinuePointDto(nc.Id, 0, label);
                 nextChapter = new NextChapterInfoDto(
                     nc.Id,
                     nc.Number,
@@ -277,17 +414,9 @@ public class SeriesPageController(
             }
         }
 
-        var missingFiles = rows.Any(c => c.ChapterFileId != null)
+        var missingFiles = linkedFileIds.Count > 0
             ? await HealthInventory.MissingChapterFilesAsync(db, seriesId, ct)
             : [];
-
-        var completedIds = (await db.ChapterProgress
-                .AsNoTracking()
-                .OwnedByScopeUser(db)
-                .Where(p => p.SeriesId == seriesId && p.Completed)
-                .Select(p => p.ChapterId)
-                .ToListAsync(ct))
-            .ToHashSet();
 
         int missingWanted = 0;
         int totalMissingWanted = 0;
@@ -336,7 +465,7 @@ public class SeriesPageController(
                     lastChapterNumber = num;
                 }
 
-                if (completedIds.Contains(c.Id) && (highestReadChapter is null || num > highestReadChapter.Value))
+                if (allCompletedIds.Contains(c.Id) && (highestReadChapter is null || num > highestReadChapter.Value))
                 {
                     highestReadChapter = num;
                 }
@@ -347,7 +476,7 @@ public class SeriesPageController(
             }
         }
 
-        return new ChapterSummaryDto(
+        var summary = new ChapterSummaryDto(
             missingWanted,
             totalMissingWanted,
             wantedCount,
@@ -357,5 +486,7 @@ public class SeriesPageController(
             fileMissingCount,
             delistedWithFileIds,
             nextChapter);
+
+        return (summary, continueAt, linkedFileIds);
     }
 }

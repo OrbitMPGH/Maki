@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.Embedding;
@@ -55,6 +54,8 @@ public class SearchProfileInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     public string DefaultManifestUrl =>
         $"https://github.com/OrbitMPGH/Maki/releases/download/{ReleaseTag}/manifest.json";
 
@@ -72,17 +73,21 @@ public class SearchProfileInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        SearchProfileManifest? manifest;
-        try
+        var fetch = await ArtifactManifestCheck.FetchAsync<SearchProfileManifest>(
+            client, settings, SettingKeys.RecommendationsSearchProfilesGeneratedAt, manifestUrl,
+            hasLocalArtifact: cache.HasArtifact, force, Time, ct);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<SearchProfileManifest>(json);
+            return new SearchProfileResult(false, "install.searchProfiles.current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
-            logger.LogDebug(ex, "Search profile manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Search profile manifest unavailable at {Url}", manifestUrl);
             return new SearchProfileResult(false, "install.searchProfiles.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
         {
@@ -112,6 +117,8 @@ public class SearchProfileInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(
+                settings, SettingKeys.RecommendationsSearchProfilesGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
             return new SearchProfileResult(false, "install.searchProfiles.current");
         }
 
@@ -129,10 +136,8 @@ public class SearchProfileInstaller(
             var items = ValidateStaged(staging, embeddingOptions.ModelVersion, embeddingOptions.Dimensions);
             await cache.SwapDatabaseAsync(staging, ct);
 
-            await settings.SetAsync(
-                SettingKeys.RecommendationsSearchProfilesGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, SettingKeys.RecommendationsSearchProfilesGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed search profiles ({Items} series)", items);
             return new SearchProfileResult(true, "install.searchProfiles.installed", items, new { items });

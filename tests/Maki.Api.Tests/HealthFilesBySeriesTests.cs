@@ -254,11 +254,41 @@ public sealed class HealthFilesBySeriesTests : IDisposable
     {
         var root = await Root(temp);
         var series = await Series(root, "The Lantern Keeper", "Lampion");
+        using (var db = world.Db.NewContext())
+        {
+            var s = await db.Series.SingleAsync(x => x.Id == series.Id);
+            s.OriginalTitle = "Tourou no Bannin";
+            s.AltTitles = [new LocalizedTitle("Gardien de Lanterne", "fr")];
+            await db.SaveChangesAsync();
+        }
         await File(root, series, "Lampion/1.cbz", [1], open: ["missing"], missing: true);
 
         Assert.Equal(series.Id, Assert.Single((await Page(new("lantern", State: "open"))).Items).Id);
+        Assert.Equal(series.Id, Assert.Single((await Page(new("tourou", State: "open"))).Items).Id);
+        Assert.Equal(series.Id, Assert.Single((await Page(new("gardien", State: "open"))).Items).Id);
         Assert.Single((await Page(new("Lampion/1", State: "open"))).Items);
         Assert.Empty((await Page(new("nowhere", State: "open"))).Items);
+    }
+
+    [Fact]
+    public async Task Unfiltered_page_includes_fine_series_and_matches_map_totals()
+    {
+        var (_, few, many) = await Library();
+
+        var page = await Page(new());
+
+        Assert.Equal(3, page.Total);
+        Assert.Equal(await ListedToday(new()), page.Files);
+        var manyRow = page.Items.Single(r => r.Id == many.Id);
+        Assert.Equal((6, 6), (manyRow.Files, manyRow.Total));
+        Assert.Equal([new("missing", 2), new("damaged", 1), new("unlinked", 1)], manyRow.Groups);
+        Assert.Equal([new("download", 3), new("import", 1)], manyRow.Actions);
+        var fewRow = page.Items.Single(r => r.Id == few.Id);
+        Assert.Equal((5, 5), (fewRow.Files, fewRow.Total));
+        // Ignored missing file counts in Groups under state=null, while Actions only offer open findings.
+        Assert.Equal([new("missing", 1), new("duplicate", 2), new("sizeMismatch", 1)], fewRow.Groups);
+        Assert.Equal(["compare", "records"], fewRow.Actions.Select(a => a.Kind));
+        Assert.Equal(3, page.Loose!.Files);
     }
 
     [Fact]

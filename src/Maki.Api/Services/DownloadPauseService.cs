@@ -197,5 +197,6 @@ public class DownloadPauseService(IAppSettings settings, TimeProvider time)
         var raw = state.IsEmpty ? null : JsonSerializer.Serialize(state, Json);
         await settings.SetAsync(SettingKeys.DownloadPause, raw, ct);
         _parsed = new Parsed(raw, state);
+        SeriesPageSharedCache.InvalidateQueuePause();
     }
 }

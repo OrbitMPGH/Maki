@@ -696,6 +696,7 @@ public class ChapterController(
 
             await transaction.CommitAsync(ct);
             changedCount = edited.Count;
+            ChapterFoldPreviewService.Invalidate();
         }
 
         // Files named for the new numbers or volumes can be linked now.

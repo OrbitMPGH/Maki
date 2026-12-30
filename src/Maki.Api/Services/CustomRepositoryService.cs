@@ -87,6 +87,11 @@ public sealed class CustomRepositoryService(
             return (true, true);
         }, ct);
 
+        if (added)
+        {
+            SeriesPageSharedCache.InvalidateSources();
+        }
+
         return added ? View(repository, await sources.ListAsync(ct)) : new Refused("error.customRepository.exists");
     }
 
@@ -103,6 +108,8 @@ public sealed class CustomRepositoryService(
         {
             return new Refused("error.customRepository.notFound");
         }
+
+        SeriesPageSharedCache.InvalidateSources();
 
         var detached = 0;
         foreach (var entry in await sources.ListAsync(ct))
@@ -475,8 +482,9 @@ public sealed class CustomRepositoryService(
         return copy;
     }
 
-    private Task Replace(string url, Func<CustomRepository, CustomRepository> change, CancellationToken ct) =>
-        repositories.UpdateAsync(list =>
+    private async Task Replace(string url, Func<CustomRepository, CustomRepository> change, CancellationToken ct)
+    {
+        var updated = await repositories.UpdateAsync(list =>
         {
             var index = list.FindIndex(r => CustomRepositoryStore.SameUrl(r.Url, url));
             if (index < 0)
@@ -487,4 +495,9 @@ public sealed class CustomRepositoryService(
             list[index] = change(list[index]);
             return (true, true);
         }, ct);
+        if (updated)
+        {
+            SeriesPageSharedCache.InvalidateSources();
+        }
+    }
 }

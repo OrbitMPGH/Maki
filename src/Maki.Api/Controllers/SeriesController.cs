@@ -119,6 +119,9 @@ public class SeriesController(
             await transaction.CommitAsync(ct);
         }
 
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+
         await metadataRefresh.PublishChangesAsync(ct);
         if (series.RootFolder is { } rootFolder)
         {
@@ -736,6 +739,13 @@ public class SeriesController(
             return NotFound();
         }
 
+        return await ScrobbleForAsync(series, ct);
+    }
+
+    internal async Task<IActionResult> ScrobbleForAsync(Series series, CancellationToken ct)
+    {
+        var id = series.Id;
+
         var keys = new[] { series.Title, series.FolderName }
             .Select(n => ScrobbleMatching.NormalizeTitle(n ?? ""))
             .Where(k => k.Length > 0)
@@ -971,11 +981,22 @@ public class SeriesController(
         int id, [FromServices] ReadFileCleanupService readFileCleanup, CancellationToken ct,
         [FromServices] ReleaseOutlookService? outlooks = null)
     {
+        var (_, dto, _, _) = await GetWithEntityAsync(id, readFileCleanup, ct, outlooks);
+        return dto is null ? NotFound() : Ok(dto);
+    }
+
+    internal async Task<(Series? Entity, SeriesDto? Dto, ResolvedReaderPrefs? ReaderPrefs, DateTime? RereadStartedAt)> GetWithEntityAsync(
+        int id,
+        ReadFileCleanupService readFileCleanup,
+        CancellationToken ct,
+        ReleaseOutlookService? outlooks = null,
+        Func<Series, Task<ReleaseOutlookDto?>>? getOutlook = null)
+    {
         var series = await db.Series.AsNoTracking().Include(s => s.UserTags).Include(s => s.RootFolder)
             .FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null)
         {
-            return NotFound();
+            return (null, null, null, null);
         }
 
         var tallies = await LibraryListRows.ChapterTalliesAsync(
@@ -1004,6 +1025,7 @@ public class SeriesController(
             {
                 x.Rating, x.ProvisionalRating, x.ProvisionalAtChapter, x.NotificationMode, x.ReaderPrefsJson,
                 x.ReadingProfileId, x.PendingRatingCheckpoint, x.Status, x.StatusAuto, x.RatingBreakdownJson,
+                x.RereadStartedAt,
             })
             .FirstOrDefaultAsync(ct);
         var finished = await db.ReadingStates.AnyAsync(r => r.SeriesId == id && r.Finished, ct);
@@ -1026,7 +1048,12 @@ public class SeriesController(
         var coverTint = coverAccents?.CachedTintFor(id);
         bool? expectsMore = null;
         async Task<bool> ExpectsMore() => expectsMore ??=
-            outlooks is not null && ReleaseOutlookService.ExpectsMore(await outlooks.ForSeriesAsync(id, ct));
+            ReleaseOutlookService.ExpectsMore(
+                getOutlook is not null
+                    ? await getOutlook(series)
+                    : outlooks is not null
+                        ? await outlooks.ForKnownSeriesAsync(series, ct)
+                        : null);
         var dto = SeriesDto.FromEntity(
             series, total, withFile, known, queued, active.Count - queued, readCount,
             rating: userState?.Rating, isAdmin: currentUser.Has(MakiPermission.Admin),
@@ -1073,7 +1100,7 @@ public class SeriesController(
                     estimate.SampleChapters,
                     estimate.SeriesSpecific)
         };
-        return Ok(dto);
+        return (series, dto, readerPrefs, userState?.RereadStartedAt);
     }
 
     [Authorize(Policy = Policies.AddSeries)]
@@ -1212,6 +1239,10 @@ public class SeriesController(
         await SeriesRemovalRecord.BumpRecommendationOwnersAsync(db, id, ct);
         db.Series.Remove(series);
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+        SeriesPageSharedCache.InvalidateScopeDependent();
+        PageConversionPreviewService.InvalidateSamples();
         foreach (var fileId in fileIds)
         {
             archives?.Invalidate(fileId);
@@ -1783,6 +1814,11 @@ public class SeriesController(
             ? 0
             : await db.Series.Where(s => ids.Contains(s.Id))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.MonitorNewItems, mode), ct);
+        if (updated > 0)
+        {
+            ReleaseOutlookService.Invalidate();
+        }
+
         return Ok(new { updated, skipped = wanted.Where(id => !visible.Contains(id)).ToList() });
     }
 
@@ -1852,6 +1888,7 @@ public class SeriesController(
 
         series.MonitorNewItems = mode;
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
         return Ok(new { mode = mode.ToString() });
     }
 
@@ -1875,6 +1912,7 @@ public class SeriesController(
 
         series.UpgradeProfileId = request.UpgradeProfileId;
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         return Ok(new { upgradeProfileId = series.UpgradeProfileId });
     }
 
@@ -1979,6 +2017,11 @@ public class SeriesController(
         var updated = await db.Series
             .Where(s => wanted.Contains(s.Id))
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.UpgradeProfileId, request.UpgradeProfileId), ct);
+        if (updated > 0)
+        {
+            SeriesPageSharedCache.InvalidateUpgradeProfiles();
+        }
+
         return Ok(new { updated });
     }
 
@@ -2533,6 +2576,7 @@ public class SeriesController(
             series.UserTags.Clear();
             series.UserTags.AddRange(tags);
             await db.SaveChangesAsync(ct);
+            SeriesPageSharedCache.InvalidateTags();
             return Ok(new { tagIds = series.UserTags.Select(t => t.Id).ToList() });
         });
     }

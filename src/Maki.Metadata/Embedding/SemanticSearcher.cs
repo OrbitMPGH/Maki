@@ -90,6 +90,19 @@ public class SemanticSearcher(
     // A plain field held about 20 MB of float vectors for the life of the process.
     private readonly ConditionalWeakTable<VectorIndex, TagCache> _tagCaches = new();
 
+    private readonly QueryEmbeddingCache _queryEmbeddings = CreateQueryCache(embedder);
+
+    private static QueryEmbeddingCache CreateQueryCache(TextEmbedder? embedder)
+    {
+        var queryCache = new QueryEmbeddingCache();
+        if (embedder is not null)
+        {
+            embedder.Unloaded += queryCache.Clear;
+        }
+
+        return queryCache;
+    }
+
     private sealed record TagCache(CompactTagVectors Vectors, TagSeriesCounts SeriesCounts, int Stamp)
     {
         public Dictionary<string, int>? Names { get; set; }
@@ -408,7 +421,12 @@ public class SemanticSearcher(
         }
 
         var profileIndex = searchProfiles is null ? null : await searchProfiles.GetAsync(ct);
-        var queryVector = await Task.Run(() => embedder.Embed(QueryInstruction + text), ct);
+        if (!_queryEmbeddings.TryGet(text, options.Model, out var queryVector))
+        {
+            queryVector = await Task.Run(() => embedder.Embed(QueryInstruction + text), ct);
+            _queryEmbeddings.Set(text, options.Model, queryVector);
+        }
+
         var namedTag = parsed.HasCredits ? null : FindTag(index, text);
         var (dense, tagRanks) = SearchDenseAndTags(queryVector, index, plan, pool, profileIndex, namedTag, ct);
         var (lexical, corrected, exactTitles, nearTitles, partOfTitle) = await lexicalTask;
