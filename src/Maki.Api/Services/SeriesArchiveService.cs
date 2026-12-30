@@ -174,6 +174,7 @@ public class SeriesArchiveService(
         await db.SaveChangesAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
         ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
         return cancelled;
     }
 
@@ -285,6 +286,7 @@ public class SeriesArchiveService(
         ClearArchive(series);
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
 
         if (redownloadRemoved)
         {

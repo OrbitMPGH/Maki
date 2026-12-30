@@ -147,6 +147,7 @@ public class SourceMappingController(
             db, sourceRegistry, request.SeriesId, sourceName, request.SourceSeriesId, ct);
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
 
         // Only the new mapping: the others keep their own schedule. An archived series does not
         // talk to its sources, and its restore refresh lists this one with the rest.
@@ -393,6 +394,7 @@ public class SourceMappingController(
         series.SourceOrderMode = mode;
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
         return NoContent();
     }
 
@@ -555,6 +557,7 @@ public class SourceMappingController(
         }
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
         return Ok(mapping);
     }
 
@@ -627,6 +630,7 @@ public class SourceMappingController(
         }
         await db.SaveChangesAsync(ct);
         ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
         return NoContent();
     }
 }

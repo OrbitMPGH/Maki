@@ -67,8 +67,26 @@ public static class ReleaseCadence
 
     public static ReleaseCadenceEstimate Estimate(IEnumerable<DateTime> releases, DateTime now)
     {
-        var times = releases.Where(r => r <= now).Order().ToList();
-        var days = times.Select(t => DateOnly.FromDateTime(t)).Distinct().ToList();
+        var times = releases is ICollection<DateTime> coll ? new List<DateTime>(coll.Count) : [];
+        foreach (var r in releases)
+        {
+            if (r <= now)
+            {
+                times.Add(r);
+            }
+        }
+
+        times.Sort();
+        var days = new List<DateOnly>(times.Count);
+        foreach (var t in times)
+        {
+            var d = DateOnly.FromDateTime(t);
+            if (days.Count == 0 || days[^1] != d)
+            {
+                days.Add(d);
+            }
+        }
+
         if (days.Count < MinReleaseDays)
         {
             return new ReleaseCadenceEstimate(
@@ -127,14 +145,22 @@ public static class ReleaseCadence
     private static (double Interval, double Spread, int HalfWidth) Fit(List<DateOnly> days, int end)
     {
         var from = Math.Max(0, end - RecentGaps - 1);
-        var gaps = new List<double>();
-        for (var i = from + 1; i < end; i++)
+        var count = end - from - 1;
+        Span<double> gaps = stackalloc double[RecentGaps];
+        for (var i = 0; i < count; i++)
         {
-            gaps.Add(days[i].DayNumber - days[i - 1].DayNumber);
+            gaps[i] = days[from + i + 1].DayNumber - days[from + i].DayNumber;
         }
 
-        var interval = Median(gaps);
-        var spread = Median(gaps.Select(g => Math.Abs(g - interval)).ToList());
+        var gapSlice = gaps[..count];
+        var interval = Median(gapSlice);
+        Span<double> devs = stackalloc double[RecentGaps];
+        for (var i = 0; i < count; i++)
+        {
+            devs[i] = Math.Abs(gapSlice[i] - interval);
+        }
+
+        var spread = Median(devs[..count]);
 
         // A day either side at least; wider when the gaps wander or the cadence is long, so a
         // monthly series gets roughly a week rather than a day.
@@ -142,10 +168,10 @@ public static class ReleaseCadence
         return (interval, spread, halfWidth);
     }
 
-    private static double Median(List<double> values)
+    private static double Median(Span<double> values)
     {
         values.Sort();
-        var mid = values.Count / 2;
-        return values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+        var mid = values.Length / 2;
+        return values.Length % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
     }
 }

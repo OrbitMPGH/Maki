@@ -300,6 +300,7 @@ public class SourceMappingRemovalService(
             await db.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
             ChapterFoldPreviewService.Invalidate();
+            ReleaseOutlookService.Invalidate();
         }
 
         foreach (var (id, seriesIdOfRow) in cancelled)

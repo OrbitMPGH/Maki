@@ -530,6 +530,7 @@ public partial class ChapterSyncService(
         }
 
         ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
 
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {
