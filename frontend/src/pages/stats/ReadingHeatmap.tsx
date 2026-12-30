@@ -4,9 +4,6 @@ import { Box, Group, Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { HeatmapDay } from '../../api/hooks'
-import { Panel } from '../../components/ui/Panel'
-import { PanelTitle } from '../../components/ui/PanelTitle'
-import { IconCalendar } from '../../lib/icons'
 import { formatDate, monthName } from '../../format'
 import { isoDate } from './StatsRange'
 
@@ -19,8 +16,8 @@ export { HEAT_SHADES, heatLevel }
 /**
  * A GitHub-style year of reading. Columns are weeks, rows are weekdays starting Monday, with the
  * grid ending on the current week so today sits in the last column. With `onPress` the squares are
- * buttons: a click, Enter or Space hands over the day, `selected` is the one marked, and both are
- * "yyyy-MM-dd".
+ * buttons: a click, Enter or Space hands over the day, its square and whether it came from the
+ * keyboard. `selected` is the one marked. Both days are "yyyy-MM-dd".
  */
 export function ReadingHeatmap({
   days,
@@ -29,7 +26,7 @@ export function ReadingHeatmap({
 }: {
   days: HeatmapDay[]
   selected?: string
-  onPress?: (date: string) => void
+  onPress?: (date: string, square: HTMLElement, keyboard: boolean) => void
 }) {
   const { i18n, t } = useLingui()
   const { columns, monthLabels, todayKey, daysSoFar, daysRead, chaptersRead } = useMemo(() => {
@@ -75,7 +72,8 @@ export function ReadingHeatmap({
 
     return {
       columns: cols,
-      monthLabels: labels,
+      // The year can start in the last days of a month, whose name then has no room before the next one.
+      monthLabels: labels.filter((label, i) => !labels[i + 1] || labels[i + 1].index - label.index > 2),
       todayKey: todayIso,
       daysSoFar: past,
       daysRead: read,
@@ -90,8 +88,17 @@ export function ReadingHeatmap({
   const gridRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollLeft = el.scrollWidth
+    if (el) el.scrollLeft = getComputedStyle(el).direction === 'rtl' ? -el.scrollWidth : el.scrollWidth
   }, [columns])
+  // A day opened from elsewhere can lie outside the weeks in view.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    const square = selected && gridRef.current?.querySelector(`[data-date="${selected}"]`)
+    if (!el || !square) return
+    const box = el.getBoundingClientRect()
+    const at = square.getBoundingClientRect()
+    if (at.left < box.left || at.right > box.right) el.scrollLeft += at.left + at.width / 2 - box.left - box.width / 2
+  }, [columns, selected])
 
   // Single-tab-stop roving focus: default to today (last active cell) and move with arrow keys.
   const [focusedDate, setFocusedDate] = useState<string>(selected ?? todayKey)
@@ -105,13 +112,14 @@ export function ReadingHeatmap({
   const onCellKeyDown = (weekIdx: number, dayIdx: number, e: KeyboardEvent<HTMLElement>) => {
     if (onPress && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()
-      onPress(columns[weekIdx][dayIdx].date)
+      onPress(columns[weekIdx][dayIdx].date, e.currentTarget, true)
       return
     }
     let nextW = weekIdx
     let nextD = dayIdx
-    if (e.key === 'ArrowRight') nextW += 1
-    else if (e.key === 'ArrowLeft') nextW -= 1
+    const week = getComputedStyle(e.currentTarget).direction === 'rtl' ? -1 : 1
+    if (e.key === 'ArrowRight') nextW += week
+    else if (e.key === 'ArrowLeft') nextW -= week
     else if (e.key === 'ArrowDown') nextD += 1
     else if (e.key === 'ArrowUp') nextD -= 1
     else if (e.key === 'Home') {
@@ -146,10 +154,7 @@ export function ReadingHeatmap({
   }
 
   return (
-    <Panel p="md">
-      <PanelTitle order={3} icon={IconCalendar}>
-        <Trans>Reading days</Trans>
-      </PanelTitle>
+    <div>
       {/* With nothing read the grid is all empty cells, so the summary is said aloud for everyone. */}
       {daysRead === 0 ? (
         <Text size="sm" c="var(--ink-3)">
@@ -161,7 +166,7 @@ export function ReadingHeatmap({
           {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
         </VisuallyHidden>
       )}
-      <Box ref={scrollRef} mt="xs" className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
+      <Box ref={scrollRef} className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
         <div className="stats-heatmap-inner">
           <div className="stats-heatmap-months">
             {columns.map((_, i) => {
@@ -214,7 +219,7 @@ export function ReadingHeatmap({
                       data-selected={cell.date === selected || undefined}
                       role={onPress && 'button'}
                       aria-pressed={onPress && cell.date === selected}
-                      onClick={onPress && (() => onPress(cell.date))}
+                      onClick={onPress && ((e) => onPress(cell.date, e.currentTarget, false))}
                       onFocus={() => setFocusedDate(cell.date)}
                       onKeyDown={(e) => onCellKeyDown(i, dayIdx, e)}
                       style={{ background: HEAT_SHADES[level] }}
@@ -247,6 +252,6 @@ export function ReadingHeatmap({
           <Trans>More</Trans>
         </Text>
       </Group>
-    </Panel>
+    </div>
   )
 }

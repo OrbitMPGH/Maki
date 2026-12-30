@@ -11,6 +11,13 @@
   font-size: var(--type-body);
   font-weight: var(--fw-bold);
 }
+/* No picture and a figure at the foot: the title has no other place. Clear of the foot. */
+.cover-placeholder:has(~ .cover-meta .stats-cover-big) {
+  place-items: start center;
+  padding: 8px;
+  overflow-wrap: anywhere;
+  font-size: var(--type-meta);
+}
 @container (min-width: 9rem) {
   .stats-cover-big {
     font-size: var(--type-section);

@@ -25,6 +25,48 @@
   color: var(--ink-hi);
   font-variant-numeric: tabular-nums;
 }
+/* The tip of the reading bars: beside its bar on a wide window, under the chart where it was tapped.
+   The largest width is TIP_WIDTH in ReadingTimelineChart.tsx. */
+[data-mantine-color-scheme] .timeline-tip {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  max-width: 264px;
+  padding: 10px 12px;
+  pointer-events: none;
+}
+.timeline-tapped {
+  display: grid;
+  scroll-margin-block: calc(var(--page-top-edge) + 3.5rem) calc(var(--phone-bar-h, 0px) + 5rem);
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--surface-2);
+}
+.timeline-tapped > .mantine-Button-root {
+  margin-top: 12px;
+}
+.bar-tip-title {
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-body);
+  font-weight: var(--fw-bold);
+}
+.bar-tip-figure,
+.bar-tip-rest {
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.bar-tip-covers {
+  display: grid;
+  grid-template-columns: repeat(3, 74px);
+  gap: 8px;
+  margin-block: 8px 4px;
+}
+.timeline-tapped .bar-tip-covers {
+  grid-template-columns: repeat(3, minmax(0, 96px));
+}
 
 /* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
    --surface-2; the minimum width makes the grid scroll sideways on a phone instead of shrinking
@@ -171,6 +213,142 @@
   box-shadow:
     0 0 0 1px var(--surface),
     0 0 0 2.5px var(--ink-hi);
+}
+
+/* The diary: the year with the last days under it, and the open day beside them. Below 62em the day
+   stands between the two (Diary.tsx). */
+.diary {
+  scroll-margin-top: calc(var(--page-top-edge) + 3.5rem);
+}
+.diary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+}
+.diary-grid[data-alone] {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 61.9375em) {
+  .diary {
+    scroll-margin-top: calc(var(--page-top-edge) + 6.5rem);
+  }
+  .diary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diary-day {
+    margin-top: var(--mantine-spacing-md);
+    padding-block: var(--mantine-spacing-md);
+    border-top: 1px solid var(--hairline);
+    scroll-margin-block: calc(var(--page-top-edge) + 3.5rem) calc(var(--phone-bar-h, 0px) + 5rem);
+  }
+}
+@media (max-width: 47.9375em) {
+  .diary {
+    scroll-margin-top: calc(var(--page-top-edge) + 3.5rem);
+  }
+}
+.diary-last {
+  margin-top: var(--mantine-spacing-md);
+  border-top: 1px solid var(--hairline);
+}
+.diary-day:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 6px;
+  border-radius: var(--radius-control);
+}
+.diary-day > :not(.diary-day-head) {
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.diary-day[aria-busy='true'] > :not(.diary-day-head) {
+  opacity: 0.6;
+}
+.diary-day-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: var(--mantine-spacing-md);
+  text-align: center;
+}
+[dir='rtl'] .diary-step svg {
+  transform: scaleX(-1);
+}
+.diary-day-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-section);
+  font-weight: var(--fw-bold);
+  line-height: 1.25;
+}
+.diary-day-figures {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.diary-day-figures em {
+  color: var(--brand-fg);
+  font-style: normal;
+}
+.diary-hours {
+  margin-bottom: var(--mantine-spacing-md);
+}
+.diary-hours-bars {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 3px;
+  height: 56px;
+  border-bottom: 1px solid var(--border);
+}
+.diary-hour {
+  display: flex;
+  align-items: flex-end;
+}
+.diary-hour > span {
+  width: 100%;
+  min-height: 2px;
+  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
+  background: var(--brand);
+}
+.diary-hours-axis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+}
+.diary-covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(110px, 30%), 1fr));
+  gap: 8px;
+}
+.diary-notes {
+  display: grid;
+  gap: 12px;
+  margin: var(--mantine-spacing-md) 0 0;
+  padding: var(--mantine-spacing-sm) 0 0;
+  border-top: 1px solid var(--hairline);
+  list-style: none;
+}
+.diary-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.diary-note > svg {
+  margin-top: 2px;
+  color: var(--brand-fg);
+}
+.diary-note-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--ink-3);
+}
+.diary-note-on > a {
+  font-weight: var(--fw-semibold);
 }
 
 /* Rhythm: Habits in numbers fills its column cleanly as a 2x3 figure grid + bookmarks footer. */

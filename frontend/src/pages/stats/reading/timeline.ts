@@ -10,6 +10,8 @@ export interface TimelineBar {
   bucket: string
   Chapters: number
   Hours: number
+  /** What `Hours` is rounded from. */
+  seconds: number
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -46,6 +48,7 @@ export function timelineBars(range: DateRange, timeline: ActivityTimelinePoint[]
       bucket: formatStatsBucket(bucket),
       Chapters: p?.chaptersRead ?? 0,
       Hours: p ? Math.round((p.readingSeconds / 3600) * 10) / 10 : 0,
+      seconds: p?.readingSeconds ?? 0,
     }
   })
 }

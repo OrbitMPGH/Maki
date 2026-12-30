@@ -45,3 +45,31 @@ export const Pressable: Story = {
     await expect(args.onPress).toHaveBeenCalledWith('2026-12-12')
   },
 }
+
+/** The bars are one Tab stop, on the newest with something on it. Arrows move, and Enter presses. */
+export const ByKeyboard: Story = {
+  args: { onPress: fn(), onReach: fn(), tip: (bucket) => <div>Two series on {bucket}</div> },
+  play: async ({ args, canvas, userEvent }) => {
+    await canvas.findByRole('button', { name: 'Dec 16: 21' })
+    await userEvent.tab()
+    await expect(canvas.getByRole('button', { name: 'Dec 16: 21' })).toHaveFocus()
+    await expect(args.onReach).toHaveBeenCalled()
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(await canvas.findByText('Two series on 2026-12-15')).toBeVisible()
+    await userEvent.keyboard('{Enter}')
+    await expect(args.onPress).toHaveBeenCalledWith('2026-12-15')
+  },
+}
+
+/** Under a finger the first tap only shows the day, and the button under it opens it. */
+export const Tapped: Story = {
+  args: { onPress: fn(), pressLabel: 'Open this day', tip: (bucket) => <div>Two series on {bucket}</div> },
+  play: async ({ args, canvas, userEvent }) => {
+    const bar = await canvas.findByRole('button', { name: 'Dec 12: 12' })
+    await userEvent.pointer({ keys: '[TouchA]', target: bar })
+    await expect(await canvas.findByText('Two series on 2026-12-12')).toBeVisible()
+    await expect(args.onPress).not.toHaveBeenCalled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Open this day' }))
+    await expect(args.onPress).toHaveBeenCalledWith('2026-12-12')
+  },
+}

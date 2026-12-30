@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Button } from '@mantine/core'
+import { scrollBehavior } from '../../lib/scrollBehavior'
 import { axisTicks, labelEvery } from './chartAxis'
 
 interface Datum {
@@ -9,10 +11,16 @@ interface Datum {
   Hours?: number
 }
 
+/** The tip's largest width, as in stats-diary.css, and its distance from the bar. */
+const TIP_WIDTH = 264
+const TIP_GAP = 8
+
 /**
  * Lightweight SVG bar chart for the Reading timeline so opening Stats never parses or mounts
  * Recharts above the fold. Matches `.stats-chart` and `.mantine-ChartTooltip-tooltip` styling.
- * With `onPress` a bar's whole column is a button. `tip` adds to the tooltip, under the figure.
+ * With `onPress` a bar's whole column is a button. `tip` fills the tooltip in place of the label and figure.
+ * Under a finger there is no pointing: the first tap shows the tip under the chart, with a button that presses.
+ * The bars are one Tab stop with arrow keys between them.
  */
 export default function ReadingTimelineChart({
   data,
@@ -21,6 +29,8 @@ export default function ReadingTimelineChart({
   unit,
   label,
   onPress,
+  pressLabel,
+  onReach,
   tip,
 }: {
   data: Datum[]
@@ -29,9 +39,18 @@ export default function ReadingTimelineChart({
   unit?: string
   label: string
   onPress?: (bucket: string) => void
+  /** The button under the chart, for a finger. */
+  pressLabel?: string
+  /** The bars were pointed at, tapped or focused. */
+  onReach?: () => void
   tip?: (bucket: string) => ReactNode
 }) {
-  const [hovered, setHovered] = useState<number | null>(null)
+  // By key, so a change of window doesn't leave the tip on whatever bar took the place.
+  const [hoveredKey, setHovered] = useState<string | null>(null)
+  const [tappedKey, setTapped] = useState<string | null>(null)
+  const [stopKey, setStop] = useState<string | null>(null)
+  const touch = useRef(false)
+  const refocus = useRef(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
 
@@ -66,144 +85,230 @@ export default function ReadingTimelineChart({
   const barW = Math.max(2, Math.min(28, slotW * 0.72))
   const xStep = labelEvery(bucketCount, width)
 
-  const active = hovered !== null ? data[hovered] : undefined
-  const activeVal = hovered !== null ? values[hovered] : 0
+  const keyOf = (d: Datum) => d.key ?? d.bucket
+  const indexOf = (key: string | null) => (key === null ? -1 : data.findIndex((d) => keyOf(d) === key))
+  const hovered = indexOf(hoveredKey)
+  const active = hovered >= 0 ? data[hovered] : undefined
+  const tapped = data[indexOf(tappedKey)]
+  // The newest bar with something on it, until an arrow key moves it.
+  const stop = indexOf(stopKey) >= 0 ? indexOf(stopKey) : Math.max(0, values.findLastIndex((v) => v > 0))
+
+  const focusBar = (index: number) =>
+    wrapRef.current?.querySelectorAll<SVGGElement>('.timeline-bar')[index]?.focus({ preventScroll: true })
+  const firstKey = data[0] && keyOf(data[0])
+  // Pressing a month replaces the bars, and the one that had the focus with them: at once for the new
+  // window, and again when its days are in. Leaving the bars ends it (onBlur).
+  useEffect(() => {
+    if (refocus.current) focusBar(stop)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstKey])
+
+  // The tapped bar's tip comes into view, again when its covers make it taller.
+  const tappedRef = useRef<HTMLDivElement>(null)
+  const tappedHeight = useRef(0)
+  useEffect(() => {
+    const el = tappedRef.current
+    const taller = el !== null && el.offsetHeight > tappedHeight.current
+    tappedHeight.current = el?.offsetHeight ?? 0
+    if (taller) el.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() })
+  })
+
+  const press = (index: number, keyboard: boolean) => {
+    refocus.current = keyboard
+    setHovered(null)
+    onPress?.(keyOf(data[index]))
+  }
+  // Time runs left to right here in every language, so the arrows do too.
+  const onBarKeyDown = (index: number, e: KeyboardEvent) => {
+    if (e.key === 'Escape' && active) {
+      e.stopPropagation()
+      setHovered(null)
+      return
+    }
+    if (onPress && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      press(index, true)
+      return
+    }
+    const to =
+      e.key === 'ArrowRight'
+        ? index + 1
+        : e.key === 'ArrowLeft'
+          ? index - 1
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? data.length - 1
+              : undefined
+    if (to === undefined) return
+    e.preventDefault()
+    if (!data[to]) return
+    setStop(keyOf(data[to]))
+    focusBar(to)
+  }
+
+  // Beside its bar, toward the middle, and never past the chart's edge.
+  const tipPlace = (): CSSProperties => {
+    const from = padLeft + hovered * slotW
+    const room = Math.max(0, width - TIP_WIDTH)
+    return from + slotW / 2 > width / 2
+      ? { right: Math.min(room, width - from + TIP_GAP) }
+      : { left: Math.min(room, from + slotW + TIP_GAP) }
+  }
 
   return (
-    <div
-      ref={wrapRef}
-      className="stats-chart"
-      style={{
-        position: 'relative',
-        height,
-        width: '100%',
-        userSelect: 'none',
-      }}
-      onMouseLeave={() => setHovered(null)}
-    >
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        style={{ width: '100%', height: '100%', display: 'block', overflow: 'visible' }}
-        role={onPress ? 'group' : 'img'}
-        aria-label={label}
+    <>
+      <div
+        ref={wrapRef}
+        className="stats-chart"
+        style={{
+          position: 'relative',
+          height,
+          width: '100%',
+          userSelect: 'none',
+        }}
+        onPointerDown={(e) => {
+          touch.current = e.pointerType === 'touch'
+        }}
+        onKeyDown={() => {
+          touch.current = false
+        }}
+        onPointerLeave={() => setHovered(null)}
       >
-        {ticks.map((t, i) => {
-          const y = padTop + plotH - (t / maxY) * plotH
-          const text = Number.isInteger(t) ? String(t) : Number(t.toFixed(2)).toString()
-          return (
-            <g key={i}>
-              <line
-                x1={padLeft}
-                x2={width - padRight}
-                y1={y}
-                y2={y}
-                stroke="var(--border)"
-                strokeWidth={1}
-                strokeDasharray={i === 0 ? undefined : '2 2'}
-              />
-              <text
-                x={padLeft - 8}
-                y={y + 4}
-                textAnchor="end"
-                fill="var(--ink-3)"
-                style={{ fontSize: 'var(--type-micro)' }}
-                className="tnum"
-              >
-                {unit ? `${text}${unit}` : text}
-              </text>
-            </g>
-          )
-        })}
-
-        {data.map((d, i) => {
-          const v = values[i]
-          const h = maxY > 0 ? (v / maxY) * plotH : 0
-          const cx = padLeft + (i + 0.5) * slotW
-          const x = cx - barW / 2
-          const y = padTop + plotH - h
-          const isHover = hovered === i
-          const showLabel = i % xStep === 0
-          const press = onPress && (() => onPress(d.key ?? d.bucket))
-          return (
-            <g
-              key={d.bucket}
-              tabIndex={0}
-              aria-label={`${d.bucket}: ${v}${unit ?? ''}`}
-              onMouseEnter={() => setHovered(i)}
-              onFocus={() => setHovered(i)}
-              onBlur={() => setHovered((cur) => (cur === i ? null : cur))}
-              role={press && 'button'}
-              onClick={press}
-              onKeyDown={
-                press &&
-                ((e) => {
-                  if (e.key !== 'Enter' && e.key !== ' ') return
-                  e.preventDefault()
-                  press()
-                })
-              }
-              style={{ outline: 'none', cursor: press && 'pointer' }}
-            >
-              <rect
-                x={padLeft + i * slotW}
-                y={padTop}
-                width={slotW}
-                height={plotH}
-                fill={isHover ? 'color-mix(in srgb, var(--ink) 6%, transparent)' : 'transparent'}
-              />
-              {h > 0 && (
-                <rect
-                  x={x}
-                  y={y}
-                  width={barW}
-                  height={h}
-                  rx={Math.min(3, barW / 2)}
-                  fill="var(--brand)"
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          style={{ width: '100%', height: '100%', display: 'block', overflow: 'visible' }}
+          role={onPress ? 'group' : 'img'}
+          aria-label={label}
+        >
+          {ticks.map((t, i) => {
+            const y = padTop + plotH - (t / maxY) * plotH
+            const text = Number.isInteger(t) ? String(t) : Number(t.toFixed(2)).toString()
+            return (
+              <g key={i}>
+                <line
+                  x1={padLeft}
+                  x2={width - padRight}
+                  y1={y}
+                  y2={y}
+                  stroke="var(--border)"
+                  strokeWidth={1}
+                  strokeDasharray={i === 0 ? undefined : '2 2'}
                 />
-              )}
-              {showLabel && (
                 <text
-                  x={cx}
-                  y={height - 6}
-                  textAnchor="middle"
+                  x={padLeft - 8}
+                  y={y + 4}
+                  textAnchor="end"
                   fill="var(--ink-3)"
                   style={{ fontSize: 'var(--type-micro)' }}
+                  className="tnum"
                 >
-                  {d.bucket}
+                  {unit ? `${text}${unit}` : text}
                 </text>
-              )}
-            </g>
-          )
-        })}
-      </svg>
+              </g>
+            )
+          })}
 
-      {active && hovered !== null && (
-        <div
-          className="mantine-ChartTooltip-tooltip"
-          style={{
-            position: 'absolute',
-            top: 8,
-            left: `${Math.min(78, Math.max(12, ((hovered + 0.5) / count) * 100))}%`,
-            transform: 'translateX(-50%)',
-            pointerEvents: 'none',
-            padding: '6px 10px',
-            borderRadius: 'var(--mantine-radius-sm)',
-            background: 'var(--surface-raised)',
-            border: '1px solid var(--border-strong)',
-            boxShadow: 'var(--shadow-sm)',
-            fontSize: 'var(--type-meta)',
-            whiteSpace: 'nowrap',
-            zIndex: 2,
-          }}
-        >
-          <div style={{ fontWeight: 600, color: 'var(--ink-hi)' }}>{active.bucket}</div>
-          <div style={{ color: 'var(--ink-2)' }}>
-            {label}: {activeVal}
-            {unit ?? ''}
+          {data.map((d, i) => {
+            const v = values[i]
+            const h = maxY > 0 ? (v / maxY) * plotH : 0
+            const cx = padLeft + (i + 0.5) * slotW
+            const x = cx - barW / 2
+            const y = padTop + plotH - h
+            const key = keyOf(d)
+            const isHover = hovered === i || (tapped !== undefined && d === tapped)
+            const showLabel = i % xStep === 0
+            return (
+              <g
+                key={key}
+                className="timeline-bar"
+                tabIndex={i === stop ? 0 : -1}
+                aria-label={`${d.bucket}: ${v}${unit ?? ''}`}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'touch') return
+                  setHovered(key)
+                  onReach?.()
+                }}
+                onFocus={() => {
+                  setStop(key)
+                  onReach?.()
+                  if (!touch.current) setHovered(key)
+                }}
+                onBlur={() => {
+                  refocus.current = false
+                  setHovered((cur) => (cur === key ? null : cur))
+                }}
+                role={onPress && 'button'}
+                onClick={() => {
+                  if (!touch.current) {
+                    if (onPress) press(i, false)
+                    return
+                  }
+                  touch.current = false
+                  onReach?.()
+                  setHovered(null)
+                  setTapped((cur) => (cur === key ? null : key))
+                }}
+                onKeyDown={(e) => onBarKeyDown(i, e)}
+                style={{ outline: 'none', cursor: onPress && 'pointer' }}
+              >
+                <rect
+                  x={padLeft + i * slotW}
+                  y={padTop}
+                  width={slotW}
+                  height={plotH}
+                  fill={isHover ? 'color-mix(in srgb, var(--ink) 6%, transparent)' : 'transparent'}
+                />
+                {h > 0 && (
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barW}
+                    height={h}
+                    rx={Math.min(3, barW / 2)}
+                    fill="var(--brand)"
+                  />
+                )}
+                {showLabel && (
+                  <text
+                    x={cx}
+                    y={height - 6}
+                    textAnchor="middle"
+                    fill="var(--ink-3)"
+                    style={{ fontSize: 'var(--type-micro)' }}
+                  >
+                    {d.bucket}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+
+        {active && (
+          <div className="mantine-ChartTooltip-tooltip timeline-tip mv-fade" style={tipPlace()}>
+            {tip?.(keyOf(active)) ?? (
+              <>
+                <div className="mantine-ChartTooltip-tooltipLabel">{active.bucket}</div>
+                <div>
+                  {label}: {values[hovered]}
+                  {unit ?? ''}
+                </div>
+              </>
+            )}
           </div>
-          {tip?.(active.key ?? active.bucket)}
+        )}
+      </div>
+      {tapped && (
+        <div ref={tappedRef} className="timeline-tapped mv-rise" aria-live="polite">
+          {tip?.(keyOf(tapped)) ?? `${tapped.bucket}: ${values[data.indexOf(tapped)]}${unit ?? ''}`}
+          {onPress && values[data.indexOf(tapped)] > 0 && (
+            <Button variant="default" fullWidth onClick={() => press(data.indexOf(tapped), false)}>
+              {pressLabel}
+            </Button>
+          )}
         </div>
       )}
-    </div>
+    </>
   )
 }

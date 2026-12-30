@@ -67,7 +67,7 @@ function ReadingSkeleton() {
   )
 }
 
-export default function ReadingSection({ userId, range, previous, windowLabel }: StatsSectionProps) {
+export default function ReadingSection({ userId, range, previous, windowLabel, onMonth }: StatsSectionProps) {
   const { t } = useLingui()
   const [metric, setMetric] = useState<TimelineMetric>('chapters')
   const [feedAsked, setFeedAsked] = useState(0)
@@ -179,6 +179,9 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
             onMetric={setMetric}
             totals={activity.totals}
             windowLabel={windowLabel}
+            range={range}
+            userId={userId}
+            onMonth={onMonth}
           />
           <MidwayPanel
             items={standing?.midway}

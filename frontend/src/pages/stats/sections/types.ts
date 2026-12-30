@@ -10,4 +10,6 @@ export interface StatsSectionProps {
   preset: RangePreset
   /** The window as it reads mid-sentence: "the last 30 days", "this month", "March 2026". */
   windowLabel: string
+  /** Sets the page's window to one month. */
+  onMonth?: (year: number, month: number) => void
 }

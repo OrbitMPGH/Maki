@@ -14,7 +14,7 @@ import { formatDecimal, formatHour, formatNumber, formatPercent, formatTimeSpent
 import { ReadTrackingEmpty } from '../ReadTrackingEmpty'
 import { ChartSkeleton } from '../ChartSkeleton'
 import { HourMatrix } from '../charts/HourMatrix'
-import { ReadingHeatmap } from '../ReadingHeatmap'
+import { Diary } from '../diary/Diary'
 import { StatsInsight } from '../StatsSection'
 import { MIN_SITTINGS, MIN_TIMED_SECONDS } from '../sampleSize'
 import type { StatsSectionProps } from './types'
@@ -105,9 +105,10 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   const { rhythm, sittings, bookmarksAdded } = insights
 
-  // The heatmap counts chapters, not time, so it shows even when nothing was timed, and an empty
+  // The diary counts chapters, not time, so it shows even when nothing was timed, and an empty
   // year says so in its own caption.
-  const heatmapPanel = progressOn && heatmap ? <ReadingHeatmap days={heatmap} /> : null
+  const diary =
+    progressOn && heatmap ? <Diary days={heatmap} biggestDay={standing?.behaviour.biggestDay} userId={userId} /> : null
 
   if (rhythm.totalSeconds === 0) {
     return (
@@ -119,7 +120,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
           title={t`No timed reading yet`}
           description={t`Only Maki's reader records when you read. Chapters marked read from Kavita or OPDS apps do not carry a time.`}
         />
-        {heatmapPanel}
+        {diary}
       </>
     )
   }
@@ -208,7 +209,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
         </Panel>
       </div>
 
-      {heatmapPanel}
+      {diary}
     </>
   )
 }

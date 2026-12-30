@@ -67,6 +67,58 @@
 .continue-glance-below {
   margin-top: var(--mantine-spacing-md);
 }
+/* The squares of the glance open their day, and on a phone the row opens the week. The rest of the
+   card is in theme.css (`.reading-weeks`). */
+.reading-weeks-day[role='button'],
+.reading-weeks-grid[role='button'] {
+  cursor: pointer;
+}
+.reading-weeks-day[role='button']:hover {
+  box-shadow: inset 0 0 0 1.5px var(--ink-hi);
+}
+.reading-weeks-day[role='button']:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.reading-weeks-day[data-open][role='button'] {
+  box-shadow:
+    0 0 0 1px var(--surface-2),
+    0 0 0 2.5px var(--ink-hi);
+}
+/* Ten-pixel squares, and room for a finger over and under them. */
+.reading-weeks-grid[role='button'] {
+  position: relative;
+}
+.reading-weeks-grid[role='button']::after {
+  content: '';
+  position: absolute;
+  inset: -17px -4px;
+}
+.weeks-day-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-section);
+  font-weight: var(--fw-bold);
+  line-height: 1.25;
+}
+.weeks-day-title:focus {
+  outline: none;
+}
+.weeks-day-figures {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.weeks-day-series {
+  display: grid;
+  gap: 12px;
+  margin-block: 14px;
+}
+.weeks-day-time,
+.weeks-day-more {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
 .continue-hero-poster {
   position: relative;
   display: block;

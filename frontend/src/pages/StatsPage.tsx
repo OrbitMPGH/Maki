@@ -195,7 +195,19 @@ export default function StatsPage() {
   )
   const rangeStale = activityQuery.isPlaceholderData || insightsQuery.isPlaceholderData
 
-  const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
+  const showMonth = (pickedYear: number, pickedMonth: number) => {
+    setPreset('year')
+    setYear(pickedYear)
+    setMonth(pickedMonth)
+  }
+  const sectionProps: StatsSectionProps = {
+    userId: viewUserId,
+    range,
+    previous,
+    preset,
+    windowLabel,
+    onMonth: showMonth,
+  }
   const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
   const phone = usePhoneWidth()

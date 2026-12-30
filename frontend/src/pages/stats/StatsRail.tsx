@@ -8,6 +8,8 @@ import { pageTopEdge } from '../../lib/pageEdges'
 import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
 import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { isDayKey } from './diary/days'
+import { jumpToDiary } from './diary/openDay'
 import {
   STATS_SECTIONS,
   isStatsSectionKey,
@@ -44,6 +46,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
   useEffect(() => {
     const requested = searchParams.get('section')
     if (!isStatsSectionKey(requested)) return
+    if (requested === 'rhythm' && isDayKey(searchParams.get('day')) && pendingScrollRestore() === null) return jumpToDiary()
     const jump = () => document.getElementById(sectionElementId(requested))?.scrollIntoView({ block: 'start' })
     jump()
     let userMoved = false
