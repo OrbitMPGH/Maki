@@ -569,6 +569,7 @@ public class ChapterDownloadProcessor(
                     chapterFile.MeasuredAtUtc = null;
                     chapterFile.ResetConversion();
                     chapterFile.ForgetUpscaleCheck();
+                    chapterFile.ChapterMarks = null;
 
                     // Same row id, different archive behind it. The reader caches its page list per
                     // ChapterFile, so without this the reader serves the old rip's page names.
@@ -1194,6 +1195,7 @@ public class ChapterDownloadProcessor(
         current.UpscaleFactor = upscaleFactor;
         current.UpscaleCheckedAtUtc = now;
         current.ResetConversion();
+        current.ChapterMarks = null;
         current.ConversionQueuedAtUtc = queueConversion ? now : null;
         current.MeasuredAtUtc = now;
         current.ReplacedAtUtc = now;

@@ -38,7 +38,8 @@ public class ReaderService(
         long ArchiveStamp = 0,
         string? EdgeKey = null,
         IReadOnlyList<Maki.Core.Reading.PageEntry>? Entries = null,
-        QualityTier FileTier = QualityTier.Unknown)
+        QualityTier FileTier = QualityTier.Unknown,
+        string MarksTag = "")
     {
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
 
@@ -118,7 +119,7 @@ public class ReaderService(
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
+        var info = (await archives.GetAsync(file.Id, size, stamp, absolute, ct)).WithMarks(file.ChapterMarks);
         if (info.Pages.Count == 0)
         {
             return null;
@@ -126,12 +127,13 @@ public class ReaderService(
 
         var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
 
-        var pageSlice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
+        var marksTag = ChapterMarks.TagOf(file.ChapterMarks);
+        var pageSlice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp, marksTag);
         archives.SetPageSlice(chapterId, pageSlice, row.Series.Id, row.Series.RootFolderId, generation);
 
         return new ChapterSlice(
             row.Chapter, row.Series, file.Id, absolute, size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
-            info.Entries, file.Tier);
+            info.Entries, file.Tier, marksTag);
     }
 
     /// <summary>Just what serving one page or thumbnail needs: no Chapter or Series entity.</summary>
@@ -143,7 +145,8 @@ public class ReaderService(
         IReadOnlyList<string> Pages,
         int StartPage,
         int PageCount,
-        long ArchiveStamp = 0)
+        long ArchiveStamp = 0,
+        string MarksTag = "")
     {
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
     }
@@ -190,7 +193,7 @@ public class ReaderService(
                 c.Number,
                 File = c.ChapterFile == null
                     ? null
-                    : new { c.ChapterFile.Id, c.ChapterFile.RelativePath, c.ChapterFile.Size },
+                    : new { c.ChapterFile.Id, c.ChapterFile.RelativePath, c.ChapterFile.Size, c.ChapterFile.ChapterMarks },
                 RootFolderId = c.Series!.RootFolderId,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
@@ -209,14 +212,15 @@ public class ReaderService(
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
+        var info = (await archives.GetAsync(file.Id, size, stamp, absolute, ct)).WithMarks(file.ChapterMarks);
         if (info.Pages.Count == 0)
         {
             return null;
         }
 
         var (start, count) = SliceBounds(info, row.Number, row.SharesFile);
-        var slice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
+        var slice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp,
+            ChapterMarks.TagOf(file.ChapterMarks));
         archives.SetPageSlice(chapterId, slice, row.SeriesId, row.RootFolderId, generation);
         return slice;
     }
@@ -277,7 +281,7 @@ public class ReaderService(
                 continue;
             }
 
-            var info = await archives.GetAsync(row.File.Id, size, stamp, absolute, ct);
+            var info = (await archives.GetAsync(row.File.Id, size, stamp, absolute, ct)).WithMarks(row.File.ChapterMarks);
             if (info.Pages.Count == 0)
             {
                 continue;
@@ -286,7 +290,7 @@ public class ReaderService(
             var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
             slices[row.Chapter.Id] = new ChapterSlice(
                 row.Chapter, row.Series, row.File.Id, absolute, size, info.Pages, start, count, stamp,
-                EdgeKeyOf(info, start, count), info.Entries);
+                EdgeKeyOf(info, start, count), info.Entries, MarksTag: ChapterMarks.TagOf(row.File.ChapterMarks));
         }
 
         return slices;
@@ -350,13 +354,14 @@ public class ReaderService(
                 // A check that skipped the file wrote nothing, so only a conversion vouches for the count.
                 ConvertedAtUtc = c.ChapterFile.OriginalImageFormat != null ? c.ChapterFile.ConversionCheckedAtUtc : null,
                 c.ChapterFile.ReplacedAtUtc,
+                c.ChapterFile.ChapterMarks,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
             .ToListAsync(ct);
 
         var slices = new Dictionary<int, FeedSlice>();
-        var misses = new List<(int Id, decimal? Number, int FileId, long Size, bool SharesFile, string Path, long Stamp)>();
+        var misses = new List<(int Id, decimal? Number, int FileId, long Size, bool SharesFile, string Path, long Stamp, string? Marks)>();
         foreach (var row in rows)
         {
             if (string.IsNullOrEmpty(row.RootPath) ||
@@ -370,14 +375,14 @@ public class ReaderService(
             // written since, is read.
             var stamp = info.LastWriteTimeUtc.Ticks;
             var recorded = Latest(row.DateAdded, row.MeasuredAtUtc, row.ConvertedAtUtc, row.ReplacedAtUtc);
-            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size &&
+            if (!row.SharesFile && row.ChapterMarks is null && row.Pages is > 0 and var pages && info.Length == row.Size &&
                 info.LastWriteTimeUtc <= recorded + FileTimeSlack)
             {
                 slices[row.Id] = new FeedSlice(row.FileId, absolute, row.Size, 0, pages, stamp);
             }
             else
             {
-                misses.Add((row.Id, row.Number, row.FileId, info.Length, row.SharesFile, absolute, stamp));
+                misses.Add((row.Id, row.Number, row.FileId, info.Length, row.SharesFile, absolute, stamp, row.ChapterMarks));
             }
         }
 
@@ -386,7 +391,7 @@ public class ReaderService(
             new ParallelOptions { MaxDegreeOfParallelism = FeedReadParallelism, CancellationToken = ct },
             async (miss, token) =>
             {
-                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Stamp, miss.Path, token);
+                var info = (await archives.GetAsync(miss.FileId, miss.Size, miss.Stamp, miss.Path, token)).WithMarks(miss.Marks);
                 if (info.Pages.Count > 0)
                 {
                     var (start, count) = SliceBounds(info, miss.Number, miss.SharesFile);
@@ -409,7 +414,7 @@ public class ReaderService(
     /// itself is not opened. A null version means the file cannot be read right now (an unmounted
     /// root, a failed stat): the chapter is still the caller's, so the device must keep its copy.
     /// </summary>
-    public async Task<List<(int ChapterId, int ChapterFileId, string? ArchiveVersion)>> ArchiveVersionsAsync(
+    public async Task<List<(int ChapterId, int ChapterFileId, string? ArchiveVersion, string MarksTag)>> ArchiveVersionsAsync(
         IReadOnlyCollection<int> chapterIds, CancellationToken ct)
     {
         if (chapterIds.Count == 0)
@@ -426,12 +431,13 @@ public class ReaderService(
                 FileId = c.ChapterFile!.Id,
                 c.ChapterFile.RelativePath,
                 c.ChapterFile.Size,
+                c.ChapterFile.ChapterMarks,
                 RootPath = c.Series!.RootFolder!.Path,
             })
             .ToListAsync(ct);
 
         var stamps = new Dictionary<int, long?>();
-        var versions = new List<(int, int, string?)>();
+        var versions = new List<(int, int, string?, string)>();
         foreach (var row in rows)
         {
             if (!stamps.TryGetValue(row.FileId, out var stamp))
@@ -442,7 +448,7 @@ public class ReaderService(
                 stamps[row.FileId] = stamp;
             }
 
-            versions.Add((row.Id, row.FileId, stamp is { } known ? ArchiveVersionOf(row.Size, known) : null));
+            versions.Add((row.Id, row.FileId, stamp is { } known ? ArchiveVersionOf(row.Size, known) : null, ChapterMarks.TagOf(row.ChapterMarks)));
         }
 
         return versions;
@@ -466,13 +472,13 @@ public class ReaderService(
     /// <summary>
     /// The page range a chapter occupies. A volume/compilation CBZ backs several chapters, and
     /// the only ground truth for where each begins is the chapter markers embedded in the page
-    /// names. When those markers don't name this chapter the whole archive is served rather than
+    /// names, or the marks somebody set by hand, which hold even when one chapter is left on the file. When those markers don't name this chapter the whole archive is served rather than
     /// a guessed range — showing extra pages is recoverable, silently skipping them is not.
     /// </summary>
     internal static (int Start, int Count) SliceBounds(
         ReaderArchiveCache.ArchiveInfo info, decimal? chapterNumber, bool sharesFile)
     {
-        if (!sharesFile || chapterNumber is not { } number || info.Boundaries.Count == 0)
+        if ((!sharesFile && !info.Marked) || chapterNumber is not { } number || info.Boundaries.Count == 0)
         {
             return (0, info.Pages.Count);
         }
@@ -908,7 +914,7 @@ public class ReaderService(
 
     /// <summary>
     /// Reads, changes and commits the progress row in one write transaction. Null when the op id was
-    /// already applied.
+    /// already applied, or the chapter starts moved under the slice.
     /// <para>
     /// BEGIN IMMEDIATE takes SQLite's write lock before the read, so two saves of one chapter (the
     /// reader's tab-hide flush next to a write still in flight) run one after the other: the second
@@ -924,6 +930,13 @@ public class ReaderService(
             : null;
 
         var chapter = slice.Chapter;
+        // Marked again since the slice was read: the page number belongs to the old cut.
+        var marks = await db.Chapters.Where(c => c.Id == chapter.Id).Select(c => c.ChapterFile!.ChapterMarks).FirstOrDefaultAsync(ct);
+        if (ChapterMarks.TagOf(marks) != slice.MarksTag)
+        {
+            return null;
+        }
+
         var row = await db.ChapterProgress.FirstOrDefaultAsync(p => p.ChapterId == chapter.Id, ct);
         if (row is not null && opId is not null && HasOpId(row, opId))
         {
@@ -1294,7 +1307,8 @@ public class ReaderService(
                 c.SeriesId,
                 c.Number,
                 MeasuredPages = c.ChapterFile!.SplitPageCount ?? c.ChapterFile.PageCount,
-                SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+                IsSlice = c.ChapterFile.ChapterMarks != null ||
+                          db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
             .ToListAsync(ct);
         if (chapters.Count == 0)
@@ -1309,7 +1323,7 @@ public class ReaderService(
 
         var needSlices = chapters
             .Where(c => !(existing.TryGetValue(c.Id, out var known) && known is { Completed: true, Watched: false }) &&
-                        (c.SharesFile || c.MeasuredPages is not > 0))
+                        (c.IsSlice || c.MeasuredPages is not > 0))
             .Select(c => c.Id)
             .ToList();
         var slices = await SlicesAsync(needSlices, ct);
@@ -1331,7 +1345,7 @@ public class ReaderService(
                 continue;
             }
 
-            var pageCount = !chapter.SharesFile && chapter.MeasuredPages is > 0 and var measured
+            var pageCount = !chapter.IsSlice && chapter.MeasuredPages is > 0 and var measured
                 ? measured
                 : slices.GetValueOrDefault(chapter.Id)?.PageCount;
             if (pageCount is not > 0)

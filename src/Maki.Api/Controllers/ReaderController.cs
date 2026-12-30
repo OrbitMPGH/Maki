@@ -1,4 +1,5 @@
-﻿using Maki.Api.Configuration;
+﻿using Maki.Api.Auth;
+using Maki.Api.Configuration;
 using Maki.Api.Dtos;
 using Maki.Api.Localization;
 using Maki.Api.Services;
@@ -15,6 +16,7 @@ using Maki.Core.Security;
 using Maki.Core.Io;
 using Maki.Data;
 using Maki.Data.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
@@ -36,10 +38,14 @@ namespace Maki.Api.Controllers;
 /// <paramref name="PageOffset"/> is how far down the page the continuous strip is (0 to 1), so a tall
 /// slice resumes mid-page. Absent means the top of the page.
 /// </para>
+/// <para>
+/// <paramref name="Marks"/> is the manifest's own, naming the chapter starts the page number counts from.
+/// Absent (an older client) is taken to mean the present ones.
+/// </para>
 /// </summary>
 public record SaveProgressRequest(
     int PageIndex, bool? Completed, int? Seconds, bool? Final, DateTime? ClientTime = null, string? OpId = null,
-    double? PageOffset = null);
+    double? PageOffset = null, string? Marks = null);
 
 /// <summary>A null spec clears the series override, falling back to whatever the series resolves to.</summary>
 public record SeriesReaderPrefsRequest(ReaderPrefsSpec? Prefs);
@@ -367,7 +373,8 @@ public class ReaderController(
             autoProfileId = resolved.AutoProfileId,
             pageWidth,
             pageSizes = sizes,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion + slice.MarksTag, slice.ArchiveSize),
+            marks = slice.MarksTag,
             credits = credits is null
                 ? null
                 : new { headPages = credits.HeadPages, headOffset = credits.HeadOffset, tailPages = credits.TailPages, tailOffset = credits.TailOffset },
@@ -495,7 +502,18 @@ public class ReaderController(
     public async Task<IActionResult> Page(int id, int page, CancellationToken ct)
     {
         var slice = await reader.PageSliceAsync(id, ct);
-        if (slice is null || page < 0 || page >= slice.PageCount)
+        return slice is null ? NotFound() : await ServePageAsync(slice, page, ct);
+    }
+
+    /// <summary>A page by its position in a whole file, for finding where its chapters start.</summary>
+    [HttpGet("file/{id:int}/page/{page:int}")]
+    [Authorize(Policy = Policies.EditMetadata)]
+    public async Task<IActionResult> FilePage(int id, int page, [FromServices] ChapterMarksService files, CancellationToken ct) =>
+        await files.WholeFileAsync(id, ct) is { } slice ? await ServePageAsync(slice, page, ct) : NotFound();
+
+    private async Task<IActionResult> ServePageAsync(ReaderService.PageSlice slice, int page, CancellationToken ct)
+    {
+        if (page < 0 || page >= slice.PageCount)
         {
             return NotFound();
         }
@@ -514,7 +532,7 @@ public class ReaderController(
         var absIndex = slice.StartPage + page;
         // Read once, so the version, the ETag and what is served agree if a scan lands mid-request.
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
-        var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
+        var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{slice.MarksTag}{marks?.Suffix}";
         var cleaned = !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
         var order = ReaderPageOrder.Tag(slice.Pages);
         var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{representation}\"");
@@ -602,7 +620,8 @@ public class ReaderController(
 
     /// <summary>
     /// A page URL's version: the file and its version, and while its pages are served with their
-    /// watermarks taken out, which scan that is (<see cref="WatermarkPages.Suffix"/>).
+    /// watermarks taken out, which scan that is (<see cref="WatermarkPages.Suffix"/>). The archive version
+    /// passed in carries the slice's <c>MarksTag</c>, since a marked file's chapters start elsewhere.
     /// </summary>
     private string PageVersion(int chapterFileId, string archiveVersion, long archiveSize) =>
         $"{chapterFileId}-{archiveVersion}{watermarks?.Suffix(chapterFileId, archiveSize)}";
@@ -613,7 +632,7 @@ public class ReaderController(
     /// file on disk. Anything else revalidates against the ETag.
     /// </summary>
     private void SetPageCacheControl(ReaderService.PageSlice slice) =>
-        SetPageCacheControl(PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize));
+        SetPageCacheControl(PageVersion(slice.ChapterFileId, slice.ArchiveVersion + slice.MarksTag, slice.ArchiveSize));
 
     private void SetPageCacheControl(string version) =>
         Response.Headers.CacheControl = Request.Query["v"] == version
@@ -791,7 +810,7 @@ public class ReaderController(
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
         var etag = new EntityTagHeaderValue(
             $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{key.Marks}{representation}\"");
-        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{key.Marks}");
+        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{slice.MarksTag}{key.Marks}");
         // A pipeline change raises the generation; a URL without the current one must not be kept for a year.
         if (Request.Query["g"] != UpscaleCache.Generation)
         {
@@ -940,7 +959,7 @@ public class ReaderController(
         return Ok(new
         {
             headPages = found.HeadPages, headOffset = found.HeadOffset, tailPages = found.TailPages, tailOffset = found.TailOffset,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion + slice.MarksTag, slice.ArchiveSize),
         });
     }
 
@@ -992,6 +1011,12 @@ public class ReaderController(
         if (slice is null)
         {
             return NotFound();
+        }
+
+        // Read on other chapter starts than the file has now, so the page, and finishing it, may be another chapter's.
+        if (request.Marks is { } marks && marks != slice.MarksTag)
+        {
+            return this.Fail(localizer, "error.reader.startsMoved");
         }
 
         // A completing write from a reader holding a stale manifest is clamped by the service rather than
@@ -1167,7 +1192,7 @@ public class ReaderController(
         return Ok(versions.Select(v => new
         {
             id = v.ChapterId,
-            pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion, SizeOf(v.ArchiveVersion)),
+            pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion + v.MarksTag, SizeOf(v.ArchiveVersion)),
         }));
     }
 

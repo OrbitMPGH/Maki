@@ -334,6 +334,9 @@ namespace Maki.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ChapterMarks")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CheckedWith")
                         .HasColumnType("TEXT");
 

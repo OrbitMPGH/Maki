@@ -744,6 +744,7 @@ export default function ReaderPage() {
     stripOffset,
     () => liveStripOffset(stripTracker, finished ? pageCount - 1 : recordedTo, stripOffset),
     peekFor !== null && peekFor === manifest?.chapterId,
+    manifest?.marks,
   )
 
   const { holdPlace, showCredits } = useResume({

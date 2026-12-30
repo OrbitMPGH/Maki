@@ -84,7 +84,10 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         DateTime dateAdded;
         using (var db = _world.Db.NewContext())
         {
-            dateAdded = db.ChapterFiles.Single(f => f.Id == _fileId).DateAdded;
+            var before = db.ChapterFiles.Single(f => f.Id == _fileId);
+            dateAdded = before.DateAdded;
+            before.ChapterMarks = "4|1:0";
+            db.SaveChanges();
         }
 
         var itemId = QueueUpgrade();
@@ -112,6 +115,8 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.NotNull(file.UpscaleCheckedAtUtc);
         Assert.Equal(new FileInfo(_path).Length, file.Size);
         Assert.NotNull(file.ReplacedAtUtc);
+        // Picked on the old file's pages.
+        Assert.Null(file.ChapterMarks);
         Assert.Equal(dateAdded, file.DateAdded);
         Assert.Single(check.ChapterFiles);
         Assert.Equal(_fileId, check.Chapters.Single(c => c.Id == _chapterId).ChapterFileId);
@@ -121,6 +126,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.Equal(_original.Length, history.TrashBytes);
         Assert.Equal("aggregator", QualitySnapshot.Parse(history.BeforeJson)!.Tier);
         Assert.Equal(80, QualitySnapshot.Parse(history.BeforeJson)!.MedianWidth);
+        Assert.Equal("4|1:0", QualitySnapshot.Parse(history.BeforeJson)!.ChapterMarks);
         Assert.Equal("official", QualitySnapshot.Parse(history.AfterJson)!.Tier);
         Assert.Equal(itemId, history.QueueItemId);
 

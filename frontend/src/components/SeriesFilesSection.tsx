@@ -5,6 +5,7 @@ import {
   IconFileTypePdf,
   IconFileUnknown,
   IconFileZip,
+  IconBookmarks,
   IconFolder,
   IconLink,
   IconLock,
@@ -37,6 +38,7 @@ import { Callout } from './ui/Callout'
 import { Panel } from './ui/Panel'
 import { useAuth } from '../auth/AuthProvider'
 import { LinkFileToChaptersModal } from './LinkFileToChaptersModal'
+import { MarkChaptersModal, type MarkedFile } from './MarkChaptersModal'
 import { RelinkFilesModal } from './RelinkFilesModal'
 import { SectionHeader } from './ui/SectionHeader'
 import { SelectionBar } from './ui/SelectionBar'
@@ -89,6 +91,8 @@ export function parsedElsewhere(file: SeriesFileDto): string | null {
 }
 
 const hasLinks = (file: SeriesFileDto) => file.mappedChapters.length > 0 || file.status === 'linked'
+/** A file whose chapters can start on different pages, and that Maki has a record of to keep them in. */
+const hasSeveralChapters = (file: SeriesFileDto) => file.quality !== null && file.mappedChapters.length > 1
 const MAPPED_TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
 // The fixed columns take 784px; this leaves the file name about 190px before the table scrolls.
 const FILE_TABLE_MIN_WIDTH = 974
@@ -103,6 +107,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
   const canDelete = can('DeleteSeries')
   const hasRowActions = canLink || canDownload || canDelete
   const [linkFile, setLinkFile] = useState<SeriesFileDto | null>(null)
+  const [markFile, setMarkFile] = useState<MarkedFile | null>(null)
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -115,6 +120,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
   // initial value is null, not undefined: React ignores an undefined one, so a cached listing would
   // render in the click's own pass again.
   const files = useDeferredValue(fetchedFiles ?? null, null)
+  const canMark = canLink && (files?.some(hasSeveralChapters) ?? false)
   const rendering = isLoading || (fetchedFiles !== undefined && files === null)
   const deleteFiles = useDeleteSeriesFiles(seriesId)
   const [binRefused, setBinRefused] = useState(false)
@@ -214,7 +220,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
         <Table.Th w={252}><Trans>Mapped to</Trans></Table.Th>
         <Table.Th w={84}><Trans>Size</Trans></Table.Th>
         <Table.Th w={172}><Trans>Quality</Trans></Table.Th>
-        {!selectMode && hasRowActions && <Table.Th w={18 + (canDelete ? 34 : 0) + (canLink ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
+        {!selectMode && hasRowActions && <Table.Th w={18 + (canDelete ? 34 : 0) + (canLink ? 34 : 0) + (canMark ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
       </Table.Tr>
     </Table.Thead>
   )
@@ -532,6 +538,20 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
                                 </ActionIcon>
                               </Tooltip>
                             )}
+                            {canLink && hasSeveralChapters(f) && (
+                              <Tooltip label={t`Mark chapters`}>
+                                <ActionIcon
+                                  variant="subtle"
+                                  color="var(--neutral)"
+                                  data-row-action=""
+                                  disabled={!f.onDisk}
+                                  onClick={() => setMarkFile({ fileId: f.quality!.fileId, fileName })}
+                                  aria-label={t`Mark where the chapters of ${fileName} start`}
+                                >
+                                  <IconBookmarks size={19} />
+                                </ActionIcon>
+                              </Tooltip>
+                            )}
                             {canDownload && f.quality && (
                               <Tooltip
                                 label={f.quality.trusted ? t`Allow upgrades` : t`Protect from upgrades`}
@@ -645,6 +665,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
       ))}
 
       <LinkFileToChaptersModal seriesId={seriesId} file={linkFile} onClose={() => setLinkFile(null)} />
+      <MarkChaptersModal file={markFile} onClose={() => setMarkFile(null)} />
       <RelinkFilesModal
         seriesId={seriesId}
         opened={relinkOpen}

@@ -633,6 +633,7 @@ public class ChapterController(
             // Only rows whose number, volume or title actually change become the user's: a shift that
             // passes over an unnumbered row leaves it to sync as before.
             var edited = new List<Chapter>();
+            var moved = new List<(int FileId, decimal From, decimal To)>();
             var now = DateTime.UtcNow;
             foreach (var chapter in selected)
             {
@@ -654,6 +655,11 @@ public class ChapterController(
 
                 // An unchanged number keeps the source's own label (and any locked marker in it).
                 chapter.NumberRaw = number == chapter.Number ? chapter.NumberRaw : NumberRawOf(number);
+                if (chapter.ChapterFileId is { } fileId && chapter.Number is { } old && number is { } renumbered && old != renumbered)
+                {
+                    moved.Add((fileId, old, renumbered));
+                }
+
                 chapter.Number = number;
                 chapter.Volume = volume;
                 chapter.Title = title;
@@ -683,6 +689,8 @@ public class ChapterController(
             {
                 return Ok(new { edited = 0 });
             }
+
+            await ChapterMarksService.RenumberAsync(db, moved, ct);
 
             // The edit and the merge it causes land together or not at all, and the write lock keeps a
             // download from being queued for a row the merge then deletes.

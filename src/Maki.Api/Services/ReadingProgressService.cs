@@ -207,7 +207,7 @@ public class ReadingProgressService(
         {
             var now = DateTime.UtcNow;
             var state = kavitaSeriesId is int kid
-                ? await db.ReadingStates
+                ? await db.ReadingStates.IgnoreQueryFilters()
                     .FirstOrDefaultAsync(r => r.UserId == userId && r.KavitaSeriesId == kid, ct)
                 : null;
             state ??= await PickAsync(userId, seriesId, ct);
@@ -391,10 +391,12 @@ public class ReadingProgressService(
     /// <remarks>
     /// Scoped to one user: duplicates per <c>SeriesId</c> are legal <em>within</em> a user, and across
     /// users they are the norm — two readers of the same series each own a row, and picking the
-    /// furthest of the two would measure one person's delta against the other's mark.
+    /// furthest of the two would measure one person's delta against the other's mark. By
+    /// <paramref name="userId"/> and not by the query filter, which hides the row when somebody's edit
+    /// moves another reader's progress.
     /// </remarks>
     private async Task<ReadingState?> PickAsync(int userId, int seriesId, CancellationToken ct) =>
-        await db.ReadingStates
+        await db.ReadingStates.IgnoreQueryFilters()
             .Where(r => r.UserId == userId && r.SeriesId == seriesId)
             .OrderByDescending(r => r.MaxChapter)
             .ThenByDescending(r => r.Id)

@@ -114,12 +114,14 @@ public class CbzLinkRescanTests : IDisposable
             f.PageCount = 40;
             f.MeasuredAtUtc = DateTime.UtcNow.AddDays(1);
             f.OriginalImageFormat = "jpg";
+            f.ChapterMarks = "1|1:0";
         });
 
         await RescanAsync(seriesId);
 
         using var db = _db.NewContext();
         var row = db.ChapterFiles.Single(f => f.Id == id);
+        Assert.Null(row.ChapterMarks);
         Assert.Equal((new FileInfo(path).Length, null, null, null), (row.Size, row.MeasuredAtUtc, row.PageCount, row.OriginalImageFormat));
         // Reading apps go by this to fetch the new copy.
         Assert.True(row.ReplacedAtUtc > row.DateAdded);

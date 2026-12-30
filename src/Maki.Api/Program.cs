@@ -1101,6 +1101,7 @@ try
     builder.Services.AddSingleton<RewritingSeries>();
     builder.Services.AddScoped<CbzLinkService>();
     builder.Services.AddScoped<ChapterFromFilesService>();
+    builder.Services.AddScoped<ChapterMarksService>();
     builder.Services.AddScoped<FileRelinkPlanner>();
     builder.Services.AddScoped<SeriesStoryService>();
     builder.Services.AddSingleton<ChapterFileQualityService>();

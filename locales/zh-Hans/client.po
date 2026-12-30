@@ -3458,6 +3458,10 @@ msgstr "{haveCount} / {totalCount, plural, other {想要的 # 个}}"
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, other {菜单，# 个健康问题}}"
 
+#: src/components/MarkChaptersViewer.tsx
+msgid "{hereLabel} starts here"
+msgstr ""
+
 #: src/components/home/ContinueHeroViews.tsx
 #, fuzzy
 msgid "{hereTitle} in progress"
@@ -3706,6 +3710,10 @@ msgstr "{known, plural, other {# 章}}"
 #, fuzzy
 msgid "{label} - page {pageNumber}"
 msgstr "{label} - 第 {pageNumber} 页"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "{label} · {where}"
+msgstr ""
 
 #. A button tooltip followed by the keyboard key that does the same
 #: src/pages/reader/barParts.ts
@@ -4021,6 +4029,14 @@ msgstr "{main, plural, other {# 章}}，{specials, plural, other {# 个番外}}"
 
 #: src/pages/activity/UpNext.tsx
 msgid "{main} and {others} more"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{marked} of {total} marked"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{marked} of {total} marked. The others open the whole file."
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -4557,6 +4573,10 @@ msgstr "在你读的作品中，{name} 出现的频率是 MangaBaka 目录中的
 #, fuzzy
 msgid "{name} turns up {shelfValue} as often in what you read as on your shelf, across {series}"
 msgstr "在你读的作品中，{name} 出现的频率是书架上的 {shelfValue}，涉及 {series}。"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{name}, first page of {chapter}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -6448,6 +6468,10 @@ msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "{unsent, plural, one {# reading position not sent yet} other {# reading positions not sent yet}}"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{unsure, plural, one {Check # chapter: its first page does not name it. Click the page to confirm.} other {Check # chapters: their first pages do not name them. Click each page to confirm.}}"
 msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -11088,6 +11112,7 @@ msgstr "无法登录"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/notes/NoteComposer.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/ComparePicker.tsx
@@ -11542,6 +11567,7 @@ msgstr "频道"
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -12015,6 +12041,7 @@ msgstr "炭灰色"
 msgid "Chat ID"
 msgstr "聊天 ID"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "Check"
@@ -12333,6 +12360,8 @@ msgstr "清理已读文件"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ListControls.tsx
+#: src/components/MarkChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/RelinkFilesModal.tsx
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/ui/ListToolbar.tsx
@@ -12353,6 +12382,7 @@ msgstr "清除 {name}"
 msgid "Clear {taken} of {count}"
 msgstr ""
 
+#: src/components/MarkChaptersModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "Clear all"
@@ -12449,6 +12479,10 @@ msgstr "清除记录"
 msgid "Clear the record for {span}?"
 msgstr "清除 {span} 的记录？"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Clear the start of {label}"
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Clear the thumbs down"
@@ -12458,6 +12492,10 @@ msgstr "清除点踩"
 #, fuzzy
 msgid "Clear the thumbs up"
 msgstr "清除点赞"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Cleared the chapters of {fileName}"
+msgstr ""
 
 #: src/pages/health/FileReview.tsx
 #, fuzzy
@@ -12481,6 +12519,10 @@ msgstr "点击某个章节，将其保留在当前位置"
 
 #: src/pages/rewind/scenes/months.tsx
 msgid "Click or scroll to go on"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Click the first page of <0>{activeLabel}</0>."
 msgstr ""
 
 #: src/components/ui/SelectionBar.tsx
@@ -12916,6 +12958,10 @@ msgstr ""
 #, fuzzy
 msgid "Confirm"
 msgstr "确认"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "Confirm {hereLabel}"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -14002,6 +14048,10 @@ msgstr "无法加载你的标签"
 #, fuzzy
 msgid "Couldn't load your taste"
 msgstr "无法加载你的口味"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Couldn't open this file"
+msgstr ""
 
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
@@ -15900,6 +15950,10 @@ msgstr "每个条形覆盖章节可能更新的日期范围，绝非承诺。菱
 msgid "Each block is a day you read it, sized by the chapters read that day."
 msgstr "每个方块代表你阅读的一天，大小取决于当天读的章节数。"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Each chapter then opens on its own pages, for every reader."
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16309,10 +16363,15 @@ msgstr "正在为读者增强页面"
 msgid "Enjoyment"
 msgstr "趣味"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/components/series/LastPagesEnlarged.tsx
 #, fuzzy
 msgid "Enlarge"
 msgstr "放大"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Enlarge {name}"
+msgstr ""
 
 #: src/components/series/LastPagesEnlarged.tsx
 #, fuzzy
@@ -21737,6 +21796,10 @@ msgstr "加载中"
 msgid "Loading chapters…"
 msgstr "正在加载章节…"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Loading pages…"
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Loading search by meaning, title matches for now"
@@ -22662,6 +22725,11 @@ msgstr "将第 1 到 {coveredTo} 章标记为已看过"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr "将第 1 章到 {markTo} 章标记为已看？"
 
+#: src/components/MarkChaptersModal.tsx
+#: src/components/SeriesFilesSection.tsx
+msgid "Mark chapters"
+msgstr ""
+
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "Mark chapters read in Mihon as read"
@@ -22724,6 +22792,10 @@ msgstr "标记为未读"
 msgid "Mark watched"
 msgstr "标记为看过"
 
+#: src/components/SeriesFilesSection.tsx
+msgid "Mark where the chapters of {fileName} start"
+msgstr ""
+
 #: src/components/discover/feedbackActions.tsx
 msgid "Marked as read or seen"
 msgstr ""
@@ -22737,6 +22809,10 @@ msgstr "已将第 1 到 {to} 章标记为已看过"
 #, fuzzy
 msgid "Marked completed"
 msgstr "已标记为完成"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Marked the chapters of {fileName}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -24420,6 +24496,7 @@ msgstr "接下来是 {hereTitle}"
 msgid "Next is {next}"
 msgstr ""
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -24878,6 +24955,10 @@ msgstr "尚无资料库文件夹。作品需要一个文件夹来存放下载内
 #, fuzzy
 msgid "No linked source can supply a cover."
 msgstr "没有已关联的来源可提供封面。"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "No list of chapters found. Click the first page of each chapter instead."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -25345,6 +25426,10 @@ msgstr "没有匹配的来源"
 msgid "No sources to compare against."
 msgstr "没有可供比较的来源。"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "No start"
+msgstr ""
+
 #: src/components/releases/NextChapterPanel.tsx
 msgid "No steady rhythm"
 msgstr ""
@@ -25648,6 +25733,7 @@ msgstr "不可用"
 #: src/components/library/LibraryTable.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/NotificationBell.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/SplitPreview.tsx
@@ -27952,6 +28038,10 @@ msgstr "自有设置"
 msgid "p. {herePage}"
 msgstr "第 {herePage} 页"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "p. {number}"
+msgstr ""
+
 #: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/LastPagesStrip.tsx
 #, fuzzy
@@ -28497,6 +28587,7 @@ msgstr "手机和其他电脑可以通过本机地址的 {port} 端口打开 Mak
 msgid "Pick {number} of {count}"
 msgstr ""
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 #, fuzzy
 msgid "Pick a chapter"
@@ -28506,6 +28597,10 @@ msgstr "选择一个章节"
 #, fuzzy
 msgid "Pick a chapter language first"
 msgstr "请先选择章节语言"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Pick a chapter to move its start."
+msgstr ""
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -28951,6 +29046,7 @@ msgstr ""
 msgid "Previous file"
 msgstr ""
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -29790,6 +29886,14 @@ msgstr "阅读起点"
 msgid "Read from {clientName}"
 msgstr "从 {clientName} 读取"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Read from the contents page."
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Read from the folders in the file."
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "Read in Maki"
@@ -30187,6 +30291,10 @@ msgstr "阅读状态：{currentLabel}，自动设置"
 
 #: src/pages/ScrobblePage.tsx
 msgid "Reading sync is off"
+msgstr ""
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Reading the first pages for a list of chapters…"
 msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
@@ -32679,6 +32787,7 @@ msgstr "从每个已关联的来源抽取几页作为样本。"
 
 #: src/components/DiscoverPresets.tsx
 #: src/components/EditChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/SaveActions.tsx
@@ -35979,6 +36088,10 @@ msgstr "在 GitHub 上点星"
 msgid "Start"
 msgstr "开始"
 
+#: src/components/MarkChaptersViewer.tsx
+msgid "Start {activeLabel} here"
+msgstr ""
+
 #: src/components/home/ContinueHero.tsx
 #, fuzzy
 msgid "Start {seriesTitle}, {chapterLabel}"
@@ -36413,6 +36526,10 @@ msgstr "轻微"
 #, fuzzy
 msgid "Success"
 msgstr "成功率"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Suggest"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy

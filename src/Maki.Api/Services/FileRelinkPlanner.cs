@@ -132,6 +132,10 @@ public class FileRelinkPlanner(
         public bool HasMarkers { get; set; }
         /// <summary>The markers list everything the volume holds; see <see cref="VolumeChapterScanner.ListsContents"/>.</summary>
         public bool ListsContents { get; set; }
+        /// <summary>Chapters somebody marked a start for in this file.</summary>
+        public IReadOnlyCollection<decimal> Marked => _marked ??=
+            ChapterMarks.Parse(Record?.ChapterMarks)?.Starts.Select(s => s.Chapter).ToHashSet() ?? [];
+        private HashSet<decimal>? _marked;
         /// <summary>Languages a single-chapter file may back; null for any.</summary>
         public HashSet<string>? Languages { get; set; }
         public int Span => Parsed.IsVolume ? (Parsed.VolumeEnd ?? Parsed.Volume!.Value) - Parsed.Volume!.Value : Parsed.NamedChapters.Count;
@@ -464,12 +468,14 @@ public class FileRelinkPlanner(
 
         // What a file backs today is evidence too, on top of what its name and pages say, except on a
         // volume whose markers list its contents and leave the chapter out: older builds linked a
-        // source's splits and specials there by range. A hand-made link still counts.
+        // source's splits and specials there by range. A hand-made link still counts, as does a chapter
+        // whose start somebody marked in the file.
         foreach (var chapter in chapters)
         {
             if (chapter.ChapterFileId is { } fileId && candidateByRecordId.TryGetValue(fileId, out var holder)
                 && ChapterFileLanguage.Allows(holder.Languages, chapter)
-                && (!holder.ListsContents || holder.Record is { SourceName: "Manual" }))
+                && (!holder.ListsContents || holder.Record is { SourceName: "Manual" } ||
+                    (chapter.Number is { } number && holder.Marked.Contains(number))))
             {
                 holder.Covers.TryAdd(chapter.Id, RelinkConfidence.Existing);
             }

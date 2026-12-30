@@ -83,6 +83,8 @@ export interface ReaderManifest {
   pageSizes?: ([number, number] | null)[] | null
   /** Identifies the file behind the pages; page URLs carry it so they can be cached until a re-download. */
   pageVersion: string
+  /** Names the chapter starts these pages were cut by, empty for a file nobody marked. Goes back with every progress write. Absent on an older server or a manifest saved offline before it existed. */
+  marks?: string
   /**
    * The credit pages to leave out, when credit pages are hidden and the background scan already found
    * them for this file, so the first paint needs no search. Null or absent: ask `GET credits`.
@@ -584,6 +586,8 @@ export async function continueAfterReader(queryClient: QueryClient, seriesId: nu
  * While offline the write goes straight to this device's queue, which needs `pageCount` to keep a
  * completion the server would have derived from the position. An explicit `completed: false` is kept
  * as such, so a held-back last half is not completed on replay.
+ *
+ * `marks` is the manifest's: the server refuses a position counted from chapter starts that have moved.
  */
 export async function saveProgress(
   chapterId: number,
@@ -593,11 +597,12 @@ export async function saveProgress(
   seconds?: number,
   pageCount = 0,
   pageOffset?: number,
+  marks?: string,
 ): Promise<void> {
-  if (await queuedOffline(chapterId, seriesId, pageIndex, completed, seconds, pageCount, pageOffset)) return
+  if (await queuedOffline(chapterId, seriesId, pageIndex, completed, seconds, pageCount, pageOffset, marks)) return
   await apiPut(
     `/reader/chapter/${chapterId}/progress`,
-    { pageIndex, pageOffset, completed, seconds, opId: randomUUID(), seriesId },
+    { pageIndex, pageOffset, completed, seconds, opId: randomUUID(), seriesId, marks },
   )
 }
 
@@ -618,15 +623,16 @@ export async function flushProgress(
   seconds?: number,
   pageCount = 0,
   pageOffset?: number,
+  marks?: string,
 ): Promise<void> {
-  if (await queuedOffline(chapterId, seriesId, pageIndex, completed, seconds, pageCount, pageOffset)) return
+  if (await queuedOffline(chapterId, seriesId, pageIndex, completed, seconds, pageCount, pageOffset, marks)) return
   const init = await getInitialize()
   const res = await trackedFetch(`${init.apiRoot}/reader/chapter/${chapterId}/progress`, {
     method: 'PUT',
     keepalive: true,
     credentials: 'same-origin',
     headers: authHeaders(),
-    body: JSON.stringify({ pageIndex, pageOffset, completed, seconds, final: true, opId: randomUUID(), seriesId }),
+    body: JSON.stringify({ pageIndex, pageOffset, completed, seconds, final: true, opId: randomUUID(), seriesId, marks }),
   })
   if (!res.ok) {
     const status = res.status
@@ -642,9 +648,10 @@ function queuedOffline(
   seconds: number | undefined,
   pageCount: number,
   pageOffset: number | undefined,
+  marks: string | undefined,
 ): Promise<boolean> {
   if (getConnectivity() !== 'offline') return Promise.resolve(false)
-  return queueOfflineWrite(chapterId, seriesId, pageIndex, completed, seconds ?? 0, pageCount, pageOffset).catch(
+  return queueOfflineWrite(chapterId, seriesId, pageIndex, completed, seconds ?? 0, pageCount, pageOffset, marks).catch(
     () => false,
   )
 }

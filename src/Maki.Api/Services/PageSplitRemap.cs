@@ -1,5 +1,6 @@
 using Maki.Core.Images;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +12,7 @@ namespace Maki.Api.Services;
 /// the strip was scrolled to, so a reader resumes in the right piece), the page count snapshot,
 /// bookmarks and page notes. Indices are within a chapter's slice, and a volume's slices are found
 /// from page-name markers the split keeps, so a slice moves to where its first page's pieces start.
+/// Marks set by hand (<see cref="ChapterMarks"/>) are carried over with them.
 /// Written with <c>ExecuteUpdate</c>, so the save hook neither reads the move as a read (which would
 /// set the series to Reading) nor restamps <c>UpdatedAt</c>, which an offline replay compares against.
 /// Callers run it in the transaction that records the new bytes.
@@ -34,7 +36,16 @@ public static class PageSplitRemap
             .Where(c => c.ChapterFileId == fileId)
             .Select(c => new { c.Id, c.Number })
             .ToListAsync(ct);
-        var info = new ReaderArchiveCache.ArchiveInfo(pages, VolumeChapterScanner.BoundariesInNames(pages));
+        var stored = await db.ChapterFiles.IgnoreQueryFilters()
+            .Where(f => f.Id == fileId)
+            .Select(f => f.ChapterMarks)
+            .FirstOrDefaultAsync(ct);
+        var info = new ReaderArchiveCache.ArchiveInfo(pages, VolumeChapterScanner.BoundariesInNames(pages)).WithMarks(stored);
+        var carried = info.Marked ? ChapterMarks.Parse(stored)?.Carried(map, undo) : null;
+        // Where the carried marks put each chapter: undoing can move a start off a page two chapters shared.
+        var cut = carried is null
+            ? null
+            : new ReaderArchiveCache.ArchiveInfo(new string[carried.PageCount], []).WithMarks(carried.ToString());
         var moved = 0;
         foreach (var chapter in chapters)
         {
@@ -44,7 +55,8 @@ public static class PageSplitRemap
                 continue;
             }
 
-            var slice = new Slice(map, start, count, undo);
+            var slice = new Slice(map, start, count, undo,
+                cut is null ? null : ReaderService.SliceBounds(cut, chapter.Number, chapters.Count > 1));
 
             var progress = await db.ChapterProgress.IgnoreQueryFilters()
                 .Where(p => p.ChapterId == chapter.Id)
@@ -106,6 +118,14 @@ public static class PageSplitRemap
             }
         }
 
+        if (info.Marked)
+        {
+            var marks = carried?.ToString();
+            await db.ChapterFiles.IgnoreQueryFilters()
+                .Where(f => f.Id == fileId)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.ChapterMarks, marks), ct);
+        }
+
         return moved;
     }
 
@@ -142,13 +162,14 @@ public static class PageSplitRemap
     }
 
     /// <summary>One chapter's slice, at <paramref name="start"/> for <paramref name="count"/> pages of the archive the indices refer to now.</summary>
-    internal readonly struct Slice(PageSplitMap map, int start, int count, bool undo)
+    /// <param name="to">Where the slice lies afterwards, when that is not simply where its pages went.</param>
+    internal readonly struct Slice(PageSplitMap map, int start, int count, bool undo, (int Start, int Count)? to = null)
     {
-        private int NewStart => undo ? map.OldIndex(start) : map.NewStart(start);
+        private int NewStart => to?.Start ?? (undo ? map.OldIndex(start) : map.NewStart(start));
 
-        public int NewCount => undo
+        public int NewCount => to?.Count ?? (undo
             ? map.OldIndex(start + count - 1) + 1 - map.OldIndex(start)
-            : map.NewStart(start + count) - map.NewStart(start);
+            : map.NewStart(start + count) - map.NewStart(start));
 
         /// <summary>A slice-relative page and offset carried over. A page past the slice keeps its distance from the end.</summary>
         public (int Page, double Offset) Move(int page, double offset)
@@ -164,7 +185,8 @@ public static class PageSplitRemap
             }
 
             var (moved, movedOffset) = undo ? map.Backward(start + page, offset) : map.Forward(start + page, offset);
-            return (moved - NewStart, movedOffset);
+            var local = moved - NewStart;
+            return local < 0 ? (0, 0) : (Math.Min(local, NewCount - 1), movedOffset);
         }
     }
 }

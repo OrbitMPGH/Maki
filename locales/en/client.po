@@ -3067,6 +3067,10 @@ msgstr "{haveCount} / {totalCount, plural, one {# wanted} other {# wanted}}"
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 
+#: src/components/MarkChaptersViewer.tsx
+msgid "{hereLabel} starts here"
+msgstr "{hereLabel} starts here"
+
 #: src/components/home/ContinueHeroViews.tsx
 msgid "{hereTitle} in progress"
 msgstr "{hereTitle} in progress"
@@ -3283,6 +3287,10 @@ msgstr "{known, plural, one {# chapter} other {# chapters}}"
 #: src/pages/reader/PagedView.tsx
 msgid "{label} - page {pageNumber}"
 msgstr "{label} - page {pageNumber}"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "{label} · {where}"
+msgstr "{label} · {where}"
 
 #. A button tooltip followed by the keyboard key that does the same
 #: src/pages/reader/barParts.ts
@@ -3556,6 +3564,14 @@ msgstr "{main, plural, one {# chapter} other {# chapters}}, {specials, plural, o
 #: src/pages/activity/UpNext.tsx
 msgid "{main} and {others} more"
 msgstr "{main} and {others} more"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{marked} of {total} marked"
+msgstr "{marked} of {total} marked"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{marked} of {total} marked. The others open the whole file."
+msgstr "{marked} of {total} marked. The others open the whole file."
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "{markerLabel} Anime adaptation ends here"
@@ -4028,6 +4044,10 @@ msgstr "{name} turns up {catalogueValue} as often in what you read as in the Man
 #: src/pages/discover/taste/TasteReach.tsx
 msgid "{name} turns up {shelfValue} as often in what you read as on your shelf, across {series}"
 msgstr "{name} turns up {shelfValue} as often in what you read as on your shelf, across {series}"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{name}, first page of {chapter}"
+msgstr "{name}, first page of {chapter}"
 
 #: src/pages/LibraryPage.tsx
 msgid "{name}: {ok}/{total} succeeded"
@@ -5657,6 +5677,10 @@ msgstr "{unsavedCount, plural, =1 {Something on this page isn't saved. Leaving d
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "{unsent, plural, one {# reading position not sent yet} other {# reading positions not sent yet}}"
 msgstr "{unsent, plural, one {# reading position not sent yet} other {# reading positions not sent yet}}"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "{unsure, plural, one {Check # chapter: its first page does not name it. Click the page to confirm.} other {Check # chapters: their first pages do not name them. Click each page to confirm.}}"
+msgstr "{unsure, plural, one {Check # chapter: its first page does not name it. Click the page to confirm.} other {Check # chapters: their first pages do not name them. Click each page to confirm.}}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "{unusedName} is not used."
@@ -9599,6 +9623,7 @@ msgstr "Can't sign in"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/notes/NoteComposer.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/ComparePicker.tsx
@@ -9982,6 +10007,7 @@ msgstr "Channel"
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/series/ChaptersTab.tsx
@@ -10380,6 +10406,7 @@ msgstr "Charcoal"
 msgid "Chat ID"
 msgstr "Chat ID"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Check"
 msgstr "Check"
@@ -10651,6 +10678,8 @@ msgstr "Clean up read files"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ListControls.tsx
+#: src/components/MarkChaptersModal.tsx
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/RelinkFilesModal.tsx
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/ui/ListToolbar.tsx
@@ -10669,6 +10698,7 @@ msgstr "Clear {name}"
 msgid "Clear {taken} of {count}"
 msgstr "Clear {taken} of {count}"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/pages/NotificationsPage.tsx
 msgid "Clear all"
 msgstr "Clear all"
@@ -10748,6 +10778,10 @@ msgstr "Clear the record"
 msgid "Clear the record for {span}?"
 msgstr "Clear the record for {span}?"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Clear the start of {label}"
+msgstr "Clear the start of {label}"
+
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Clear the thumbs down"
 msgstr "Clear the thumbs down"
@@ -10755,6 +10789,10 @@ msgstr "Clear the thumbs down"
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Clear the thumbs up"
 msgstr "Clear the thumbs up"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Cleared the chapters of {fileName}"
+msgstr "Cleared the chapters of {fileName}"
 
 #: src/pages/health/FileReview.tsx
 msgid "Cleared the record"
@@ -10775,6 +10813,10 @@ msgstr "click one to keep it where it is"
 #: src/pages/rewind/scenes/months.tsx
 msgid "Click or scroll to go on"
 msgstr "Click or scroll to go on"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Click the first page of <0>{activeLabel}</0>."
+msgstr "Click the first page of <0>{activeLabel}</0>."
 
 #: src/components/ui/SelectionBar.tsx
 msgid "Click to pick, Shift-click for a run"
@@ -11143,6 +11185,10 @@ msgstr "Config on a network share"
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Confirm"
 msgstr "Confirm"
+
+#: src/components/MarkChaptersViewer.tsx
+msgid "Confirm {hereLabel}"
+msgstr "Confirm {hereLabel}"
 
 #: src/pages/ImportPage.tsx
 msgid "Confirm metadata matches"
@@ -12053,6 +12099,10 @@ msgstr "Couldn't load your tags"
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Couldn't load your taste"
 msgstr "Couldn't load your taste"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Couldn't open this file"
+msgstr "Couldn't open this file"
 
 #: src/components/settings/FolderBrowserModal.tsx
 msgid "Couldn't open this folder"
@@ -13655,6 +13705,10 @@ msgstr "Each bar spans the days a chapter is likely, never a promise. A diamond 
 msgid "Each block is a day you read it, sized by the chapters read that day."
 msgstr "Each block is a day you read it, sized by the chapters read that day."
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Each chapter then opens on its own pages, for every reader."
+msgstr "Each chapter then opens on its own pages, for every reader."
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Each chapter's file is deleted for good some days after everyone has read it."
@@ -13992,9 +14046,14 @@ msgstr "Enhancing pages for readers"
 msgid "Enjoyment"
 msgstr "Enjoyment"
 
+#: src/components/MarkChaptersModal.tsx
 #: src/components/series/LastPagesEnlarged.tsx
 msgid "Enlarge"
 msgstr "Enlarge"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Enlarge {name}"
+msgstr "Enlarge {name}"
 
 #: src/components/series/LastPagesEnlarged.tsx
 msgid "Enlarge last pages"
@@ -18589,6 +18648,10 @@ msgstr "Loading"
 msgid "Loading chapters…"
 msgstr "Loading chapters…"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Loading pages…"
+msgstr "Loading pages…"
+
 #: src/components/CatalogueBrowser.tsx
 msgid "Loading search by meaning, title matches for now"
 msgstr "Loading search by meaning, title matches for now"
@@ -19365,6 +19428,11 @@ msgstr "Mark ch. 1 to {coveredTo} watched"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr "Mark ch. 1 to {markTo} watched?"
 
+#: src/components/MarkChaptersModal.tsx
+#: src/components/SeriesFilesSection.tsx
+msgid "Mark chapters"
+msgstr "Mark chapters"
+
 #: src/components/import/MihonReview.tsx
 msgid "Mark chapters read in Mihon as read"
 msgstr "Mark chapters read in Mihon as read"
@@ -19419,6 +19487,10 @@ msgstr "Mark unread"
 msgid "Mark watched"
 msgstr "Mark watched"
 
+#: src/components/SeriesFilesSection.tsx
+msgid "Mark where the chapters of {fileName} start"
+msgstr "Mark where the chapters of {fileName} start"
+
 #: src/components/discover/feedbackActions.tsx
 msgid "Marked as read or seen"
 msgstr "Marked as read or seen"
@@ -19430,6 +19502,10 @@ msgstr "Marked ch. 1 to {to} watched"
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 msgid "Marked completed"
 msgstr "Marked completed"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Marked the chapters of {fileName}"
+msgstr "Marked the chapters of {fileName}"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "Marked watched, not read. Doesn't count toward reading stats"
@@ -20849,6 +20925,7 @@ msgstr "Next is {hereTitle}"
 msgid "Next is {next}"
 msgstr "Next is {next}"
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -21236,6 +21313,10 @@ msgstr "No library folder yet. Series need one to download into."
 #: src/components/series/CoverPicker.tsx
 msgid "No linked source can supply a cover."
 msgstr "No linked source can supply a cover."
+
+#: src/components/MarkChaptersModal.tsx
+msgid "No list of chapters found. Click the first page of each chapter instead."
+msgstr "No list of chapters found. Click the first page of each chapter instead."
 
 #: src/components/settings/LogViewerModal.tsx
 msgid "No log lines match"
@@ -21632,6 +21713,10 @@ msgstr "No sources match"
 msgid "No sources to compare against."
 msgstr "No sources to compare against."
 
+#: src/components/MarkChaptersModal.tsx
+msgid "No start"
+msgstr "No start"
+
 #: src/components/releases/NextChapterPanel.tsx
 msgid "No steady rhythm"
 msgstr "No steady rhythm"
@@ -21891,6 +21976,7 @@ msgstr "Not available"
 #: src/components/library/LibraryTable.tsx
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/NotificationBell.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/SplitPreview.tsx
@@ -23867,6 +23953,10 @@ msgstr "Own settings"
 msgid "p. {herePage}"
 msgstr "p. {herePage}"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "p. {number}"
+msgstr "p. {number}"
+
 #: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/LastPagesStrip.tsx
 msgid "p. {pageNumber}"
@@ -24321,6 +24411,7 @@ msgstr "Phones and other computers can open Maki at this computer's address, por
 msgid "Pick {number} of {count}"
 msgstr "Pick {number} of {count}"
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/series/CoverPicker.tsx
 msgid "Pick a chapter"
 msgstr "Pick a chapter"
@@ -24328,6 +24419,10 @@ msgstr "Pick a chapter"
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Pick a chapter language first"
 msgstr "Pick a chapter language first"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Pick a chapter to move its start."
+msgstr "Pick a chapter to move its start."
 
 #: src/components/import/ManualImport.tsx
 msgid "Pick a folder or file"
@@ -24698,6 +24793,7 @@ msgstr "Previous download"
 msgid "Previous file"
 msgstr "Previous file"
 
+#: src/components/MarkChaptersViewer.tsx
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/pages/rewind/Rewind.tsx
@@ -25415,6 +25511,14 @@ msgstr "Read from"
 msgid "Read from {clientName}"
 msgstr "Read from {clientName}"
 
+#: src/components/MarkChaptersModal.tsx
+msgid "Read from the contents page."
+msgstr "Read from the contents page."
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Read from the folders in the file."
+msgstr "Read from the folders in the file."
+
 #: src/components/series/ChapterTableRows.tsx
 msgid "Read in Maki"
 msgstr "Read in Maki"
@@ -25749,6 +25853,10 @@ msgstr "Reading status: {currentLabel}, set automatically"
 #: src/pages/ScrobblePage.tsx
 msgid "Reading sync is off"
 msgstr "Reading sync is off"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Reading the first pages for a list of chapters…"
+msgstr "Reading the first pages for a list of chapters…"
 
 #: src/components/RelinkFilesModal.tsx
 msgid "Reading the folder and every volume archive…"
@@ -27828,6 +27936,7 @@ msgstr "Samples a few pages from every linked source."
 
 #: src/components/DiscoverPresets.tsx
 #: src/components/EditChaptersModal.tsx
+#: src/components/MarkChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/pageconversion/SaveActions.tsx
@@ -30624,6 +30733,10 @@ msgstr "Star on GitHub"
 msgid "Start"
 msgstr "Start"
 
+#: src/components/MarkChaptersViewer.tsx
+msgid "Start {activeLabel} here"
+msgstr "Start {activeLabel} here"
+
 #: src/components/home/ContinueHero.tsx
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "Start {seriesTitle}, {chapterLabel}"
@@ -30996,6 +31109,10 @@ msgstr "Subtle"
 #: src/pages/stats/SourceReliability.tsx
 msgid "Success"
 msgstr "Success"
+
+#: src/components/MarkChaptersModal.tsx
+msgid "Suggest"
+msgstr "Suggest"
 
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Suggested"
