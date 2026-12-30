@@ -74,8 +74,20 @@ public class ContinueReadingService(MakiDbContext db)
     /// </para>
     /// <para><paramref name="withRun"/> also fills <see cref="NextChapter.Run"/> and <see cref="NextChapter.Read"/>.</para>
     /// </summary>
-    public async Task<Dictionary<int, NextChapter>> NextForAsync(
-        IReadOnlyCollection<int> seriesIds, CancellationToken ct, bool followPass = false, bool withRun = false)
+    public Task<Dictionary<int, NextChapter>> NextForAsync(
+        IReadOnlyCollection<int> seriesIds, CancellationToken ct, bool followPass = false, bool withRun = false) =>
+        NextForAsync(seriesIds, ct, followPass, withRun, knownUnmonitored: null, knownRereads: null);
+
+    /// <summary>
+    /// Overload that reuses pre-loaded <c>Series.MonitorNewItems</c> and <see cref="RereadPass"/> starts.
+    /// </summary>
+    internal async Task<Dictionary<int, NextChapter>> NextForAsync(
+        IReadOnlyCollection<int> seriesIds,
+        CancellationToken ct,
+        bool followPass,
+        bool withRun,
+        IReadOnlySet<int>? knownUnmonitored,
+        IReadOnlyDictionary<int, DateTime>? knownRereads)
     {
         if (seriesIds.Count == 0)
         {
@@ -90,16 +102,20 @@ public class ContinueReadingService(MakiDbContext db)
             .Where(p => seriesIds.Contains(p.SeriesId) && p.Completed)
             .Select(p => new { p.SeriesId, p.ChapterId, p.Watched, p.CompletedAt })
             .ToListAsync(ct);
-        if (followPass && await RereadPass.StartsAsync(db, ct, seriesIds) is { Count: > 0 } rereads)
+        if (followPass)
         {
-            completedRows.RemoveAll(p => rereads.TryGetValue(p.SeriesId, out var start) && !RereadPass.Counts(p.CompletedAt, start));
+            var rereads = knownRereads ?? await RereadPass.StartsAsync(db, ct, seriesIds);
+            if (rereads.Count > 0)
+            {
+                completedRows.RemoveAll(p => rereads.TryGetValue(p.SeriesId, out var start) && !RereadPass.Counts(p.CompletedAt, start));
+            }
         }
 
         var completed = completedRows.Select(p => p.ChapterId).ToHashSet();
         var watched = completedRows.Where(p => p.Watched).Select(p => p.ChapterId).ToHashSet();
         var readRows = withRun ? completedRows.Where(p => !p.Watched).ToLookup(p => p.SeriesId, p => (p.ChapterId, p.CompletedAt)) : null;
 
-        var unmonitoredSeries = (await db.Series
+        var unmonitoredSeries = knownUnmonitored ?? (await db.Series
                 .AsNoTracking()
                 .Where(s => seriesIds.Contains(s.Id) && s.MonitorNewItems == NewChapterMonitorMode.None)
                 .Select(s => s.Id)
@@ -180,7 +196,7 @@ public class ContinueReadingService(MakiDbContext db)
     }
 
     /// <summary>
-    /// The id <see cref="NextForAsync(IReadOnlyCollection{int}, CancellationToken, bool)"/> would answer with, for
+    /// The id <see cref="NextForAsync(IReadOnlyCollection{int}, CancellationToken, bool, bool)"/> would answer with, for
     /// several readers at once and without the labels. Two queries however many there are of either.
     /// </summary>
     public async Task<Dictionary<(int UserId, int SeriesId), int>> NextIdsForAsync(
@@ -224,8 +240,13 @@ public class ContinueReadingService(MakiDbContext db)
         return next;
     }
 
-    private readonly record struct Row(
+    internal readonly record struct Row(
         int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, bool HasFile, bool Wanted, string Language);
+
+    /// <summary>Resolves the next unread chapter id from pre-loaded chapter rows, completed ids, and watched ids.</summary>
+    internal static int? NextChapterIdForKnown(
+        List<Row> chapters, HashSet<int> completed, HashSet<int> watched, bool unmonitored) =>
+        chapters.Count == 0 ? null : Next(chapters, completed, watched, unmonitored)?.Next.Id;
 
     /// <summary>
     /// The chapter to read next in one series, every unread one in reading order and the read one just

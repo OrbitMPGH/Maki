@@ -880,6 +880,7 @@ public class SettingsController(
         await userSettings.SetAsync(SettingKeys.RatingPrecision, request.Precision == "decimal" ? "decimal" : "", ct);
         await userSettings.SetAsync(SettingKeys.RatingCategories,
             normalized.SequenceEqual(RatingCategoryDefaults.Defaults) ? "" : RatingCategoryDefaults.Serialize(normalized), ct);
+        SeriesPageSharedCache.InvalidateRatings();
         return Ok(new RatingsSettings(request.Precision, normalized));
     }
 
@@ -1768,6 +1769,8 @@ public class SettingsController(
             .Distinct(StringComparer.OrdinalIgnoreCase);
         await settings.SetAsync(SettingKeys.SourcePriorityOrder, string.Join(',', order), ct);
         await settings.SetAsync(SettingKeys.SourcesDisabled, string.Join(',', disabled), ct);
+        SeriesPageSharedCache.InvalidateSourcePriority();
+        SeriesPageSharedCache.InvalidateSources();
         return await GetSourcePriority(ct);
     }
 

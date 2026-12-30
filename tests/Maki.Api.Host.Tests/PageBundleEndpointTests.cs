@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Maki.Api.Auth;
 using Maki.Api.Services;
@@ -16,6 +18,83 @@ namespace Maki.Api.Host.Tests;
 [Collection(ConfigDirCollection.Name)]
 public sealed class PageBundleEndpointTests : IDisposable
 {
+    private sealed class EfSqlCounter : IDisposable, IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>
+    {
+        private readonly IDisposable _allSub;
+        private readonly List<IDisposable> _subs = [];
+        private readonly List<string> _sql = [];
+        private int _count;
+
+        public EfSqlCounter()
+        {
+            _allSub = DiagnosticListener.AllListeners.Subscribe(this);
+        }
+
+        public int Count => Volatile.Read(ref _count);
+
+        public IReadOnlyList<string> Queries
+        {
+            get
+            {
+                lock (_sql)
+                {
+                    return [.. _sql];
+                }
+            }
+        }
+
+        public void Reset()
+        {
+            Interlocked.Exchange(ref _count, 0);
+            lock (_sql)
+            {
+                _sql.Clear();
+            }
+        }
+
+        public void OnNext(DiagnosticListener listener)
+        {
+            if (listener.Name == "Microsoft.EntityFrameworkCore")
+            {
+                lock (_subs)
+                {
+                    _subs.Add(listener.Subscribe(this));
+                }
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> evt)
+        {
+            if (evt.Key == "Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting")
+            {
+                Interlocked.Increment(ref _count);
+                var cmd = evt.Value?.GetType().GetProperty("Command")?.GetValue(evt.Value) as System.Data.Common.DbCommand;
+                var firstLine = (cmd?.CommandText ?? "").Replace('\n', ' ').Replace('\r', ' ');
+                if (firstLine.Length > 120) firstLine = firstLine[..120];
+                lock (_sql)
+                {
+                    _sql.Add(firstLine);
+                }
+            }
+        }
+
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+
+        public void Dispose()
+        {
+            _allSub.Dispose();
+            lock (_subs)
+            {
+                foreach (var sub in _subs)
+                {
+                    sub.Dispose();
+                }
+
+                _subs.Clear();
+            }
+        }
+    }
     private readonly ConfigDirCollection.SharedHostFixture _shared;
     private readonly string _configDir;
 
@@ -333,6 +412,145 @@ public sealed class PageBundleEndpointTests : IDisposable
             var root = doc.RootElement;
             Assert.Equal(JsonValueKind.Null, root.GetProperty("sourceMappings").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("sourcePriority").ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task Series_page_and_home_bundle_deduplicate_sql_and_match_standalone_endpoints()
+    {
+        var factory = _shared.Factory;
+        using var adminClient = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        int seriesAId;
+        int seriesBId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var admin = new MakiUser
+            {
+                UserName = "sql-admin",
+                NormalizedUserName = "SQL-ADMIN",
+                Permissions = MakiPermission.Admin,
+                AllRootFolders = true,
+            };
+            db.Users.Add(admin);
+            await db.SaveChangesAsync();
+
+            const string adminKey = "sql-admin-test-key";
+            db.UserApiKeys.Add(new UserApiKey
+            {
+                UserId = admin.Id,
+                Name = "admin",
+                KeyHash = ApiKeyCrypto.Hash(adminKey),
+                Prefix = "sql",
+                Scope = UserApiKeyScope.Full,
+                CreatedAt = DateTime.UtcNow,
+            });
+
+            var root = new RootFolder { Path = Path.Combine(_configDir, "sql-library") };
+            Directory.CreateDirectory(root.Path);
+            db.RootFolders.Add(root);
+            await db.SaveChangesAsync();
+
+            var seriesA = new Series
+            {
+                Title = "Overlap Series A",
+                FolderName = "Overlap Series A",
+                RootFolderId = root.Id,
+                Added = DateTime.UtcNow,
+            };
+            var seriesB = new Series
+            {
+                Title = "Recent Only Series B",
+                FolderName = "Recent Only Series B",
+                RootFolderId = root.Id,
+                Added = DateTime.UtcNow,
+            };
+            db.Series.AddRange(seriesA, seriesB);
+            await db.SaveChangesAsync();
+            seriesAId = seriesA.Id;
+            seriesBId = seriesB.Id;
+
+            var fileA1 = new ChapterFile { SeriesId = seriesAId, RelativePath = "a1.cbz", DateAdded = DateTime.UtcNow.AddMinutes(-2) };
+            var fileA2 = new ChapterFile { SeriesId = seriesAId, RelativePath = "a2.cbz", DateAdded = DateTime.UtcNow.AddMinutes(-1) };
+            var fileB1 = new ChapterFile { SeriesId = seriesBId, RelativePath = "b1.cbz", DateAdded = DateTime.UtcNow };
+            db.ChapterFiles.AddRange(fileA1, fileA2, fileB1);
+            await db.SaveChangesAsync();
+
+            var chA1 = new Chapter { SeriesId = seriesAId, Number = 1, Wanted = true, ChapterFileId = fileA1.Id };
+            var chA2 = new Chapter { SeriesId = seriesAId, Number = 2, Wanted = true, ChapterFileId = fileA2.Id };
+            var chB1 = new Chapter { SeriesId = seriesBId, Number = 1, Wanted = true, ChapterFileId = fileB1.Id };
+            db.Chapters.AddRange(chA1, chA2, chB1);
+            await db.SaveChangesAsync();
+
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = admin.Id,
+                SeriesId = seriesAId,
+                ChapterId = chA1.Id,
+                PageIndex = 10,
+                PageCount = 20,
+                Completed = true,
+                UpdatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+
+            adminClient.DefaultRequestHeaders.Add(ApiKeyAuthenticationHandler.HeaderName, adminKey);
+        }
+
+        // Exact parity between /home/bundle and standalone /home/reading + /home/recently-added.
+        var standaloneReading = await adminClient.GetStringAsync("/api/v1/home/reading");
+        var standaloneRecent = await adminClient.GetStringAsync("/api/v1/home/recently-added");
+
+        using var counter = new EfSqlCounter();
+        counter.Reset();
+        var homeBundleJson = await adminClient.GetStringAsync("/api/v1/home/bundle");
+        var homeSql = counter.Count;
+
+        using (var bundleDoc = JsonDocument.Parse(homeBundleJson))
+        {
+            Assert.Equal(standaloneReading, bundleDoc.RootElement.GetProperty("reading").GetRawText());
+            Assert.Equal(standaloneRecent, bundleDoc.RootElement.GetProperty("recentlyAdded").GetRawText());
+        }
+
+        // Batched UserSettings + shared Series/ContinueReading keeps home/bundle well below its unoptimized fan-out
+        // (including the CatchUp and Rewind sections added to /home/bundle).
+        Assert.True(homeSql <= 42, $"Expected <= 42 SQL queries for /home/bundle, saw {homeSql}");
+
+        // Exact parity and warm shared-cache SQL drop on /series/{id}/page.
+        var standaloneSummary = await adminClient.GetStringAsync($"/api/v1/series/{seriesAId}/chapter-summary");
+        var standaloneContinue = await adminClient.GetStringAsync($"/api/v1/reader/series/{seriesAId}/continue");
+        var standaloneFilesSummary = await adminClient.GetStringAsync($"/api/v1/series/{seriesAId}/files/summary");
+
+        counter.Reset();
+        var coldPageJson = await adminClient.GetStringAsync($"/api/v1/series/{seriesAId}/page");
+        var coldPageSql = counter.Count;
+
+        counter.Reset();
+        var warmPageJson = await adminClient.GetStringAsync($"/api/v1/series/{seriesAId}/page");
+        var warmPageSql = counter.Count;
+
+        using (var pageDoc = JsonDocument.Parse(warmPageJson))
+        {
+            Assert.Equal(standaloneSummary, pageDoc.RootElement.GetProperty("chapterSummary").GetRawText());
+            Assert.Equal(standaloneContinue, pageDoc.RootElement.GetProperty("continueAt").GetRawText());
+            Assert.Equal(standaloneFilesSummary, pageDoc.RootElement.GetProperty("filesSummary").GetRawText());
+        }
+
+        // Warm series page skips cached shared lookups and stays well below the unoptimized fan-out.
+        Assert.True(warmPageSql < coldPageSql, $"Expected warm SQL ({warmPageSql}) < cold SQL ({coldPageSql})");
+        Assert.True(warmPageSql <= 60, $"Expected <= 60 SQL queries for warm /series/{{id}}/page, saw {warmPageSql}");
+
+        // Creating a tag invalidates SeriesPageSharedCache.Tags immediately.
+        var createTag = await adminClient.PostAsJsonAsync("/api/v1/tags", new { label = "Fresh Tag", color = "blue" });
+        Assert.Equal(HttpStatusCode.OK, createTag.StatusCode);
+
+        var afterTagJson = await adminClient.GetStringAsync($"/api/v1/series/{seriesAId}/page");
+        using (var afterDoc = JsonDocument.Parse(afterTagJson))
+        {
+            Assert.Contains(
+                afterDoc.RootElement.GetProperty("tags").EnumerateArray(),
+                t => t.GetProperty("label").GetString() == "Fresh Tag");
         }
     }
 }

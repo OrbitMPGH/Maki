@@ -78,6 +78,17 @@ public class ReleaseOutlookService(
         return await SingleForTimingRowAsync(series, ct);
     }
 
+    internal async Task<ReleaseOutlookDto> ForKnownSeriesAsync(Series series, CancellationToken ct) =>
+        (await SingleForTimingRowAsync(
+            new SeriesTimingRow(series.Id, series.Status, series.LastCheckAt, series.NextCheckAt, series.MangaBakaId), ct)).Outlook;
+
+    internal async Task<ReleaseOutlookDto> ForKnownSeriesWithReleasesAsync(Series series, CancellationToken ct)
+    {
+        var (row, sightings, outlook) = await SingleForTimingRowAsync(
+            new SeriesTimingRow(series.Id, series.Status, series.LastCheckAt, series.NextCheckAt, series.MangaBakaId), ct);
+        return await AttachReleasesAsync(row, sightings, outlook, ct);
+    }
+
     private async Task<(SeriesTimingRow Series, List<ChapterSighting> Sightings, ReleaseOutlookDto Outlook)> SingleForTimingRowAsync(
         SeriesTimingRow series, CancellationToken ct)
     {

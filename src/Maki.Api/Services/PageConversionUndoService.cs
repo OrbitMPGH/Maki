@@ -42,21 +42,30 @@ public class PageConversionUndoService(
     internal Func<string, string, bool>? MoveFile { get; init; }
 
     /// <summary>Null when the series does not exist for the caller.</summary>
-    public async Task<SeriesConversionDto?> HistoryAsync(int seriesId, CancellationToken ct)
+    public async Task<SeriesConversionDto?> HistoryAsync(
+        int seriesId, CancellationToken ct, bool knownHasRoot = false)
     {
-        if (await RootAsync(seriesId, ct) is null)
+        if (!knownHasRoot && await RootAsync(seriesId, ct) is null)
         {
             return null;
         }
 
-        var converted = db.ChapterFiles.IgnoreQueryFilters()
-            .Where(f => f.SeriesId == seriesId && f.OriginalImageFormat != null);
+        var converted = await db.ChapterFiles.IgnoreQueryFilters()
+            .Where(f => f.SeriesId == seriesId && f.OriginalImageFormat != null)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), SavedBytes = g.Sum(f => f.ConversionSavedBytes) })
+            .FirstOrDefaultAsync(ct);
+        if (converted is null || converted.Count == 0)
+        {
+            return new SeriesConversionDto(0, 0, 0, 0, []);
+        }
+
         var restorable = await Restorable(db, seriesId)
             .Select(h => new { h.TrashBytes, h.Action })
             .ToListAsync(ct);
         return new SeriesConversionDto(
-            await converted.CountAsync(ct),
-            await converted.SumAsync(f => f.ConversionSavedBytes, ct),
+            converted.Count,
+            converted.SavedBytes,
             restorable.Count,
             restorable.Sum(r => r.TrashBytes ?? 0),
             [.. restorable.Select(r => r.Action).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
