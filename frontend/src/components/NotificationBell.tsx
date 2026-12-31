@@ -287,6 +287,8 @@ export function NotificationLine({
   onOpen: (item: InboxItem, elsewhere: boolean) => void
 }) {
   if (item.seriesTitle && item.news) {
+    // A finished batch that lost a chapter or two, and a release that waits, are warnings and say so themselves.
+    const failed = item.type === 'downloadFailed' && item.level === 'error'
     return (
       <SeriesLine
         className="inbox-row"
@@ -302,7 +304,14 @@ export function NotificationLine({
             {item.seriesTitle}
           </>
         }
-        meta={[item.from && item.to ? <StatusChange key="change" from={item.from} to={item.to} news={item.news} /> : item.news]}
+        meta={[
+          failed && (
+            <span key="failed" className="inbox-failed">
+              {item.title}
+            </span>
+          ),
+          item.from && item.to ? <StatusChange key="change" from={item.from} to={item.to} news={item.news} /> : item.news,
+        ]}
         metaLines={metaLines}
         keep={<span className="inbox-time">{time}</span>}
         pills={item.repeatCount && item.repeatCount > 1 ? <RepeatPill count={item.repeatCount} /> : undefined}

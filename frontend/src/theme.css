@@ -2339,6 +2339,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .inbox-time {
   color: var(--ink-4);
 }
+.inbox-failed {
+  color: var(--danger-fg);
+  font-weight: var(--fw-semibold);
+}
 /* What a series' status was and what it is now. */
 .inbox-status {
   display: inline-flex;
