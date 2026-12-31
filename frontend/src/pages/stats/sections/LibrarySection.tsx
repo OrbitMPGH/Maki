@@ -364,7 +364,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                         titleLines={1}
                         coverUrl={s.coverUrl}
                         meta={[fileCount(s.files)]}
-                        bar={<ProgressBar kind="share" value={s.bytes} max={biggestBytes} size={4} />}
+                        bar={<ProgressBar kind="read" value={s.bytes} max={biggestBytes} size={4} />}
                         end={<span className="stats-row-value">{formatBytes(s.bytes)}</span>}
                       />
                     </li>

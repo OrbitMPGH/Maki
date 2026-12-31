@@ -42,7 +42,7 @@ function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: bo
 function FitBar({ fit }: { fit: number }) {
   const { t } = useLingui()
   return (
-    <ProgressBar kind="share" value={fit * 100} size={4} label={t`How well it fits what you read`} className="taste-fit" />
+    <ProgressBar kind="read" value={fit * 100} size={4} label={t`How well it fits what you read`} className="taste-fit" />
   )
 }
 

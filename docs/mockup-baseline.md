@@ -161,7 +161,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 **Colour and life**
 - Refine, don't strip. Removing colour, icons and section icons "lost a lot of life". The accent stays on section icons and should reach plenty of places, not only primary buttons.
 - Figure deltas: up green, down red. Thumbs up and down keep green and red even at zero.
-- A bar's colour says what it measures: read is the accent, on disk green, wanted a paler amber behind it, working blue, a share neutral. Its length is the number, never relative to the best row.
+- A bar's colour says what it measures: read is the accent, on disk green, wanted a paler amber behind it, working blue, a share neutral, except in the accent under Your shelf and Biggest on disk. Its length is the number, never relative to the best row.
 - Chapter tags: Next up pink, Recently added white, forecasts in Upcoming blue.
 - Table pills stay pills; values-as-plain-text was reverted.
 
