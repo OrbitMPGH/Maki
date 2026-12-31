@@ -75,6 +75,21 @@
   margin-block: 5px 11px;
   background: var(--border);
 }
+/* A phone's sheet with every shelf: the name, and the number at the end. */
+.library-shelves-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.library-shelves-choice > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+.library-shelves-choice-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .library-shelves-loading {
   display: flex;
   align-items: center;
@@ -101,17 +116,22 @@
   }
 }
 @media (max-width: 47.9375em) {
-  .library-shelves,
   .library-shelves-row {
     gap: 20px;
   }
-  /* Runs to the page's edges, so the row reads as going on past them. */
+  /* Starts at the window's edge, so the row reads as going on past it, and ends at the button for all shelves. */
   .library-shelves {
+    gap: 0;
     margin-inline: calc(-1 * var(--mantine-spacing-lg));
   }
   .library-shelves-row,
   .library-shelves-loading {
     padding-inline: var(--mantine-spacing-lg);
+  }
+  /* Its icon stands on the page's edge. */
+  .library-shelves-all {
+    flex: none;
+    margin-inline-end: calc(var(--mantine-spacing-lg) - 12px);
   }
   .library-shelf .series-tab,
   .library-shelves-loading {

@@ -12,6 +12,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconDeviceFloppy,
+  IconListDetails,
   IconPencil,
   IconPlus,
   IconStar,
@@ -149,6 +150,51 @@ export function LibraryShelves({
       </Tooltip>
     )
   }
+  /** Every shelf in one sheet, in the order of the row, for a phone where most of them lie past the edge. */
+  const inSheet = (to: Shelf, name: ReactNode, count: number | undefined, icon?: ReactNode) => (
+    <Menu.RadioItem
+      key={shelfKey(to)}
+      value={shelfKey(to)}
+      closeMenuOnClick
+      disabled={blocked(to)}
+      onClick={() => shelfKey(to) !== openKey && onOpen(to)}
+    >
+      <span className="library-shelves-choice">
+        {icon}
+        <span className="library-shelves-choice-name">{name}</span>
+        {counts && count !== undefined && <span className="library-shelf-count tnum">{formatNumber(count)}</span>}
+      </span>
+    </Menu.RadioItem>
+  )
+  const allShelves = (
+    <Menu sheetTitle={t`All shelves`} withinPortal>
+      <Menu.Target>
+        <ActionIcon className="library-shelves-all" variant="subtle" color="var(--neutral)" size={44} aria-label={t`All shelves`}>
+          <IconListDetails size={20} />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.RadioGroup value={openKey}>
+          {inSheet(ALL, t`All`, counts?.all)}
+          {statuses.map((status) =>
+            inSheet({ kind: 'status', status }, label(readingStatusVisual(status).label), counts?.statuses.get(status) ?? 0),
+          )}
+          {saved.length > 0 && <Menu.Label>{t`Saved filters`}</Menu.Label>}
+          {saved.map((filter) =>
+            inSheet({ kind: 'saved', id: filter.id }, filter.name, counts?.saved?.get(filter.id), <IconBookmark size={16} aria-hidden />),
+          )}
+          {hasArchived && <Menu.Divider />}
+          {hasArchived &&
+            inSheet(
+              { kind: 'archived' },
+              t({ message: 'Archived', context: 'series' }),
+              counts?.archived,
+              <IconArchive size={16} aria-hidden />,
+            )}
+        </Menu.RadioGroup>
+      </Menu.Dropdown>
+    </Menu>
+  )
   const archivedShelf = hasArchived && (
     <span className="library-shelf library-shelf-archived">
       {shelf(
@@ -204,7 +250,7 @@ export function LibraryShelves({
           {phone && archivedShelf}
         </div>
       </div>
-      {!phone && archivedShelf}
+      {phone ? allShelves : archivedShelf}
     </div>
   )
 }
