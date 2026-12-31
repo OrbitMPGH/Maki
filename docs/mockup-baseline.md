@@ -146,7 +146,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Activity, Health's Overview and Scrobble have a side column that folds under the main one when narrow. Activity's history and Health's files open a details panel beside the list instead of a dialog, a sheet on a phone. Import and Requests have neither yet. The series page has no details panel.
 - Large titles are narrower and tighter as they grow: Bricolage's size axis does it, so set a size and never a width.
 - One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "...".
-- On a phone a bottom bar holds Home, Library, Discover, Search and Menu, with a strip for the last chapter above it. The rest stands as tiles in the Menu sheet; there is no drawer. Dialogs and menus open as one kind of sheet with a grip, a title and 48 px rows or buttons.
+- On a phone a bottom bar holds Home, Library, Discover, Search and Menu, with a strip for the last chapter above it in Library and Discover. The rest stands as tiles in the Menu sheet; there is no drawer. Dialogs and menus open as one kind of sheet with a grip, a title and 48 px rows or buttons.
 - A notification about a series: cover, the series as the title, the news and the time under it, Read at the end.
 - The bell holds only messages, one row each, and its number is the number of new rows. No Needs you block and no row of bare covers in it (2026-12-30).
 
