@@ -71,8 +71,6 @@
   width: 32px;
   height: 48px;
   place-items: center;
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
   color: var(--ink-3);
 }
 /* Three lines at most, which is as tall as the cover. */

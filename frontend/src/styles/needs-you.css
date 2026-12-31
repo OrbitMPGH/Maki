@@ -24,33 +24,21 @@
   gap: 4px 12px;
   min-height: 40px;
 }
-/* The words start at one line down the list, whether a row has a tile, one cover or three. */
+/* The words start at one line down the list, whether a row has an icon, one cover or three. */
 .needs-row-tile,
 .needs-row-covers {
   --mark: 56px;
   display: flex;
   flex: none;
 }
+/* The icon stands in the middle of where a cover would be. */
 .needs-row-tile {
   --tone: var(--warn);
-  position: relative;
   align-items: center;
   width: var(--mark);
   height: 32px;
   padding-inline-start: 7px;
   color: var(--tone);
-}
-.needs-row-tile::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 32px;
-  border-radius: var(--radius-thumb);
-  background: color-mix(in srgb, var(--tone) 15%, transparent);
-}
-.needs-row-tile svg {
-  position: relative;
 }
 .needs-row[data-tone='danger'] .needs-row-tile {
   --tone: var(--danger);
