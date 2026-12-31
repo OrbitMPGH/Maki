@@ -208,7 +208,11 @@ export function queueProgressText(item: QueueItemDto): string | null {
 
 /** "In place of 5 chapters" for a volume Maki took on its own, or null. */
 export function queueCoversText(item: QueueItemDto): string | null {
-  const count = item.coveredChapterIds?.length ?? 0
+  return queueInPlaceOfText(item.coveredChapterIds?.length ?? 0)
+}
+
+/** "In place of 5 chapters", or null for none. */
+export function queueInPlaceOfText(count: number): string | null {
   return count === 0 ? null : plural(count, { one: 'In place of # chapter', other: 'In place of # chapters' })
 }
 
@@ -219,7 +223,7 @@ export function queueRangesText(ranges: readonly QueueRangeDto[], more: number):
   return more > 0 ? now`Ch. ${chapters} and more` : now`Ch. ${chapters}`
 }
 
-/** What a series has in the queue or had finished: its chapters, or what names the only thing there is. */
+/** What a series has in the queue or had finished: its volumes or chapters, or what names the only thing there is. */
 export function queueRunText(run: {
   ranges: readonly QueueRangeDto[]
   moreRanges: number
@@ -227,7 +231,12 @@ export function queueRunText(run: {
   chapterTitle: string | null
   releases?: number
   releaseTitle: string | null
+  volumes?: readonly QueueRangeDto[]
 }): string {
+  if (run.volumes?.length) {
+    const range = run.volumes.map(({ from, to }) => (from === to ? String(from) : `${from}–${to}`)).join(', ')
+    return now`Vol. ${range}`
+  }
   const ranges = queueRangesText(run.ranges, run.moreRanges)
   if (ranges) return ranges
   if (run.chapters === 0 && run.releaseTitle) return run.releaseTitle

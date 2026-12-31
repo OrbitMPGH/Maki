@@ -102,7 +102,7 @@ function DownloadCard({
   const thenText = (rest: QueueSeriesDto) => {
     // Many gaps would take the card's width, and the row under Up next names them.
     const what =
-      rest.ranges.length + rest.moreRanges > 2
+      rest.volumes.length === 0 && rest.ranges.length + rest.moreRanges > 2
         ? plural(rest.chapters, { one: '# chapter', other: '# chapters' })
         : queueRunText(rest)
     if (!rest.seconds) return t`Then ${what}`

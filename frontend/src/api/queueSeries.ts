@@ -28,6 +28,10 @@ export interface QueueSeriesDto {
   /** Whole releases that name no chapters. */
   releases: number
   releaseTitle: string | null
+  /** The volumes it downloads in place of chapters. Empty when anything else waits beside them. */
+  volumes: QueueRangeDto[]
+  /** How many chapters those volumes stand for. */
+  inPlaceOf: number
   sources: { name: string; count: number }[]
   /** Until the last chapter is done, or null when it can't be told. */
   seconds: number | null
