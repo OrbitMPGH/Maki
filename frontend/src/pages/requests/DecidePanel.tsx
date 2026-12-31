@@ -103,6 +103,7 @@ export function DecidePanel({
   const looking = asksFolder && (foldersQuery.isLoading || rulesQuery.isLoading || route.isLoading)
   const noFolders = asksFolder && folders?.length === 0
   const path = folder && breakable(folder.path)
+  const folderName = folder && (folder.path.split(/[\\/]/).filter(Boolean).at(-1) ?? folder.path)
   const folderValue = looking
     ? t`Looking up...`
     : !path
@@ -273,7 +274,7 @@ export function DecidePanel({
                     inline
                     items={[
                       whole && total && !(missing !== undefined && !asksFolder) ? t`All ${total} chapters` : chaptersValue,
-                      asksFolder && (looking ? folderValue : folder && <bdi key="folder">{folder.path}</bdi>),
+                      asksFolder && (looking ? folderValue : folder && <bdi key="folder">{folderName}</bdi>),
                       mode !== null && monitorLabel,
                       note.trim(),
                     ]}
