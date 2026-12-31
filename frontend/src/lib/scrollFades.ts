@@ -179,7 +179,9 @@ export function adopt() {
       if (active) {
         const box = el.getBoundingClientRect()
         const item = active.getBoundingClientRect()
-        if (item.right > box.right - EDGE_PX) scrollLeft += item.right - box.right + EDGE_PX
+        // Of one wider than the room between the arrows its start stays in view.
+        if (item.right > box.right - EDGE_PX)
+          scrollLeft += Math.max(0, Math.min(item.right - box.right + EDGE_PX, item.left - box.left))
         else if (item.left < box.left + EDGE_PX) scrollLeft -= box.left + EDGE_PX - item.left
         if (scrollLeft !== el.scrollLeft) scrollWrites.push({ el, nextScrollLeft: scrollLeft })
       }

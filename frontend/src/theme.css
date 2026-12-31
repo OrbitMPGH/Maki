@@ -7091,8 +7091,16 @@ button.tag-chip.site-chip:hover {
   .filter-bar[data-end] .filter-bar-end:has(> .catalogue-results-count) {
     flex: 1 1 100%;
   }
+  /* What it says while it sorts is longer and takes two lines, so the covers below stay where they are. */
   .filter-bar-end > .catalogue-results-count {
-    margin-inline-end: auto;
+    flex: 1 1 5rem;
+    min-width: 0;
+    line-height: 1.25;
+  }
+}
+@media (max-width: 21.9375em) {
+  .filter-bar-end > .catalogue-results-count {
+    font-size: var(--type-meta);
   }
 }
 /* A long value ellipsizes inside the row instead of running under the end icons. */
@@ -8056,6 +8064,7 @@ button.tag-chip.site-chip:hover {
 :is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
   --strip-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m184.49 136.49l-80 80a12 12 0 0 1-17-17L159 128L87.51 56.49a12 12 0 1 1 17-17l80 80a12 12 0 0 1-.02 17'/%3E%3C/svg%3E");
   --strip-disc: 24px;
+  --strip-rail: 1px;
   --strip-fade: 1.5rem;
   --strip-start-side: left;
   --strip-end-side: right;
@@ -8090,7 +8099,7 @@ button.tag-chip.site-chip:hover {
       rgb(0 0 0 / 0.25) calc(100% - var(--zone-end) - var(--fade-end) * 0.45),
       transparent calc(100% - var(--zone-end))
     ),
-    linear-gradient(#000, #000) bottom / 100% 1px no-repeat,
+    linear-gradient(#000, #000) bottom / 100% var(--strip-rail) no-repeat,
     radial-gradient(circle closest-side, #000 calc(100% - 0.5px), transparent)
       var(--strip-start-side) 4px top calc(50% - var(--strip-cue-lift, 0px)) / var(--disc-start) var(--disc-start)
       no-repeat,
@@ -8106,6 +8115,10 @@ button.tag-chip.site-chip:hover {
   --zone-end: 2.25rem;
   --fade-end: var(--strip-fade);
   --disc-end: var(--strip-disc);
+}
+/* No hairline runs under chips, and the 1px would leave their own bottom border standing. */
+:is(.library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+  --strip-rail: 0px;
 }
 /* As tall as the strip and pinned to its edge. Its margin takes its width and the strip's gap back, so it
    needs no room and moves nothing when it shows. */

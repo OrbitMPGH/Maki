@@ -252,13 +252,12 @@ html[data-phone-bar] .mantine-AppShell-main {
   /* Only a word wider than the tile breaks. */
   overflow-wrap: break-word;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 /* What waits there. */
 .phone-menu-place-note {
-  flex: none;
+  min-width: 0;
   font-size: var(--type-meta);
-  white-space: nowrap;
 }
 .phone-menu-place-note[data-tone='info'] {
   color: var(--info);

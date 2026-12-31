@@ -132,6 +132,8 @@
   .library-shelves-all {
     flex: none;
     margin-inline-end: calc(var(--mantine-spacing-lg) - 12px);
+    /* Level with the names, which stand above their underline. */
+    padding-bottom: 11px;
   }
   .library-shelf .series-tab,
   .library-shelves-loading {

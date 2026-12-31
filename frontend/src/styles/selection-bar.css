@@ -360,6 +360,10 @@
     }
   }
   @container (max-width: 24rem) {
+    .selection-bar-button:is([data-slot], [data-danger], .selection-bar-more) {
+      min-width: 44px;
+      padding-inline: 0;
+    }
     .selection-bar-button[data-slot='1'] {
       display: none;
     }
