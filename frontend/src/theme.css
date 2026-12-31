@@ -1110,6 +1110,17 @@ strong {
 .maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] > .maki-toast > * {
   opacity: 0;
 }
+/* A phone's sheet has come up over it (lib/phoneSheets.ts). It comes back when the sheet goes. */
+.maki-toaster [data-sonner-toast] > .maki-toast[data-behind] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    visibility 0s var(--dur-base);
+}
+.maki-toaster [data-sonner-toast]:has(> .maki-toast[data-behind]) {
+  pointer-events: none;
+}
 /* What a toast on a phone keeps clear of below. */
 :root {
   --toast-bottom: 12px;

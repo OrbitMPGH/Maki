@@ -1,5 +1,6 @@
 import '../../styles/sheet.css'
 import { Drawer as MantineDrawer, type DrawerProps as MantineDrawerProps } from '@mantine/core'
+import { usePhoneSheet } from '../../lib/phoneSheets'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { sheetTransition } from '../../theme'
 import { UnsavedContext } from './closeGuard'
@@ -27,6 +28,7 @@ export function Drawer({
 }: DrawerProps) {
   const onPhone = usePhoneWidth()
   const shown = useAfterMenu(opened)
+  usePhoneSheet(onPhone && shown)
   const { attach, request, report, dialog } = useWindowShell({
     opened: shown,
     onClose,
