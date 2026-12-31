@@ -19,6 +19,7 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('link', { name: 'Clockwork Tea House' })).toHaveAttribute('href', '/series/7'))
     await expect(canvas.getAllByText('Season 1 ends at ch. 24')[0]).toBeVisible()
+    await expect(canvas.getAllByText('Start at ch. 25')[0]).toBeVisible()
     // On disk it reads, not on disk it opens the series.
     await expect(canvas.getByRole('link', { name: 'Start Clockwork Tea House, Ch. 25' })).toHaveAttribute('href', '/read/7025')
     await expect(canvas.getByRole('link', { name: 'Open series' })).toHaveAttribute('href', '/series/11')

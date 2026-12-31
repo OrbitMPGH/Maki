@@ -843,12 +843,17 @@
   visibility: hidden;
   pointer-events: none;
 }
-.anime-ticket-season {
+.anime-ticket-season,
+.anime-ticket-start {
   overflow: hidden;
   color: var(--ink-3);
   font-size: var(--type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.anime-ticket-start {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
 }
 .anime-ticket-bar {
   display: flex;
