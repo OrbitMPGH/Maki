@@ -251,6 +251,21 @@ export const Phone: Story = {
   },
 }
 
+/** Saved filters and Archived lie past the edge of a phone, so a button that stays leads to all of them. */
+export const PhoneAllShelves: Story = {
+  ...Phone,
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const all = canvas.getByRole('button', { name: 'All shelves' })
+    await expect(all.closest('.library-shelves-scroll')).toBeNull()
+    await userEvent.click(all)
+    const sheet = within(await body(canvasElement).findByRole('menu'))
+    await expect(sheet.getAllByRole('menuitemradio')).toHaveLength(shelfNames(canvasElement).length)
+    await expect(sheet.getByRole('menuitemradio', { name: /^Completed/ })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(sheet.getByRole('menuitemradio', { name: /^Archived/ }))
+    await expect(args.onOpen).toHaveBeenCalledWith({ kind: 'archived' })
+  },
+}
+
 export const RightToLeft: Story = {
   args: { saved: ten, open: { kind: 'saved', id: 9 } },
   decorators: [

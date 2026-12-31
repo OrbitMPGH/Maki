@@ -1,6 +1,7 @@
 import '../../styles/sheet.css'
 import type { ReactNode } from 'react'
 import { Modal as MantineModal, type ModalProps as MantineModalProps } from '@mantine/core'
+import { usePhoneSheet } from '../../lib/phoneSheets'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { sheetTransition } from '../../theme'
 import { UnsavedContext } from './closeGuard'
@@ -46,6 +47,7 @@ export function Modal({
   const onPhone = usePhoneWidth()
   const sheet = onPhone && phone !== 'own'
   const shown = useAfterMenu(opened)
+  usePhoneSheet(onPhone && phone === 'sheet' && shown)
   const { attach, request, report, dialog } = useWindowShell({
     opened: shown,
     onClose,

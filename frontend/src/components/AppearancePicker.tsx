@@ -59,7 +59,7 @@ export function AppearancePicker({
 
 type BackgroundHints = Record<string, { label: ReactNode; muted?: boolean }>
 
-/** The background tiles. `strip` puts them on one line that scrolls sideways where they don't fit. */
+/** The background tiles. `strip` puts them on one line, without the names of their groups, and in threes on a phone. */
 export function GroundTiles({ backgroundHints, strip }: { backgroundHints?: BackgroundHints; strip?: boolean }) {
   const { t } = useLingui()
   const renderLabel = useLabel()

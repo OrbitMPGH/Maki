@@ -2,13 +2,12 @@ import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { Loader, Portal, UnstyledButton } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconChevronDown, IconTrash, IconX, type Icon } from '../../lib/icons'
+import { IconChevronDown, IconDotsVertical, IconTrash, IconX, type Icon } from '../../lib/icons'
 import { announce } from '../../lib/announce'
 import { DUR, pacedMs } from '../../lib/motion'
 import { useBottomEdge } from '../../lib/pageEdges'
 import { useTabState } from '../../lib/tabStage'
 import { OVERLAYS, TEXT_FIELDS } from './escapeClaims'
-import { OverflowButton } from './OverflowButton'
 import '../../styles/selection-bar.css'
 import { Menu } from './Menu'
 
@@ -228,16 +227,25 @@ const BarContent = memo(
                 }
               >
                 <Menu.Target>
-                  <OverflowButton
-                    className="selection-bar-more"
-                    size={32}
+                  <UnstyledButton
+                    className="selection-bar-button selection-bar-more"
                     // Nothing of its own to hold: it is only there while the width keeps actions out.
                     data-overflow-only={
                       actions.length <= IN_BAR && groups.length === 0 ? (last ? 'last' : actions.length) : undefined
                     }
-                    loading={menuLoading}
+                    aria-label={t`More actions`}
+                    aria-busy={menuLoading || undefined}
                     disabled={busy}
-                  />
+                  >
+                    {menuLoading ? (
+                      <Loader size={16} color="currentColor" aria-hidden />
+                    ) : (
+                      <IconDotsVertical size={19} aria-hidden />
+                    )}
+                    <span className="selection-bar-button-label">
+                      <Trans>More</Trans>
+                    </span>
+                  </UnstyledButton>
                 </Menu.Target>
                 <Menu.Dropdown>
                   {inMenu.map((action) => (
