@@ -80,6 +80,50 @@
 .tracker-no-bar {
   height: 5px;
 }
+/* A phone: a line a tracker, and the rest of its card once it is pressed. */
+.tracker-line + .tracker-line {
+  border-top: 1px solid var(--hairline);
+}
+.tracker-line-head {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 2px;
+}
+.tracker-line-button {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding-block: 4px;
+  padding-inline-start: var(--mantine-spacing-md);
+}
+.tracker-line-button > .tracker-name {
+  flex: 1 0 auto;
+}
+.tracker-line-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: rotate var(--dur-fast) var(--ease-move);
+}
+.tracker-line-button[aria-expanded='true'] > .tracker-line-chevron {
+  rotate: 180deg;
+}
+.tracker-line-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 var(--mantine-spacing-md) 14px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.tracker-line-facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
 .tracker-foot {
   min-height: 1.5em;
   margin-top: 10px;

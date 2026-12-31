@@ -54,8 +54,8 @@ export const Default: Story = {
 }
 
 /**
- * Every tracker's icon stands in the same place on each row, pale where nothing went. One that lags or failed is
- * listed under the row with what differs.
+ * A row carries the icons of the trackers in step, and pale ones where nothing went. One that lags or failed
+ * stands only on its own line under the row, with what differs.
  */
 export const LatelySent: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -63,7 +63,7 @@ export const LatelySent: Story = {
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(6))
     const [lanterns, summer, ironPetal, clockwork] = within(table).getAllByRole('row').slice(1).map((r) => within(r))
     await expect(lanterns.getByRole('img', { name: 'MangaUpdates' })).toBeVisible()
-    await expect(lanterns.getByRole('img', { name: 'Not sent to Kitsu' })).toBeVisible()
+    await expect(lanterns.getAllByRole('img', { name: /Kitsu/ })).toHaveLength(1)
     await expect(lanterns.getByText('Not updated')).toBeVisible()
     await expect(lanterns.queryByText(/Kitsu answered 429: slow down./)).toBeNull()
     await userEvent.click(lanterns.getByRole('button', { name: 'Details' }))
@@ -74,6 +74,21 @@ export const LatelySent: Story = {
     await expect(ironPetal.getByText('2 behind')).toBeVisible()
     await expect(ironPetal.getAllByRole('listitem')).toHaveLength(1)
     await expect(clockwork.getAllByRole('img', { name: /^Not sent to/ })).toHaveLength(4)
+  },
+}
+
+/** On a phone a tracker is one line, and its account, count and last send open under it. */
+export const Phone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, userEvent }) => {
+    const anilist = await card(canvas, 'AniList')
+    const line = await anilist.findByRole('button', { name: /AniList.*In step/ })
+    await expect(line).toHaveAttribute('aria-expanded', 'false')
+    await expect(anilist.getByText('86 of 86')).not.toBeVisible()
+    await userEvent.click(line)
+    await waitFor(() => expect(anilist.getByText('86 of 86')).toBeVisible())
+    await expect(anilist.getByText('maki_reads')).toBeVisible()
   },
 }
 

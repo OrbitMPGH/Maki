@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackerStanding } from '../api/hooks'
-import { isOwnTracker, trackerState } from './trackerState'
+import { isOwnTracker, mainLineTrackers, trackerState } from './trackerState'
 
 const NOW = new Date('2026-12-28T12:00:00Z').getTime()
 const LATER = '2026-12-28T14:20:00Z'
@@ -60,4 +60,24 @@ it('gives a card to what is connected or was, and to Kavita once it is set up', 
   expect(isOwnTracker(connection({ connected: false, configured: false }))).toBe(false)
   expect(isOwnTracker(connection({ service: 'kavita', connected: false, savedDetails: null }))).toBe(true)
   expect(isOwnTracker(connection({ service: 'kavita', connected: false, configured: false, savedDetails: null }))).toBe(false)
+})
+
+describe('mainLineTrackers', () => {
+  const own = ['mal', 'anilist', 'kitsu']
+
+  it('leaves out a tracker that has a line of its own', () => {
+    const { services, without } = mainLineTrackers(own, { main: ['anilist'], others: ['mal'], failed: ['kitsu'] })
+    expect(services).toEqual(['anilist'])
+    expect(without.size).toBe(0)
+  })
+
+  it('leaves out one that failed after an earlier chapter went through', () => {
+    expect(mainLineTrackers(own, { main: ['anilist', 'kitsu'], others: [], failed: ['kitsu'] }).services).toEqual(['mal', 'anilist'])
+  })
+
+  it('keeps one that got nothing, pale, and one that is gone but got it', () => {
+    const { services, without } = mainLineTrackers(own, { main: ['anilist', 'mangabaka'], others: [], failed: [] })
+    expect(services).toEqual(['mal', 'anilist', 'kitsu', 'mangabaka'])
+    expect([...without]).toEqual(['mal', 'kitsu'])
+  })
 })

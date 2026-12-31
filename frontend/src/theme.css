@@ -14102,8 +14102,9 @@ button.import-plan-folder-head:hover {
 /* Recent syncs: one row per series. The result most trackers share is one line with a row of
    tracker icons; trackers that differ or failed sit indented under it, so a second line always
    means a different outcome, never a wrap. A failure keeps the tracker's own reason in full. */
-.scrobble-recent-table thead th:nth-child(1) {
-  width: 24%;
+/* The result takes what its two columns need and the date its own width; the rest is the titles'. */
+.scrobble-recent-table thead th:nth-child(2) {
+  width: max(30rem, 45cqi);
 }
 /* The date takes its own width on one line; at a fixed 150px it broke before the time. */
 .scrobble-recent-table thead th:nth-child(3) {
@@ -14124,11 +14125,15 @@ button.import-plan-folder-head:hover {
 .scrobble-recent-panel {
   container: scrobble-recent / inline-size;
 }
-/* The result needs little more than 30rem. Past that the room goes to the titles, so When stays
-   close to the trackers it dates. */
-@container scrobble-recent (width >= 64rem) {
-  .scrobble-recent-table thead th:nth-child(1) {
-    width: 38%;
+/* A cover is as tall as two lines, so a long title has both even beside the side column. */
+.work-columns[data-beside] > .work-columns-main .scrobble-recent-table.panel-table td > .series-line .series-title {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* Too narrow for the result's two columns, which go under each other. */
+@container scrobble-recent (width < 48rem) {
+  .scrobble-recent-table thead th:nth-child(2) {
+    width: 55%;
   }
 }
 @container scrobble-recent (width < 40rem) {
@@ -14165,7 +14170,7 @@ button.import-plan-folder-head:hover {
 }
 /* Stacks on the cell's own width rather than the viewport's, since the sidebar and the series
    column decide how much the result gets. */
-@container (max-width: 30rem) {
+@container (max-width: 27rem) {
   .scrobble-result {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 2px;
@@ -14229,7 +14234,7 @@ button.import-plan-folder-head:hover {
   border-radius: 50%;
   background: var(--surface-2);
 }
-/* It didn't go there. The mark keeps its place, so the others stay under each other down the list. */
+/* It didn't go there. */
 .scrobble-mark[data-pale] {
   background: none;
 }
