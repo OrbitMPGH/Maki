@@ -131,6 +131,11 @@
 }
 .selection-bar-more {
   flex-shrink: 0;
+  padding-inline: 0;
+}
+/* A phone says it in a word. */
+.selection-bar-more > .selection-bar-button-label {
+  display: none;
 }
 .selection-bar-count {
   display: inline-flex;
@@ -270,17 +275,30 @@
     min-width: 44px;
     height: 44px;
   }
-  .selection-bar .selection-bar-more {
-    width: 44px;
-    height: 44px;
+  /* Each action is an icon with its word under it, like the places in the bar this one lies over. */
+  .selection-bar-button:is([data-slot], [data-danger], .selection-bar-more) {
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 48px;
+    max-width: 76px;
+    height: 56px;
+    padding-inline: 4px;
   }
-  .selection-bar-button[data-slot],
-  .selection-bar-button[data-danger] {
-    flex-shrink: 0;
-    min-width: 44px;
-    padding-inline: 0;
+  .selection-bar-button:is([data-slot], [data-danger], .selection-bar-more) > :first-child {
+    width: 20px;
+    height: 20px;
   }
-  .selection-bar-button[data-danger] .selection-bar-button-label,
+  .selection-bar-button:is([data-slot], [data-danger], .selection-bar-more) > .selection-bar-button-label {
+    display: -webkit-box;
+    max-width: 100%;
+    font-size: var(--type-badge);
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   .selection-bar-button[data-danger] > .selection-bar-button-label + svg,
   .selection-bar-covers,
   .selection-bar-line {
@@ -320,17 +338,23 @@
   }
 }
 @media (max-width: 47.9375em) {
-  @container (max-width: 33rem) {
+  @container (max-width: 40rem) {
     .selection-bar-button[data-slot='4'] {
       display: none;
     }
+    .selection-bar .selection-bar-more[data-overflow-only='4'] {
+      display: inline-flex;
+    }
   }
-  @container (max-width: 30rem) {
+  @container (max-width: 35rem) {
     .selection-bar-button[data-slot='3'] {
       display: none;
     }
+    .selection-bar .selection-bar-more[data-overflow-only='3'] {
+      display: inline-flex;
+    }
   }
-  @container (max-width: 27rem) {
+  @container (max-width: 29.99rem) {
     .selection-bar-button[data-slot='2'] {
       display: none;
     }
