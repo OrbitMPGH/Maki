@@ -49,6 +49,7 @@ describe('scrollFades (#26)', () => {
     // Mount child later and re-adopt: child should now be observed.
     const child = document.createElement('div')
     child.style.width = '300px'
+    child.style.flex = 'none'
     child.style.height = '20px'
     strip.appendChild(child)
     adopt()

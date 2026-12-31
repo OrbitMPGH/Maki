@@ -30,7 +30,13 @@ async function draw(open: boolean, second = false) {
   )
 }
 
-const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+/** Sonner closes a toast two frames later, which aren't faked, and a timer after them. */
+const pass = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    await vi.advanceTimersByTimeAsync(5)
+  })
 const toastOf = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('.maki-toast')].find((el) => el.textContent?.includes(text))
 const behind = (text: string) => toastOf(text)?.hasAttribute('data-behind')
@@ -88,6 +94,7 @@ it('puts the answer to something in a sheet that stays open above the sheet', as
   await act(async () => {
     notifications.show({ message: 'Could not save', color: 'var(--danger)' })
   })
+  await pass(20)
   expect(behind('Could not save')).toBe(true)
   await pass(200)
   expect(behind('Could not save')).toBe(false)
