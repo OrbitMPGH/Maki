@@ -192,17 +192,15 @@ button.settings-row-head:hover,
   }
 }
 /* --- Services and sources (Downloads and Integrations) ------------------------
-   A service's icon stands in a tile of its own, on its fold and on the rows of a list alike. The rows
-   under the trackers have one too, so their text starts where the trackers' does. */
+   A tracker's logo stands in a tile. The plain icons of the rows around it stand bare in a space as wide,
+   so all text starts on one line down the tab. */
 .settings-row-icon,
 #section-trackers .setting-row > .setting-row-icon,
-:is(#section-connections, #section-apps) .settings-place[data-as='fold'] > .setting-row > .setting-row-icon {
+#section-apps .settings-place[data-as='fold'] > .setting-row > .setting-row-icon {
   box-sizing: content-box;
   flex-shrink: 0;
   padding: 8px;
   margin-inline-end: 0;
-  border-radius: var(--radius-thumb);
-  background: var(--surface-hover);
 }
 .settings-row-icon {
   display: inline-grid;
@@ -211,24 +209,30 @@ button.settings-row-head:hover,
   height: 18px;
   padding: 7px;
 }
+.settings-row-icon:has(> img) {
+  border-radius: var(--radius-thumb);
+  background: var(--surface-hover);
+}
 /* Between settings, a profile's icon is as plain as theirs. */
 #section-quality .settings-row-icon {
   width: 16px;
   height: 16px;
   margin-inline-end: -4px;
   padding: 0;
-  background: none;
   color: var(--brand);
 }
 @container setting-row (max-width: 45.99rem) {
   #section-trackers .setting-row > .setting-row-icon ~ .setting-row-value,
-  :is(#section-connections, #section-apps) .settings-place[data-as='fold'] > .setting-row > .setting-row-icon ~ .setting-row-value {
+  #section-apps .settings-place[data-as='fold'] > .setting-row > .setting-row-icon ~ .setting-row-value {
     margin-inline-start: 48px;
   }
 }
 /* On a phone the state of every service stands under its text, whatever length that has. */
 @container setting-row (max-width: 30rem) {
-  :is(#section-connections, #section-apps) .settings-place[data-as='fold'] > .setting-row > .setting-row-icon ~ .setting-row-value {
+  #section-connections .settings-place[data-as='fold'] > .setting-row > .setting-row-icon ~ .setting-row-value {
+    flex-basis: calc(100% - 28px);
+  }
+  #section-apps .settings-place[data-as='fold'] > .setting-row > .setting-row-icon ~ .setting-row-value {
     flex-basis: calc(100% - 48px);
   }
 }
@@ -364,6 +368,31 @@ div:empty + .service-more {
 @media (max-width: 47.9375em) {
   .source-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Two beside each other would cut most names on a phone. */
+@media (max-width: 36em) {
+  .source-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .source-tile {
+    min-height: 44px;
+    padding-block: 6px;
+  }
+  .source-tile-text {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .source-tile-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .source-tile-state {
+    flex: none;
   }
 }
 /* --- One setting per row (SettingRow) ----------------------------------------
@@ -666,14 +695,17 @@ label.setting-row-label {
   }
 }
 
-/* Room for everything on one line: the answer stands beside the control, in a column kept free for
-   it, and only a sentence takes the hint's place. */
+/* Room for everything on one line: the answer stands beside the control, in a space kept free for it on
+   the label's line, so the hint has the whole width. Only a sentence takes the hint's place. */
 @container setting-row (min-width: 46rem) {
   .setting-row-text[data-cue] {
     grid-template:
       'label answer' auto
-      'second answer' minmax(var(--setting-line), auto) / minmax(0, 1fr) 12.5rem;
+      'second second' minmax(var(--setting-line), auto) / minmax(0, 1fr) 12.5rem;
     column-gap: 16px;
+  }
+  .setting-row-text[data-cue][data-lone] {
+    grid-template-areas: 'label answer' 'second answer';
   }
   .setting-row-text[data-said='aside'] .setting-row-hint {
     visibility: visible;
@@ -697,6 +729,8 @@ label.setting-row-label {
     align-self: center;
     justify-content: flex-end;
     gap: 14px;
+    /* Retry has an edge and is taller than the line, which must not grow with it. */
+    margin-block: -6px;
   }
   .save-cue-retry {
     padding: 4px 10px;

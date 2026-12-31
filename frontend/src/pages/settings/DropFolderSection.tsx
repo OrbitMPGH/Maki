@@ -72,6 +72,7 @@ export function DropFolderSection() {
       id="drop-folder"
       title={<Trans>Drop folder</Trans>}
       icon={IconFolderDown}
+      hint={t`Comics you put in it are imported by themselves.`}
       summary={
         <SettingsSummary query={settingsQuery}>
           {() =>

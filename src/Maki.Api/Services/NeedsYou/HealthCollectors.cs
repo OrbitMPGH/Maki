@@ -250,7 +250,7 @@ internal sealed class FileProblemCollector : INeedsYouCollector
         var kinds = await open.GroupBy(f => f.Kind)
             .Select(g => new { Kind = g.Key, Count = g.Count(), Since = g.Min(f => f.CreatedAt) }).ToListAsync(ct);
         return kinds
-            .Select(k => NeedsYouFinding.ToOpen($"{Kind}:{k.Kind}", k.Count, "/health?tab=files") with
+            .Select(k => NeedsYouFinding.ToOpen($"{Kind}:{k.Kind}", k.Count, $"/health?tab=files&kind={k.Kind}") with
             {
                 Since = k.Since,
                 Facts = new() { ["problem"] = k.Kind },

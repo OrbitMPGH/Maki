@@ -30,7 +30,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const headings = ['Look', 'Covers and pages', 'Language and content', 'Notifications', 'Accessibility']
+const headings = ['Look', 'Accessibility', 'Covers and pages', 'Language and content', 'Notifications']
 
 /** Five sections, and no card's own heading among them. */
 export const Usual: Story = {
@@ -68,25 +68,22 @@ export const AllSet: Story = {
     await expect(await canvas.findByRole('button', { name: /^Motion.*Reduced$/ })).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Series page More like this' })).toBeVisible()
     await expect(await canvas.findByRole('button', { name: /^Events Bell.*push off$/ })).toBeVisible()
-    await expect(canvas.getByRole('button', { name: /^Contrast and colour.*High contrast and Red-green palette$/ })).toBeVisible()
+    await expect(within(canvas.getByRole('radiogroup', { name: 'High contrast' })).getByRole('radio', { name: 'On' })).toBeChecked()
+    await expect(canvas.getByRole('button', { name: /^Colour and transparency.*Red-green palette$/ })).toBeVisible()
     await expect(canvas.getByRole('button', { name: /^Controls.*Larger controls and Popups stay until dismissed$/ })).toBeVisible()
   },
 }
 
-/** Text size grows everything around it; its row stays under the finger, and the closed row says it after. */
-export const TextSizeFromItsPage: Story = {
+/** Text size grows everything around it, and its row stays under the finger. */
+export const TextSizeStaysPut: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole('button', { name: /^Events Bell/ })
-    await userEvent.click(canvas.getByRole('button', { name: /^Text/ }))
     const sizes = await canvas.findByRole('radiogroup', { name: 'Text size' })
     sizes.scrollIntoView({ block: 'center' })
     const before = sizes.getBoundingClientRect().top
     await userEvent.click(within(sizes).getByRole('radio', { name: '125%' }))
     await waitFor(() => expect(document.documentElement.dataset.textScale).toBe('125'))
     await waitFor(() => expect(Math.abs(sizes.getBoundingClientRect().top - before)).toBeLessThan(3))
-    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
-    const row = await canvas.findByRole('button', { name: /^Text.*125%$/ })
-    await waitFor(() => expect(row).toHaveFocus())
   },
 }
 

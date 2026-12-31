@@ -95,7 +95,7 @@ export const NothingRunning: Story = {
   },
 }
 
-/** A phone opens on the verdict with the areas two in a row, then what is open, then what runs by itself. */
+/** A phone opens on the verdict with one line for the areas that are fine, then what is open, then what runs by itself. */
 export const Phone: Story = {
   globals: { viewport: { value: 'mobile2', isRotated: false } },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -105,13 +105,34 @@ export const Phone: Story = {
     const top = (el: Element) => el.getBoundingClientRect().top
     await expect(top(verdict)).toBeLessThan(top(checks))
     await expect(top(checks)).toBeLessThan(top(running))
-    const cells = [...canvasElement.querySelectorAll('.health-figures > .figure-strip-item')]
-    await expect(new Set(cells.map(top)).size).toBe(3)
-    await expect(cells.every((cell) => cell.getBoundingClientRect().right <= window.innerWidth)).toBe(true)
+    await expect(canvasElement.querySelector('.health-figures')).toBeNull()
+    const library = canvas.getByText('214').closest('a') as HTMLElement
+    await expect(library).not.toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: '6 areas are fine' }))
+    await waitFor(() => expect(library).toBeVisible())
+    await expect(library).toHaveAccessibleName(/^Library Fine 214 series ?, Open library$/)
+    await waitFor(() => expect(library.getBoundingClientRect().height).toBeGreaterThanOrEqual(44))
+    await expect(library.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
     await userEvent.click(canvas.getByRole('button', { name: 'More actions' }))
     await expect(
       await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Health settings' }),
     ).toHaveAttribute('href', '/settings?tab=system&s=health')
+  },
+}
+
+/** Only the areas with something to look at have a line, and the first thing that needs someone is in sight. */
+export const PhoneWithTrouble: Story = {
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  parameters: { msw: hidingHandlers(needsChecks, needsEntries, []) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const storage = await canvas.findByRole('button', { name: /^Storage Broken .* ?, Show checks$/ })
+    await expect(canvas.getByRole('button', { name: /^Files Look 12 files with a problem ?, Show files$/ })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: '2 areas are fine' })).toHaveAttribute('aria-expanded', 'false')
+    const row = canvasElement.querySelector('.needs-row') as HTMLElement
+    await expect(row.getBoundingClientRect().top).toBeLessThan(600)
+    await expect(within(row).getByRole('button', { name: 'Hide this problem' })).toHaveTextContent('Hide')
+    await userEvent.click(storage)
+    await expect(await inWindow(canvasElement, 'Storage')).toBeTruthy()
   },
 }
 
@@ -150,6 +171,11 @@ export const ScheduledJobs: Story = {
     await waitFor(() => expect(next.querySelectorAll('.health-line-end')).toHaveLength(4))
     await expect(within(next).queryByText('Import completed downloads')).toBeNull()
     await expect(within(next).queryByText('Refresh metadata')).toBeNull()
+    await expect(within(next).getAllByRole('button', { name: /^Run now: / })).toHaveLength(4)
+    const soonest = within(next).getAllByRole('button', { name: /^Run now: / })[0]
+    const job = soonest.getAttribute('aria-label')!.replace('Run now: ', '')
+    await userEvent.click(soonest)
+    await expect(await within(canvasElement.ownerDocument.body).findByText(`Started ${job}`)).toBeVisible()
     await userEvent.click(within(next).getByRole('button', { name: 'All 9 jobs' }))
     const page = await inWindow(canvasElement, 'Scheduled jobs')
     await expect(await page.findByText('Import completed downloads')).toBeVisible()

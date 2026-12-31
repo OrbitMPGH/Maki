@@ -21,6 +21,11 @@ export function Layout() {
           <AppearanceSection />
         </SettingsPlace>
       </SettingsGroup>
+      <SettingsGroup section="access">
+        <SettingsPlace entry="accessibility" as="rows">
+          <AccessibilitySection />
+        </SettingsPlace>
+      </SettingsGroup>
       <SettingsGroup section="covers">
         <SettingsPlace entry="series-cards" as="rows">
           <SeriesCardsSection />
@@ -49,11 +54,6 @@ export function Layout() {
         </SettingsPlace>
         <SettingsPlace entry="push-notifications" as="rows">
           <PushNotificationsSection />
-        </SettingsPlace>
-      </SettingsGroup>
-      <SettingsGroup section="access">
-        <SettingsPlace entry="accessibility" as="rows">
-          <AccessibilitySection />
         </SettingsPlace>
       </SettingsGroup>
     </>

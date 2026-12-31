@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro'
-import { formatList, formatNumber, formatPercent } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import type { A11yPrefs } from '../../lib/a11yPrefs'
 
 /** What the closed rows of Preferences say. They read the active language, so call them while rendering. */
@@ -26,20 +26,18 @@ export function seriesPageSummary({ related, similar, fullWidth }: { related: bo
   return fullWidth ? t`${sections}, full width` : sections
 }
 
-export function textSummary({ textScale, readableFont, wideSpacing }: A11yPrefs) {
-  const size = formatPercent(textScale / 100)
-  return formatList([size, readableFont && t`readable font`, wideSpacing && t`wider spacing`].filter((part) => part !== false))
+export function fontSummary({ readableFont, wideSpacing }: A11yPrefs) {
+  const parts = [readableFont && t`Readable font`, wideSpacing && t`Wider text spacing`].filter((part) => part !== false)
+  return parts.length > 0 ? formatList(parts) : t`Standard`
 }
 
-export function contrastSummary({ contrast, palette, transparency }: A11yPrefs) {
+export function colourSummary({ palette, transparency }: A11yPrefs) {
   const parts = [
-    contrast === 'on' && t`High contrast`,
-    contrast === 'off' && t`High contrast off`,
     palette === 'redgreen' && t`Red-green palette`,
     palette === 'blueyellow' && t`Blue-yellow palette`,
     transparency === 'reduce' && t`Less transparency`,
   ].filter((part) => part !== false)
-  return parts.length > 0 ? formatList(parts) : t`Match system`
+  return parts.length > 0 ? formatList(parts) : t`Standard`
 }
 
 export function controlsSummary({ largeTargets, underlineLinks, toastTiming }: A11yPrefs) {
