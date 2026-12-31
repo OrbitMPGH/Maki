@@ -6,7 +6,6 @@ import { useLabel } from '../i18n-context'
 import { IconCheck } from '../lib/icons'
 import { onRovingKeyDown } from '../lib/rovingFocus'
 import { useThemeChoice, type BackgroundOption } from '../theme-context'
-import { Tooltip } from './ui/Tooltip'
 
 /**
  * Background preview tiles, then the accent row. Shared by Settings, the setup wizard and the
@@ -18,8 +17,6 @@ export function AppearancePicker({
   backgroundHints?: BackgroundHints
 }) {
   const { t } = useLingui()
-  const renderLabel = useLabel()
-  const { accent, setAccent, accents } = useThemeChoice()
 
   return (
     <div className="appearance-picker">
@@ -33,25 +30,7 @@ export function AppearancePicker({
         <span className="appearance-picker-label">
           <Trans>Accent</Trans>
         </span>
-        <div className="setup-swatches" role="radiogroup" aria-label={t`Accent`} onKeyDown={onRovingKeyDown}>
-          {accents.map((a) => {
-            const active = a.id === accent
-            return (
-              <UnstyledButton
-                key={a.id}
-                role="radio"
-                aria-checked={active}
-                tabIndex={active ? 0 : -1}
-                className="setup-swatch"
-                data-active={active || undefined}
-                onClick={() => setAccent(a.id)}
-              >
-                <span className="setup-swatch-dot" style={{ background: a.swatch }} />
-                <span>{renderLabel(a.label)}</span>
-              </UnstyledButton>
-            )
-          })}
-        </div>
+        <AccentSwatches aria-label={t`Accent`} />
       </div>
     </div>
   )
@@ -129,36 +108,29 @@ export function GroundTiles({ backgroundHints, strip }: { backgroundHints?: Back
   )
 }
 
-/** The accents as dots, with the chosen one's name after them. The props are what `SettingRow` gives a control. */
-export function AccentDots(attrs: { id: string; 'aria-labelledby': string }) {
+/** Every accent with its name. In Settings the props are what `SettingRow` gives a control. */
+export function AccentSwatches(attrs: { id?: string; 'aria-label'?: string; 'aria-labelledby'?: string }) {
   const renderLabel = useLabel()
   const { accent, setAccent, accents } = useThemeChoice()
   return (
-    <div className="accent-pick">
-      <div className="accent-dots" role="radiogroup" {...attrs} onKeyDown={onRovingKeyDown}>
-        {accents.map((a) => {
-          const active = a.id === accent
-          const name = renderLabel(a.label)
-          return (
-            <Tooltip key={a.id} label={name}>
-              <UnstyledButton
-                role="radio"
-                aria-checked={active}
-                aria-label={name}
-                tabIndex={active ? 0 : -1}
-                className="accent-dot"
-                data-active={active || undefined}
-                onClick={() => setAccent(a.id)}
-              >
-                <span style={{ background: a.swatch }} />
-              </UnstyledButton>
-            </Tooltip>
-          )
-        })}
-      </div>
-      <span className="accent-pick-name" aria-hidden>
-        {renderLabel((accents.find((a) => a.id === accent) ?? accents[0]).label)}
-      </span>
+    <div className="setup-swatches" role="radiogroup" {...attrs} onKeyDown={onRovingKeyDown}>
+      {accents.map((a) => {
+        const active = a.id === accent
+        return (
+          <UnstyledButton
+            key={a.id}
+            role="radio"
+            aria-checked={active}
+            tabIndex={active ? 0 : -1}
+            className="setup-swatch"
+            data-active={active || undefined}
+            onClick={() => setAccent(a.id)}
+          >
+            <span className="setup-swatch-dot" style={{ background: a.swatch }} />
+            <span>{renderLabel(a.label)}</span>
+          </UnstyledButton>
+        )
+      })}
     </div>
   )
 }

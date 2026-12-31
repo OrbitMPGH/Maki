@@ -50,46 +50,15 @@
   }
 }
 
-/* The accents: a dot with a finger's width round it, and the chosen one's name after the last. */
-.accent-pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* Eight named colours take a line of their own under the label. */
+.setting-row-control:has(> .setup-swatches) {
+  flex-basis: 100%;
+  max-width: none;
+  padding-block: 4px 8px;
 }
-.accent-dots {
-  display: grid;
-  grid-template-columns: repeat(8, 44px);
-}
-.accent-dot {
-  display: grid;
-  place-items: center;
-  height: 44px;
-  border-radius: 50%;
-}
-.accent-dot > span {
-  width: 28px;
-  height: 28px;
-  border: 1px solid rgba(0, 0, 0, 0.25);
-  border-radius: 50%;
-  outline: 2px solid transparent;
-  outline-offset: 3px;
-  transition: outline-color var(--dur-base) var(--ease-move);
-}
-.accent-dot:hover > span {
-  outline-color: var(--border-strong);
-}
-.accent-dot[data-active] > span {
-  outline-color: var(--brand);
-}
-.accent-pick-name {
-  min-width: 5.5rem;
-  color: var(--ink-hi);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-}
-@container setting-row (max-width: 30rem) {
-  .accent-dots {
-    grid-template-columns: repeat(4, 44px);
+@media (pointer: coarse) {
+  .setting-row-control > .setup-swatches > .setup-swatch {
+    min-height: 44px;
   }
 }
 
@@ -146,10 +115,7 @@
 }
 
 @media (forced-colors: active) {
-  .accent-dot > span {
+  .setup-swatch-dot {
     forced-color-adjust: none;
-  }
-  .accent-dot[data-active] > span {
-    outline-color: Highlight;
   }
 }
