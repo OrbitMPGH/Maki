@@ -11559,6 +11559,9 @@ tr:hover .mono-value-copy {
     grid-template-rows var(--dur-slow) var(--ease-move),
     opacity var(--dur-slow) var(--ease-move);
 }
+.figure-strip-reveal[data-still] {
+  transition: none;
+}
 .figure-strip-reveal > * {
   min-height: 0;
   overflow: hidden;

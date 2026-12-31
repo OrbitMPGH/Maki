@@ -64,6 +64,7 @@ export function QueueTab({
     downloading,
     needYou,
     stripShown,
+    arriving,
     remove,
     removingRelease,
     setRemovingRelease,
@@ -111,10 +112,11 @@ export function QueueTab({
   return (
     <>
       <div ref={needsYouRef} className="activity-target">
-        <NeedsYouGroup area="activity" onEntries={setNeedsYou} />
+        {/* Before the list is there, nothing can be pushed away. */}
+        <NeedsYouGroup area="activity" onEntries={setNeedsYou} firstAtOnce={!queue} />
       </div>
       <QueuePauseBanner canManage={canManageQueue} disk={!needsYou.some((entry) => entry.kind === 'disk-full')} />
-      <FigureStripReveal shown={stripShown}>
+      <FigureStripReveal shown={stripShown} still={arriving}>
         <SkeletonSwap
           loading={!queue}
           skeleton={
