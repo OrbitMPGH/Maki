@@ -11,6 +11,9 @@ export const useTabState = () => useContext(TabStateContext)
 /** Bubbles from a TabStage once a body is on show and before that is painted. `detail` is its tab. */
 export const TAB_SHOWN = 'maki:tab-shown'
 
+/** Sent to a page's frame when script has put the page at its place and it is painted there next. */
+export const PAGE_PLACED = 'maki:page-placed'
+
 /** The placeholders a tab draws until its data is there, which are often shorter than what replaces them. */
 export const LOADING = '.mantine-Skeleton-root, [aria-busy="true"]'
 

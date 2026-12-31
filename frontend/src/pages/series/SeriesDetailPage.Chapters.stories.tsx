@@ -206,7 +206,15 @@ export const VolumeShiftRangeAcrossGroups: Story = {
 /** A series being read opens the list at its next chapter, marked in its row. */
 export const OpensAtTheNextChapter: Story = {
   parameters: { ...at(1, '?tab=chapters'), msw: seriesMsw() },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // A placeholder stands in for the page until the place is known. When it goes, the page is there, with its bar.
+    await waitFor(() => {
+      expect(canvasElement.querySelector('[data-opening]')).toBeNull()
+      expect(window.scrollY).toBeGreaterThan(0)
+    })
+    const bar = canvasElement.querySelector('.page-bar-box')!
+    await expect(bar).toHaveAttribute('data-shown')
+    await expect(bar).toHaveAttribute('data-still')
     const row = (await canvas.findByText('Next')).closest('tr')!
     await expect(row).toHaveTextContent(/Ch\. 132(?![\d.])/)
     await expect(canvas.queryByRole('button', { name: 'Collapse Volume 1' })).toBeNull()

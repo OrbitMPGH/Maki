@@ -6,7 +6,7 @@ import { DUR, pacedMs } from '../../lib/motion'
 import { onScrollRestored, useKeptWithScroll, useScrollReturn } from '../../lib/navHistory'
 import { onPageScroll, pageScrollTop, pageViewportHeight, scrollPageTo } from '../../lib/pageScroll'
 import { scrollBehavior } from '../../lib/scrollBehavior'
-import { whenTabShown } from '../../lib/tabStage'
+import { PAGE_PLACED, whenTabShown } from '../../lib/tabStage'
 import type { ChapterFilter } from './chapterFilters'
 import type { ChapterList } from './useChapterList'
 import type { ChapterPicks } from './useChapterPicks'
@@ -21,6 +21,8 @@ const REST_MS = 200
 /** A smooth scroll that has stood this long has ended, and one that takes longer than the other is someone's own. */
 const STILL_MS = 100
 const LAND_MS = 1500
+/** How long a page opened from a link waits for the place of its list before it shows its top instead. */
+const OPENING_MS = 4000
 /** Only numbers over zero are kept, and a row that starts further down has a place below it. */
 const INTO_BASE = 10_000
 
@@ -43,8 +45,15 @@ const firstChapter = (row: RenderedRow) =>
   row.kind === 'chapter' ? row.chapter : row.kind === 'span' ? row.rows[0] : row.group.chapters[0]
 
 /** Which rows show, where in them the reader is, and going to a chapter, a number or back to where they were. */
-export function useChapterPlace(page: SeriesPage, picks: ChapterPicks, list: ChapterList, table: ChapterTable) {
-  const { tab, chapters, continueAt, readingStarted, series, continueKnown, changeTab } = page
+export function useChapterPlace(
+  page: SeriesPage,
+  picks: ChapterPicks,
+  list: ChapterList,
+  table: ChapterTable,
+  /** Opened from a link to the chapters: a placeholder stands in for the page until the list is at its place. */
+  fromLink: boolean,
+) {
+  const { tab, chapters, chaptersFailed, continueAt, readingStarted, series, continueKnown, changeTab } = page
   const { picksShown, selectAnchor, showPicks, setShowPicks } = picks
   const {
     renderedRows,
@@ -60,6 +69,7 @@ export function useChapterPlace(page: SeriesPage, picks: ChapterPicks, list: Cha
     showUnwanted,
     setShowUnwanted,
     askForList,
+    shelfShown,
     ready,
   } = list
   const { toggleSpanFold } = list.seasons
@@ -209,6 +219,28 @@ export function useChapterPlace(page: SeriesPage, picks: ChapterPicks, list: Cha
   const opened = useRef(false)
   const touched = useRef(false)
   const openingKnown = !chapterRowsLoading && series !== undefined && continueKnown && ready && tab === 'chapters'
+  const [opening, setOpening] = useState(fromLink)
+  // The page shows its top: there is no chapter to open at, or no table to open.
+  const opensAtTop =
+    tab !== 'chapters' ||
+    chaptersFailed ||
+    (series !== undefined && continueKnown && !(readingStarted && continueAt)) ||
+    (openingKnown && (shelfShown || renderedRows.rows.length === 0))
+  if (opening && opensAtTop) setOpening(false)
+  useLayoutEffect(() => {
+    if (!opening) return
+    const showTop = () => {
+      touched.current = true
+      setOpening(false)
+    }
+    // A reader who scrolls is at work already, and one on a slow line gets the page without its list.
+    const unlisten = onPageScroll(() => pageScrollTop() > 0 && showTop())
+    const timer = window.setTimeout(showTop, OPENING_MS)
+    return () => {
+      unlisten()
+      window.clearTimeout(timer)
+    }
+  }, [opening])
   useLayoutEffect(() => {
     if (!openingKnown || !chapterTbody || going !== null) return
     if (opened.current) {
@@ -231,18 +263,31 @@ export function useChapterPlace(page: SeriesPage, picks: ChapterPicks, list: Cha
       restored: touched.current,
     })
     const index = rowOfChapter(latest.current.rows, next)
-    if (index === null) return
+    if (index === null) {
+      setOpening(false)
+      return
+    }
     whenTabShown(chapterTbody, () => {
+      // Below what is pinned: on a phone the toolbar and a volume's heading reach further down than that.
+      const put = () => putRowAt(index, () => Math.max(pageViewportHeight() / 3, listTop(latest.current.rows[index]) + 8))
       const open = () => {
         const top = chapterTbody.getBoundingClientRect().top + placesRef.current.offsetOf(index)
         // The row and one after it.
-        if (top < pageViewportHeight() - 160) return
-        // Below what is pinned: on a phone the toolbar and a volume's heading reach further down than that.
-        putRowAt(index, () => Math.max(pageViewportHeight() / 3, listTop(latest.current.rows[index]) + 8))
+        if (top >= pageViewportHeight() - 160) put()
       }
       open()
       // The page bar takes a tab chosen in it to its start after this, and before it is painted.
-      queueMicrotask(() => flushSync(open))
+      queueMicrotask(() => {
+        flushSync(open)
+        if (!opening) return
+        // The placeholder gives way to a page that no longer moves: the bar stands there, and the rows
+        // around the place are drawn and measured.
+        if (pageScrollTop() > 0) {
+          chapterTbody.closest('.surface-frame')?.dispatchEvent(new Event(PAGE_PLACED))
+          for (let i = 0; i < SETTLE_FRAMES; i++) flushSync(put)
+        }
+        flushSync(() => setOpening(false))
+      })
     })
     // Once per table body: what it reads may change without opening it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -450,6 +495,7 @@ export function useChapterPlace(page: SeriesPage, picks: ChapterPicks, list: Cha
   }
 
   return {
+    opening,
     shownRows,
     chapterRowsLoading,
     holdPlace,

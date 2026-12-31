@@ -10,7 +10,7 @@ import { onScrollRestored } from '../../lib/navHistory'
 import { pageTopEdge } from '../../lib/pageEdges'
 import { goToOnPage, onPageScroll, pageScroller } from '../../lib/pageScroll'
 import { scrollBehavior } from '../../lib/scrollBehavior'
-import { LOADING, TAB_SHOWN } from '../../lib/tabStage'
+import { LOADING, PAGE_PLACED, TAB_SHOWN } from '../../lib/tabStage'
 import { Tooltip } from './Tooltip'
 
 export interface PageBarTab {
@@ -160,12 +160,16 @@ export function PageBar({
     })
     const stopRestored = onScrollRestored(showStill)
     const stopScroll = onPageScroll(look)
+    const frame = bar.closest('.surface-frame')
+    const onPlaced = () => flushSync(showStill)
+    frame?.addEventListener(PAGE_PLACED, onPlaced)
     return () => {
       gone = true
       observer?.disconnect()
       resize?.disconnect()
       stopRestored()
       stopScroll()
+      frame?.removeEventListener(PAGE_PLACED, onPlaced)
     }
   }, [watch])
 
