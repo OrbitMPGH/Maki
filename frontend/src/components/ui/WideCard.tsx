@@ -74,6 +74,18 @@ export function StatusKicker({ status }: { status: string }) {
   )
 }
 
+/** The status as its sign alone, for the small line of a card that says something else first. */
+function StatusSign({ status }: { status: string }) {
+  const label = useLabel()
+  if (!status || status === 'Unknown') return null
+  const { Icon, color, label: name } = seriesStatusVisual(status)
+  return (
+    <span className="wide-card-sign" role="img" aria-label={label(name)}>
+      <Icon size={14} color={statusColor(color)} aria-hidden />
+    </span>
+  )
+}
+
 /** The foot of a card for a series in the library. */
 export function ReadFoot({ read, readable }: { read: number; readable: number }) {
   return (
@@ -142,7 +154,9 @@ export function CatalogueWideCard({
       }
       foot={
         <div className="wide-card-foot">
-          <span>
+          <span className="wide-card-facts">
+            {offer && item.rating != null && <ScoreInline score={item.rating} />}
+            {offer && <StatusSign status={item.status} />}
             {year}
             {year && totalChapters ? ' · ' : null}
             {totalChapters ? <Trans>{totalChapters} ch.</Trans> : null}
