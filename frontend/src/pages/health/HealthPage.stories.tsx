@@ -197,7 +197,8 @@ export const ScheduledJobsOnPhone: Story = {
     await waitFor(() => expect(run.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth))
     await expect(within(row).getByText(/^in /)).toBeVisible()
     await userEvent.click(run)
-    await expect(await within(row.ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
+    // It waits behind the sheet for a moment, then stands above it.
+    await waitFor(() => expect(within(row.ownerDocument.body).getByText('Started Housekeeping')).toBeVisible())
   },
 }
 
