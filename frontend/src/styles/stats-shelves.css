@@ -135,7 +135,30 @@
     grid-row: span 2;
   }
 }
-/* Four on a phone leave no room for a name: the cover is the name, and a screen reader still gets it. */
+/* Four on a phone leave no room for a name on the cover, so it stands under it. */
+.what-read-barely > li {
+  container-type: inline-size;
+}
+.what-read-name {
+  display: none;
+}
+@container (max-width: 6.75rem) {
+  .what-read-name {
+    display: -webkit-box;
+    overflow: hidden;
+    margin-top: 6px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: var(--ink-2);
+    font-size: var(--type-label);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .what-read-name > a {
+    color: inherit;
+    text-decoration: none;
+  }
+}
 @container (max-width: 5.5rem) {
   .what-read-barely .cover-title {
     position: absolute;
