@@ -293,6 +293,7 @@
     display: -webkit-box;
     max-width: 100%;
     font-size: var(--type-badge);
+    font-weight: var(--fw-regular);
     line-height: 1.15;
     text-align: center;
     white-space: normal;
@@ -311,6 +312,7 @@
   .selection-bar-count {
     display: block;
     max-width: 7rem;
+    font-size: var(--type-meta);
     white-space: normal;
     line-height: var(--mantine-line-height-xs);
   }
@@ -328,6 +330,7 @@
   .selection-bar-all > .selection-bar-button[data-text] {
     min-width: 0;
     padding-inline: 8px;
+    font-size: var(--type-meta);
     line-height: var(--mantine-line-height-xs);
     text-align: start;
     white-space: normal;
