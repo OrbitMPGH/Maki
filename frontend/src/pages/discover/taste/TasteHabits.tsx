@@ -246,7 +246,7 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
       {formats && <FormatSwitch formats={formats} value={format} onChange={setFormat} />}
 
       {hasLists && (
-        <div className="taste-trios">
+        <div className="taste-trios" data-single={savoured.length === 0 || devoured.length === 0 || undefined}>
           <CoverTrio title={t`You slow down for`} icon={IconClock} items={savoured} />
           <CoverTrio title={t`You tear through`} icon={IconLightning} items={devoured} />
         </div>

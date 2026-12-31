@@ -598,6 +598,13 @@ a:focus-visible > .taste-cover {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+/* Nothing on the other side: the whole width, and larger covers when there are only a few. */
+.taste-trios[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.taste-trios[data-single] .taste-trio-covers {
+  grid-template-columns: repeat(auto-fit, minmax(76px, 140px));
+}
 .taste-trio-item {
   display: flex;
   flex-direction: column;

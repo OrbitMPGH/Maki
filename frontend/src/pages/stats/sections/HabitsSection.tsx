@@ -45,13 +45,16 @@ function HabitsSkeleton() {
 }
 
 /** The series read clearly slower, or clearly faster, than usual for their format. */
+/** Three rows a panel: a side without the other has more, for Your taste. */
+const PACE_ROWS = 3
+
 function PacePanel({ icon, title, items }: { icon: Icon; title: string; items: BehaviourSeries[] }) {
   const { t } = useLingui()
   return (
     <Panel p="md">
       <PanelTitle icon={icon}>{title}</PanelTitle>
       <ul className="stats-rows">
-        {items.map((item) => (
+        {items.slice(0, PACE_ROWS).map((item) => (
           <li key={item.seriesId} className="stats-row">
             <SeriesLine
               size="sm"
