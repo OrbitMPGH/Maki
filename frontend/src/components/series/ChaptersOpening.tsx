@@ -3,7 +3,8 @@ import { Skeleton } from '@mantine/core'
 import { Panel } from '../ui/Panel'
 import { Thumb } from '../ui/Thumb'
 
-const ROWS = 14
+/** Enough for a tall window. What doesn't fit is cut off. */
+const ROWS = 28
 
 /**
  * Stands in for the series page while a link to its chapters works out where the list opens: the page bar,

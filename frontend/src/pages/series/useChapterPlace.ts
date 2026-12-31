@@ -40,7 +40,7 @@ type Going =
   | { to: 'place'; place: Place }
   /** Back to the first row, if the list is scrolled past it. */
   | { to: 'start' }
-  /** To the first row, wherever the page is. */
+  /** To the first wanted chapter that shows, or the first row, wherever the page is. */
   | { to: 'first' }
 
 const firstChapter = (row: RenderedRow) =>
@@ -481,7 +481,7 @@ export function useChapterPlace(
     const place = going.to === 'place' ? going.place : null
     const index = rowOfChapter(shownRows, place?.id)
     whenTabShown(chapterTbody, () => {
-      if (going.to === 'first') goToRow(0)
+      if (going.to === 'first') goToRow(Math.max(0, shownRows.findIndex((row) => row.kind === 'chapter' && row.chapter.wanted)))
       else if (place && index !== null) putRowAt(index, () => listTop(shownRows[index]) - place.into)
       else if (chapterTable && chapterTable.getBoundingClientRect().top < listTop(shownRows[0])) goToRow(0)
     })

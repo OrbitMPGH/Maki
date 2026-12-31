@@ -41,7 +41,7 @@ export const Default: Story = {
     await expect(within(cards[2]).getByRole('button', { name: /^Add / })).toBeEnabled()
     // What can be added says how it is rated and whether it is finished.
     await expect(cards[2].querySelector('.wide-card-facts .score-inline')).toBeVisible()
-    await expect(within(cards[2]).getByRole('img', { name: /Completed|Ongoing|Hiatus|Cancelled/ })).toBeVisible()
+    await expect(within(cards[2]).getByRole('img', { name: /completed|ongoing|hiatus|cancelled/i })).toBeVisible()
   },
 }
 
