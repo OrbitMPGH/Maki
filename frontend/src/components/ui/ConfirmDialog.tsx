@@ -146,8 +146,11 @@ export function ConfirmDialog({
   children?: ReactNode
   /** Left of the buttons in the footer, e.g. a count or what still has to be done. */
   status?: ReactNode
-  /** The gentler way out, a quiet button at the left of the footer. With a `status` it follows that text, above the buttons. */
-  alternative?: { label: ReactNode; onClick: () => void; loading?: boolean }
+  /**
+   * The gentler way out, at the left of the footer. `note` says in half a sentence how it differs. With a
+   * `status` it follows that text, above the buttons.
+   */
+  alternative?: { label: ReactNode; note?: ReactNode; onClick: () => void; loading?: boolean }
   confirmLabel: ReactNode
   cancelLabel?: ReactNode
   onConfirm: () => void
@@ -171,16 +174,20 @@ export function ConfirmDialog({
     ) : (
       context || description
     )
+  const noteId = useId()
   const alternativeButton = alternative && (
-    <Button
-      className="confirm-alternative"
-      variant="subtle"
-      loading={alternative.loading}
-      disabled={loading}
-      onClick={alternative.onClick}
-    >
-      {alternative.label}
-    </Button>
+    <div className="confirm-alternative">
+      <Button
+        variant="default"
+        loading={alternative.loading}
+        disabled={loading}
+        onClick={alternative.onClick}
+        aria-describedby={alternative.note ? noteId : undefined}
+      >
+        {alternative.label}
+      </Button>
+      {alternative.note && <span id={noteId}>{alternative.note}</span>}
+    </div>
   )
 
   return (

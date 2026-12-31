@@ -13279,9 +13279,13 @@ button.import-plan-folder-head:hover {
 .modal-footer-status:has(> .confirm-alternative) {
   flex-basis: auto;
 }
-/* Its words line up with the text above, the hover ground reaching into the padding. */
 .confirm-alternative {
-  margin-inline: calc(var(--button-padding-x) * -1);
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+.confirm-alternative > .mantine-Button-root {
+  flex: none;
 }
 .confirm-footer-both {
   display: flex;
