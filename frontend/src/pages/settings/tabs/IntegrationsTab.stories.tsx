@@ -49,7 +49,7 @@ export const AllSetUp: Story = {
     await rowOf(canvas, /^Suwayomi.*Connected/)
     await rowOf(canvas, /^AniList Signed in as rin_reads.*Last sync.*Connected/)
     await rowOf(canvas, /^Send updates Every 30 minutes/)
-    await rowOf(canvas, /^Import lists 1 waits for a decision On, every hour/)
+    await rowOf(canvas, /^Import lists 1 waits for a decision ?On, every hour/)
     await rowOf(canvas, /^Phone alerts.*Couldn't send/)
     // No address or key on a closed row.
     await expect(canvasElement.innerText).not.toMatch(/192\.168|suwayomi:4567|kavita-example-key/)
@@ -82,7 +82,7 @@ export const NothingSetUp: Story = {
     await rowOf(canvas, /^Kavita.*Not set up/)
     await rowOf(canvas, /^Suwayomi.*Not set up/)
     await rowOf(canvas, /^AniList.*Needs a client ID/)
-    await rowOf(canvas, /^Import lists 1 waits for a decision Off/)
+    await rowOf(canvas, /^Import lists 1 waits for a decision ?Off/)
     await expect(await canvas.findByText('No connections yet')).toBeVisible()
   },
 }
@@ -153,7 +153,7 @@ export const Member: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Trackers' })).toBeVisible()
     await rowOf(canvas, /^Send updates Only series you have read/)
-    await rowOf(canvas, /^Import lists 1 waits for a decision From 1 tracker/)
+    await rowOf(canvas, /^Import lists 1 waits for a decision ?From 1 tracker/)
     await expect(canvas.queryByRole('heading', { name: 'Reading apps' })).toBeNull()
   },
 }

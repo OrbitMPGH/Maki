@@ -182,6 +182,7 @@ function Row({ row, list, details }: { row: SeriesFilesRow; list: FilesTabState;
             plural(total, { one: `${listed} of # file`, other: `${listed} of # files` }),
             noSource && t`No enabled source`,
           ]}
+          metaLines={2}
         />
         <ul className="health-series-kinds">
           {groups.slice(0, KINDS).map(({ group, count }) => {

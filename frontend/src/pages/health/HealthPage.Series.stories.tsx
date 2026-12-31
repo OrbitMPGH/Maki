@@ -67,10 +67,9 @@ export const SomeAreLeftOut: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Download 11 again' }))
     await expect(await canvas.findByText('Requested 9 replacements')).toBeVisible()
     await expect(canvas.getByText('2 files: A replacement for this file is already under way.')).toBeVisible()
-    const path = canvas.getByText(/Ch\.41\.cbz$/)
-    await expect(path).not.toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Show files' }))
-    await waitFor(() => expect(path).toBeVisible())
+    await expect(canvas.queryByText(/Ch\.41\.cbz$/)).toBeNull()
+    await userEvent.click(canvas.getAllByRole('button', { name: 'Show files' })[0])
+    await expect(await canvas.findByText(/Ch\.41\.cbz$/)).toBeVisible()
   },
 }
 

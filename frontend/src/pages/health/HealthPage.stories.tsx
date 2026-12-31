@@ -110,7 +110,7 @@ export const Phone: Story = {
     await expect(library).not.toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: '6 areas are fine' }))
     await waitFor(() => expect(library).toBeVisible())
-    await expect(library).toHaveAccessibleName('Library Fine 214 series, Open library')
+    await expect(library).toHaveAccessibleName(/^Library Fine 214 series ?, Open library$/)
     await waitFor(() => expect(library.getBoundingClientRect().height).toBeGreaterThanOrEqual(44))
     await expect(library.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
     await userEvent.click(canvas.getByRole('button', { name: 'More actions' }))
@@ -125,8 +125,8 @@ export const PhoneWithTrouble: Story = {
   globals: { viewport: { value: 'mobile2', isRotated: false } },
   parameters: { msw: hidingHandlers(needsChecks, needsEntries, []) },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const storage = await canvas.findByRole('button', { name: /^Storage Broken .*, Show checks$/ })
-    await expect(canvas.getByRole('button', { name: /^Files Look 12 files with a problem, Show files$/ })).toBeVisible()
+    const storage = await canvas.findByRole('button', { name: /^Storage Broken .* ?, Show checks$/ })
+    await expect(canvas.getByRole('button', { name: /^Files Look 12 files with a problem ?, Show files$/ })).toBeVisible()
     await expect(canvas.getByRole('button', { name: '2 areas are fine' })).toHaveAttribute('aria-expanded', 'false')
     const row = canvasElement.querySelector('.needs-row') as HTMLElement
     await expect(row.getBoundingClientRect().top).toBeLessThan(600)
