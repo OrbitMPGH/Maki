@@ -164,7 +164,7 @@ const inFirst = (order: number[], taken: Map<number, number>) => [
 function Picker({ rows, foot, onClose }: { rows: CatchUpRow[]; foot: string; onClose: () => void }) {
   const { t } = useLingui()
   const amounts = useMemo(() => amountsFor(rows), [rows])
-  const [amount, setAmount] = useState(() => defaultAmount(amounts, keptAmount()))
+  const [amount, setAmount] = useState(() => defaultAmount(rows, keptAmount()))
   const fill = useMemo(() => fillRows(rows, amount), [rows, amount])
   const [order, setOrder] = useState(() => inFirst(rows.map((r) => r.id), fill))
   // What was ticked by hand, over what the time picked.

@@ -47,9 +47,22 @@ it('counts chapters where there is no pace', () => {
 it('offers everything new only when something is', () => {
   expect(amountsFor(rows(...list))).toEqual(['15', '30', '60', 'new'])
   expect(amountsFor(rows(list[3]))).toEqual(['15', '30', '60'])
-  expect(defaultAmount(['15', '30', '60', 'new'], null)).toBe('new')
-  expect(defaultAmount(['15', '30', '60', 'new'], '15')).toBe('15')
-  expect(defaultAmount(['15', '30', '60'], 'new')).toBe('30')
+})
+
+it('begins with half an hour, or with everything new when that takes less', () => {
+  expect(defaultAmount(rows(series(1, 'new', [9, 9]), series(2, 'new', [6])), null)).toBe('new')
+  expect(defaultAmount(rows(series(1, 'new', [10, 10, 10])), null)).toBe('new')
+  expect(defaultAmount(rows(series(1, 'new', [10, 10, 11])), null)).toBe('30')
+  expect(defaultAmount(rows(list[3]), null)).toBe('30')
+  // Without a pace for every new chapter nobody knows how long they take.
+  expect(defaultAmount(rows(series(1, 'new', [5, null])), null)).toBe('30')
+  expect(defaultAmount(rows(series(1, 'new', [null, null])), null)).toBe('new')
+  expect(defaultAmount(rows(series(1, 'new', Array(6).fill(null))), null)).toBe('c5')
+})
+
+it('keeps the last choice while it is still offered', () => {
+  expect(defaultAmount(rows(...list), '15')).toBe('15')
+  expect(defaultAmount(rows(list[3]), 'new')).toBe('30')
 })
 
 it('works out the whole chapter from the time for its rest', () => {

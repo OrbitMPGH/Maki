@@ -661,10 +661,16 @@
     display: none;
   }
 }
+/* No taller than the room beside its button (the popover sets that): only the list gives way. */
+.catch-up-dropdown {
+  display: flex;
+  flex-direction: column;
+}
 .catch-up {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
 }
 .catch-up-title {
   margin: 0;
@@ -679,7 +685,9 @@
 }
 .catch-up-list {
   position: relative;
-  max-height: min(340px, 46dvh);
+  flex: 0 1 auto;
+  min-height: 60px;
+  max-height: 340px;
   margin-inline: -6px;
   overflow-x: hidden;
   overflow-y: auto;

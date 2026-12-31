@@ -7,6 +7,7 @@ import type { HomeCatchUp } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
 import { IconClock } from '../../lib/icons'
 import { useConnectivity } from '../../lib/connectivity'
+import { pageViewportHeight } from '../../lib/pageScroll'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { askedOf, bindSitting, countLeft, endOldSitting, getSitting, leftIn, reconcileSitting, secondsOf, useSitting } from '../../lib/sitting'
@@ -14,6 +15,16 @@ import { lengthText, minutesOf } from '../../lib/sittingText'
 import { LazyBoundary } from '../LazyOverlay'
 import { SkeletonRows } from '../ui/ListState'
 import { Sheet } from '../ui/Sheet'
+
+/** As tall as the panel gets, with its list full. */
+const PANEL_HEIGHT = 540
+
+/** Below the button, unless the panel needs more room than that and there is more above. */
+function roomierSide(button: HTMLElement): 'top-end' | 'bottom-end' {
+  const { top, bottom } = button.getBoundingClientRect()
+  const below = pageViewportHeight() - bottom
+  return below < PANEL_HEIGHT && top > below ? 'top-end' : 'bottom-end'
+}
 
 const CatchUpPanel = retryableLazy(() => import('./CatchUpPanel'))
 
@@ -30,6 +41,7 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
   // What the panel shows is settled as it opens: starting a list must not swap it on the way out.
   const [opened, setOpened] = useState<'left' | 'list' | null>(null)
   const [shown, setShown] = useState<'left' | 'list'>('list')
+  const [side, setSide] = useState<'top-end' | 'bottom-end'>('bottom-end')
   if (opened !== null && opened !== shown) setShown(opened)
   const left = countLeft(sitting)
 
@@ -74,7 +86,10 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
       aria-expanded={opened !== null}
       onPointerEnter={CatchUpPanel.preload}
       onFocus={CatchUpPanel.preload}
-      onClick={() => setOpened(opened === null ? (left > 0 ? 'left' : 'list') : null)}
+      onClick={(e) => {
+        if (opened === null) setSide(roomierSide(e.currentTarget))
+        setOpened(opened === null ? (left > 0 ? 'left' : 'list') : null)
+      }}
     >
       {label}
       {seconds !== null && <span className="catch-up-time">{t`about ${length}`}</span>}
@@ -104,9 +119,17 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
     )
   }
   return (
-    <Popover width={400} position="bottom-end" withArrow trapFocus opened={opened !== null} onChange={(open) => !open && close()}>
+    <Popover
+      width={400}
+      position={side}
+      middlewares={{ flip: { fallbackStrategy: 'bestFit' }, shift: true, size: { padding: 12 } }}
+      withArrow
+      trapFocus
+      opened={opened !== null}
+      onChange={(open) => !open && close()}
+    >
       <Popover.Target>{button}</Popover.Target>
-      <Popover.Dropdown p="sm" aria-labelledby={undefined} aria-label={title}>
+      <Popover.Dropdown className="catch-up-dropdown" p="sm" aria-labelledby={undefined} aria-label={title}>
         {panel}
       </Popover.Dropdown>
     </Popover>
