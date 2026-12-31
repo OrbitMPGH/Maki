@@ -5,14 +5,15 @@ import { IconChevronDown } from '../../lib/icons'
 import { monthName } from '../../format'
 import { RANGE_OPTIONS, rangeLabel, type RangePreset } from './StatsRange'
 import { Menu } from '../../components/ui/Menu'
+import { MetaList } from '../../components/ui/MetaList'
 
 export interface StatsReaders {
   /** The reader being looked at, by user id. */
   value: string
   options: { value: string; label: string }[]
   onChange: (value: string) => void
-  /** Their name, when it is somebody else. */
-  other?: string
+  /** Their name. */
+  name?: string
 }
 
 /**
@@ -43,6 +44,7 @@ export function RangeMenu({
   const { t } = useLingui()
   const label = useLabel()
   const chosen = RANGE_OPTIONS.find((option) => option.value === preset)
+  const window = preset === 'year' || !chosen ? rangeLabel(preset, year, month) : label(chosen.label)
   const short = preset === 'year' || !chosen ? rangeLabel(preset, year, month) : label(chosen.short)
 
   const choice = (value: string, text: string, stay = false) => (
@@ -52,7 +54,11 @@ export function RangeMenu({
   )
 
   return (
-    <Menu position="bottom-end" withinPortal>
+    <Menu
+      position="bottom-end"
+      withinPortal
+      sheetTitle={<MetaList inline items={[readers?.name, window]} />}
+    >
       <Menu.Target>
         <Button
           className="stats-range-button"
@@ -64,11 +70,27 @@ export function RangeMenu({
           <VisuallyHidden>
             <Trans>Time range</Trans>{' '}
           </VisuallyHidden>
-          {readers?.other && <span className="stats-range-reader">{readers.other}</span>}
+          {readers?.name && <span className="stats-range-reader">{readers.name}</span>}
           <span>{short}</span>
         </Button>
       </Menu.Target>
       <Menu.Dropdown className="stats-range-menu">
+        {readers && (
+          <>
+            <Menu.Label>
+              <Trans>Reader</Trans>
+            </Menu.Label>
+            <div role="group" aria-label={t`Reader`}>
+              <Menu.RadioGroup value={readers.value} onChange={readers.onChange}>
+                {readers.options.map((r) => choice(r.value, r.label))}
+              </Menu.RadioGroup>
+            </div>
+            <Menu.Divider />
+            <Menu.Label>
+              <Trans>Time range</Trans>
+            </Menu.Label>
+          </>
+        )}
         <div role="group" aria-label={t`Time range`}>
           <Menu.RadioGroup value={preset} onChange={(next) => onPresetChange(next as RangePreset)}>
             {/* Year asks which one, right below. */}
@@ -97,19 +119,6 @@ export function RangeMenu({
               >
                 {choice('all', t`Whole year`)}
                 {Array.from({ length: 12 }, (_, i) => choice(String(i + 1), monthName(i + 1)))}
-              </Menu.RadioGroup>
-            </div>
-          </>
-        )}
-        {readers && (
-          <>
-            <Menu.Divider />
-            <Menu.Label>
-              <Trans>Reader</Trans>
-            </Menu.Label>
-            <div role="group" aria-label={t`Reader`}>
-              <Menu.RadioGroup value={readers.value} onChange={readers.onChange}>
-                {readers.options.map((r) => choice(r.value, r.label))}
               </Menu.RadioGroup>
             </div>
           </>
