@@ -1441,8 +1441,9 @@ body::selection { background: var(--brand-glow); }
 }
 /* What stands at the top of a page: the app header, and the page bar on a page that has one. Everything
    pinned in a page, and every place a page scrolls to, reads this. It belongs to the page and stays the
-   same while scrolling, whether the bar shows or not. Registered so that script reads pixels
-   (pageTopEdge in lib/pageEdges.ts). */
+   same while scrolling, whether the bar shows or not, since a change restyles everything in the page. The
+   chapter list's toolbar and headings move up on their own while there is no bar (`data-bar-shown`).
+   Registered so that script reads pixels (pageTopEdge in lib/pageEdges.ts). */
 @property --page-top-edge {
   syntax: '<length>';
   inherits: true;
@@ -12779,6 +12780,10 @@ button.import-plan-folder-head:hover {
   padding-block: 12px;
   margin-block: -12px;
   background: var(--app-bg);
+}
+/* The bar's room is only kept while the bar is there, so rows never show through above the toolbar. */
+.surface-frame[data-page-bar]:not([data-bar-shown]) .series-detail-chapter-head[data-sticky] {
+  top: var(--app-shell-header-offset, 0px);
 }
 .series-detail-chapter-table {
   overflow: clip;

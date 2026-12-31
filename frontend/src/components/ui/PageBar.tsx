@@ -8,7 +8,7 @@ import { IconSearch } from '../../lib/icons'
 import { afterPaint } from '../../lib/afterPaint'
 import { onScrollRestored } from '../../lib/navHistory'
 import { pageTopEdge } from '../../lib/pageEdges'
-import { goToOnPage, pageScroller } from '../../lib/pageScroll'
+import { goToOnPage, onPageScroll, pageScroller } from '../../lib/pageScroll'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { LOADING, TAB_SHOWN } from '../../lib/tabStage'
 import { Tooltip } from './Tooltip'
@@ -23,6 +23,9 @@ export interface PageBarTab {
 
 /** The open one among the page's own tabs, or among chips that stand in for them. */
 const OWN_TAB = '[role="tab"][aria-selected="true"], [aria-pressed="true"]'
+
+/** On the page's frame while the bar stands there. */
+const BAR_SHOWN = 'data-bar-shown'
 
 /** The page's own tabs or header have scrolled up behind the page's top edge. */
 function isAway(watched: Element, edge: number): boolean {
@@ -96,6 +99,7 @@ export function PageBar({
   const host = useRef<HTMLDivElement>(null)
   // `still`: it stands there at once, for a page opened or restored further down.
   const [state, setState] = useState({ shown: false, still: true })
+  const isShown = useRef(false)
   const going = useRef<string | null>(null)
   const held = useRef<(() => void) | null>(null)
 
@@ -103,11 +107,14 @@ export function PageBar({
     const bar = host.current
     if (!bar) return
     let edge = -1
+    let observed: HTMLElement | null = null
     let observer: IntersectionObserver | null = null
     let resize: ResizeObserver | null = null
     const show = (shown: boolean, still: boolean) => {
+      if (shown === isShown.current) return
+      isShown.current = shown
       if (!shown && watch.current && bar.contains(document.activeElement)) focusOwn(watch.current)
-      setState((now) => (now.shown === shown ? now : { shown, still }))
+      setState({ shown, still })
     }
     const showStill = () => {
       if (watch.current) show(isAway(watch.current, pageTopEdge(bar)), true)
@@ -115,8 +122,11 @@ export function PageBar({
     const place = () => {
       const watched = watch.current
       const next = pageTopEdge(bar)
-      if (!watched || next === edge) return
+      if (!watched || (next === edge && watched === observed)) return
       edge = next
+      if (observed && observed !== watched) resize?.unobserve(observed)
+      observed = watched
+      resize?.observe(watched)
       observer?.disconnect()
       observer = new IntersectionObserver(
         (entries) => show(!entries[entries.length - 1].isIntersecting && isAway(watched, edge), false),
@@ -125,25 +135,47 @@ export function PageBar({
       )
       observer.observe(watched)
     }
+    // The observer only speaks when the watched element crosses the edge. Coming back to a page, or a
+    // search that shortens the list, can move it across without that, and the bar's place stayed empty.
+    const look = () => {
+      if (watch.current !== observed) place()
+      if (!observed || observed.offsetHeight === 0) return
+      const away = isAway(observed, edge)
+      // At once, so that no frame is painted with the place empty.
+      if (away !== isShown.current) flushSync(() => show(away, false))
+    }
     // The bar comes before the element it watches, whose ref is only set later in this same commit.
     // A microtask runs after that and before the page is painted.
     let gone = false
     queueMicrotask(() => {
       if (gone) return
       flushSync(showStill)
-      place()
       // The edge moves with the window's width and with a phone's safe area.
-      resize = new ResizeObserver(place)
+      resize = new ResizeObserver(() => {
+        place()
+        look()
+      })
       resize.observe(bar)
+      place()
     })
     const stopRestored = onScrollRestored(showStill)
+    const stopScroll = onPageScroll(look)
     return () => {
       gone = true
       observer?.disconnect()
       resize?.disconnect()
       stopRestored()
+      stopScroll()
     }
   }, [watch])
+
+  // For what is pinned under the bar: with no bar there is no room to keep for it.
+  useLayoutEffect(() => {
+    const frame = host.current?.closest('.surface-frame')
+    if (!frame) return
+    frame.toggleAttribute(BAR_SHOWN, state.shown)
+    return () => frame.removeAttribute(BAR_SHOWN)
+  }, [state.shown])
 
   const contentStart = () => {
     const own = watch.current?.querySelector(OWN_TAB)
