@@ -7087,6 +7087,13 @@ button.tag-chip.site-chip:hover {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
+  /* The count of a search starts the line that ends with the view buttons. */
+  .filter-bar[data-end] .filter-bar-end:has(> .catalogue-results-count) {
+    flex: 1 1 100%;
+  }
+  .filter-bar-end > .catalogue-results-count {
+    margin-inline-end: auto;
+  }
 }
 /* A long value ellipsizes inside the row instead of running under the end icons. */
 .filter-bar-row > .filter-bar-button {
@@ -12617,18 +12624,26 @@ button.import-plan-folder-head:hover {
   width: 100%;
   opacity: 0.6;
 }
-/* Phone: the selector takes the field's first row and its segments share it. */
+/* Phone: the field has the row to itself, and the selector stands under it. */
 @media (max-width: 47.9375em) {
-  .catalogue-search-main {
-    flex-wrap: wrap;
+  .catalogue-search {
+    margin-bottom: 8px;
   }
   .catalogue-search-modes {
-    flex: 1 0 100%;
-    margin: 0 0 4px -7px;
+    width: fit-content;
+    margin-bottom: var(--mantine-spacing-sm);
+    border: 1px solid var(--border);
   }
   .catalogue-search-mode-option {
-    flex: 1 1 0;
-    height: 34px;
+    position: relative;
+    height: 30px;
+    padding-inline: 16px;
+  }
+  /* Taller for a finger than it is drawn. */
+  .catalogue-search-mode-option::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
   }
 }
 .describe-tropes-label {
