@@ -1,5 +1,5 @@
-import { useImperativeHandle, useState, type FormEvent, type Ref, type RefObject } from 'react'
-import { Badge, Button, NumberInput, Stack, Text, Textarea } from '@mantine/core'
+import { useId, useImperativeHandle, useState, type FormEvent, type Ref, type RefObject } from 'react'
+import { Badge, Button, Collapse, NumberInput, Stack, Text, Textarea, UnstyledButton } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -20,12 +20,14 @@ import { MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '../../components/s
 import { Callout } from '../../components/ui/Callout'
 import { DrillPanes } from '../../components/ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
+import { MetaList } from '../../components/ui/MetaList'
 import { PendingLabel } from '../../components/ui/PendingLabel'
 import { okButtonVars } from '../../components/ui/status'
 import { formatNumber } from '../../format'
 import { useLabel } from '../../i18n-context'
-import { IconBell, IconCheck, IconFolder, IconListCheck, IconMessage2 } from '../../lib/icons'
+import { IconBell, IconCheck, IconChevronDown, IconFolder, IconListCheck, IconMessage2 } from '../../lib/icons'
 import { useShownInline } from '../../lib/inlineErrors'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { needsFolder, yesKind, type Answer } from './decide'
 import { storeRequest } from './cache'
 import { SayNo } from './SayNo'
@@ -91,6 +93,9 @@ export function DecidePanel({
   const [end, setEnd] = useState<number | ''>('')
   const [failure, setFailure] = useState<unknown>(null)
   const [busy, setBusy] = useState<Answer['kind'] | null>(null)
+  const phone = usePhoneWidth()
+  const [open, setOpen] = useState(false)
+  const rowsId = useId()
 
   const folderOf = (id: number | null | undefined) => folders?.find((folder) => folder.id === id)
   const ruled = folderOf(route.data?.rootFolderId)
@@ -132,11 +137,21 @@ export function DecidePanel({
         ? t`All ${total}`
         : chapterRangeLabel(r.chapterStart, r.chapterEnd)
 
+  const monitorLabel = MONITOR_SHORT[monitor] ? renderLabel(MONITOR_SHORT[monitor]) : monitor
+  // What waits for a choice is never behind the line.
+  const foldable = phone && !(asksFolder && !looking && !folder && !noFolders)
+
+  /** Opens the page of a row, which stays in view for the way back. */
+  const openRow = (page: Page) => {
+    setOpen(true)
+    pages.open(page)
+  }
+
   const openRange = () => {
     setStart(r.chapterStart ?? '')
     setEnd(r.chapterEnd ?? '')
     setFailure(null)
-    pages.open('range')
+    openRow('range')
   }
   useImperativeHandle(ref, () => ({ openRange }))
 
@@ -161,6 +176,7 @@ export function DecidePanel({
       } else {
         setFailure(error)
         setBusy(null)
+        setOpen(true)
         if (error instanceof ApiError && error.code === 'error.requests.changedMeanwhile') {
           void queryClient.invalidateQueries({ queryKey: ['requests'] })
         }
@@ -236,14 +252,38 @@ export function DecidePanel({
       <DrillPanes page={pages.page} depth={pages.depth} bleed={4}>
         {pages.page === 'main' && (
           <>
-            {noFolders ? (
+            {noFolders && (
               <Callout tone="warn" className="requests-problem">
                 <Trans>
                   Add a root folder first, in <Link to="/settings?tab=library&s=root-folders">Settings under Library</Link>.
                 </Trans>
               </Callout>
-            ) : (
-              asksFolder && (
+            )}
+            {foldable && (
+              <UnstyledButton
+                className="drill-row requests-defaults"
+                aria-expanded={open}
+                aria-controls={rowsId}
+                disabled={busy !== null}
+                onClick={() => setOpen(!open)}
+              >
+                <IconListCheck size={16} className="drill-row-icon" aria-hidden />
+                <span className="requests-defaults-text">
+                  <MetaList
+                    inline
+                    items={[
+                      whole && total && !(missing !== undefined && !asksFolder) ? t`All ${total} chapters` : chaptersValue,
+                      asksFolder && (looking ? folderValue : path),
+                      mode !== null && monitorLabel,
+                      note.trim(),
+                    ]}
+                  />
+                </span>
+                <IconChevronDown size={16} className="drill-row-chevron" aria-hidden />
+              </UnstyledButton>
+            )}
+            <Collapse id={rowsId} expanded={!foldable || open}>
+              {asksFolder && !noFolders && (
                 <div data-waits={(!looking && !folder) || undefined} className="requests-folder">
                   <DrillRow
                     ref={pages.rowRef('folder')}
@@ -251,37 +291,37 @@ export function DecidePanel({
                     label={<Trans>Folder</Trans>}
                     value={folderValue}
                     disabled={busy !== null || !folders}
-                    onClick={() => pages.open('folder')}
+                    onClick={() => openRow('folder')}
                   />
                 </div>
-              )
-            )}
-            <DrillRow
-              ref={pages.rowRef('range')}
-              icon={IconListCheck}
-              label={<Trans>Chapters</Trans>}
-              value={chaptersValue}
-              disabled={busy !== null}
-              onClick={openRange}
-            />
-            {asksFolder && (
+              )}
               <DrillRow
-                ref={pages.rowRef('chapters')}
-                icon={IconBell}
-                label={<Trans>New chapters</Trans>}
-                value={MONITOR_SHORT[monitor] ? renderLabel(MONITOR_SHORT[monitor]) : monitor}
+                ref={pages.rowRef('range')}
+                icon={IconListCheck}
+                label={<Trans>Chapters</Trans>}
+                value={chaptersValue}
                 disabled={busy !== null}
-                onClick={() => pages.open('chapters')}
+                onClick={openRange}
               />
-            )}
-            <DrillRow
-              ref={pages.rowRef('note')}
-              icon={IconMessage2}
-              label={<Trans>Your note</Trans>}
-              value={note.trim() || t`None`}
-              disabled={busy !== null}
-              onClick={() => pages.open('note')}
-            />
+              {asksFolder && (
+                <DrillRow
+                  ref={pages.rowRef('chapters')}
+                  icon={IconBell}
+                  label={<Trans>New chapters</Trans>}
+                  value={monitorLabel}
+                  disabled={busy !== null}
+                  onClick={() => openRow('chapters')}
+                />
+              )}
+              <DrillRow
+                ref={pages.rowRef('note')}
+                icon={IconMessage2}
+                label={<Trans>Your note</Trans>}
+                value={note.trim() || t`None`}
+                disabled={busy !== null}
+                onClick={() => openRow('note')}
+              />
+            </Collapse>
             {problem}
             <div className="requests-buttons">
               <Button

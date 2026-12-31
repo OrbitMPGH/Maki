@@ -189,6 +189,24 @@ button.requests-folded:hover {
 .requests-decide .drill-row-label {
   flex: 1 0 auto;
 }
+/* On a phone what is filled in is one line, over the rows it opens. */
+.requests-defaults-text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.requests-defaults > .drill-row-chevron {
+  transition: rotate var(--dur-base) var(--ease-move);
+}
+.requests-defaults[aria-expanded='true'] > .drill-row-chevron {
+  rotate: 180deg;
+}
 .requests-later .drill-row-label {
   flex: 1;
 }

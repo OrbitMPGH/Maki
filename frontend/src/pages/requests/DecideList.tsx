@@ -3,12 +3,13 @@ import { useLingui } from '@lingui/react/macro'
 import type { SeriesRequest } from '../../api/requests'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Reflow } from '../../components/ui/Reflow'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { useLastExit } from '../../lib/reflow'
 import { AnsweredLine } from './AnsweredLine'
 import type { Answer } from './decide'
 import { DecideCard } from './DecideCard'
 
-/** Up to this many cards show the start of their synopsis. */
+/** Up to this many cards show the start of their synopsis, unless on a phone. */
 const ROOMY = 3
 
 /** Where the focus goes once the card of `id` has folded, or is back. */
@@ -55,7 +56,8 @@ export function DecideList({
   const { t } = useLingui()
   const root = useRef<HTMLDivElement>(null)
   // As it was on arrival, so no text folds away under the reader.
-  const [folded] = useState(items.length > ROOMY)
+  const phone = usePhoneWidth()
+  const [folded] = useState(phone || items.length > ROOMY)
   const standing = useLastExit(items.length)
 
   useLayoutEffect(() => {

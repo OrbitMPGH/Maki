@@ -41,6 +41,39 @@ export const OnePress: Story = {
   },
 }
 
+const phone = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+}
+
+/** On a phone what is filled in is one line, and a press opens it to change it. */
+export const OneLineOnAPhone: Story = {
+  ...phone,
+  parameters: { ...phone.parameters, msw: [routed] },
+  play: async ({ canvas, userEvent }) => {
+    const card = await cardOf(canvas, FERRY)
+    const line = await card.findByRole('button', { name: /^All 220 chapters/ })
+    await expect(line).toHaveAttribute('aria-expanded', 'false')
+    await expect(card.getByText('Your note')).not.toBeVisible()
+    await userEvent.click(line)
+    await waitFor(() => expect(card.getByText('Your note')).toBeVisible())
+    await userEvent.click(card.getByText('Your note'))
+    await userEvent.type(await card.findByRole('textbox', { name: 'Your note' }), 'Enjoy')
+    await userEvent.click(card.getByRole('button', { name: /Your note/ }))
+    await expect(await card.findByText('Enjoy')).toBeVisible()
+  },
+}
+
+/** A folder nobody has chosen yet stands open. */
+export const FolderWaitsOnAPhone: Story = {
+  ...phone,
+  play: async ({ canvas }) => {
+    const card = await cardOf(canvas, FERRY)
+    await expect(await card.findByText('Choose a folder')).toBeVisible()
+    await expect(card.queryByRole('button', { name: /^All 220 chapters/ })).toBeNull()
+  },
+}
+
 export const FolderWaits: Story = {
   play: async ({ canvas, userEvent }) => {
     const card = await cardOf(canvas, FERRY)
@@ -208,6 +241,9 @@ export const DoneTab: Story = {
     await userEvent.click(await canvas.findByRole('tab', { name: /^Done/ }))
     await expect(await canvas.findByText('Kept Lantern')).toBeVisible()
     await expect(canvas.getByText('Not available from any enabled source')).toBeVisible()
+    await expect(canvas.getAllByText('Approved')[0]).toBeVisible()
+    await expect(canvas.getAllByText('Rejected')[0]).toBeVisible()
+    await expect(canvas.queryByText(/^Rejected by/)).toBeNull()
   },
 }
 
