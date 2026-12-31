@@ -21,7 +21,9 @@ import {
   IconStarFilled,
 } from '../../lib/icons'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { cleanSynopsis } from '../../lib/synopsis'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { TagChip } from '../ui/TagChip'
 import { seriesStatusVisual, statusToken } from '../ui/status'
 import { useShortlistToggle } from './shortlistActions'
 import { weeklyReasonText } from './weeklyReason'
@@ -174,7 +176,7 @@ export function WeeklySwipe({
       {/* All of them stand in one cell, so the box is as tall as the tallest and nothing below it moves. */}
       <div className="weekly-words">
         {picks.map((p, i) => (
-          <Words key={p.item.providerId} pick={p} shown={i === selected} />
+          <Words key={p.item.providerId} pick={p} shown={i === selected} onDetails={() => onOpen(i)} />
         ))}
       </div>
       <Actions
@@ -237,11 +239,13 @@ function Face({
   )
 }
 
-function Words({ pick, shown }: { pick: WeeklyPick; shown: boolean }) {
+function Words({ pick, shown, onDetails }: { pick: WeeklyPick; shown: boolean; onDetails: () => void }) {
   const label = useLabel()
   const { item } = pick
   const status = seriesStatusVisual(item.status)
   const chapters = item.totalChapters
+  const author = pick.authors[0]
+  const synopsis = cleanSynopsis(item.description)
   return (
     <div className="weekly-word" data-shown={shown || undefined} inert={!shown}>
       <div className="weekly-why">
@@ -251,8 +255,11 @@ function Words({ pick, shown }: { pick: WeeklyPick; shown: boolean }) {
         </span>
       </div>
       <h3 className="weekly-title" title={item.title}>
-        {item.title}
+        <button type="button" onClick={onDetails}>
+          {item.title}
+        </button>
       </h3>
+      {author && <span className="weekly-author">{author}</span>}
       <div className="weekly-meta">
         {item.rating != null && (
           <span className="weekly-score">
@@ -272,6 +279,17 @@ function Words({ pick, shown }: { pick: WeeklyPick; shown: boolean }) {
           </span>
         ) : null}
       </div>
+      {synopsis ? (
+        <p className="weekly-blurb">{synopsis}</p>
+      ) : pick.genres.length > 0 ? (
+        <div className="weekly-chips">
+          {pick.genres.slice(0, 3).map((g) => (
+            <TagChip key={g} size="sm">
+              {g}
+            </TagChip>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -331,9 +349,12 @@ function Actions({
           </span>
         </ActionIcon>
       )}
-      <ActionIcon variant="default" aria-label={t`Details`} onClick={onDetails}>
-        <IconInfoCircle size={18} />
-      </ActionIcon>
+      {/* For a pick that isn't owned the main button opens them. */}
+      {ownedId != null && (
+        <ActionIcon variant="default" aria-label={t`Details`} onClick={onDetails}>
+          <IconInfoCircle size={18} />
+        </ActionIcon>
+      )}
     </div>
   )
 }

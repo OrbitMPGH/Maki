@@ -3,7 +3,7 @@ import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Button, SimpleGrid, Skeleton, Stack } from '@mantine/core'
+import { ActionIcon, Button, SimpleGrid, Skeleton, Stack } from '@mantine/core'
 import {
   IconAdjustmentsHorizontal,
   IconAffiliate,
@@ -53,6 +53,7 @@ import { useLeads } from '../../components/discover/useLeads'
 import { LazyDiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { LuckyButton } from '../../components/LuckyButton'
 import { pickRandom } from '../../lib/lucky'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { EngineCard, engineReason, rowReason, useSeedCover, RecommendationRow } from '../../components/ui/DiscoverRail'
 import { NextPageSkeleton, PosterSkeletons } from '../../components/PosterSkeletons'
 import { useTermFilters } from '../../components/CatalogueRules'
@@ -65,6 +66,8 @@ import { useTabState } from '../../lib/tabStage'
 import { Callout } from '../../components/ui/Callout'
 import { ListError } from '../../components/ui/ListState'
 import { useShownInline } from '../../lib/inlineErrors'
+import { useRowFold } from '../../components/series/useRowFold'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const RELATION_KIND_ORDER = ['Sequel', 'Prequel', 'Spin-off', 'Side story', 'Main story'] as const
 const RELATION_KIND_LABELS: Record<string, MessageDescriptor> = {
@@ -119,7 +122,11 @@ function hasAnyDefault(d: RecommendationDefaults | undefined): boolean {
  * portals into `toolsTarget`, a slot in the page header, rather than taking a row of its own.
  */
 export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget: HTMLElement | null }) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
+  const phone = usePhoneWidth()
+  // On a phone the tools have one row, and Refresh keeps its word only where that has room.
+  const toolsRow = useMemo(() => ({ current: toolsTarget }), [toolsTarget])
+  const refreshFolded = useRowFold(toolsRow, 1, i18n.locale, phone && toolsTarget !== null) > 0
   const renderLabel = useLabel()
   const tabsId = useId()
   const tabState = useTabState()
@@ -622,14 +629,28 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
               candidates={luckyPool}
               onPick={(key) => setDetailItem(luckyItems.find((item) => item.providerId === key) ?? null)}
             />
-            <Button
-              variant="default"
-              leftSection={<IconRefresh size={16} />}
-              loading={isFetching}
-              onClick={() => apply(true)}
-            >
-              <Trans>Refresh picks</Trans>
-            </Button>
+            {refreshFolded ? (
+              <Tooltip label={t`Refresh picks`}>
+                <ActionIcon
+                  variant="default"
+                  size="input-sm"
+                  loading={isFetching}
+                  onClick={() => apply(true)}
+                  aria-label={t`Refresh picks`}
+                >
+                  <IconRefresh size={18} />
+                </ActionIcon>
+              </Tooltip>
+            ) : (
+              <Button
+                variant="default"
+                leftSection={<IconRefresh size={16} />}
+                loading={isFetching}
+                onClick={() => apply(true)}
+              >
+                <Trans>Refresh picks</Trans>
+              </Button>
+            )}
           </>,
           toolsTarget,
         )}

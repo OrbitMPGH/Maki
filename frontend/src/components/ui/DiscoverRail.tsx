@@ -581,12 +581,11 @@ export function engineReason(item: RecommendationItem): Pick<EngineWhy, 'Glyph' 
   return known ? engineWhy(item) : null
 }
 
-export const leadLine = (tag: string) => now`You like ${tag}`
 const secondLine = ({ second, brief, text }: EngineWhy) => second ?? brief ?? text
 
 /** The reason of a row in a list: what its card would say, on one line. `lead` is the tag from `useLeads`. */
 export function rowReason(item: RecommendationItem, lead: string | undefined): string | undefined {
-  return lead === undefined ? engineReason(item)?.text : `${leadLine(lead)} · ${secondLine(engineWhy(item))}`
+  return lead === undefined ? engineReason(item)?.text : `${lead} · ${secondLine(engineWhy(item))}`
 }
 
 /**
@@ -662,12 +661,11 @@ function EngineFooter({
     )
   }
   if (lead !== undefined && !why) {
-    const first = leadLine(lead)
     return (
       <div className="engine-why" data-lead>
-        <span className="engine-why-line" title={first}>
+        <span className="engine-why-line" title={lead}>
           <IconTag size={13} />
-          <span className="engine-why-text">{first}</span>
+          <span className="engine-why-text">{lead}</span>
         </span>
         <span className="engine-why-line" data-second title={text}>
           <Glyph size={13} />

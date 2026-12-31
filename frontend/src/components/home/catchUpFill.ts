@@ -1,5 +1,5 @@
 import type { CatchUpSeries } from '../../api/home'
-import { secondsLeftOf, type SittingChapter, type SittingSeries } from '../../lib/sitting'
+import { secondsLeftOf, secondsOf, type SittingChapter, type SittingSeries } from '../../lib/sitting'
 
 /** How much to read: minutes, a number of chapters where there is no pace, or all that is new. */
 export type CatchUpAmount = '15' | '30' | '60' | 'c3' | 'c5' | 'c10' | 'new'
@@ -43,8 +43,18 @@ export function amountsFor(rows: CatchUpRow[]): CatchUpAmount[] {
   return [...(paced ? TIMES : COUNTS), ...(rows.some((r) => r.group === 'new') ? (['new'] as const) : [])]
 }
 
-export function defaultAmount(amounts: CatchUpAmount[], kept: string | null): CatchUpAmount {
-  return amounts.find((a) => a === kept) ?? (amounts.includes('new') ? 'new' : amounts[1])
+/** The last choice, else half an hour (or five chapters). All that is new only when it takes no longer than that. */
+export function defaultAmount(rows: CatchUpRow[], kept: string | null): CatchUpAmount {
+  const amounts = amountsFor(rows)
+  const before = amounts.find((a) => a === kept)
+  if (before) return before
+  const usual = amounts[1]
+  if (!amounts.includes('new')) return usual
+  const chapters = rows.filter((r) => r.group === 'new').flatMap((r) => r.chapters)
+  const counted = usual.startsWith('c')
+  const takes = counted ? chapters.length : secondsOf(chapters)
+  const room = counted ? Number(usual.slice(1)) : Number(usual) * 60
+  return takes !== null && takes <= room ? 'new' : usual
 }
 
 /**

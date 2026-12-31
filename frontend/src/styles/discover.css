@@ -13,6 +13,32 @@
 .discover-tab-tools {
   display: contents;
 }
+/* On a phone the four tools of Recommended have a row of their own under the title. */
+@media (max-width: 47.9375em) {
+  .page-header.discover-header {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .discover-header > .page-header-actions {
+    grid-area: 2 / 1;
+  }
+  .discover-header .discover-tools {
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  .discover-header .discover-tools > *,
+  .discover-header .discover-tab-tools > * {
+    flex: none;
+  }
+  .discover-header .discover-tools > .discover-tab-tools {
+    display: flex;
+    flex: 1;
+    gap: 10px;
+    min-width: 0;
+  }
+}
 /* The tab row already spaces the page from what follows, so the rail-scale margin above a first
    section header would double it. */
 .discover-tab-body > .section-header:not(.section-header ~ .section-header),

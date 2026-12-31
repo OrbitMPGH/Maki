@@ -145,7 +145,7 @@ const removeSource = {
   media: <SourceIcon name="mangadex" size={40} />,
   context: 'From Glass Harbor Nocturne, 2 other sources stay',
   confirmLabel: 'Remove source',
-  alternative: { label: 'Only unlink', onClick: unlink },
+  alternative: { label: 'Only unlink', note: 'Chapters and files stay as they are.', onClick: unlink },
 } satisfies Partial<ComponentProps<typeof ConfirmDialog>>
 
 /** Several consequences: one line each, the worst first, and the files as a choice in their own line. */

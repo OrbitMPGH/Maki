@@ -58,6 +58,11 @@ export const OwnedAndShortlisted: Story = {
     await expect(await canvas.findByText('5 picks, 1 shortlisted')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: new RegExp(`^${five.picks[2].item.title}\\.`) }))
     await expect(await canvas.findByRole('button', { name: `Open series: ${five.picks[2].item.title}` })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Details' })).toBeVisible()
+    // Where the main button opens the details, no second one does the same.
+    await userEvent.click(canvas.getByRole('button', { name: new RegExp(`^${five.picks[1].item.title}\\.`) }))
+    await expect(await canvas.findByRole('button', { name: `View and add ${five.picks[1].item.title}` })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Details' })).toBeNull()
   },
 }
 
@@ -121,7 +126,8 @@ export const PhoneSwipe: Story = {
     await expect(args.onOpen).not.toHaveBeenCalled()
     await userEvent.click(canvas.getByRole('button', { name: 'Pick 4 of 5' }))
     await waitFor(() => expect(canvas.getByRole('heading', { name: fourth })).toBeVisible())
-    await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
+    await expect(canvas.queryByRole('button', { name: 'Details' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: `View and add ${fourth}` }))
     await waitFor(() =>
       expect(args.onOpen).toHaveBeenCalledWith(five.picks[3].item, expect.objectContaining({ savedFrom: 'rail:weekly' })),
     )

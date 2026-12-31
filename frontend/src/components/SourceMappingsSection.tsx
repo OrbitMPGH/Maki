@@ -1293,6 +1293,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         onConfirm={() => removeWithCleanup()}
         alternative={{
           label: <Trans>Only unlink</Trans>,
+          note: <Trans>Chapters and files stay as they are.</Trans>,
           onClick: () => {
             // Coming back from the second window starts over, not with the last choice.
             setDeleteFiles(false)

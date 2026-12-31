@@ -4,6 +4,7 @@ import { Button, Tabs } from '@mantine/core'
 import { http, HttpResponse } from 'msw'
 import { api, neverResolve } from '../../../.storybook/mocks/api'
 import { seriesDto, seriesMsw } from '../../../.storybook/mocks/series'
+import { onPhone } from '../../../.storybook/phone'
 import { chaptersFor } from '../../../.storybook/mocks/series/fixtures'
 import { SeriesHero, SeriesHeroSkeleton } from './SeriesHero'
 
@@ -328,6 +329,22 @@ export const DeletedFilesAreNotOnDisk: Story = {
     await canvas.findByText(/^0 \/ 126/)
     await canvas.findByText('10 files deleted, not downloaded again')
     expect(canvas.queryByText(/^10 \/ 126/)).toBeNull()
+  },
+}
+
+/** A phone's short card keeps one line for what is wanted or missing, and it leads there. */
+export const MissingOnAPhone: Story = {
+  ...onPhone(),
+  args: { noFileCount: 2, onShowMissing: fn() },
+  parameters: {
+    ...onPhone().parameters,
+    msw: seriesMsw(http.get(api('/chapter'), () => HttpResponse.json(chaptersFor(1, { limit: 40, trailingMissing: 8 })))),
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /\d+ wanted/ }))
+    await expect(args.onShowMissing).toHaveBeenLastCalledWith('missing')
+    await userEvent.click(canvas.getByRole('button', { name: /2 chapters have no file on disk/ }))
+    await expect(args.onShowMissing).toHaveBeenLastCalledWith('fileMissing')
   },
 }
 

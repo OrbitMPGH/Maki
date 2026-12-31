@@ -1441,8 +1441,9 @@ body::selection { background: var(--brand-glow); }
 }
 /* What stands at the top of a page: the app header, and the page bar on a page that has one. Everything
    pinned in a page, and every place a page scrolls to, reads this. It belongs to the page and stays the
-   same while scrolling, whether the bar shows or not. Registered so that script reads pixels
-   (pageTopEdge in lib/pageEdges.ts). */
+   same while scrolling, whether the bar shows or not, since a change restyles everything in the page. The
+   chapter list's toolbar and headings move up on their own while there is no bar (`data-bar-shown`).
+   Registered so that script reads pixels (pageTopEdge in lib/pageEdges.ts). */
 @property --page-top-edge {
   syntax: '<length>';
   inherits: true;
@@ -12787,6 +12788,10 @@ button.import-plan-folder-head:hover {
   margin-block: -12px;
   background: var(--app-bg);
 }
+/* The bar's room is only kept while the bar is there, so rows never show through above the toolbar. */
+.surface-frame[data-page-bar]:not([data-bar-shown]) .series-detail-chapter-head[data-sticky] {
+  top: var(--app-shell-header-offset, 0px);
+}
 .series-detail-chapter-table {
   overflow: clip;
 }
@@ -13286,9 +13291,13 @@ button.import-plan-folder-head:hover {
 .modal-footer-status:has(> .confirm-alternative) {
   flex-basis: auto;
 }
-/* Its words line up with the text above, the hover ground reaching into the padding. */
 .confirm-alternative {
-  margin-inline: calc(var(--button-padding-x) * -1);
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+.confirm-alternative > .mantine-Button-root {
+  flex: none;
 }
 .confirm-footer-both {
   display: flex;
