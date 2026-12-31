@@ -142,14 +142,16 @@
     height: 44px;
     flex: 1 1 auto;
   }
-  /* Beside the words: under the buttons it stood alone on a line. */
   .needs-row-end {
-    align-self: flex-start;
+    order: 2;
     margin-inline-start: 0;
   }
   .needs-row-end > button {
-    width: 44px;
     height: 44px;
+  }
+  /* The buttons still get a line of their own, which they share with it. */
+  .needs-row-line:has(> .needs-row-end) > :is(.needs-row-text, .needs-row-buttons) {
+    flex: 1 1 60%;
   }
   .needs-more {
     min-height: 44px;

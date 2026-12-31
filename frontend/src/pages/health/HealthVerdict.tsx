@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Skeleton, Title } from '@mantine/core'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Button, Collapse, Skeleton, Title, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useHealthData, type HealthArea, type HealthAreaId, type HealthAreas, type HealthCheck } from '../../api/health'
 import { NEEDS_YOU_KEY, type NeedsYouEntry } from '../../api/needsYou'
@@ -12,10 +13,12 @@ import { ListError } from '../../components/ui/ListState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
 import { TimeAgo } from '../../components/ui/TimeAgo'
+import { readStored, writeStored } from '../../components/ui/viewPrefs'
 import { formatBytes, formatNumber } from '../../format'
 import { useLabel } from '../../i18n-context'
-import { areasKey, pageKey, verdictOf, worstState, type Verdict } from '../../lib/healthAreas'
-import { IconRefresh } from '../../lib/icons'
+import { areasKey, pageKey, splitAreas, verdictOf, worstState, type Verdict } from '../../lib/healthAreas'
+import { IconChevronDown, IconChevronRight, IconCircleCheck, IconClock, IconRefresh } from '../../lib/icons'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { AREA_STATES, AREAS } from './areaWords'
 import { NextRun } from './ScheduledPanel'
 
@@ -106,9 +109,106 @@ function useFigureWords() {
 /** Where pressing a cell leads, and the verb it shows. */
 export type AreaTarget = { action: string } & ({ to: string } | { onPress: () => void })
 
+/** A label, its state and its figure on one line. The whole line leads where the cell would. */
+function AreaRow({ area, target }: { area: HealthArea; target: AreaTarget }) {
+  const renderLabel = useLabel()
+  const { value, hint } = useFigureWords()(area)
+  const { label, icon: AreaIcon } = AREAS[area.id]
+  const state = AREA_STATES[area.state]
+  const StateIcon = state.icon
+  const content = (
+    <>
+      <AreaIcon size={16} className="health-area-icon" aria-hidden />
+      <span className="health-area-label">{renderLabel(label)}</span>
+      <StateIcon size={16} style={{ color: state.color }} aria-hidden />
+      <VisuallyHidden>{renderLabel(state.label)}</VisuallyHidden>
+      <span className="health-area-figure">
+        <b className="tnum">{typeof value === 'number' ? formatNumber(value) : value}</b> {hint}
+      </span>
+      <VisuallyHidden>, {target.action}</VisuallyHidden>
+      <IconChevronRight size={16} className="health-area-arrow" aria-hidden />
+    </>
+  )
+  return 'to' in target ? (
+    <Link to={target.to} className="health-area">
+      {content}
+    </Link>
+  ) : (
+    <UnstyledButton className="health-area" onClick={target.onPress}>
+      {content}
+    </UnstyledButton>
+  )
+}
+
+const LINES_KEY = 'health-area-lines'
+const LINES = ['1', '2', '3', '4', '5', '6'] as const
+
+/** On a phone only the areas with something to look at stand open. The others are one line that opens. */
+function AreaRows({ areas, target }: { areas: HealthArea[] | undefined; target: (area: HealthArea) => AreaTarget }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const { trouble, rest } = splitAreas(areas ?? [])
+  const lines = String(trouble.length + (rest.length > 0 ? 1 : 0))
+  useEffect(() => {
+    if (areas) writeStored(LINES_KEY, lines)
+  }, [areas, lines])
+
+  // As many lines as last time, so what stands below doesn't move when the answer comes.
+  if (!areas)
+    return (
+      <div className="health-areas" aria-hidden>
+        {Array.from({ length: Number(readStored(LINES_KEY, LINES, '1')) }, (_, i) => (
+          <div key={i} className="health-area">
+            <Skeleton h={12} w={`${70 - i * 6}%`} />
+          </div>
+        ))}
+      </div>
+    )
+  const fine = rest.filter((area) => area.state === 'fine').length
+  const unchecked = rest.length - fine
+  return (
+    <div className="health-areas">
+      {trouble.map((area) => (
+        <AreaRow key={area.id} area={area} target={target(area)} />
+      ))}
+      {rest.length > 0 && (
+        <>
+          <UnstyledButton className="health-area" aria-expanded={open} aria-controls={id} onClick={() => setOpen((now) => !now)}>
+            {fine > 0 ? (
+              <IconCircleCheck size={16} color="var(--ok)" aria-hidden />
+            ) : (
+              <IconClock size={16} color="var(--ink-3)" aria-hidden />
+            )}
+            <MetaList
+              inline
+              items={[
+                fine > 0 && <Plural key="fine" value={fine} one="# area is fine" other="# areas are fine" />,
+                unchecked > 0 && (
+                  <Plural key="unchecked" value={unchecked} one="# area is not checked yet" other="# areas are not checked yet" />
+                ),
+              ]}
+            />
+            <IconChevronDown
+              size={16}
+              className="health-area-arrow health-disclosure-chevron"
+              data-open={open || undefined}
+              aria-hidden
+            />
+          </UnstyledButton>
+          <Collapse expanded={open} id={id}>
+            {rest.map((area) => (
+              <AreaRow key={area.id} area={area} target={target(area)} />
+            ))}
+          </Collapse>
+        </>
+      )}
+    </div>
+  )
+}
+
 const MOOD = { broken: 'asking', look: 'asking', hold: 'asleep', unchecked: 'asleep', fine: 'pleased' } as const
 
-/** The one sentence Health opens on, and under it what was looked at, one cell per area. */
+/** The one sentence Health opens on, and under it what was looked at, one cell per area. On a phone those are rows. */
 export function HealthVerdict({
   active,
   overview,
@@ -129,6 +229,7 @@ export function HealthVerdict({
   const renderLabel = useLabel()
   const words = useNeedsYouWords()
   const figureWords = useFigureWords()
+  const phone = usePhoneWidth()
   const { query, shown } = useAreas(active, drawn, overview.data?.checks)
 
   const broken = [query, overview, needsYou].find((q) => q.isError && !q.data)
@@ -216,20 +317,24 @@ export function HealthVerdict({
           </Button>
         )}
       </div>
-      <FigureStrip
-        flush
-        className="health-figures"
-        loading={!areas}
-        figures={AREA_IDS.map((id): Figure => {
-          const area = areas?.areas.find((a) => a.id === id)
-          const label = renderLabel(AREAS[id].label)
-          const { icon, ...state } = AREA_STATES[area?.state ?? 'unchecked']
-          const status = { icon: AREAS[id].icon, signal: { icon, color: state.color, label: renderLabel(state.label) } }
-          if (!area) return { label, status, value: 0, hint: '\u00a0' }
-          // A zero says something here too, and what it is about is a press away.
-          return { label, status, zero: false, ...figureWords(area), ...target(area) }
-        })}
-      />
+      {phone ? (
+        <AreaRows areas={areas?.areas} target={target} />
+      ) : (
+        <FigureStrip
+          flush
+          className="health-figures"
+          loading={!areas}
+          figures={AREA_IDS.map((id): Figure => {
+            const area = areas?.areas.find((a) => a.id === id)
+            const label = renderLabel(AREAS[id].label)
+            const { icon, ...state } = AREA_STATES[area?.state ?? 'unchecked']
+            const status = { icon: AREAS[id].icon, signal: { icon, color: state.color, label: renderLabel(state.label) } }
+            if (!area) return { label, status, value: 0, hint: '\u00a0' }
+            // A zero says something here too, and what it is about is a press away.
+            return { label, status, zero: false, ...figureWords(area), ...target(area) }
+          })}
+        />
+      )}
     </Panel>
   )
 }

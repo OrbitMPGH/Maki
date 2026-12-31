@@ -45,6 +45,15 @@ const BY_WEIGHT: HealthAreaState[] = ['broken', 'look', 'hold', 'unchecked', 'fi
 export const worstState = (areas: HealthArea[]): HealthAreaState =>
   BY_WEIGHT.find((state) => areas.some((area) => area.state === state)) ?? 'unchecked'
 
+/** The areas with something to look at, the worst first, and those a phone sums up in one line. */
+export function splitAreas(areas: readonly HealthArea[]): { trouble: HealthArea[]; rest: HealthArea[] } {
+  const quiet = (area: HealthArea) => area.state === 'fine' || area.state === 'unchecked'
+  return {
+    trouble: areas.filter((area) => !quiet(area)).sort((a, b) => BY_WEIGHT.indexOf(a.state) - BY_WEIGHT.indexOf(b.state)),
+    rest: areas.filter(quiet),
+  }
+}
+
 /** Where a cell leads: what it counts, or the area's checks when its figure doesn't count what is wrong. */
 export type AreaPlace = 'group' | 'library' | 'files' | 'repairs' | 'checks' | 'queue' | 'activity' | 'jobs'
 
