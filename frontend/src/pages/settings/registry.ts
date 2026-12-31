@@ -160,10 +160,10 @@ export interface SettingsSectionDef {
 /** Account and Users & security have none: their cards stand on their own. */
 export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
   { tab: 'preferences', id: 'look', title: msg`Look`, icon: IconPalette, device: true },
+  { tab: 'preferences', id: 'access', title: msg`Accessibility`, icon: IconUserCircle, device: true },
   { tab: 'preferences', id: 'covers', title: msg`Covers and pages`, icon: IconLayoutGrid },
   { tab: 'preferences', id: 'language', title: msg`Language and content`, icon: IconLanguage },
   { tab: 'preferences', id: 'alerts', title: msg`Notifications`, icon: IconBell },
-  { tab: 'preferences', id: 'access', title: msg`Accessibility`, icon: IconUserCircle, device: true },
   { tab: 'reading', id: 'profiles', title: msg`Reader profiles`, icon: IconBook },
   { tab: 'reading', id: 'goals', title: msg`Goals and progress`, icon: IconTarget },
   { tab: 'reading', id: 'rating', title: msg`Rating and status`, icon: IconStar },
