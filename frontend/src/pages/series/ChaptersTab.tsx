@@ -405,8 +405,8 @@ export function ChaptersTab({
                           value: chapterSearch,
                           onChange: setChapterSearch,
                           onClear: () => setChapterSearch(''),
-                          placeholder: t`Search by chapter number or title`,
-                          label: t`Search chapters`,
+                          placeholder: isMobile ? t`Number or title` : t`Search by chapter number or title`,
+                          label: isMobile ? t`Search by chapter number or title` : t`Search chapters`,
                           pending: deferredChapterSearch !== chapterSearch,
                         }}
                         filters={
