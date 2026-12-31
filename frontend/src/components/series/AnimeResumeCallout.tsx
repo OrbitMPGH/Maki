@@ -141,11 +141,7 @@ export function AnimeResumeCallout({
         <IconDeviceTv size={16} aria-hidden />
         <span className="anime-notice-text">
           <span className="anime-notice-reach">
-            {basis === 'seasonCount' ? (
-              <Trans>The anime likely covers up to ch. {coveredTo}</Trans>
-            ) : (
-              <Trans>The anime covers up to ch. {coveredTo}</Trans>
-            )}
+            <Trans>Anime ends at ch. {coveredTo}</Trans>
           </span>
           <span className="anime-notice-title">
             <Trans>You finished {animeTitle}</Trans>

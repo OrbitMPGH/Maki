@@ -32,23 +32,11 @@
   .discover-header .discover-tab-tools > * {
     flex: none;
   }
-  /* Where its word has no room beside the others it falls onto a second line out of sight, and the icon stays. */
-  .discover-header .discover-tab-tools > .mantine-Button-root {
-    flex: 0 1 auto;
+  .discover-header .discover-tools > .discover-tab-tools {
+    display: flex;
+    flex: 1;
+    gap: 10px;
     min-width: 0;
-    overflow: hidden;
-  }
-  .discover-header .discover-tab-tools .mantine-Button-inner {
-    flex-wrap: wrap;
-    align-content: flex-start;
-    overflow: hidden;
-  }
-  .discover-header .discover-tab-tools .mantine-Button-section {
-    height: 100%;
-    margin-inline-end: 0;
-  }
-  .discover-header .discover-tab-tools .mantine-Button-label {
-    padding-inline-start: 10px;
   }
 }
 /* The tab row already spaces the page from what follows, so the rail-scale margin above a first

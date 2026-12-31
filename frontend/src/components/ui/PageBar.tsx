@@ -158,7 +158,8 @@ export function PageBar({
       resize.observe(bar)
       place()
     })
-    const stopRestored = onScrollRestored(showStill)
+    // Once everyone who heard it is done: the chapter list goes on from there to its own place.
+    const stopRestored = onScrollRestored(() => queueMicrotask(() => !gone && flushSync(showStill)))
     const stopScroll = onPageScroll(look)
     const frame = bar.closest('.surface-frame')
     const onPlaced = () => flushSync(showStill)

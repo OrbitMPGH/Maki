@@ -40,6 +40,8 @@ type Going =
   | { to: 'place'; place: Place }
   /** Back to the first row, if the list is scrolled past it. */
   | { to: 'start' }
+  /** To the first row, wherever the page is. */
+  | { to: 'first' }
 
 const firstChapter = (row: RenderedRow) =>
   row.kind === 'chapter' ? row.chapter : row.kind === 'span' ? row.rows[0] : row.group.chapters[0]
@@ -377,6 +379,7 @@ export function useChapterPlace(
     setChapterFilterPreference(filter)
     setChapterSearch('')
     showChapterInTable(null)
+    setGoing({ to: 'first' })
   }
   /** A volume pressed on the shelf, by the first of its chapters. */
   const showVolumeInTable = (chapterId: number) => {
@@ -478,7 +481,8 @@ export function useChapterPlace(
     const place = going.to === 'place' ? going.place : null
     const index = rowOfChapter(shownRows, place?.id)
     whenTabShown(chapterTbody, () => {
-      if (place && index !== null) putRowAt(index, () => listTop(shownRows[index]) - place.into)
+      if (going.to === 'first') goToRow(0)
+      else if (place && index !== null) putRowAt(index, () => listTop(shownRows[index]) - place.into)
       else if (chapterTable && chapterTable.getBoundingClientRect().top < listTop(shownRows[0])) goToRow(0)
     })
   })

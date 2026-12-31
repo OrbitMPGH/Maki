@@ -402,10 +402,13 @@ export function ScrollMemory() {
     }
     frame = requestAnimationFrame(function step() {
       scrollPageTo(target)
+      // Before the listeners: one that knows a better place (the chapter list, whose rows are measured
+      // anew) goes there from here, and going on would pull the page back and forth between the two.
+      const landed = Math.abs(pageScrollTop() - target) < 2
       for (const listener of restoreListeners) listener(target)
       // Landed, or out of patience: the document may simply never get that tall again, if rows
       // were deleted or filtered away while we were gone.
-      if (Math.abs(pageScrollTop() - target) < 2 || performance.now() > deadline) {
+      if (landed || performance.now() > deadline) {
         stop()
         return
       }

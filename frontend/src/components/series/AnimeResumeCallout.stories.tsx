@@ -64,7 +64,7 @@ export const ActionRunning: Story = {
 export const Phone: Story = {
   ...onPhone(),
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    const reach = await canvas.findByText('The anime covers up to ch. 38')
+    const reach = await canvas.findByText('Anime ends at ch. 38')
     await expect(reach.scrollWidth).toBeLessThanOrEqual(reach.clientWidth)
     await userEvent.click(await canvas.findByRole('button', { name: /read ch\. 39/i }))
     await expect(args.onRead).toHaveBeenCalledOnce()
