@@ -256,7 +256,7 @@ export const PhoneAllShelves: Story = {
   ...Phone,
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     const all = canvas.getByRole('button', { name: 'All shelves' })
-    await expect(all.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    await expect(all.closest('.library-shelves-scroll')).toBeNull()
     await userEvent.click(all)
     const sheet = within(await body(canvasElement).findByRole('menu'))
     await expect(sheet.getAllByRole('menuitemradio')).toHaveLength(shelfNames(canvasElement).length)
