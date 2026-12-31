@@ -37,6 +37,14 @@ export const TotalUnknown: Story = {
   },
 }
 
+/** Where the numbers start again in every volume, the chapter alone would send you back. */
+export const NumbersPerVolume: Story = {
+  args: { items: [{ ...animeResumeItems[0], resumeChapterLabel: 'Vol.5 Ch.2' }] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Start at Vol. 5 Ch. 2')).toBeVisible()
+  },
+}
+
 export const OnePerRowOnAPhone: Story = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },
 }

@@ -252,6 +252,33 @@ export const OpensAtTheNextChapterOnASmallPhone: Story = {
   },
 }
 
+/** "# wanted" on a phone's hero leads to the first wanted chapter, also out of a search. */
+export const WantedFromTheHeroDuringASearch: Story = {
+  parameters: { ...at(1, '?tab=chapters'), ...phone.parameters },
+  globals: phone.globals,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Search by chapter number or title' }), '5')
+    await waitFor(() => expect(canvasElement.querySelectorAll('.chapter-table tbody tr[data-row-idx]').length).toBeLessThan(40))
+    window.scrollTo(0, 0)
+    await userEvent.click(canvasElement.querySelector('.series-attention button')!)
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Search by chapter number or title' })).toHaveValue(''))
+    // Where it stands once nothing moves any more: the page has left the hero, and the row is under what is pinned.
+    let last = -1
+    await waitFor(
+      () => {
+        const y = window.scrollY
+        const still = y === last
+        last = y
+        expect(still).toBe(true)
+      },
+      { interval: 300 },
+    )
+    const { top } = canvas.getAllByText(/Ch\. 17\b/)[0].closest('tr')!.getBoundingClientRect()
+    await expect(top).toBeGreaterThan(0)
+    await expect(top).toBeLessThan(window.innerHeight - 40)
+  },
+}
+
 /** The bar over a long list: keys and presses go there, and it says what a stretch holds. */
 export const RangeBar: Story = {
   parameters: at(1, '?tab=chapters'),

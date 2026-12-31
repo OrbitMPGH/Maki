@@ -355,7 +355,7 @@ export function useChapterPlace(
     // One chapter found is the one looked for: it stays in view.
     const found = renderedRows.rows.filter((r) => r.kind === 'chapter')
     setGoing((now) =>
-      now?.to === 'chapter'
+      now?.to === 'chapter' || now?.to === 'first'
         ? now
         : found.length === 1
           ? { to: 'chapter', id: found[0].chapter.id, keepFocus: true }

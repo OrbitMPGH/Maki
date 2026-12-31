@@ -44,10 +44,10 @@ function HabitsSkeleton() {
   )
 }
 
-/** The series read clearly slower, or clearly faster, than usual for their format. */
 /** Three rows a panel: a side without the other has more, for Your taste. */
 const PACE_ROWS = 3
 
+/** The series read clearly slower, or clearly faster, than usual for their format. */
 function PacePanel({ icon, title, items }: { icon: Icon; title: string; items: BehaviourSeries[] }) {
   const { t } = useLingui()
   return (
