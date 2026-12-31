@@ -47,6 +47,7 @@ import {
 import { slideTo } from '../lib/slideTo'
 import { activeSeries } from '../lib/series'
 import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { afterPaint } from '../lib/afterPaint'
 import { shownRating } from '../lib/rating'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
@@ -577,6 +578,7 @@ function LibraryBody({
   const renderLabel = useLabel()
   const { i18n, _ } = useLingui()
   const { t } = useLinguiMacro()
+  const phone = usePhoneWidth()
   const notificationOptions = useSeriesNotificationOptions()
   const [searchParams, setSearchParams] = useSearchParams()
   const { pathname, key: entryKey } = useLocation()
@@ -2688,6 +2690,13 @@ function LibraryBody({
       </div>
     )
 
+  // On a phone it scrolls with the chips and leaves the room beside them to Clear.
+  const saveFilterButton = chipsActive && !archivedScope && shelf.kind !== 'saved' && (
+    <Button size="compact-xs" variant="subtle" leftSection={<IconDeviceFloppy size={16} />} onClick={askFilterName}>
+      <Trans>Save filter</Trans>
+    </Button>
+  )
+
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
       <PageHeader
@@ -2961,20 +2970,23 @@ function LibraryBody({
           gap="xs"
           wrap="wrap"
         >
-          {offlineSeries.size > 0 && (
-            <TagChip active={onDevice} aria-pressed={onDevice} onClick={() => slide(() => setOnDeviceOnly(!onDeviceOnly))}>
-              <Group gap={4} wrap="nowrap" component="span">
-                <IconDeviceMobileCheck size={13} />
-                <Trans>Saved on this device</Trans>
-              </Group>
-            </TagChip>
-          )}
-          {activeChips.map(({ key, label: filterLabel, onRemove }) => (
-            <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={() => slide(onRemove)}>
-              {filterLabel}
-              <IconX size={12} aria-hidden />
-            </TagChip>
-          ))}
+          <div className="library-filter-strip">
+            {offlineSeries.size > 0 && (
+              <TagChip active={onDevice} aria-pressed={onDevice} onClick={() => slide(() => setOnDeviceOnly(!onDeviceOnly))}>
+                <Group gap={4} wrap="nowrap" component="span">
+                  <IconDeviceMobileCheck size={13} />
+                  <Trans>Saved on this device</Trans>
+                </Group>
+              </TagChip>
+            )}
+            {activeChips.map(({ key, label: filterLabel, onRemove }) => (
+              <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={() => slide(onRemove)}>
+                {filterLabel}
+                <IconX size={12} aria-hidden />
+              </TagChip>
+            ))}
+            {phone && saveFilterButton}
+          </div>
           {filtersActive && (
             <Button
               size="compact-xs"
@@ -2986,16 +2998,7 @@ function LibraryBody({
               <Trans>Clear</Trans>
             </Button>
           )}
-          {chipsActive && !archivedScope && shelf.kind !== 'saved' && (
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              leftSection={<IconDeviceFloppy size={16} />}
-              onClick={askFilterName}
-            >
-              <Trans>Save filter</Trans>
-            </Button>
-          )}
+          {!phone && saveFilterButton}
         </Group>
       )}
 

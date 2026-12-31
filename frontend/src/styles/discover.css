@@ -791,8 +791,8 @@ button.page-back-link {
   font-weight: var(--fw-semibold);
   color: var(--ink-3);
 }
-/* Fills the line. Shrink-to-fit sized it from the pills alone, short of the gaps and the strip's
-   chevron cue, so the last pill always wrapped even with room to spare. */
+/* Fills the line. Shrink-to-fit sized it from the pills alone, short of the gaps, so the last pill
+   always wrapped even with room to spare. */
 .discover-seeds-row {
   flex: 1 1 0%;
   display: flex;
@@ -1012,12 +1012,6 @@ button.page-back-link {
     padding-bottom: 1px;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-}
-/* The sideways strip's chevron (see lib/scrollFades.ts) only belongs to the phone row. */
-@media (min-width: 48em) {
-  .discover-taste-strip .discover-taste-chips::after {
-    display: none;
   }
 }
 .discover-taste-chip {
