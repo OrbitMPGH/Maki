@@ -192,6 +192,7 @@ function SeriesDetailBody({ handed }: { handed: HandedCover | null }) {
             handed={handed}
             tabRow={tabRow}
             onShowChapter={chapters.place.showChapterInTable}
+            onShowMissing={chapters.place.showFilteredInTable}
         />
 
         <PageBar

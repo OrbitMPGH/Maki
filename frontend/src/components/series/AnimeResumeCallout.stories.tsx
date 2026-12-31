@@ -60,10 +60,12 @@ export const ActionRunning: Story = {
   args: { pending: 'read' },
 }
 
-/** One line on a phone, with the whole of it and the other two actions in its menu. */
+/** Two short lines on a phone, with the whole of it and the other two actions in its menu. */
 export const Phone: Story = {
   ...onPhone(),
   play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const reach = await canvas.findByText('The anime covers up to ch. 38')
+    await expect(reach.scrollWidth).toBeLessThanOrEqual(reach.clientWidth)
     await userEvent.click(await canvas.findByRole('button', { name: /read ch\. 39/i }))
     await expect(args.onRead).toHaveBeenCalledOnce()
     await userEvent.click(canvas.getByRole('button', { name: /more|actions/i }))

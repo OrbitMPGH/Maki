@@ -7,6 +7,7 @@ import { onScrollRestored, useKeptWithScroll, useScrollReturn } from '../../lib/
 import { onPageScroll, pageScrollTop, pageViewportHeight, scrollPageTo } from '../../lib/pageScroll'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { whenTabShown } from '../../lib/tabStage'
+import type { ChapterFilter } from './chapterFilters'
 import type { ChapterList } from './useChapterList'
 import type { ChapterPicks } from './useChapterPicks'
 import type { ChapterTable } from './useChapterTable'
@@ -326,6 +327,12 @@ export function useChapterPlace(page: SeriesPage, picks: ChapterPicks, list: Cha
     changeTab('chapters')
     setGoing({ to: 'chapter', id: chapterId })
   }
+  /** The Chapters tab with only these chapters, for this visit. */
+  const showFilteredInTable = (filter: ChapterFilter) => {
+    setChapterFilterPreference(filter)
+    setChapterSearch('')
+    showChapterInTable(null)
+  }
   /** A volume pressed on the shelf, by the first of its chapters. */
   const showVolumeInTable = (chapterId: number) => {
     opened.current = true
@@ -450,6 +457,7 @@ export function useChapterPlace(page: SeriesPage, picks: ChapterPicks, list: Cha
     goToRow,
     toggleShowPicks,
     showChapterInTable,
+    showFilteredInTable,
     showVolumeInTable,
     toggleVolumeInPlace,
   }
