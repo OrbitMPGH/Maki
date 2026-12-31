@@ -273,7 +273,7 @@ export function DecidePanel({
                     inline
                     items={[
                       whole && total && !(missing !== undefined && !asksFolder) ? t`All ${total} chapters` : chaptersValue,
-                      asksFolder && (looking ? folderValue : path),
+                      asksFolder && (looking ? folderValue : folder && <bdi key="folder">{folder.path}</bdi>),
                       mode !== null && monitorLabel,
                       note.trim(),
                     ]}

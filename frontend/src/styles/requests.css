@@ -196,10 +196,10 @@ button.requests-folded:hover {
   min-width: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   color: var(--ink);
   font-weight: var(--fw-semibold);
-  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 .requests-defaults > .drill-row-chevron {
   transition: rotate var(--dur-base) var(--ease-move);
@@ -345,20 +345,43 @@ button.requests-folded:hover {
   }
 }
 @container (max-width: 480px) {
-  /* The cover beside the title only, and all else over the whole width. */
+  /* Who asked and the closed synopsis share a line beside the cover, so two cards fit a screen. A note
+     and an open synopsis take the whole width. */
   .requests-card {
-    gap: 14px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px 14px;
   }
   .requests-card-text {
     display: contents;
   }
+  .requests-card-cover {
+    grid-row: 1 / span 2;
+  }
   .requests-card-top {
+    grid-column: 2 / -1;
     min-width: 0;
   }
-  .requests-asked,
+  .requests-asked {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 0;
+  }
   .requests-synopsis {
     grid-column: 1 / -1;
     margin-top: 0;
+  }
+  .requests-asked[data-noted] {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .requests-synopsis:has(> [data-named]) {
+    grid-column: 3;
+    grid-row: 2;
+    align-self: center;
+    width: auto;
+  }
+  .requests-decide {
+    padding-block: 8px 12px;
   }
   .requests-buttons > button {
     padding-inline: 12px;
@@ -371,6 +394,22 @@ button.requests-folded:hover {
   }
   .thumb.requests-card-cover[data-size] {
     --thumb-w: 72px;
+  }
+}
+/* Too narrow for the two side by side. */
+@container (max-width: 300px) {
+  .requests-asked:not([data-noted]) {
+    grid-column: 2 / -1;
+  }
+  .requests-synopsis:has(> [data-named]) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+}
+@media (max-width: 47.9375em) {
+  /* The pill is under the title here. */
+  .requests-answered .series-line-heading {
+    margin-bottom: 4px;
   }
 }
 @media (pointer: coarse) {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Button, Text, UnstyledButton } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { IconBook, IconCircleCheck, IconClock, IconLightning, IconPlayerPause } from '../../../lib/icons'
@@ -158,8 +158,8 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
             <span className="taste-cover">
               {item.coverUrl && <img {...fadeInImage} src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
             </span>
-            <span>{formatReadingTime(item.measure)}</span>
-            <VisuallyHidden>{item.title}</VisuallyHidden>
+            <span className="taste-trio-time">{formatReadingTime(item.measure)}</span>
+            <span className="taste-trio-name">{item.title}</span>
           </Link>
         ))}
       </div>
@@ -246,7 +246,11 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
       {formats && <FormatSwitch formats={formats} value={format} onChange={setFormat} />}
 
       {hasLists && (
-        <div className="taste-trios" data-single={savoured.length === 0 || devoured.length === 0 || undefined}>
+        <div
+          className="taste-trios"
+          data-single={savoured.length === 0 || devoured.length === 0 || undefined}
+          data-few={savoured.length + devoured.length < 3 || undefined}
+        >
           <CoverTrio title={t`You slow down for`} icon={IconClock} items={savoured} />
           <CoverTrio title={t`You tear through`} icon={IconLightning} items={devoured} />
         </div>

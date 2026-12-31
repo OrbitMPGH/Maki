@@ -92,15 +92,23 @@
 .tracker-line-button {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 10px;
+  gap: 10px;
   min-width: 0;
   min-height: 48px;
   padding-block: 4px;
   padding-inline-start: var(--mantine-spacing-md);
 }
-.tracker-line-button > .tracker-name {
+/* A long state goes under the name. */
+.tracker-line-what {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+}
+.tracker-line-what > .tracker-name {
   flex: 1 0 auto;
 }
 .tracker-line-chevron {

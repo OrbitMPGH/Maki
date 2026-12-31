@@ -430,8 +430,10 @@ function TrackerLine({
       <div className="tracker-line-head">
         <UnstyledButton className="tracker-line-button" aria-expanded={open} aria-controls={more} onClick={() => setOpen(!open)}>
           <TrackerIcon service={connection.service} size={20} />
-          <span className="tracker-name">{connection.label}</span>
-          {state}
+          <span className="tracker-line-what">
+            <span className="tracker-name">{connection.label}</span>
+            {state}
+          </span>
           <IconChevronDown size={16} className="tracker-line-chevron" aria-hidden />
         </UnstyledButton>
         {menu}
@@ -1081,7 +1083,7 @@ export default function ScrobblePage() {
       )}
 
       {/* What is stuck comes first on a phone, where the trackers would push it off the first screen. */}
-      {phone && <NeedsYouGroup area="scrobble" />}
+      {phone && <NeedsYouGroup area="scrobble" firstAtOnce={!data} />}
 
       <SkeletonSwap loading={!data} skeleton={<TrackersSkeleton phone={phone} />}>
         {trackers.length === 0 && <NoTrackers connections={others} />}
@@ -1106,7 +1108,7 @@ export default function ScrobblePage() {
       </SkeletonSwap>
 
       <div className="tracker-sections">
-        {!phone && <NeedsYouGroup area="scrobble" />}
+        {!phone && <NeedsYouGroup area="scrobble" firstAtOnce={!data} />}
 
         {data && data.unmatched.length > 0 && (
           <Stack gap="sm" mb="xl" className="mv-fade">

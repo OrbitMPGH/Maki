@@ -70,8 +70,17 @@ export function RangeMenu({
           <VisuallyHidden>
             <Trans>Time range</Trans>{' '}
           </VisuallyHidden>
-          {readers?.name && <span className="stats-range-reader">{readers.name}</span>}
-          <span>{short}</span>
+          <MetaList
+            inline
+            items={[
+              readers?.name && (
+                <span key="reader" className="stats-range-reader">
+                  {readers.name}
+                </span>
+              ),
+              short,
+            ]}
+          />
         </Button>
       </Menu.Target>
       <Menu.Dropdown className="stats-range-menu">
