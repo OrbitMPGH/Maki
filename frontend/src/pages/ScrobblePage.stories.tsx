@@ -85,7 +85,7 @@ export const Phone: Story = {
     const anilist = await card(canvas, 'AniList')
     const line = await anilist.findByRole('button', { name: /AniList.*In step/ })
     await expect(line).toHaveAttribute('aria-expanded', 'false')
-    await expect(anilist.getByText('86 of 86')).not.toBeVisible()
+    await expect(await anilist.findByText('86 of 86')).not.toBeVisible()
     await userEvent.click(line)
     await waitFor(() => expect(anilist.getByText('86 of 86')).toBeVisible())
     await expect(anilist.getByText('maki_reads')).toBeVisible()

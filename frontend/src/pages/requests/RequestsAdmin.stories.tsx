@@ -60,7 +60,7 @@ export const OneLineOnAPhone: Story = {
     await userEvent.click(card.getByText('Your note'))
     await userEvent.type(await card.findByRole('textbox', { name: 'Your note' }), 'Enjoy')
     await userEvent.click(card.getByRole('button', { name: /Your note/ }))
-    await expect(await card.findByText('Enjoy')).toBeVisible()
+    await expect(await card.findByRole('button', { name: /^All 220 chapters.*Enjoy/ })).toBeVisible()
   },
 }
 
