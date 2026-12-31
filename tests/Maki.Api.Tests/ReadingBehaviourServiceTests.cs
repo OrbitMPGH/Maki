@@ -479,6 +479,28 @@ public class ReadingBehaviourServiceTests : IDisposable
         Assert.Empty(behaviour.Devoured);
     }
 
+    [Theory]
+    [InlineData(false, 6)]
+    [InlineData(true, 3)]
+    public async Task Slow_series_take_the_place_of_missing_fast_ones(bool anyFast, int named)
+    {
+        Seed(SeedSeries("Usual"), downloaded: 60, read: 60, readSeconds: 300);
+        for (var i = 0; i < 7; i++)
+        {
+            Seed(SeedSeries($"Slow {i}"), downloaded: 4, read: 4, readSeconds: 900 + i);
+        }
+
+        if (anyFast)
+        {
+            Seed(SeedSeries("Quick"), downloaded: 4, read: 4, readSeconds: 100);
+        }
+
+        var behaviour = await BehaviourAsync();
+
+        Assert.Equal(named, behaviour.Savoured.Count);
+        Assert.Equal(anyFast ? 1 : 0, behaviour.Devoured.Count);
+    }
+
     [Fact]
     public async Task Pace_is_judged_against_the_median_of_the_series_own_format()
     {

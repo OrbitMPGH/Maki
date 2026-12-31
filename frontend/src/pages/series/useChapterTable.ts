@@ -96,8 +96,10 @@ export function useChapterTable(page: SeriesPage, picks: ChapterPicks, list: Cha
       const height = chapterHead.getBoundingClientRect().height
       if (Math.abs(height - lastHeight) < 0.25 || !stickyStyleRef.current) return
       lastHeight = height
+      const under = (edge: string) => `.chapter-volume-row{--chapter-sticky-top:calc(${edge} + ${height}px)}`
       stickyStyleRef.current.textContent =
-          `.${chapterScope} .chapter-volume-row{--chapter-sticky-top:calc(var(--page-top-edge) + ${height}px)}`
+          `.${chapterScope} ${under('var(--page-top-edge)')}` +
+          `.surface-frame:not([data-bar-shown]) .${chapterScope} ${under('var(--app-shell-header-offset, 0px)')}`
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -204,13 +206,17 @@ export function useStickyVolumes(
   useEffect(() => {
     if (!chapterTable || !groupingActive) return
     let frame = 0
-    let cachedStickAt: number | null = null
+    // One place with the page bar over it and one without.
+    const page = chapterTable.closest('.surface-frame')
+    let cachedStickAt: { bar: boolean; top: number } | null = null
     const headings = () => [...chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')]
     /** The heading pinned under the toolbar right now, if any: the last one at its sticky top. */
     const stuckHeading = (rows: HTMLElement[]) => {
       if (rows.length === 0) return null
-      cachedStickAt ??= parseFloat(getComputedStyle(rows[0]).top) || 0
-      return rows.findLast((row) => row.getBoundingClientRect().top <= cachedStickAt! + 1) ?? null
+      const bar = page?.hasAttribute('data-bar-shown') ?? false
+      if (cachedStickAt?.bar !== bar) cachedStickAt = { bar, top: parseFloat(getComputedStyle(rows[0]).top) || 0 }
+      const { top } = cachedStickAt
+      return rows.findLast((row) => row.getBoundingClientRect().top <= top + 1) ?? null
     }
     const update = () => {
       frame = 0

@@ -127,7 +127,7 @@ export const DecideCard = memo(function DecideCard({
           />
         </div>
 
-        <div className="requests-asked">
+        <div className="requests-asked" data-noted={notes.length > 0 || undefined}>
           <span className="requests-faces" aria-hidden>
             {r.people.slice(0, FACES).map((person) => (
               <span key={person.id} className="requests-face">

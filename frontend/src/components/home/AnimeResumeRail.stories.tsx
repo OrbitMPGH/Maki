@@ -19,6 +19,7 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('link', { name: 'Clockwork Tea House' })).toHaveAttribute('href', '/series/7'))
     await expect(canvas.getAllByText('Season 1 ends at ch. 24')[0]).toBeVisible()
+    await expect(canvas.getAllByText('Start at ch. 25')[0]).toBeVisible()
     // On disk it reads, not on disk it opens the series.
     await expect(canvas.getByRole('link', { name: 'Start Clockwork Tea House, Ch. 25' })).toHaveAttribute('href', '/read/7025')
     await expect(canvas.getByRole('link', { name: 'Open series' })).toHaveAttribute('href', '/series/11')
@@ -33,6 +34,14 @@ export const TotalUnknown: Story = {
     await expect(await canvas.findByText('Season 3 part 1 ends at ch. 60')).toBeVisible()
     await expect(canvasElement.querySelector('.anime-ticket-bar')).toHaveAttribute('data-open')
     await expect(canvas.queryByText(/ more$/)).toBeNull()
+  },
+}
+
+/** Where the numbers start again in every volume, the chapter alone would send you back. */
+export const NumbersPerVolume: Story = {
+  args: { items: [{ ...animeResumeItems[0], resumeChapterLabel: 'Vol.5 Ch.2' }] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Start at Vol. 5 Ch. 2')).toBeVisible()
   },
 }
 

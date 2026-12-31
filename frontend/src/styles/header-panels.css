@@ -58,6 +58,10 @@
   margin-inline-start: 8px;
   font-weight: var(--fw-regular);
 }
+.header-panel-title > .header-panel-note[data-under] {
+  display: block;
+  margin-inline-start: 0;
+}
 .header-panel-foot > .header-panel-note {
   flex: 1;
   min-width: 0;

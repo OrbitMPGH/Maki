@@ -114,11 +114,10 @@
 .stats-range-button[data-pending] {
   opacity: 0.78;
 }
-.stats-range-button .mantine-Button-label {
-  gap: 6px;
-}
 .stats-range-reader {
+  display: inline-block;
   overflow: hidden;
+  vertical-align: bottom;
   max-width: 6rem;
   text-overflow: ellipsis;
 }

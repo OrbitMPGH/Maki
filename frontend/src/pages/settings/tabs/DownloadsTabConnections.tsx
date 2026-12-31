@@ -129,7 +129,7 @@ export function ConnectionsGroup() {
             ))
           : ORDER.map((id) => (
               <div key={id} className="service-wait-row delayed-fallback" aria-busy>
-                <Skeleton h={32} w={32} radius="md" />
+                <Skeleton h={16} w={16} radius="sm" />
                 <Skeleton h={14} w={180} maw="60%" radius="sm" />
               </div>
             ))}

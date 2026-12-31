@@ -172,6 +172,14 @@ it('brings the old page back when Back comes in the middle', async () => {
   expect(poster()).toBeNull()
 })
 
+it('flies no cover to a series that opens at its chapters, and hands it over all the same', async () => {
+  rememberCoverFlight(7, link('7'))
+  appHistory.push('/series/7?tab=chapters')
+  expect(ghosts()).toHaveLength(0)
+  expect(handedCover('7')).toEqual({ src: PICTURE, title: 'Title 7' })
+  await calm()
+})
+
 it('fades when the card is no longer there to go back to', async () => {
   link('7').click()
   await vi.waitFor(() => expect(poster()).toBeTruthy())

@@ -137,6 +137,9 @@ public class ReadingBehaviourService(
     /// <summary>Series named in each of the two pace lists.</summary>
     private const int Named = 3;
 
+    /// <summary>The same when the other side has none, and its place is free.</summary>
+    private const int NamedAlone = 6;
+
     /// <summary>
     /// How far from its format's median a series' own pace has to be before it is named as slow or
     /// fast. Closer than that is the reader's usual pace.
@@ -607,7 +610,11 @@ public class ReadingBehaviourService(
             .OrderByDescending(p => p.Median).ThenBy(p => p.SeriesId);
         var fast = paced.Where(p => p.Median * ClearPaceRatio <= usual(p.SeriesId))
             .OrderBy(p => p.Median).ThenBy(p => p.SeriesId);
-        return (Name(slow, titles), Name(fast, titles));
+        var slowest = Name(slow, titles);
+        var fastest = Name(fast, titles);
+        return (
+            fastest.Count == 0 ? slowest : [.. slowest.Take(Named)],
+            slowest.Count == 0 ? fastest : [.. fastest.Take(Named)]);
     }
 
     private static IReadOnlyList<BehaviourSeries> Name(
@@ -615,7 +622,7 @@ public class ReadingBehaviourService(
         Dictionary<int, (string Title, string? CoverUrl)> titles) =>
         [.. ranked
             .Where(r => titles.ContainsKey(r.SeriesId))
-            .Take(Named)
+            .Take(NamedAlone)
             .Select(r => new BehaviourSeries(
                 r.SeriesId, titles[r.SeriesId].Title, titles[r.SeriesId].CoverUrl, r.Median))];
 

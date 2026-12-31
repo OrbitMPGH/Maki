@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
 import { Skeleton } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { plural } from '@lingui/core/macro'
 import type { StatsStandingDto } from '../../../api/stats'
 import { Panel } from '../../../components/ui/Panel'
 import { Rail } from '../../../components/ui/Rail'
 import { SectionHeader } from '../../../components/ui/SectionHeader'
-import { formatReadingTime } from '../../../format'
+import { formatNumber, formatReadingTime } from '../../../format'
 import { IconBookmark } from '../../../lib/icons'
 import { StatsCover } from '../StatsCover'
 import { StatsInsight } from '../StatsSection'
@@ -107,10 +106,11 @@ export function FinishNext({
               {standing ? (
                 <Rail className="discover-rail finish-next" role="list">
                   {items.map((item, i) => {
-                    const { seriesId, title, left, etaSeconds } = item
+                    const { seriesId, title, read, left, etaSeconds } = item
                     const group = finishGroup(item)
                     const starts = group !== null && (i === 0 || finishGroup(items[i - 1]) !== group)
-                    const chaptersLeft = plural(left, { one: '# ch. left', other: '# ch. left' })
+                    const eta = etaSeconds !== null && formatReadingTime(etaSeconds)
+                    const [readCount, total] = [formatNumber(read), formatNumber(read + left)]
                     return (
                       <div
                         key={seriesId}
@@ -123,9 +123,9 @@ export function FinishNext({
                           seriesId={seriesId}
                           title={title}
                           coverUrl={item.coverUrl}
-                          big={etaSeconds !== null ? formatReadingTime(etaSeconds) : chaptersLeft}
-                          small={etaSeconds !== null && chaptersLeft}
-                          bar={{ value: item.read, max: item.read + left }}
+                          small={t`${readCount} / ${total}`}
+                          end={eta && t`${eta} left`}
+                          bar={{ value: read, max: read + left }}
                           tip={own ? t`Read ${title}` : title}
                           to={`/series/${seriesId}`}
                           onClick={(e) => {

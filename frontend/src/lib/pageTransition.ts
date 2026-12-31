@@ -700,7 +700,9 @@ appHistory.listen = (listener) =>
     }
     const src = again?.src ?? outgoing?.src
 
-    const flies = id !== null && src && !disabled() && motionEnabled('coverMorph')
+    // A link to the chapters opens the page at its list, so there is no poster to land on.
+    const pastPoster = opening !== null && new URLSearchParams(update.location.search).get('tab') === 'chapters'
+    const flies = id !== null && src && !pastPoster && !disabled() && motionEnabled('coverMorph')
     if (!flies && before) {
       before.end()
       before.copy.fade()

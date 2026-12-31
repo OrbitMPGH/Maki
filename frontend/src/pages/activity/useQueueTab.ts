@@ -28,7 +28,7 @@ import {
   type QueueSeriesDto,
   type QueueSeriesPageDto,
 } from '../../api/queueSeries'
-import type { NeedsYouEntry } from '../../api/needsYou'
+import { useNeedsYou, type NeedsYouEntry } from '../../api/needsYou'
 import { ApiError } from '../../api/client'
 import type { QueueItemDto } from '../../api/types'
 import { queueDownloading, queueItemLabel } from '../../api/queue'
@@ -37,20 +37,20 @@ import { movesTo, queueRowKey, queueSeriesKey, type ActivityTab } from './shared
 
 const STRIP_SHOWN_KEY = 'maki.activity.strip'
 
+/** Whether the strip's room is kept while the queue loads: yes, unless this browser last saw an empty one. */
 function readStripShown(): boolean {
   try {
-    return localStorage.getItem(STRIP_SHOWN_KEY) === '1'
+    return localStorage.getItem(STRIP_SHOWN_KEY) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
 function writeStripShown(shown: boolean) {
   try {
-    if (shown) localStorage.setItem(STRIP_SHOWN_KEY, '1')
-    else localStorage.removeItem(STRIP_SHOWN_KEY)
+    localStorage.setItem(STRIP_SHOWN_KEY, shown ? '1' : '0')
   } catch {
-    // Without storage the strip opens its row once the counts are in.
+    // Without storage an empty strip gives its room back once the counts are in.
   }
 }
 
@@ -67,6 +67,7 @@ export interface QueueActionsOnRows {
 
 const NO_ROWS: QueueItemDto[] = []
 const NO_SERIES: QueueSeriesDto[] = []
+const NOTHING_STUCK: NeedsYouEntry[] = []
 
 /** Longer than a source's pause between two chapters. */
 const BETWEEN_CHAPTERS = 5_000
@@ -256,18 +257,30 @@ export function useQueueTab(tab: ActivityTab) {
   )
 
   // What stands in Needs you, so the page doesn't say it a second time and counts the same.
-  const [needsYou, setNeedsYou] = useState<NeedsYouEntry[]>([])
+  const [stuck, setNeedsYou] = useState<NeedsYouEntry[] | null>(null)
+  const needsYou = stuck ?? NOTHING_STUCK
   const needYou = needsYou.filter((entry) => !entry.retryAt).length
   const waiting = queue?.waiting ?? 0
   const downloading = cards.filter((q) => !isQueueDone(q.status)).length
   const queueLoading = !queue && !queueQuery.isError
   const queueCounts = downloading + waiting + needYou > 0
-  // While the queue loads, the strip's place is held if this browser last saw one.
+  // Until both answers are in, the strip's room is kept, so the list never moves down for it.
+  const needsYouFailed = useNeedsYou('activity', tab === 'queue').isError
+  const counted = queue !== undefined && (stuck !== null || needsYouFailed)
   const [stripLastTime] = useState(readStripShown)
-  const stripShown = queue ? queueCounts : queueLoading && stripLastTime
+  const stripShown = queueCounts || (!counted && !queueQuery.isError && stripLastTime)
   useEffect(() => {
-    if (queue) writeStripShown(queueCounts)
-  }, [queue, queueCounts])
+    if (counted) writeStripShown(queueCounts)
+  }, [counted, queueCounts])
+  // The first answer is on screen before the strip may move.
+  const [arriving, setArriving] = useState(true)
+  useEffect(() => {
+    if (!counted || !arriving) return
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setArriving(false))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [counted, arriving])
 
   // What "Clear queue" takes: the server clears failed and parked rows along with the waiting ones, and lets a
   // release that is being imported finish. The summary counts a row that looks for a source as active, so what
@@ -328,6 +341,7 @@ export function useQueueTab(tab: ActivityTab) {
     downloading,
     needYou,
     stripShown,
+    arriving,
     remove,
     removingRelease,
     setRemovingRelease,

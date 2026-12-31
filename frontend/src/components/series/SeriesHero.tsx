@@ -1,5 +1,5 @@
 import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
-import { ActionIcon, Box, Group, Skeleton, Stack, Text, Title, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Group, Skeleton, Stack, Text, Title, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconArrowLeft, IconBook, IconChartHistogram, IconCheck, IconChevronDown, IconCircleCheck, IconDownload, IconLayoutGrid } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import type { SeriesDto } from '../../api/types'
@@ -30,6 +30,7 @@ import { OfflineBanner } from '../OfflineBanner'
 import { SeriesChapterMap } from './SeriesChapterMap'
 import { useChapterMapOpen } from './heroViews'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { Tooltip } from '../ui/Tooltip'
 import { ProgressBar } from '../ui/ProgressBar'
 import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
@@ -98,6 +99,7 @@ export function SeriesHero({
                                progressFoot = null,
                                bundlePending = false,
                                map,
+                               onShowMissing,
                                strip,
                                handed,
                                reading,
@@ -127,6 +129,8 @@ export function SeriesHero({
         continueAt: { chapterId: number; page: number } | null
         onShowChapter: (chapterId: number | null) => void
     }
+    /** Opens the Chapters tab on the chapters without a file, or on those whose file is gone. */
+    onShowMissing?: (filter: 'missing' | 'fileMissing') => void
     /** The Last pages strip under the title column; its toggle is the segment on the Read button. */
     strip?: { id: string; open: boolean; onClose: () => void; content: ReactNode }
     /** What the page before this one showed of the series, until the real cover is there. */
@@ -135,6 +139,7 @@ export function SeriesHero({
     reading?: ReadingShown
 }) {
     const { t } = useLingui()
+    const phone = usePhoneWidth()
     const readTracking = useReadTracking()
     const author = series.authorStory ?? series.authorArt
     const rating = shownRating(series)
@@ -659,6 +664,29 @@ export function SeriesHero({
                                         </p>
                                     )}
                                 </div>
+                            </div>
+                        )}
+                        {/* A phone's card leaves out the lines under the bars, except what waits on you. */}
+                        {phone && onShowMissing && !finishedRows && (missingWanted > 0 || noFileCount > 0) && (
+                            <div className="series-attention">
+                                {missingWanted > 0 && (
+                                    <UnstyledButton onClick={() => onShowMissing('missing')}>
+                                        <IconDownload size={16} aria-hidden />
+                                        <Plural value={missingWanted} one="# wanted" other="# wanted" />
+                                    </UnstyledButton>
+                                )}
+                                {noFileCount > 0 && (
+                                    <UnstyledButton onClick={() => onShowMissing('fileMissing')}>
+                                        <IconAlertTriangle size={16} aria-hidden />
+                                        <span>
+                                            <Plural
+                                                value={fileMissingFilterCount}
+                                                one="# chapter has no file on disk."
+                                                other="# chapters have no file on disk."
+                                            />
+                                        </span>
+                                    </UnstyledButton>
+                                )}
                             </div>
                         )}
                         {/* One line for everything wrong with the files, not a card: a one-chapter gap

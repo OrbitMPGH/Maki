@@ -603,6 +603,11 @@ msgstr "{0, plural, other {파일 #개, {size}, 각 시리즈 메뉴에서 설�
 msgid "{0, plural, one {# file, {size}} other {# files, {size}}}"
 msgstr "{0, plural, other {파일 #개, {size}}}"
 
+#. placeholder {0}: files.length
+#: src/pages/health/FilesTab.tsx
+msgid "{0, plural, one {# file: {message}} other {# files: {message}}}"
+msgstr ""
+
 #. placeholder {0}: data.toGo
 #. placeholder {0}: deleteFilesPlan.files
 #. placeholder {0}: files.length
@@ -2979,6 +2984,10 @@ msgstr ""
 msgid "{downloading, plural, one {# downloading} other {# downloading}}"
 msgstr ""
 
+#: src/components/ActivityButton.tsx
+msgid "{downloading, plural, one {# still finishing} other {# still finishing}}"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "{downloadList} downloads now. Nothing is upscaled until a reader turns Enhance on."
@@ -3038,6 +3047,7 @@ msgid "{enabledCount} of {MAX_ENABLED_CATEGORIES} on"
 msgstr "{MAX_ENABLED_CATEGORIES}개 중 {enabledCount}개 켜짐"
 
 #: src/components/MetadataDumpProgress.tsx
+#: src/pages/stats/reading/FinishNext.tsx
 #, fuzzy
 msgid "{eta} left"
 msgstr "{eta} 남음"
@@ -3179,6 +3189,10 @@ msgstr ""
 
 #: src/pages/health/FileMap.tsx
 msgid "{files}, chapters {first} to {last}"
+msgstr ""
+
+#: src/pages/health/HealthVerdict.tsx
+msgid "{fine, plural, one {# area is fine} other {# areas are fine}}"
 msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
@@ -3886,10 +3900,6 @@ msgstr ""
 
 #: src/components/needsYou/useNeedsYouActions.tsx
 msgid "{left, plural, one {{queued}, # is not} other {{queued}, # are not}}"
-msgstr ""
-
-#: src/pages/stats/reading/FinishNext.tsx
-msgid "{left, plural, one {# ch. left} other {# ch. left}}"
 msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
@@ -4647,6 +4657,7 @@ msgstr "{names} 요청, <0/>"
 msgid "{needing, plural, one {Lets # of your sources through Cloudflare.} other {Lets # of your sources through Cloudflare.}}"
 msgstr ""
 
+#: src/components/needsYou/NeedsYouPill.tsx
 #: src/pages/health/HealthVerdict.tsx
 msgid "{needs, plural, one {# thing needs you} other {# things need you}}"
 msgstr ""
@@ -5036,6 +5047,7 @@ msgid "{queued, plural, one {Auto-matching # series in the background.} other {A
 msgstr "{queued, plural, other {백그라운드에서 시리즈 #개 자동 일치 중.}}"
 
 #: src/components/needsYou/useNeedsYouActions.tsx
+#: src/pages/health/useFilesTab.ts
 msgid "{queued, plural, one {Looking for sources for # series} other {Looking for sources for # series}}"
 msgstr ""
 
@@ -5171,6 +5183,10 @@ msgstr "{readCount, plural, other {챕터 #개를 다 읽었습니다.}}"
 #, fuzzy
 msgid "{readCount} / {haveCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{readCount} / {haveCount, plural, other {# 챕터}}"
+
+#: src/pages/stats/reading/FinishNext.tsx
+msgid "{readCount} / {total}"
+msgstr ""
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "{readCount} of {readTotal} downloaded"
@@ -6371,6 +6387,10 @@ msgstr ""
 msgid "{typeLabel} (another profile)"
 msgstr "{typeLabel} (다른 프로필)"
 
+#: src/pages/health/HealthVerdict.tsx
+msgid "{unchecked, plural, one {# area is not checked yet} other {# areas are not checked yet}}"
+msgstr ""
+
 #: src/components/discover/followAdds.tsx
 msgid "{under, plural, one {# on its way, {count} ready} other {# on their way, {count} ready}}"
 msgstr ""
@@ -6674,6 +6694,7 @@ msgid "{waiting, plural, one {# series waits} other {# series wait}}"
 msgstr ""
 
 #: src/components/ActivityButton.tsx
+#: src/pages/settings/IntegrationCards.tsx
 msgid "{waiting, plural, one {# waits for a decision} other {# wait for a decision}}"
 msgstr ""
 
@@ -8327,6 +8348,10 @@ msgstr "접근 로그"
 msgid "Access token"
 msgstr "액세스 토큰"
 
+#: src/components/settings/SecuritySection.tsx
+msgid "Access, HTTPS and trusted proxies"
+msgstr ""
+
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -8935,6 +8960,10 @@ msgstr ""
 msgid "All {total}"
 msgstr "전체 {total}개"
 
+#: src/pages/requests/DecidePanel.tsx
+msgid "All {total} chapters"
+msgstr ""
+
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "All backups ({backupCount})"
@@ -9036,6 +9065,10 @@ msgstr "모든 루트"
 #, fuzzy
 msgid "All series"
 msgstr "모든 시리즈"
+
+#: src/components/library/LibraryShelves.tsx
+msgid "All shelves"
+msgstr ""
 
 #: src/components/QueueActions.tsx
 #: src/components/QueuePause.tsx
@@ -9465,6 +9498,7 @@ msgid "Anime coverage"
 msgstr "애니메이션 적용 범위"
 
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/series/AnimeResumeCallout.tsx
 msgid "Anime ends at ch. {coveredTo}"
 msgstr ""
 
@@ -9773,6 +9807,7 @@ msgstr "승인"
 msgid "Approve volume releases automatically"
 msgstr "권 릴리스 자동 승인"
 
+#: src/pages/requests/AnsweredRow.tsx
 #: src/pages/requests/MemberRequestRow.tsx
 #: src/pages/requests/RequestTrack.tsx
 #, fuzzy
@@ -10994,6 +11029,11 @@ msgstr ""
 msgid "Button label"
 msgstr "버튼 레이블"
 
+#: src/pages/requests/AnsweredRow.tsx
+msgctxt "request answered"
+msgid "By {resolvedBy}"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "By an author you read"
@@ -11865,6 +11905,10 @@ msgstr "이미 다운로드 중인 챕터는 끝까지 받습니다. 다운로�
 msgid "Chapters already listed keep their own setting."
 msgstr "이미 목록에 있는 챕터는 자체 설정을 유지합니다."
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Chapters and files stay as they are."
+msgstr ""
+
 #: src/pages/rewind/scenes/months.tsx
 msgid "chapters and volumes in {label}"
 msgstr ""
@@ -12701,6 +12745,10 @@ msgstr "컬러"
 msgid "Colour {c}"
 msgstr "색상 {c}"
 
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Colour and transparency"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -12733,6 +12781,10 @@ msgstr "컬러 페이지, {rowLabel}"
 #, fuzzy
 msgid "Colour-blind palette"
 msgstr "색각 이상 팔레트"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Colour-blind palette and see-through surfaces"
+msgstr ""
 
 #: src/components/series/ChapterViewMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -12801,6 +12853,10 @@ msgstr "중국, 홍콩, 대만에서 나온 만화."
 #, fuzzy
 msgid "Comics from Korea."
 msgstr "한국에서 나온 만화."
+
+#: src/pages/settings/DropFolderSection.tsx
+msgid "Comics you put in it are imported by themselves."
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -13231,10 +13287,6 @@ msgstr "연속 보기에서만 사용합니다. 끄면 대신 '요약 건너뛰�
 #, fuzzy
 msgid "Continuous, because this chapter's pages are very tall."
 msgstr "이 챕터의 페이지가 매우 길어서 연속 보기를 사용합니다."
-
-#: src/pages/settings/AccessibilitySection.tsx
-msgid "Contrast and colour"
-msgstr ""
 
 #: src/pages/settings/AccessibilitySection.tsx
 msgid "Controls"
@@ -17543,6 +17595,7 @@ msgid "Find search"
 msgstr "찾기 검색"
 
 #: src/components/needsYou/describe.ts
+#: src/pages/health/SeriesRows.tsx
 msgid "Find sources"
 msgstr ""
 
@@ -17959,6 +18012,10 @@ msgstr "설정에서 정한 순서를 따르지만, 다른 소스가 더 나은 
 #, fuzzy
 msgid "Follows the order set in Settings."
 msgstr "설정에서 정한 순서를 따릅니다."
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Font and spacing"
+msgstr ""
 
 #: src/components/palette/actions.ts
 #: src/components/QueuePause.tsx
@@ -19165,6 +19222,7 @@ msgid "Hide source text"
 msgstr "소스 텍스트 숨기기"
 
 #: src/pages/health/ChecksPanel.tsx
+#: src/pages/health/FilesTab.tsx
 #, fuzzy
 msgid "Hide the list"
 msgstr "목록 숨기기"
@@ -19212,19 +19270,10 @@ msgid "High confidence"
 msgstr "높은 신뢰도"
 
 #: src/pages/settings/AccessibilitySection.tsx
-#: src/pages/settings/preferenceSummaries.ts
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "High contrast"
 msgstr "고대비"
-
-#: src/pages/settings/preferenceSummaries.ts
-msgid "High contrast off"
-msgstr ""
-
-#: src/pages/settings/AccessibilitySection.tsx
-msgid "High contrast, colour-blind palette, transparency"
-msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -22875,7 +22924,6 @@ msgstr "이 태그가 다음 상태인 시리즈 찾기"
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
-#: src/pages/settings/preferenceSummaries.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Match system"
@@ -23410,6 +23458,7 @@ msgstr "월"
 msgid "Month by month"
 msgstr ""
 
+#: src/components/ui/SelectionBar.tsx
 #: src/pages/stats/charts/HourMatrix.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -23423,6 +23472,7 @@ msgstr "더 많은 {term}"
 
 #: src/components/ui/OverflowButton.tsx
 #: src/components/ui/PageHeader.tsx
+#: src/components/ui/SelectionBar.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "More actions"
@@ -24085,6 +24135,7 @@ msgid "Needs the OPDS catalogue"
 msgstr ""
 
 #: src/components/needsYou/NeedsYouGroup.tsx
+#: src/components/needsYou/NeedsYouPill.tsx
 msgid "Needs you"
 msgstr ""
 
@@ -24782,6 +24833,10 @@ msgstr ""
 
 #: src/pages/health/FilesTab.tsx
 msgid "No empty files"
+msgstr ""
+
+#: src/pages/health/SeriesRows.tsx
+msgid "No enabled source"
 msgstr ""
 
 #: src/components/releases/NextChapterPanel.tsx
@@ -26093,6 +26148,7 @@ msgstr "설정되지 않음"
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #: src/pages/settings/IntegrationCards.tsx
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Not set up"
 msgstr "설정 안 됨"
@@ -26478,6 +26534,7 @@ msgstr "이 필터에 맞는 항목이 없습니다"
 msgid "Nothing matches this rail right now"
 msgstr "지금 이 레일에 맞는 항목이 없습니다"
 
+#: src/components/needsYou/NeedsYouPill.tsx
 #: src/pages/health/HealthVerdict.tsx
 msgid "Nothing needs you"
 msgstr ""
@@ -26828,6 +26885,7 @@ msgid "Number 1"
 msgstr "1위"
 
 #: src/pages/reader/ChapterList.tsx
+#: src/pages/series/ChaptersTab.tsx
 msgid "Number or title"
 msgstr ""
 
@@ -28247,6 +28305,10 @@ msgstr "페이지"
 #, fuzzy
 msgid "Pages 1 to {pageCount}. The suggested page is {suggested}, from the middle of the file."
 msgstr "1~{pageCount}페이지. 추천 페이지는 파일 중간의 {suggested}페이지입니다."
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Pages a release group adds. Readers can hide them."
+msgstr ""
 
 #: src/components/pageconversion/labels.ts
 #, fuzzy
@@ -30011,11 +30073,8 @@ msgstr ""
 msgid "read, unread, finished, skip read chapters, upgrade only unread"
 msgstr "읽음, 안 읽음, 완료, 읽은 챕터 건너뛰기, 안 읽은 것만 업그레이드"
 
-#: src/pages/settings/preferenceSummaries.ts
-msgid "readable font"
-msgstr ""
-
 #: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/preferenceSummaries.ts
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Readable font"
@@ -30734,6 +30793,10 @@ msgstr "이것을 클라이언트의 리디렉션 URI로 등록하세요."
 msgid "registered as it is"
 msgstr "등록된 그대로"
 
+#: src/pages/requests/AnsweredRow.tsx
+msgid "Rejected"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Rejected after downloading the full chapter"
@@ -30742,11 +30805,6 @@ msgstr "전체 챕터를 다운로드한 뒤 거부됨"
 #: src/pages/requests/AnsweredLine.tsx
 msgid "Rejected by {by}"
 msgstr ""
-
-#: src/pages/requests/AnsweredRow.tsx
-#, fuzzy
-msgid "Rejected by {resolvedBy}"
-msgstr "{resolvedBy}이(가) 거부함"
 
 #: src/components/RelatedSeriesSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -32056,6 +32114,7 @@ msgstr ""
 #: src/pages/activity/UpNext.tsx
 #: src/pages/health/RunningPanel.tsx
 #: src/pages/settings/PageConversionSection.tsx
+#: src/pages/stats/QuietSeries.tsx
 #, fuzzy
 msgid "Resume"
 msgstr "이어 읽기"
@@ -32064,6 +32123,10 @@ msgstr "이어 읽기"
 #, fuzzy
 msgid "Resume {seriesTitle}, {chapterLabel}"
 msgstr "{seriesTitle} 이어 읽기, {chapterLabel}"
+
+#: src/pages/stats/QuietSeries.tsx
+msgid "Resume {title}"
+msgstr ""
 
 #: src/components/QueuePause.tsx
 #, fuzzy
@@ -32320,6 +32383,10 @@ msgstr "취소됨"
 
 #: src/pages/settings/SystemCards.tsx
 msgid "Revoked API keys stay revoked."
+msgstr ""
+
+#: src/pages/StatsPage.tsx
+msgid "Rewind"
 msgstr ""
 
 #: src/components/home/RewindCard.tsx
@@ -33034,6 +33101,7 @@ msgid "Saved filter deleted"
 msgstr ""
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/library/LibraryShelves.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Saved filters"
@@ -34932,6 +35000,7 @@ msgstr "보유한 작품 모두 보기"
 msgid "Show fewer"
 msgstr "더 적게 표시"
 
+#: src/pages/health/FilesTab.tsx
 #: src/pages/health/OverviewTab.tsx
 #: src/pages/health/SeriesRows.tsx
 msgid "Show files"
@@ -35439,10 +35508,6 @@ msgstr "디스크 크기"
 #, fuzzy
 msgid "Size per file (MB)"
 msgstr "파일당 크기 (MB)"
-
-#: src/pages/settings/AccessibilitySection.tsx
-msgid "Size, readable font, spacing"
-msgstr ""
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -36109,6 +36174,14 @@ msgstr ""
 #, fuzzy
 msgid "Start at {hereTitle}"
 msgstr "{hereTitle}부터 시작"
+
+#: src/components/home/AnimeResumeRail.tsx
+msgid "Start at {name}"
+msgstr ""
+
+#: src/components/home/AnimeResumeRail.tsx
+msgid "Start at ch. {chapter}"
+msgstr ""
 
 #: src/pages/health/ScheduledPanel.tsx
 #, fuzzy
@@ -36954,7 +37027,6 @@ msgstr ""
 msgid "Tests done. Connected: {connected}. Failing: {failing}."
 msgstr ""
 
-#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Text"
@@ -41017,6 +41089,7 @@ msgid "Vol. {fileVolume}"
 msgstr "{fileVolume}권"
 
 #: src/api/directReleases.ts
+#: src/api/queue.ts
 #: src/pages/health/shared.ts
 #, fuzzy
 msgid "Vol. {range}"
@@ -41827,11 +41900,8 @@ msgstr ""
 msgid "Wide pages"
 msgstr "넓은 페이지"
 
-#: src/pages/settings/preferenceSummaries.ts
-msgid "wider spacing"
-msgstr ""
-
 #: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/preferenceSummaries.ts
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Wider text spacing"
@@ -42214,10 +42284,6 @@ msgstr ""
 
 #: src/pages/rewind/scenes/dates.tsx
 msgid "You left on {day}, {time}. {left, plural, one {The other # is still waiting.} other {The other # are still waiting.}}"
-msgstr ""
-
-#: src/components/ui/DiscoverRail.tsx
-msgid "You like {tag}"
 msgstr ""
 
 #: src/api/hooks.ts

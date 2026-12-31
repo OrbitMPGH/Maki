@@ -111,16 +111,28 @@ public class QueueSeriesTests : IDisposable
         return ids;
     }
 
+    private int[] Chapters(int seriesId, int from, int to)
+    {
+        using var db = _db.NewContext();
+        var chapters = Numbers(from, to).Select(n => new Chapter { SeriesId = seriesId, Number = n, Language = "en" }).ToList();
+        db.Chapters.AddRange(chapters);
+        db.SaveChanges();
+        return chapters.Select(c => c.Id).ToArray();
+    }
+
     private static IEnumerable<decimal> Numbers(int from, int to) => Enumerable.Range(from, to - from + 1).Select(n => (decimal)n);
 
-    private int Release(int seriesId, AcquisitionProtocol protocol, QueueStatus status, params int[] standsFor)
+    private int Release(int seriesId, AcquisitionProtocol protocol, QueueStatus status, params int[] standsFor) =>
+        Release(seriesId, protocol, status, "Volume 1", standsFor);
+
+    private int Release(int seriesId, AcquisitionProtocol protocol, QueueStatus status, string title, int[] standsFor)
     {
         using var db = _db.NewContext();
         var item = new DownloadQueueItem
         {
-            SeriesId = seriesId, Protocol = protocol, Status = status, Title = "Volume 1", SortOrder = ++_place, QueuedAt = T0.UtcDateTime,
+            SeriesId = seriesId, Protocol = protocol, Status = status, Title = title, SortOrder = ++_place, QueuedAt = T0.UtcDateTime,
             SourceMappingId = protocol == AcquisitionProtocol.Direct ? db.SourceMappings.First(m => m.SeriesId == seriesId).Id : null,
-            ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo("g", "Volume 1", "a", null, RequestedChapterIds: standsFor)),
+            ReleaseInfoJson = JsonSerializer.Serialize(new ReleaseInfo("g", title, "a", null, RequestedChapterIds: standsFor)),
         };
         db.DownloadQueue.Add(item);
         db.SaveChanges();
@@ -206,16 +218,7 @@ public class QueueSeriesTests : IDisposable
     public async Task A_volume_counts_as_the_chapters_it_stands_for()
     {
         var series = Series("Volume");
-        int[] ids;
-        using (var db = _db.NewContext())
-        {
-            var chapters = Numbers(1, 5).Select(n => new Chapter { SeriesId = series, Number = n, Language = "en" }).ToList();
-            db.Chapters.AddRange(chapters);
-            db.SaveChanges();
-            ids = chapters.Select(c => c.Id).ToArray();
-        }
-
-        Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, ids);
+        Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, Chapters(series, 1, 5));
 
         var entry = await Entry(series);
         Assert.Equal((5, 0, 1), (entry.Chapters, entry.Releases, entry.Waiting));
@@ -223,6 +226,52 @@ public class QueueSeriesTests : IDisposable
         Assert.Equal(5, (await Page()).Waiting);
         Assert.True(entry.Movable);
         Assert.Equal(0, entry.Removable);
+    }
+
+    [Fact]
+    public async Task A_series_that_only_waits_for_volumes_names_them()
+    {
+        var series = Series("Eminence");
+        Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, "The Eminence in Shadow v05 (Digital)", Chapters(series, 1, 6));
+
+        var one = await Entry(series);
+        Assert.Equal([new(5, 5)], one.Volumes);
+        Assert.Equal(6, one.InPlaceOf);
+
+        Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, "The Eminence in Shadow v07 (Digital)", Chapters(series, 13, 18));
+        Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, "The Eminence in Shadow v06 (Digital)", Chapters(series, 7, 12));
+        Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, "The Eminence in Shadow v10 (Digital)", Chapters(series, 30, 31));
+
+        var several = await Entry(series);
+        Assert.Equal([new(5, 7), new(10, 10)], several.Volumes);
+        Assert.Equal(20, several.InPlaceOf);
+    }
+
+    [Theory]
+    [InlineData("chapter")]
+    [InlineData("torrent")]
+    [InlineData("unnumbered")]
+    public async Task A_series_that_waits_for_more_than_volumes_keeps_its_chapters(string beside)
+    {
+        var series = Series("Mixed");
+        Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, "Mixed v01", Chapters(series, 1, 6));
+        if (beside == "chapter")
+        {
+            Queue(series, [7]);
+        }
+        else if (beside == "torrent")
+        {
+            Release(series, AcquisitionProtocol.Torrent, QueueStatus.Queued);
+        }
+        else
+        {
+            Release(series, AcquisitionProtocol.Direct, QueueStatus.Queued, "Mixed Artbook", Chapters(series, 7, 7));
+        }
+
+        var entry = await Entry(series);
+        Assert.Empty(entry.Volumes);
+        Assert.Equal(0, entry.InPlaceOf);
+        Assert.Equal(1, entry.Ranges[0].From);
     }
 
     [Fact]
@@ -278,6 +327,31 @@ public class QueueSeriesTests : IDisposable
         Assert.Equal(("series", true), (entry.Hold, entry.Paused));
         Assert.Null(entry.Wait);
         Assert.Null((await Entry(free)).Hold);
+    }
+
+    [Fact]
+    public async Task What_a_pause_holds_has_no_time_left_though_a_chapter_still_finishes()
+    {
+        var series = Series("Finishing");
+        foreach (var id in Queue(series, Numbers(1, 6), status: QueueStatus.Completed))
+        {
+            using var db = _db.NewContext();
+            var row = db.DownloadQueue.Single(q => q.Id == id);
+            (row.PagesTotal, row.StartedAt, row.CompletedAt) = (20, T0.UtcDateTime.AddHours(-1), T0.UtcDateTime.AddMinutes(-55));
+            db.SaveChanges();
+        }
+
+        Queue(series, [7], status: QueueStatus.Downloading);
+        Queue(series, [8]);
+        await _pauses.PauseAsync(null, null);
+
+        var paused = await Page();
+        Assert.Null(paused.QueueSeconds);
+        Assert.Equal(("all", (double?)null), (paused.Series.Single().Hold, paused.Series.Single().Seconds));
+
+        await _pauses.ResumeAsync(null);
+        _clock.Now += TimeSpan.FromMinutes(5);
+        Assert.NotNull((await Entry(series)).Seconds);
     }
 
     [Fact]

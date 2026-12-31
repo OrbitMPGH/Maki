@@ -40,13 +40,11 @@ export const AnsweredRow = memo(function AnsweredRow({
 
   const outcome = kept ? (
     <Trans>Back on {back}</Trans>
-  ) : r.status === 'Rejected' ? (
-    resolvedBy ? (
-      <Trans>Rejected by {resolvedBy}</Trans>
-    ) : null
-  ) : resolvedBy ? (
+  ) : !resolvedBy ? null : onItsWay ? (
     <Trans>Approved by {resolvedBy}</Trans>
-  ) : null
+  ) : (
+    <Trans context="request answered">By {resolvedBy}</Trans>
+  )
   const queued =
     r.queuedCount != null && r.status === 'Approved' ? (
       <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
@@ -68,11 +66,21 @@ export const AnsweredRow = memo(function AnsweredRow({
             {names}, <TimeAgo value={r.created} />
           </Trans>,
         ]}
-        pills={
-          kept && (
+        beside={
+          kept ? (
             <Badge size="sm" variant="light" color="var(--neutral)">
               <Trans>Later</Trans>
             </Badge>
+          ) : r.status === 'Rejected' ? (
+            <Badge size="sm" variant="light" color="var(--danger)">
+              <Trans>Rejected</Trans>
+            </Badge>
+          ) : (
+            !onItsWay && (
+              <Badge size="sm" variant="light" color="var(--ok)">
+                <Trans>Approved</Trans>
+              </Badge>
+            )
           )
         }
         end={

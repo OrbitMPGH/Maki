@@ -598,6 +598,49 @@ a:focus-visible > .taste-cover {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+/* The cover is the name, which a screen reader still gets. */
+.taste-trio-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Nothing on the other side: the whole width. */
+.taste-trios[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.taste-trios[data-single] .taste-trio-covers {
+  grid-template-columns: repeat(auto-fit, minmax(76px, 140px));
+}
+/* One or two don't fill it, so their titles stand beside them. */
+@media (min-width: 48em) {
+  .taste-trios[data-single][data-few] .taste-trio-covers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .taste-trios[data-single][data-few] .taste-trio-item {
+    display: grid;
+    grid-template: auto 1fr / 96px minmax(0, 1fr);
+    gap: 4px 12px;
+    text-align: start;
+  }
+  .taste-trios[data-single][data-few] .taste-cover {
+    grid-row: 1 / span 2;
+  }
+  .taste-trios[data-single][data-few] .taste-trio-name {
+    position: static;
+    display: -webkit-box;
+    width: auto;
+    height: auto;
+    align-self: start;
+    clip-path: none;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+}
 .taste-trio-item {
   display: flex;
   flex-direction: column;

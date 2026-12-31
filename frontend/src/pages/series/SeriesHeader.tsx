@@ -77,6 +77,7 @@ export function SeriesHeader({
   handed,
   tabRow,
   onShowChapter,
+  onShowMissing,
 }: {
   page: SeriesPage
   series: SeriesDto
@@ -87,6 +88,7 @@ export function SeriesHeader({
   handed: HandedCover | null
   tabRow: RefObject<HTMLDivElement | null>
   onShowChapter: (chapterId: number | null) => void
+  onShowMissing: (filter: 'missing' | 'fileMissing') => void
 }) {
   const renderLabel = useLabel()
   const incognitoOptions = useIncognitoOptions()
@@ -216,6 +218,7 @@ export function SeriesHeader({
         bundlePending={pageBundlePending}
         reading={reading}
         map={{ continueAt, onShowChapter }}
+        onShowMissing={onShowMissing}
         strip={
           lastPages.available && continueAt
             ? {

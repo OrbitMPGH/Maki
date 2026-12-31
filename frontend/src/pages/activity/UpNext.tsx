@@ -2,7 +2,7 @@ import { memo, useId, useMemo, useRef, useState } from 'react'
 import { ActionIcon, Badge, Button, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { queueEtaText, queueRunText, untilText } from '../../api/queue'
+import { queueEtaText, queueInPlaceOfText, queueRunText, untilText } from '../../api/queue'
 import { useAllQueueSeries, type QueueSeriesDto } from '../../api/queueSeries'
 import type { QueuePauseDto } from '../../api/types'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -312,7 +312,11 @@ function useFacts(row: QueueSeriesDto): { facts: (string | null)[]; reason: stri
   return {
     facts: [
       queueRunText(row),
-      chapters > 1 ? plural(chapters, { one: '# chapter', other: '# chapters' }) : null,
+      row.volumes.length > 0
+        ? queueInPlaceOfText(row.inPlaceOf)
+        : chapters > 1
+          ? plural(chapters, { one: '# chapter', other: '# chapters' })
+          : null,
       chapters > 0 && row.releases > 0 ? plural(row.releases, { one: '# release', other: '# releases' }) : null,
       main !== null && others > 0 ? t`${main} and ${others} more` : main,
     ],

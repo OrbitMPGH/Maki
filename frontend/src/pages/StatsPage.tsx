@@ -277,8 +277,7 @@ export default function StatsPage() {
                       value: reader,
                       options: readerOptions,
                       onChange: pickReader,
-                      other:
-                        viewUserId === undefined ? undefined : readerOptions.find((r) => r.value === reader)?.label,
+                      name: readerOptions.find((r) => r.value === reader)?.label,
                   }
                   : undefined
               }
@@ -308,11 +307,11 @@ export default function StatsPage() {
             ? [
                 {
                   id: 'rewind',
-                  label: t`Play Rewind`,
+                  label: phone ? t`Rewind` : t`Play Rewind`,
                   title: t`Play the ${rewindYear} retrospective`,
                   icon: IconPlayerPlay,
                   primary: true,
-                  phone: 'icon',
+                  phone: 'button',
                   ref: playRef,
                   disabled: !(years ? years.includes(rewindYear) : rewind),
                   reason: nothingRead ? t`You read nothing in ${rewindYear}` : undefined,

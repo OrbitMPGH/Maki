@@ -8,6 +8,7 @@ import {
 } from '@mantine/core'
 import { useMergedRef, useUncontrolled } from '@mantine/hooks'
 import { EASE_MOVE_CSS } from '../../lib/motion'
+import { usePhoneSheet } from '../../lib/phoneSheets'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { useModalHistory } from '../../lib/useModalHistory'
 import { sheetTransition } from '../../theme'
@@ -41,6 +42,7 @@ function MenuRoot({ opened, defaultOpened, onChange, sheetTitle, children, ...pr
   const latest = useRef({ open, close })
   latest.current = { open, close }
   useModalHistory(phone && open, close)
+  usePhoneSheet(phone && open)
   const dim = useRef<HTMLDivElement>(null)
   const attach = useCallback((node: HTMLElement | null) => {
     if (!node) return

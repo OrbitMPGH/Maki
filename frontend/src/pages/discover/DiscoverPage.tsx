@@ -107,9 +107,10 @@ export default function DiscoverPage() {
       {!expanded && (
         <PageHeader
           title={t`Discover`}
+          className={active === 'recommended' ? 'discover-header' : undefined}
           actions={
             showTools ? (
-              <Group gap="xs" wrap="wrap" justify="flex-end">
+              <Group gap="xs" wrap="wrap" justify="flex-end" className="discover-tools">
                 <div ref={setTabTools} className="discover-tab-tools" />
                 {active === 'browse' && (
                   <Button

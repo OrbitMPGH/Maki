@@ -25,6 +25,18 @@ const backsOff = (c: Pick<ScrobbleConnection, 'backOffUntil'>, now: number) =>
 export const isOwnTracker = (c: Facts): boolean =>
   c.service === 'kavita' ? c.configured : c.connected || (c.configured && c.savedDetails === true)
 
+/**
+ * Whose icons stand on a series' main line, and which of them are pale because nothing went there. A tracker that
+ * is behind, ahead or failed has a line of its own under it, so it never stands here as well.
+ */
+export function mainLineTrackers(
+  own: readonly string[],
+  sent: { main: readonly string[]; others: readonly string[]; failed: readonly string[] },
+): { services: string[]; without: ReadonlySet<string> } {
+  const services = [...new Set([...own, ...sent.main])].filter((s) => !sent.others.includes(s) && !sent.failed.includes(s))
+  return { services, without: new Set(services.filter((s) => !sent.main.includes(s))) }
+}
+
 /** The one state its card shows, the worst first. */
 export function trackerState(c: Facts, standing: TrackerStanding | undefined, now = Date.now()): TrackerState {
   const busy = backsOff(c, now)

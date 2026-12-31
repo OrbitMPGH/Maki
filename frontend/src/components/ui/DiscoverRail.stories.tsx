@@ -335,10 +335,10 @@ export const EngineRailLedByTags: Story = {
   decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
   render: (args) => <EngineRailRow items={leadPicks} seriesIdFor={() => null} onOpen={args.onOpen} fromShelf />,
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByText('You like Body Horror')).toBeVisible()
+    await expect(await canvas.findByText('Body Horror')).toBeVisible()
     await expect(canvas.getByText('Similar readers finished it')).toBeVisible()
-    await expect(canvas.getByText('You like Protagonist Reincarnated as a Villainess')).toBeVisible()
-    await expect(canvas.getByText('You like Mystery')).toBeVisible()
+    await expect(canvas.getByText('Protagonist Reincarnated as a Villainess')).toBeVisible()
+    await expect(canvas.getByText('Mystery')).toBeVisible()
     await expect(canvas.getByText('By an author you read')).toBeVisible()
     const heights = [...canvasElement.querySelectorAll('.engine-why')].map((el) => Math.round(el.getBoundingClientRect().height))
     await expect(new Set(heights).size).toBe(1)

@@ -1,6 +1,7 @@
 import { useRef, type CSSProperties } from 'react'
 import { Group, SegmentedControl } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
+import { Link } from 'react-router-dom'
 import { plural } from '@lingui/core/macro'
 import type { ActivityStats } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
@@ -108,6 +109,16 @@ export function WhatYouRead({ activity }: { activity: Pick<ActivityStats, 'topRe
                     small={chapterCount(s.count)}
                     {...linkTo(s.seriesId)}
                   />
+                  {/* In place of the title on a cover too small to hold it, which a screen reader still hears. */}
+                  <span className="what-read-name" aria-hidden>
+                    {s.seriesId === null ? (
+                      s.title
+                    ) : (
+                      <Link to={`/series/${s.seriesId}`} tabIndex={-1}>
+                        {s.title}
+                      </Link>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>

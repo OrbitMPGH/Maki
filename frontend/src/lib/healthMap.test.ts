@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FileGroup, FileRun, SeriesMapFile } from '../api/health'
-import { FOLD_ABOVE, mapItems, STRIP_MAX, stretches, stripMarks, stripPaths } from './healthMap'
+import { FOLD_ABOVE, isUniform, mapItems, STRIP_MAX, stretches, stripMarks, stripPaths } from './healthMap'
 
 const run = (group: FileGroup, count: number, first?: string, last = first): FileRun => ({ group, count, first, last })
 const file = (id: number, group: FileGroup = 'fine') => ({ id, group }) as SeriesMapFile
@@ -26,6 +26,14 @@ describe('the strip', () => {
       ['fine', 'M0 4h5v12h-5zM12 4h5v12h-5z'],
       ['missing', 'M6 0h5v20h-5z'],
     ])
+  })
+
+  it('is not needed when all files share one state', () => {
+    expect(isUniform([run('missing', 24, '1', '24')])).toBe(true)
+    // Neighbours can come in more than one run of the same state.
+    expect(isUniform([run('missing', 2, '1', '2'), run('missing', 1)])).toBe(true)
+    expect(isUniform([run('missing', 23, '1', '23'), run('fine', 1)])).toBe(false)
+    expect(isUniform([run('missing', 1, '1'), run('damaged', 1, '2')])).toBe(false)
   })
 
   it('says where files stand only when they stand together', () => {

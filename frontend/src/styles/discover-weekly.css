@@ -311,6 +311,14 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+.weekly-title > button {
+  all: unset;
+  cursor: pointer;
+}
+.weekly-title > button:focus-visible {
+  border-radius: var(--radius-2xs);
+  outline: 2px solid var(--focus-ring);
+}
 .weekly-pills,
 .weekly-chips,
 .weekly-actions {
@@ -451,7 +459,7 @@
      between them. `svh`, so nothing moves while Safari's bars fold away. */
   --face-h: clamp(
     240px,
-    100svh - var(--app-shell-header-offset, 58px) - var(--phone-bar-h, 0px) - 23.25rem - var(--week-row, 0px),
+    100svh - var(--app-shell-header-offset, 58px) - var(--phone-bar-h, 0px) - 26.75rem - var(--week-row, 0px),
     420px
   );
   --face-w: calc(var(--face-h) * 2 / 3);
@@ -575,11 +583,14 @@
   outline-offset: -2px;
 }
 
-/* Two lines of reason and two of title, whatever this week needs, so the skeleton and every other
-   week are as tall. */
+/* A line of reason, two of title, the author, the facts and two lines of plot, whatever this week needs,
+   so the skeleton and nearly every other week are as tall. */
 .weekly-words {
   display: grid;
-  min-height: calc(2.6 * var(--type-subhead) + 2.2 * var(--type-section-title) + 1.6 * var(--type-figure) + 16px);
+  min-height: calc(
+    1.3 * var(--type-subhead) + 2.2 * var(--type-section-title) + 1.4 * var(--type-meta) + 1.6 * var(--type-figure) +
+      2.9 * var(--type-body) + 32px
+  );
   margin-top: 4px;
 }
 .weekly-word {
@@ -618,6 +629,22 @@
 }
 .weekly-word .weekly-meta {
   justify-content: center;
+}
+.weekly-word .weekly-chips {
+  justify-content: center;
+}
+.weekly-word .weekly-blurb {
+  font-size: var(--type-body);
+  line-height: 1.45;
+  text-wrap: pretty;
+  -webkit-line-clamp: 2;
+}
+/* Close under the title it belongs to. */
+.weekly-author {
+  margin-top: -4px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.4;
 }
 .weekly-status {
   display: inline-flex;

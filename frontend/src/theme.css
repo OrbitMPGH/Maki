@@ -1110,6 +1110,17 @@ strong {
 .maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] > .maki-toast > * {
   opacity: 0;
 }
+/* A phone's sheet has come up over it (lib/phoneSheets.ts). It comes back when the sheet goes. */
+.maki-toaster [data-sonner-toast] .maki-toast[data-behind] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    visibility 0s var(--dur-base);
+}
+.maki-toaster [data-sonner-toast]:has(.maki-toast[data-behind]) {
+  pointer-events: none;
+}
 /* What a toast on a phone keeps clear of below. */
 :root {
   --toast-bottom: 12px;
@@ -1441,8 +1452,9 @@ body::selection { background: var(--brand-glow); }
 }
 /* What stands at the top of a page: the app header, and the page bar on a page that has one. Everything
    pinned in a page, and every place a page scrolls to, reads this. It belongs to the page and stays the
-   same while scrolling, whether the bar shows or not. Registered so that script reads pixels
-   (pageTopEdge in lib/pageEdges.ts). */
+   same while scrolling, whether the bar shows or not, since a change restyles everything in the page. The
+   chapter list's toolbar and headings move up on their own while there is no bar (`data-bar-shown`).
+   Registered so that script reads pixels (pageTopEdge in lib/pageEdges.ts). */
 @property --page-top-edge {
   syntax: '<length>';
   inherits: true;
@@ -2338,6 +2350,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .inbox-time {
   color: var(--ink-4);
+}
+.inbox-failed {
+  color: var(--danger-fg);
+  font-weight: var(--fw-semibold);
 }
 /* What a series' status was and what it is now. */
 .inbox-status {
@@ -7076,6 +7092,21 @@ button.tag-chip.site-chip:hover {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
+  /* The count of a search starts the line that ends with the view buttons. */
+  .filter-bar[data-end] .filter-bar-end:has(> .catalogue-results-count) {
+    flex: 1 1 100%;
+  }
+  /* What it says while it sorts is longer and takes two lines, so the covers below stay where they are. */
+  .filter-bar-end > .catalogue-results-count {
+    flex: 1 1 5rem;
+    min-width: 0;
+    line-height: 1.25;
+  }
+}
+@media (max-width: 21.9375em) {
+  .filter-bar-end > .catalogue-results-count {
+    font-size: var(--type-meta);
+  }
 }
 /* A long value ellipsizes inside the row instead of running under the end icons. */
 .filter-bar-row > .filter-bar-button {
@@ -8031,66 +8062,147 @@ button.tag-chip.site-chip:hover {
 .series-tabs::-webkit-scrollbar {
   display: none;
 }
-/* lib/scrollFades.ts marks the edges with more content past them, so a clipped strip reads as
-   scrollable instead of cut off. A fade alone read as a label cut mid-word ("Short", "D"), so the
-   far end also gets a chevron: a sticky `::after` painted in the ink, and a matching chevron layer in
-   the mask that lets it through the faded edge. Both are drawn without a background, so the strip
-   works on any ground. The bottom 1px layer keeps a rail's hairline from fading with the labels. */
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+/* lib/scrollFades.ts marks the edges with more content past them and puts a `.strip-arrow` there. Under
+   the arrow the strip is masked away whole, so nothing can be pressed or guessed at beneath it, and beside
+   it the items fade out. The mask lets the arrow's disc through, and the bottom 1px, which keeps a rail's
+   hairline from fading with the labels. No ground is painted, so the strip works on any. */
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
   --strip-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m184.49 136.49l-80 80a12 12 0 0 1-17-17L159 128L87.51 56.49a12 12 0 1 1 17-17l80 80a12 12 0 0 1-.02 17'/%3E%3C/svg%3E");
+  --strip-disc: 24px;
+  --strip-rail: 1px;
+  --strip-fade: 1.5rem;
+  --strip-start-side: left;
+  --strip-end-side: right;
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip):is([data-fade-start], [data-fade-end]) {
-  --fade-start: 0px;
-  --fade-end: 0px;
-  mask:
-    linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%),
-    linear-gradient(#000, #000) bottom / 100% 1px no-repeat;
-}
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-start] {
-  --fade-start: 2rem;
-}
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
-  --fade-end: 3.5rem;
-  mask:
-    linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent calc(100% - 1.25rem)),
-    linear-gradient(#000, #000) bottom / 100% 1px no-repeat,
-    var(--strip-chevron) right calc(50% - var(--strip-cue-lift, 0px)) / 1rem 1rem no-repeat;
+[dir='rtl'] :is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+  --strip-start-side: right;
+  --strip-end-side: left;
 }
 /* On a phone the last tab is often half on screen, and a short fade still left "Sh" readable as a
-   cut word. A longer fade that is mostly gone by its middle and clear before the chevron. */
+   cut word. */
 @media (max-width: 47.9375em) {
-  :is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
-    --fade-end: 5rem;
-    mask:
-      linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), rgb(0 0 0 / 0.25) calc(100% - 3.25rem), transparent calc(100% - 1.75rem)),
-      linear-gradient(#000, #000) bottom / 100% 1px no-repeat,
-      var(--strip-chevron) right calc(50% - var(--strip-cue-lift, 0px)) / 1rem 1rem no-repeat;
+  :is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+    --strip-fade: 2.75rem;
   }
 }
-/* Always present so showing it never changes the scroll width; it takes no room (the negative margin
-   cancels its width) and only shows once the strip overflows. */
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)::after {
-  content: '';
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip):is([data-fade-start], [data-fade-end]) {
+  --zone-start: 0px;
+  --zone-end: 0px;
+  --fade-start: 0px;
+  --fade-end: 0px;
+  --disc-start: 0px;
+  --disc-end: 0px;
+  /* The focus stops clear of the arrows. */
+  scroll-padding-inline: 4rem;
+  mask:
+    linear-gradient(
+      to var(--strip-end-side),
+      transparent var(--zone-start),
+      rgb(0 0 0 / 0.25) calc(var(--zone-start) + var(--fade-start) * 0.45),
+      #000 calc(var(--zone-start) + var(--fade-start)),
+      #000 calc(100% - var(--zone-end) - var(--fade-end)),
+      rgb(0 0 0 / 0.25) calc(100% - var(--zone-end) - var(--fade-end) * 0.45),
+      transparent calc(100% - var(--zone-end))
+    ),
+    linear-gradient(#000, #000) bottom / 100% var(--strip-rail) no-repeat,
+    radial-gradient(circle closest-side, #000 calc(100% - 0.5px), transparent)
+      var(--strip-start-side) 4px top calc(50% - var(--strip-cue-lift, 0px)) / var(--disc-start) var(--disc-start)
+      no-repeat,
+    radial-gradient(circle closest-side, #000 calc(100% - 0.5px), transparent)
+      var(--strip-end-side) 4px top calc(50% - var(--strip-cue-lift, 0px)) / var(--disc-end) var(--disc-end) no-repeat;
+}
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-start] {
+  --zone-start: 2.25rem;
+  --fade-start: var(--strip-fade);
+  --disc-start: var(--strip-disc);
+}
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
+  --zone-end: 2.25rem;
+  --fade-end: var(--strip-fade);
+  --disc-end: var(--strip-disc);
+}
+/* No hairline runs under chips, and the 1px would leave their own bottom border standing. */
+:is(.library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+  --strip-rail: 0px;
+}
+/* As tall as the strip and pinned to its edge. Its margin takes its width and the strip's gap back, so it
+   needs no room and moves nothing when it shows. */
+.strip-arrow {
   position: sticky;
+  z-index: 1;
   inset-inline-end: 0;
-  flex: 0 0 1rem;
+  display: none;
+  flex: none;
+  order: 1;
   align-self: stretch;
-  margin-inline-start: -1rem;
-  margin-bottom: calc(2 * var(--strip-cue-lift, 0px));
-  background: var(--ink-2);
-  mask: var(--strip-chevron) center / 1rem 1rem no-repeat;
-  visibility: hidden;
-  pointer-events: none;
+  align-items: center;
+  width: 2.25rem;
+  margin: 0;
+  margin-inline-start: calc(-2.25rem - var(--strip-gap, 0px));
+  padding: 0 4px calc(2 * var(--strip-cue-lift, 0px));
+  border: 0;
+  background: none;
+  cursor: pointer;
+  animation: mv-fade var(--dur-base) var(--ease-move) backwards;
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end]::after {
-  visibility: visible;
+.strip-arrow[data-edge='start'] {
+  inset-inline: 0 auto;
+  order: -1;
+  margin-inline: 0 calc(-2.25rem - var(--strip-gap, 0px));
 }
-/* A tab's label sits above its underline padding; centre the chevron on the label, not the row. */
+[data-fade-start] > .strip-arrow[data-edge='start'],
+[data-fade-end] > .strip-arrow[data-edge='end'] {
+  display: grid;
+}
+.strip-arrow::before,
+.strip-arrow::after {
+  content: '';
+  grid-area: 1 / 1;
+  justify-self: end;
+  width: var(--strip-disc);
+  height: var(--strip-disc);
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.strip-arrow[data-edge='start']::before,
+.strip-arrow[data-edge='start']::after {
+  justify-self: start;
+}
+.strip-arrow::before {
+  transition: background-color var(--dur-base) var(--ease-move);
+}
+.strip-arrow:hover::before {
+  background: color-mix(in srgb, var(--ink-hi) 14%, var(--border-strong));
+}
+.strip-arrow::after {
+  background: var(--ink-hi);
+  mask: var(--strip-chevron) center / 0.875rem 0.875rem no-repeat;
+}
+.strip-arrow[data-edge='start']::after {
+  scale: -1 1;
+}
+[dir='rtl'] .strip-arrow[data-edge='start']::after {
+  scale: none;
+}
+[dir='rtl'] .strip-arrow[data-edge='end']::after {
+  scale: -1 1;
+}
+@media (forced-colors: active) {
+  .strip-arrow::before {
+    background: ButtonFace;
+  }
+  .strip-arrow::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}
+/* A tab's label sits above its underline padding; centre the arrow on the label, not the row. */
 .series-tabs {
   --strip-cue-lift: 6.5px;
 }
 .sub-tabs {
   --strip-cue-lift: 5px;
+  --strip-disc: 20px;
 }
 .series-tab {
   color: var(--ink-3);
@@ -8188,8 +8300,9 @@ button.tag-chip.site-chip:hover {
   .series-hero-tabs .page-tabs .series-tab {
     padding-top: 12px;
   }
-  .series-hero-tabs .series-tabs::after {
-    margin-top: 10px;
+  /* The 10px more above the label bring it down by half of that. */
+  .series-hero-tabs .series-tabs {
+    --strip-cue-lift: 1.5px;
   }
   :root .anime-coverage-raw-toggle {
     padding-block: 11px;
@@ -11559,6 +11672,9 @@ tr:hover .mono-value-copy {
     grid-template-rows var(--dur-slow) var(--ease-move),
     opacity var(--dur-slow) var(--ease-move);
 }
+.figure-strip-reveal[data-still] {
+  transition: none;
+}
 .figure-strip-reveal > * {
   min-height: 0;
   overflow: hidden;
@@ -12529,18 +12645,26 @@ button.import-plan-folder-head:hover {
   width: 100%;
   opacity: 0.6;
 }
-/* Phone: the selector takes the field's first row and its segments share it. */
+/* Phone: the field has the row to itself, and the selector stands under it. */
 @media (max-width: 47.9375em) {
-  .catalogue-search-main {
-    flex-wrap: wrap;
+  .catalogue-search {
+    margin-bottom: 8px;
   }
   .catalogue-search-modes {
-    flex: 1 0 100%;
-    margin: 0 0 4px -7px;
+    width: fit-content;
+    margin-bottom: var(--mantine-spacing-sm);
+    border: 1px solid var(--border);
   }
   .catalogue-search-mode-option {
-    flex: 1 1 0;
-    height: 34px;
+    position: relative;
+    height: 30px;
+    padding-inline: 16px;
+  }
+  /* Taller for a finger than it is drawn. */
+  .catalogue-search-mode-option::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
   }
 }
 .describe-tropes-label {
@@ -12618,6 +12742,10 @@ button.import-plan-folder-head:hover {
     position: absolute;
     inset: -7px 0;
   }
+}
+/* The chips wrap in one run with the buttons after them. */
+.library-filter-strip {
+  display: contents;
 }
 .library-saved-filters {
   min-height: 1.75rem;
@@ -12700,14 +12828,26 @@ button.import-plan-folder-head:hover {
   .library-toolbar .list-toolbar-below {
     display: none;
   }
-  /* One line that scrolls sideways, and gone entirely when it would hold only the tag gear: the
-     Filters drawer carries "Manage tags" too. */
+  /* One line: the chips scroll sideways, and Clear stands beside them. */
   .library-saved-filters {
     flex-wrap: nowrap;
+  }
+  .library-saved-filters > * {
+    flex-shrink: 0;
+  }
+  .library-saved-filters > .library-filter-strip {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+    min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .library-saved-filters > * {
+  .library-saved-filters > .library-filter-strip:empty {
+    display: none;
+  }
+  .library-filter-strip > * {
     flex-shrink: 0;
   }
 }
@@ -12779,6 +12919,10 @@ button.import-plan-folder-head:hover {
   padding-block: 12px;
   margin-block: -12px;
   background: var(--app-bg);
+}
+/* The bar's room is only kept while the bar is there, so rows never show through above the toolbar. */
+.surface-frame[data-page-bar]:not([data-bar-shown]) .series-detail-chapter-head[data-sticky] {
+  top: var(--app-shell-header-offset, 0px);
 }
 .series-detail-chapter-table {
   overflow: clip;
@@ -13279,9 +13423,13 @@ button.import-plan-folder-head:hover {
 .modal-footer-status:has(> .confirm-alternative) {
   flex-basis: auto;
 }
-/* Its words line up with the text above, the hover ground reaching into the padding. */
 .confirm-alternative {
-  margin-inline: calc(var(--button-padding-x) * -1);
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+.confirm-alternative > .mantine-Button-root {
+  flex: none;
 }
 .confirm-footer-both {
   display: flex;
@@ -14095,8 +14243,9 @@ button.import-plan-folder-head:hover {
 /* Recent syncs: one row per series. The result most trackers share is one line with a row of
    tracker icons; trackers that differ or failed sit indented under it, so a second line always
    means a different outcome, never a wrap. A failure keeps the tracker's own reason in full. */
-.scrobble-recent-table thead th:nth-child(1) {
-  width: 24%;
+/* The result takes what its two columns need and the date its own width; the rest is the titles'. */
+.scrobble-recent-table thead th:nth-child(2) {
+  width: max(30rem, 45cqi);
 }
 /* The date takes its own width on one line; at a fixed 150px it broke before the time. */
 .scrobble-recent-table thead th:nth-child(3) {
@@ -14117,11 +14266,15 @@ button.import-plan-folder-head:hover {
 .scrobble-recent-panel {
   container: scrobble-recent / inline-size;
 }
-/* The result needs little more than 30rem. Past that the room goes to the titles, so When stays
-   close to the trackers it dates. */
-@container scrobble-recent (width >= 64rem) {
-  .scrobble-recent-table thead th:nth-child(1) {
-    width: 38%;
+/* A cover is as tall as two lines, so a long title has both even beside the side column. */
+.work-columns[data-beside] > .work-columns-main .scrobble-recent-table.panel-table td > .series-line .series-title {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* Too narrow for the result's two columns, which go under each other. */
+@container scrobble-recent (width < 48rem) {
+  .scrobble-recent-table thead th:nth-child(2) {
+    width: 55%;
   }
 }
 @container scrobble-recent (width < 40rem) {
@@ -14158,7 +14311,7 @@ button.import-plan-folder-head:hover {
 }
 /* Stacks on the cell's own width rather than the viewport's, since the sidebar and the series
    column decide how much the result gets. */
-@container (max-width: 30rem) {
+@container (max-width: 27rem) {
   .scrobble-result {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 2px;
@@ -14222,7 +14375,7 @@ button.import-plan-folder-head:hover {
   border-radius: 50%;
   background: var(--surface-2);
 }
-/* It didn't go there. The mark keeps its place, so the others stay under each other down the list. */
+/* It didn't go there. */
 .scrobble-mark[data-pale] {
   background: none;
 }

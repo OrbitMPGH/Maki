@@ -206,7 +206,15 @@ export const VolumeShiftRangeAcrossGroups: Story = {
 /** A series being read opens the list at its next chapter, marked in its row. */
 export const OpensAtTheNextChapter: Story = {
   parameters: { ...at(1, '?tab=chapters'), msw: seriesMsw() },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // A placeholder stands in for the page until the place is known. When it goes, the page is there, with its bar.
+    await waitFor(() => {
+      expect(canvasElement.querySelector('[data-opening]')).toBeNull()
+      expect(window.scrollY).toBeGreaterThan(0)
+    })
+    const bar = canvasElement.querySelector('.page-bar-box')!
+    await expect(bar).toHaveAttribute('data-shown')
+    await expect(bar).toHaveAttribute('data-still')
     const row = (await canvas.findByText('Next')).closest('tr')!
     await expect(row).toHaveTextContent(/Ch\. 132(?![\d.])/)
     await expect(canvas.queryByRole('button', { name: 'Collapse Volume 1' })).toBeNull()
@@ -241,6 +249,33 @@ export const OpensAtTheNextChapterOnASmallPhone: Story = {
       expect(top).toBeGreaterThanOrEqual(Math.floor(over.at(-1)!.getBoundingClientRect().bottom))
       expect(top).toBeLessThan(window.innerHeight - 100)
     })
+  },
+}
+
+/** "# wanted" on a phone's hero leads to the first wanted chapter, also out of a search. */
+export const WantedFromTheHeroDuringASearch: Story = {
+  parameters: { ...at(1, '?tab=chapters'), ...phone.parameters },
+  globals: phone.globals,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox', { name: 'Search by chapter number or title' }), '5')
+    await waitFor(() => expect(canvasElement.querySelectorAll('.chapter-table tbody tr[data-row-idx]').length).toBeLessThan(40))
+    window.scrollTo(0, 0)
+    await userEvent.click(canvasElement.querySelector('.series-attention button')!)
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Search by chapter number or title' })).toHaveValue(''))
+    // Where it stands once nothing moves any more: the page has left the hero, and the row is under what is pinned.
+    let last = -1
+    await waitFor(
+      () => {
+        const y = window.scrollY
+        const still = y === last
+        last = y
+        expect(still).toBe(true)
+      },
+      { interval: 300 },
+    )
+    const { top } = canvas.getAllByText(/Ch\. 17\b/)[0].closest('tr')!.getBoundingClientRect()
+    await expect(top).toBeGreaterThan(0)
+    await expect(top).toBeLessThan(window.innerHeight - 40)
   },
 }
 

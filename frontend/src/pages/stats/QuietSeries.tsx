@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Button, Collapse, Text } from '@mantine/core'
-import { Plural, Trans } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { BehaviourSeries } from '../../api/hooks'
 import { formatRecentDate } from '../../format'
+import { IconBook } from '../../lib/icons'
 import { StatsCover } from './StatsCover'
 import { isPlainPress, useOpenNextChapter } from './useOpenNextChapter'
 
@@ -10,6 +11,7 @@ import { isPlainPress, useOpenNextChapter } from './useOpenNextChapter'
 const FIRST = 18
 
 function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: BehaviourSeries) => void }) {
+  const { t } = useLingui()
   const openNext = useOpenNextChapter()
   const { seriesId, title, coverUrl, lastReadAt } = item
   const date = lastReadAt ? formatRecentDate(lastReadAt) : ''
@@ -37,15 +39,29 @@ function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: Be
       />
       {onDrop && (
         <Button
+          variant="default"
+          size="compact-sm"
+          fullWidth
+          mt={4}
+          leftSection={<IconBook size={16} />}
+          aria-label={t`Resume ${title}`}
+          onClick={() => void openNext(seriesId)}
+        >
+          <Trans>Resume</Trans>
+        </Button>
+      )}
+      {onDrop && (
+        <Button
           variant="subtle"
-          color="var(--ink-2)"
+          color="var(--ink-3)"
           size="compact-xs"
           fullWidth
+          data-drop
           onClick={(e) => {
             // The card is about to go: keep keyboard focus in the list.
             const card = e.currentTarget.closest('li')
             const next = card?.nextElementSibling ?? card?.previousElementSibling
-            next?.querySelector('button')?.focus({ preventScroll: true })
+            next?.querySelector<HTMLElement>('[data-drop]')?.focus({ preventScroll: true })
             onDrop(item)
           }}
         >

@@ -79,6 +79,7 @@ export const NewThenEarlier: Story = {
     await expect(fresh.getAllByText('Unread')).toHaveLength(5)
     await expect(fresh.getByRole('link', { name: 'Read Lanterns Over Kasumi' })).toHaveAttribute('href', '/read/4201')
     await expect(fresh.getByText('Chapter 89: The source answered 403.')).toBeVisible()
+    await expect(fresh.getByText('Download failed')).toBeVisible()
     const earlier = within(body.getByRole('region', { name: 'Earlier' }))
     await expect(earlier.queryByText('Unread')).toBeNull()
     await expect(earlier.getByText('Backup taken')).toBeVisible()

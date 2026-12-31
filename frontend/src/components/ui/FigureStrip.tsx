@@ -265,16 +265,28 @@ export function HintLabel({
 
 /**
  * Shows or hides a strip with a height and opacity transition. The first render takes `shown` as is,
- * so mount it once the data has loaded. Under reduced motion the height cannot move, so a hiding
- * strip fades first and only then gives up its row.
+ * so mount it once the data has loaded, or pass `still` until it has. Under reduced motion the height
+ * cannot move, so a hiding strip fades first and only then gives up its row.
  */
-export function FigureStripReveal({ shown, children }: { shown: boolean; children: ReactNode }) {
+export function FigureStripReveal({
+  shown,
+  still = false,
+  children,
+}: {
+  shown: boolean
+  /** Takes or gives up its room at once: the page around it is only now arriving. */
+  still?: boolean
+  children: ReactNode
+}) {
   const [collapsed, setCollapsed] = useState(!shown)
   if (shown && collapsed) setCollapsed(false)
+  // Without a transition there is no end to wait for.
+  if (!shown && !collapsed && still) setCollapsed(true)
   return (
     <div
       className="figure-strip-reveal"
       data-hidden={!shown || undefined}
+      data-still={still || undefined}
       data-collapsed={collapsed || undefined}
       inert={!shown}
       onTransitionEnd={(e) => {

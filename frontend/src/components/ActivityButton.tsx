@@ -177,10 +177,17 @@ function DownloadsPanel({
     <>
       <div className="header-panel-head">
         <span className="header-panel-title">
-          {downloading > 0 ? (
+          {paused ? (
+            <>
+              <Trans>Downloads paused</Trans>
+              {downloading > 0 && (
+                <span className="header-panel-note" data-under>
+                  <Plural value={downloading} one="# still finishing" other="# still finishing" />
+                </span>
+              )}
+            </>
+          ) : downloading > 0 ? (
             <Plural value={downloading} one="# downloading" other="# downloading" />
-          ) : paused ? (
-            <Trans>Downloads paused</Trans>
           ) : queued > 0 ? (
             <Plural value={queued} one="# download queued" other="# downloads queued" />
           ) : (

@@ -263,6 +263,15 @@ export function useLiveEvents() {
         invalidateKeys(queryClient, [QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY])
       }, 2000)
     }
+    let healthTimer: ReturnType<typeof setTimeout> | null = null
+    // A search over many series ends one series at a time.
+    const scheduleHealthRefetch = () => {
+      if (healthTimer !== null) return
+      healthTimer = setTimeout(() => {
+        healthTimer = null
+        void queryClient.invalidateQueries({ queryKey: ['health-workspace'] })
+      }, 2000)
+    }
     let seriesTimer: ReturnType<typeof setTimeout> | null = null
     const importedSeries = new Set<number>()
 
@@ -374,6 +383,7 @@ export function useLiveEvents() {
         ['sourcematch-progress'],
         ['requests'],
         ['needs-you'],
+        ['health-workspace'],
         ['home'],
         ['system', 'update'],
         ['settings', 'metadata'],
@@ -490,6 +500,8 @@ export function useLiveEvents() {
         void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
+        // Files offers a download in place of Find sources once a series has one.
+        scheduleHealthRefetch()
         // Keep the per-source pending rows on screen until the real mappings, source order, and
         // series row finish refetching, so the Sources table swaps cleanly instead of collapsing
         // to empty while the refetches are in flight.
@@ -663,6 +675,7 @@ export function useLiveEvents() {
           title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
           message: item.body,
           color,
+          unasked: true,
         })
       })
     })
@@ -675,6 +688,7 @@ export function useLiveEvents() {
       if (queueTimer !== null) clearTimeout(queueTimer)
       if (bySeriesTimer !== null) clearTimeout(bySeriesTimer)
       if (needsYouTimer !== null) clearTimeout(needsYouTimer)
+      if (healthTimer !== null) clearTimeout(healthTimer)
       if (seriesTimer !== null) clearTimeout(seriesTimer)
       unsubscribeCache()
       for (const timer of heldTimers.values()) clearTimeout(timer)

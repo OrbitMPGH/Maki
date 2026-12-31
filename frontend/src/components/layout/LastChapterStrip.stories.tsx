@@ -118,8 +118,21 @@ export const NotInSettings: Story = {
   play: async ({ canvasElement }) => expectNone(canvasElement),
 }
 
-export const NotOnThatSeries: Story = {
-  parameters: at(`/series/${continueReading[0].seriesId}`),
+export const InDiscover: Story = {
+  parameters: at('/discover/recommended'),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: /^Continue / })).toBeVisible()
+  },
+}
+
+/** Any series, the one of the chapter or another. */
+export const NotOnASeries: Story = {
+  parameters: at('/series/999'),
+  play: async ({ canvasElement }) => expectNone(canvasElement),
+}
+
+export const NotInActivity: Story = {
+  parameters: at('/activity'),
   play: async ({ canvasElement }) => expectNone(canvasElement),
 }
 

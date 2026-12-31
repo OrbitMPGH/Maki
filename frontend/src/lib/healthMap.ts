@@ -49,6 +49,9 @@ export function stripPaths(marks: readonly MapState[]): { width: number; paths: 
   return { width: Math.max(1, marks.length * PITCH - GAP), paths: [...paths] }
 }
 
+/** Nothing to tell apart: every file is in one state, which the row says in words. */
+export const isUniform = (runs: readonly FileRun[]) => runs.every((run) => run.group === runs[0].group)
+
 /** How many files are in a group, and from where to where when they stand together. */
 export interface GroupStretch {
   group: FileGroup

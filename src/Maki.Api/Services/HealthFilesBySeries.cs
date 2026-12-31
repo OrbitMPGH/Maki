@@ -15,7 +15,7 @@ namespace Maki.Api.Services;
 /// same, so the files of every row add up to that list's number.
 /// </summary>
 public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService matches, HealthOperationService operations,
-    IUserSettings userSettings, ILogger<HealthFilesBySeries> logger)
+    ChapterSourceResolver sources, IUserSettings userSettings, ILogger<HealthFilesBySeries> logger)
 {
     public const int PageSize = 30;
     private const int LooseNames = 3;
@@ -51,7 +51,10 @@ public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService mat
     /// <summary>Neighbours in reading order that are in one state. The labels are chapter numbers, of a state other than fine.</summary>
     public sealed record StateRun(string Group, int Count, string? First, string? Last);
 
-    /// <param name="Kind">download, import, compare, records or look.</param>
+    /// <param name="Kind">
+    /// download, sources, import, compare, records or look. A series no enabled source is linked to has nowhere to
+    /// download from, so it gets <c>sources</c> for the same files.
+    /// </param>
     /// <param name="FileId">The file the panel opens for compare and look.</param>
     public sealed record RowAction(string Kind, int Count, int? FileId = null);
 
@@ -429,6 +432,7 @@ public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService mat
         var skip = (Math.Clamp(page, 1, int.MaxValue / PageSize) - 1) * PageSize;
         var shown = groups.Skip(skip).Take(PageSize).ToList();
         var parts = await PartsAsync(shown.Select(g => g.Owner).ToList(), matched, filter, ct);
+        var sourced = await sources.SeriesWithEnabledMappingAsync(db, shown.Select(g => g.Owner.Id).ToList(), ct);
         var before = 0;
         var beforeLimit = Math.Min(skip, groups.Count);
         for (var i = 0; i < beforeLimit; i++) before += groups[i].Files;
@@ -447,7 +451,7 @@ public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService mat
             {
                 var (title, cover, files) = parts[g.Owner.Id];
                 return new SeriesRow(g.Owner.Id, title, cover, g.Files, files.Count, ToGroupCounts(g.GroupCounts), Runs(files), g.Offline,
-                    g.Offline ? [] : Actions(files, matched, filter));
+                    g.Offline ? [] : Actions(files, matched, filter, sourced.Contains(g.Owner.Id)));
             }).ToList(),
             looseDto,
             matched.Kinds);
@@ -483,7 +487,7 @@ public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService mat
             ?? throw new HealthRefusedException("error.health.reviewStale");
         if (!Directory.Exists(series.Path) || (await HealthMonitor.OfflineRootsAsync(db, ct)).Contains(series.RootFolderId))
             throw new HealthRefusedException("error.health.rootUnavailable");
-        if (!await db.SourceMappings.AnyAsync(m => m.Enabled && m.SeriesId == seriesId, ct))
+        if (!await sources.HasEnabledMappingAsync(db, seriesId, ct))
             throw new HealthRefusedException("error.download.noEnabledMapping");
         var matched = await MatchAsync(filter, ct, seriesId);
         var ids = matched.Files.Values
@@ -589,7 +593,7 @@ public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService mat
     }
 
     /// <summary>What the row's button does, for its worst kind first, and then the rest for its menu.</summary>
-    private static List<RowAction> Actions(List<MapFile> files, Matched matched, Filter filter)
+    private static List<RowAction> Actions(List<MapFile> files, Matched matched, Filter filter, bool hasSource)
     {
         if (filter.State == "resolved") return [];
         var listed = files.Where(f => f.Listed)
@@ -601,7 +605,7 @@ public sealed class HealthFilesBySeries(MakiDbContext db, HealthMatchService mat
             var all = of.ToList();
             if (all.Count > 0) actions.Add((all.Min(x => Rank[x.Group]), new RowAction(kind, all.Count, opens ? all[0].File.Id : null)));
         }
-        Add("download", listed.Where(Replaceable));
+        Add(hasSource ? "download" : "sources", listed.Where(Replaceable));
         Add("compare", listed.Where(x => x.Group == Groups.Duplicate), opens: true);
         Add("import", listed.Where(x => x.Group == Groups.Unlinked && x.File.Importable));
         Add("records", listed.Where(x => x.Group == Groups.Size));

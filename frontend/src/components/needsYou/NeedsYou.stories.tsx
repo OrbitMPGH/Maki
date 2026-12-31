@@ -221,19 +221,39 @@ export const RequestFails: Story = {
   },
 }
 
+const inTheBar = () => (
+  <div className="app-header-actions">
+    <NeedsYouPill />
+  </div>
+)
+
+const waiting = otherKinds.filter((entry) => !entry.retryAt).length
+
 export const Pill: Story = {
-  render: () => <NeedsYouPill />,
+  render: inTheBar,
   parameters: { msw: needsYouWith(otherKinds) },
-  play: async ({ canvas }) => {
-    const pill = await canvas.findByRole('link', { name: 'Library folder offline: The folder /data/manga is offline' })
+  play: async ({ canvas, canvasElement }) => {
+    const pill = await canvas.findByRole('link', {
+      name: `Library folder offline: The folder /data/manga is offline. ${waiting} things need you`,
+    })
     await expect(pill).toHaveAttribute('href', '/health')
-    await expect(canvas.getByText('Library folder offline')).toBeVisible()
+    await expect(canvasElement.querySelector('.count-indicator')).toHaveTextContent(String(waiting))
+  },
+}
+
+/** The icon keeps its place, so nothing beside it moves. */
+export const PillWithNothingWaiting: Story = {
+  render: inTheBar,
+  parameters: { msw: needsYouWith([]) },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole('link', { name: 'Nothing needs you' })).toHaveAttribute('href', '/notifications')
+    await expect(canvasElement.querySelector('.count-indicator')).toHaveTextContent('')
   },
 }
 
 /** Whoever manages sources can't open Health, where this one belongs. */
 export const PillForAPageTheyCannotOpen: Story = {
-  render: () => <NeedsYouPill />,
+  render: inTheBar,
   parameters: {
     msw: [
       signedInAs({ ...readerMe, permissionNames: ['ManageSources'] }),
@@ -259,7 +279,7 @@ const asked = fn()
 
 /** Someone nothing can wait for never asks. */
 export const PillWithoutPermission: Story = {
-  render: () => <NeedsYouPill />,
+  render: inTheBar,
   beforeEach: () => {
     asked.mockClear()
   },

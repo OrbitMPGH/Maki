@@ -61,6 +61,7 @@ import {
 import { ErrorMessage } from './ErrorMessage'
 import { Callout } from './ui/Callout'
 import { pageScroller } from '../lib/pageScroll'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { formatNumber } from '../format'
 
 /**
@@ -377,6 +378,28 @@ export function CatalogueBrowser({
   // Searching, relevance is the order.
   const sortControl = !searching && <SortControl value={sort} options={sortOptions} onChange={setSort} />
 
+  // On a phone it shares a line with the view buttons, or the first results start lower.
+  const countInBar = usePhoneWidth() && !hideSearch
+  const resultsCount = searching && !loading && !(items.length === 0 && (link || search.error)) && (
+    <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
+      {reordering ? (
+        <>
+          <Loader size={12} color="currentColor" />
+          <Trans>Sorting the closest matches</Trans>
+        </>
+      ) : stale ? (
+        <>
+          <Loader size={12} color="currentColor" />
+          <Trans>Updating</Trans>
+        </>
+      ) : items.length >= PAGE_SIZE ? (
+        <Trans>{matchCount}+ matches</Trans>
+      ) : (
+        <Plural value={items.length} one="# match" other="# matches" />
+      )}
+    </Text>
+  )
+
   return (
     <>
       {!hideSearch && (
@@ -406,7 +429,13 @@ export function CatalogueBrowser({
               catalogue.reset()
               setApplied({})
             }}
-            count={appliedCount > 0 && !searching ? <FilterMatchCount filters={catalogue.build()} /> : undefined}
+            count={
+              searching ? (
+                (countInBar && resultsCount) || undefined
+              ) : appliedCount > 0 ? (
+                <FilterMatchCount filters={catalogue.build()} />
+              ) : undefined
+            }
             end={
               !searching && idle ? undefined : (
                 <>
@@ -447,25 +476,7 @@ export function CatalogueBrowser({
           {/* What there is to say about the results. Empty, it takes no line. */}
           <VisuallyHidden role="status">{reordering ? t`Sorting the closest matches` : ''}</VisuallyHidden>
           <Group gap="xs" className="catalogue-results-line">
-            {searching && !loading && !(items.length === 0 && (link || search.error)) && (
-              <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
-                {reordering ? (
-                  <>
-                    <Loader size={12} color="currentColor" />
-                    <Trans>Sorting the closest matches</Trans>
-                  </>
-                ) : stale ? (
-                  <>
-                    <Loader size={12} color="currentColor" />
-                    <Trans>Updating</Trans>
-                  </>
-                ) : items.length >= PAGE_SIZE ? (
-                  <Trans>{matchCount}+ matches</Trans>
-                ) : (
-                  <Plural value={items.length} one="# match" other="# matches" />
-                )}
-              </Text>
-            )}
+            {!countInBar && resultsCount}
             {searching && excludedTerms.length > 0 && (
               <Text c="var(--ink-3)" size="sm" className="catalogue-ranked-lower">
                 <IconTrendingDown size={16} aria-hidden />

@@ -271,6 +271,17 @@ function endsAt(label: string | null, coveredTo: number): string {
   return label ? now`${label} ends at ch. ${coveredTo}` : now`Anime ends at ch. ${coveredTo}`
 }
 
+/**
+ * "Start at ch. 101". The server names the chapter where the library lists it. With numbers that start again in
+ * every volume the next one can be lower than the last, so the volume goes with it.
+ */
+function startsAt(label: string | null, coveredTo: number): string {
+  const chapter = label === null ? Math.floor(coveredTo) + 1 : /(?:^|\s)Ch\.\s*(\S+)$/.exec(label)?.[1]
+  if (chapter !== undefined && !(Number(chapter) <= coveredTo)) return now`Start at ch. ${chapter}`
+  const name = serverChapterLabel(label!)
+  return now`Start at ${name}`
+}
+
 // Memoized: `item` keeps its reference across renders, so unrelated Home state does not re-render the tickets.
 const AnimeTicket = memo(function AnimeTicket({
   item,
@@ -319,6 +330,7 @@ const AnimeTicket = memo(function AnimeTicket({
         <span className="anime-ticket-season" title={item.animeTitle}>
           {endsAt(item.coveredLabel, coveredTo)}
         </span>
+        <span className="anime-ticket-start">{startsAt(item.resumeChapterLabel, coveredTo)}</span>
         <span className="anime-ticket-bar" data-open={left === null || undefined} aria-hidden>
           <span style={{ width: `${share}%` }} />
           <span />

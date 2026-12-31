@@ -134,13 +134,18 @@ export function AnimeResumeCallout({
     </ConfirmDialog>
   )
 
-  // One line on a phone, with the whole of it and the other two actions in its menu.
+  // Two short lines on a phone, the chapter first, with the whole of it and the other two actions in its menu.
   if (phone && variant === 'library') {
     return (
       <div className="anime-notice">
         <IconDeviceTv size={16} aria-hidden />
         <span className="anime-notice-text">
-          <Trans>You finished {animeTitle}</Trans>
+          <span className="anime-notice-reach">
+            <Trans>Anime ends at ch. {coveredTo}</Trans>
+          </span>
+          <span className="anime-notice-title">
+            <Trans>You finished {animeTitle}</Trans>
+          </span>
         </span>
         <Button size="compact-sm" variant="subtle" color="var(--anime)" data-read={readChapterId ?? undefined} onClick={onRead} loading={pending === 'read'} disabled={!!pending && pending !== 'read'}>
           <Trans>Read ch. {resumeAt}</Trans>

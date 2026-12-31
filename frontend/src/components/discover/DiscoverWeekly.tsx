@@ -369,7 +369,11 @@ function PickInfo({
         <IconIntersect size={16} aria-hidden />
         <span>{weeklyReasonText(pick.reason)}</span>
       </div>
-      <h3 className="weekly-title">{item.title}</h3>
+      <h3 className="weekly-title">
+        <button type="button" onClick={onDetails}>
+          {item.title}
+        </button>
+      </h3>
       <div className="weekly-pills">
         {ownedId != null && (
           <span className="series-hero-status" style={{ color: 'var(--ok)', background: 'var(--ok-soft)' }}>
@@ -426,9 +430,12 @@ function PickInfo({
           </Button>
         )}
         {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} cover={item.thumbUrl ?? item.coverUrl} source={source} inline />}
-        <Button variant="subtle" color="var(--ink-2)" onClick={onDetails}>
-          <Trans>Details</Trans>
-        </Button>
+        {/* For a pick that isn't owned the main button opens them. */}
+        {ownedId != null && (
+          <Button variant="subtle" color="var(--ink-2)" onClick={onDetails}>
+            <Trans>Details</Trans>
+          </Button>
+        )}
       </div>
     </div>
   )

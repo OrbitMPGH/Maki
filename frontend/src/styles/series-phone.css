@@ -98,6 +98,31 @@
   .series-page .series-progress[data-map] .series-map-removed {
     display: block;
   }
+  /* What is wanted or missing, in one amber line that leads to those chapters. The map has its own figures. */
+  .series-page .series-progress[data-map] .series-attention {
+    display: none;
+  }
+  .series-attention {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 14px;
+    margin-top: 6px;
+    margin-bottom: -6px;
+  }
+  .series-attention > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    color: var(--warn);
+    font-size: var(--type-meta);
+    font-weight: var(--fw-semibold);
+    text-align: start;
+  }
+  .series-attention > button > svg {
+    flex: none;
+  }
   .series-page .series-progress:not([data-ending]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -250,8 +275,19 @@
     color: var(--anime);
   }
   .anime-notice-text {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
+    padding-block: 4px;
+    line-height: 1.35;
+  }
+  /* The chapter is what the notice is for, so it wraps. Only the anime's name is ever cut. */
+  .anime-notice-reach {
+    color: var(--ink);
+    font-weight: var(--fw-semibold);
+  }
+  .anime-notice-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -356,6 +392,8 @@
     }
     .anime-notice-text {
       flex-basis: 70%;
+    }
+    .anime-notice-title {
       white-space: normal;
     }
   }

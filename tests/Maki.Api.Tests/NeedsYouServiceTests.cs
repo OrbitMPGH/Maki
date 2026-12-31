@@ -608,6 +608,8 @@ public sealed class NeedsYouServiceTests : IDisposable
 
         Assert.Equal([("file-problem:corrupt", 2), ("file-problem:missing", 1)], entries.Select(e => (e.Id, e.Count)));
         Assert.All(entries, e => Assert.Equal("Berserk", Assert.Single(e.Examples).Title));
+        // The list opens on the files the row counted.
+        Assert.Equal(["/health?tab=files&kind=corrupt", "/health?tab=files&kind=missing"], entries.Select(e => e.Actions[0].Args["path"]));
     }
 
     [Fact]

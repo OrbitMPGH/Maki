@@ -1,13 +1,13 @@
-import { Button, Group, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Button, Collapse, Group, SegmentedControl, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { Ref } from 'react'
+import { startTransition, useId, useState, type Ref } from 'react'
 import '../../styles/health-files.css'
 import { FilterChip, ListToolbar } from '../../components/ui/ListToolbar'
 import { FilterMenuButton } from '../../components/ListControls'
-import { IconAlertTriangle, IconClock, IconDownload, IconFileImport, IconFolder, IconLink, IconListCheck, IconTrash } from '../../lib/icons'
+import { IconAlertTriangle, IconChevronDown, IconClock, IconDownload, IconFileImport, IconFolder, IconLink, IconListCheck, IconTrash } from '../../lib/icons'
 import {
   emptyFilesVerdict,
   useHealthAction,
@@ -19,6 +19,7 @@ import {
 } from '../../api/health'
 import { ListState } from '../../components/ui/ListState'
 import { WorkColumns } from '../../components/ui/WorkColumns'
+import { byReason } from '../../lib/healthFailures'
 import { useLastExit } from '../../lib/reflow'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Panel } from '../../components/ui/Panel'
@@ -29,7 +30,7 @@ import { formatNumber } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { relativeTime } from '../../components/ui/time'
 import { SelectionBar } from '../../components/ui/SelectionBar'
-import { CASE_LABEL, FINDING_LABEL, FINDING_STATES, STATUS_LABEL } from './shared'
+import { CASE_LABEL, FINDING_LABEL, FINDING_STATES, STATUS_LABEL, type DeleteReport } from './shared'
 import { ListPager } from './parts'
 import { useTabState } from '../../lib/tabStage'
 import type { FilesTabState } from './useFilesTab'
@@ -139,10 +140,13 @@ export function FilesTab({
   const showLoose = () => {
     // Only files no record points at have a filter of their own.
     if (series.data?.loose?.groups.every((group) => group.group === 'unlinked'))
-      refilter(() => {
-        setKind('unlinked')
-        setFileCase('outside')
-      })
+      // Together with the address, which the router changes in a transition too.
+      startTransition(() =>
+        refilter(() => {
+          setKind('unlinked')
+          setFileCase('outside')
+        }),
+      )
     setAddress({ view: 'files' })
   }
   const emptyVerdict = emptyFilesVerdict(overview.data, state, !!debouncedSearch || !!root || !!fileCase)
@@ -351,16 +355,8 @@ export function FilesTab({
 
         {report && (
           <Note tone="danger" role="alert" closeLabel={t`Dismiss`} onClose={() => setReport(null)}>
-            <Text size="sm" mb="xs">
-              {report.summary}
-            </Text>
-            <div className="health-report-files">
-              {report.failures.map((failure) => (
-                <Text key={failure.id} size="xs">
-                  {failure.relativePath}: {failure.message}
-                </Text>
-              ))}
-            </div>
+            <Text size="sm">{report.summary}</Text>
+            <LeftOut failures={report.failures} />
           </Note>
         )}
 
@@ -431,6 +427,53 @@ export function FilesTab({
         onClose={clearPicks}
       />
     </WorkColumns>
+  )
+}
+
+/** Why files were left out: a line for each reason. A series can bring hundreds of paths, so those wait behind a button. */
+function LeftOut({ failures }: { failures: DeleteReport['failures'] }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const reasons = byReason(failures)
+  return (
+    <>
+      <ul className="health-report-reasons">
+        {reasons.map(({ message, files }) => (
+          <Text key={message} component="li" size="sm">
+            <Plural value={files.length} one={`# file: ${message}`} other={`# files: ${message}`} />
+          </Text>
+        ))}
+      </ul>
+      <Button
+        size="compact-xs"
+        variant="subtle"
+        px={0}
+        aria-expanded={open}
+        aria-controls={id}
+        rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
+        onClick={() => setOpen((now) => !now)}
+      >
+        {open ? <Trans>Hide the list</Trans> : <Trans>Show files</Trans>}
+      </Button>
+      <Collapse expanded={open} id={id}>
+        <div className="health-report-files">
+          {reasons.map(({ message, files }) => (
+            <div key={message}>
+              {reasons.length > 1 && (
+                <Text size="xs" fw={600} mt="xs">
+                  {message}
+                </Text>
+              )}
+              {files.map((file) => (
+                <Text key={file.id} size="xs">
+                  {file.relativePath}
+                </Text>
+              ))}
+            </div>
+          ))}
+        </div>
+      </Collapse>
+    </>
   )
 }
 

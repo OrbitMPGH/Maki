@@ -118,13 +118,19 @@ const ASKED_FOR: Permission[] = ['ManageDownloadQueue', 'ManageSources', 'UseTra
 /** Errors are logged, never shown: what is stuck is an extra on every page that shows it. */
 const QUIET = { meta: { silent: true } }
 
+/** Whether anything can ever wait for this person. */
+export function useMayNeedYou(): boolean {
+  const { me, can } = useAuth()
+  return !!me && ASKED_FOR.some((permission) => can(permission))
+}
+
 /** How many things wait for this person, and the worst of them. Not asked for someone nothing can wait for. */
 export function useNeedsYouSummary() {
-  const { me, can } = useAuth()
+  const enabled = useMayNeedYou()
   const refetchInterval = useNeedsYouPoll()
   return useApiQuery<NeedsYouSummary>([...NEEDS_YOU_KEY, 'summary'], '/needs-you/summary', {
     ...QUIET,
-    enabled: !!me && ASKED_FOR.some((permission) => can(permission)),
+    enabled,
     refetchInterval,
   })
 }

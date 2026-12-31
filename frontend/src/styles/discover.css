@@ -13,6 +13,32 @@
 .discover-tab-tools {
   display: contents;
 }
+/* On a phone the four tools of Recommended have a row of their own under the title. */
+@media (max-width: 47.9375em) {
+  .page-header.discover-header {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .discover-header > .page-header-actions {
+    grid-area: 2 / 1;
+  }
+  .discover-header .discover-tools {
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  .discover-header .discover-tools > *,
+  .discover-header .discover-tab-tools > * {
+    flex: none;
+  }
+  .discover-header .discover-tools > .discover-tab-tools {
+    display: flex;
+    flex: 1;
+    gap: 10px;
+    min-width: 0;
+  }
+}
 /* The tab row already spaces the page from what follows, so the rail-scale margin above a first
    section header would double it. */
 .discover-tab-body > .section-header:not(.section-header ~ .section-header),
@@ -791,8 +817,8 @@ button.page-back-link {
   font-weight: var(--fw-semibold);
   color: var(--ink-3);
 }
-/* Fills the line. Shrink-to-fit sized it from the pills alone, short of the gaps and the strip's
-   chevron cue, so the last pill always wrapped even with room to spare. */
+/* Fills the line. Shrink-to-fit sized it from the pills alone, short of the gaps, so the last pill
+   always wrapped even with room to spare. */
 .discover-seeds-row {
   flex: 1 1 0%;
   display: flex;
@@ -1012,12 +1038,6 @@ button.page-back-link {
     padding-bottom: 1px;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-}
-/* The sideways strip's chevron (see lib/scrollFades.ts) only belongs to the phone row. */
-@media (min-width: 48em) {
-  .discover-taste-strip .discover-taste-chips::after {
-    display: none;
   }
 }
 .discover-taste-chip {
