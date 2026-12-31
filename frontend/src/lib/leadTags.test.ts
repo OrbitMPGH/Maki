@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { recommendationStub, type RecommendationItem } from '../api/hooks'
-import { leadTags, type LeadMemory } from './leadTags'
+import { isDark, leadTags, type LeadMemory } from './leadTags'
 
 const item = (id: string, tags: string[], extra: Partial<RecommendationItem> = {}): RecommendationItem => ({
   ...recommendationStub(id),
@@ -11,12 +11,12 @@ const words = (items: RecommendationItem[], { leads }: LeadMemory) => items.map(
 
 describe('leadTags', () => {
   it('leads with the rarest tag of the list', () => {
-    const items = [item('1', ['Death', 'Body Horror']), item('2', ['Death']), item('3', ['Death', 'Slapstick'])]
-    expect(words(items, leadTags(items))).toEqual(['Body Horror', 'Death', 'Slapstick'])
+    const items = [item('1', ['Isekai', 'Body Horror']), item('2', ['Isekai']), item('3', ['Isekai', 'Slapstick'])]
+    expect(words(items, leadTags(items))).toEqual(['Body Horror', 'Isekai', 'Slapstick'])
   })
 
   it('keeps the order of the server among tags that are equally rare', () => {
-    const items = [item('1', ['Revenge', 'Gore'])]
+    const items = [item('1', ['Revenge', 'Isekai'])]
     expect(words(items, leadTags(items))).toEqual(['Revenge'])
   })
 
@@ -44,6 +44,22 @@ describe('leadTags', () => {
     ])
   })
 
+  it('never leads with a dark theme', () => {
+    const items = [
+      item('1', ['Suicide', 'Coming of Age']),
+      item('2', ['Cannibalism', 'Dead Parents'], { matchedGenres: ['Mystery'] }),
+      item('3', ['Terrorism'], { coRead: true }),
+    ]
+    expect(words(items, leadTags(items))).toEqual(['Coming of Age', 'Mystery', null])
+  })
+
+  it('tells a dark theme from a word that only sounds like one', () => {
+    const dark = ['Death of Loved One', 'Domestic Abuse', 'Violence', 'Mass Murder', 'Sex Slave', 'Bullying', 'Ero Guro', 'Terminal Illness', 'Traumatic Past']
+    const fine = ['Undead', 'Necromancer', 'Death Game', 'Murder Mystery', 'Deadline', 'Haraguro Male Lead', 'Body Horror', 'Revenge', 'Loneliness', 'Skills']
+    expect(dark.filter((tag) => !isDark(tag))).toEqual([])
+    expect(fine.filter(isDark)).toEqual([])
+  })
+
   it('leaves the first place to a reason that names a series or an author', () => {
     const tags = ['Revenge']
     const items = [
@@ -56,7 +72,7 @@ describe('leadTags', () => {
     expect(words(items, leadTags(items))).toEqual([null, null, null, null, 'Revenge'])
   })
 
-  const TAGS = ['Gore', 'Revenge', 'Teamwork', 'Death', 'Philosophy']
+  const TAGS = ['Isekai', 'Revenge', 'Teamwork', 'Travel', 'Philosophy']
   const list = Array.from({ length: 12 }, (_, i) => item(String(i), [TAGS[i % 5], TAGS[(i * 2) % 5], TAGS[(i + 3) % 5]]))
 
   it('changes no words when more is loaded', () => {

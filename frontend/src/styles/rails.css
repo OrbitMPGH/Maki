@@ -117,6 +117,14 @@
   gap: 4px;
   color: var(--ink-2);
 }
+.wide-card-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wide-card-lead > svg {
+  flex: none;
+}
 .wide-card-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;

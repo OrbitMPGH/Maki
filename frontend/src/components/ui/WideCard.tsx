@@ -2,7 +2,7 @@ import '../../styles/rails.css'
 import { useRef, type ComponentProps, type ReactNode } from 'react'
 import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconBookmark, IconBookmarkFilled, IconPlus } from '../../lib/icons'
+import { IconBookmark, IconBookmarkFilled, IconPlus, IconTag } from '../../lib/icons'
 import type { RecommendationItem } from '../../api/hooks'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useAuth } from '../../auth/AuthProvider'
@@ -10,7 +10,7 @@ import { useLabel } from '../../i18n-context'
 import { cardPress } from '../discover/cardPress'
 import { useShortlistToggle } from '../discover/shortlistActions'
 import { useLeads } from '../discover/useLeads'
-import { DiscoverRailRow, engineReason, EngineRailRow, leadLine, useOnItsWay, type OpenItem } from './DiscoverRail'
+import { DiscoverRailRow, engineReason, EngineRailRow, useOnItsWay, type OpenItem } from './DiscoverRail'
 import { ProgressBar } from './ProgressBar'
 import { useWideCards } from './railPairs'
 import { Reflow } from './Reflow'
@@ -242,7 +242,14 @@ export function CatalogueRail({
             <CatalogueWideCard
               key={item.providerId}
               item={item}
-              kicker={lead && leadLine(lead)}
+              kicker={
+                lead && (
+                  <span className="wide-card-lead">
+                    <IconTag size={13} aria-hidden />
+                    {lead}
+                  </span>
+                )
+              }
               coverWidth={wideCover(items.length)}
               owned={seriesIdFor(item) !== null}
               savedFrom={savedFrom}
