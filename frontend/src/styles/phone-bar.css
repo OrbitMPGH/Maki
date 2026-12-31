@@ -235,19 +235,30 @@ html[data-phone-bar] .mantine-AppShell-main {
 .phone-menu-place[data-active] > svg {
   color: var(--brand-fg);
 }
+/* What waits there moves under the name when both don't fit on one line. */
+.phone-menu-place-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 10px;
+  min-width: 0;
+}
 .phone-menu-place-label {
   display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  /* Only a word wider than the tile breaks. */
+  overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 /* What waits there. */
 .phone-menu-place-note {
   flex: none;
-  margin-inline-start: auto;
   font-size: var(--type-meta);
+  white-space: nowrap;
 }
 .phone-menu-place-note[data-tone='info'] {
   color: var(--info);
