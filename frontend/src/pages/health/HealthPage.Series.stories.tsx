@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
-import { looseFiles, seriesFilesPage, seriesMaps } from '../../../.storybook/mocks/operations/health'
+import { looseFiles, seriesFilesPage, seriesMaps, seriesRow } from '../../../.storybook/mocks/operations/health'
 import { AfterSignIn } from '../../../.storybook/AfterSignIn'
 import { detailsClosed, expectPlace, fileDetails } from '../../../.storybook/fileDetails'
 import { onPhone } from '../../../.storybook/phone'
@@ -24,6 +25,7 @@ type Press = { click: (el: Element) => Promise<void> }
 
 const page = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
 const kasumi = seriesMaps[0]
+const sought = fn()
 
 /** Opens the map of a series and hands back its squares. */
 async function openMap(canvas: Canvas, userEvent: Press, title: string) {
@@ -46,7 +48,7 @@ export const Rows: Story = {
   },
 }
 
-/** Each file that was left out comes back with its reason. */
+/** Files left out come back as one line for each reason, with the paths behind a button. */
 export const SomeAreLeftOut: Story = {
   parameters: {
     msw: [
@@ -54,7 +56,9 @@ export const SomeAreLeftOut: Story = {
         HttpResponse.json({
           requested: 9,
           verifying: 0,
-          failures: kasumi.files.slice(40, 42).map(({ id, relativePath }) => ({ id, relativePath, message: 'A replacement for this file is already under way.' })),
+          failures: kasumi.files
+            .slice(40, 42)
+            .map(({ id, relativePath }) => ({ id, relativePath, message: 'A replacement for this file is already under way.' })),
         }),
       ),
     ],
@@ -62,7 +66,90 @@ export const SomeAreLeftOut: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Download 11 again' }))
     await expect(await canvas.findByText('Requested 9 replacements')).toBeVisible()
-    await expect(canvas.getByText(/Ch\.41\.cbz: A replacement for this file is already under way\./)).toBeVisible()
+    await expect(canvas.getByText('2 files: A replacement for this file is already under way.')).toBeVisible()
+    const path = canvas.getByText(/Ch\.41\.cbz$/)
+    await expect(path).not.toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Show files' }))
+    await waitFor(() => expect(path).toBeVisible())
+  },
+}
+
+const sourceless = seriesRow(seriesMaps[1])
+
+/** No enabled source is linked to the series, so its button looks for one instead of asking for a download that can't come. */
+export const NoSource: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/health/files/series'), () =>
+        HttpResponse.json({ ...seriesFilesPage([]), total: 1, files: 1, items: [{ ...sourceless, actions: [{ kind: 'sources', count: 1 }] }] }),
+      ),
+      http.post(api('/sourcemapping/automatch'), async ({ request }) => {
+        sought(await request.json())
+        return HttpResponse.json({ queued: 1 })
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByText('No enabled source')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^Download/ })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Find sources' }))
+    await expect(await page(canvasElement).findByText('Looking for sources for 1 series')).toBeVisible()
+    await expect(sought).toHaveBeenCalledWith({ seriesIds: [sourceless.id] })
+  },
+}
+
+/** Every file of the first is missing, which the words say. The second has something to tell apart. */
+export const StripOnlyWhereFilesDiffer: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/health/files/series'), () => {
+        const [first, second] = [seriesMaps[1], seriesMaps[0]].map(seriesRow)
+        return HttpResponse.json({
+          ...seriesFilesPage([]),
+          total: 2,
+          files: 16,
+          items: [{ ...first, files: 5, runs: [{ group: 'missing', count: 5, first: '1', last: '5' }], groups: [{ group: 'missing', count: 5 }] }, second],
+        })
+      }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('5 missing')).toBeVisible()
+    const strips = canvas.getAllByRole('img', { name: /missing|damaged/ })
+    await expect(strips).toHaveLength(1)
+    await expect(strips[0].getBoundingClientRect().height).toBeLessThanOrEqual(6)
+  },
+}
+
+function Address() {
+  const { search } = useLocation()
+  const navigate = useNavigate()
+  return (
+    <>
+      <output data-testid="location" hidden>{search}</output>
+      <button type="button" onClick={() => navigate(-1)}>Browser back</button>
+    </>
+  )
+}
+
+/** A link to one kind of problem lists that kind, in both views, until another one is chosen. Back brings it again. */
+export const LinkToOneKind: Story = {
+  decorators: [(Story) => <><Address /><Story /></>],
+  parameters: { router: { path: '/health', initialEntries: ['/health?tab=files&kind=missing'] } },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const search = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')?.textContent
+    await expect(await canvas.findByRole('button', { name: /^Finding.*Missing/ })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^State.*Open/ })).toBeVisible()
+    await userEvent.click(canvas.getByRole('radio', { name: 'Files' }))
+    await waitFor(() => expect(search()).toContain('view=files'))
+    await expect(canvas.getByRole('button', { name: /^Finding.*Missing/ })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: /^Finding/ }))
+    await userEvent.click(await page(canvasElement).findByRole('menuitemradio', { name: /^Duplicate/ }))
+    await expect(await canvas.findByRole('button', { name: /^Finding.*Duplicate/ })).toBeVisible()
+    await waitFor(() => expect(search()).toBe('?tab=files&view=files'))
+    await userEvent.click(canvas.getByRole('button', { name: 'Browser back' }))
+    await expect(await canvas.findByRole('button', { name: /^Finding.*Missing/ })).toBeVisible()
+    await expect(search()).toBe('?tab=files&kind=missing')
   },
 }
 

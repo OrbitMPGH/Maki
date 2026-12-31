@@ -46,7 +46,7 @@ public sealed class HealthFilesBySeriesTests : IDisposable
         new KavitaScanService(null!, null!, world.Db.ScopeFactory(), NullLogger<KavitaScanService>.Instance), TestQuality.Create());
 
     private HealthFilesBySeries Service(MakiDbContext db) =>
-        new(db, new HealthMatchService(db), Operations(db), new NoUserSettings(), NullLogger<HealthFilesBySeries>.Instance);
+        new(db, new HealthMatchService(db), Operations(db), Sources.Resolver(world.Registry, world.Availability), new NoUserSettings(), NullLogger<HealthFilesBySeries>.Instance);
 
     private HealthFilesController Controller(MakiDbContext db) => new(Service(db), new TestCurrentUser(1), new TestLocalizer())
     {
@@ -148,6 +148,7 @@ public sealed class HealthFilesBySeriesTests : IDisposable
         await db.HealthFiles.Where(f => f.Id == replaced.Id).ExecuteUpdateAsync(u => u.SetProperty(f => f.Version, "v2"));
         await db.HealthFiles.Where(f => f.Id == gone.Id).ExecuteUpdateAsync(u => u.SetProperty(f => f.Removed, true));
         db.Chapters.Add(new Chapter { SeriesId = many.Id, Number = 11 });
+        db.SourceMappings.Add(new SourceMapping { SeriesId = many.Id, SourceName = UpgradeWorld.Agg, SourceSeriesId = "many" });
         await db.SaveChangesAsync();
         return (root, few, many);
     }
@@ -413,6 +414,25 @@ public sealed class HealthFilesBySeriesTests : IDisposable
 
         Assert.Contains("error.download.noEnabledMapping", JsonSerializer.Serialize(refused.Value));
         Assert.Empty(db.HealthOperations);
+    }
+
+    [Fact]
+    public async Task A_series_without_a_source_that_is_on_offers_to_find_one_instead_of_a_download()
+    {
+        await AllMissing(2);
+        Assert.Equal([new("download", 2)], Assert.Single((await Page()).Items).Actions);
+
+        // Every source is switched off for all series, while the links of this one stay as they were.
+        await world.Settings.SetAsync(SettingKeys.SourcesDisabled, $"{UpgradeWorld.Agg},{UpgradeWorld.Official}");
+        Assert.Equal([new("sources", 2)], Assert.Single((await Page()).Items).Actions);
+        using var db = world.Db.NewContext();
+        var refused = Assert.IsAssignableFrom<ObjectResult>(await Controller(db).Repair(world.SeriesId, new(["missing"], State: "open"), default));
+        Assert.Contains("error.download.noEnabledMapping", JsonSerializer.Serialize(refused.Value));
+        Assert.Empty(db.HealthOperations);
+
+        await world.Settings.SetAsync(SettingKeys.SourcesDisabled, "");
+        await db.SourceMappings.ExecuteDeleteAsync();
+        Assert.Equal([new("sources", 2)], Assert.Single((await Page()).Items).Actions);
     }
 
     [Fact]

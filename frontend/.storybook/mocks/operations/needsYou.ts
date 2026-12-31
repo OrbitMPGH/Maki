@@ -249,7 +249,7 @@ export const otherKinds: NeedsYouEntry[] = [
     since: daysAgo(40),
     examples: series,
     facts: { problem: 'missing' },
-    actions: [open('/health?tab=files')],
+    actions: [open('/health?tab=files&kind=missing')],
   }),
   needsEntry({
     id: 'repair-review',

@@ -15,8 +15,9 @@ const STATE_LABEL: Record<MapState, MessageDescriptor> = {
   fine: msg`Fine`,
 }
 
-/** A few files keep marks this wide instead of filling the column. */
+/** A few files keep marks this wide instead of filling the column, and many don't stretch over a wide one. */
 const MARK_MAX_PX = 14
+const STRIP_MAX_PX = 224
 
 /** Every file of a series as a mark, in reading order. One drawing, however many there are. */
 export const FileStrip = memo(function FileStrip({ runs }: { runs: FileRun[] }) {
@@ -37,7 +38,7 @@ export const FileStrip = memo(function FileStrip({ runs }: { runs: FileRun[] }) 
       aria-label={words.length > 0 ? words.join('. ') : t`Fine`}
       viewBox={`0 0 ${width} ${STRIP_HEIGHT}`}
       preserveAspectRatio="none"
-      style={{ maxWidth: marks * MARK_MAX_PX }}
+      style={{ maxWidth: Math.min(marks * MARK_MAX_PX, STRIP_MAX_PX) }}
     >
       {paths.map(([state, d]) => (
         <path key={state} d={d} data-state={state} />

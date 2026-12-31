@@ -25,7 +25,9 @@ import {
   IconScan,
   IconStethoscope,
   IconTrash,
+  IconWorld,
 } from '../../lib/icons'
+import { isUniform } from '../../lib/healthMap'
 import { mapPick } from '../../lib/healthPicks'
 import type { PaneAction } from '../../components/ui/DetailPane'
 import { ListError } from '../../components/ui/ListState'
@@ -129,6 +131,8 @@ function Row({ row, list, details }: { row: SeriesFilesRow; list: FilesTabState;
     switch (kind) {
       case 'download':
         return { label: plural(count, { one: 'Download # again', other: 'Download # again' }), icon: IconDownload, ...run('download') }
+      case 'sources':
+        return { label: t`Find sources`, icon: IconWorld, ...run('sources') }
       case 'import':
         return { label: plural(count, { one: 'Import #', other: 'Import #' }), icon: IconFileImport, ...run('import') }
       case 'records': {
@@ -154,6 +158,7 @@ function Row({ row, list, details }: { row: SeriesFilesRow; list: FilesTabState;
     { label: t`Ignore`, icon: IconEyeOff, reason: tooMany, ...run('ignored') },
   ]
   const FirstIcon = first?.icon
+  const noSource = actions.some((action) => action.kind === 'sources')
   const recordsOnly = groups.every(({ group }) => group === 'missing')
 
   return (
@@ -175,6 +180,7 @@ function Row({ row, list, details }: { row: SeriesFilesRow; list: FilesTabState;
           link={false}
           meta={[
             plural(total, { one: `${listed} of # file`, other: `${listed} of # files` }),
+            noSource && t`No enabled source`,
           ]}
         />
         <ul className="health-series-kinds">
@@ -193,9 +199,7 @@ function Row({ row, list, details }: { row: SeriesFilesRow; list: FilesTabState;
             </li>
           )}
         </ul>
-        <div className="health-series-strip">
-          <FileStrip runs={runs} />
-        </div>
+        <div className="health-series-strip">{!isUniform(runs) && <FileStrip runs={runs} />}</div>
         <div className="health-series-actions">
           {offline ? (
             <Text size="sm" c="var(--ink-3)" className="health-on-hold">

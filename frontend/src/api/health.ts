@@ -425,9 +425,12 @@ export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> 
 /** HealthFilesBySeries.Groups: what is wrong with a file. One with several findings is in its worst group. */
 export type FileGroup = 'fine' | 'missing' | 'damaged' | 'duplicate' | 'unlinked' | 'unreadable' | 'sizeMismatch' | 'other'
 
-/** What the button of a series does. `fileId` is the file `compare` and `look` open. */
+/**
+ * What the button of a series does. `fileId` is the file `compare` and `look` open. `sources` stands in the place
+ * of `download` for a series no enabled source is linked to.
+ */
 export interface SeriesFilesAction {
-  kind: 'download' | 'compare' | 'import' | 'records' | 'look'
+  kind: 'download' | 'sources' | 'compare' | 'import' | 'records' | 'look'
   count: number
   fileId?: number | null
 }

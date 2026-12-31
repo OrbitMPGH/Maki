@@ -7,6 +7,7 @@ import { plural } from '@lingui/core/macro'
 import { IconCircleCheck, IconDownload, IconEye, IconEyeOff, IconFileImport, IconRefresh, IconScan, IconStethoscope } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { errorText } from '../../api/errorText'
+import { useAutoMatchSources } from '../../api/hooks'
 import {
   useHealthAction,
   useHealthData,
@@ -32,12 +33,15 @@ import {
 } from '../../lib/healthPicks'
 import { willLeave, willReturn } from '../../lib/reflow'
 import type { SelectionAction } from '../../components/ui/SelectionBar'
-import { DAMAGE, FINDING_STATES, type DeleteReport } from './shared'
+import { DAMAGE, FINDING_LABEL, FINDING_STATES, type DeleteReport } from './shared'
 import { useClampedPage } from './useClampedPage'
 
 /** The Files tab's state filter as the address holds it: `all`, or one state. Open when it names none. */
 const stateFromAddress = (value: string | null) =>
   value === 'all' ? null : value && FINDING_STATES.includes(value) ? value : 'open'
+
+/** The kind a link names, as Needs you sends it. */
+const kindFromAddress = (value: string | null) => (value && Object.hasOwn(FINDING_LABEL, value) ? value : null)
 
 /** One row per series, or one per file. */
 export type FilesView = 'series' | 'files'
@@ -72,9 +76,11 @@ const entriesOf = (client: QueryClient) => {
 const ANSWERED = ['missing', 'duplicate', 'unlinked']
 /** What one call takes, except deletions and replacements. */
 const CALL_MAX = 500
+/** How long after the start of a search for sources the rows are read again. */
+const SOURCES_FOUND_MS = 10_000
 
 /** What a series row can do with all its files at once. */
-export type SeriesRun = 'download' | 'import' | 'records' | 'rescan' | 'verify' | 'acknowledged' | 'ignored' | 'delete'
+export type SeriesRun = 'download' | 'sources' | 'import' | 'records' | 'rescan' | 'verify' | 'acknowledged' | 'ignored' | 'delete'
 
 /** What the bulk endpoints answer; each fills the counts it has. */
 interface BulkResult {
@@ -104,11 +110,13 @@ export function useFilesTab({
   const { t } = useLingui()
   const [, setParams] = useSearchParams()
   const { key: entryKey } = useLocation()
-  const entries = entriesOf(useQueryClient())
+  const queryClient = useQueryClient()
+  const entries = entriesOf(queryClient)
   const [left] = useState(() => entries.get(entryKey))
   const [search, setSearch] = useState(left?.search ?? '')
   const [root, setRoot] = useState(left?.root ?? null)
-  const [kind, setKind] = useState(left?.kind ?? null)
+  const kindLink = kindFromAddress(params.get('kind'))
+  const [kind, setKind] = useState(left ? left.kind : kindLink)
   // Under the Unlinked filter, one case of it.
   const [fileCase, setFileCase] = useState(left?.fileCase ?? null)
   const state = stateFromAddress(params.get('state'))
@@ -129,8 +137,10 @@ export function useFilesTab({
   }
   // The rest is not in the address, so Back takes it from what the entry showed last.
   const [shownEntry, setShownEntry] = useState(entryKey)
+  const [shownKindLink, setShownKindLink] = useState(kindLink)
   if (shownEntry !== entryKey) {
     setShownEntry(entryKey)
+    setShownKindLink(kindLink)
     const back = entries.get(entryKey)
     if (back) {
       setSearch(back.search)
@@ -140,24 +150,36 @@ export function useFilesTab({
       setPage(back.page)
       setOpen(back.open)
       setExpanded(back.expanded)
-    } else if (fileLink) setOpen({ id: fileLink, seriesId: null })
+    } else {
+      if (fileLink) setOpen({ id: fileLink, seriesId: null })
+      // A link to one kind means all of it, whatever was filtered before.
+      if (kindLink && kindLink !== shownKindLink) {
+        setSearch('')
+        setRoot(null)
+        setKind(kindLink)
+        setFileCase(null)
+        setPage(1)
+      }
+    }
   }
   useEffect(() => {
     entries.set(entryKey, { search, root, kind, fileCase, page, open, expanded })
   }, [entries, entryKey, search, root, kind, fileCase, page, open, expanded])
-  // A link names the file it opens. Once another one is open the address would be wrong.
-  const linkOver = fileLink !== null && open?.id !== fileLink
+  // A link names the file it opens and the kind it lists. Once that is another one the address would be wrong.
+  const fileOver = fileLink !== null && open?.id !== fileLink
+  const kindOver = kindLink !== null && kind !== kindLink
   useEffect(() => {
-    if (!linkOver) return
+    if (!fileOver && !kindOver) return
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        next.delete('file')
+        if (fileOver) next.delete('file')
+        if (kindOver) next.delete('kind')
         return next
       },
       { replace: true },
     )
-  }, [linkOver, setParams])
+  }, [fileOver, kindOver, setParams])
   // What the bulk delete dialog will remove.
   const [deleteTargets, setDeleteTargets] = useState<DeletePlan | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -200,6 +222,7 @@ export function useFilesTab({
   useClampedPage(page, setPage, stale ? undefined : view === 'series' ? series.data?.total : files.data?.total)
 
   const action = useHealthAction()
+  const { mutateAsync: findSources } = useAutoMatchSources()
   const refilter = (apply: () => void) => {
     apply()
     setPage(1)
@@ -368,6 +391,20 @@ export function useFilesTab({
       return
     }
     setSeriesRun({ id: row.id, what, asking: true })
+    if (what === 'sources') {
+      try {
+        const { queued } = await findSources([row.id])
+        notifications.show({
+          message: plural(queued, { one: 'Looking for sources for # series', other: 'Looking for sources for # series' }),
+        })
+        // The search goes on after the answer. What it found turns the button into a download.
+        setTimeout(() => void queryClient.invalidateQueries({ queryKey: ['health-workspace'] }), SOURCES_FOUND_MS)
+      } catch {
+        // This call reports its own failure.
+      }
+      setSeriesRun(null)
+      return
+    }
     let files: SeriesMapFile[]
     try {
       files = await listedOf(row)
