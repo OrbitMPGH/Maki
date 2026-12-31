@@ -125,3 +125,59 @@ it('keeps news back until the sheet is gone', async () => {
   await draw(false)
   expect(behind('Chapter 90')).toBe(false)
 })
+
+it('keeps what nobody asked for behind the sheet', async () => {
+  await draw(true)
+  await act(async () => {
+    notifications.show({ message: 'You reached level 12', unasked: true })
+  })
+  await pass(60_000)
+  expect(behind('level 12')).toBe(true)
+})
+
+it('stays behind a sheet that opened after the one the answer came from', async () => {
+  await draw(true)
+  await act(async () => {
+    notifications.show({ message: 'Series removed' })
+  })
+  await draw(false, true)
+  await pass(200)
+  expect(behind('Series removed')).toBe(true)
+  await draw(false)
+  expect(behind('Series removed')).toBe(false)
+  expect(side('Series removed')).toBe('bottom')
+})
+
+it('comes above the sheet when a press in it joins an Undo from before', async () => {
+  const rate = (name: string) =>
+    act(async () => {
+      notifications.undo({ name, did: 'Rated 9/10', join: { action: 'rate', did: (count) => `${count} rated` } })
+    })
+  await rate('Dr. Stone')
+  await pass(20)
+  await draw(true)
+  expect(behind('Rated 9/10')).toBe(true)
+  await rate('Frieren')
+  await pass(200)
+  expect(behind('2 rated')).toBe(false)
+  expect(side('2 rated')).toBe('top')
+})
+
+it('lets no toast run out while the pointer is on one of them', async () => {
+  const timedOut = vi.fn()
+  await act(async () => {
+    notifications.show({ message: 'First', onTimeout: () => timedOut('First') })
+    notifications.show({ message: 'Second', onTimeout: () => timedOut('Second') })
+  })
+  const point = (type: string) =>
+    act(async () => {
+      toastOf('Second')!.dispatchEvent(new PointerEvent(type, { bubbles: true, relatedTarget: document.body }))
+    })
+  await pass(20)
+  await point('pointerover')
+  await pass(60_000)
+  expect(timedOut).not.toHaveBeenCalled()
+  await point('pointerout')
+  await pass(6100)
+  expect(timedOut).toHaveBeenCalledTimes(2)
+})

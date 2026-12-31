@@ -127,6 +127,7 @@ function Address() {
     <>
       <output data-testid="location" hidden>{search}</output>
       <button type="button" onClick={() => navigate(-1)}>Browser back</button>
+      <button type="button" onClick={() => navigate('/health?tab=files&kind=missing')}>Missing files again</button>
     </>
   )
 }
@@ -149,6 +150,27 @@ export const LinkToOneKind: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Browser back' }))
     await expect(await canvas.findByRole('button', { name: /^Finding.*Missing/ })).toBeVisible()
     await expect(search()).toBe('?tab=files&kind=missing')
+  },
+}
+
+/** The kind goes with the tab: the Overview leads to all open files again, and the same link once more to all of its kind. */
+export const LinkToOneKindAgain: Story = {
+  decorators: [(Story) => <><Address /><Story /></>],
+  parameters: { router: { path: '/health', initialEntries: ['/health?tab=files&kind=missing'] } },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const search = () => canvasElement.ownerDocument.querySelector('[data-testid="location"]')?.textContent
+    const field = () => canvas.findByRole('textbox', { name: /^Search/ })
+    await userEvent.type(await field(), 'moth')
+    await waitFor(() => expect(search()).toBe('?tab=files'))
+    await userEvent.click(canvas.getByRole('button', { name: 'Missing files again' }))
+    await waitFor(async () => expect(await field()).toHaveValue(''))
+    await expect(search()).toBe('?tab=files&kind=missing')
+    await userEvent.click(canvas.getByRole('tab', { name: /^Overview/ }))
+    await waitFor(() => expect(search()).toBe('?tab=overview'))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Files.*, Show files$/ }))
+    await waitFor(() => expect(search()).toBe('?tab=files&state=open'))
+    await expect(canvas.getByRole('tab', { name: /^Files/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.queryByRole('button', { name: /^Finding.*Missing/ })).toBeNull()
   },
 }
 

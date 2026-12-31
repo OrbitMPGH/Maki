@@ -17,7 +17,7 @@ import {
 import { toastDuration, useReduceMotion } from './a11yPrefs'
 import { announce } from './announce'
 import { useBottomEdgePx, usePhoneBar, useWindowCovered } from './pageEdges'
-import { phoneSheetOpen, useBehindPhoneSheet } from './phoneSheets'
+import { lastPhoneSheet, phoneSheetOpen, useBehindPhoneSheet } from './phoneSheets'
 import { UndoClock } from './undoClock'
 import { coversOf, namesOf, UndoGroup, type KeptBy, type UndoEntry } from './undoGroup'
 
@@ -37,6 +37,8 @@ export interface ToastData {
   onClose?: () => void
   /** Runs when the toast times out. */
   onTimeout?: () => void
+  /** News from the server and not the answer to a press, so it never comes up over a phone's sheet. */
+  unasked?: boolean
 }
 
 export interface UndoToastData {
@@ -103,15 +105,26 @@ const left = (id: string) => {
 
 /** Most actions close the sheet they are in. One still open after this long stays, and gets its answer above it. */
 const SHEET_STAYS_MS = 120
-/** The ones that came up in a phone's sheet that stayed open. They stand above it, at the top of the window. */
-const atTop = new Set<string>()
-const AtTop = createContext(false)
+/**
+ * The ones that came up in a phone's sheet that stayed open, with the number of that sheet. They stand above it,
+ * at the top of the window.
+ */
+const atTop = new Map<string, number>()
+const AtTop = createContext<number | undefined>(undefined)
 const draws = new Map<string, () => void>()
 
-/** Draws a toast, or draws it again in its place. `waits` keeps it back until no sheet is open. */
-function put(id: string, node: ReactElement, onDismiss: () => void, waits = false) {
+/**
+ * Draws a toast, or draws it again in its place. `waits` keeps it back until no sheet is open. `answers` is for one
+ * already on screen that a new press has joined.
+ */
+function put(
+  id: string,
+  node: ReactElement,
+  onDismiss: () => void,
+  { waits, answers }: { waits?: boolean; answers?: boolean } = {},
+) {
   const draw = () =>
-    toast.custom(() => <AtTop value={atTop.has(id)}>{node}</AtTop>, {
+    toast.custom(() => <AtTop value={atTop.get(id)}>{node}</AtTop>, {
       ...(atTop.has(id) && { position: 'top-center' }),
       id,
       // Each has a clock of its own (`useHeldClock`): Sonner's can't be told to wait.
@@ -119,14 +132,16 @@ function put(id: string, node: ReactElement, onDismiss: () => void, waits = fals
       onDismiss,
     })
   draws.set(id, draw)
-  if (!onScreen.includes(id)) {
-    onScreen.push(id)
-    if (phoneSheetOpen() && !waits)
-      setTimeout(() => {
-        if (!onScreen.includes(id) || !phoneSheetOpen()) return
-        atTop.add(id)
-        draws.get(id)?.()
-      }, SHEET_STAYS_MS)
+  const again = onScreen.includes(id)
+  if (!again) onScreen.push(id)
+  if (phoneSheetOpen() && !waits && (!again || answers)) {
+    // Another sheet may open once this one has closed, and has nothing to do with it.
+    const sheet = lastPhoneSheet()
+    setTimeout(() => {
+      if (!onScreen.includes(id) || !phoneSheetOpen(sheet)) return
+      atTop.set(id, sheet)
+      draws.get(id)?.()
+    }, SHEET_STAYS_MS)
   }
   draw()
 }
@@ -154,7 +169,7 @@ function putTimed(
     if (timers.get(id) === clock) timers.delete(id)
     onGone?.(timedOut)
   }
-  put(id, node(clock), onDismiss, waits)
+  put(id, node(clock), onDismiss, { waits })
 }
 
 const ERROR_TONES = new Set(['var(--danger)'])
@@ -188,6 +203,7 @@ function show(data: ToastData): string {
     duration,
     (clock) => <PlainToast data={data} icon={icon} clock={clock} onClose={() => toast.dismiss(id)} />,
     (timedOut) => (timedOut ? data.onTimeout?.() : data.onClose?.()),
+    data.unasked,
   )
   return id
 }
@@ -297,16 +313,17 @@ function close(shown: UndoShown, by: KeptBy) {
 }
 
 /** Draws the toast, or draws it again: Sonner measures a toast anew only when it is given a new one. */
-function draw(shown: UndoShown) {
+function draw(shown: UndoShown, answers = false) {
   const { id } = shown
   undos.set(id, shown)
-  put(id, <UndoToast shown={shown} />, () => {
+  const onDismiss = () => {
     left(id)
     if (undos.get(id) !== shown) return
     undos.delete(id)
     shown.clock.stop()
     shown.group.keep('closed')
-  })
+  }
+  put(id, <UndoToast shown={shown} />, onDismiss, { answers })
 }
 
 /** Under a new id at the front, since Sonner stacks toasts in the order they first came up. */
@@ -317,7 +334,7 @@ function drawInFront(shown: UndoShown) {
     shown.id = `toast-${++nextId}`
     toast.dismiss(old)
   }
-  draw(shown)
+  draw(shown, true)
 }
 
 /**
@@ -408,8 +425,20 @@ function UndoRing({ clock }: { clock: UndoClock }) {
   )
 }
 
+/** The toasts the pointer or the focus is on. While there is one, none of them runs out. */
+const attended = new Set<string>()
+const clocks = new Map<string, UndoClock>()
+const attend = (by: string) => {
+  attended.add(by)
+  for (const [own, clock] of clocks) clock.hold(`${own}stack`)
+}
+const leave = (by: string) => {
+  if (!attended.delete(by) || attended.size > 0) return
+  for (const [own, clock] of clocks) clock.release(`${own}stack`)
+}
+
 /**
- * The pointer or focus on the toast, a hidden tab, or a phone's sheet over it stops its clock. Behind a sheet
+ * The pointer or focus on any toast, a hidden tab, or a phone's sheet over it stops its clock. Behind a sheet
  * the toast is out of sight and can't be pressed (`data-behind`).
  */
 export function useHeldClock(clock: UndoClock) {
@@ -427,17 +456,33 @@ export function useHeldClock(clock: UndoClock) {
     document.addEventListener('visibilitychange', hidden)
     return () => {
       document.removeEventListener('visibilitychange', hidden)
-      for (const by of ['tab', 'pointer', 'focus']) clock.release(`${own}${by}`)
+      clock.release(`${own}tab`)
     }
   }, [clock, own])
+  useEffect(() => {
+    clocks.set(own, clock)
+    if (attended.size > 0) clock.hold(`${own}stack`)
+    return () => {
+      clocks.delete(own)
+      clock.release(`${own}stack`)
+    }
+  }, [clock, own])
+  // Not with the clock: a toast replaced under the pointer has a new one, and the pointer is still there.
+  useEffect(
+    () => () => {
+      leave(`${own}pointer`)
+      leave(`${own}focus`)
+    },
+    [own],
+  )
   return {
     'data-behind': behind || undefined,
-    onPointerEnter: () => clock.hold(`${own}pointer`),
-    onPointerLeave: () => clock.release(`${own}pointer`),
-    onPointerCancel: () => clock.release(`${own}pointer`),
-    onFocus: () => clock.hold(`${own}focus`),
+    onPointerEnter: () => attend(`${own}pointer`),
+    onPointerLeave: () => leave(`${own}pointer`),
+    onPointerCancel: () => leave(`${own}pointer`),
+    onFocus: () => attend(`${own}focus`),
     onBlur: (event: FocusEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) clock.release(`${own}focus`)
+      if (!event.currentTarget.contains(event.relatedTarget)) leave(`${own}focus`)
     },
   }
 }
@@ -519,10 +564,11 @@ function UndoToast({ shown }: { shown: UndoShown }) {
 function showOwn(id: string | null, node: ReactElement, { front, onDismiss }: { front?: boolean; onDismiss: () => void }): string {
   const again = id !== null && onScreen.includes(id) && (!front || onScreen.at(-1) === id)
   const now = again ? id : `toast-${++nextId}`
-  put(now, node, () => {
+  const gone = () => {
     left(now)
     onDismiss()
-  })
+  }
+  put(now, node, gone, { answers: front })
   if (id !== null && !again) toast.dismiss(id)
   return now
 }

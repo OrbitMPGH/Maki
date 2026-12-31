@@ -1,5 +1,5 @@
 import { Button, Group, Stack, Tabs, Text } from '@mantine/core'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -149,6 +149,8 @@ export default function HealthPage() {
       (prev) => {
         const next = new URLSearchParams(prev)
         for (const [key, value] of Object.entries(changes)) next.set(key, value)
+        // The kind a link named goes with the Files tab, so that following the link again starts afresh.
+        if (next.get('tab') !== 'files') next.delete('kind')
         return next
       },
       { replace },
@@ -170,12 +172,15 @@ export default function HealthPage() {
   }
   const showOpenFiles = () => {
     goToTab('files')
-    refilter(() => {
-      setSearch('')
-      setRoot(null)
-      setKind(null)
-      setFileCase(null)
-    })
+    // Together with the address, which the router changes in a transition too.
+    startTransition(() =>
+      refilter(() => {
+        setSearch('')
+        setRoot(null)
+        setKind(null)
+        setFileCase(null)
+      }),
+    )
     setAddress({ tab: 'files', state: 'open' }, tab === 'files')
   }
   // The Overview says itself what it could not load, with a Retry.

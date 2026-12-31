@@ -76,8 +76,6 @@ const entriesOf = (client: QueryClient) => {
 const ANSWERED = ['missing', 'duplicate', 'unlinked']
 /** What one call takes, except deletions and replacements. */
 const CALL_MAX = 500
-/** How long after the start of a search for sources the rows are read again. */
-const SOURCES_FOUND_MS = 10_000
 
 /** What a series row can do with all its files at once. */
 export type SeriesRun = 'download' | 'sources' | 'import' | 'records' | 'rescan' | 'verify' | 'acknowledged' | 'ignored' | 'delete'
@@ -165,9 +163,10 @@ export function useFilesTab({
   useEffect(() => {
     entries.set(entryKey, { search, root, kind, fileCase, page, open, expanded })
   }, [entries, entryKey, search, root, kind, fileCase, page, open, expanded])
-  // A link names the file it opens and the kind it lists. Once that is another one the address would be wrong.
+  // A link names the file it opens and the kind it lists all of. Once the tab shows something else the address would
+  // be wrong.
   const fileOver = fileLink !== null && open?.id !== fileLink
-  const kindOver = kindLink !== null && kind !== kindLink
+  const kindOver = kindLink !== null && (kind !== kindLink || search !== '' || root !== null || fileCase !== null)
   useEffect(() => {
     if (!fileOver && !kindOver) return
     setParams(
@@ -397,8 +396,6 @@ export function useFilesTab({
         notifications.show({
           message: plural(queued, { one: 'Looking for sources for # series', other: 'Looking for sources for # series' }),
         })
-        // The search goes on after the answer. What it found turns the button into a download.
-        setTimeout(() => void queryClient.invalidateQueries({ queryKey: ['health-workspace'] }), SOURCES_FOUND_MS)
       } catch {
         // This call reports its own failure.
       }

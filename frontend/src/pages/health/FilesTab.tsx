@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useId, useState, type Ref } from 'react'
+import { startTransition, useId, useState, type Ref } from 'react'
 import '../../styles/health-files.css'
 import { FilterChip, ListToolbar } from '../../components/ui/ListToolbar'
 import { FilterMenuButton } from '../../components/ListControls'
@@ -140,10 +140,13 @@ export function FilesTab({
   const showLoose = () => {
     // Only files no record points at have a filter of their own.
     if (series.data?.loose?.groups.every((group) => group.group === 'unlinked'))
-      refilter(() => {
-        setKind('unlinked')
-        setFileCase('outside')
-      })
+      // Together with the address, which the router changes in a transition too.
+      startTransition(() =>
+        refilter(() => {
+          setKind('unlinked')
+          setFileCase('outside')
+        }),
+      )
     setAddress({ view: 'files' })
   }
   const emptyVerdict = emptyFilesVerdict(overview.data, state, !!debouncedSearch || !!root || !!fileCase)
