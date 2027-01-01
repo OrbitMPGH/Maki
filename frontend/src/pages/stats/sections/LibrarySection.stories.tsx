@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import '@mantine/charts/styles.css'
 import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
@@ -82,11 +82,10 @@ export const GrowthFailed: Story = {
   parameters: { msw: [http.get(api('/stats/library/growth'), () => failWith(500))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Couldn't load library growth")).toBeVisible()
-    await expect(canvas.queryByText('Nothing to show yet.')).toBeNull()
   },
 }
 
-/** A library with series but no status, type or rating data says so instead of three bare headings. */
+/** A library with series but no status, type or rating data has no Composition. */
 export const CompositionWithoutData: Story = {
   parameters: {
     msw: [
@@ -96,8 +95,24 @@ export const CompositionWithoutData: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No status, type or rating data yet.')).toBeVisible()
-    await expect(canvas.queryByText('By status')).toBeNull()
+    await expect(await canvas.findByText('Growth')).toBeVisible()
+    await expect(canvas.queryByText('Composition')).toBeNull()
+  },
+}
+
+/** Series but no files yet: the requests keep their panel, and the lists of files aren't there. */
+export const NothingDownloaded: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/library'), () => HttpResponse.json({ ...libraryFor('rich'), bySource: [], largest: [] })),
+      libraryGrowthHandler('empty'),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Requests and monitoring' })).toBeVisible()
+    await expect(canvas.queryByText('Biggest on disk')).toBeNull()
+    await expect(canvas.queryByText('Sources')).toBeNull()
+    await waitFor(() => expect(canvas.queryByText('Growth')).toBeNull())
   },
 }
 

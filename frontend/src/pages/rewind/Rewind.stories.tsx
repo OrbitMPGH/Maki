@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
-import { fullYear, smallYear } from '../../../.storybook/mocks/rewind'
+import { fullYear, oneMonth, smallYear } from '../../../.storybook/mocks/rewind'
 import { Rewind } from './Rewind'
 
 const SLOW = { timeout: 8000 }
@@ -23,9 +23,9 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** The player, once it is open and takes keys. */
-async function opened(canvasElement: HTMLElement) {
+async function opened(canvasElement: HTMLElement, name = '2026 Rewind') {
   const body = within(canvasElement.ownerDocument.body)
-  const dialog = await body.findByRole('dialog', { name: '2026 Rewind' }, SLOW)
+  const dialog = await body.findByRole('dialog', { name }, SLOW)
   await waitFor(() => expect(dialog).toHaveAttribute('data-open'), SLOW)
   return { body, dialog }
 }
@@ -180,5 +180,19 @@ export const SmallYear: Story = {
     const { body, dialog } = await opened(canvasElement)
     await waitFor(() => expect(dialog.dataset.page).toBe('keep'), SLOW)
     await waitFor(() => expect(body.getByRole('button', { name: 'Save picture' })).toBeVisible(), SLOW)
+  },
+}
+
+/** A month: at most six pages, which all say its name instead of the year's. */
+export const Month: Story = {
+  args: { data: oneMonth() },
+  play: async ({ canvasElement, userEvent, args }) => {
+    const { body, dialog } = await opened(canvasElement, 'April 2026 Rewind')
+    await expect(body.getByRole('heading', { name: 'Your April' })).toBeInTheDocument()
+    const seen = await walk(dialog, 'bye', (keys) => userEvent.keyboard(keys))
+    await expect(seen).toEqual(['hello', 'hours', 'days', 'tower', 'win', 'bye'])
+    await waitFor(() => expect(body.getByRole('heading', { name: 'That was April' })).toBeVisible(), SLOW)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(args.onLeave).toHaveBeenCalledWith('bye', true), SLOW)
   },
 }

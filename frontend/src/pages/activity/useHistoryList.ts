@@ -12,7 +12,7 @@ const HISTORY_GROUP_VALUES = ['on', 'off'] as const
 
 /**
  * The history's filters and page. The page calls it, so all of it stays while another tab is open.
- * `active` is for the open tab, or one about to be: the others neither fetch nor poll it.
+ * `active` is for the tab it stands on: the others neither fetch nor poll it.
  */
 export function useHistoryList(active: boolean) {
   const [historyPage, setHistoryPage] = useState(1)

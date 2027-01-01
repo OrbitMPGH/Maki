@@ -132,6 +132,20 @@ export const AddAGoal: Story = {
   },
 }
 
+/** What is read now stands under the number, for the period and the kind that are picked. */
+export const AddAGoalWithYourPace: Story = {
+  ...onGoals,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add a goal' }))
+    await expect(await canvas.findByText(/^You read about \d+ chapters a day$/)).toBeVisible()
+    await userEvent.click(canvas.getByText('Every week'))
+    await userEvent.click(canvas.getByText('minutes read'))
+    await expect(await canvas.findByText(/^You read about [\d,]+ minutes a week$/)).toBeVisible()
+    await userEvent.click(canvas.getByText('series finished'))
+    await waitFor(() => expect(canvas.queryByText(/^You read about/)).toBeNull())
+  },
+}
+
 /** Closing the window with a new target typed asks first. */
 export const ChangeAGoal: Story = {
   ...onGoals,
@@ -139,8 +153,10 @@ export const ChangeAGoal: Story = {
     const body = within(document.body)
     await userEvent.click(await canvas.findByRole('button', { name: /^This week/ }))
     const target = await body.findByRole('textbox', { name: 'Goal target' })
+    await expect(await body.findByText(/^13 to go/)).toBeVisible()
     await userEvent.clear(target)
     await userEvent.type(target, '30')
+    await expect(await body.findByText(/^3 to go/)).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.getAllByRole('dialog').length + body.queryAllByRole('alertdialog').length).toBeGreaterThan(1))
     await userEvent.click(await body.findByRole('button', { name: 'Keep editing' }))

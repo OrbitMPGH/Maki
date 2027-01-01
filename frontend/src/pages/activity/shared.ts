@@ -71,7 +71,7 @@ export function upgradeRejectionText(
   return reason ? now`Not an upgrade: ${reason}` : null
 }
 
-export type ActivityTab = 'queue' | 'history' | 'upgrades' | 'upcoming'
+export type ActivityTab = 'queue' | 'upgrades' | 'upcoming'
 
 /** By chapter where there is one: a row the user puts back has a new id. */
 export const queueRowKey = (item: Pick<QueueItemDto, 'id' | 'chapterId'>) =>

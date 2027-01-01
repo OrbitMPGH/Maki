@@ -408,6 +408,8 @@ public class SeriesMetadataController(
         }
 
         await transaction.CommitAsync(ct);
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
     }
 
     /// <returns>The named fields, or null when a name is unknown or not allowed here.</returns>

@@ -137,6 +137,26 @@ will tag.
 Archived series sit under **Archived (N)**, where you can restore them or remove their files in
 bulk. See [Archiving a series](/Maki/guides/library/archiving/).
 
+## Search and do
+
+`Ctrl` + `K` (`⌘` + `K` on a Mac), or the search button at the top, opens one window for the whole app.
+With nothing typed it lists every page. Type to find a series, a page or a setting. The best match has
+**Open series**, **Read** and **Chapters**: `Enter` presses the first and `Tab` goes to the next.
+`Ctrl` + `Enter` on a series starts reading.
+
+It also does things:
+
+- `kubo 54` reads chapter 54 of the series that fits "kubo". A chapter that isn't on disk can be
+  downloaded from there.
+- `kubo read to 54` marks everything up to chapter 54 read, with **Undo**.
+- `rate kubo` lists the ten ratings.
+- `pause` pauses downloads until you resume, for an hour or until tomorrow morning.
+- `background` tries another background as you move through the list. `Esc` puts the old one back.
+- `backup` makes a backup, and `random` picks something unfinished for you.
+
+What your library lacks is looked up in the catalogue, and **See all results** opens Add series with the
+same words. You only see actions your account may use.
+
 ## Library health
 
 ![Health overview with server issue, open file problem and scanned file counts, a Running now panel, a system check warning for FlareSolverr, a Scheduled jobs table with Run now buttons, and the image cache panel](../../../assets/ui/pages/health.webp)

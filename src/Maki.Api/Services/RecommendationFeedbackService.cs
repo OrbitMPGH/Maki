@@ -21,9 +21,11 @@ public record FeedbackState(long MangaBakaId, string Suppression, string[] Expos
 /// <summary>Catalogue fields the lab surfaces need for a title it already knows the id of.</summary>
 public record CatalogueEntry(string Title, string? CoverUrl, string[] Genres);
 /// <param name="ShortlistRemoved">A hide or thumbs down took the caller's shortlist entry for the title away.</param>
+/// <param name="ShortlistEntries">What it took, for the client's Undo to put back.</param>
 public record FeedbackMutation(bool Changed, long? EventId, FeedbackState State,
     long FeedbackRevision, long SignalRevision, string QueueEffect, string TasteEffect,
-    string FeedbackEffect = "none", bool ShortlistRemoved = false);
+    string FeedbackEffect = "none", bool ShortlistRemoved = false,
+    IReadOnlyList<ShortlistEntryDto>? ShortlistEntries = null);
 public record FeedbackPage<T>(IReadOnlyList<T> Items, long? NextCursor, long FeedbackRevision, long SignalRevision);
 public record FeedbackActivity(long Id, long MangaBakaId, string? Title, string Action,
     DateTime OccurredAtUtc, long StateRevision, DateTime? DismissedUntilUtc,
@@ -366,9 +368,10 @@ public class RecommendationFeedbackService(
             db.Entry(state).State = EntityState.Detached;
         }
 
-        // Saved by whichever SaveChanges below runs first. Undo does not put the entry back. An entry
-        // stored under an id since merged into this one goes too, since cards only know this id.
-        var shortlistRemoved = false;
+        // Saved by whichever SaveChanges below runs first. UndoAsync does not put the entry back: the answer
+        // carries it, and the client's Undo restores it. An entry stored under an id since merged into this
+        // one goes too, since cards only know this id.
+        List<ShortlistEntryDto>? shortlistEntries = null;
         if (action is "hide" or "dislike")
         {
             shortlistKeys ??= await ShortlistKeysAsync(userId, ct);
@@ -379,7 +382,7 @@ public class RecommendationFeedbackService(
                     .Where(x => x.UserId == userId && stored.Contains(x.MangaBakaId))
                     .ToListAsync(ct);
                 db.ShortlistEntries.RemoveRange(shortlisted);
-                shortlistRemoved = shortlisted.Count > 0;
+                shortlistEntries = shortlisted.Count > 0 ? [.. shortlisted.Select(ShortlistEntryDto.From)] : null;
             }
         }
 
@@ -419,7 +422,7 @@ public class RecommendationFeedbackService(
                 "mark-exposed" => "neutral-exposure",
                 _ => "cleared"
             } : "none",
-            shortlistRemoved);
+            shortlistEntries is not null, shortlistEntries);
         db.RecommendationMutationReceipts.Add(new RecommendationMutationReceipt
         {
             UserId = userId, ClientMutationId = command.ClientMutationId, Operation = "feedback",

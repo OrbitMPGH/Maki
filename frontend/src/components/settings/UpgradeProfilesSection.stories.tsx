@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { recordServer } from '../../../.storybook/mocks/record'
+import { onPhone } from '../../../.storybook/phone'
 import { qualityFormats, upgradeProfiles, upgradeSettings } from '../../../.storybook/mocks/settings/data'
 import { UpgradeScanSection } from '../../pages/settings/DownloadCards'
 import { QualityFormatsSection, UpgradeProfilesSection } from './UpgradeProfilesSection'
@@ -62,7 +63,7 @@ export const ProfilesWaitForTheScan: Story = {
 
 const upgrades = recordServer('/settings/upgrades', upgradeSettings)
 
-/** A profile that was the default for a moment keeps its row, and with it what is typed in it. */
+/** A profile that was the default for a moment keeps its row. */
 export const DefaultForAMoment: Story = {
   parameters: { msw: settingsMsw(...upgrades.handlers) },
   beforeEach: upgrades.reset,
@@ -81,11 +82,10 @@ export const DefaultForAMoment: Story = {
     }
     await canvas.findByRole('button', { name: '1 more profile no series uses' })
     await pick('Storage saver')
-    await userEvent.click(await canvas.findByRole('button', { name: /^Storage saver.*Default/ }))
-    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), ' two')
+    await expect(await canvas.findByRole('button', { name: /^Storage saver.*Default/ })).toBeVisible()
     await pick('Balanced')
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Balanced.*Default/ })).toBeVisible())
-    await expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Storage saver two')
+    await expect(canvas.getByRole('button', { name: /^Storage saver/ })).toBeVisible()
   },
 }
 
@@ -127,14 +127,11 @@ export const ProfilesLoadFailed: Story = {
 }
 
 export const ProfileInUseCannotBeDeleted: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await revealUnused(canvas, userEvent)
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByText('Balanced'))
-    await userEvent.click(await canvas.findByText('Storage saver'))
-    const buttons = await canvas.findAllByRole('button', { name: 'Delete profile' })
-    await waitFor(() => expect(buttons[0]).toBeDisabled())
-    await waitFor(() => expect(buttons[1]).toBeEnabled())
-    await expect(await canvas.findByText('Unpin it from every series first')).toBeVisible()
+    const dialog = await dialogOf(canvasElement)
+    await expect(await dialog.findByRole('button', { name: 'Delete profile' })).toBeDisabled()
+    await expect(await dialog.findByText('Unpin it from every series first')).toBeVisible()
   },
 }
 
@@ -149,52 +146,116 @@ export const UntilScoreProfile: Story = {
   },
 }
 
+const profile = recordServer('/upgrade-profiles/1', upgradeProfiles[0])
+
+/** Opened and saved as it is, a profile goes back as it came. */
 export const EditAProfile: Story = {
-  play: async ({ canvas, userEvent }) => {
+  parameters: { msw: settingsMsw(...profile.handlers) },
+  beforeEach: profile.reset,
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByText('Balanced'))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Balanced'))
-    await expect(await canvas.findByText('Tier order')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Score for Official digital' })).toHaveValue('40'))
+    const dialog = await dialogOf(canvasElement)
+    await expect(await dialog.findByRole('textbox', { name: 'Name' })).toHaveValue('Balanced')
+    await expect(await dialog.findByText('902 files')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Scanlator: same as Official above' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByRole('button', { name: 'Allow Unknown' })).toBeVisible()
+    await userEvent.click(dialog.getByRole('button', { name: /^What scores points/ }))
+    await expect(await dialog.findByRole('textbox', { name: 'Score for Official digital' })).toHaveValue('40')
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(profile.sent).toHaveLength(1))
+    const { id: _, version: __, seriesCount: ___, ...stored } = upgradeProfiles[0]
+    await expect(profile.sent[0]).toEqual(stored)
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
   },
 }
 
-export const EditMoveATier: Story = {
-  play: async ({ canvas, userEvent }) => {
+/** With the arrows, with the keys on the grip and out of the list, each heard by a screen reader. */
+export const EditMoveAKind: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const heard = (text: string) => waitFor(() => expect(document.querySelector('.sr-live')).toHaveTextContent(text))
     await userEvent.click(await canvas.findByText('Balanced'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Move Official down' }))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Save' })[0]).toBeEnabled())
+    const dialog = await dialogOf(canvasElement)
+    await dialog.findByText('902 files')
+    await userEvent.click(dialog.getByRole('button', { name: 'Move the good enough line down' }))
+    await heard('Maki stops after Aggregator')
+    await expect(dialog.getByRole('button', { name: 'Move the good enough line down' })).toHaveFocus()
+    await waitFor(() => expect(dialog.getByRole('status')).toHaveTextContent('112 files'))
+
+    const grip = dialog.getByRole('button', { name: 'Move Aggregator' })
+    grip.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    await heard('Aggregator moved to position 4 of 4, below the line')
+    await expect(dialog.getByRole('button', { name: 'Move Aggregator' })).toHaveFocus()
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Never download Volume' }))
+    await heard('Volume is never downloaded')
+    await expect(dialog.getByRole('button', { name: 'Allow Volume' })).toHaveFocus()
+    await expect(dialog.getByText('Not saved')).toBeVisible()
+    await userEvent.click(dialog.getByRole('button', { name: 'Allow Volume' }))
+    await heard('Volume moved to position 1 of 4, good enough')
+  },
+}
+
+export const EditUpgradesOff: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await revealUnused(canvas, userEvent)
+    await userEvent.click(await canvas.findByText('Storage saver'))
+    const dialog = await dialogOf(canvasElement)
+    await expect(await dialog.findByText('Upgrades are off. Maki keeps the first copy.')).toBeVisible()
+    await userEvent.click(dialog.getByRole('switch', { name: 'Upgrade files' }))
+    await expect(await dialog.findByText('No series uses this profile yet.')).toBeVisible()
+  },
+}
+
+export const EditCountFailed: Story = {
+  parameters: { msw: settingsMsw(http.post(api('/upgrade-profiles/preview'), () => failWith(500))) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByText('Balanced'))
+    const dialog = await dialogOf(canvasElement)
+    await expect(await dialog.findByText("Couldn't count your files", {}, { timeout: 10_000 })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled()
+  },
+}
+
+/** On a phone the count is a line over Save, which opens. */
+export const EditOnPhone: Story = {
+  ...onPhone(),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByText('Balanced'))
+    const dialog = await dialogOf(canvasElement)
+    const line = await dialog.findByRole('button', { name: '902 files would be replaced' })
+    await userEvent.click(line)
+    await waitFor(() => expect(dialog.getByText('With these choices')).toBeVisible())
   },
 }
 
 export const NewProfile: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'New profile' }))
-    const name = await canvas.findByRole('textbox', { name: 'Name' })
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create' })).toBeDisabled())
+    const dialog = await dialogOf(canvasElement)
+    const name = await dialog.findByRole('textbox', { name: 'Name' })
+    await waitFor(() => expect(name).toHaveFocus())
+    await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled()
     await userEvent.type(name, 'Volumes only')
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create' })).toBeEnabled())
-    await userEvent.click(await canvas.findByRole('button', { name: 'Create' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Create' }))
     await expect(await within(document.body).findByText('Profile created')).toBeVisible()
   },
 }
 
-/** A second press on New profile keeps what was typed and goes back to it. */
-export const NewProfilePressedAgain: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const button = await canvas.findByRole('button', { name: 'New profile' })
-    await userEvent.click(button)
-    const name = await canvas.findByRole('textbox', { name: 'Name' })
+/** Closing it with something typed asks first; Discard does not. */
+export const NewProfileAsksBeforeClosing: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(document.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'New profile' }))
+    const dialog = await dialogOf(canvasElement)
+    const name = await dialog.findByRole('textbox', { name: 'Name' })
     await waitFor(() => expect(name).toHaveFocus())
     await userEvent.type(name, 'Volumes only')
-    await userEvent.click(button)
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveFocus())
-    await expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Volumes only')
-    await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'Name' })).toBeNull())
-    await userEvent.click(button)
-    await canvas.findByRole('textbox', { name: 'Name' })
-    await userEvent.click(button)
-    await waitFor(() => expect(canvas.queryByRole('textbox', { name: 'Name' })).toBeNull())
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await body.findByRole('button', { name: 'Keep editing' }))
+    await expect(name).toHaveValue('Volumes only')
+    await userEvent.click(dialog.getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
   },
 }
 
@@ -202,23 +263,25 @@ export const NewProfileRejected: Story = {
   parameters: {
     msw: settingsMsw(http.post(api('/upgrade-profiles'), () => failWith(409, 'A profile with that name already exists.'))),
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'New profile' }))
-    await userEvent.type(await canvas.findByRole('textbox', { name: 'Name' }), 'Balanced')
-    await userEvent.click(await canvas.findByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Create' })).toBeEnabled())
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.type(await dialog.findByRole('textbox', { name: 'Name' }), 'Balanced')
+    await userEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Create' })).toBeEnabled())
     await expect(within(document.body).queryByText('Profile created')).toBeNull()
   },
 }
 
 export const DeleteUnusedProfile: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(document.body)
     await revealUnused(canvas, userEvent)
     await userEvent.click(await canvas.findByText('Storage saver'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Delete profile' }))
     const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByText('Delete Storage saver?')).toBeVisible()
-    await expect(await dialog.findByText("The profile is removed. This can't be undone.")).toBeVisible()
+    await userEvent.click(await dialog.findByRole('button', { name: 'Delete profile' }))
+    await expect(await body.findByText('Delete Storage saver?')).toBeVisible()
+    await expect(await body.findByText("The profile is removed. This can't be undone.")).toBeVisible()
   },
 }
 

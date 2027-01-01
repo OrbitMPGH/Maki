@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { i18n } from '@lingui/core'
-import { queueDownloading, queueRangesText, queueRunText } from './queue'
+import { queueDownloading, queueInPlaceOfText, queueRangesText, queueRunText } from './queue'
 
 const summary = { active: 5, awaitingImport: 0, failed: 0 }
 
@@ -29,6 +29,15 @@ describe('queueRunText', () => {
     expect(queueRangesText([{ from: 42, to: 129 }], 0)).toBe('Ch. 42–129')
     expect(queueRangesText([{ from: 1, to: 4 }, { from: 7, to: 7 }, { from: 9.5, to: 9.5 }], 2)).toBe('Ch. 1–4, 7, 9.5 and more')
     expect(queueRangesText([], 0)).toBeNull()
+  })
+
+  it('names the volumes that come in place of chapters', () => {
+    const chapters = { ...run, ranges: [{ from: 1, to: 6 }], chapters: 6 }
+    expect(queueRunText({ ...chapters, volumes: [{ from: 5, to: 5 }] })).toBe('Vol. 5')
+    expect(queueRunText({ ...chapters, volumes: [{ from: 1, to: 3 }, { from: 5, to: 5 }] })).toBe('Vol. 1–3, 5')
+    expect(queueRunText({ ...chapters, volumes: [] })).toBe('Ch. 1–6')
+    expect(queueInPlaceOfText(6)).toBe('In place of 6 chapters')
+    expect(queueInPlaceOfText(0)).toBeNull()
   })
 
   it('names what has no number', () => {

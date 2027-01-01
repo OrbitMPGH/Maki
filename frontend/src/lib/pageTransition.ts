@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react'
 import { UNSAFE_createBrowserHistory, useLocation } from 'react-router-dom'
 import type { HandedCover } from '../components/series/HeroPoster'
 import { copyCover, farApart, placeOf, type CoverCopy, type CoverPlace } from './coverCopy'
-import { holdTint, tintSettled } from './coverTint'
+import { holdTint, sampleShownCover, tintSettled } from './coverTint'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, PAGE, pacedMs } from './motion'
 import { motionEnabled, prefersReducedMotion, syncMotionPace } from './motionPrefs'
 import { reapplyPendingScroll } from './navHistory'
@@ -171,7 +171,7 @@ const linkPath = (el: Element) => (el instanceof HTMLAnchorElement ? new URL(el.
  */
 function coversFor(id: string, within: ParentNode): HTMLElement[] {
   const els = within.querySelectorAll<HTMLElement>(`a[href^="/series/${id}"], [data-series-cover="${id}"]`)
-  return [...els].filter((el) => el.dataset.seriesCover === id || seriesId(linkPath(el)) === id)
+  return [...els].filter((el) => (el.dataset.seriesCover === id || seriesId(linkPath(el)) === id) && !el.closest('[data-lingering]'))
 }
 
 function visibleCover(els: HTMLElement[]): HTMLElement | null {
@@ -322,7 +322,7 @@ function rise(fade: boolean, drift = true) {
     to.opacity = 1
   }
   for (const el of main.children) {
-    if (!el.classList.contains('cover-ghost')) el.animate([...from, to], { duration: pacedMs(PAGE.rise) })
+    if (!el.matches('.cover-ghost, [data-lingering]')) el.animate([...from, to], { duration: pacedMs(PAGE.rise) })
   }
 }
 
@@ -333,8 +333,10 @@ function rise(fade: boolean, drift = true) {
  *    fades. Where that is, is known from the last time: the poster's place in this layout, or the card
  *    this series was opened from.
  * 2. A frame later React gets the new address, so the movement is under way before it starts to render.
+ *    In Safari a series page waits a few frames more, or the old page is cut off half faded.
  * 3. The new page is drawn (a series page as its skeleton, with the picture and title handed to it):
- *    the copy bends to the real place if that is another.
+ *    the copy bends to the real place if that is another. The old page stands under it and fades out,
+ *    so there is no dark moment in between; in Safari it is gone by now.
  * 4. The copy lands and scrolls along with the page, the cover under it shows, and the copy fades off it.
  */
 
@@ -342,8 +344,8 @@ interface Flight {
   id: string
   src: string
   copy: CoverCopy
-  /** The page it took off from has been replaced, or is wanted back (`restore`). */
-  left: (restore?: boolean) => void
+  /** The page it took off from has been replaced, or is wanted back (`'restore'`). */
+  left: (how?: Leaving) => void
   /** Shows everything it hid. The copy itself is the caller's. */
   end: () => void
   /** Runs with `end`. */
@@ -354,6 +356,9 @@ let air: Flight | null = null
 let handed: { id: string; cover: HandedCover } | null = null
 /** What the page before this one showed of the series, for its poster and title while it loads. */
 export const handedCover = (id: string | undefined): HandedCover | null => (handed && handed.id === id ? handed.cover : null)
+
+/** Whether a cover is on its way to the page of series `id`. */
+export const coverInAir = (id: string | undefined) => air !== null && air.id === id
 
 const POSTER_PLACE = 'maki-poster-place'
 const MAX_PLACES = 6
@@ -406,43 +411,137 @@ const openedFrom = new Map<string, { key: string; layout: string; at: CoverPlace
 
 const opacityOf = (el: Element) => Number(getComputedStyle(el).opacity)
 
-function fadePage(): (restore: boolean) => void {
-  const parts = [...(document.getElementById('main')?.children ?? [])].filter(
-    (el) => !el.classList.contains('cover-ghost') && el.getClientRects().length > 0,
-  )
+/** What becomes of the page a cover took off from: nothing more, shown again, or replaced by the new one. */
+type Leaving = 'drop' | 'restore' | 'replaced'
+
+/** The gutters come from <main>, which takes on the new page's. */
+const GUTTERS = ['--page-gutter-start', '--page-gutter-end', '--column-gutter-start', '--column-gutter-end']
+// Showing a page as heavy as the Library a second time holds Safari up, so there the pages follow each other.
+const crossFades = !webkit
+/** How far the old page dims at the press; the rest goes while the new page fades in over it. */
+const DIMMED = 0.6
+
+/** Takes away the old page that still stands under the new one. */
+let dropLingering = () => {}
+
+/**
+ * Stands the page that was just replaced under the new one, where it was in the window, and fades it out.
+ * A kept page is only hidden (KeptPages) and shows in place; one React let go of comes back in a box of its own.
+ */
+function linger(parts: { el: HTMLElement; box: DOMRect; gutters: string[]; opacity: number }[], done: () => void) {
+  const undo: (() => void)[] = []
+  let fade: Animation | null = null
+  for (const { el, box, gutters, opacity } of parts) {
+    // Taken back before the new page was drawn, so it still is the page.
+    if (el.isConnected && el.getClientRects().length > 0) continue
+    const style = el.getAttribute('style')
+    let holder: HTMLElement | null = null
+    if (!el.isConnected) {
+      holder = document.createElement('div')
+      // The series band is laid out by this class of <main>'s.
+      holder.className = 'app-main-hero'
+      holder.append(el)
+    }
+    const stand = holder ?? el
+    stand.dataset.lingering = ''
+    stand.inert = true
+    const show = () => stand.style.removeProperty('display')
+    show()
+    // React hides a kept page again when it renders it once more in the background.
+    const hidden = new MutationObserver(show)
+    if (!holder) hidden.observe(el, { attributeFilter: ['style'] })
+    Object.assign(stand.style, {
+      position: 'fixed',
+      zIndex: '-1',
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+      margin: '0',
+      padding: holder ? '0' : stand.style.padding,
+    })
+    if (holder) el.style.margin = '0'
+    GUTTERS.forEach((name, i) => stand.style.setProperty(name, gutters[i]))
+    if (holder) document.body.append(holder)
+    fade = stand.animate({ opacity: [opacity, 0] }, { duration: pacedMs(PAGE.rise), easing: EASE_MOVE_CSS, fill: 'forwards' })
+    const shown = fade
+    undo.push(() => {
+      hidden.disconnect()
+      shown.cancel()
+      if (holder) return holder.remove()
+      // As React left it: hidden.
+      if (style === null) el.removeAttribute('style')
+      else el.setAttribute('style', style)
+      el.inert = false
+      delete el.dataset.lingering
+    })
+  }
+  const drop = () => {
+    if (dropLingering === drop) dropLingering = () => {}
+    for (const step of undo.splice(0)) step()
+    done()
+  }
+  if (!fade) return drop()
+  dropLingering = drop
+  fade.finished.then(drop, () => {})
+}
+
+function fadePage(opening: boolean, gone: () => void): (how: Leaving) => void {
+  const to = crossFades ? DIMMED : 0
+  const seconds = crossFades || opening ? PAGE.leave : PAGE.rise
+  const main = document.getElementById('main')
+  const gutters = main ? GUTTERS.map((name) => getComputedStyle(main).getPropertyValue(name)) : []
   const timing = { easing: EASE_MOVE_CSS, fill: 'forwards' as const }
-  const fades = parts.map((el) => el.animate({ opacity: [opacityOf(el), 0] }, { ...timing, duration: pacedMs(PAGE.rise) }))
-  return (restore) => {
-    const reached = restore ? parts.map(opacityOf) : []
-    for (const fade of fades) fade.cancel()
-    if (restore) parts.forEach((el, i) => el.animate({ opacity: [reached[i], 1] }, { ...timing, fill: 'none', duration: pacedMs(DUR.fast) }))
+  const pressed = performance.now()
+  const parts = [...(main?.children ?? [])]
+    .filter((el): el is HTMLElement => el instanceof HTMLElement && !el.classList.contains('cover-ghost') && el.getClientRects().length > 0)
+    .map((el) => {
+      const from = opacityOf(el)
+      const fade = el.animate({ opacity: [from, Math.min(from, to)] }, { ...timing, duration: pacedMs(seconds) })
+      // Read off the animation, since an element that left the page has no computed style, and with its time
+      // counted from the press: until the next frame script sees one that hasn't begun, while the screen shows it.
+      const reached = () => {
+        if (fade.playState === 'running') fade.currentTime = performance.now() - pressed
+        return from + (Math.min(from, to) - from) * (fade.effect?.getComputedTiming().progress ?? 1)
+      }
+      return { el, box: el.getBoundingClientRect(), gutters, fade, reached }
+    })
+  return (how) => {
+    const now = parts.map((part) => ({ ...part, opacity: part.reached() }))
+    for (const { fade } of parts) fade.cancel()
+    if (how === 'replaced' && crossFades) return linger(now, gone)
+    if (how === 'restore') {
+      for (const { el, opacity } of now) el.animate({ opacity: [opacity, 1] }, { ...timing, fill: 'none', duration: pacedMs(DUR.fast) })
+    }
+    gone()
   }
 }
 
 // Past this the copy gives up on a page that doesn't come, and the old one shows again.
 const FLIGHT_PATIENCE_MS = 1500
 
-function takeOff(id: string, src: string, at: CoverPlace, from: HTMLElement | null, expected: CoverPlace | null): Flight {
+function takeOff(id: string, src: string, at: CoverPlace, from: HTMLElement | null, expected: CoverPlace | null, opening: boolean): Flight {
   const copy = copyCover(src, at)
   const img = from instanceof HTMLImageElement ? from : from?.querySelector('img')
   if (img) img.dataset.coverLanding = ''
   if (expected) copy.flyTo(expected)
-  const showPage = fadePage()
+  sampleShownCover(img)
+  const leavePage = fadePage(opening, () => {
+    if (img) delete img.dataset.coverLanding
+  })
   let away = false
   const flight: Flight = {
     id,
     src,
     copy,
     shows: [],
-    left: (restore = false) => {
+    left: (how = 'drop') => {
       if (away) return
       away = true
       window.clearTimeout(patience)
-      showPage(restore)
-      if (img) delete img.dataset.coverLanding
+      leavePage(how)
     },
     end: () => {
-      flight.left(true)
+      flight.left('restore')
       if (air === flight) air = null
       for (const show of flight.shows) show()
       flight.shows = []
@@ -505,11 +604,14 @@ function hideLanding(opening: string | null, leaving: string | null): () => void
 // How long the copy looks for its place on the new page. A list left scrolled needs a few frames to
 // mount the row again; a card that a filter took away never comes.
 const LANDING_MS = { opening: 1000, returning: 250 }
+// Without a known card to go back to it stands still over the new page meanwhile, and most pages have
+// none (Health, Settings), so it gets just the frames a list needs to mount its rows.
+const UNKNOWN_LANDING_FRAMES = 2
 
 /** The new page is drawn, but not painted yet. */
 async function touchDown(flight: Flight, opening: string | null, leaving: string | null, expected: CoverPlace | null) {
   const { copy } = flight
-  flight.left()
+  flight.left('replaced')
   flight.shows.push(hideLanding(opening, leaving))
   // Safari shows a page as heavy as the Library blank until it has painted it once, so there it just stands.
   if (opening || !webkit) rise(true, false)
@@ -521,7 +623,9 @@ async function touchDown(flight: Flight, opening: string | null, leaving: string
   }
   const deadline = performance.now() + (opening ? LANDING_MS.opening : LANDING_MS.returning)
   let target = find()
-  while (!target && air === flight && performance.now() < deadline) {
+  const homeless = !opening && !expected
+  for (let frame = 0; !target && air === flight && performance.now() < deadline; frame++) {
+    if (homeless && frame === UNKNOWN_LANDING_FRAMES) break
     await nextFrame()
     if (air === flight) target = find()
   }
@@ -545,6 +649,7 @@ async function touchDown(flight: Flight, opening: string | null, leaving: string
     if (air !== flight) return
   }
   flight.end()
+  if (homeless && !target) return copy.leave()
   // The card underneath carries its title and badges, which the copy doesn't; a short fade hands over.
   copy.fade()
 }
@@ -576,6 +681,7 @@ appHistory.listen = (listener) =>
     }
     const token = ++navToken
     onTheWay = null
+    dropLingering()
     noteRoute(from, to)
     // Another tab may have flipped "Faster animations" since; the fade's length in theme.css keys off it.
     syncMotionPace()
@@ -594,7 +700,9 @@ appHistory.listen = (listener) =>
     }
     const src = again?.src ?? outgoing?.src
 
-    const flies = id !== null && src && !disabled() && motionEnabled('coverMorph')
+    // A link to the chapters opens the page at its list, so there is no poster to land on.
+    const pastPoster = opening !== null && new URLSearchParams(update.location.search).get('tab') === 'chapters'
+    const flies = id !== null && src && !pastPoster && !disabled() && motionEnabled('coverMorph')
     if (!flies && before) {
       before.end()
       before.copy.fade()
@@ -624,7 +732,7 @@ appHistory.listen = (listener) =>
         : update.action === 'POP' && card?.key === update.location.key && card.layout === layoutNow()
           ? card.at
           : null
-      const flight = takeOff(id, src, again ? again.copy.place() : outgoing!.at, outgoing?.el ?? null, expected)
+      const flight = takeOff(id, src, again ? again.copy.place() : outgoing!.at, outgoing?.el ?? null, expected, opening !== null)
       if (before) {
         before.left()
         before.end()
@@ -658,7 +766,7 @@ appHistory.listen = (listener) =>
         if (latest.location.key === committedKey) settle?.(committedKey)
       }
       // The movement's first frame goes out before React takes the thread.
-      requestAnimationFrame(() => tick().then(send))
+      requestAnimationFrame(() => tick(opening && !crossFades ? pacedMs(PAGE.leave) / 2 : 0).then(send))
       window.setTimeout(send, 100)
       return
     }

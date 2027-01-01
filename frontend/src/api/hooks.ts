@@ -26,6 +26,7 @@ import type { ReleaseParsedDto } from './upgrades'
 import { QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY, type SeriesQueueChapterDto } from './queuePatch'
 import type { QueueSeriesPageDto } from './queueSeries'
 import { obtainedCount } from '../lib/chapterCounts'
+import { followedAddsNews } from '../lib/followedAdds'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
 import { isProvisional, ratesProvisionally } from '../lib/rating'
@@ -180,6 +181,8 @@ export interface RecommendationItem {
   status: string
   rating: number | null
   totalChapters: number | null
+  /** manga, manhwa and so on. Only on the answers of a title search and of a pasted link. */
+  type?: string | null
   matchedGenres: string[]
   matchedTags: string[]
   authorMatch: boolean
@@ -446,8 +449,10 @@ export interface BehaviourSeries {
   value: string
   /** The number behind `value`, for pages that format it themselves. */
   measure: number
-  /** When it was last read. Only the `abandoned` list carries it. */
+  /** When it was last read. Only `abandoned` and `dropped` carry it. */
   lastReadAt?: string | null
+  /** Unread chapters on disk, in the same two lists. */
+  chaptersLeft?: number
 }
 
 /**
@@ -476,6 +481,8 @@ export interface ReadingBehaviour {
   devoured: BehaviourSeries[]
   /** Every series gone quiet, the most read first. */
   abandoned: BehaviourSeries[]
+  /** Marked as dropped at least a tenth in. `medianStopPoint` is over these and `abandoned`. */
+  dropped?: BehaviourSeries[] | null
   /** Ten buckets of where stalled series stopped, 0-10% through 90-100%. */
   stopPointHistogram: number[]
   generatedAt: string
@@ -763,6 +770,8 @@ export interface DiscoverRail {
    * those rails are not part of.
    */
   seedIds?: number[] | null
+  /** One of `seedIds` that was pressed on the rail, for "Show more" to open on its titles. */
+  openSeed?: number | null
   /** Filters that must remain attached when a personalised rail is expanded. */
   filters?: RecommendationFilters | null
   /**
@@ -1206,6 +1215,16 @@ export interface HomeReadingItem {
 export interface HomeReadingResponse {
   /** Most recently read first, whether part-way through a chapter (`page` > 0) or between two. */
   continueReading: HomeReadingItem[]
+  /** What "Catch up" could play. Null when there is nothing. */
+  catchUp?: HomeCatchUp | null
+}
+
+export interface HomeCatchUp {
+  series: number
+  /** Chapters that came since the reader was up to date. */
+  newChapters: number
+  /** How long those take at the reader's pace. */
+  newSeconds: number | null
 }
 
 /** A series that recently gained chapter files it still has unread. */
@@ -1263,7 +1282,7 @@ export function useHideHomeReading() {
       if (!hidden) return
       await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
       queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
-        data && { continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
+        data && { ...data, continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
       )
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['home', 'reading'] }),
@@ -2044,22 +2063,34 @@ export function useAddSeries() {
 }
 
 /** Removes a series. Resolves to how many of its files could not be deleted. */
-export const deleteSeriesRequest = async (id: number, deleteFiles: boolean, permanent = false): Promise<number> =>
-  (await apiDelete<{ failedFiles: number } | undefined>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`))
-    ?.failedFiles ?? 0
+export async function deleteSeriesRequest(
+  id: number,
+  deleteFiles: boolean,
+  permanent = false,
+  /** Has the server refuse once a chapter file has landed. */
+  onlyWithoutFiles = false,
+): Promise<number> {
+  const answer = await apiDelete<{ failedFiles: number } | undefined>(
+    `/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}${onlyWithoutFiles ? '&onlyWithoutFiles=true' : ''}`,
+  )
+  followedAddsNews.removed(id)
+  return answer?.failedFiles ?? 0
+}
+
+/** Drops a removed series from what is on screen, and refetches the rest. */
+export function seriesRemoved(queryClient: QueryClient, id: number): void {
+  // The series page navigates to the Library right after this, before the refetch lands. A stale
+  // card there would still be on screen and the poster would fly back into it.
+  queryClient.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id))
+  invalidateKeys(queryClient, ['series', 'recycle-bin', ...affectedKeys])
+}
 
 export function useDeleteSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, deleteFiles, permanent = false }: { id: number; deleteFiles: boolean; permanent?: boolean }) =>
       deleteSeriesRequest(id, deleteFiles, permanent),
-    onSuccess: (_, { id }) => {
-      // The series page navigates to the Library right after this, before the refetch lands. A stale
-      // card there would still be on screen and the poster would fly back into it.
-      queryClient.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id))
-      invalidateKeys(queryClient, ['series', 'recycle-bin'])
-      for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
-    },
+    onSuccess: (_, { id }) => seriesRemoved(queryClient, id),
   })
 }
 
@@ -2212,10 +2243,11 @@ export function useSeriesSimilar(seriesId: number, enabled = true) {
   })
 }
 
-export function useRefreshSeries() {
+export function useRefreshSeries({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (seriesId: number) => apiPost<{ newChapters: number }>(`/series/${seriesId}/refresh`),
     {
+      meta: { silent },
       invalidates: (_data, seriesId) => [
         ['chapters', seriesId],
         ['sourcemappings', seriesId],
@@ -2517,11 +2549,11 @@ export function useClearDelisted() {
 }
 
 /** Queues a hand-picked set of chapters, ignoring their wanted flag, see ChapterController. */
-export function useDownloadChapters() {
+export function useDownloadChapters({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (chapterIds: number[]) =>
       apiPost<{ queued: number; error: string | null }>('/chapter/download', { chapterIds }),
-    { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
+    { meta: { silent }, invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
   )
 }
 
@@ -2963,10 +2995,10 @@ export function useFailedQueueGroups(enabled = true) {
   })
 }
 
-export function useRetryFailedQueue() {
+export function useRetryFailedQueue({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/retry-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
+    { meta: { silent }, invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -2999,18 +3031,20 @@ function pauseChanged(queryClient: QueryClient, pause: QueuePauseDto) {
   invalidateKeys(queryClient, [QUEUE_BY_SERIES_KEY, 'queue-eta'])
 }
 
-export function usePauseQueue() {
+export function usePauseQueue({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (request: QueuePauseRequest) => apiPut<QueuePauseDto>('/queue/pause', request),
     onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
 /** Lifts the pause on one source, or the global one when no source is given. */
-export function useResumeQueue() {
+export function useResumeQueue({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (source?: string) =>
       apiDelete<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`),
     onSuccess: (pause) => pauseChanged(queryClient, pause),
@@ -3259,6 +3293,7 @@ export function useSetReadingStatus() {
           if (index < 0) continue
           removedHomeReading.push({ key, item: data.continueReading[index], index })
           queryClient.setQueryData<HomeReadingResponse>(key, {
+            ...data,
             continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId),
           })
         }
@@ -3273,7 +3308,7 @@ export function useSetReadingStatus() {
             if (!cur || cur.continueReading.some((i) => i.seriesId === item.seriesId)) return cur
             const next = [...cur.continueReading]
             next.splice(Math.min(index, next.length), 0, item)
-            return { continueReading: next }
+            return { ...cur, continueReading: next }
           })
         }
       }
@@ -3499,9 +3534,9 @@ export function useFinalizeRating() {
  * The one way a star control rates a series. Part-read with no final rating sets a "so far" score;
  * anything else sets the rating. Clearing clears whichever score is showing.
  */
-export function useRateSeries() {
-  const final = useSetRating()
-  const provisional = useSetProvisionalRating()
+export function useRateSeries({ silent = false }: { silent?: boolean } = {}) {
+  const final = useSetRating({ silent })
+  const provisional = useSetProvisionalRating({ silent })
   // Undo says itself what went wrong, on its own message.
   const finalBack = useSetRating({ silent: true })
   const provisionalBack = useSetProvisionalRating({ silent: true })
@@ -3519,6 +3554,7 @@ export function useRateSeries() {
        * refuses a new "so far" score. It rejects when the server did not take it.
        */
       onSuccess?: (soFar: boolean, undo: (() => Promise<void>) | null) => void,
+      onError?: (error: unknown) => void,
     ) => {
       const soFar = rating === null ? isProvisional(series) : ratesProvisionally(series)
       const mutation = soFar ? provisional : final
@@ -3539,6 +3575,7 @@ export function useRateSeries() {
             saved.current.set(key, rating)
             onSuccess?.(soFar, replacesSoFar ? null : undo)
           },
+          onError,
         },
       )
     },
@@ -4594,8 +4631,8 @@ export interface LibrarySettings {
   newSeriesMonitorMode?: string
 }
 
-export function useLibrarySettings() {
-  return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library')
+export function useLibrarySettings(enabled = true) {
+  return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library', { enabled })
 }
 
 /** The server replaces the incognito rules as a whole, so one rating's change is put into the rest. */
@@ -5506,9 +5543,10 @@ export function useBackups() {
   return useApiQuery<BackupInfo[]>(['backups'], '/system/backups')
 }
 
-export function useCreateBackup() {
+export function useCreateBackup({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: () => apiPost<BackupInfo>('/system/backups'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['backups'] }),
   })
@@ -5666,6 +5704,8 @@ export interface ActivitySeriesStat {
   title: string
   count: number
   coverUrl: string | null
+  /** Time read in the same window. 0 when none was recorded. */
+  seconds: number
 }
 
 export interface ActivitySeriesTime {
@@ -5673,6 +5713,8 @@ export interface ActivitySeriesTime {
   title: string
   seconds: number
   coverUrl: string | null
+  /** Chapters and volumes finished in the same window. */
+  count: number
 }
 
 export interface ActivityWeightedName {
@@ -5844,6 +5886,10 @@ export interface Achievement {
   unlockedAt: string | null
   /** Set only on stored rows; posted back to stamp the unlock as seen. */
   unlockId: number | null
+  /** When each of `tiers` was reached, null for one that is not held. */
+  reachedAt?: (string | null)[] | null
+  /** What each of `tiers` is called, null for a badge without tiers. */
+  tierNames?: string[] | null
 }
 
 export interface LevelInfo {

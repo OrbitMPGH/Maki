@@ -51,24 +51,6 @@
 .mantine-Modal-root[data-phone='full'] .mantine-Modal-content[data-full-screen] {
   border-top: var(--safe-top) solid transparent;
 }
-/* The palette: its field stays on top while the results scroll, with the X beside it. */
-.command-palette-window[data-phone] .mantine-Modal-header {
-  position: absolute;
-  top: 0;
-  z-index: 3;
-  inset-inline-end: 0;
-  width: auto;
-  min-height: 0;
-  padding: 10px;
-  border: 0;
-  background: none;
-}
-.command-palette-window[data-phone] .command-palette-field {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--surface-raised);
-}
 .mantine-Drawer-root[data-phone='sheet'] .mantine-Drawer-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -162,7 +144,7 @@
   grid-column: 1 / -1;
 }
 [data-phone]:not([data-phone='own']) .modal-footer-actions .mantine-Button-root,
-[data-phone]:not([data-phone='own']) .modal-footer .confirm-alternative {
+[data-phone]:not([data-phone='own']) .modal-footer .confirm-alternative > .mantine-Button-root {
   width: 100%;
   height: auto;
   min-height: 48px;
@@ -175,6 +157,10 @@
   text-align: center;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+[data-phone]:not([data-phone='own']) .confirm-alternative {
+  flex-direction: column;
+  text-align: center;
 }
 [data-phone]:not([data-phone='own']) .confirm-footer-both {
   flex-direction: column;

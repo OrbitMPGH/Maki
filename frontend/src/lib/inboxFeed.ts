@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { InboxItem } from '../api/inbox'
-import type { NeedsYouEntry } from '../api/needsYou'
 
 /** Small news of one kind, drawn as one line. Its rows and every count stay what they were. */
 export interface InboxFold {
@@ -74,32 +73,3 @@ export function useOpenFolds() {
 /** The one Read that is filled: the first chapter from the top that is still unread. */
 export const firstToRead = (items: InboxItem[]): number | null =>
   items.find((item) => item.readChapterId != null && !item.read)?.id ?? null
-
-const EVENTS = 3
-
-/** The message that says the same as something that is stuck. */
-function saidByNeedsYou({ type, seriesId }: InboxItem, stuck: readonly NeedsYouEntry[]): boolean {
-  switch (type) {
-    case 'downloadFailed':
-      return stuck.some(
-        ({ kind, facts }) =>
-          (kind === 'download-failed' || kind === 'torrent-error') &&
-          Array.isArray(facts.seriesIds) &&
-          facts.seriesIds.includes(seriesId),
-      )
-    case 'healthIssue':
-      return stuck.some((entry) => entry.area === 'health')
-    case 'requestSubmitted':
-      return stuck.some((entry) => entry.kind === 'series-request')
-    default:
-      return false
-  }
-}
-
-/** The bell's last group: the newest few that stand neither under Needs you nor among the chapters to read. */
-export function alsoHappened(items: InboxItem[], stuck: readonly NeedsYouEntry[]): InboxItem[] {
-  return items
-    .filter((item) => item.type !== 'chapterDownloaded' || (!item.read && item.readChapterId == null))
-    .filter((item) => !saidByNeedsYou(item, stuck))
-    .slice(0, EVENTS)
-}

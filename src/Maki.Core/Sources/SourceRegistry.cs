@@ -28,6 +28,9 @@ public class SourceRegistry
     public ISource GetRequired(string name) =>
         Find(name) ?? throw new InvalidOperationException($"Unknown source: {name}");
 
+    /// <summary>Raised after <see cref="ReloadAsync"/> swaps in a new snapshot.</summary>
+    public event Action? Reloaded;
+
     /// <summary>
     /// Reloads every provider and swaps in the new snapshot. Nothing notifies the registry of a
     /// settings change, so whatever writes a provider's persisted state calls this afterwards.
@@ -48,6 +51,8 @@ public class SourceRegistry
         {
             _reloadGate.Release();
         }
+
+        Reloaded?.Invoke();
     }
 
     /// <summary>

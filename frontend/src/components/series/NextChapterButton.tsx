@@ -60,10 +60,14 @@ export function NextChapterButton({
     window.addEventListener('resize', schedule, { passive: true })
     const observer = new ResizeObserver(schedule)
     observer.observe(table)
+    // The rows near the window are drawn a moment after a jump, with no scroll or resize of their own.
+    const rows = new MutationObserver(schedule)
+    rows.observe(table, { childList: true, subtree: true, attributeFilter: ['data-covered', 'data-row-idx'] })
     return () => {
       unlisten()
       window.removeEventListener('resize', schedule)
       observer.disconnect()
+      rows.disconnect()
       cancelAnimationFrame(frame)
     }
   }, [table, head, index, edge])

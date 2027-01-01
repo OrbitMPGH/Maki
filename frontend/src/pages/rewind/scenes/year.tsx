@@ -6,14 +6,15 @@ import { DIM, F, H, O, ORD, RX, RZ, W, Y, Z, set } from '../flight/pieces'
 import type { Camera } from '../flight/camera'
 import type { Opening, Scene, StopDef } from '../scene'
 import { EXTRA, chaptersOf, drift, isFiller, ix, onWall } from '../scene'
+import { ownMonth } from '../texts'
 import { alongDigits } from '../wall'
 import { wallAt, wallCamera } from '../window'
 import { Action, Actions, Column, Say, Scrim, Title } from '../words'
 
 /**
  * The first and the last page: every chapter of the year on one wall, seen from far enough away to
- * read what it says. Its lit covers write the year. At the end the same wall comes back, and at the
- * turn of the year its digits turn over into the next one.
+ * read what it says. Its lit covers write the year, or the month. At the end the same wall comes back, and at
+ * the turn of the year its digits turn over into the next one.
  */
 
 /** How far the unlit covers are mixed into the ground. */
@@ -54,11 +55,11 @@ export function yearGeo(sc: Scene): YearGeo {
   const known = geos.get(sc)
   if (known) return known
   const { w, h, p, ww, wall, eng } = sc
-  const { left, top, cols, rows, gap, wide } = wall.lettering
+  const { left, top, cols, rows, gap, wide, count, perch } = wall.lettering
   const k = ww * 1.07
   const v = ww * 1.57
   const at = left + (wide - 1) / 2
-  const pitch = p ? Math.min(w / 30, (h * 0.36) / (rows * (v / k))) : Math.min(w / 40, (h * 0.44) / (rows * (v / k)))
+  const pitch = p ? Math.min(w / (wide + 3), (h * 0.36) / (rows * (v / k))) : Math.min(w / (wide + 9), (h * 0.44) / (rows * (v / k)))
   const s = k / pitch
   const middle = p ? 0.385 : 0.345
   const cx = (at - wall.mid[0]) * k
@@ -67,9 +68,9 @@ export function yearGeo(sc: Scene): YearGeo {
     w / 2 + ((x - wall.mid[0]) * k - cx) / s,
     h / 2 + ((y - wall.mid[1]) * v - cy) / s,
   ]
-  const last = left + 3 * (cols + gap)
+  const last = left + (count - 1) * (cols + gap)
   const rise = 1 / (1 - (RAISE * ww) / (eng.f * s))
-  const [n0, n1] = on(last + (cols - 1) / 2, top - 0.5)
+  const [n0, n1] = on(last + perch, top - 0.5)
   const geo: YearGeo = {
     // Is the wall narrower than the screen? Then its sides fade.
     open: pitch * wall.cols < w + pitch,
@@ -146,6 +147,18 @@ export function lookout(sc: Scene, up: number, small = false, lift = 0): Place {
   }
 }
 
+/** Where a piece hangs when the whole wall is seen, for a way that starts there with the camera at rest. */
+export function fromAfar(sc: Scene): (i: number) => Place | null {
+  const g = yearGeo(sc)
+  return (i) => {
+    if (i < chaptersOf(sc)) return yearAt(sc, g, i, OPENED, true)
+    // The ninja's own spot comes between the chapters and the fillers.
+    if (isFiller(sc, i)) return yearAt(sc, g, i + 1, OPENED, true)
+    if (i === ix.extra(sc, EXTRA.ninja)) return yearAt(sc, g, sc.wall.chapters, OPENED, true)
+    return i === ix.extra(sc, EXTRA.lookout) ? lookout(sc, 1, true) : null
+  }
+}
+
 /** Now and then a ripple runs through the digits. */
 function glint(sc: Scene, lit: Uint8Array, out: Float32Array, time: number, w: number): void {
   const { wall } = sc
@@ -192,6 +205,7 @@ function putYear(sc: Scene, q: Opening, small: boolean, mood: number): StopDef['
 
 export function helloStop(sc: Scene): StopDef {
   const g = yearGeo(sc)
+  const month = ownMonth(sc.year)
   return {
     id: 'hello',
     cam: g.cam,
@@ -215,7 +229,7 @@ export function helloStop(sc: Scene): StopDef {
         <Scrim kind="rw-foot" at={0.14} len={0.3} style={{ '--y': `${g.under}px` } as React.CSSProperties} />
         <Column className="rw-year" z={sc.p ? 11 : 9.4} style={{ top: g.under }}>
           <Title at={0.76} len={0.14}>
-            <Trans>Welcome to your year</Trans>
+            {sc.year.month === null ? <Trans>Welcome to your year</Trans> : <Trans>Your {month}</Trans>}
           </Title>
           <Say at={0.81} len={0.14}>
             <Trans>It only moves when you do.</Trans>
@@ -246,10 +260,11 @@ export function byeStop(sc: Scene): StopDef {
   const { wall, year } = sc
   const { left, top, cols, gap } = wall.lettering
   const today = new Date()
-  const turns = turnsOver(year.year, today)
+  const turns = year.month === null && turnsOver(year.year, today)
   const next = year.year + 1
   const nextText = String(next)
   const yearText = String(year.year)
+  const month = ownMonth(year)
   const lit = turns ? wall.next : wall.now
   // Every digit that changes turns over from its own middle, the last one first.
   const starts = Float32Array.from(wall.col, (c, spot) => {
@@ -266,7 +281,7 @@ export function byeStop(sc: Scene): StopDef {
     ? today.getFullYear() === next
       ? 'started'
       : 'ahead'
-    : today.getFullYear() === year.year
+    : today.getFullYear() === year.year && year.month === null
       ? 'running'
       : 'past'
   return {
@@ -279,7 +294,9 @@ export function byeStop(sc: Scene): StopDef {
         <Scrim kind="rw-foot" at={0.14} len={0.3} style={{ '--y': `${g.under}px` } as React.CSSProperties} />
         <Column className="rw-year" z={sc.p ? 11 : 9.4} style={{ top: g.under }}>
           <Title at={0.84} len={0.14}>
-            {turns ? (
+            {year.month !== null ? (
+              <Trans>That was {month}</Trans>
+            ) : turns ? (
               <Trans>Have a good {nextText}</Trans>
             ) : said === 'running' ? (
               <Trans>That’s {yearText} so far</Trans>

@@ -20,7 +20,7 @@ export function revealShelf(shelf: HTMLElement, behavior: ScrollBehavior) {
   const box = scroller.getBoundingClientRect()
   // The whole shelf, with the menu button behind the open one, clear of the faded edges.
   const item = (shelf.closest<HTMLElement>('.library-shelf') ?? shelf).getBoundingClientRect()
-  const pad = 56
+  const pad = 64
   const by = item.left < box.left + pad ? item.left - box.left - pad : item.right > box.right - pad ? item.right - box.right + pad : 0
   if (by !== 0) scroller.scrollBy({ left: by, behavior })
 }

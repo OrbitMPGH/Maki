@@ -260,6 +260,7 @@ public sealed class HealthFindingWorkflowTests : IDisposable
         record.Size += 250;
         record.MeasuredAtUtc = DateTime.UtcNow;
         record.ConversionSavedBytes = 10;
+        record.ChapterMarks = "3|1:0";
         await db.SaveChangesAsync();
 
         var updated = await Operations(db).RefreshRecordsAsync([lib.File.Id], 1, default);
@@ -269,6 +270,7 @@ public sealed class HealthFindingWorkflowTests : IDisposable
         Assert.Equal(new FileInfo(Path.Combine(root, lib.File.RelativePath)).Length, after.Size);
         Assert.Null(after.MeasuredAtUtc);
         Assert.Equal(0, after.ConversionSavedBytes);
+        Assert.Null(after.ChapterMarks);
         Assert.Contains(db.HealthScans.AsNoTracking(), s => s.FileIdsJson.Contains(lib.File.Id.ToString()));
     }
 

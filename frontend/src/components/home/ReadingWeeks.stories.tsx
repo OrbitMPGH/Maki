@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, screen, waitFor, within } from 'storybook/test'
 import type { HeatmapDay } from '../../api/hooks'
 import { continueReading, progressSummary } from '../../../.storybook/mocks/home'
 import { ContinueHero } from './ContinueHero'
@@ -62,6 +62,37 @@ export const PhoneLinksToStats: Story = {
     await expect(links).toHaveLength(1)
     await expect(links[0]).toHaveAttribute('href', '/stats?section=rhythm')
     await expect(links[0]).toBeVisible()
+  },
+}
+
+/** A square opens its day beside the card. Escape gives the focus back to it. */
+export const ADayOpens: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('region', { name: 'Last 5 weeks' })
+    const square = canvasElement.querySelector<HTMLElement>(`[data-date="${localDay(2)}"]`)!
+    await userEvent.click(square)
+    const panel = await screen.findByRole('dialog', { name: 'Reading day' })
+    await expect(await within(panel).findByRole('link', { name: 'Open this day' })).toHaveAttribute(
+      'href',
+      `/stats?section=rhythm&day=${localDay(2)}`,
+    )
+    await expect(square).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(within(panel).getByRole('heading')).toHaveFocus())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(square).toHaveFocus())
+    await userEvent.keyboard('{ArrowUp}')
+    await expect(canvasElement.querySelector(`[data-date="${localDay(9)}"]`)).toHaveFocus()
+  },
+}
+
+/** On a phone the seven squares are one button, which opens the week. */
+export const PhoneOpensTheWeek: Story = {
+  args: { hosted: true },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^This week: read on/ }))
+    const sheet = await screen.findByRole('dialog', { name: 'This week' })
+    await waitFor(() => expect(sheet.querySelectorAll('.day-row')).toHaveLength(7))
   },
 }
 

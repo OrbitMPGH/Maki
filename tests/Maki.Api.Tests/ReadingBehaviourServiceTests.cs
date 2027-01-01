@@ -293,7 +293,10 @@ public class ReadingBehaviourServiceTests : IDisposable
         SetStatus(dropped, ReadingStatus.Dropped);
         var behaviour = await service.GetAsync(new TestCurrentUser(1), refresh: false);
 
-        Assert.Equal("Quiet", Assert.Single(behaviour.Abandoned).Title);
+        var quiet = Assert.Single(behaviour.Abandoned);
+        Assert.Equal(("Quiet", 10), (quiet.Title, quiet.ChaptersLeft));
+        var gone = Assert.Single(behaviour.Dropped!);
+        Assert.Equal(("Dropped", 15), (gone.Title, gone.ChaptersLeft));
         Assert.Equal(1, behaviour.SeriesQuiet);
         Assert.Equal(0, behaviour.SeriesReading);
         Assert.Equal(2, behaviour.StopPointHistogram.Sum());
@@ -474,6 +477,28 @@ public class ReadingBehaviourServiceTests : IDisposable
 
         Assert.Equal("Slow", Assert.Single(behaviour.Savoured).Title);
         Assert.Empty(behaviour.Devoured);
+    }
+
+    [Theory]
+    [InlineData(false, 6)]
+    [InlineData(true, 3)]
+    public async Task Slow_series_take_the_place_of_missing_fast_ones(bool anyFast, int named)
+    {
+        Seed(SeedSeries("Usual"), downloaded: 60, read: 60, readSeconds: 300);
+        for (var i = 0; i < 7; i++)
+        {
+            Seed(SeedSeries($"Slow {i}"), downloaded: 4, read: 4, readSeconds: 900 + i);
+        }
+
+        if (anyFast)
+        {
+            Seed(SeedSeries("Quick"), downloaded: 4, read: 4, readSeconds: 100);
+        }
+
+        var behaviour = await BehaviourAsync();
+
+        Assert.Equal(named, behaviour.Savoured.Count);
+        Assert.Equal(anyFast ? 1 : 0, behaviour.Devoured.Count);
     }
 
     [Fact]

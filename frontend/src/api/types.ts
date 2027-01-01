@@ -1,3 +1,4 @@
+import type { RemovedShortlistEntry } from './shortlist'
 import type { QualityTierName, UpgradeQueueInfoDto } from './upgrades'
 
 /** A clickable external metadata link. `site` is a stable lowercase key (e.g. "mangabaka"). */
@@ -216,6 +217,8 @@ export interface SeriesDto {
    * since the series was still created.
    */
   warnings?: string[] | null
+  /** What Add took off the reader's shortlist, for Undo to put back. Absent everywhere else. */
+  shortlistEntry?: RemovedShortlistEntry | null
   /** Upgrade profile pinned to this series, or null to fall back to the instance default. */
   upgradeProfileId: number | null
   /**

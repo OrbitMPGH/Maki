@@ -52,21 +52,42 @@ public static class SeriesFilesSummary
             return null;
         }
 
+        return await ForKnownSeriesAsync(db, cache, row.Series, row.RootPath, null, ct);
+    }
+
+    /// <summary>
+    /// Computes the summary for an already-loaded visible series, reusing pre-fetched linked file ids
+    /// when the caller already scanned the series' chapters.
+    /// </summary>
+    internal static async Task<SeriesFilesSummaryDto?> ForKnownSeriesAsync(
+        MakiDbContext db,
+        IMemoryCache cache,
+        Series series,
+        string? rootPath,
+        IReadOnlySet<int>? knownLinkedFileIds,
+        CancellationToken ct)
+    {
+        if (rootPath is null)
+        {
+            return null;
+        }
+
+        var seriesId = series.Id;
         var records = await db.ChapterFiles
             .AsNoTracking()
             .Where(f => f.SeriesId == seriesId)
             .Select(f => new FileRecord(f.Id, f.RelativePath))
             .ToListAsync(ct);
         // Same rule as the full listing: any chapter pointing at the file links it, numbered or not.
-        var linked = (await db.Chapters
+        var linked = knownLinkedFileIds ?? (await db.Chapters
                 .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
                 .Select(c => c.ChapterFileId!.Value)
                 .Distinct()
                 .ToListAsync(ct))
             .ToHashSet();
 
-        var folders = await SeriesFolders.ForAsync(db, row.Series, ct);
-        var fingerprint = Fingerprint(row.RootPath, folders, records);
+        var folders = await SeriesFolders.ForKnownPathsAsync(db, series, records.Select(r => r.RelativePath), ct);
+        var fingerprint = Fingerprint(rootPath, folders, records);
         HashSet<string> disk;
         if (cache.TryGetValue(CacheKey(seriesId), out DiskListing? cached) && cached!.Fingerprint == fingerprint)
         {
@@ -74,7 +95,7 @@ public static class SeriesFilesSummary
         }
         else
         {
-            disk = List(row.RootPath, folders);
+            disk = List(rootPath, folders);
             cache.Set(CacheKey(seriesId), new DiskListing(fingerprint, disk), ListingLifetime);
         }
 

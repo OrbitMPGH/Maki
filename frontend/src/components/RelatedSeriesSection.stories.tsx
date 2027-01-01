@@ -26,7 +26,7 @@ export const Default: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole('heading', { name: 'The whole story' })).toBeVisible()
     const cards = canvas.getAllByRole('listitem')
-    await expect(cards.map((card) => card.querySelector('.story-card-head span')?.textContent)).toEqual([
+    await expect(cards.map((card) => card.querySelector('.wide-card-head span')?.textContent)).toEqual([
       'Prequel',
       'Main story',
       'Sequel',
@@ -39,6 +39,9 @@ export const Default: Story = {
     await expect(within(cards[1]).queryByRole('link')).toBeNull()
     await expect(canvasElement.querySelectorAll('[aria-current]')).toHaveLength(1)
     await expect(within(cards[2]).getByRole('button', { name: /^Add / })).toBeEnabled()
+    // What can be added says how it is rated and whether it is finished.
+    await expect(cards[2].querySelector('.wide-card-facts .score-inline')).toBeVisible()
+    await expect(within(cards[2]).getByRole('img', { name: /completed|ongoing|hiatus|cancelled/i })).toBeVisible()
   },
 }
 
@@ -71,7 +74,7 @@ export const StartsAtThisSeries: Story = {
     ),
   },
   play: async ({ canvas }) => {
-    const here = (await canvas.findByText('You are here')).closest<HTMLElement>('.story-card')!
+    const here = (await canvas.findByText('You are here')).closest<HTMLElement>('.wide-card')!
     const rail = here.closest<HTMLElement>('.discover-rail')!
     await waitFor(() => expect(rail.scrollLeft).toBeGreaterThan(0))
     await expect(here.getBoundingClientRect().right).toBeLessThanOrEqual(rail.getBoundingClientRect().right + 1)

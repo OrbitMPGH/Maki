@@ -3,8 +3,8 @@ import { progressLength } from './progressLength'
 
 /**
  * What the bar measures, which is all its colour says:
- * - `read`: what you have read (your accent)
- * - `disk`: what is on disk (green, from the first file)
+ * - `read`: what you have read, or how things compare on Stats and Your taste (your accent)
+ * - `disk`: what is on disk (green, from the first file), or has been finished
  * - `waiting`: wanted and not here yet (amber)
  * - `working`: something running now (blue, with moving stripes)
  * - `share`: a part of something nobody has to act on (neutral)

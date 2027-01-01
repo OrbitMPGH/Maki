@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Maki.Api.Hubs;
 using Maki.Api.Services;
 using Maki.Core.Entities;
@@ -25,6 +24,9 @@ public class SeriesRequestPendingUniqueTests : IDisposable
 {
     /// <summary>The last migration before this one.</summary>
     private const string BeforeUniqueIndex = "20260927214918_DownloadQueueActiveChapter";
+
+    /// <summary>The last migration before <c>RequestPeople</c>.</summary>
+    private const string BeforePeople = "20261228080358_RereadStartedAt";
 
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<MakiDbContext> _options;
@@ -79,11 +81,20 @@ public class SeriesRequestPendingUniqueTests : IDisposable
         return user.Id;
     }
 
-    /// <summary>
-    /// The schema for <c>SeriesRequests</c> is unchanged by this migration (it only adds an index),
-    /// so seeding through the current entity model against the pre-migration schema is safe: unlike
-    /// a migration that adds columns, there is nothing here the historical table lacks.
-    /// </summary>
+    /// <summary>In SQL, because the table before this migration lacks what the entity has gained since.</summary>
+    private int SeedOldRequest(int userId, SeriesRequestStatus status, DateTime created)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO SeriesRequests (UserId, Kind, Status, MetadataProviderId, Title, Created)
+            VALUES ($user, 0, $status, '1', 'Series 1', $created) RETURNING Id
+            """;
+        cmd.Parameters.AddWithValue("$user", userId);
+        cmd.Parameters.AddWithValue("$status", (int)status);
+        cmd.Parameters.AddWithValue("$created", created);
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+
     private int SeedPendingRequest(int userId, string metadataProviderId, DateTime created)
     {
         using var db = NewContext();
@@ -106,10 +117,10 @@ public class SeriesRequestPendingUniqueTests : IDisposable
     {
         MigrateTo(BeforeUniqueIndex);
         var secondUserId = SeedUser("reader2");
-        var oldest = SeedPendingRequest(1, "1", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var newer = SeedPendingRequest(1, "1", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        var oldest = SeedOldRequest(1, SeriesRequestStatus.Pending, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var newer = SeedOldRequest(1, SeriesRequestStatus.Pending, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
         // A different user asking for the same title is not a duplicate of theirs.
-        var otherUser = SeedPendingRequest(secondUserId, "1", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var otherUser = SeedOldRequest(secondUserId, SeriesRequestStatus.Pending, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
         MigrateToHead();
 
@@ -123,22 +134,9 @@ public class SeriesRequestPendingUniqueTests : IDisposable
     public void Resolved_duplicates_survive_the_dedupe()
     {
         MigrateTo(BeforeUniqueIndex);
-        using (var db = NewContext())
-        {
-            var created = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-            db.SeriesRequests.AddRange(
-                new SeriesRequest
-                {
-                    UserId = 1, Kind = SeriesRequestKind.NewSeries, Status = SeriesRequestStatus.Rejected,
-                    MetadataProviderId = "1", Title = "Series 1", Created = created,
-                },
-                new SeriesRequest
-                {
-                    UserId = 1, Kind = SeriesRequestKind.NewSeries, Status = SeriesRequestStatus.Approved,
-                    MetadataProviderId = "1", Title = "Series 1", Created = created,
-                });
-            db.SaveChanges();
-        }
+        var created = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        SeedOldRequest(1, SeriesRequestStatus.Rejected, created);
+        SeedOldRequest(1, SeriesRequestStatus.Approved, created);
 
         MigrateToHead();
 
@@ -210,6 +208,33 @@ public class SeriesRequestPendingUniqueTests : IDisposable
         Assert.Single(check.SeriesRequests.IgnoreQueryFilters());
     }
 
+    [Fact]
+    public void Everybody_who_asked_before_people_could_join_is_on_their_own_request()
+    {
+        MigrateTo(BeforePeople);
+        var reader = SeedUser("reader2");
+        using (var cmd = _connection.CreateCommand())
+        {
+            cmd.CommandText = $"""
+                INSERT INTO SeriesRequests (UserId, Kind, Status, MetadataProviderId, Title, Note, Created)
+                VALUES (1, 0, 0, '1', 'One', 'Please', '2026-01-01 00:00:00'),
+                       ({reader}, 0, 2, '1', 'One', NULL, '2026-01-02 00:00:00')
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        MigrateToHead();
+
+        using var db = NewContext();
+        var people = db.SeriesRequestPeople.IgnoreQueryFilters().OrderBy(p => p.RequestId).ToList();
+        Assert.Equal(
+            [(1, "Please", new DateTime(2026, 1, 1)), (reader, null, new DateTime(2026, 1, 2))],
+            people.Select(p => (p.UserId, p.Note, p.Created)));
+        Assert.All(db.SeriesRequests.IgnoreQueryFilters().ToList(), r => Assert.Null(r.ReturnsAt));
+        // Rebuilding the table would have dropped the index no migration model knows about.
+        Assert.Throws<DbUpdateException>(() => SeedPendingRequest(1, "1", DateTime.UtcNow));
+    }
+
     private sealed class FakeMetadataProvider : IMetadataProvider
     {
         public string Name => "fake";
@@ -226,19 +251,17 @@ public class SeriesRequestPendingUniqueTests : IDisposable
     }
 
     /// <summary>Lands a second, identical pending request just before this submit's own insert commits.</summary>
-    private sealed class CompetingInsert : DbCommandInterceptor
+    private sealed class CompetingInsert : SaveChangesInterceptor
     {
         public bool Fired { get; private set; }
 
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (!Fired && command.CommandText.Contains("INSERT INTO \"SeriesRequests\""))
+            if (!Fired)
             {
                 Fired = true;
-                await using var other = command.Connection!.CreateCommand();
-                other.Transaction = command.Transaction;
+                await using var other = eventData.Context!.Database.GetDbConnection().CreateCommand();
                 other.CommandText =
                     """
                     INSERT INTO "SeriesRequests" ("UserId", "Kind", "Status", "MetadataProviderId", "Title", "Created")

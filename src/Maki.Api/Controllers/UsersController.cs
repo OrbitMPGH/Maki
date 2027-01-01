@@ -1,3 +1,4 @@
+using System.Data;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
 using Maki.Api.Hubs;
@@ -265,6 +266,15 @@ public class UsersController(
         }
 
         var rootFolderIds = await RootFolderIdsAsync(user, ct);
+        var foldersChanged = allFoldersBefore != user.AllRootFolders
+            || (!user.AllRootFolders && grantsBefore is not null && !grantsBefore.SetEquals(rootFolderIds));
+        if (foldersChanged)
+        {
+            ReleaseOutlookService.Invalidate();
+            ChapterFoldPreviewService.Invalidate();
+            SeriesPageSharedCache.InvalidateScopeDependent();
+        }
+
         if (alerts is not null && user.Id != currentUser.UserId)
         {
             if (!string.IsNullOrEmpty(request.Password))
@@ -277,8 +287,6 @@ public class UsersController(
                 await alerts.RaiseAsync(user.Id, AccountSecurityAlerts.PermissionsChanged, ct: ct, devices: devices);
             }
 
-            var foldersChanged = allFoldersBefore != user.AllRootFolders
-                || (!user.AllRootFolders && grantsBefore is not null && !grantsBefore.SetEquals(rootFolderIds));
             if (foldersChanged)
             {
                 await alerts.RaiseAsync(user.Id, AccountSecurityAlerts.FolderAccessChanged, ct: ct, devices: devices);
@@ -309,9 +317,14 @@ public class UsersController(
         }
 
         var name = user.UserName ?? string.Empty;
+        // Holds the write lock from here on, or somebody who joins one of this account's requests in between
+        // would lose it with the account.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await SeriesRequestPeople.ForgetAsync(db, user.Id, ct);
         await ChapterNoteCleanup.ForgetAuthorAsync(db, user.Id, ct);
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         snapshots.Evict(id);
         OpdsAccessService.EvictUser(id);
         kavitaUser.Invalidate();

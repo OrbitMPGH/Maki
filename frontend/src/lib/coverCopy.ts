@@ -21,6 +21,8 @@ export interface CoverCopy {
   anchor(): void
   /** What it stands on is there, so it fades off it. */
   fade(): void
+  /** It has nowhere to land, so it goes under the page that comes in and fades with the one it was on. */
+  leave(): void
   remove(): void
 }
 
@@ -101,6 +103,13 @@ export function copyCover(src: string, at: CoverPlace, over?: number): CoverCopy
     return el.getBoundingClientRect()
   }
 
+  const fadeOver = (seconds: number) => {
+    el.animate({ opacity: [1, 0] }, { duration: pacedMs(seconds), easing: EASE_MOVE_CSS, fill: 'forwards' }).finished.then(
+      remove,
+      remove,
+    )
+  }
+
   return {
     place: () => {
       const { left, top, width, height } = seen()
@@ -150,11 +159,10 @@ export function copyCover(src: string, at: CoverPlace, over?: number): CoverCopy
       el.style.top = `${parseFloat(el.style.top) - origin().y}px`
       el.style.position = 'absolute'
     },
-    fade: () => {
-      el.animate({ opacity: [1, 0] }, { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS, fill: 'forwards' }).finished.then(
-        remove,
-        remove,
-      )
+    fade: () => fadeOver(DUR.base),
+    leave: () => {
+      el.style.zIndex = '-1'
+      fadeOver(PAGE.rise)
     },
     remove,
   }

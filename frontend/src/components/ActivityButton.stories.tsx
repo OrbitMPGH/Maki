@@ -153,6 +153,19 @@ export const Paused: Story = {
   },
 }
 
+/** What already runs finishes, and the pause is still the first thing said. */
+export const PausedWhileSomeFinish: Story = {
+  parameters: { msw: withQueue(BUSY, [], pausedAll) },
+  play: async (context) => {
+    const panel = await openPanel(context, 'Activity, Downloads paused')
+    await expect(await panel.findByText('Downloads paused')).toBeVisible()
+    await expect(await panel.findByText('4 still finishing')).toBeVisible()
+    await expect(panel.queryByText(/downloading$/)).toBeNull()
+    await expect(panel.queryByText(/left$/)).toBeNull()
+    await expect(panel.getByRole('button', { name: 'Resume downloads' })).toBeVisible()
+  },
+}
+
 export const WorkingOnPaper: Story = { ...DecisionWaits, globals: { background: 'paper' } }
 
 export const WorkingRightToLeft: Story = {

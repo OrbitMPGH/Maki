@@ -503,6 +503,7 @@ public class SourceMatchWorkerHostedService(
             series.PendingImportLink = PendingImportLink.None;
             await ImportOperations.SetChapterIdCeilingAsync(db, seriesId, ct);
             await db.SaveChangesAsync(ct);
+            PageConversionPreviewService.InvalidateSamples();
         }
 
         // Both searches skip a series that is still owed its link.

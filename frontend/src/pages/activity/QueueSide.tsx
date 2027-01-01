@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { Button } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -10,6 +11,7 @@ import { Panel } from '../../components/ui/Panel'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { SeriesLine } from '../../components/ui/SeriesLine'
 import { TimeAgo } from '../../components/ui/TimeAgo'
+import { WorkColumnsContext } from '../../components/ui/WorkColumns'
 import { formatDayRange, formatWeekdayDate } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { IconBook, IconCalendarEvent, IconCircleCheck } from '../../lib/icons'
@@ -33,9 +35,11 @@ export function ReadButton({ chapterId, seriesTitle }: { chapterId: number; seri
   )
 }
 
-/** The last series that got something, for reading it now. */
+/** The last series that got something, for reading it now. Below the history, on a narrow page, it would only repeat it. */
 export function JustFinished({ finished, onAll }: { finished: QueueFinishedDto[]; onAll: () => void }) {
   const { t } = useLingui()
+  const { beside } = useContext(WorkColumnsContext)
+  if (!beside) return null
   return (
     <>
       <SectionHeader

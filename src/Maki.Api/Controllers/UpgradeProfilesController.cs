@@ -44,6 +44,7 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
 
         db.UpgradeProfiles.Add(profile);
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         return StatusCode(StatusCodes.Status201Created, UpgradeProfileDto.From(profile, 0));
     }
 
@@ -64,8 +65,21 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
 
         profile.Version++;
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         var counts = await SeriesCountsAsync(ct);
         return Ok(UpgradeProfileDto.From(profile, counts.GetValueOrDefault(id)));
+    }
+
+    /// <summary>What an unsaved profile would do to the files there are. Saves nothing, and needs no name.</summary>
+    /// <param name="id">The stored profile it is an edit of.</param>
+    [Authorize(Policy = Policies.Admin)]
+    [HttpPost("preview")]
+    public async Task<IActionResult> Preview(
+        [FromBody] UpgradeProfileWriteDto request, [FromQuery] int? id,
+        [FromServices] UpgradeEvaluationService evaluation, CancellationToken ct)
+    {
+        var (draft, invalid) = await RulesAsync(request, ct);
+        return invalid ?? Ok(await evaluation.PreviewAsync(draft!, id, ct));
     }
 
     /// <summary>Refused while any series pins the profile or it is the instance default.</summary>
@@ -90,6 +104,7 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
 
         db.UpgradeProfiles.Remove(profile);
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         return NoContent();
     }
 
@@ -114,12 +129,43 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
             return this.Fail(localizer, "error.upgrades.descriptionTooLong", new { maxLength = MaxDescriptionLength });
         }
 
+        var (rules, invalid) = await RulesAsync(request, ct);
+        if (rules is null)
+        {
+            return invalid;
+        }
+
+        if (await db.UpgradeProfiles.AnyAsync(p => p.Id != id && p.Name == name, ct))
+        {
+            return this.Conflict(localizer, "error.upgrades.profileNameTaken", new { name });
+        }
+
+        profile.Name = name;
+        profile.Description = description;
+        profile.Tiers = rules.Tiers;
+        profile.Cutoff = rules.Cutoff;
+        profile.UpgradesEnabled = rules.UpgradesEnabled;
+        profile.MinScoreDelta = rules.MinScoreDelta;
+        profile.MaxTierScoreDrop = rules.MaxTierScoreDrop;
+        profile.UpgradeUntilScore = rules.UpgradeUntilScore;
+        profile.FormatScores = rules.FormatScores;
+        profile.ResolutionWeight = rules.ResolutionWeight;
+        profile.CompressionWeight = rules.CompressionWeight;
+        profile.PageTolerancePercent = rules.PageTolerancePercent;
+        profile.AllowReplacingUnknown = rules.AllowReplacingUnknown;
+        return null;
+    }
+
+    /// <summary>Everything but the name and the description, validated, on a profile of its own that nothing tracks.</summary>
+    private async Task<(UpgradeProfile? Rules, IActionResult? Invalid)> RulesAsync(
+        UpgradeProfileWriteDto request, CancellationToken ct)
+    {
         var tiers = new List<ProfileTier>();
         foreach (var tier in request.Tiers ?? [])
         {
             if (!QualityNames.TryParseTier(tier.Tier, out var parsed))
             {
-                return this.Fail(localizer, "error.upgrades.unknownTier", new { tier = tier.Tier });
+                return (null, this.Fail(localizer, "error.upgrades.unknownTier", new { tier = tier.Tier }));
             }
 
             tiers.Add(new ProfileTier(parsed, tier.Allowed, tier.Grouped));
@@ -127,40 +173,40 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
 
         if (!QualityNames.TryParseTier(request.Cutoff, out var cutoff))
         {
-            return this.Fail(localizer, "error.upgrades.unknownTier", new { tier = request.Cutoff });
+            return (null, this.Fail(localizer, "error.upgrades.unknownTier", new { tier = request.Cutoff }));
         }
 
         var candidate = new UpgradeProfile { Tiers = tiers };
         UpgradeProfileDefaults.Normalise(candidate);
         if (!QualityScorer.Allows(candidate, cutoff))
         {
-            return this.Fail(localizer, "error.upgrades.cutoffNotAllowed");
+            return (null, this.Fail(localizer, "error.upgrades.cutoffNotAllowed"));
         }
 
         if (request.MinScoreDelta < 0)
         {
-            return this.Fail(localizer, "error.upgrades.minScoreDeltaRange");
+            return (null, this.Fail(localizer, "error.upgrades.minScoreDeltaRange"));
         }
 
         if (request.MaxTierScoreDrop < 0)
         {
-            return this.Fail(localizer, "error.upgrades.maxTierScoreDropRange");
+            return (null, this.Fail(localizer, "error.upgrades.maxTierScoreDropRange"));
         }
 
         if (request.UpgradeUntilScore < 0)
         {
-            return this.Fail(localizer, "error.upgrades.upgradeUntilScoreRange");
+            return (null, this.Fail(localizer, "error.upgrades.upgradeUntilScoreRange"));
         }
 
         if (request.PageTolerancePercent is < 0 or > 100)
         {
-            return this.Fail(localizer, "error.upgrades.pageToleranceRange", new { min = 0, max = 100 });
+            return (null, this.Fail(localizer, "error.upgrades.pageToleranceRange", new { min = 0, max = 100 }));
         }
 
         if (request.ResolutionWeight is < 0 or > MaxMeasuredWeight ||
             request.CompressionWeight is < 0 or > MaxMeasuredWeight)
         {
-            return this.Fail(localizer, "error.upgrades.measuredWeightRange", new { min = 0, max = MaxMeasuredWeight });
+            return (null, this.Fail(localizer, "error.upgrades.measuredWeightRange", new { min = 0, max = MaxMeasuredWeight }));
         }
 
         var scores = (request.FormatScores ?? [])
@@ -173,28 +219,20 @@ public class UpgradeProfilesController(ILocalizer localizer, MakiDbContext db) :
         var missing = formatIds.Except(known).ToList();
         if (missing.Count > 0)
         {
-            return this.Fail(localizer, "error.upgrades.formatNotFound", new { formatId = missing[0] });
+            return (null, this.Fail(localizer, "error.upgrades.formatNotFound", new { formatId = missing[0] }));
         }
 
-        if (await db.UpgradeProfiles.AnyAsync(p => p.Id != id && p.Name == name, ct))
-        {
-            return this.Conflict(localizer, "error.upgrades.profileNameTaken", new { name });
-        }
-
-        profile.Name = name;
-        profile.Description = description;
-        profile.Tiers = candidate.Tiers;
-        profile.Cutoff = cutoff;
-        profile.UpgradesEnabled = request.UpgradesEnabled;
-        profile.MinScoreDelta = request.MinScoreDelta;
-        profile.MaxTierScoreDrop = request.MaxTierScoreDrop;
-        profile.UpgradeUntilScore = request.UpgradeUntilScore;
-        profile.FormatScores = scores;
-        profile.ResolutionWeight = request.ResolutionWeight;
-        profile.CompressionWeight = request.CompressionWeight;
-        profile.PageTolerancePercent = request.PageTolerancePercent;
-        profile.AllowReplacingUnknown = request.AllowReplacingUnknown;
-        return null;
+        candidate.Cutoff = cutoff;
+        candidate.UpgradesEnabled = request.UpgradesEnabled;
+        candidate.MinScoreDelta = request.MinScoreDelta;
+        candidate.MaxTierScoreDrop = request.MaxTierScoreDrop;
+        candidate.UpgradeUntilScore = request.UpgradeUntilScore;
+        candidate.FormatScores = scores;
+        candidate.ResolutionWeight = request.ResolutionWeight;
+        candidate.CompressionWeight = request.CompressionWeight;
+        candidate.PageTolerancePercent = request.PageTolerancePercent;
+        candidate.AllowReplacingUnknown = request.AllowReplacingUnknown;
+        return (candidate, null);
     }
 
     /// <summary>Across every root folder: a profile is in use even where the caller cannot see the series.</summary>

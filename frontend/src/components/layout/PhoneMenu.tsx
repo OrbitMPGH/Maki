@@ -115,7 +115,9 @@ function Places({ items, badges, onGo }: { items: NavItem[]; badges: NavBadges; 
             onClick={onGo}
           >
             <item.icon size={20} />
-            <span className="phone-menu-place-label">{_(item.label)}</span> {noteOf(item.path)}
+            <span className="phone-menu-place-text">
+              <span className="phone-menu-place-label">{_(item.label)}</span> {noteOf(item.path)}
+            </span>
           </Link>
         )
       })}

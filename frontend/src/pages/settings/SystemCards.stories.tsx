@@ -403,7 +403,9 @@ export const LibraryHealthEditShowsSave: Story = {
     </AfterSignIn>
   ),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Daily scan/ }))
+    const scan = await canvas.findByRole('button', { name: /^Daily scan/ })
+    await waitFor(() => expect(scan).toBeEnabled())
+    await userEvent.click(scan)
     const hour = await canvas.findByLabelText('Daily scan hour')
     await userEvent.clear(hour)
     await userEvent.type(hour, '5')
@@ -424,7 +426,9 @@ export const LibraryHealthScanningSavesAtOnce: Story = {
   parameters: { msw: settingsMsw(...health.handlers) },
   beforeEach: () => health.reset(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Daily scan/ }))
+    const scan = await canvas.findByRole('button', { name: /^Daily scan/ })
+    await waitFor(() => expect(scan).toBeEnabled())
+    await userEvent.click(scan)
     const hour = await canvas.findByLabelText('Daily scan hour')
     await expect(hour).toHaveValue('22')
     await userEvent.clear(hour)

@@ -29,7 +29,8 @@ public record MetadataSearchResult(
     int? Year,
     SeriesStatus Status,
     string? Description,
-    int? TotalChapters);
+    int? TotalChapters,
+    string? Type = null);
 
 public record SeriesMetadata
 {

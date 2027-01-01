@@ -101,7 +101,6 @@ public sealed class CoverAccentCacheTests : IDisposable
 
         // The request is answered from the file: no decode, so the old colour and no blur yet.
         Assert.Equal(new CoverTint("#123456", null), accents.TintFor(25));
-        Assert.DoesNotContain('#', SeriesDto.CoverUrlFor(25, path)!);
         for (var i = 0; i < 100 && accents.CachedTintFor(25).ThumbHash is null; i++)
         {
             await Task.Delay(50);

@@ -16,6 +16,27 @@ import { EngineRailRow } from './ui/DiscoverRail'
 import { SERIES_SOURCE } from '../api/shortlist'
 import { SectionHeader } from './ui/SectionHeader'
 
+/** The titles the row holds, undefined while it loads and null where it is switched off or has none. */
+export function useSimilarPicks(seriesId: number): RecommendationItem[] | null | undefined {
+  const { data: ui } = useUiSettings()
+  // `!== false` rather than a truthiness check: while the settings query is in flight the rail should
+  // behave as it will once it lands (on, the default) instead of mounting a moment later.
+  const enabled = ui?.seriesSections?.similar !== false
+  const { data: similar, isPending } = useSeriesSimilar(seriesId, enabled)
+  // A sequel already in the row above is not shown again here. Same query, so no request.
+  const relatedOn = ui?.seriesSections?.related !== false
+  // A disabled query still hands back cached data, so the filter checks the setting itself. While
+  // that row loads, this rail waits, so a duplicate never shows and then vanishes.
+  const { data: story, isPending: relatedPending } = useSeriesStory(seriesId, enabled && relatedOn)
+  return useMemo(() => {
+    if (!enabled) return null
+    if (isPending || (relatedOn && relatedPending)) return undefined
+    if (!similar || !relatedOn || !story?.items.length) return similar ?? null
+    const shown = new Set(story.items.map((s) => s.item?.providerId))
+    return similar.filter((s) => !shown.has(s.providerId))
+  }, [enabled, isPending, relatedPending, similar, story, relatedOn])
+}
+
 /**
  * Series that feel like this one, scored by the semantic recommender with this series as its only
  * seed. Sits below RelatedSeriesSection and answers the other half of the question: that rail shows
@@ -28,21 +49,7 @@ import { SectionHeader } from './ui/SectionHeader'
  * index isn't built; the setting also gates the query, so a hidden rail costs no request.
  */
 export const SimilarSeriesSection = memo(function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
-  const { data: ui } = useUiSettings()
-  // `!== false` rather than a truthiness check: while the settings query is in flight the rail should
-  // behave as it will once it lands (on, the default) instead of mounting a moment later.
-  const enabled = ui?.seriesSections?.similar !== false
-  const { data: similar } = useSeriesSimilar(seriesId, enabled)
-  // A sequel already in the row above is not shown again here. Same query, so no request.
-  const relatedOn = ui?.seriesSections?.related !== false
-  // A disabled query still hands back cached data, so the filter checks the setting itself. While
-  // that row loads, this rail waits, so a duplicate never shows and then vanishes.
-  const { data: story, isPending: relatedPending } = useSeriesStory(seriesId, enabled && relatedOn)
-  const picks = useMemo(() => {
-    if (!similar || !relatedOn || !story?.items.length) return similar
-    const shown = new Set(story.items.map((s) => s.item?.providerId))
-    return similar.filter((s) => !shown.has(s.providerId))
-  }, [similar, story, relatedOn])
+  const picks = useSimilarPicks(seriesId)
   const { data: rootFolders } = useRootFolders()
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
@@ -63,7 +70,7 @@ export const SimilarSeriesSection = memo(function SimilarSeriesSection({ seriesI
     [series?.mangaBakaId, series?.displayTitle, series?.coverUrl],
   )
 
-  const showRail = enabled && !(relatedOn && relatedPending) && !!picks && picks.length > 0
+  const showRail = !!picks && picks.length > 0
   // The modal stays mounted while a pick is open, so a rail that empties under it does not close it.
   if (!showRail && !detailItem) return null
 

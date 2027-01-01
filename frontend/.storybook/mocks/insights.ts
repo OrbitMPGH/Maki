@@ -3,7 +3,7 @@ import type { ProgressSummary, ReadingGoal, ScrobbleStanding, ScrobbleStatus, Ra
 import type { RootFolder } from '../../src/api/types'
 import type { StatsSectionProps } from '../../src/pages/stats/sections/types'
 import { api } from './api'
-import { fullYear } from './rewind'
+import { fullYear, oneMonth, rewindShelf } from './rewind'
 import {
   achievements,
   activityFor,
@@ -14,6 +14,8 @@ import {
   libraryGrowthFor,
   progressSettings,
   progressSummaryRich,
+  readingDayFor,
+  readingDaysFor,
   standingFor,
   users,
   type StatsKind,
@@ -57,10 +59,28 @@ export const libraryGrowthHandler = (kind: 'rich' | 'empty' = 'rich') =>
 export const yearsHandler = (years: number[] = [2024, 2025, 2026]) =>
   http.get(api('/stats/years'), () => HttpResponse.json(years))
 
+export const readingDaysHandlers = () => [
+  http.get(api('/stats/days'), ({ request }) => {
+    const { from, to } = range(request)
+    return HttpResponse.json(readingDaysFor(from, to))
+  }),
+  http.get(api('/stats/day/:date'), ({ params }) => HttpResponse.json(readingDayFor(String(params.date)))),
+]
+
 export const rewindHandler = () =>
-  http.get(api('/stats/rewind'), ({ request }) =>
-    HttpResponse.json(fullYear(Number(new URL(request.url).searchParams.get('year')))),
-  )
+  http.get(api('/stats/rewind'), ({ request }) => {
+    const params = new URL(request.url).searchParams
+    const [year, month] = [Number(params.get('year')), Number(params.get('month'))]
+    return HttpResponse.json(month ? oneMonth(month, year) : fullYear(year))
+  })
+
+export const rewindShelfHandlers = (shelf = rewindShelf) => [
+  // Another reader's shelf never says what is new to them.
+  http.get(api('/stats/rewind/shelf'), ({ request }) =>
+    HttpResponse.json(new URL(request.url).searchParams.has('userId') ? shelf.map((item) => ({ ...item, new: false })) : shelf),
+  ),
+  http.put(api('/stats/rewind/played/:year'), () => new HttpResponse(null, { status: 204 })),
+]
 
 /** Home registers `/progress/summary` for every story and wins on order, so Stats stories pass this explicitly. */
 export const progressSummaryHandler = (summary: ProgressSummary = progressSummaryRich) =>
@@ -131,7 +151,9 @@ export const insightsHandlers: HttpHandler[] = [
   standingHandler(),
   libraryHandler(),
   libraryGrowthHandler(),
+  ...readingDaysHandlers(),
   rewindHandler(),
+  ...rewindShelfHandlers(),
   http.put(api('/stats/rewind/card/:year'), () => new HttpResponse(null, { status: 204 })),
 
   http.get(api('/progress/achievements'), () => HttpResponse.json(achievements)),

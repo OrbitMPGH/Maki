@@ -100,7 +100,7 @@ public partial class KomgaCatalogService(
         DateTime DateAdded,
         DateTime Modified,
         int? MeasuredPages,
-        bool SharesFile,
+        bool IsSlice,
         DateTime? EditedAt,
         string? Group,
         string? ReleaseName);
@@ -979,7 +979,7 @@ public partial class KomgaCatalogService(
                     ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
                     : c.ChapterFile.DateAdded),
             c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
-            db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+            c.ChapterFile.ChapterMarks != null || db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName));
 
     private async Task<Dictionary<int, ProgressRow>> ProgressAsync(IReadOnlyCollection<int> chapterIds, CancellationToken ct) =>
@@ -1000,7 +1000,7 @@ public partial class KomgaCatalogService(
         // The measured page count when the file backs only this chapter, else the archive slice, the
         // same rule ReaderService.MarkReadAsync uses; a list of a long series then costs no archive reads.
         var needSlices = placed
-            .Where(p => p.Row.SharesFile || p.Row.MeasuredPages is not > 0)
+            .Where(p => p.Row.IsSlice || p.Row.MeasuredPages is not > 0)
             .Select(p => p.Row.Id)
             .ToList();
         var slices = await reader.SlicesAsync(needSlices, ct);
@@ -1029,7 +1029,7 @@ public partial class KomgaCatalogService(
                 continue;
             }
 
-            var pages = !p.Row.SharesFile && p.Row.MeasuredPages is > 0 and var measured
+            var pages = !p.Row.IsSlice && p.Row.MeasuredPages is > 0 and var measured
                 ? measured
                 : slices.GetValueOrDefault(p.Row.Id)?.PageCount;
             if (pages is not > 0)

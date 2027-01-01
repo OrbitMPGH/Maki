@@ -739,6 +739,7 @@ export function CreditScanSection() {
       id="credit-scan"
       title={<Trans>Credit pages</Trans>}
       icon={IconPhotoSearch}
+      hint={t`Pages a release group adds. Readers can hide them.`}
       summary={
         <SettingsSummary query={settingsQuery}>
           {() => (data?.enabled ? <Trans>Found in the background</Trans> : <Trans>Found when a chapter opens</Trans>)}

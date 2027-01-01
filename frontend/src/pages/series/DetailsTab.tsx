@@ -10,7 +10,7 @@ import { TYPE_LABELS } from '../../components/CatalogueFilters'
 import { ScoreFigure } from '../../components/discover/ScoreFigure'
 import { GlossaryText, GlossedChip } from '../../components/glossary/Glossary'
 import { keyboardFocus } from '../../components/glossary/glossName'
-import { RelatedSeriesSection } from '../../components/RelatedSeriesSection'
+import { SeriesRails } from '../../components/SeriesRails'
 import { everythingListed } from '../../components/releases/outlookText'
 import { NextChapterPanel } from '../../components/releases/NextChapterPanel'
 import { ScoredSiteChips } from '../../components/ScoredSiteChips'
@@ -21,7 +21,6 @@ import { SeriesReadingPanel } from '../../components/series/SeriesReadingPanel'
 import { SeriesReviews } from '../../components/series/SeriesReviews'
 import { SeriesScrobbleSection } from '../../components/SeriesScrobbleSection'
 import { SeriesTagsEditor } from '../../components/SeriesTagsEditor'
-import { SimilarSeriesSection } from '../../components/SimilarSeriesSection'
 import { SourceMappingsSection } from '../../components/SourceMappingsSection'
 import { TagBuckets } from '../../components/TagBuckets'
 import { Callout } from '../../components/ui/Callout'
@@ -41,6 +40,7 @@ import { sameCreators, TOOLTIP_EVENTS } from './shared'
 import { CreatorNames, ListedChapters, ReadTimeEstimateText, RecordRow } from './text'
 import type { DetailsState } from './useDetails'
 import type { SeriesPage } from './useSeriesPage'
+import { useSourcesArrival } from './useSourcesArrival'
 import type { SeriesWindowsState } from './useSeriesWindows'
 
 export function DetailsTab({
@@ -94,6 +94,7 @@ export function DetailsTab({
     clearDelisted,
     keepDelisted,
   } = details
+  const sourcesRef = useSourcesArrival(canManageSources && bundleReady)
   const communityScore = providerDetail?.rating ?? null
   const sourceRatings = providerDetail?.sourceRatings ?? []
   const numberingClashes = useMemo(() => parseNumberingClash(series?.numberingClash), [series?.numberingClash])
@@ -135,6 +136,7 @@ export function DetailsTab({
                 }
                 onMarkWatched={markAnimeWatched}
                 onRead={readFromAnime}
+                readChapterId={animeResume.resumeDownloaded ? animeResume.resumeChapterId : null}
                 onDismiss={() => void dismissAnimeResume()}
             />
         )}
@@ -277,7 +279,7 @@ export function DetailsTab({
           </Panel>
 
           <div className="series-split-row">
-            <Panel className="series-detail-source-panel series-machine">
+            <Panel ref={sourcesRef} className="series-detail-source-panel series-machine">
               <FigureStripReveal shown={delistedWithFileIds.length > 0}>
                 {alertDelistedIds.length > 0 && (
                   <Callout
@@ -481,8 +483,7 @@ export function DetailsTab({
         </div>
 
         {bundleReady && belowFoldReady && <SeriesScrobbleSection seriesId={seriesId} />}
-        {bundleReady && belowFoldReady && <RelatedSeriesSection seriesId={seriesId} />}
-        {bundleReady && belowFoldReady && <SimilarSeriesSection seriesId={seriesId} />}
+        {bundleReady && belowFoldReady && <SeriesRails seriesId={seriesId} />}
       </Stack>
   )
 }

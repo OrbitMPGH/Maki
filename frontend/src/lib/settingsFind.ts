@@ -29,7 +29,7 @@ export function fold(text: string): string {
 
 const wordsOf = (query: string) => [...new Set(fold(query).split(/\s+/).filter(Boolean))]
 
-interface Hit {
+export interface SettingHit {
   entry: SettingsEntry
   /** 0: the title begins with what was typed. 1: the title has it. 2: only its search words do. */
   rank: number
@@ -40,7 +40,7 @@ interface Hit {
  * Every typed word has to be in the entry's title or in one of its search words. The names of its tab
  * and its card count as well ("library naming"), but never on their own: "library" doesn't list the tab.
  */
-function hit(entry: SettingsEntry, card: SettingsEntry, words: string[], typed: string, render: Render): Hit | null {
+function hit(entry: SettingsEntry, card: SettingsEntry, words: string[], typed: string, render: Render): SettingHit | null {
   const title = fold(render(entry.title))
   const keywords = entryKeywords(entry, render)
   const folded = keywords.map(fold)
@@ -56,6 +56,18 @@ function hit(entry: SettingsEntry, card: SettingsEntry, words: string[], typed: 
   return { entry, rank: 2, by: keywords[folded.findIndex((k) => k.includes(byKeyword[0]))] }
 }
 
+/** Every setting that matches on its own, in the registry's order: the search window lists them one by one. */
+export function matchSettings(visible: SettingsEntry[], query: string, render: Render): SettingHit[] {
+  const words = wordsOf(query)
+  if (words.length === 0) return []
+  const typed = fold(query.trim())
+  const byId = new Map(visible.map((e) => [e.id, e]))
+  return visible.flatMap((entry) => {
+    const card = entry.within ? byId.get(entry.within) : entry
+    return (card && hit(entry, card, words, typed, render)) || []
+  })
+}
+
 /**
  * The cards that hold what was typed, the best first. Takes the entries this account may see
  * (`useVisibleSettingsEntries`) and never looks at the others.
@@ -66,7 +78,7 @@ export function findSettings(visible: SettingsEntry[], query: string, render: Re
   const typed = fold(query.trim())
   const byId = new Map(visible.map((e) => [e.id, e]))
   const place = new Map(visible.map((e, i) => [e.id, i]))
-  const found = new Map<string, { card: SettingsEntry; own?: Hit; inside: Hit[] }>()
+  const found = new Map<string, { card: SettingsEntry; own?: SettingHit; inside: SettingHit[] }>()
   for (const entry of visible) {
     const card = entry.within ? byId.get(entry.within) : entry
     if (!card) continue

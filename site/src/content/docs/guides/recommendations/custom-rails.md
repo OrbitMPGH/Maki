@@ -61,7 +61,7 @@ layout. Rail edits themselves save straight away.
 
 ![Discover in Editing layout mode, listing Discover Weekly, Based on your recent activity and New from creators you follow with drag handles, and Add a rail, Cancel and Done](../../../../assets/ui/discover/edit-layout.webp)
 
-Catalogue rails have a **Show more** button that opens the rail with its filters so you can narrow it
+Catalogue rails have a **Show all** button that opens the rail with its filters so you can narrow it
 further.
 
 To delete a rail, open its options and press **Delete rail**. Maki asks first, and the rail's filters

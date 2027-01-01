@@ -62,7 +62,7 @@ export const Opening: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Loading…')).toBeInTheDocument()
     await expect(canvas.getByRole('status')).toHaveTextContent('Chapter 133')
-    await expect(canvasElement.querySelector('.reader-opening-veil')).toBeInTheDocument()
+    await expect(canvasElement.querySelector('.reader-opening-veil')).toHaveAttribute('data-on')
   },
 }
 

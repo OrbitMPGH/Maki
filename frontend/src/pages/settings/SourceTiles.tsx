@@ -33,7 +33,7 @@ export function SourceTiles({
     return (
       <div className="source-tiles delayed-fallback" aria-busy>
         {Array.from({ length: SHOWN }, (_, i) => (
-          <Skeleton key={i} h={56} radius="md" />
+          <Skeleton key={i} h={{ base: 44, xs: 56 }} radius="md" />
         ))}
       </div>
     )

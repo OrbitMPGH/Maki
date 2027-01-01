@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Maki.Api.Controllers;
 using Maki.Core.Entities;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Core.Scrobbling;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -13,11 +14,11 @@ namespace Maki.Api.Services;
 /// <see cref="Maki.Core.Kavita.KavitaProgress.Compute"/> tell which chapters of a half-read Kavita
 /// volume are finished. Shared by every Kavita path (scrobble tick, read import, live sync) so they
 /// all reach the same answer for the same payload. A singleton because the scans are cached per
-/// <see cref="ChapterFile"/> and re-run only when the file's size changes.
+/// <see cref="ChapterFile"/> and re-run only when the file's size or its <see cref="ChapterFile.ChapterMarks"/> change.
 /// </summary>
 public class VolumeBoundaryService(IServiceScopeFactory scopeFactory)
 {
-    private readonly ConcurrentDictionary<int, (long Size, VolumeChapterProgress.ChapterFileBoundaries Boundaries)>
+    private readonly ConcurrentDictionary<int, (long Size, string? Marks, VolumeChapterProgress.ChapterFileBoundaries Boundaries)>
         _cache = new();
 
     /// <summary>
@@ -26,7 +27,7 @@ public class VolumeBoundaryService(IServiceScopeFactory scopeFactory)
     /// </summary>
     public sealed record Source(
         ILookup<int, int> SharedFilesBySeries,
-        Dictionary<int, (string RelativePath, long Size)> Files,
+        Dictionary<int, (string RelativePath, long Size, string? Marks)> Files,
         Dictionary<int, string> RootPaths);
 
     public async Task<Source> LoadAsync(
@@ -53,8 +54,8 @@ public class VolumeBoundaryService(IServiceScopeFactory scopeFactory)
             ? []
             : await db.ChapterFiles.AsNoTracking()
                 .Where(f => sharedFileIds.Contains(f.Id))
-                .Select(f => new { f.Id, f.RelativePath, f.Size })
-                .ToDictionaryAsync(f => f.Id, f => (f.RelativePath, f.Size), ct);
+                .Select(f => new { f.Id, f.RelativePath, f.Size, f.ChapterMarks })
+                .ToDictionaryAsync(f => f.Id, f => (f.RelativePath, f.Size, f.ChapterMarks), ct);
         var roots = sharedSeriesIds.Count == 0
             ? []
             : await db.Series.AsNoTracking()
@@ -99,7 +100,7 @@ public class VolumeBoundaryService(IServiceScopeFactory scopeFactory)
                 continue;
             }
 
-            if (_cache.TryGetValue(fileId, out var cached) && cached.Size == file.Size)
+            if (_cache.TryGetValue(fileId, out var cached) && cached.Size == file.Size && cached.Marks == file.Marks)
             {
                 result[volumeNumber] = cached.Boundaries;
                 continue;
@@ -107,13 +108,18 @@ public class VolumeBoundaryService(IServiceScopeFactory scopeFactory)
 
             var absolutePath = Path.Combine(rootFolderPath, file.RelativePath);
             var (totalPages, boundaries) = VolumeChapterScanner.ScanCbzBoundaries(absolutePath);
+            if (ChapterMarks.Parse(file.Marks) is { } marks && marks.PageCount == totalPages)
+            {
+                boundaries = marks.Boundaries;
+            }
+
             if (boundaries.Count == 0)
             {
                 continue;
             }
 
             var entry = new VolumeChapterProgress.ChapterFileBoundaries(totalPages, boundaries);
-            _cache[fileId] = (file.Size, entry);
+            _cache[fileId] = (file.Size, file.Marks, entry);
             result[volumeNumber] = entry;
         }
 

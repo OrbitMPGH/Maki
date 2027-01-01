@@ -308,7 +308,8 @@ public class LibraryCompositionService(
 
         var since = DateTime.UtcNow - RequestResolvedWindow;
         var resolved = await source.AsNoTracking()
-            .Where(r => r.ResolvedAt != null && r.ResolvedAt >= since)
+            .Where(r => (r.Status == SeriesRequestStatus.Approved || r.Status == SeriesRequestStatus.Rejected) &&
+                        r.ResolvedAt != null && r.ResolvedAt >= since)
             .Select(r => new { r.Created, r.ResolvedAt })
             .ToListAsync(ct);
 

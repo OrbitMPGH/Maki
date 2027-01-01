@@ -45,6 +45,22 @@ export const ShowMore: Story = {
   },
 }
 
+const manyTitles = Array.from({ length: 40 }, (_, i) => ({
+  ...catalogueRails[0].items[i % catalogueRails[0].items.length],
+  providerId: `9${i}`,
+}))
+
+/** A full page of covers ends with the same button as the heading. */
+export const ShowAllUnderTheLastRow: Story = {
+  args: { rails: [{ ...catalogueRails[0], items: manyTitles }] },
+  play: async ({ args, canvas, userEvent }) => {
+    const buttons = await canvas.findAllByRole('button', { name: 'Show all' })
+    await expect(buttons).toHaveLength(2)
+    await userEvent.click(buttons[1])
+    await waitFor(() => expect(args.onShowMore).toHaveBeenCalledWith(expect.objectContaining({ key: 'popular' })))
+  },
+}
+
 export const OpenTitle: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const [card] = await canvas.findAllByRole('button', { name: /^View and add / })

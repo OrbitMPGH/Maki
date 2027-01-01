@@ -14,7 +14,6 @@ import {
   IconInfoCircle,
   IconRanking,
   IconTarget,
-  IconTrophy,
 } from '../../../lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useAchievements, useProgressSummary, useLeaderboard } from '../../../api/hooks'
@@ -27,11 +26,8 @@ import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatNumber } from '../../../format'
 import { useLabel } from '../../../i18n-context'
-import {
-  AchievementGrid,
-  closestToNextTier,
-  formatAchievementValue,
-} from '../AchievementGrid'
+import { badgeAmount, closestBadges } from '../badges'
+import { BadgesPanel } from '../BadgesPanel'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
 import { Callout } from '../../../components/ui/Callout'
@@ -88,13 +84,13 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
     if (!summary || !summary.enabled) return null
     const level = summary.level.level
     const xpToNext = Math.max(0, summary.level.levelSpan - summary.level.intoLevel)
-    const closest = achievements ? closestToNextTier(achievements) : null
+    const closest = achievements && closestBadges(achievements, 1)[0]
     const badge = closest?.name ?? ''
     const remaining = closest?.nextThreshold != null ? closest.nextThreshold - closest.value : 0
     // Marathoner grades on seconds: a raw count of seconds "to go" is not a plural quantity the way
     // a badge that grades on chapters or days is, so it gets the formatted duration instead.
     const remainingIsTimed = closest?.key === 'marathoner'
-    const remainingDuration = remainingIsTimed && closest ? formatAchievementValue(closest, remaining) : ''
+    const remainingDuration = remainingIsTimed ? badgeAmount(closest, remaining) : ''
 
     return (
       <>
@@ -154,11 +150,16 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
         </SimpleGrid>
         <Panel p="md" aria-hidden>
           <Skeleton h={12} w={72} mb="md" />
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm">
-            {Array.from({ length: 8 }, (_, i) => (
-              <Skeleton key={i} h={104} radius="lg" />
+          <div className="badge-near">
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} h={82} radius="md" />
             ))}
-          </SimpleGrid>
+          </div>
+          <div className="badge-grid">
+            {Array.from({ length: 10 }, (_, i) => (
+              <Skeleton key={i} h={186} radius="md" />
+            ))}
+          </div>
         </Panel>
       </>
     )
@@ -196,7 +197,6 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   const levelSpan = formatNumber(level.levelSpan)
   const streak = summary.currentStreak
   const best = summary.longestStreak
-  const total = formatNumber(summary.total)
 
   return (
     <>
@@ -318,19 +318,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
         )}
       </SimpleGrid>
 
-      {achievements && achievements.length > 0 && (
-        <Panel p="md">
-          <Group justify="space-between" align="baseline" className="panel-title-row">
-            <PanelTitle icon={IconTrophy}>
-              <Trans>Badges</Trans>
-            </PanelTitle>
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>All {total}</Trans>
-            </Text>
-          </Group>
-          <AchievementGrid achievements={achievements} />
-        </Panel>
-      )}
+      {achievements && achievements.length > 0 && <BadgesPanel achievements={achievements} />}
     </>
   )
 }

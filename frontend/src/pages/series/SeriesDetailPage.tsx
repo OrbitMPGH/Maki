@@ -1,11 +1,12 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Button, Tabs, VisuallyHidden } from '@mantine/core'
 import { useSeriesPageBundle } from '../../api/bundles'
 import { ApiError, isOfflineUnavailable } from '../../api/client'
 import { ErrorMessage } from '../../components/ErrorMessage'
 import type { HandedCover } from '../../components/series/HeroPoster'
+import { ChaptersOpening } from '../../components/series/ChaptersOpening'
 import { ReadBar, SwapText } from '../../components/series/ReadMove'
 import { SeriesHeroSkeleton } from '../../components/series/SeriesHero'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -15,7 +16,9 @@ import { TabStage } from '../../components/ui/TabStage'
 import { Thumb } from '../../components/ui/Thumb'
 import { IconArrowLeft, IconBook, IconSearch } from '../../lib/icons'
 import { useShownInline } from '../../lib/inlineErrors'
-import { handedCover } from '../../lib/pageTransition'
+import { useCoverTint } from '../../lib/coverTint'
+import { useScrollReturn } from '../../lib/navHistory'
+import { coverInAir, handedCover } from '../../lib/pageTransition'
 import { ChaptersTab } from './ChaptersTab'
 import { DetailsTab } from './DetailsTab'
 import { FilesTab } from './FilesTab'
@@ -26,6 +29,7 @@ import { useChaptersTab } from './useChaptersTab'
 import { useDetails } from './useDetails'
 import { useLucky } from './useLucky'
 import { useSeriesActions } from './useSeriesActions'
+import { useSeriesPaletteActions } from './useSeriesPaletteActions'
 import { useSeriesPage } from './useSeriesPage'
 import { useSeriesRating } from './useSeriesRating'
 import { useSeriesWindows } from './useSeriesWindows'
@@ -40,19 +44,34 @@ export default function SeriesDetailPage() {
 /**
  * Opened from a cover, the page is first drawn as its skeleton with that cover and title in it, which
  * takes a slow device a tenth of the whole page's time and gives the flying cover its place to land.
+ * Both are drawn in one element, which the page change is still fading in when the page replaces the skeleton.
  */
 function SeriesArrival({ id }: { id: string | undefined }) {
   const [handed] = useState(() => handedCover(id))
   const [whole, setWhole] = useState(!handed)
+  const [flying] = useState(() => coverInAir(id))
+  // A link to the chapters. Back has its own place, and a flying cover needs the top of the page to land on.
+  const [params] = useSearchParams()
+  const cameBack = useScrollReturn()
+  const [toChapters] = useState(() => params.get('tab') === 'chapters' && !cameBack && !flying)
+  useCoverTint(handed?.src, flying)
   // Asked here already, so the first draw doesn't hold the data back.
   useSeriesPageBundle(Number(id))
   useEffect(() => {
     if (handed) startTransition(() => setWhole(true))
   }, [handed])
-  return whole ? <SeriesDetailBody handed={handed} /> : <SeriesWaiting handed={handed} />
+  return (
+    <div>
+      {whole ? (
+        <SeriesDetailBody handed={handed} toChapters={toChapters} />
+      ) : (
+        <SeriesWaiting handed={handed} toChapters={toChapters} />
+      )}
+    </div>
+  )
 }
 
-function SeriesWaiting({ handed }: { handed: HandedCover | null }) {
+function SeriesWaiting({ handed, toChapters }: { handed: HandedCover | null; toChapters: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const tabRow = useMemo(
     () => ({
@@ -62,6 +81,13 @@ function SeriesWaiting({ handed }: { handed: HandedCover | null }) {
     }),
     [],
   )
+  if (toChapters) {
+    return (
+      <SurfaceFrame width="full" pageStyle="editorial" className="series-page" data-page-bar data-opening>
+        <ChaptersOpening title={handed?.title} cover={handed?.src} />
+      </SurfaceFrame>
+    )
+  }
   return (
     <SurfaceFrame width="full" pageStyle="editorial" className="series-page" data-page-bar>
       <div ref={box}>
@@ -74,14 +100,15 @@ function SeriesWaiting({ handed }: { handed: HandedCover | null }) {
   )
 }
 
-function SeriesDetailBody({ handed }: { handed: HandedCover | null }) {
+function SeriesDetailBody({ handed, toChapters }: { handed: HandedCover | null; toChapters: boolean }) {
   const { t } = useLingui()
   const page = useSeriesPage()
   const windows = useSeriesWindows()
   const rating = useSeriesRating(page)
   const actions = useSeriesActions(page, windows)
+  useSeriesPaletteActions(page.series, page.canEditMetadata)
   const details = useDetails(page)
-  const chapters = useChaptersTab(page, windows)
+  const chapters = useChaptersTab(page, windows, toChapters)
   const {
     seriesId,
     isLoading,
@@ -106,7 +133,7 @@ function SeriesDetailBody({ handed }: { handed: HandedCover | null }) {
   if (isLoading) {
     return (
         <>
-          <SeriesWaiting handed={handed} />
+          <SeriesWaiting handed={handed} toChapters={chapters.place.opening} />
           {luckyPill}
         </>
     )
@@ -166,8 +193,10 @@ function SeriesDetailBody({ handed }: { handed: HandedCover | null }) {
     )
   }
 
+  const { opening } = chapters.place
   return (
-    <SurfaceFrame width="full" pageStyle="editorial" className="series-page" data-page-bar>
+    <SurfaceFrame width="full" pageStyle="editorial" className="series-page" data-page-bar data-opening={opening || undefined}>
+      {opening && <ChaptersOpening title={series.displayTitle} cover={series.coverUrl} />}
       <Tabs
           ref={surface}
           className="series-detail-surface"
@@ -186,6 +215,7 @@ function SeriesDetailBody({ handed }: { handed: HandedCover | null }) {
             handed={handed}
             tabRow={tabRow}
             onShowChapter={chapters.place.showChapterInTable}
+            onShowMissing={chapters.place.showFilteredInTable}
         />
 
         <PageBar

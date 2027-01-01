@@ -24,12 +24,13 @@ import type { MessageDescriptor } from '@lingui/core'
 import {
   DISCOVER_SECTION_LABELS,
   HOME_SECTION_LABELS,
+  useRecommendationDetail,
   useRootFolders,
   useSeriesIdLookup,
   type RecommendationItem,
 } from '../../api/hooks'
+import type { RootFolder } from '../../api/types'
 import { errorText } from '../../api/errorText'
-import { currentFeedbackRevision, useMutateFeedback } from '../../api/recommendationFeedback'
 import { useSeriesRequests } from '../../api/requests'
 import {
   useAcknowledgeShortlistChange,
@@ -43,7 +44,9 @@ import { SortControl, type SortOption } from '../../components/ListControls'
 import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
+import { hideTitle, notForMe } from '../../components/discover/feedbackActions'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
+import { useAddToLibrary } from '../../components/discover/useAddToLibrary'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Menu } from '../../components/ui/Menu'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -58,9 +61,7 @@ import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { relativeTime } from '../../components/ui/time'
 import { useLabel } from '../../i18n-context'
 import { usePageState } from '../../lib/pageState'
-import { forget, useLastExit, willLeave } from '../../lib/reflow'
-import { notifications } from '../../lib/toast'
-import { randomUUID } from '../../lib/uuid'
+import { useLastExit } from '../../lib/reflow'
 import { Callout } from '../../components/ui/Callout'
 import { Tooltip } from '../../components/ui/Tooltip'
 
@@ -152,7 +153,6 @@ function ShortlistRow({
   const removeWithUndo = useRemoveWithUndo()
   const acknowledge = useAcknowledgeShortlistChange()
   const updateNote = useUpdateShortlistNote()
-  const feedback = useMutateFeedback()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const cancelled = useRef(false)
@@ -177,24 +177,7 @@ function ShortlistRow({
     if (draft.trim() !== (note ?? '').trim()) updateNote.mutate({ id: entry.mangaBakaId, note: draft })
   }
 
-  const leave = async (action: 'dislike' | 'hide') => {
-    const listed = [`shortlist:${feedbackId}`, `title:${feedbackId}`]
-    willLeave(...listed)
-    try {
-      const expectedRevision = await currentFeedbackRevision(queryClient, feedbackId)
-      await feedback.mutateAsync({ id: feedbackId, action, expectedRevision, clientMutationId: randomUUID() })
-      notifications.show({
-        message:
-          action === 'dislike'
-            ? t`Thumbs down. ${title} is out of your recommendations and left your shortlist.`
-            : t`${title} is hidden from your recommendations and left your shortlist.`,
-      })
-    } catch (error) {
-      forget(...listed)
-      const reason = errorText(error)
-      notifications.show({ color: 'var(--danger)', message: t`Could not update feedback: ${reason}` })
-    }
-  }
+  const leaving = { id: feedbackId, title, cover: item?.thumbUrl ?? item?.coverUrl }
 
   const change = statusChange ? seriesStatusVisual(statusChange.to) : null
   const totalChapters = item?.totalChapters ?? null
@@ -395,10 +378,10 @@ function ShortlistRow({
                 <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => (editAfterMenu.current = true)}>
                   <Trans>Edit note</Trans>
                 </Menu.Item>
-                <Menu.Item leftSection={<IconThumbDown size={16} />} onClick={() => void leave('dislike')}>
+                <Menu.Item leftSection={<IconThumbDown size={16} />} onClick={() => notForMe(queryClient, leaving)}>
                   <Trans>Not for me</Trans>
                 </Menu.Item>
-                <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => void leave('hide')}>
+                <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => hideTitle(queryClient, leaving)}>
                   <Trans>Hide this title</Trans>
                 </Menu.Item>
                 <Menu.Divider />
@@ -514,19 +497,84 @@ function ShortlistSkeleton() {
 
 /** Discover's fourth tab: titles kept for later, with what changed since they were saved. */
 export function ShortlistTab() {
+  const { data: rootFolders } = useRootFolders()
+  const seriesIdFor = useSeriesIdLookup()
+  const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
+  const [preview, setPreview] = useState<ShortlistEntry | null>(null)
+  // Beside the list, not in it: adding the last title or passing on it empties the list under them.
+  return (
+    <>
+      <ShortlistList onOpen={setDetailItem} onPreview={setPreview} />
+      <DiscoverDetailModal
+        item={detailItem}
+        inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
+        rootFolders={rootFolders}
+        onClose={() => setDetailItem(null)}
+      />
+      {preview?.item && (
+        <ShortlistPreview
+          item={preview.item}
+          type={preview.type}
+          inLibrarySeriesId={seriesIdFor(preview.item)}
+          rootFolders={rootFolders}
+          onClose={() => setPreview(null)}
+          onOpen={setDetailItem}
+        />
+      )}
+    </>
+  )
+}
+
+function ShortlistPreview({
+  item,
+  type,
+  inLibrarySeriesId,
+  rootFolders,
+  onClose,
+  onOpen,
+}: {
+  item: RecommendationItem
+  type: string | null
+  inLibrarySeriesId: number | null
+  rootFolders: RootFolder[] | undefined
+  onClose: () => void
+  onOpen: (item: RecommendationItem) => void
+}) {
+  const { data: detail } = useRecommendationDetail(item.providerId, true)
+  const add = useAddToLibrary(item, detail, { inLibrarySeriesId, rootFolders })
+  return (
+    <SeriesPreviewReader
+      providerId={item.providerId}
+      title={item.title}
+      coverUrl={heroCoverUrl(item)}
+      seriesType={type}
+      onClose={onClose}
+      onBackToSeries={() => {
+        onOpen(item)
+        onClose()
+      }}
+      add={add}
+      shortlistSource={null}
+      onLeave={onClose}
+    />
+  )
+}
+
+function ShortlistList({
+  onOpen,
+  onPreview,
+}: {
+  onOpen: (item: RecommendationItem) => void
+  onPreview: (entry: ShortlistEntry) => void
+}) {
   const { t, i18n } = useLingui()
   const { can } = useAuth()
   const canAdd = can('AddSeries')
   const { data, isPending, isError, error, refetch } = useShortlist()
   const entries = data?.entries
   const { data: requests } = useSeriesRequests('all', !canAdd)
-  const { data: rootFolders } = useRootFolders()
-  const seriesIdFor = useSeriesIdLookup()
   const [filter, setFilter] = usePageState<Filter>('shortlist:filter', 'all')
   const [sort, setSort] = usePageState<Sort>('shortlist:sort', 'recent')
-  const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
-  const [preview, setPreview] = useState<ShortlistEntry | null>(null)
-  const previewItem = preview?.item ?? null
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = useLastExit(entries?.length ?? 0)
 
@@ -622,8 +670,8 @@ export function ShortlistTab() {
     entry: e,
     canAdd,
     requested: e.item != null && requestedIds.has(e.item.providerId),
-    onOpen: setDetailItem,
-    onPreview: setPreview,
+    onOpen,
+    onPreview,
   })
 
   return (
@@ -702,26 +750,6 @@ export function ShortlistTab() {
             <Trans>Show the oldest</Trans>
           </Button>
         </div>
-      )}
-
-      <DiscoverDetailModal
-        item={detailItem}
-        inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
-        rootFolders={rootFolders}
-        onClose={() => setDetailItem(null)}
-      />
-      {previewItem && (
-        <SeriesPreviewReader
-          providerId={previewItem.providerId}
-          title={previewItem.title}
-          coverUrl={heroCoverUrl(previewItem)}
-          seriesType={preview?.type ?? null}
-          onClose={() => setPreview(null)}
-          onBackToSeries={() => {
-            setDetailItem(previewItem)
-            setPreview(null)
-          }}
-        />
       )}
     </Stack>
   )

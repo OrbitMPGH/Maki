@@ -7,6 +7,7 @@ using Maki.Core.Quality;
 using Maki.Core.Tests;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -19,8 +20,11 @@ public sealed partial class PageConversionPreviewTests : IDisposable
 
     public void Dispose() => _world.Dispose();
 
-    private PageConversionPreviewService Service() =>
-        new(_world.Db.NewContext(), _world.Paths, NullLogger<PageConversionPreviewService>.Instance);
+    private PageConversionPreviewService Service(IMemoryCache? cache = null, Action? onQualifyMiss = null) =>
+        new(_world.Db.NewContext(), _world.Paths, NullLogger<PageConversionPreviewService>.Instance, cache)
+        {
+            OnQualifyMiss = onQualifyMiss
+        };
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> GreyCache = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> ColourCache = new();
@@ -420,5 +424,124 @@ public sealed partial class PageConversionPreviewTests : IDisposable
         var sample = await Service().SampleAsync(fileId, CancellationToken.None);
 
         Assert.Equal(("custom", 3, 9), (sample!.Reason, sample.Page, sample.PageCount));
+    }
+
+    [Fact]
+    public async Task Samples_hit_cache_and_invalidate_on_file_mtime_or_size_change()
+    {
+        var manga = AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        var manhwaId = AddSeries("Strip", SeriesTypes.Manhwa);
+        AddFile(manhwaId, "Strip", 1, QualityTier.Aggregator, Colour);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var probes = 0;
+
+        var first = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        var coldProbes = probes;
+        Assert.True(coldProbes > 0);
+
+        // Repeat call hits the cached sample list with zero archive probes.
+        var second = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        Assert.Equal(first, second);
+        Assert.Equal(coldProbes, probes);
+
+        // Touching a chosen file's mtime invalidates the cached sample list and re-probes only that changed archive.
+        File.SetLastWriteTimeUtc(manga.Path, DateTime.UtcNow.AddMinutes(-5));
+        var afterTouch = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        Assert.Equal(first, afterTouch);
+        Assert.Equal(coldProbes + 1, probes);
+
+        // Adding another series changes the library fingerprint, but unchanged archives hit the qualification cache.
+        var extraId = AddSeries("Extra", SeriesTypes.Manga);
+        AddFile(extraId, "Extra", 1, QualityTier.Aggregator, Grey);
+        var beforeAddProbes = probes;
+        var afterAdd = await Service(cache, () => Interlocked.Increment(ref probes)).SamplesAsync(CancellationToken.None);
+        Assert.Equal(first.Count, afterAdd.Count);
+        Assert.Equal(beforeAddProbes, probes);
+    }
+
+    [Fact]
+    public async Task Concurrent_samples_requests_single_flight_cold_probing()
+    {
+        AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probes = 0;
+
+        var firstTask = Task.Run(() => Service(cache, () =>
+        {
+            Interlocked.Increment(ref probes);
+            entered.TrySetResult();
+            release.Task.GetAwaiter().GetResult();
+        }).SamplesAsync(CancellationToken.None));
+
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var secondTask = Task.Run(() => Service(cache, () => Interlocked.Increment(ref probes))
+            .SamplesAsync(CancellationToken.None));
+        await Task.Delay(50);
+        release.SetResult();
+
+        var results = await Task.WhenAll(firstTask, secondTask);
+        Assert.Equal(results[0], results[1]);
+        Assert.Equal(1, probes);
+    }
+
+    [Fact]
+    public async Task Samples_recover_immediately_after_transient_io_failure()
+    {
+        var manga = AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+
+        // Simulate a transient storage outage by moving the archive aside so probing cannot read it.
+        var tempPath = manga.Path + ".offline";
+        File.Move(manga.Path, tempPath);
+        try
+        {
+            var duringOutage = await Service(cache).SamplesAsync(CancellationToken.None);
+            Assert.Empty(duringOutage);
+        }
+        finally
+        {
+            File.Move(tempPath, manga.Path);
+        }
+
+        // Recovery must be immediate without waiting for the 5-minute TTL.
+        var recovered = await Service(cache).SamplesAsync(CancellationToken.None);
+        var sample = Assert.Single(recovered);
+        Assert.Equal(manga.FileId, sample.FileId);
+
+        // Also cover locked-file IOException recovery on Windows/POSIX without caching the failure.
+        using var cache2 = new MemoryCache(new MemoryCacheOptions());
+        using (var exclusive = new FileStream(manga.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var duringLock = await Service(cache2).SamplesAsync(CancellationToken.None);
+            Assert.Empty(duringLock);
+        }
+
+        var afterUnlock = await Service(cache2).SamplesAsync(CancellationToken.None);
+        Assert.Single(afterUnlock, s => s.FileId == manga.FileId);
+    }
+
+    [Fact]
+    public async Task Samples_fingerprint_tracks_chapter_link_and_pending_import_state()
+    {
+        var manga = AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        using (var db = _world.Db.NewContext())
+        {
+            db.Series.Single(s => s.Id == _world.SeriesId).PendingImportLink = PendingImportLink.Link;
+            db.SaveChanges();
+        }
+
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        Assert.Empty(await Service(cache).SamplesAsync(CancellationToken.None));
+
+        using (var db = _world.Db.NewContext())
+        {
+            db.Series.Single(s => s.Id == _world.SeriesId).PendingImportLink = PendingImportLink.None;
+            db.SaveChanges();
+        }
+
+        var ready = await Service(cache).SamplesAsync(CancellationToken.None);
+        Assert.Single(ready, s => s.FileId == manga.FileId);
     }
 }

@@ -113,7 +113,30 @@ public sealed class ShortlistCleanupTests : IDisposable
             default, deferSourceMatching: true, incognito: incognito, attributedUserId: adder);
 
         Assert.Null(result.Error);
+        Assert.Equal(Canonical, result.ShortlistEntry?.MangaBakaId);
         Assert.Equal([(other, Canonical)], Entries());
+    }
+
+    [Fact]
+    public async Task An_add_sent_twice_answers_with_the_same_entry()
+    {
+        var adder = _db.SeedUser("adder", MakiPermission.AddSeries);
+        Store(adder, Canonical);
+        var mutation = Guid.NewGuid();
+        async Task<SeriesCreationResult> AddAsync()
+        {
+            using var db = _db.NewContext(adder);
+            return await Creation(db).CreateAsync(Canonical.ToString(), _rootFolderId, monitored: false, null,
+                default, deferSourceMatching: true, attributedUserId: adder, clientMutationId: mutation);
+        }
+
+        var first = await AddAsync();
+        var again = await AddAsync();
+
+        Assert.True(again.Replayed);
+        Assert.Equal(first.Series!.Id, again.Series!.Id);
+        Assert.NotNull(again.ShortlistEntry);
+        Assert.Equal(first.ShortlistEntry, again.ShortlistEntry);
     }
 
     [Fact]

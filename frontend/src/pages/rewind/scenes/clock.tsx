@@ -5,8 +5,8 @@ import { formatNumber, formatPercent } from '../../../format'
 import { IconGripVertical } from '../../../lib/icons'
 import { camMix, camOf } from '../flight/camera'
 import type { Camera } from '../flight/camera'
-import { INOUT, SPRING, TAU, clamp, inverse, mix, mixRgb, smooth, table } from '../flight/math'
-import type { Place } from '../flight/pieces'
+import { INOUT, SPRING, TAU, clamp, inverse, mix, mixRgb, rnd, smooth, table } from '../flight/math'
+import type { Place, Way } from '../flight/pieces'
 import { C0, DIM, E0, F, INK, RZ, X, Y, Z, paint, set } from '../flight/pieces'
 import type { Rings } from '../rings'
 import { ringsOf, upright } from '../rings'
@@ -16,6 +16,7 @@ import { chaptersText, hourText } from '../texts'
 import { useUi } from '../ui'
 import { chaptersBefore } from '../year'
 import { Column, Figure, Heading, Say, Title } from '../words'
+import { fromAfar } from './year'
 
 /** The clock, and the same hours unrolled into bars with the night on one side. */
 
@@ -317,6 +318,24 @@ export function hoursStop(sc: Scene): StopDef {
   const peakTime = hourText(year.peakHour)
   const night = ix.extra(sc, EXTRA.night)
   const isNight = (i: number) => year.pieces[i].hr < year.seam
+  // A month has no clock before this: the covers come off the wall one hour after the other and turn into bars.
+  const fromWall: Way | null =
+    year.month === null
+      ? null
+      : {
+          ms: 2700,
+          camA: {},
+          before: fromAfar(sc),
+          len: (i) => (i < all ? 0.4 : 0.26),
+          delay: (i) => clamp((year.pieces[i].hr / 24) * 0.8 + 0.2 * rnd(i), 0, 1) * 0.8,
+          big: (i) => (i === night ? 0.5 : 0.3 * rnd(i)),
+          arc: (i) => 160 * rnd(i + 3),
+          to: () => ({ z: -300, o: 0 }),
+          gone: 0.08,
+          wipe: 'dawn',
+          wipeAt: [0.5, 0.78],
+          text: [0.81, 0.18, 0.03],
+        }
   const move = (to: number) => {
     const hour = clamp(Math.round(to), range[0], range[1])
     if (hour === ui.state.seam) return
@@ -386,7 +405,7 @@ export function hoursStop(sc: Scene): StopDef {
         at: 0.5,
       },
     ],
-    way: {
+    way: fromWall ?? {
       ms: 2100,
       len: (i) => (i < all ? 0.3 : i === night ? 0.2 : 0.12),
       big: (i) => (i === night ? 0.95 : 0),

@@ -1,4 +1,4 @@
-import { ActionIcon, Anchor, Button, Collapse, Group, Skeleton, Stack, Switch, Text } from '@mantine/core'
+import { Anchor, Button, Collapse, Group, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -63,16 +63,23 @@ const CATEGORY_ICON: Record<string, Icon> = {
   job: IconClockPlay,
 }
 
-/** The crossed-out eye at the end of a row. The first choice is the ordinary one, so it has the tick. */
+/** Hide at the end of a row. The first choice is the ordinary one, so it has the tick. */
 export function HideMenu({ onHide }: { onHide: (how: HideFor) => void }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   return (
     <Menu position="bottom-end" withinPortal sheetTitle={t`Hide this problem`}>
       <Menu.Target>
-        <ActionIcon variant="default" size={30} className="health-hide" aria-label={t`Hide this problem`} data-tip={t`Hide`}>
-          <IconEyeOff size={16} />
-        </ActionIcon>
+        <Button
+          size="xs"
+          variant="subtle"
+          color="var(--ink-3)"
+          className="health-hide"
+          leftSection={<IconEyeOff size={16} />}
+          aria-label={t`Hide this problem`}
+        >
+          <Trans>Hide</Trans>
+        </Button>
       </Menu.Target>
       <Menu.Dropdown>
         {(Object.keys(HIDE_LABEL) as HideFor[]).map((how) => (

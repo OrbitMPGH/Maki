@@ -5,6 +5,8 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Metadata.MangaBaka;
+using Maki.Metadata.Tests;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -45,9 +47,23 @@ public sealed class RewindServiceTests : IDisposable
         }
     }
 
-    private RewindService Service(DateTime? now = null, MakiDbContext? db = null) => new(
+    private sealed class Caller(IReadOnlySet<int>? folders) : ICurrentUser
+    {
+        public bool IsAuthenticated => true;
+        public int UserId => Reader;
+        public string UserName => "reader";
+        public MakiPermission Permissions => MakiPermission.None;
+        public bool AllRootFolders => folders is null;
+        public IReadOnlySet<int> RootFolderIds => folders ?? new HashSet<int>();
+        public string MaxContentRating => "pornographic";
+    }
+
+    /// <param name="folders">The root folders the caller may see, or null for all of them.</param>
+    private RewindService Service(DateTime? now = null, MakiDbContext? db = null, IReadOnlySet<int>? folders = null,
+        MangaBakaLocalStore? catalogue = null) => new(
         db ?? _db.NewContext(Reader), _settings,
-        new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance),
+        catalogue ?? new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance),
+        new Caller(folders),
         new StoppedClock(new DateTimeOffset(now ?? Christmas)));
 
     private Task<RewindDto> YearAsync(int year = 2026, DateTime? now = null) =>
@@ -182,6 +198,76 @@ public sealed class RewindServiceTests : IDisposable
         Assert.Equal(["Drama"], series.Genres);
         Assert.Null(series.Left);
         Assert.Null(series.Mature);
+    }
+
+    private void Removed(string key, DateTime at, string payload) =>
+        Read(null, at, type: StatsEventType.SeriesRemoved, key: key, title: "Gone", userId: null, payload: payload);
+
+    [Fact]
+    public async Task A_removed_series_keeps_the_cover_and_genres_its_removal_saved()
+    {
+        Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
+        Removed("mb:7", Utc(6, 1), """{"providerId":"7","coverUrl":"https://covers/old","genres":["Action"],"rootFolderId":1}""");
+        // Removed, added and removed again: the last time counts.
+        Removed("mb:7", Utc(8, 1), """{"providerId":"7","coverUrl":"https://covers/raw","genres":["Drama","Comedy"],"rootFolderId":1}""");
+
+        var series = Assert.Single((await YearAsync()).Series);
+
+        Assert.Null(series.SeriesId);
+        Assert.Equal("https://covers/raw", series.CoverUrl);
+        Assert.Equal(["Drama", "Comedy"], series.Genres);
+    }
+
+    [Fact]
+    public async Task A_removed_series_takes_the_small_cover_when_the_catalogue_has_it()
+    {
+        using var dump = new DumpDbBuilder();
+        dump.AddSeries(7, "Gone");
+        using (var conn = new SqliteConnection($"Data Source={dump.Path};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE series SET cover_x250_x2 = 'https://covers/small'";
+            cmd.ExecuteNonQuery();
+        }
+
+        Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
+        Removed("mb:7", Utc(6, 1), """{"providerId":"7","coverUrl":"https://covers/raw","rootFolderId":1}""");
+        var catalogue = new MangaBakaLocalStore(
+            new MangaBakaDumpOptions(dump.Path, ""), NullLogger<MangaBakaLocalStore>.Instance);
+
+        var year = await Service(catalogue: catalogue).GetAsync(Reader, 2026, 0, CancellationToken.None);
+
+        Assert.Equal("https://covers/small", Assert.Single(year.Series).CoverUrl);
+    }
+
+    [Theory]
+    [InlineData(1, "https://covers/raw", new[] { "Drama" })]
+    [InlineData(2, null, new string[0])]
+    public async Task A_removed_series_shows_more_than_its_title_only_to_those_who_could_see_its_folder(
+        int folder, string? cover, string[] genres)
+    {
+        Read(null, Utc(5, 1), key: "mb:7", title: "Gone");
+        Removed("mb:7", Utc(6, 1), $$"""{"providerId":"7","coverUrl":"https://covers/raw","genres":["Drama"],"rootFolderId":{{folder}}}""");
+
+        var year = await Service(folders: new HashSet<int> { 1 }).GetAsync(Reader, 2026, 0, CancellationToken.None);
+
+        var series = Assert.Single(year.Series);
+        Assert.Equal(cover, series.CoverUrl);
+        Assert.Equal(genres, series.Genres);
+    }
+
+    [Fact]
+    public async Task A_series_added_again_where_the_caller_cannot_see_it_gets_no_cover_from_its_removal()
+    {
+        var id = _db.SeedSeries("Hidden");
+        Read(id, Utc(4, 1), key: "mb:7", title: "Hidden");
+        Removed("mb:7", Utc(3, 1), """{"providerId":"7","coverUrl":"https://covers/raw"}""");
+
+        var year = await Service(db: _db.NewContext(Reader, allRootFolders: false), folders: new HashSet<int>())
+            .GetAsync(Reader, 2026, 0, CancellationToken.None);
+
+        Assert.Null(Assert.Single(year.Series).CoverUrl);
     }
 
     [Fact]
@@ -395,5 +481,167 @@ public sealed class RewindServiceTests : IDisposable
         _settings.Values[(Reader, SettingKeys.UiRewind)] = "{nonsense";
 
         Assert.Equal(new RewindCardDto(true, 2026, false, null), await Service().CardAsync(Reader, 0, CancellationToken.None));
+    }
+
+    private Task<RewindDto> MonthAsync(int month, int year = 2026, DateTime? now = null) =>
+        Service(now).GetAsync(Reader, year, 0, CancellationToken.None, month);
+
+    [Fact]
+    public async Task A_month_holds_its_own_reads_and_days()
+    {
+        var a = _db.SeedSeries("A");
+        var b = _db.SeedSeries("B");
+        Read(a, Utc(10, 31, 23, 59));
+        Read(a, Utc(11, 1));
+        Read(b, Utc(11, 30, 23, 59), 3);
+        Read(b, Utc(12, 1));
+
+        var month = await MonthAsync(11);
+
+        Assert.Equal(11, month.Month);
+        Assert.Equal(new DateOnly(2026, 11, 1), month.FirstDay);
+        Assert.Equal(new DateOnly(2026, 11, 30), month.LastDay);
+        Assert.Equal(4, month.Chapters);
+        Assert.Equal([0, 29], month.Reads.Select(r => r[1]));
+        Assert.Equal([false, true], month.Series.Select(s => s.Started));
+        Assert.Null((await YearAsync()).Month);
+    }
+
+    [Fact]
+    public async Task A_running_month_ends_today()
+    {
+        var a = _db.SeedSeries("A");
+        Read(a, Utc(11, 5));
+        Read(a, Utc(12, 5));
+
+        Assert.Equal(new DateOnly(2026, 12, 27), (await MonthAsync(12)).LastDay);
+    }
+
+    /// <summary>Enough for a Rewind: ten chapters on three days.</summary>
+    private void Month(int seriesId, int month, int year = 2026, int chapters = 10)
+    {
+        Read(seriesId, Utc(month, 3, year: year), chapters - 2);
+        Read(seriesId, Utc(month, 4, year: year));
+        Read(seriesId, Utc(month, 5, year: year));
+    }
+
+    private int Covered(string title) => _db.SeedSeries(title, configure: s => s.CoverPath = "cover.jpg");
+
+    private async Task<List<string>> ShelfAsync(DateTime? now = null) =>
+        [.. (await Service(now).ShelfAsync(Reader, 0, own: true, CancellationToken.None))
+            .Select(c => c.Month == null ? $"{c.Year}" : $"{c.Year}-{c.Month}")];
+
+    [Fact]
+    public async Task The_shelf_has_this_year_then_finished_months_then_the_years_before()
+    {
+        var a = Covered("A");
+        Month(a, 2, 2025);
+        Month(a, 10);
+        Month(a, 11);
+        Month(a, 12);
+
+        Assert.Equal(["2026", "2026-11", "2026-10", "2025-2", "2025"], await ShelfAsync());
+        // On the 1st the month that ended is there. The new year has nothing to play yet.
+        Assert.Equal(["2026-12", "2026-11", "2026-10", "2025-2", "2026", "2025"], await ShelfAsync(Utc(1, 1, year: 2027)));
+    }
+
+    [Fact]
+    public async Task The_shelf_holds_twelve_months()
+    {
+        var a = Covered("A");
+        for (var month = 1; month <= 12; month++)
+        {
+            Month(a, month, 2025);
+        }
+
+        Month(a, 1);
+        Month(a, 2);
+
+        var shelf = await ShelfAsync();
+        Assert.Equal(12, shelf.Count(c => c.Contains('-')));
+        Assert.Contains("2025-3", shelf);
+        Assert.DoesNotContain("2025-2", shelf);
+    }
+
+    [Fact]
+    public async Task A_month_needs_three_days_and_ten_chapters()
+    {
+        var a = Covered("A");
+        Read(a, Utc(9, 1), 30);
+        Read(a, Utc(9, 2), 30);
+        Month(a, 10, chapters: 9);
+        Month(a, 11);
+
+        Assert.Equal(["2026", "2026-11"], await ShelfAsync());
+    }
+
+    [Fact]
+    public async Task The_shelf_follows_the_readers_own_days()
+    {
+        _settings.Values[(Reader, SettingKeys.UserTimeZone)] = "Pacific/Kiritimati";
+        var a = Covered("A");
+        Month(a, 11);
+        // Already 1 December there, still 30 November in UTC.
+        Read(a, Utc(11, 30, 12), 40);
+
+        var november = (await Service(Utc(11, 30, 12)).ShelfAsync(Reader, 0, own: true, CancellationToken.None)).Single(c => c.Month == 11);
+
+        Assert.Equal(10, november.Chapters);
+    }
+
+    [Fact]
+    public async Task A_card_shows_the_four_most_read_covers_there_are()
+    {
+        var ids = Enumerable.Range(1, 6).Select(i => Covered($"S{i}")).ToList();
+        var bare = _db.SeedSeries("No cover");
+        Month(bare, 11, chapters: 50);
+        for (var i = 0; i < ids.Count; i++)
+        {
+            Read(ids[i], Utc(11, 10 + i), i + 1);
+        }
+
+        var card = (await Service().ShelfAsync(Reader, 0, own: true, CancellationToken.None)).Single(c => c.Month == 11);
+
+        Assert.Equal(71, card.Chapters);
+        Assert.Equal(new[] { ids[5], ids[4], ids[3], ids[2] }.Select(id => $"/api/v1/mediacover/{id}/cover.jpg"),
+            card.Covers.Select(c => c.Split('?', '#')[0]));
+        // Somebody without the folder gets the card and no picture.
+        var blind = await Service(db: _db.NewContext(Reader, allRootFolders: false)).ShelfAsync(Reader, 0, own: true, CancellationToken.None);
+        Assert.Empty(blind.Single(c => c.Month == 11).Covers);
+    }
+
+    [Fact]
+    public async Task Incognito_reads_do_not_make_a_card()
+    {
+        Month(_db.SeedSeries("Secret", configure: s => s.Incognito = IncognitoMode.Full), 11);
+
+        Assert.Empty(await ShelfAsync());
+    }
+
+    [Fact]
+    public async Task A_finished_card_is_new_until_it_was_played_and_only_to_its_reader()
+    {
+        var a = Covered("A");
+        Month(a, 10);
+        Month(a, 11);
+        Month(a, 5, 2025);
+
+        async Task<List<string>> New(bool own = true) =>
+            [.. (await Service().ShelfAsync(Reader, 0, own, CancellationToken.None))
+                .Where(c => c.New).Select(c => c.Month == null ? $"{c.Year}" : $"{c.Year}-{c.Month}")];
+
+        // The running year is never new.
+        Assert.Equal(["2026-11", "2026-10", "2025-5", "2025"], await New());
+
+        await Service().SavePlayedAsync(Reader, 2026, 11, 0, CancellationToken.None);
+        await Service().SavePlayedAsync(Reader, 2026, 11, 0, CancellationToken.None);
+        await Service().SavePlayedAsync(Reader, 2025, null, 0, CancellationToken.None);
+        // Not over yet, so it is still new when it is.
+        await Service().SavePlayedAsync(Reader, 2026, 12, 0, CancellationToken.None);
+        await Service().SavePlayedAsync(Reader, 2026, null, 0, CancellationToken.None);
+
+        Assert.Equal("2025,2026-11", _settings.Values[(Reader, SettingKeys.UiRewindPlayed)]);
+        Assert.Equal(["2026-10", "2025-5"], await New());
+        Assert.Empty(await New(own: false));
     }
 }

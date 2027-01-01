@@ -1,3 +1,4 @@
+import '../../styles/reader'
 import { Button, Group } from '@mantine/core'
 import { IconAlertTriangle, IconArrowLeft, IconArrowRight, IconCircleCheck, IconNote } from '../../lib/icons'
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
@@ -14,8 +15,11 @@ import { useCoverColour } from '../../lib/coverTint'
 import ChapterEndDownloads from './ChapterEndDownloads'
 import ChapterEndOutlook from './ChapterEndOutlook'
 import ChapterEndRating from './ChapterEndRating'
-import { activeDownloads, caughtUpHere, seriesFinishedHere, seriesSecondsLeft, skippedChapters } from './endScreen'
+import ChapterEndSitting from './ChapterEndSitting'
+import { activeDownloads, caughtUpHere, seriesFinishedHere, seriesSecondsLeft } from './endScreen'
+import { useNextStop, useOwnNextStop } from './useNextStop'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { inSitting, useSitting } from '../../lib/sitting'
 
 /**
  * Every chapter the reader kept is read and the series has ended, and only chapters the reader switched
@@ -174,8 +178,15 @@ export default function ChapterEnd({
   // manifest stays as it was when the chapter opened; this overlays what has moved since.
   const { data: ending } = useReaderEnding(manifest.seriesId, manifest.chapterId)
   const live = ending ?? manifest
-  const { seriesChapterCount, nextChapterId, nextChapterNumber } = live
-  const nextChapterLabel = live.nextChapterLabel ? serverChapterLabel(live.nextChapterLabel) : live.nextChapterLabel
+  const { seriesChapterCount } = live
+  const next = useNextStop(manifest, ending)
+  const own = useOwnNextStop(manifest, ending)
+  const { sitting } = useSitting()
+  // In a sitting the next series takes the next chapter's place, and so does the end of the list. All that
+  // is said about the finished chapter goes by its own series.
+  const planned = inSitting(sitting, manifest.chapterId) && (next === null || !next.sameSeries)
+  const nextCover = planned && next ? next.coverUrl : null
+  const nextChapterLabel = next?.label ? serverChapterLabel(next.label) : null
   const chapterLabel = serverChapterLabel(manifest.label)
   // The ending's read count already includes this chapter once its completing write has landed.
   const readCount = Math.min(
@@ -184,9 +195,9 @@ export default function ChapterEnd({
   )
   const unread = Math.max(0, seriesChapterCount - readCount)
   const pending = Math.max(0, live.seriesWantedCount - seriesChapterCount)
-  const gap = skippedChapters(manifest.number, nextChapterNumber, live.passedOverOnDisk)
+  const gap = next?.skips ?? null
   const [gapFrom, gapTo] = gap ?? [0, 0]
-  const hasNext = nextChapterId != null
+  const hasNext = (planned ? own : next) !== null
   const finished = seriesFinishedHere(manifest, ending, readingCounted)
   const askRating = finished && ending != null && ending.rating == null && !ending.rateHintDismissed
   // Once asked, the line stays: rating refetches the ending with a rating, and the answer it shows
@@ -215,7 +226,7 @@ export default function ChapterEnd({
     if (active instanceof HTMLElement && root.current?.contains(active)) active.blur()
   }, [leaving])
 
-  const tint = useCoverColour(manifest.seriesCoverUrl)
+  const tint = useCoverColour(nextCover ?? manifest.seriesCoverUrl)
 
   return (
     <div
@@ -230,11 +241,12 @@ export default function ChapterEnd({
       <div className="reader-end-body">
         <div className="reader-end-top">
           <div className="reader-end-finished">
-            {manifest.seriesCoverUrl && (
+            {/* One picture: with another series next, that one's cover stands beside its name below. */}
+            {manifest.seriesCoverUrl && !nextCover && (
               <img className="reader-end-cover" src={manifest.seriesCoverUrl} alt="" />
             )}
             <div className="reader-end-heading">
-              {!hasNext && (
+              {!hasNext && !(planned && !next && !finished && unread === 0 && sitting?.whole) && (
                 <span className="reader-end-eyebrow">
                   {finished ? (
                     <Trans>You finished the series</Trans>
@@ -271,7 +283,7 @@ export default function ChapterEnd({
           {finished ? (askRating || askedRating) && <ChapterEndRating seriesId={manifest.seriesId} soFar={ending?.provisionalRating ?? null} /> : ratingPrompt}
         </div>
 
-        {hasNext ? (
+        {next && !planned ? (
           <div className="reader-end-next">
             <span className="reader-end-next-label">{nextChapterLabel}</span>
             {gap && (
@@ -289,7 +301,7 @@ export default function ChapterEnd({
               </span>
             )}
             <Group gap="xs" mt="md">
-              <Button onClick={() => onNext(nextChapterId)} rightSection={<IconArrowRight size={16} />}>
+              <Button onClick={() => onNext(next.chapterId)} rightSection={<IconArrowRight size={16} />}>
                 {nextChapterLabel ? <Trans>Read {nextChapterLabel}</Trans> : <Trans>Next chapter</Trans>}
               </Button>
               {gap && (
@@ -315,8 +327,8 @@ export default function ChapterEnd({
               )}
             </span>
           </div>
-        ) : (
-          <div className="reader-end-next">
+        ) : hasNext ? null : (
+          <div className={planned ? 'reader-end-own' : 'reader-end-next'}>
             {downloading ? (
               <ChapterEndDownloads items={queue.data?.items ?? []} />
             ) : (
@@ -345,15 +357,29 @@ export default function ChapterEnd({
             {!downloading && unread === 0 && pending === 0 && ending?.leftOutToComplete != null && (
               <ChapterEndComplete seriesId={manifest.seriesId} leftOut={ending.leftOutToComplete} />
             )}
-            <Group gap="xs" mt="md">
-              <Button component={Link} to={`/series/${manifest.seriesId}`} leftSection={<IconArrowLeft size={16} />}>
-                <Trans>Back to series</Trans>
-              </Button>
-              <Button variant="subtle" color="gray" className="reader-end-quiet" onClick={onStay}>
-                <Trans>Stay here</Trans>
-              </Button>
-            </Group>
+            {!planned && (
+              <Group gap="xs" mt="md">
+                <Button component={Link} to={`/series/${manifest.seriesId}`} leftSection={<IconArrowLeft size={16} />}>
+                  <Trans>Back to series</Trans>
+                </Button>
+                <Button variant="subtle" color="gray" className="reader-end-quiet" onClick={onStay}>
+                  <Trans>Stay here</Trans>
+                </Button>
+              </Group>
+            )}
           </div>
+        )}
+        {planned && (
+          <ChapterEndSitting
+            seriesTitle={manifest.seriesTitle}
+            next={next}
+            own={own}
+            rtl={rtl}
+            early={early}
+            leaving={leaving}
+            onNext={onNext}
+            onStay={onStay}
+          />
         )}
 
         <ChapterEndNotes chapterId={manifest.chapterId} noteCount={manifest.noteCount ?? 0} onOpenNotes={onOpenNotes} />

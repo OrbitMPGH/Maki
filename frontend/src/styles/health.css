@@ -50,10 +50,57 @@
 }
 /* Two in a row leave some states no room beside their label, so all of them stand under it. */
 @container health-verdict (width < 38rem) {
+  .health-verdict-head {
+    padding-block: 12px;
+  }
   .health-figures .figure-strip-status {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+/* On a phone: a line for each area with something to look at, and one for the rest. */
+.health-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px var(--mantine-spacing-md);
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  text-decoration: none;
+}
+.health-area > svg {
+  flex: none;
+}
+.health-area:is(a, button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.health-area-icon {
+  color: var(--ink-3);
+}
+.health-area-label {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+}
+.health-area-figure {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+.health-area-figure > b {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.health-area-arrow {
+  margin-inline-start: auto;
+  color: var(--ink-3);
+}
+[dir='rtl'] .health-area-arrow:not(.health-disclosure-chevron) {
+  transform: scaleX(-1);
 }
 @container health-verdict (width >= 38rem) {
   .figure-strip.health-figures {
@@ -116,6 +163,26 @@
 .health-lines span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* Each line ends in a button. */
+.health-next > div {
+  align-items: center;
+}
+.health-next .mantine-Button-root {
+  position: relative;
+  flex: none;
+  margin-inline-end: -8px;
+  overflow: visible;
+}
+@media (max-width: 47.9375em) {
+  .health-next > div {
+    padding-block: 11px;
+  }
+  .health-next .mantine-Button-root::after {
+    content: '';
+    position: absolute;
+    inset: -11px 0;
+  }
 }
 .health-lines .health-line-end {
   flex: none;

@@ -136,6 +136,74 @@ export const ReadingBarNothingUnread: Story = {
   },
 }
 
+/** Not started: the same bar with only its pale part, as long as what is on disk. No amber, no green. */
+export const ReadingBarNotStarted: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      readChapterCount: null,
+      progressTotal: 48,
+      progressHave: 24,
+      progressReadable: 24,
+      progressRead: null,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toBe('0%')
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-rest')?.style.width).toBe('50%')
+  },
+}
+
+/** Nothing on disk yet, so nothing to read: an empty track. */
+export const ReadingBarNothingOnDisk: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      chapterFileCount: 0,
+      newChapterCount: 0,
+      readChapterCount: null,
+      progressTotal: 48,
+      progressHave: 0,
+      progressReadable: 0,
+      progressRead: null,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toBe('0%')
+    await expect(card.querySelector('.cover-bar > .progress-bar-rest')).toBeNull()
+  },
+}
+
+/** Bar is chosen but nothing tracks reading: every cover keeps its download bar. */
+export const ReadingBarWithoutTracking: Story = {
+  args: {
+    readTracking: false,
+    series: { ...lanterns, monitored: true, progressTotal: 48, progressHave: 24 },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'disk')
+  },
+}
+
 /** Half on disk, the other half wanted: green, then amber. Without monitoring nothing is waited for. */
 export const WantedChaptersMissing: Story = {
   args: { series: { ...lanterns, monitored: true, wantedChapterCount: 48, progressTotal: 48, progressHave: 24 } },

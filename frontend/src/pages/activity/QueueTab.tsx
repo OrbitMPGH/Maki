@@ -1,4 +1,4 @@
-import { Suspense, useMemo } from 'react'
+import { Suspense, useMemo, useRef } from 'react'
 import { Checkbox } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { retryableLazy } from '../../lib/retryableLazy'
@@ -19,11 +19,14 @@ import { TableSkeleton } from '../../components/ui/TableSkeleton'
 import { WorkColumns } from '../../components/ui/WorkColumns'
 import { DownloadingNow } from './DownloadingNow'
 import { LoadFailed } from './parts'
+import { QueueHistory } from './QueueHistory'
 import { QueueIdle } from './QueueIdle'
 import { ExpectedThisWeek, JustFinished } from './QueueSide'
 import { Stopped, UpNext } from './UpNext'
 import type { QueueTabState } from './useQueueTab'
 import type { ActivityTab } from './shared'
+import type { HistoryListState } from './useHistoryList'
+import type { RevertUpgrades } from './useRevertUpgrades'
 
 const ImportReviewModal = retryableLazy(() =>
   import('../../components/ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
@@ -32,13 +35,17 @@ const ImportReviewModal = retryableLazy(() =>
 const WEEK_DAYS = 7
 const SIDE_ROWS = 4
 
-/** What needs someone, what downloads now and what waits, with what just came and what is expected beside it. */
+/** What needs someone, what downloads now, what waits and what is done, with what just came and what is expected beside it. */
 export function QueueTab({
   list,
+  history,
+  revert,
   queuePause,
   onTab,
 }: {
   list: QueueTabState
+  history: HistoryListState
+  revert: RevertUpgrades
   queuePause: QueuePauseDto | undefined
   onTab: (tab: ActivityTab) => void
 }) {
@@ -57,6 +64,7 @@ export function QueueTab({
     downloading,
     needYou,
     stripShown,
+    arriving,
     remove,
     removingRelease,
     setRemovingRelease,
@@ -97,16 +105,18 @@ export function QueueTab({
     (queuePause.all !== null ||
       queuePause.sources.length + (queuePause.series?.length ?? 0) + (queuePause.diskHolds?.length ?? 0) > 0)
   const calm = needYou === 0 && stopped.length === 0 && !paused
+  const historyRef = useRef<HTMLElement>(null)
   const goTo = (ref: { current: HTMLElement | null }) => () => ref.current && goToOnPage(ref.current)
   const rows = { queuePause, canManage: canManageQueue, nextFor, actions: rowActions }
 
   return (
     <>
       <div ref={needsYouRef} className="activity-target">
-        <NeedsYouGroup area="activity" onEntries={setNeedsYou} />
+        {/* Before the list is there, nothing can be pushed away. */}
+        <NeedsYouGroup area="activity" onEntries={setNeedsYou} firstAtOnce={!queue} />
       </div>
       <QueuePauseBanner canManage={canManageQueue} disk={!needsYou.some((entry) => entry.kind === 'disk-full')} />
-      <FigureStripReveal shown={stripShown}>
+      <FigureStripReveal shown={stripShown} still={arriving}>
         <SkeletonSwap
           loading={!queue}
           skeleton={
@@ -137,7 +147,7 @@ export function QueueTab({
         side={
           busy && finished.length + expected.length > 0 ? (
             <>
-              {finished.length > 0 && <JustFinished finished={finished} onAll={() => onTab('history')} />}
+              {finished.length > 0 && <JustFinished finished={finished} onAll={goTo(historyRef)} />}
               {expected.length > 0 && <ExpectedThisWeek expected={expected} onAll={() => onTab('upcoming')} />}
             </>
           ) : undefined
@@ -170,6 +180,7 @@ export function QueueTab({
           {queue && !busy && expected.length > 0 && (
             <ExpectedThisWeek wide expected={expected} onAll={() => onTab('upcoming')} />
           )}
+          <QueueHistory ref={historyRef} list={history} revert={revert} />
         </SkeletonSwap>
       </WorkColumns>
 

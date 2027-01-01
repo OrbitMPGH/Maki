@@ -39,6 +39,7 @@ export type InboxEventType =
   | 'newRelatedWork'
   | 'upscalingGpuFound'
   | 'discoverWeekly'
+  | 'rewindReady'
 
 export type InboxLevel = 'info' | 'warning' | 'error'
 
@@ -147,7 +148,7 @@ export const INBOX_CATEGORIES: {
       'volumeUpgraded',
     ],
   },
-  { id: 'progress', label: msg`Progress`, types: ['achievementUnlocked', 'levelUp'] },
+  { id: 'progress', label: msg`Progress`, types: ['achievementUnlocked', 'levelUp', 'rewindReady'] },
   {
     id: 'requests',
     label: msg`Requests`,
@@ -206,6 +207,7 @@ export const INBOX_TYPE_LABELS: Record<InboxEventType, MessageDescriptor> = {
   newRelatedWork: msg`New sequels and spin-offs`,
   upscalingGpuFound: msg`Intel GPU found for upscaling`,
   discoverWeekly: msg`Discover Weekly is ready`,
+  rewindReady: msg`A Rewind is ready`,
 }
 
 /**
@@ -221,6 +223,7 @@ export const INBOX_TYPE_DESCRIPTIONS: Partial<Record<InboxEventType, MessageDesc
   chapterDelisted: msg`Every source that listed them has stopped, which can mean a source filed them here by mistake.`,
   upscalingGpuFound: msg`Once for each Intel GPU that server upscaling's setup did not use.`,
   discoverWeekly: msg`Once a week, when new picks arrive. Never names the titles.`,
+  rewindReady: msg`On the first of the month, when you read enough in the last one. In January also for the year.`,
 }
 
 /** Only ever admin-visible, so the settings card hides these for everyone else. */
@@ -254,31 +257,6 @@ export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType 
     // Unread only narrows the same feed, so the last one stays up while the other loads.
     placeholderData: keepPreviousData,
   })
-}
-
-/** A series with something new to read, from the caller's unread notifications. */
-export interface InboxToRead {
-  seriesId: number
-  title: string
-  coverUrl: string | null
-  /** The chapter that arrived, or the first unread one where several did. */
-  chapterId: number
-  label: string
-  count: number
-  /** The notifications that opening the chapter answers. */
-  messageIds: number[]
-}
-
-/** Newest first. `total` counts the series past `items` too. */
-export interface InboxToReadPage {
-  items: InboxToRead[]
-  total: number
-}
-
-const TO_READ_KEY = ['inbox', 'to-read']
-
-export function useInboxToRead(enabled: boolean) {
-  return useApiQuery<InboxToReadPage>(TO_READ_KEY, '/inbox/to-read', { enabled })
 }
 
 export const INBOX_UNREAD_KEY = ['inbox', 'unread']
@@ -606,5 +584,5 @@ export function useSaveInboxPrefs({ silent = false }: { silent?: boolean } = {})
 
 /** Everything the inbox's rows are drawn from; its settings are not. */
 export function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
-  invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread'], TO_READ_KEY])
+  invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread']])
 }

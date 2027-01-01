@@ -73,6 +73,9 @@ public enum InboxEventType
 
     /// <summary>The reader's Discover Weekly picks for a new week are ready. Off unless turned on.</summary>
     DiscoverWeekly = 29,
+
+    /// <summary>The reader's Rewind of the month, or of the year, that just ended can be played.</summary>
+    RewindReady = 30,
 }
 
 /// <summary>
@@ -89,6 +92,9 @@ public static class InboxEventTypes
 
     /// <summary>A run of one series' chapters arrived. The row names the series only.</summary>
     public const string ChaptersDownloadedKey = "inbox.chapters.downloaded";
+
+    /// <summary>A finished Rewind. Its row names the most read series, or none.</summary>
+    public const string RewindKey = "inbox.rewind";
 
     public static readonly InboxEventType[] All = Enum.GetValues<InboxEventType>()
         .Where(t => t != InboxEventType.Unknown)

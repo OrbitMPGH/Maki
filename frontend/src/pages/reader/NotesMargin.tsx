@@ -1,6 +1,6 @@
 import '../../styles/notes.css'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { Button, Popover } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
@@ -15,6 +15,7 @@ import { NoteDialogLayerContext } from '../../components/notes/noteDialogLayer'
 import { useNotesWorkspace, type NotesWorkspace } from '../../components/notes/useNotesWorkspace'
 import { IconChevronRight, IconLock, IconMessages, IconPlus, IconUsers } from '../../lib/icons'
 import { OVERLAY_Z } from './overlayZ'
+import { STRIP_SHIFT } from './useAutoScroll'
 import { Note } from '../../components/ui/Note'
 import { useShownInline } from '../../lib/inlineErrors'
 
@@ -52,13 +53,16 @@ function shownBox(element: Element): DOMRect | null {
   return box.width > 0 && box.height > 0 ? box : null
 }
 
+/** How far a running movement has an element off its place, sideways. */
+const movedBy = (element: Element) => parseFloat(getComputedStyle(element).translate) || 0
+
 function measurePaged(surface: HTMLElement): PagedGeometry | null {
   const host = surface.querySelector('.reader-paged')
   if (!host) return null
   let right = -Infinity
   let top = Infinity
   let bottom = -Infinity
-  for (const child of host.children) {
+  for (const child of host.querySelectorAll(':scope > .reader-leaf:not([data-beside]) > *')) {
     const box = shownBox(child)
     if (!box) continue
     right = Math.max(right, box.right)
@@ -66,23 +70,27 @@ function measurePaged(surface: HTMLElement): PagedGeometry | null {
     bottom = Math.max(bottom, box.bottom)
   }
   if (right === -Infinity) return null
+  // A page being dragged, or still moving into place, is measured where it comes to rest.
+  right -= movedBy(host) + movedBy(surface)
   const frame = surface.getBoundingClientRect()
   return {
     kind: 'paged',
-    gutter: frame.right - right,
+    gutter: frame.right - movedBy(surface) - right,
     x: right,
     top: Math.max(top, frame.top),
     bottom: Math.min(bottom, frame.bottom),
   }
 }
 
-function measureStrip(surface: HTMLElement, pages: number[]): StripGeometry | null {
+function measureStrip(surface: HTMLElement, chapterId: number, pages: number[]): StripGeometry | null {
   const host = surface.querySelector<HTMLElement>('.reader-continuous')
   if (!host) return null
   const tops = new Map<number, number>()
   let edge = 0
+  // The strip can hold another chapter, whose pages have the same numbers.
+  const part = host.querySelector(`.reader-strip-part[data-chapter="${chapterId}"]`)
   for (const page of pages) {
-    const image = host.querySelector<HTMLElement>(`[data-chapter-page="${page}"]`)
+    const image = part?.querySelector<HTMLElement>(`[data-chapter-page="${page}"]`)
     if (!image || image.offsetWidth === 0) continue
     // A strip page cut short is laid out in its own box (ContinuousView's StripPage), which is then its offset parent.
     const box = image.offsetParent !== host && image.offsetParent instanceof HTMLElement ? image.offsetParent : null
@@ -90,19 +98,19 @@ function measureStrip(surface: HTMLElement, pages: number[]): StripGeometry | nu
     tops.set(page, (box?.offsetTop ?? 0) + image.offsetTop)
   }
   if (tops.size === 0) return null
-  const x = host.getBoundingClientRect().left + edge
+  const x = host.getBoundingClientRect().left - movedBy(surface) + edge
   return { kind: 'strip', gutter: host.clientWidth - edge, host, edge, x, tops }
 }
 
 /** Where the pages are on screen, re-measured as they load, resize and turn. */
-function useGeometry(surface: HTMLElement | null, vertical: boolean, stripPages: number[], layoutKey: string) {
+function useGeometry(surface: HTMLElement | null, vertical: boolean, chapterId: number, stripPages: number[], layoutKey: string) {
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const pagesKey = stripPages.join(',')
 
   const measure = useCallback(() => {
     if (!surface) return setGeometry(null)
-    setGeometry(vertical ? measureStrip(surface, pagesKey ? pagesKey.split(',').map(Number) : []) : measurePaged(surface))
-  }, [surface, vertical, pagesKey])
+    setGeometry(vertical ? measureStrip(surface, chapterId, pagesKey ? pagesKey.split(',').map(Number) : []) : measurePaged(surface))
+  }, [surface, vertical, chapterId, pagesKey])
 
   useLayoutEffect(() => {
     measure()
@@ -121,10 +129,14 @@ function useGeometry(surface: HTMLElement | null, vertical: boolean, stripPages:
     if (host) resize.observe(host)
     // Images report their size by loading, which neither a resize of the frame nor a re-render sees.
     surface.addEventListener('load', schedule, true)
+    // The chapter above has gone, in this frame, and the notes have to stay by their pages in it.
+    const onShift = () => flushSync(measure)
+    surface.addEventListener(STRIP_SHIFT, onShift)
     return () => {
       cancelAnimationFrame(frame)
       resize.disconnect()
       surface.removeEventListener('load', schedule, true)
+      surface.removeEventListener(STRIP_SHIFT, onShift)
     }
   }, [surface, vertical, measure, layoutKey])
 
@@ -533,7 +545,7 @@ export default function NotesMargin({
     return [...pages].sort((a, b) => a - b)
   }, [vertical, byPage, page, wholeChapter.length])
 
-  const geometry = useGeometry(surface, vertical, stripPages, layoutKey)
+  const geometry = useGeometry(surface, vertical, chapterId, stripPages, layoutKey)
   const width = geometry ? Math.min(MAX_WIDTH, geometry.gutter - 2 * GAP) : 0
   const roomy = geometry !== null && !zoomed && width >= MIN_WIDTH
 

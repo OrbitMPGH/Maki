@@ -61,6 +61,8 @@ export interface ProgressRow {
   pageIndex: number
   /** How far down the page the continuous strip was (0 to 1). Absent on rows from before it existed. */
   pageOffset?: number
+  /** The chapter starts the page number counts from (`ReaderManifest.marks`). Absent on rows from before it existed. */
+  marks?: string
   completed: boolean
   /** The write said `completed: false` outright, so the server must not derive completion from the position. */
   held?: boolean
@@ -85,6 +87,7 @@ export interface ProgressWrite {
   seriesId: number
   pageIndex: number
   pageOffset?: number
+  marks?: string
   completed: boolean
   held?: boolean
   seconds: number

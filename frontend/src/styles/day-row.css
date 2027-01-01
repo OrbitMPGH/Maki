@@ -1,0 +1,108 @@
+/* One day as a line (pages/stats/diary/DayRow.tsx): in the diary, and in Home's week on a phone. */
+.day-rows {
+  container-type: inline-size;
+}
+.day-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
+  gap: 0 16px;
+  align-items: center;
+  width: 100%;
+  min-height: 65px;
+  padding: 7px 0;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  text-align: start;
+  text-decoration: none;
+}
+.day-rows > .day-row:first-child {
+  border-top: 0;
+}
+.day-row-date {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+/* What doesn't fit wraps onto a second line, which is cut off. */
+.day-row-covers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  height: 51px;
+  overflow: hidden;
+}
+.day-row-more {
+  color: var(--ink-3);
+  line-height: 51px;
+}
+.day-row-figures {
+  text-align: end;
+}
+.day-row:is(a, button) {
+  position: relative;
+  isolation: isolate;
+}
+.day-row:is(a, button)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -8px;
+  border-radius: var(--radius-control);
+  background: var(--surface-hover);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-move);
+}
+.day-row:is(a, button):hover::before,
+.day-row[aria-pressed='true']::before {
+  opacity: 1;
+}
+.day-row[aria-pressed='true']::before {
+  background: var(--brand-soft);
+}
+.day-row:is(a, button):focus-visible {
+  outline: none;
+}
+.day-row:is(a, button):focus-visible::before {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.day-row[data-quiet] {
+  min-height: 44px;
+  color: var(--ink-3);
+}
+.day-row[data-quiet] .day-row-date {
+  color: var(--ink-3);
+}
+.day-row[data-quiet] .day-row-covers {
+  height: 0;
+}
+@container (max-width: 34rem) {
+  .day-row {
+    grid-template-areas: 'date covers' 'figures covers';
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr 1fr;
+    gap: 2px 12px;
+  }
+  .day-row-date {
+    grid-area: date;
+    align-self: end;
+  }
+  .day-row-figures {
+    grid-area: figures;
+    align-self: start;
+    text-align: start;
+  }
+  .day-row-covers {
+    grid-area: covers;
+    justify-content: flex-end;
+  }
+  .day-row[data-quiet] {
+    display: flex;
+    justify-content: space-between;
+  }
+  .day-row[data-quiet] > * {
+    align-self: center;
+  }
+}

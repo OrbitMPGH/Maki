@@ -290,6 +290,14 @@ public sealed class ArchiveGuardTests : IDisposable
         Assert.Equal([active], issues.Where(i => i.MessageKey == "health.issue.noSourceMappings").Select(i => i.SeriesId!.Value));
     }
 
+    [Fact]
+    public async Task HealthCheck_no_source_mappings_waits_for_the_first_match()
+    {
+        Pair(mapped: false, configure: s => s.SourceMatchPending = true);
+
+        Assert.DoesNotContain(await Health().GetIssuesAsync(), i => i.MessageKey == "health.issue.noSourceMappings");
+    }
+
     private HealthCheckService Health()
     {
         var registry = new SourceRegistry([new FakeSource { Name = "fake" }]);

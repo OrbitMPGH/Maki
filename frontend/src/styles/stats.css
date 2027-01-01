@@ -1,5 +1,7 @@
 /* --- Stats ---------------------------------------------------------------- */
-/* Rank rows and feed rows share a thumbnail. Small enough that a missing cover reads as a plain
+/* The page, its rail and its figures. The days, the shelves and the badges are in stats-diary.css,
+   stats-shelves.css and stats-badges.css; styles/stats.ts loads the four in that order. */
+/* The thumbnail of a feed row. Small enough that a missing cover reads as a plain
    placeholder block rather than a hole in the layout. */
 .stats-avatar {
   border-radius: 50%;
@@ -8,14 +10,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.stats-row-rank {
-  width: 18px;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-bold);
-  text-align: end;
 }
 
 /* --- Stats: the period figures row ----------------------------------------- */
@@ -44,18 +38,10 @@
   }
 }
 
-/* A phone gets two figures per row, and the rank rows drop the thumbnail: at 360px a cover, a title
-   and a right-aligned number leave the title two words wide. */
+/* A phone gets two figures per row. */
 @media (max-width: 47.9375em) {
   .figure-strip.stats-figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .stats-row-ranked .thumb {
-    display: none;
-  }
-  /* Without its cover a row is one line of text, so it keeps the height of a finger. */
-  .stats-row-ranked > .series-line {
-    min-height: 32px;
   }
 }
 
@@ -92,6 +78,10 @@
   margin-top: 0;
 }
 /* Rows stacked directly in a section keep the same gap the two-panel grids use inside a row. */
+/* A section with nothing under its heading isn't there. Its link in the rail leads to the next one. */
+.stats-section:not(:has(> .section-header ~ *)) {
+  display: none;
+}
 .stats-section > * + * {
   margin-top: var(--mantine-spacing-lg);
 }
@@ -124,11 +114,10 @@
 .stats-range-button[data-pending] {
   opacity: 0.78;
 }
-.stats-range-button .mantine-Button-label {
-  gap: 6px;
-}
 .stats-range-reader {
+  display: inline-block;
   overflow: hidden;
+  vertical-align: bottom;
   max-width: 6rem;
   text-overflow: ellipsis;
 }
@@ -342,7 +331,7 @@
 .stats-grid-main {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
-.stats-grid-main[data-empty] {
+.stats-grid-main[data-single] {
   grid-template-columns: minmax(0, 1fr);
 }
 /* Panels in a row keep their own height, so a short or empty one does not stretch to its neighbour. */
@@ -376,31 +365,6 @@
   font-size: var(--type-meta);
 }
 
-.stats-chart .recharts-cartesian-axis-tick text {
-  font-size: var(--type-micro);
-}
-/* The chart tooltip is a popover surface like Menu and Popover, not Mantine's stock paper. */
-[data-mantine-color-scheme] .mantine-ChartTooltip-tooltip {
-  padding: 8px 10px;
-  border: 1px solid var(--border-raised);
-  border-radius: var(--mantine-radius-default);
-  background-color: var(--surface-raised);
-  box-shadow: var(--shadow-raised);
-  color: var(--ink);
-  font-size: var(--type-meta);
-}
-.mantine-ChartTooltip-tooltipLabel {
-  margin-bottom: 4px;
-  color: var(--ink-hi);
-  font-weight: var(--fw-semibold);
-}
-.mantine-ChartTooltip-tooltipItemName {
-  color: var(--ink-2);
-}
-.mantine-ChartTooltip-tooltipItemData {
-  color: var(--ink-hi);
-  font-variant-numeric: tabular-nums;
-}
 .stats-legend {
   display: flex;
   flex-wrap: wrap;
@@ -424,576 +388,9 @@
   vertical-align: -1px;
 }
 
-/* Where the reader's series stand: one segment per group, as wide as its share. */
-.stats-stand {
-  display: flex;
-  gap: 3px;
-  height: 44px;
-}
-.stats-stand-seg {
-  display: flex;
-  flex-basis: 0;
-  align-items: center;
-  min-width: 40px;
-  padding-inline: 12px;
-  border-radius: var(--radius-control);
-  font-weight: var(--fw-bold);
-}
-.stats-stand-seg[data-kind='finished'],
-.stats-stand-swatch[data-kind='finished'] {
-  background: var(--ok);
-  color: var(--ok-on);
-}
-.stats-stand-seg[data-kind='reading'],
-.stats-stand-swatch[data-kind='reading'] {
-  background: var(--brand);
-  color: var(--brand-on);
-}
-.stats-stand-seg[data-kind='quiet'],
-.stats-stand-swatch[data-kind='quiet'] {
-  background: var(--neutral);
-  color: var(--neutral-on);
-}
-
-/* The series gone quiet, as covers. */
-.stats-quiet {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(130px, 40%), 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.stats-quiet-rest {
-  padding-top: 12px;
-}
-.stats-quiet-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-/* A series line, or a picture, a title with a sub line or meter and a value on the right. */
-.stats-rows {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.stats-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 0;
-  border-top: 1px solid var(--hairline);
-}
-.stats-row:has(> .series-line) {
-  display: block;
-  padding-block: 5px;
-}
-/* Mid-way rows share one value width, so their meters end in one column. */
-.stats-row-midway .series-line-end {
-  min-width: 4rem;
-}
-.stats-row:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-.stats-row-title {
-  overflow: hidden;
-  color: var(--ink-hi);
-  font-weight: var(--fw-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stats-row-sub {
-  overflow: hidden;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stats-row-value {
-  color: var(--ink);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-bold);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-/* A sentence under the figure, so proportional: Onest's tabular 1 sits in a wide cell ("1 14 left"). */
-.stats-row-value small {
-  display: block;
-  color: var(--ink-3);
-  font-size: var(--type-label);
-  font-weight: var(--fw-regular);
-  font-variant-numeric: normal;
-}
-.stats-row-meter {
-  margin-top: 5px;
-}
-.stats-goal-done {
-  display: block;
-  margin-inline: auto;
-  color: var(--ok);
-}
-
-/* 100% stacked bar. The 2px gaps separate segments without relying on their colours. */
-.stats-split {
-  display: flex;
-  gap: 2px;
-  height: 14px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-}
-.stats-split-seg {
-  min-width: 3px;
-  height: 100%;
-  transition: flex-grow var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
-}
-
-/* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
-   --surface-2; the minimum width makes the grid scroll sideways on a phone instead of shrinking
-   to dots. */
-.stats-matrix-scroll {
-  overflow-x: auto;
-}
-.stats-matrix {
-  display: grid;
-  grid-template-columns: max-content repeat(24, minmax(12px, 1fr));
-  gap: 3px;
-  align-items: center;
-  min-width: 26rem;
-  padding-block: 5px;
-  padding-inline-end: 5px;
-}
-/* Rows are there for the grid role only; the cells lay out on the parent grid. */
-.stats-matrix-row {
-  display: contents;
-}
-.stats-matrix-label {
-  padding-inline-end: 6px;
-  color: var(--ink-3);
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-}
-.stats-matrix-hour {
-  color: var(--ink-4);
-  font-size: var(--type-micro);
-  text-align: center;
-  white-space: nowrap;
-}
-.stats-matrix-cell {
-  aspect-ratio: 1;
-  border-radius: var(--radius-2xs);
-  background: var(--surface-2);
-  transition:
-    background-color var(--dur-base) var(--ease-move),
-    box-shadow var(--dur-fast) var(--ease-move),
-    transform var(--dur-fast) var(--ease-move);
-}
-.stats-matrix-cell:hover,
-.stats-matrix-cell:focus-visible {
-  position: relative;
-  z-index: 1;
-  transform: scale(1.06);
-}
-.stats-matrix-cell:hover {
-  box-shadow: 0 0 0 1.5px var(--ink-hi);
-}
-.stats-matrix-cell:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-/* The whole day on a phone's width. A row is a box here, and answers a press as one (HourMatrix). */
-@media (max-width: 36em) {
-  .stats-matrix {
-    grid-template-columns: max-content repeat(24, minmax(0, 1fr));
-    gap: 3px 1px;
-    min-width: 0;
-    padding-inline-end: 0;
-  }
-  .stats-matrix-row {
-    display: grid;
-    grid-template-columns: subgrid;
-    grid-column: 1 / -1;
-    align-items: center;
-  }
-  .stats-matrix-cell {
-    height: 1.5rem;
-    aspect-ratio: auto;
-  }
-}
-
-/* Reading heatmap: fluid 53-week CSS grid on wide screens, horizontally scrollable on phones. */
-.stats-heatmap-scroll {
-  overflow-x: auto;
-}
-.stats-heatmap-inner {
-  min-width: 742px;
-  padding: 4px 5px 5px 4px;
-}
-.stats-heatmap-months {
-  display: grid;
-  grid-template-columns: repeat(53, minmax(0, 1fr));
-  gap: 3px;
-  margin-bottom: 4px;
-}
-.stats-heatmap-month {
-  overflow: visible;
-  color: var(--ink-3);
-  font-size: var(--type-micro);
-  white-space: nowrap;
-}
-.stats-heatmap-grid {
-  display: grid;
-  grid-template-columns: repeat(53, minmax(0, 1fr));
-  gap: 3px;
-}
-.stats-heatmap-col {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.stats-heatmap-cell {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: var(--radius-2xs);
-  transition:
-    background-color var(--dur-base) var(--ease-move),
-    box-shadow var(--dur-fast) var(--ease-move),
-    transform var(--dur-fast) var(--ease-move);
-}
-.stats-heatmap-cell-future {
-  opacity: 0.4;
-  pointer-events: none;
-}
-.stats-heatmap-cell[data-empty] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent);
-}
-.stats-heatmap-cell:not(.stats-heatmap-cell-future):hover,
-.stats-heatmap-cell:not(.stats-heatmap-cell-future):focus-visible {
-  position: relative;
-  z-index: 1;
-  transform: scale(1.1);
-}
-.stats-heatmap-cell:not(.stats-heatmap-cell-future):hover {
-  box-shadow: 0 0 0 1.5px var(--ink-hi);
-}
-.stats-heatmap-cell:not(.stats-heatmap-cell-future):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-/* Rhythm: Habits in numbers fills its column cleanly as a 2x3 figure grid + bookmarks footer. */
-.stats-habits-panel {
-  display: flex;
-  flex-direction: column;
-}
-.figure-strip.stats-habits-figures {
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-}
-/* Value, label and hint share three row tracks with the cell beside them, so a value that wraps
-   (Prime time's "9:00 PM to 12:00 AM") keeps both labels on one level. */
-.figure-strip.stats-habits-figures > .figure-strip-item {
-  grid-row: span 3;
-  grid-template-rows: subgrid;
-  row-gap: 3px;
-}
-.stats-habits-footer {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: var(--mantine-spacing-xs);
-  padding: 0.65rem 1.1rem 0.15rem;
-  border-top: 1px solid var(--border);
-}
-.stats-habits-footer-label {
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-}
-.stats-habits-footer .figure {
-  color: var(--ink-hi);
-  font-size: var(--type-figure);
-  font-weight: var(--fw-bold);
-  line-height: 1.05;
-}
-.stats-habits-footer .figure[data-zero] {
-  color: var(--ink-4);
-}
-
-/* Activity feed: multi-column grid on wide screens so short rows don't leave a void before dates. */
-.stats-feed {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-}
-.stats-feed-row {
-  padding-block: 3px;
-}
-@media (min-width: 56rem) {
-  .stats-feed {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px 28px;
-  }
-}
-@media (min-width: 100rem) {
-  .stats-feed {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px 32px;
-  }
-}
-.stats-matrix-scale {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 8px;
-  color: var(--ink-3);
-  font-size: var(--type-label);
-}
-.stats-matrix-scale > span {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-2xs);
-}
-
-/* Column histogram: value above each bar, bucket label under it. Bar height is inline. */
-.stats-hist {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 4px;
-  align-items: end;
-  height: 140px;
-}
-.stats-hist-col {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 3px;
-  height: 100%;
-  min-width: 0;
-}
-.stats-hist-bar {
-  min-height: 2px;
-  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
-  background: var(--brand);
-  transition: height var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
-}
-.stats-hist-value {
-  color: var(--ink-2);
-  font-size: var(--type-micro);
-  font-weight: var(--fw-bold);
-  text-align: center;
-}
-.stats-hist-note {
-  display: flex;
-  justify-content: center;
-  min-height: calc(var(--type-micro) * 1.4);
-  color: var(--neutral);
-  font-size: var(--type-micro);
-  font-weight: var(--fw-bold);
-  line-height: 1.4;
-  white-space: nowrap;
-}
-/* At either end of the axis the median note lines up with the chart edge rather than past it. */
-.stats-hist-col:first-child .stats-hist-note {
-  justify-content: flex-start;
-}
-.stats-hist-col:last-child .stats-hist-note {
-  justify-content: flex-end;
-}
-.stats-hist-label {
-  padding-top: 4px;
-  border-top: 1px solid var(--hairline);
-  color: var(--ink-3);
-  font-size: var(--type-micro);
-  text-align: center;
-  white-space: nowrap;
-}
-
-/* Your rating against the community's on a 0-10 track. Dot and line positions are inline. */
-.stats-dumbbell {
-  display: grid;
-  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto;
-  gap: 8px 12px;
-  align-items: center;
-  font-size: var(--type-meta);
-}
-.stats-dumbbell-title {
-  overflow: hidden;
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stats-dumbbell-track {
-  position: relative;
-  height: 14px;
-}
-.stats-dumbbell-track::before {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  top: 50%;
-  height: 1px;
-  background: var(--hairline);
-}
-.stats-dumbbell-line {
-  position: absolute;
-  top: 50%;
-  height: 2px;
-  transform: translateY(-50%);
-  background: var(--border-strong);
-  transition: left var(--dur-slide) var(--ease-move), width var(--dur-slide) var(--ease-move);
-}
-.stats-dumbbell-dot {
-  position: absolute;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--neutral);
-  transition: left var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
-}
-.stats-dumbbell-dot.is-you {
-  background: var(--brand);
-}
-.stats-dumbbell-gap {
-  min-width: 3ch;
-  color: var(--ink-3);
-  font-weight: var(--fw-bold);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-.stats-dumbbell-gap.pos {
-  color: var(--brand-fg);
-}
-
-/* Diverging bars around a centre line: right is read more than owned, left owned more than read. */
-.stats-lean {
-  display: grid;
-  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 3.5rem;
-  gap: 6px 10px;
-  align-items: center;
-  font-size: var(--type-meta);
-}
-.stats-lean-name {
-  overflow: hidden;
-  color: var(--ink);
-  font-weight: var(--fw-semibold);
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stats-lean-track {
-  position: relative;
-  height: 12px;
-}
-.stats-lean-track::before {
-  content: '';
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 50%;
-  width: 1px;
-  background: var(--border-strong);
-}
-.stats-lean-bar {
-  position: absolute;
-  top: 1px;
-  height: 10px;
-  border-radius: var(--radius-2xs);
-  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
-}
-.stats-lean-bar.pos {
-  left: 50%;
-  background: var(--brand);
-}
-.stats-lean-bar.neg {
-  right: 50%;
-  background: var(--neutral);
-}
-.stats-lean-value {
-  color: var(--ink-3);
-  font-weight: var(--fw-bold);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-.stats-lean-value.pos {
-  color: var(--brand-fg);
-}
-.stats-lean-value.neg {
-  color: var(--ink-3);
-}
-
-/* Stacked read/unread bars per series. The bar's own width is inline, relative to the largest. */
-.stats-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
-  gap: 8px 12px;
-  align-items: center;
-  font-size: var(--type-meta);
-}
-.stats-stack-label {
-  min-width: 0;
-}
-.stats-stack-bar {
-  display: flex;
-  gap: 2px;
-  height: 10px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-}
-.stats-stack-seg {
-  height: 100%;
-  transition: width var(--dur-slide) var(--ease-move), background-color var(--dur-base) var(--ease-move);
-}
-.stats-stack-seg.is-read {
-  background: var(--brand);
-}
-.stats-stack-seg.is-unread {
-  background: var(--neutral);
-}
-.stats-stack-value {
-  color: var(--ink-3);
-  font-weight: var(--fw-bold);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
 @media (max-width: 61.9375em) {
   .stats-grid-main {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 47.9375em) {
-  .stats-lean {
-    grid-template-columns: minmax(0, 6rem) minmax(0, 1fr) 3rem;
-  }
-  .stats-stack {
-    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
-  }
-  /* A 7rem title column cut most series names to a few letters, so the title takes its own line
-     over the track, which keeps the full width. */
-  .stats-dumbbell {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 2px;
-  }
-  .stats-dumbbell-title {
-    grid-column: 1 / -1;
-    margin-top: 6px;
   }
 }
 
@@ -1005,8 +402,7 @@
   .stats-hist-bar,
   .stats-dumbbell-line,
   .stats-dumbbell-dot,
-  .stats-lean-bar,
-  .stats-stack-seg
+  .stats-lean-bar
 ) {
   transition: none;
 }

@@ -7,9 +7,8 @@ import { formatNumber } from '../../format'
 export const SectionTagContext = createContext<string | null>(null)
 
 /**
- * The heading above a rail or grid: an accent icon, the title, an optional count, a rule running to
- * the optional action ("Show all", "Refresh") at the far end, and the slot the rail below it fills
- * with its prev/next arrows (see `Rail`), just before the action. The rule is the tag buckets' idiom at
+ * The heading above a rail or grid: an accent icon, the title, an optional count and a rule running
+ * to the optional action ("Show all", "Refresh") at the far end. The rule is the tag buckets' idiom at
  * section scale: it ties the title to its action and gives a run of rails a line to read down.
  *
  * Shared by Discover, the series page's related rail and the Home dashboard, which is why `count`
@@ -48,14 +47,13 @@ export function SectionHeader({
       </span>
       {aside}
       <span className="section-header-rule" aria-hidden />
-      <div className="section-header-end">
-        <div className="section-header-arrows" />
-        {action && (
+      {action && (
+        <div className="section-header-end">
           <div className="section-header-action" data-chevron={chevron || undefined}>
             {action}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

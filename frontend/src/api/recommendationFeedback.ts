@@ -1,7 +1,11 @@
-import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
+import {
+  useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient, type UseMutationOptions,
+} from '@tanstack/react-query'
 import { apiPost, apiPut, useApiQuery } from './apiHelpers'
 import { ApiError, api } from './client'
+import { randomUUID } from '../lib/uuid'
 import type { RabbitHole } from './rabbitHole'
+import type { RemovedShortlistEntry } from './shortlist'
 
 export interface FeedbackState {
   mangaBakaId: number
@@ -106,6 +110,8 @@ export interface FeedbackMutation {
   feedbackEffect: string
   /** A hide or thumbs down took the title off the caller's shortlist. */
   shortlistRemoved: boolean
+  /** The entries it took, for Undo to put back. */
+  shortlistEntries?: RemovedShortlistEntry[] | null
 }
 
 export interface FranchiseFeedbackResult {
@@ -302,39 +308,65 @@ export function useSignalOverrides() {
  * expensive on the server. Undo, franchise hides, signal overrides and the clear-suppression,
  * clear-exposure and clear-sentiment actions use `full`, because a title coming back cannot be predicted client-side.
  */
-function useRefreshRecommendations() {
-  const client = useQueryClient()
-  return (scope: 'full' | 'lazy' = 'full') => {
-    // Trim only inactive multi-page feeds so returning to Discover later refetches 1 page instead
-    // of up to 25, while an actively scrolled feed keeps its loaded pages on Undo or franchise hide.
-    for (const query of client.getQueryCache().findAll({ queryKey: ['recommendations'], type: 'inactive' })) {
-      const data = query.state.data as InfiniteData<unknown> | undefined
-      if (data && Array.isArray(data.pages) && data.pages.length > 1) {
-        client.setQueryData(query.queryKey, {
-          pages: data.pages.slice(0, 1),
-          pageParams: Array.isArray(data.pageParams) ? data.pageParams.slice(0, 1) : data.pageParams,
-        })
-      }
-    }
-    for (const key of affectedKeys) {
-      void client.invalidateQueries({
-        queryKey: [key],
-        refetchType: scope === 'lazy' && !stateKeys.includes(key) ? 'none' : 'active',
+function refreshRecommendations(client: QueryClient, scope: 'full' | 'lazy' = 'full') {
+  // Trim only inactive multi-page feeds so returning to Discover later refetches 1 page instead
+  // of up to 25, while an actively scrolled feed keeps its loaded pages on Undo or franchise hide.
+  for (const query of client.getQueryCache().findAll({ queryKey: ['recommendations'], type: 'inactive' })) {
+    const data = query.state.data as InfiniteData<unknown> | undefined
+    if (data && Array.isArray(data.pages) && data.pages.length > 1) {
+      client.setQueryData(query.queryKey, {
+        pages: data.pages.slice(0, 1),
+        pageParams: Array.isArray(data.pageParams) ? data.pageParams.slice(0, 1) : data.pageParams,
       })
     }
   }
+  for (const key of affectedKeys) {
+    void client.invalidateQueries({
+      queryKey: [key],
+      refetchType: scope === 'lazy' && !stateKeys.includes(key) ? 'none' : 'active',
+    })
+  }
 }
 
-export function useMutateFeedback() {
-  const refresh = useRefreshRecommendations()
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, action, medium, expectedRevision, clientMutationId }: {
-      id: number; action: string; medium?: string; expectedRevision: number; clientMutationId: string
-    }) => apiPut<FeedbackMutation>(
-      `/recommendations/feedback/${id}`,
-      { action, medium, expectedRevision, clientMutationId },
-    ),
+export interface FeedbackCommand {
+  id: number
+  action: string
+  medium?: string
+  expectedRevision: number
+  clientMutationId: string
+}
+
+export interface UndoFeedbackCommand {
+  eventId: number
+  expectedRevision: number
+  clientMutationId: string
+}
+
+const putFeedback = ({ id, action, medium, expectedRevision, clientMutationId }: FeedbackCommand) =>
+  apiPut<FeedbackMutation>(`/recommendations/feedback/${id}`, { action, medium, expectedRevision, clientMutationId })
+
+/** Sends it once more against the revision the server holds, for a caller that never read the state. */
+async function putFeedbackFresh(client: QueryClient, command: FeedbackCommand): Promise<FeedbackMutation> {
+  try {
+    return await putFeedback(command)
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 409)) throw error
+    const expectedRevision = await currentFeedbackRevision(client, command.id)
+    return putFeedback({ ...command, expectedRevision, clientMutationId: randomUUID() })
+  }
+}
+
+interface FeedbackRollback {
+  snapshots: [readonly unknown[], unknown, unknown][]
+  stateSnapshot: { prev: FeedbackState | null | undefined; stored: FeedbackState | null | undefined } | null
+}
+
+function feedbackOptions(
+  client: QueryClient,
+  send: (command: FeedbackCommand) => Promise<FeedbackMutation> = putFeedback,
+): UseMutationOptions<FeedbackMutation, Error, FeedbackCommand, FeedbackRollback> {
+  return {
+    mutationFn: send,
     onMutate: async (command) => {
       const nextSentiment = optimisticSentimentFor(command.action)
       let stateSnapshot:
@@ -401,7 +433,7 @@ export function useMutateFeedback() {
           client.setQueryData(queryKey, restored)
         }
       }
-      refresh('lazy')
+      refreshRecommendations(client, 'lazy')
     },
     onSuccess: (result, command) => {
       if (pendingStateOptimistic.get(command.id) === command.clientMutationId) {
@@ -409,10 +441,24 @@ export function useMutateFeedback() {
       }
       client.setQueryData(['feedback-state', command.id], result.state)
       if (pendingOptimistic.get(command.id) === command.clientMutationId) pendingOptimistic.delete(command.id)
-      refresh(restoresTitle(command.action) ? 'full' : 'lazy')
+      refreshRecommendations(client, restoresTitle(command.action) ? 'full' : 'lazy')
     },
     meta: { silent: true },
-  })
+  }
+}
+
+export function useMutateFeedback() {
+  const client = useQueryClient()
+  return useMutation(feedbackOptions(client))
+}
+
+/**
+ * The same write without a component: it finishes after the card that asked for it has gone, and
+ * costs a page of cards nothing. `fresh` sends once more after a conflict.
+ */
+export function executeFeedback(client: QueryClient, command: FeedbackCommand, fresh = false): Promise<FeedbackMutation> {
+  const options = feedbackOptions(client, fresh ? (sent) => putFeedbackFresh(client, sent) : undefined)
+  return client.getMutationCache().build(client, options).execute(command)
 }
 
 /**
@@ -421,7 +467,7 @@ export function useMutateFeedback() {
  * rails.
  */
 export function useMutateFranchiseFeedback() {
-  const refresh = useRefreshRecommendations()
+  const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, action, clientMutationId }: {
       id: number; action: 'hide' | 'dismiss'; clientMutationId: string
@@ -429,27 +475,33 @@ export function useMutateFranchiseFeedback() {
       `/recommendations/feedback/${id}/franchise`,
       { action, clientMutationId },
     ),
-    onSuccess: () => refresh(),
+    onSuccess: () => refreshRecommendations(client),
     meta: { silent: true },
   })
 }
 
-export function useUndoFeedback() {
-  const refresh = useRefreshRecommendations()
-  return useMutation({
-    mutationFn: ({ eventId, expectedRevision, clientMutationId }: {
-      eventId: number; expectedRevision: number; clientMutationId: string
-    }) => apiPost<FeedbackMutation>(
+function undoFeedbackOptions(client: QueryClient): UseMutationOptions<FeedbackMutation, Error, UndoFeedbackCommand> {
+  return {
+    mutationFn: ({ eventId, expectedRevision, clientMutationId }) => apiPost<FeedbackMutation>(
       `/recommendations/feedback/events/${eventId}/undo`,
       { expectedRevision, clientMutationId },
     ),
-    onSuccess: () => refresh(),
+    onSuccess: () => refreshRecommendations(client),
     meta: { silent: true },
-  })
+  }
+}
+
+export function useUndoFeedback() {
+  const client = useQueryClient()
+  return useMutation(undoFeedbackOptions(client))
+}
+
+export function executeUndoFeedback(client: QueryClient, command: UndoFeedbackCommand): Promise<FeedbackMutation> {
+  return client.getMutationCache().build(client, undoFeedbackOptions(client)).execute(command)
 }
 
 export function useMutateSignalOverride() {
-  const refresh = useRefreshRecommendations()
+  const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, ignoreAsSeed, expectedRevision, clientMutationId }: {
       id: number; ignoreAsSeed: boolean; expectedRevision: number; clientMutationId: string
@@ -457,7 +509,7 @@ export function useMutateSignalOverride() {
       `/recommendations/signal-overrides/${id}`,
       { ignoreAsSeed, expectedRevision, clientMutationId },
     ),
-    onSuccess: () => refresh(),
+    onSuccess: () => refreshRecommendations(client),
     meta: { silent: true },
   })
 }

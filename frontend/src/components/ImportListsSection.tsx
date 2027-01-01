@@ -12,6 +12,7 @@ import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Modal } from './ui/Modal'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { formatList } from '../format'
+import { entriesWaiting } from '../lib/importLists'
 import { notifications } from '../lib/toast'
 import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -368,8 +369,7 @@ export function ImportListsSection() {
   const [open, setOpen] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState(false)
   const review = data?.skipped.filter((s) => s.reason === 'Unmatched' || s.reason === 'Ignored') ?? []
-  // Ignored entries were the admin's own choice; only unmatched ones are waiting on them.
-  const unmatched = review.filter((s) => s.reason === 'Unmatched').length
+  const unmatched = entriesWaiting(data)
 
   // Once the last entry is resolved the modal closes, and stays closed when a later sync adds one.
   if (reviewing && data && review.length === 0) setReviewing(false)

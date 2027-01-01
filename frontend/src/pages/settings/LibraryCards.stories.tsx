@@ -466,7 +466,9 @@ export const NameParsingToggle: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('No other languages')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /^Also read/ }))
+    const alsoRead = await canvas.findByRole('button', { name: /^Also read/ })
+    await waitFor(() => expect(alsoRead).toBeEnabled())
+    await userEvent.click(alsoRead)
     const modal = within(await within(document.body).findByRole('dialog', { name: 'File name parsing' }))
     const spanish = await modal.findByRole('checkbox', { name: /^Espa/ })
     await userEvent.click(spanish)

@@ -145,6 +145,7 @@ public partial class ChapterSyncService(
         var withheld = new HashSet<int>();
         var retired = new HashSet<int>();
         var strays = new HashSet<int>();
+        var notices = new HashSet<int>();
         var groups = liveMappings.Any(m => sourceRegistry.Find(m.SourceName) is IScanlationGroupSource)
             ? await ScanlationGroupSettings.ForSeriesAsync(appSettings, series, ct)
             : ScanlationGroupPreference.None;
@@ -204,7 +205,7 @@ public partial class ChapterSyncService(
                 var sourceChapters = listedChapters;
                 // A folder holding only volume archives lists no chapters and is still a real answer.
                 var releasesOnly = listing.Releases is { Complete: true, Files.Count: > 0 };
-                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0 && !releasesOnly)
+                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0 && !releasesOnly && listing.Notices is not { Count: > 0 })
                 {
                     // A challenge page or a changed layout parses to nothing. Replacing the snapshot
                     // with that would drop every link and cache the empty listing, so downloads then
@@ -298,6 +299,17 @@ public partial class ChapterSyncService(
                     {
                         withheld.Add(kept.Id);
                     }
+                }
+
+                if (listing.Notices is { Count: > 0 } posted)
+                {
+                    logger.LogInformation("Left out {Count} notice(s) from {Source} in series {SeriesId}: {Titles}",
+                        posted.Count, mapping.SourceName, seriesId, string.Join("; ", posted.Select(n => n.Title)));
+                    var noticeIds = posted.Select(n => n.SourceChapterId).ToHashSet(StringComparer.Ordinal);
+                    var stored = mapping.ChapterLinks.Where(l => l.ChapterId != 0 && noticeIds.Contains(l.SourceChapterId))
+                        .Select(l => l.ChapterId).ToList();
+                    withheld.UnionWith(stored);
+                    notices.UnionWith(stored);
                 }
 
                 var releases = listing.Releases is null
@@ -487,7 +499,8 @@ public partial class ChapterSyncService(
 
         await DropUnlistedLockedAsync(seriesId, existing, reads, ct);
         await DropRetiredVolumesAsync(seriesId, existing, retired, reads, ct);
-        await DropStraysAsync(seriesId, existing, strays, reads, ct);
+        await DropLeftOutAsync(seriesId, existing, strays, "numbered too far past the end", reads, ct);
+        await DropLeftOutAsync(seriesId, existing, notices, "that are only notices", reads, ct);
         var delistedWithFiles = MarkDelisted(existing, enabledMappings, listedBefore, withheld);
 
         // Flag (or clear) cross-source numbering clashes. A clash is always
@@ -528,6 +541,9 @@ public partial class ChapterSyncService(
         {
             await db.SaveChangesAsync(ct);
         }
+
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
 
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {
@@ -897,6 +913,8 @@ public partial class ChapterSyncService(
         ISource source, string sourceSeriesId, string? languageFilter, CancellationToken ct) =>
         source is IArchiveReleaseSource archives
             ? await archives.ListWithReleasesAsync(sourceSeriesId, languageFilter, ct)
+            : source is INoticeSource posting
+            ? await posting.ListWithNoticesAsync(sourceSeriesId, languageFilter, ct)
             : new ChapterListing(await source.ListChaptersAsync(sourceSeriesId, languageFilter, ct), Complete: true);
 
     internal static KnownChapters KnownChaptersOf(SourceMapping mapping) =>
@@ -924,6 +942,7 @@ public partial class ChapterSyncService(
         series.LastCheckAt = now;
         series.NextCheckAt = now + plan.Interval;
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
     }
 
     /// <summary>
@@ -1481,26 +1500,26 @@ public partial class ChapterSyncService(
     }
 
     /// <summary>
-    /// Rows synced before the stray limit left their numbers out (<see cref="StrayChapters"/>). One with a
+    /// Rows synced before the stray limit left their numbers out (<see cref="StrayChapters"/>), or before their
+    /// source told notices from chapters (<see cref="INoticeSource"/>). One with a
     /// file, a removed file, a reader or a live download stays, and so does one another source links.
     /// </summary>
-    private async Task DropStraysAsync(
-        int seriesId, List<Chapter> existing, HashSet<int> strays, ReadRows reads, CancellationToken ct)
+    private async Task DropLeftOutAsync(
+        int seriesId, List<Chapter> existing, HashSet<int> leftOut, string why, ReadRows reads, CancellationToken ct)
     {
-        if (strays.Count == 0)
+        if (leftOut.Count == 0)
         {
             return;
         }
 
         var candidates = WithoutDetectChanges(() => existing
-            .Where(c => strays.Contains(c.Id) && c.EditedAt is null &&
+            .Where(c => leftOut.Contains(c.Id) && c.EditedAt is null &&
                         c.ChapterFileId is null && c.FileRemovedAt is null && c.SourceLinks.All(IsDeleted))
             .ToList());
         var dropped = await DropUntouchedAsync(existing, candidates, reads, ct);
         if (dropped > 0)
         {
-            logger.LogInformation("Removed {Count} chapter(s) numbered too far past the end of series {SeriesId}",
-                dropped, seriesId);
+            logger.LogInformation("Removed {Count} chapter(s) {Why} from series {SeriesId}", dropped, why, seriesId);
         }
     }
 

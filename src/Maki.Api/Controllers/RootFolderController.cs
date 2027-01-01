@@ -242,6 +242,10 @@ public class RootFolderController(
             snapshots.Evict(userId);
         }
 
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+        SeriesPageSharedCache.InvalidateScopeDependent();
+
         return NoContent();
     }
 

@@ -1,9 +1,9 @@
-import { useRef } from 'react'
+import { useRef, type ComponentType } from 'react'
 import { SegmentedControl, Switch } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from './SettingsSection'
 import { useNewControlMark } from './newSettings'
-import { contrastSummary, controlsSummary, textSummary } from './preferenceSummaries'
+import { colourSummary, controlsSummary, fontSummary } from './preferenceSummaries'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingsRows } from '../../components/settings/SettingsRow'
 import { SettingsRowsDrill, SettingsRowsDrillPage } from '../../components/settings/SettingsRowsDrill'
@@ -11,7 +11,7 @@ import { useInstantSave } from '../../components/settings/useInstantSave'
 import { A11Y_DEFAULTS, TEXT_SCALES, useA11yPrefs, setA11yPref, type A11yPrefs } from '../../lib/a11yPrefs'
 import { formatPercent } from '../../format'
 import { useDrillPages } from '../../components/ui/DrillPanel'
-import { IconFileText, IconHandTap, IconSquareHalf } from '../../lib/icons'
+import { IconFileText, IconHandTap, IconPalette, IconSquareHalf, IconZoomIn } from '../../lib/icons'
 import { pageScroller } from '../../lib/pageScroll'
 
 /** One stored choice as a row: saved on the spot, with Reset while it is not the default. */
@@ -33,16 +33,18 @@ function usePrefRow<K extends keyof A11yPrefs>(key: K, beforeSave?: () => void) 
 interface ChoiceProps<K extends keyof A11yPrefs> {
   /** Registry id; the row carries the `setting-{id}` anchor the palette jumps to. */
   id: string
+  icon?: ComponentType<{ size?: number }>
   pref: K
   label: string
   data: { value: A11yPrefs[K] & string; label: string }[]
 }
 
-function Choice<K extends 'contrast' | 'palette' | 'transparency' | 'toastTiming'>({ id, pref, label, data }: ChoiceProps<K>) {
+function Choice<K extends 'contrast' | 'palette' | 'transparency' | 'toastTiming'>({ id, icon, pref, label, data }: ChoiceProps<K>) {
   const { value, change, row } = usePrefRow(pref)
   return (
     <SettingRow
       settingId={id}
+      icon={icon}
       label={label}
       control={<SegmentedControl data={data} value={value} onChange={(next) => change(next as A11yPrefs[K])} />}
       {...row}
@@ -83,6 +85,7 @@ function TextSize() {
   return (
     <SettingRow
       settingId="text-size"
+      icon={IconZoomIn}
       label={t`Text size`}
       control={
         <SegmentedControl
@@ -98,11 +101,13 @@ function TextSize() {
 }
 
 const PAGES = {
-  text: ['text-size', 'readable-font', 'text-spacing'],
-  contrast: ['high-contrast', 'colour-palette', 'reduce-transparency'],
+  font: ['readable-font', 'text-spacing'],
+  colour: ['colour-palette', 'reduce-transparency'],
   controls: ['larger-controls', 'underline-links', 'notification-timing'],
 } as const
 type Page = keyof typeof PAGES
+/** On the card itself, for whoever can't read the page well enough to look for them. */
+const FIRST = ['text-size', 'high-contrast']
 const PAGE_OF = Object.fromEntries(
   (Object.keys(PAGES) as Page[]).flatMap((page) => PAGES[page].map((id) => [id, page])),
 ) as Record<string, Page>
@@ -116,10 +121,10 @@ export function AccessibilitySection() {
   const { t } = useLingui()
   const system = t`Match system`
   const prefs = useA11yPrefs()
-  const pages = useDrillPages<'main' | Page>('main', { main: 'main', text: 'main', contrast: 'main', controls: 'main' })
+  const pages = useDrillPages<'main' | Page>('main', { main: 'main', font: 'main', colour: 'main', controls: 'main' })
   const marks = {
-    text: useNewControlMark(...PAGES.text),
-    contrast: useNewControlMark(...PAGES.contrast),
+    font: useNewControlMark(...PAGES.font),
+    colour: useNewControlMark(...PAGES.colour),
     controls: useNewControlMark(...PAGES.controls),
   }
 
@@ -133,30 +138,42 @@ export function AccessibilitySection() {
       <SettingsRowsDrill
         page={pages.page}
         depth={pages.depth}
+        targets={FIRST}
         onTarget={pages.reset}
         targetPages={PAGE_OF}
         onTargetPage={pages.open}
       >
         {pages.page === 'main' && (
           <SettingsRows>
-            <div className="settings-rows-group" {...marks.text}>
+            <TextSize />
+            <Choice
+              id="high-contrast"
+              icon={IconSquareHalf}
+              pref="contrast"
+              label={t`High contrast`}
+              data={[
+                { value: 'system', label: system },
+                { value: 'on', label: t`On` },
+                { value: 'off', label: t`Off` },
+              ]}
+            />
+            <div className="settings-rows-group" {...marks.colour}>
               <SettingRow
-                ref={pages.rowRef('text')}
-                icon={IconFileText}
-                label={t`Text`}
-                hint={t`Size, readable font, spacing`}
-                value={textSummary(prefs)}
-                onOpen={() => pages.open('text')}
+                ref={pages.rowRef('colour')}
+                icon={IconPalette}
+                label={t`Colour and transparency`}
+                hint={t`Colour-blind palette and see-through surfaces`}
+                value={colourSummary(prefs)}
+                onOpen={() => pages.open('colour')}
               />
             </div>
-            <div className="settings-rows-group" {...marks.contrast}>
+            <div className="settings-rows-group" {...marks.font}>
               <SettingRow
-                ref={pages.rowRef('contrast')}
-                icon={IconSquareHalf}
-                label={t`Contrast and colour`}
-                hint={t`High contrast, colour-blind palette, transparency`}
-                value={contrastSummary(prefs)}
-                onOpen={() => pages.open('contrast')}
+                ref={pages.rowRef('font')}
+                icon={IconFileText}
+                label={t`Font and spacing`}
+                value={fontSummary(prefs)}
+                onOpen={() => pages.open('font')}
               />
             </div>
             <div className="settings-rows-group" {...marks.controls}>
@@ -171,33 +188,27 @@ export function AccessibilitySection() {
             </div>
           </SettingsRows>
         )}
-        {pages.page === 'text' && (
-          <SettingsRowsDrillPage title={<Trans>Text</Trans>} backRef={pages.backRef} onBack={pages.back} {...marks.text}>
+        {pages.page === 'font' && (
+          <SettingsRowsDrillPage
+            title={<Trans>Font and spacing</Trans>}
+            backRef={pages.backRef}
+            onBack={pages.back}
+            {...marks.font}
+          >
             <SettingsRows>
-              <TextSize />
               <Toggle id="readable-font" pref="readableFont" label={t`Readable font`} />
               <Toggle id="text-spacing" pref="wideSpacing" label={t`Wider text spacing`} />
             </SettingsRows>
           </SettingsRowsDrillPage>
         )}
-        {pages.page === 'contrast' && (
+        {pages.page === 'colour' && (
           <SettingsRowsDrillPage
-            title={<Trans>Contrast and colour</Trans>}
+            title={<Trans>Colour and transparency</Trans>}
             backRef={pages.backRef}
             onBack={pages.back}
-            {...marks.contrast}
+            {...marks.colour}
           >
             <SettingsRows>
-              <Choice
-                id="high-contrast"
-                pref="contrast"
-                label={t`High contrast`}
-                data={[
-                  { value: 'system', label: system },
-                  { value: 'on', label: t`On` },
-                  { value: 'off', label: t`Off` },
-                ]}
-              />
               <Choice
                 id="colour-palette"
                 pref="palette"

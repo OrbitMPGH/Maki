@@ -982,6 +982,23 @@ public class RecommendationFeedbackTests : IDisposable
         Assert.True(replay.ShortlistRemoved);
     }
 
+    [Theory]
+    [InlineData("hide")]
+    [InlineData("dislike")]
+    public async Task The_answer_carries_the_shortlist_entry_it_took(string action)
+    {
+        Shortlist(1, 200, 201);
+        using var db = _fixture.NewContext(1);
+        var service = Catalogued(db, 1, dump => dump.AddSeries(200, "Hidden").AddSeries(201, "Kept"));
+        var command = new FeedbackCommand(action, Guid.NewGuid(), 0);
+
+        var result = await service.MutateAsync(1, 200, command);
+        var replay = await service.MutateAsync(1, 200, command);
+
+        Assert.Equal(200, Assert.Single(result.ShortlistEntries!).MangaBakaId);
+        Assert.Equal(result.ShortlistEntries, replay.ShortlistEntries);
+    }
+
     [Fact]
     public async Task Undoing_a_hide_does_not_put_the_title_back_on_the_shortlist()
     {

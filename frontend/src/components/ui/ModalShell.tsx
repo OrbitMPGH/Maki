@@ -3,7 +3,8 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 /**
  * A utility modal's title with one line under it saying what the dialog is for. Pass as the Modal's
  * `title`. Mantine names the dialog by the whole title element, so the dialog's `aria-labelledby`
- * is pointed at the title text alone and the line is added to `aria-describedby`.
+ * is pointed at the title text alone, whatever else the title holds, and the line is added to
+ * `aria-describedby`.
  */
 export function ModalHeading({ title, description }: { title: ReactNode; description?: ReactNode }) {
   const titleId = useId()
@@ -13,9 +14,10 @@ export function ModalHeading({ title, description }: { title: ReactNode; descrip
 
   useLayoutEffect(() => {
     const dialog = ref.current?.closest<HTMLElement>('[role="dialog"]')
-    if (!dialog || !hasDescription) return
+    if (!dialog) return
     const apply = () => {
       if (dialog.getAttribute('aria-labelledby') !== titleId) dialog.setAttribute('aria-labelledby', titleId)
+      if (!hasDescription) return
       const ids = (dialog.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
       if (!ids.includes(descriptionId)) dialog.setAttribute('aria-describedby', [...ids, descriptionId].join(' '))
     }
@@ -24,6 +26,7 @@ export function ModalHeading({ title, description }: { title: ReactNode; descrip
     observer.observe(dialog, { attributes: true, attributeFilter: ['aria-labelledby', 'aria-describedby'] })
     return () => {
       observer.disconnect()
+      if (!hasDescription) return
       const ids = (dialog.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== descriptionId)
       if (ids.length) dialog.setAttribute('aria-describedby', ids.join(' '))
       else dialog.removeAttribute('aria-describedby')

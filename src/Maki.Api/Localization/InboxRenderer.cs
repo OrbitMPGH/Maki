@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Maki.Core.Inbox;
 
 namespace Maki.Api.Localization;
 
@@ -38,7 +39,10 @@ public sealed class InboxRenderer(ILocalizer localizer)
 
         var args = Arguments(locale, paramsJson, seriesTitle);
         var title = localizer.GetFor(locale, $"{messageKey}.title", args);
-        var body = localizer.GetFor(locale, $"{messageKey}.body", args);
+        var body = localizer.GetFor(
+            locale,
+            messageKey == InboxEventTypes.RewindKey && seriesTitle is not null ? "inbox.rewind.namedBody" : $"{messageKey}.body",
+            args);
 
         // A free-text note somebody typed (an admin's reason for declining a request). It is their
         // words, in whatever language they wrote them, so it is appended rather than translated.
@@ -124,6 +128,13 @@ public sealed class InboxRenderer(ILocalizer localizer)
         if (args.TryGetValue("job", out var job) && job is string { Length: > 0 } jobKey)
         {
             args["job"] = localizer.GetForOrKey(locale, jobKey);
+        }
+
+        // A Rewind's month is stored as its number, a year as it is written.
+        if (args.TryGetValue("month", out var month) && month is long or double &&
+            Convert.ToInt32(month) is >= 1 and <= 12 and var number)
+        {
+            args["period"] = Culture(locale).DateTimeFormat.GetMonthName(number);
         }
 
         // A size is stored as bytes and worded here, in the reader's number format.

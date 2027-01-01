@@ -539,18 +539,55 @@ export const NextChapterKeepsThePage: Story = {
     await userEvent.keyboard('b{ArrowLeft}{ArrowRight}{End}')
     const card = () => canvasElement.querySelector<HTMLElement>('.reader-chapter-banner')
     await waitFor(() => expect(card()).toHaveTextContent('Loading…'))
-    await expect(canvasElement.querySelector('.reader-opening-veil')).not.toBeNull()
+    await expect(canvasElement.querySelector('.reader-opening-veil')).toHaveAttribute('data-on')
     const opened = card()
     openNextChapter()
     await expect(await canvas.findByRole('img', { name: 'Chapter 133 - page 1' })).toBeVisible()
     await waitFor(() => expect(held()).toBeNull())
-    await expect(canvasElement.querySelector('.reader-opening-veil')).toBeNull()
+    await expect(canvasElement.querySelector('.reader-opening-veil[data-on]')).toBeNull()
     await expect(card()).toBe(opened)
     await expect(card()).toHaveTextContent('Chapter 133')
     await expect(card()).toHaveTextContent('18 pages')
     await waitFor(() => expect(canvasElement.querySelector('.reader-page-badge')).toHaveTextContent('1 / 18'))
     await userEvent.keyboard('{ArrowLeft}')
     await waitFor(() => expect(nextChapterWrites).toEqual(['page 1']))
+  },
+}
+
+let openNextStrip: () => void = () => {}
+
+/** Continuous keeps the last screen too, as a picture of what was on it, until the next chapter's first page is there. */
+export const NextStripKeepsTheScreen: Story = {
+  parameters: {
+    ...open(7820),
+    msw: [
+      http.get(api('/reader/chapter/:id'), async ({ params }) => {
+        if (params.id !== '7820') await new Promise<void>((resolve) => (openNextStrip = resolve))
+        return HttpResponse.json({
+          ...chapters[1132],
+          chapterId: Number(params.id),
+          label: params.id === '7820' ? 'Chapter 132' : 'Chapter 133',
+          resumePage: params.id === '7820' ? 9 : 0,
+          nextChapterId: 7821,
+          previousChapterId: 7820,
+          prefs: { ...chapters[1132].prefs, mode: 'vertical', autoWebtoon: false, preload: 0 },
+        })
+      }),
+    ],
+  },
+  beforeEach: () => () => openNextStrip(),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const held = () => canvasElement.querySelector<HTMLElement>('.reader-held')
+    const page = await canvas.findByRole('img', { name: 'Chapter 132 - page 10' })
+    await waitFor(() => expect(page).toHaveAttribute('data-loaded'))
+    await summonChrome({ canvasElement, userEvent })
+    await userEvent.click(await canvas.findByRole('button', { name: /next chapter/i }))
+    await waitFor(() => expect(held()?.querySelector('.reader-held-strip canvas')).toBeVisible())
+    await expect(held()!.querySelectorAll('canvas').length).toBeLessThan(6)
+    await expect(canvasElement.querySelector('.reader-page-skeleton')).toBeNull()
+    openNextStrip()
+    await waitFor(() => expect(held()).toBeNull(), { timeout: 4000 })
+    await expect(await canvas.findByRole('img', { name: 'Chapter 133 - page 1' })).toHaveAttribute('data-loaded')
   },
 }
 

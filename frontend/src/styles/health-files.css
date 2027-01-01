@@ -71,8 +71,6 @@
   width: 32px;
   height: 48px;
   place-items: center;
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
   color: var(--ink-3);
 }
 /* Three lines at most, which is as tall as the cover. */
@@ -106,7 +104,9 @@
 .health-strip {
   display: block;
   width: 100%;
-  height: 20px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
 }
 /* A series is read the way the page is. */
 [dir='rtl'] .health-strip {
@@ -149,6 +149,9 @@
   .health-series-row > :is(.health-series-kinds, .health-series-strip) {
     grid-column: 2 / -1;
   }
+  .health-series-strip:empty {
+    display: none;
+  }
   .health-series-kinds {
     display: flex;
     flex-wrap: wrap;
@@ -165,6 +168,9 @@
   .health-series-row > .health-series-actions {
     grid-area: 4 / 2 / auto / -1;
     justify-content: space-between;
+  }
+  .health-series-row:has(> .health-series-strip:empty) > .health-series-actions {
+    grid-row: 3;
   }
   .health-series-row[data-loose] {
     grid-template-columns: minmax(0, 1fr);
@@ -319,7 +325,13 @@
   max-height: 75dvh;
 }
 
-/* A whole series can come back with a reason for every file. */
+/* What a bulk action left out: a line for each reason, and the files behind a button. */
+.health-report-reasons {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+/* A whole series can come back. */
 .health-report-files {
   max-height: 17rem;
   overflow-y: auto;

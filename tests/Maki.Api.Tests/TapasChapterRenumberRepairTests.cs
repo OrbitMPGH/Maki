@@ -328,7 +328,9 @@ public sealed class TapasChapterRenumberRepairTests : IDisposable
         Assert.Equal(held, await KavitaNumberHold.MayBeOldAsync(after, series, 4, default));
         Assert.False(await KavitaNumberHold.MayBeOldAsync(after, series, 5, default));
         Assert.Equal(held, await KavitaNumberHold.HoldsAsync(after, series, default));
-        Assert.Equal(held ? [("inbox.tapas.kavitaPaused", (int?)series)] : [],
+        // Without Kavita the files still need rewriting, and the message is the only thing that names the series.
+        (string, int?)[] told = !files ? [] : [(held ? "inbox.tapas.kavitaPaused" : "inbox.tapas.renumbered", series)];
+        Assert.Equal(told,
             _inbox.Raised.Select(r => (r.Message.Key, r.Message.SeriesId)));
     }
 

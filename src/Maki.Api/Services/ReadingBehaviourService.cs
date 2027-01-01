@@ -13,9 +13,10 @@ namespace Maki.Api.Services;
 /// <see cref="ReadingBehaviour.Savoured"/> and <see cref="ReadingBehaviour.Devoured"/>, the completion
 /// fraction (0 to 1) in <see cref="ReadingBehaviour.Abandoned"/>.
 /// </param>
-/// <param name="LastReadAt">UTC. Only set in <see cref="ReadingBehaviour.Abandoned"/>.</param>
+/// <param name="LastReadAt">UTC. Only set in <see cref="ReadingBehaviour.Abandoned"/> and <see cref="ReadingBehaviour.Dropped"/>.</param>
+/// <param name="ChaptersLeft">Unread chapters on disk, only set in the same two lists.</param>
 public record BehaviourSeries(
-    int SeriesId, string Title, string? CoverUrl, double Measure, DateTime? LastReadAt = null);
+    int SeriesId, string Title, string? CoverUrl, double Measure, DateTime? LastReadAt = null, int ChaptersLeft = 0);
 
 /// <summary>
 /// How long the series a reader finishes are, against the ones they stall on. Length is the
@@ -79,6 +80,10 @@ public record FormatPace(
 /// <param name="SeriesQuiet">
 /// How many series are in <paramref name="Abandoned"/>, before an admin's view of it is trimmed.
 /// </param>
+/// <param name="Dropped">
+/// The series marked as dropped at least a tenth in. With <paramref name="Abandoned"/> these are the ones
+/// <paramref name="MedianStopPoint"/> is the median of.
+/// </param>
 public record ReadingBehaviour(
     int SeriesStarted,
     int SeriesFinished,
@@ -100,7 +105,8 @@ public record ReadingBehaviour(
     int SeriesQuiet = 0,
     LengthSweetSpot? Length = null,
     BingeHabit? Binge = null,
-    IReadOnlyList<FormatPace>? PaceByFormat = null);
+    IReadOnlyList<FormatPace>? PaceByFormat = null,
+    IReadOnlyList<BehaviourSeries>? Dropped = null);
 
 /// <summary>
 /// The reading habits already implied by <c>ChapterProgress</c> and thrown away everywhere else.
@@ -130,6 +136,9 @@ public class ReadingBehaviourService(
 
     /// <summary>Series named in each of the two pace lists.</summary>
     private const int Named = 3;
+
+    /// <summary>The same when the other side has none, and its place is free.</summary>
+    private const int NamedAlone = 6;
 
     /// <summary>
     /// How far from its format's median a series' own pace has to be before it is named as slow or
@@ -277,6 +286,7 @@ public class ReadingBehaviourService(
         Dictionary<int, DateTime> nextArrived;
         int firstChapterOpen;
         HashSet<int> dropped;
+        Dictionary<int, int> left;
         using (var dbScope = scopeFactory.CreateScope())
         {
             var db = dbScope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -335,6 +345,11 @@ public class ReadingBehaviourService(
                 var synced = g.Where(p => p.External && p.FinishedAt >= syncedFrom).Max(p => (DateTime?)p.FinishedAt);
                 return synced > at ? synced.Value : at;
             });
+
+            left = await UnreadOnDisk.CountAsync(
+                db, userId,
+                [.. lastRead.Where(l => dropped.Contains(l.Key) || started - l.Value >= TimeSpan.FromDays(StalledAfterDays))
+                    .Select(l => l.Key)], ct);
 
             // Waiting for a chapter is not being away: with nothing left to read, the days count from
             // the first unread chapter that came in. A replaced file says nothing about when that was.
@@ -395,12 +410,13 @@ public class ReadingBehaviourService(
         }
 
         var abandoned = stopped.Where(u => u.Fraction >= MinProgressToAbandon).ToList();
-        var quiet = abandoned.Where(u => !dropped.Contains(u.SeriesId))
-            .OrderByDescending(u => u.Read).ThenBy(u => u.SeriesId)
-            .Select(u => new BehaviourSeries(
-                u.SeriesId, titles[u.SeriesId].Title, titles[u.SeriesId].CoverUrl, u.Fraction,
-                DateTime.SpecifyKind(lastRead[u.SeriesId], DateTimeKind.Utc)))
-            .ToList();
+        List<BehaviourSeries> StoppedSeries(bool given) =>
+            [.. abandoned.Where(u => dropped.Contains(u.SeriesId) == given)
+                .OrderByDescending(u => u.Read).ThenBy(u => u.SeriesId)
+                .Select(u => new BehaviourSeries(
+                    u.SeriesId, titles[u.SeriesId].Title, titles[u.SeriesId].CoverUrl, u.Fraction,
+                    DateTime.SpecifyKind(lastRead[u.SeriesId], DateTimeKind.Utc), left.GetValueOrDefault(u.SeriesId)))];
+        var quiet = StoppedSeries(false);
         var settled = seriesFinished + abandoned.Count;
 
         // ---- pace ----
@@ -452,7 +468,8 @@ public class ReadingBehaviourService(
             SeriesQuiet: quiet.Count,
             Length: Length(completion, downloaded, info, Stopped),
             Binge: Binge(progress, timeZone, info),
-            PaceByFormat: PaceByFormat(timed, paceBySeries, info, titles));
+            PaceByFormat: PaceByFormat(timed, paceBySeries, info, titles),
+            Dropped: StoppedSeries(true));
 
         logger.LogInformation(
             "Built reading behaviour over {Chapters} chapter(s) in {Elapsed:F1}s",
@@ -593,7 +610,11 @@ public class ReadingBehaviourService(
             .OrderByDescending(p => p.Median).ThenBy(p => p.SeriesId);
         var fast = paced.Where(p => p.Median * ClearPaceRatio <= usual(p.SeriesId))
             .OrderBy(p => p.Median).ThenBy(p => p.SeriesId);
-        return (Name(slow, titles), Name(fast, titles));
+        var slowest = Name(slow, titles);
+        var fastest = Name(fast, titles);
+        return (
+            fastest.Count == 0 ? slowest : [.. slowest.Take(Named)],
+            slowest.Count == 0 ? fastest : [.. fastest.Take(Named)]);
     }
 
     private static IReadOnlyList<BehaviourSeries> Name(
@@ -601,7 +622,7 @@ public class ReadingBehaviourService(
         Dictionary<int, (string Title, string? CoverUrl)> titles) =>
         [.. ranked
             .Where(r => titles.ContainsKey(r.SeriesId))
-            .Take(Named)
+            .Take(NamedAlone)
             .Select(r => new BehaviourSeries(
                 r.SeriesId, titles[r.SeriesId].Title, titles[r.SeriesId].CoverUrl, r.Median))];
 

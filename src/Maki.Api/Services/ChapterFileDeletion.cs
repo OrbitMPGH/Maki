@@ -300,6 +300,11 @@ public class ChapterFileDeletion(
 
         // The disk has already changed, so an aborted request or a shutdown must not leave rows pointing at deleted files.
         await db.SaveChangesAsync(CancellationToken.None);
+        if (deleted > 0)
+        {
+            PageConversionPreviewService.InvalidateSamples();
+        }
+
         return new Result(deleted, kept, failed, chaptersRemoved);
     }
 }

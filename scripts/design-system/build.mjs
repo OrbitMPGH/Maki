@@ -39,7 +39,8 @@ const warnings = []
 const warn = (msg) => warnings.push(msg)
 const read = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n')
 
-const themeCss = read(path.join(SRC, 'theme.css'))
+// The card styles load right after theme.css, so they are read in that order here too.
+const themeCss = ['theme.css', 'styles/discover-cards.css'].map((f) => read(path.join(SRC, f))).join('\n')
 const themeTs = read(path.join(SRC, 'theme.ts'))
 const themeContext = read(path.join(SRC, 'theme-context.tsx'))
 const notes = JSON.parse(read(path.join(DS, 'tokens.notes.json')))

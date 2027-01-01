@@ -25,6 +25,7 @@ const listeners = new Set<() => void>()
 let edge = 0
 let pageEdge = 0
 let phoneBar: 'none' | 'bar' | 'menu' = 'none'
+let covers = 0
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -153,6 +154,25 @@ export function usePhoneBarHere(menuOpen: boolean): void {
 }
 
 const phoneBarNow = () => phoneBar
+
+/** This component lies over the whole window, its bars included, for as long as it is mounted. */
+export function useCoversWindow(): void {
+  useLayoutEffect(() => {
+    covers++
+    notify()
+    return () => {
+      covers--
+      notify()
+    }
+  }, [])
+}
+
+const isCovered = () => covers > 0
+
+/** Something lies over the bars, so what stands above it needs no room for them. */
+export function useWindowCovered(): boolean {
+  return useSyncExternalStore(subscribe, isCovered, isCovered)
+}
 
 /** For what stands outside the shell. `--phone-bar-h` alone says how high the bar is, not that there is one. */
 export function usePhoneBar(): 'none' | 'bar' | 'menu' {

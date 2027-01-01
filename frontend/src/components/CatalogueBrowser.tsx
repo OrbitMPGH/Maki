@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -49,6 +49,7 @@ import { NextPageSkeleton, PosterSkeletons } from './PosterSkeletons'
 import { EmptyState } from './ui/EmptyState'
 import { RecommendationCard, RecommendationRow, type OpenItem } from './ui/DiscoverRail'
 import { CATALOGUE_SOURCE, SEARCH_SOURCE, type ShortlistSource } from '../api/shortlist'
+import { Reflow } from './ui/Reflow'
 import { useWindowedRows, WINDOW_MIN_ITEMS } from './ui/useWindowedRows'
 import {
   ViewPrefsControls,
@@ -60,6 +61,7 @@ import {
 import { ErrorMessage } from './ErrorMessage'
 import { Callout } from './ui/Callout'
 import { pageScroller } from '../lib/pageScroll'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { formatNumber } from '../format'
 
 /**
@@ -86,6 +88,8 @@ const MAX_SEARCH = 200
 export interface CatalogueSeed {
   sort: BrowseSort
   filters: RecommendationFilters
+  /** Search for this rather than browse. */
+  query?: string
 }
 
 /**
@@ -210,7 +214,7 @@ export function CatalogueBrowser({
   // After the default above, so a default landing in the same commit is overwritten, not the seed.
   useEffect(() => {
     if (!seededBrowse) return
-    setQuery('')
+    setQuery(seededBrowse.query ?? '')
     hydrateFilters(seededBrowse.filters)
     setApplied(normalizeFilters(seededBrowse.filters))
     setSort(seededBrowse.sort)
@@ -374,6 +378,28 @@ export function CatalogueBrowser({
   // Searching, relevance is the order.
   const sortControl = !searching && <SortControl value={sort} options={sortOptions} onChange={setSort} />
 
+  // On a phone it shares a line with the view buttons, or the first results start lower.
+  const countInBar = usePhoneWidth() && !hideSearch
+  const resultsCount = searching && !loading && !(items.length === 0 && (link || search.error)) && (
+    <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
+      {reordering ? (
+        <>
+          <Loader size={12} color="currentColor" />
+          <Trans>Sorting the closest matches</Trans>
+        </>
+      ) : stale ? (
+        <>
+          <Loader size={12} color="currentColor" />
+          <Trans>Updating</Trans>
+        </>
+      ) : items.length >= PAGE_SIZE ? (
+        <Trans>{matchCount}+ matches</Trans>
+      ) : (
+        <Plural value={items.length} one="# match" other="# matches" />
+      )}
+    </Text>
+  )
+
   return (
     <>
       {!hideSearch && (
@@ -383,7 +409,10 @@ export function CatalogueBrowser({
             onModeChange={changeMode}
             value={query}
             onChange={setQuery}
-            onClear={() => setQuery('')}
+            onClear={() => {
+              setQuery('')
+              setEntered('')
+            }}
             onSubmit={() => {
               setEntered(query)
               setRefineFailed('')
@@ -400,7 +429,13 @@ export function CatalogueBrowser({
               catalogue.reset()
               setApplied({})
             }}
-            count={appliedCount > 0 && !searching ? <FilterMatchCount filters={catalogue.build()} /> : undefined}
+            count={
+              searching ? (
+                (countInBar && resultsCount) || undefined
+              ) : appliedCount > 0 ? (
+                <FilterMatchCount filters={catalogue.build()} />
+              ) : undefined
+            }
             end={
               !searching && idle ? undefined : (
                 <>
@@ -441,25 +476,7 @@ export function CatalogueBrowser({
           {/* What there is to say about the results. Empty, it takes no line. */}
           <VisuallyHidden role="status">{reordering ? t`Sorting the closest matches` : ''}</VisuallyHidden>
           <Group gap="xs" className="catalogue-results-line">
-            {searching && !loading && !(link && items.length === 0) && (
-              <Text c="var(--ink-3)" size="sm" className="catalogue-results-count">
-                {reordering ? (
-                  <>
-                    <Loader size={12} color="currentColor" />
-                    <Trans>Sorting the closest matches</Trans>
-                  </>
-                ) : stale ? (
-                  <>
-                    <Loader size={12} color="currentColor" />
-                    <Trans>Updating</Trans>
-                  </>
-                ) : items.length >= PAGE_SIZE ? (
-                  <Trans>{matchCount}+ matches</Trans>
-                ) : (
-                  <Plural value={items.length} one="# match" other="# matches" />
-                )}
-              </Text>
-            )}
+            {!countInBar && resultsCount}
             {searching && excludedTerms.length > 0 && (
               <Text c="var(--ink-3)" size="sm" className="catalogue-ranked-lower">
                 <IconTrendingDown size={16} aria-hidden />
@@ -740,46 +757,66 @@ export function Results({
   seriesIdFor,
   onOpen,
   savedFrom,
+  suggested = false,
 }: {
   items: RecommendationItem[]
   prefs: ViewPrefs
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
   savedFrom?: ShortlistSource
+  /** Maki chose these, so each can be passed on. Results the reader asked for can only be saved. */
+  suggested?: boolean
 }) {
+  const inner = useRef<HTMLDivElement | null>(null)
   // Same windowing as Library; all three callers page up to the 600-item ceiling in the window scroll.
   const windowed = useWindowedRows(items.length, items.length >= WINDOW_MIN_ITEMS)
   const slice = items.slice(windowed.start, windowed.end)
+  const { innerRef } = windowed
+  const setInner = useCallback(
+    (el: HTMLDivElement | null) => {
+      inner.current = el
+      innerRef(el)
+    },
+    [innerRef],
+  )
 
   return prefs.viewMode === 'grid' ? (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      <SimpleGrid ref={windowed.innerRef} cols={prefs.cols} spacing="md">
-        {slice.map((item) => (
-          <RecommendationCard
-            key={item.providerId}
-            item={item}
-            inLibrarySeriesId={seriesIdFor(item)}
-            onOpen={onOpen}
-            reasonOverride={null}
-            savedFrom={savedFrom}
-          />
-        ))}
+      <SimpleGrid ref={setInner} cols={prefs.cols} spacing="md">
+        <Reflow within={inner} kind="card">
+          {slice.map((item) => (
+            <RecommendationCard
+              key={item.providerId}
+              item={item}
+              inLibrarySeriesId={seriesIdFor(item)}
+              onOpen={onOpen}
+              reasonOverride={null}
+              savedFrom={savedFrom}
+              saveOnly={!suggested}
+              reflow
+            />
+          ))}
+        </Reflow>
       </SimpleGrid>
     </div>
   ) : (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      <Stack ref={windowed.innerRef} gap="xs">
-        {slice.map((item) => (
-          <RecommendationRow
-            key={item.providerId}
-            item={item}
-            inLibrarySeriesId={seriesIdFor(item)}
-            density={prefs.density}
-            onOpen={onOpen}
-            reasonOverride={null}
-            savedFrom={savedFrom}
-          />
-        ))}
+      <Stack ref={setInner} gap="xs">
+        <Reflow within={inner} kind="row">
+          {slice.map((item) => (
+            <RecommendationRow
+              key={item.providerId}
+              item={item}
+              inLibrarySeriesId={seriesIdFor(item)}
+              density={prefs.density}
+              onOpen={onOpen}
+              reasonOverride={null}
+              savedFrom={savedFrom}
+              saveOnly={!suggested}
+              reflow
+            />
+          ))}
+        </Reflow>
       </Stack>
     </div>
   )

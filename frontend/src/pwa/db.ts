@@ -128,7 +128,7 @@ export async function insertCapturedProgress(write: ProgressWrite & { opId: stri
 /**
  * A write the page made while offline, folded into the chapter's newest open row in one
  * transaction: latest position, completion ORed, seconds summed, a fresh op id. A sum that would
- * pass the server's clamp closes the open row as it is and starts a new one.
+ * pass the server's clamp, or a chapter whose starts have moved, closes the open row as it is and starts a new one.
  */
 export async function mergeProgress(write: ProgressWrite): Promise<void> {
   const tx = (await db()).transaction('progressQueue', 'readwrite')
@@ -142,7 +142,7 @@ export async function mergeProgress(write: ProgressWrite): Promise<void> {
   const seconds = Math.max(0, write.seconds)
   const writes: Promise<unknown>[] = []
 
-  if (open && open.seconds + seconds <= MAX_REPORT_SECONDS) {
+  if (open && open.marks === write.marks && open.seconds + seconds <= MAX_REPORT_SECONDS) {
     writes.push(tx.store.put({
       ...open,
       seriesId: write.seriesId || open.seriesId,

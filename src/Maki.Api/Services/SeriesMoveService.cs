@@ -287,6 +287,9 @@ public class SeriesMoveService(
                 await db.SaveChangesAsync(CancellationToken.None);
                 journal.Settled();
                 archives?.InvalidateSeriesPageSlices(id);
+                ReleaseOutlookService.Invalidate();
+                ChapterFoldPreviewService.Invalidate();
+                SeriesPageSharedCache.InvalidateScopeDependent();
             }
             catch (Exception ex)
             {

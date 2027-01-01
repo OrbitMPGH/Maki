@@ -1,0 +1,330 @@
+/* Continuous: the strip, its rail, the next chapter meter and the recap skip. */
+.reader-continuous {
+  /* The containing block for enhanced pages drawn over their images. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+}
+/* A vertical strip scrolls in one direction, so nothing in it may be wider than the viewport.
+   1:1 means "don't upscale", not "don't fit": a webtoon authored at 1200px still has to come down
+   to a 390px phone, or every page drags sideways and half of it sits outside the scroll range.
+   Lifted only when the reader is deliberately zoomed past 100%, which is the one case where
+   panning is the point. */
+.reader-continuous .reader-fit-original {
+  max-width: 100%;
+  height: auto;
+}
+.reader-continuous[data-zoomed='true'] .reader-fit-original {
+  max-width: none;
+}
+/* Each page of the strip sits in its own box (ContinuousView's StripPage), which lays nothing out:
+   its image is a flex item of the strip, as if the box were not there. Only the last page, with a
+   credit banner fused into its bottom, takes a real box shorter than its image (data-cut), laid out
+   as the strip lays out its pages, so the banner is neither drawn nor scrollable. `clip` on the one
+   axis keeps a page zoomed wider than the strip pannable; `relative` places an enhanced overlay
+   inside the clip. */
+.reader-strip-page,
+/* One chapter's pages, with the shape its unloaded ones borrow. */
+.reader-strip-part {
+  display: contents;
+}
+/* The line a chapter ends at. */
+.reader-strip-end {
+  height: 1px;
+}
+/* The break between two chapters of one strip (ChapterDivider), as wide as the screen whatever the page
+   width. It stands on the reader's ground, so its fill and lines are shades of whatever ink the ground
+   asks for (.reader-ground-text). */
+.reader-divider {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  gap: 10px;
+  min-height: clamp(280px, 42dvh, 460px);
+  padding: 40px 24px;
+  border-block: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  text-align: center;
+}
+.reader-divider-heading {
+  max-width: 100%;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-display);
+  font-weight: var(--fw-bold);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.reader-divider[data-state='failed'] .reader-divider-heading {
+  font-size: var(--type-page-title);
+}
+.reader-divider-title {
+  max-width: min(100%, 40rem);
+  font-size: var(--type-section);
+  overflow-wrap: anywhere;
+}
+.reader-divider-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-meta);
+  color: color-mix(in srgb, currentColor 72%, transparent);
+}
+.reader-divider-line svg {
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--ok) 70%, currentColor);
+}
+.reader-strip-page[data-cut] {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  overflow-y: clip;
+}
+/* An unloaded page has no intrinsic size, so every lazy image would sit at height 0 inside the
+   first viewport and the browser would fetch them all at once. A placeholder gives the strip a
+   real length until each page reports its own size (ContinuousView sets data-loaded). */
+.reader-continuous .reader-page:not([data-loaded]) {
+  min-height: 60dvh;
+  opacity: 0.01;
+}
+.reader-continuous .reader-page[data-loaded] {
+  transition: opacity var(--dur-medium) var(--ease-move);
+}
+/* Once a page has loaded, the rest borrow its shape (ContinuousView sets --page-aspect and
+   --page-width from the pages so far), so the strip is close to its real length before they load
+   and the scrollbar stays put. */
+.reader-strip-part[data-shaped] .reader-page:not([data-loaded]) {
+  min-height: 0;
+  aspect-ratio: 1 / var(--page-aspect);
+}
+/* Fit height and 1:1 draw every page, loaded or not, at the chapter's common width (--page-width,
+   with 1:1's scale already in it), so slices that come in several widths read as one column. Fit
+   height keeps the typical page within the screen; a page taller than typical runs past it. A
+   chapter of one page size comes out exactly as fitting each page on its own did. */
+.reader-continuous .reader-strip-part[data-shaped] .reader-fit-original {
+  width: min(var(--page-width), 100%);
+  height: auto;
+}
+.reader-continuous[data-zoomed='true'] .reader-strip-part[data-shaped] .reader-fit-original {
+  width: var(--page-width);
+}
+.reader-continuous .reader-strip-part[data-shaped] .reader-fit-height {
+  width: min(var(--page-width), 100%, 100dvh / var(--page-aspect));
+  height: auto;
+  max-height: none;
+}
+/* Fit width and Fit screen fill the strip, up to the reader's Max page width when one is set. */
+.reader-continuous .reader-fit-width {
+  width: min(100%, var(--reader-page-max, 100%));
+}
+
+/* Continuous mode's progress rail (ProgressRail): a hairline down the right edge while reading,
+   a draggable track with a handle once the bars are up. It spans the room between the bars either
+   way, so the line does not jump when they appear. Touch only reaches it with the bars up, and it
+   sits a little in from the edge there, clear of Android's back gesture. */
+.reader-rail {
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + 2px);
+  top: calc(var(--safe-top, 0px) + 56px + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--reader-bottom-bar) + 12px);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  width: 24px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+  pointer-events: none;
+  transition: right var(--dur-base) var(--ease-move), bottom var(--dur-base) var(--ease-move);
+}
+/* The rail stands in for the strip's scrollbar, which would sit under it. */
+.reader-root:has(> .reader-rail) > .reader-surface {
+  scrollbar-width: none;
+}
+.reader-root:has(> .reader-rail) > .reader-surface::-webkit-scrollbar {
+  display: none;
+}
+.reader-rail[data-strip] {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--reader-bottom-bar) + 117px + 12px);
+}
+.reader-rail[data-active] {
+  pointer-events: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  .reader-rail {
+    pointer-events: auto;
+  }
+}
+@media (pointer: coarse) {
+  .reader-rail[data-active] {
+    right: calc(env(safe-area-inset-right, 0px) + 12px);
+    width: 32px;
+  }
+}
+.reader-rail-track {
+  position: relative;
+  width: 2px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--reader-border);
+  opacity: 0.7;
+  transition: width var(--dur-fast) var(--ease-move), opacity var(--dur-fast) var(--ease-move);
+}
+/* Grey rather than white, so the track still shows over a white page. */
+.reader-rail:is([data-active], [data-dragging], :hover) .reader-rail-track {
+  width: 6px;
+  opacity: 1;
+  background: rgba(128, 128, 136, 0.55);
+}
+.reader-rail:focus-visible .reader-rail-track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+.reader-rail-fill {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: var(--rail-progress);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 70%, transparent);
+}
+.reader-rail-thumb {
+  position: absolute;
+  left: 50%;
+  top: var(--rail-progress);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 2px var(--reader-surface);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.reader-rail:is([data-active], [data-dragging], :hover) .reader-rail-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+.reader-rail-bubble {
+  position: absolute;
+  right: calc(100% + 14px);
+  top: var(--rail-progress);
+  transform: translateY(-50%);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--reader-border);
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The strip's own card below already says it. */
+.reader-root:has(.reader-next-chapter-hint[data-state='ready']) .reader-chapter-banner[data-opening] {
+  visibility: hidden;
+}
+
+/* Bottom-of-strip meter (NextChapterHint). The ring is the toolbar's upscale ring at a larger
+   size; on touch a full ring turns solid and waits for the finger to lift. */
+.reader-next-chapter-hint {
+  position: fixed;
+  bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+  transition: opacity var(--dur-medium) var(--ease-move);
+}
+/* Clears the bottom bar while it is up. */
+.reader-root:has(.reader-bar-bottom[data-visible='true']) .reader-next-chapter-hint {
+  bottom: calc(var(--reader-bottom-bar) + 16px + env(safe-area-inset-bottom, 0px));
+}
+/* Held still first, then faded, ending with HINT_LINGER_MS in ContinuousView. */
+.reader-next-chapter-hint[data-leaving] {
+  opacity: 0;
+  transition-delay: calc(var(--dur-hint-linger) - var(--dur-medium));
+}
+.reader-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--rc) * 36);
+  height: calc(var(--rc) * 36);
+  flex-shrink: 0;
+  border-radius: 50%;
+  transition: background-color var(--dur-base) var(--ease-move);
+}
+.reader-ring-svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2.5;
+}
+.reader-ring-glyph {
+  width: calc(var(--rc) * 16);
+  height: calc(var(--rc) * 16);
+}
+.reader-ring-glyph[data-spin] {
+  animation: reader-enhance-spin var(--dur-spin) linear infinite;
+}
+:root[data-reduce-motion] .reader-ring-glyph[data-spin] {
+  animation: none;
+}
+.reader-ring-track {
+  stroke: var(--reader-border-strong);
+}
+.reader-ring-fill {
+  stroke: var(--brand);
+  stroke-linecap: round;
+  /* Half the fast step: the ring follows the scroll and must not trail it. */
+  transition: stroke-dashoffset calc(var(--dur-fast) / 2) linear;
+}
+.reader-next-chapter-hint[data-state='ready'] .reader-ring {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.reader-next-chapter-hint[data-state='ready'] .reader-ring-svg {
+  display: none;
+}
+.reader-next-chapter-hint[data-state='end'] .reader-ring {
+  color: var(--reader-ink-4);
+}
+.reader-next-chapter-hint[data-state='end'] .reader-card-title {
+  color: var(--reader-ink-2);
+}
+
+/* "Skip recap" at a chapter's start (RecapSkip), in the same bottom slot. The offer is a button,
+   so unlike the other reader cards it takes the pointer. */
+.reader-recap-skip {
+  position: fixed;
+  bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  font: inherit;
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+  transition:
+    opacity var(--dur-medium) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
+}
+.reader-recap-skip[data-state='offer'] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.reader-recap-skip[data-state='offer']:hover {
+  border-color: var(--reader-border-strong);
+}
+.reader-recap-skip:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.reader-recap-skip .reader-ring {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.reader-recap-skip[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}

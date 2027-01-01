@@ -38,7 +38,7 @@ describe('useReaderProgress', () => {
 
     await act(async () => root.unmount())
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-    expect(flushProgress).toHaveBeenCalledWith(1, 7, 3, undefined, 0, 20, undefined)
+    expect(flushProgress).toHaveBeenCalledWith(1, 7, 3, undefined, 0, 20, undefined, undefined)
   })
 })
 
@@ -75,7 +75,7 @@ describe('useReaderProgress, a write still in flight when the reader leaves', ()
     expect(flushProgress).not.toHaveBeenCalled()
     await act(async () => fail(new TypeError('Failed to fetch')))
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-    expect(flushProgress).toHaveBeenCalledWith(1, 7, 3, undefined, 0, 20, undefined)
+    expect(flushProgress).toHaveBeenCalledWith(1, 7, 3, undefined, 0, 20, undefined, undefined)
   })
 })
 

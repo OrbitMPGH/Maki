@@ -24,6 +24,7 @@ export function AnimeResumeCallout({
   variant,
   onMarkWatched,
   onRead,
+  readChapterId,
   onDismiss,
   pending,
   inLibrarySeriesId,
@@ -32,6 +33,8 @@ export function AnimeResumeCallout({
   variant: 'library' | 'catalogue'
   onMarkWatched?: (coveredTo: number) => void
   onRead?: () => void
+  /** The chapter `onRead` opens, when that is known and on disk. */
+  readChapterId?: number | null
   onDismiss?: () => void
   /** Which action is running, so only its button shows pending and the rest go disabled. */
   pending?: 'mark' | 'read' | 'dismiss' | null
@@ -87,7 +90,7 @@ export function AnimeResumeCallout({
             <Trans>Mark ch. 1 to {coveredTo} watched</Trans>
           </Button>
         )}
-        <Button size="xs" variant="default" onClick={onRead} loading={pending === 'read'} disabled={!!pending && pending !== 'read'}>
+        <Button size="xs" variant="default" data-read={readChapterId ?? undefined} onClick={onRead} loading={pending === 'read'} disabled={!!pending && pending !== 'read'}>
           <Trans>Read ch. {resumeAt}</Trans>
         </Button>
         <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onDismiss} disabled={!!pending}>
@@ -131,15 +134,20 @@ export function AnimeResumeCallout({
     </ConfirmDialog>
   )
 
-  // One line on a phone, with the whole of it and the other two actions in its menu.
+  // Two short lines on a phone, the chapter first, with the whole of it and the other two actions in its menu.
   if (phone && variant === 'library') {
     return (
       <div className="anime-notice">
         <IconDeviceTv size={16} aria-hidden />
         <span className="anime-notice-text">
-          <Trans>You finished {animeTitle}</Trans>
+          <span className="anime-notice-reach">
+            <Trans>Anime ends at ch. {coveredTo}</Trans>
+          </span>
+          <span className="anime-notice-title">
+            <Trans>You finished {animeTitle}</Trans>
+          </span>
         </span>
-        <Button size="compact-sm" variant="subtle" color="var(--anime)" onClick={onRead} loading={pending === 'read'} disabled={!!pending && pending !== 'read'}>
+        <Button size="compact-sm" variant="subtle" color="var(--anime)" data-read={readChapterId ?? undefined} onClick={onRead} loading={pending === 'read'} disabled={!!pending && pending !== 'read'}>
           <Trans>Read ch. {resumeAt}</Trans>
         </Button>
         <Menu position="bottom-end" withinPortal sheetTitle={animeTitle}>

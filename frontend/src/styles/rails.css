@@ -1,0 +1,265 @@
+/* What a rail is made of besides its covers: the card at its end, the wide cards of a short one, and
+   the row two rails share. Loads with the components that draw them. */
+
+/* --- The end card --------------------------------------------------------- */
+/* Three covers of the full list, its number and its order. As tall as the cards beside it. */
+.rail-end-item:has(> .rail-end) {
+  display: flex;
+}
+.rail-end-item:empty {
+  display: none;
+}
+.rail-end {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-cover);
+  background: var(--surface);
+  color: var(--ink-hi);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-base) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move);
+}
+/* Beside plain covers it is a cover's shape; beside cards with words under them it fills their height. */
+.discover-rail:not([data-engine]) .rail-end {
+  aspect-ratio: 2 / 3;
+  align-self: flex-start;
+}
+.rail-end:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+}
+.rail-end:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.rail-end-covers {
+  display: flex;
+}
+.rail-end-covers > .thumb {
+  --thumb-w: clamp(32px, 30%, 48px);
+  box-shadow: var(--shadow-card);
+}
+.rail-end-covers > .thumb + .thumb {
+  margin-inline-start: -16px;
+}
+.rail-end-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.rail-end-count {
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.rail-end-order {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+/* Every section stands whole in its frame while the layout is edited. */
+.layout-frames[data-boxed] .rail-end-item {
+  display: none;
+}
+
+/* --- Wide cards: a title lying down --------------------------------------- */
+.wide-card {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 14px;
+  width: min(340px, 82vw);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+.wide-card[data-here] {
+  border-color: var(--brand);
+}
+.wide-card:not([data-here]):hover {
+  border-color: var(--border-strong);
+}
+.wide-card:has(.wide-card-open:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.wide-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.wide-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--brand-fg);
+}
+.wide-card-head:has(> span:empty:only-child) {
+  display: none;
+}
+.wide-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+}
+.wide-card-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wide-card-lead > svg {
+  flex: none;
+}
+.wide-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
+  color: var(--ink-hi);
+}
+/* The title opens the card and stretches over it; what else can be pressed lies above that. */
+.wide-card-open {
+  all: unset;
+  cursor: pointer;
+}
+.wide-card-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.wide-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: var(--type-meta);
+  color: var(--ink-3);
+}
+/* Score and status before the year. They take a second line before they crowd the buttons. */
+.wide-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
+.wide-card-sign {
+  display: inline-flex;
+}
+.wide-card-foot[data-progress] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.wide-card-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Narrow enough on a phone that the cards on both sides of yours show past the rail's fades. */
+@media (max-width: 30em) {
+  .wide-card {
+    width: 236px;
+  }
+  .wide-card-head,
+  .wide-card-foot {
+    flex-wrap: wrap;
+  }
+  .wide-card-head {
+    gap: 4px 8px;
+    padding-bottom: 4px;
+  }
+  .wide-card-actions {
+    width: 100%;
+  }
+  .wide-card-actions > :last-child {
+    flex: 1;
+  }
+}
+
+/* The titles of a short rail beside another one, one under the other. */
+.wide-cards {
+  display: grid;
+  gap: 14px;
+}
+.wide-cards > .wide-card {
+  width: auto;
+}
+.wide-cards > .wide-card:only-child .wide-card-title {
+  -webkit-line-clamp: 4;
+  font-size: var(--type-subhead);
+}
+
+/* --- Two rails on one row ------------------------------------------------- */
+.rail-pair,
+.rail-pair-side {
+  display: contents;
+}
+/* The spacing a header gets as a Stack's own child (theme.css). */
+.rail-pair-side > .section-header {
+  margin-top: max(0px, calc(var(--section-space) - var(--stack-gap, 0px)));
+}
+.rail-pair[data-shared] {
+  display: grid;
+  grid-template-columns: var(--rail-pair-first) minmax(0, 1fr);
+  column-gap: 32px;
+}
+.rail-pair[data-shared] > .rail-pair-side {
+  display: block;
+  min-width: 0;
+}
+.rail-pair,
+.layout-frames {
+  --rail-pair-first: clamp(18rem, 34%, 27rem);
+}
+/* A page's sections keep their frames, so the pair is made without moving a node: the first floats at
+   the start of the row, the second takes what is left beside it, and the rest go below both. Its own
+   box holds the first one's margins, so the space under it is spelled out (a rail's is -12px). */
+.layout-frames:not([data-boxed]) > .layout-frame:not([data-pair]) {
+  clear: both;
+}
+.layout-frames:not([data-boxed]) > .layout-frame[data-pair='first'] {
+  float: inline-start;
+  clear: both;
+  width: var(--rail-pair-first);
+  margin-inline-end: 32px;
+  padding: 0 0 calc(var(--section-space) - 12px);
+}
+.layout-frames:not([data-boxed]) > .layout-frame[data-pair='second'] {
+  display: flow-root;
+}
+.layout-frames:not([data-boxed]) > .layout-frame[data-pair='between'] {
+  display: none;
+}
+.layout-frames:not([data-boxed]):has(> .layout-frame[data-pair='first'])::after {
+  content: '';
+  display: block;
+  clear: both;
+}
+/* Half a row is narrow for a heading with its buttons: the title wraps before anything is cut off. */
+.layout-frame[data-pair='first'] .section-header-title,
+.rail-pair[data-shared] > .rail-pair-side:first-child .section-header-title {
+  white-space: normal;
+}

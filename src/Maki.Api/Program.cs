@@ -952,7 +952,18 @@ try
         }
     }
 
-    builder.Services.AddSingleton<SourceRegistry>();
+    builder.Services.AddSingleton<SourceRegistry>(sp =>
+    {
+        var registry = new SourceRegistry(
+            sp.GetServices<ISource>(),
+            sp.GetServices<ISourceProvider>());
+        registry.Reloaded += static () =>
+        {
+            SeriesPageSharedCache.InvalidateSources();
+            SeriesPageSharedCache.InvalidateSourcePriority();
+        };
+        return registry;
+    });
     builder.Services.AddSingleton<SourceAvailability>();
     builder.Services.AddSingleton<PageDownloader>();
     builder.Services.AddSingleton<EventBroadcaster>();
@@ -1090,6 +1101,7 @@ try
     builder.Services.AddSingleton<RewritingSeries>();
     builder.Services.AddScoped<CbzLinkService>();
     builder.Services.AddScoped<ChapterFromFilesService>();
+    builder.Services.AddScoped<ChapterMarksService>();
     builder.Services.AddScoped<FileRelinkPlanner>();
     builder.Services.AddScoped<SeriesStoryService>();
     builder.Services.AddSingleton<ChapterFileQualityService>();
@@ -1154,6 +1166,7 @@ try
     builder.Services.AddScoped<BaoziChapterRenumberRepairService>();
     builder.Services.AddScoped<TapasChapterRenumberRepairService>();
     builder.Services.AddScoped<ActivityStatsService>();
+    builder.Services.AddScoped<ReadingDaysService>();
     builder.Services.AddScoped<UserViewResolver>();
     builder.Services.AddScoped<LibraryCompositionService>();
     builder.Services.AddScoped<StatsInsightsService>();
@@ -1226,6 +1239,7 @@ try
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscalePrepareService>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Upscaling.UpscalePrepareService>());
     builder.Services.AddScoped<ReadingTimeEstimateService>();
+    builder.Services.AddScoped<CatchUpService>();
     builder.Services.AddScoped<SeriesReadingStatsService>();
     builder.Services.AddScoped<SeriesAfterService>();
     builder.Services.AddScoped<OpdsCatalogService>();
@@ -1354,46 +1368,49 @@ try
         // polls keep the default so a long stall cannot cause a catch-up burst.
         // StartupSequence pulls the artifact jobs and the jobs in its Followers list forward, so for
         // those the offsets below are only the latest a first run can start.
+        // Anchored once so second-level stagger offsets keep repeating jobs off the same tick.
+        var scheduleAnchor = DateTimeOffset.UtcNow;
+
         // The first source sync waits for the artifact builds (StartupSequence.Followers), or +20 at
         // the latest. It launches a headless browser (MangaFire), and doing that while the indexes
         // were building added ~120 MB of native memory at exactly the builds' peak.
         q.ScheduleJob<Maki.Api.Jobs.RefreshMonitoredSeriesJob>(t => t
             .WithIdentity(Maki.Api.Jobs.RefreshMonitoredSeriesJob.TriggerName)
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
+            .StartAt(scheduleAnchor.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.RefreshMonitoredSeriesJob.Tick).RepeatForever()));
 
         // Source discovery starts after the first monitored refresh has had its turn, and skips any run
         // that would overlap the refresh or an artifact build (SourceDiscoveryJob.Execute).
         q.ScheduleJob<Maki.Api.Jobs.SourceDiscoveryJob>(t => t
             .WithIdentity("source-discovery")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
+            .StartAt(scheduleAnchor.AddMinutes(30).AddSeconds(23))
             .WithSimpleSchedule(s => s.WithInterval(Maki.Api.Jobs.SourceDiscoveryJob.Tick).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.MetadataRefreshJob>(t => t
             .WithIdentity("metadata-refresh")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(15))
+            .StartAt(scheduleAnchor.AddMinutes(15))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         q.ScheduleJob<Maki.Api.Jobs.HousekeepingJob>(t => t
             .WithIdentity("housekeeping")
-            .StartAt(DateTimeOffset.UtcNow.AddHours(1))
+            .StartAt(scheduleAnchor.AddHours(1))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Off unless an admin or a series opts in; the job finds nothing to do until then.
         q.ScheduleJob<Maki.Api.Jobs.ReadFileCleanupJob>(t => t
             .WithIdentity("read-file-cleanup")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(30))
+            .StartAt(scheduleAnchor.AddMinutes(30).AddSeconds(53))
             .WithSimpleSchedule(s => s.WithIntervalInHours(6).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Hourly tick; each custom source is probed at most every six hours (CustomSourceHealthJob.Every).
         q.ScheduleJob<Maki.Api.Jobs.CustomSourceHealthJob>(t => t
             .WithIdentity("custom-source-health")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(10))
+            .StartAt(scheduleAnchor.AddMinutes(10))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.CustomSourceRepositoryJob>(t => t
             .WithIdentity("custom-source-repositories")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
+            .StartAt(scheduleAnchor.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever()));
 
         // Stable job key so a failed Suwayomi search can run it early (HealthCheckJob.RequestSoonAsync).
@@ -1401,22 +1418,22 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.HealthCheckJob.Key)
             .WithIdentity("health-check")
-            .StartAt(DateTimeOffset.UtcNow.AddSeconds(10))
+            .StartAt(scheduleAnchor.AddSeconds(10))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(15).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.CompletedDownloadJob>(t => t
             .WithIdentity("completed-downloads")
-            .StartAt(DateTimeOffset.UtcNow.AddSeconds(15))
+            .StartAt(scheduleAnchor.AddSeconds(15))
             .WithSimpleSchedule(s => s.WithIntervalInSeconds(15).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.TorrentRemovalJob>(t => t
             .WithIdentity("torrent-removal")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(1))
+            .StartAt(scheduleAnchor.AddMinutes(1).AddSeconds(3))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(2).RepeatForever()));
 
         q.ScheduleJob<Maki.Api.Jobs.RetryFailedDownloadsJob>(t => t
             .WithIdentity("retry-failed-downloads")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(18))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(5).RepeatForever()));
 
         // Five-minute tick, independent of the scrobble sync so this works with the built-in
@@ -1429,7 +1446,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.SmartDownloadJob.Key)
             .WithIdentity("smart-download-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(1))
+            .StartAt(scheduleAnchor.AddMinutes(1).AddSeconds(8))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(5).RepeatForever()));
 
         // Every-minute tick; ScrobbleService decides whether the configured interval
@@ -1441,7 +1458,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ScrobbleJob.Key)
             .WithIdentity("scrobble-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(3))
+            .StartAt(scheduleAnchor.AddMinutes(3).AddSeconds(35))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Every-minute tick; DropFolderImportService decides whether the configured interval has elapsed.
@@ -1449,7 +1466,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.DropFolderImportJob.Key)
             .WithIdentity("drop-folder-import-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(42))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Every-minute tick; ImportListService decides whether the configured interval has elapsed.
@@ -1458,7 +1475,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ImportListJob.Key)
             .WithIdentity("import-lists-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(10))
+            .StartAt(scheduleAnchor.AddMinutes(10).AddSeconds(50))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Hourly tick; AnimeSignalSyncService decides whether its own (much longer) interval has
@@ -1469,7 +1486,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.AnimeSignalJob.Key)
             .WithIdentity("anime-signal-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(5))
+            .StartAt(scheduleAnchor.AddMinutes(5).AddSeconds(56))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Hourly tick; MangaListSignalService reads each opted-in list once a day. The switch in the
@@ -1478,7 +1495,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.MangaListSignalJob.Key)
             .WithIdentity("manga-list-signal-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
+            .StartAt(scheduleAnchor.AddMinutes(20).AddSeconds(58))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Stable job key so the settings endpoint can trigger a refresh on demand. Without a dump
@@ -1636,7 +1653,16 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.DiscoverWeeklyJob.Key)
             .WithIdentity("discover-weekly-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(12))
+            .StartAt(scheduleAnchor.AddMinutes(12).AddSeconds(33))
+            .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
+
+        // "Your November is ready". Reaches each reader soon after their own midnight on the 1st.
+        q.AddJob<Maki.Api.Jobs.RewindReadyJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.RewindReadyJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.RewindReadyJob.Key)
+            .WithIdentity("rewind-ready-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(4))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
 
         // New sequels and spin-offs of library series, same schedule as the follow check.
@@ -1680,7 +1706,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.EmbedderIdleUnloadJob.Key)
             .WithIdentity("embedder-idle-unload-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(20))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         q.AddJob<Maki.Api.Jobs.UpscalerIdleUnloadJob>(j => j
@@ -1688,7 +1714,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.UpscalerIdleUnloadJob.Key)
             .WithIdentity("upscaler-idle-unload-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(1))
+            .StartAt(scheduleAnchor.AddMinutes(1).AddSeconds(5))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // The same for the discovery artifacts, ticking every minute for the same reason as the
@@ -1700,7 +1726,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ArtifactIdleUnloadJob.Key)
             .WithIdentity("artifact-idle-unload-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(2))
+            .StartAt(scheduleAnchor.AddMinutes(2).AddSeconds(12))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // And the headless browsers, whose processes are native memory the heap work never sees.
@@ -1712,7 +1738,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.BrowserIdleShutdownJob.Key)
             .WithIdentity("browser-idle-shutdown-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(6))
+            .StartAt(scheduleAnchor.AddMinutes(6).AddSeconds(27))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Opt-in scheduled backup (backup.scheduled). The job itself decides whether the newest
@@ -1722,7 +1748,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ScheduledBackupJob.Key)
             .WithIdentity("scheduled-backup-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(25))
+            .StartAt(scheduleAnchor.AddMinutes(25).AddSeconds(48))
             .WithSimpleSchedule(s => s.WithIntervalInHours(1).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Image cache rebuild. Registered with no trigger at all: it re-downloads a poster per
@@ -1803,7 +1829,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.UpgradeVolumeSearchJob.Key)
             .WithIdentity("upgrade-volume-search-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(40))
+            .StartAt(scheduleAnchor.AddMinutes(40).AddSeconds(38))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever()));
 
         // GitHub releases poll, daily. Stable key so settings can trigger a check on demand.
@@ -1873,27 +1899,6 @@ try
     {
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
-        // A fresh install has nothing to protect yet, and the backup would query tables that no
-        // migration has created, logging an error on every first boot.
-        var applied = db.Database.GetAppliedMigrations().ToList();
-        var allMigrations = db.Database.GetMigrations().ToList();
-        var pending = allMigrations.Except(applied, StringComparer.OrdinalIgnoreCase).ToList();
-        BackupInfo? preMigrationBackup = null;
-        var freshDatabase = applied.Count == 0;
-        var newerThanBuild = HealthMonitor.NewerMigrations(applied, allMigrations);
-        if (newerThanBuild.Count > 0)
-        {
-            startupLog.LogError(
-                "The database has {Count} migration(s) this build does not know (latest {Latest}). It was written by a newer version, "
-                + "and running this older one against it can corrupt data. Restore the pre-upgrade backup from the backups folder, or upgrade again",
-                newerThanBuild.Count, newerThanBuild[^1]);
-        }
-        if (pending.Count > 0 && !freshDatabase)
-        {
-            startupLog.LogInformation("{Count} pending migration(s); taking pre-migration backup", pending.Count);
-            preMigrationBackup = scope.ServiceProvider.GetRequiredService<BackupService>()
-                .CreateAsync("auto", CancellationToken.None).GetAwaiter().GetResult();
-        }
         // One process per config: with nothing else attached, a lock row older than this process can
         // only be a dead run's. Run even when no migrations are pending, because EF commits migration
         // history before releasing __EFMigrationsLock and a kill in that window leaves a stale lock.
@@ -1908,6 +1913,27 @@ try
         else if (migrationLock == MigrationLockState.KeptNewer)
         {
             startupLog.LogInformation("Left the migration lock in place: it was taken after this process started, so another start may hold it");
+        }
+
+        // A fresh install has nothing to protect yet, and the backup would query tables that no
+        // migration has created, logging an error on every first boot. On a warm, up-to-date DB with
+        // no abandoned lock, StartupMigrations skips EF Core's assembly-wide GetMigrations() reflection.
+        var migrations = StartupMigrations.Check(db.Database, abandonedLock: migrationLock != MigrationLockState.None);
+        var pending = migrations.Pending;
+        BackupInfo? preMigrationBackup = null;
+        var freshDatabase = migrations.FreshDatabase;
+        if (migrations.NewerThanBuild.Count > 0)
+        {
+            startupLog.LogError(
+                "The database has {Count} migration(s) this build does not know (latest {Latest}). It was written by a newer version, "
+                + "and running this older one against it can corrupt data. Restore the pre-upgrade backup from the backups folder, or upgrade again",
+                migrations.NewerThanBuild.Count, migrations.NewerThanBuild[^1]);
+        }
+        if (pending.Count > 0 && !freshDatabase)
+        {
+            startupLog.LogInformation("{Count} pending migration(s); taking pre-migration backup", pending.Count);
+            preMigrationBackup = scope.ServiceProvider.GetRequiredService<BackupService>()
+                .CreateAsync("auto", CancellationToken.None).GetAwaiter().GetResult();
         }
         // Enable WAL before applying pending migrations so a fresh install or multi-migration
         // upgrade avoids per-migration rollback-journal fsyncs while staying crash-safe.
@@ -1958,32 +1984,13 @@ try
                 .GetAwaiter().GetResult();
         }
 
-        // Seed the activity log from pre-existing data (once, marker-gated). Runs
-        // before Kestrel/Quartz so live event hooks can't overlap the backfill window.
-        scope.ServiceProvider.GetRequiredService<StatsBackfillService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        scope.ServiceProvider.GetRequiredService<UpgradeProfileSeeder>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-        scope.ServiceProvider.GetRequiredService<SourceQualitySeeder>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Stitches historical ReadingTime events into ReadingSessions once, so sittings exist
-        // on the stats page from the first release rather than only for reads after upgrade.
-        scope.ServiceProvider.GetRequiredService<ReadingSessionBackfillService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Series finished before the Completed reading status existed get it, so the trackers hear.
-        scope.ServiceProvider.GetRequiredService<SeriesCompletionBackfillService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // After the backfill, so rows it just seeded are already keyed and this pass has nothing
-        // left to do for them.
-        scope.ServiceProvider.GetRequiredService<SeriesIdentityRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        scope.ServiceProvider.GetRequiredService<ImportPathRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+        // Read every one-time startup repair/backfill marker in one query so warm starts skip
+        // compiling and executing 15 separate AppConfig marker lookups. Runs before Kestrel/Quartz
+        // so live event hooks and syncs cannot overlap the backfill window.
+        var presentStartupMarkers = StartupRepairs.LoadPresentMarkersAsync(db, CancellationToken.None)
+            .GetAwaiter().GetResult();
+        StartupRepairs.RunBeforeCoverRepointAsync(scope.ServiceProvider, presentStartupMarkers, CancellationToken.None)
+            .GetAwaiter().GetResult();
 
         CoverService.RepointStoredCoversAsync(
                 scope.ServiceProvider.GetRequiredService<MakiDbContext>(), scope.ServiceProvider.GetRequiredService<AppPaths>())
@@ -2004,24 +2011,8 @@ try
                 .LogWarning(ex, "Could not move shortlist entries onto merged MangaBaka ids at startup");
         }
 
-        // Rewrites any pre-existing bare-sub AspNetUserLogins rows for the oidc provider to the
-        // issuer-scoped key format. See OidcLoginIssuerRepairService.
-        scope.ServiceProvider.GetRequiredService<OidcLoginIssuerRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Folds ChapterFile rows that name one file twice (re-run torrent imports). Before Quartz
-        // so the completed-download poll cannot be inserting while this reads.
-        scope.ServiceProvider.GetRequiredService<ChapterFileDuplicateRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // Renumbers Baozi Manhua chapters synced before chapter numbers came from the site's label
-        // instead of the zero-based chapter_slot. Same ordering reason as the duplicate repair above.
-        scope.ServiceProvider.GetRequiredService<BaoziChapterRenumberRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-        // The same for Tapas series whose episodes are titled "118. Homecoming".
-        scope.ServiceProvider.GetRequiredService<TapasChapterRenumberRepairService>()
-            .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+        StartupRepairs.RunAfterShortlistRekeyAsync(scope.ServiceProvider, presentStartupMarkers, CancellationToken.None)
+            .GetAwaiter().GetResult();
 
         // The auth.* settings configure things built exactly once — the cookie's Secure policy, HSTS,
         // which proxies are trusted, the lockout thresholds — so they are read here, before the

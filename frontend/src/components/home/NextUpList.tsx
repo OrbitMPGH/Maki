@@ -21,11 +21,14 @@ import { Reflow } from '../ui/Reflow'
 export function NextUpList({
   items,
   filters,
+  action,
   foot,
 }: {
   items: HomeReadingItem[]
   /** On a line of their own under the heading. They hold the counts, so the heading's own goes. */
   filters?: ReactNode
+  /** At the far end of the heading. */
+  action?: ReactNode
   /** Under the list, outside its scroll. */
   foot?: ReactNode
 }) {
@@ -68,6 +71,7 @@ export function NextUpList({
           <Trans>Next up</Trans>
         </h2>
         {!filters && <span className="next-up-count">{items.length}</span>}
+        {action}
       </div>
       {filters}
       <div

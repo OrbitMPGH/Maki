@@ -119,7 +119,7 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
             Scope = Maki.Data.Identity.UserApiKeyScope.Full, CreatedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
-        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/inbox/to-read")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/inbox/unread-count")).StatusCode);
         client.DefaultRequestHeaders.Add("X-Api-Key", secret);
         Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
 
@@ -135,7 +135,7 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         await db.SaveChangesAsync();
         factory.Services.GetRequiredService<Maki.Api.Auth.IUserSnapshotCache>().Evict(user.Id);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
-        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/inbox/to-read")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/inbox/unread-count")).StatusCode);
     }
 
     [Fact]
@@ -339,6 +339,49 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         // The sequence finds its run listener on the scheduler.
         Assert.IsType<Maki.Api.Jobs.StartupRuns>(
             scheduler.ListenerManager.GetJobListener(Maki.Api.Jobs.StartupRuns.ListenerName));
+    }
+
+    [Fact]
+    public async Task Staggered_repeating_triggers_do_not_share_a_second()
+    {
+        var scheduler = await shared.Factory.Services.GetRequiredService<Quartz.ISchedulerFactory>().GetScheduler();
+        var completed = await scheduler.GetTrigger(new Quartz.TriggerKey("completed-downloads"));
+        Assert.NotNull(completed);
+        var anchor = completed!.StartTimeUtc.AddSeconds(-15);
+
+        string[] staggered =
+        [
+            "torrent-removal",
+            "upscaler-idle-unload-trigger",
+            "smart-download-trigger",
+            "health-check",
+            "artifact-idle-unload-trigger",
+            "retry-failed-downloads",
+            "embedder-idle-unload-trigger",
+            "source-discovery",
+            "browser-idle-shutdown-trigger",
+            "discover-weekly-trigger",
+            "scrobble-trigger",
+            "upgrade-volume-search-trigger",
+            "drop-folder-import-trigger",
+            "scheduled-backup-trigger",
+            "import-lists-trigger",
+            "read-file-cleanup",
+            "anime-signal-trigger",
+            "manga-list-signal-trigger",
+        ];
+
+        var seenSeconds = new Dictionary<int, string>();
+        foreach (var name in staggered)
+        {
+            var trigger = await scheduler.GetTrigger(new Quartz.TriggerKey(name));
+            Assert.NotNull(trigger);
+            var secondInMinute = ((int)Math.Round((trigger!.StartTimeUtc - anchor).TotalSeconds) % 60 + 60) % 60;
+            Assert.True(secondInMinute % 15 != 0, $"{name} lands on a 15s completed-downloads mark (offset {secondInMinute}s)");
+            Assert.False(seenSeconds.TryGetValue(secondInMinute, out var other),
+                $"{name} shares second offset {secondInMinute}s with {other}");
+            seenSeconds[secondInMinute] = name;
+        }
     }
 
     /// <summary>

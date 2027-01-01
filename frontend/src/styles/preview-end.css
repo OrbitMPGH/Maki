@@ -1,0 +1,60 @@
+/* The page after a preview's last page (PreviewEnd.tsx). It shares `.reader-end-*` with the reader's own
+   end page, so everything of its own is here. */
+
+/* The body already ends under the preview's top bar; a whole screen more would scroll. */
+.reader-preview-body > .reader-end {
+  min-height: 100%;
+}
+.preview-end {
+  width: 100%;
+}
+.preview-end-question {
+  margin: 0 0 12px;
+}
+.preview-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+/* The stage stays dark in every theme, so the bordered buttons take the reader's own colours. Mantine
+   writes its variables on the button itself, hence the properties. */
+.preview-end .preview-end-other {
+  border-color: var(--reader-border-strong);
+  background: var(--reader-surface-2);
+  color: var(--reader-ink);
+  transition: opacity var(--dur-fast) var(--ease-move);
+}
+@media (hover: hover) {
+  .preview-end .preview-end-other:hover {
+    background: color-mix(in srgb, var(--reader-ink) 12%, var(--reader-surface-2));
+  }
+}
+.preview-end .preview-end-other[aria-pressed='true'] {
+  color: var(--brand-fg-on-art);
+}
+.preview-end-other[inert] {
+  opacity: 0;
+}
+.preview-end-quiet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+  /* The words line up with the buttons above, not their padding. */
+  margin-inline-start: -14px;
+}
+
+@media (max-width: 47.9375em) {
+  /* Higher than the middle: the toast of an add stands under the last buttons, not on them. */
+  .reader-preview-body > .reader-end {
+    padding-bottom: 104px;
+  }
+  .preview-end-main {
+    flex: 1 1 100%;
+  }
+  .preview-end-other {
+    flex: 1 1 0;
+    padding-inline: 8px;
+  }
+}

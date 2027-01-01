@@ -12,9 +12,6 @@ import {
 import { forget, willLeave, willReturn } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
 
-// A failed save or remove needs nothing here: each rolls its optimistic mark back in its own
-// onError and the global MutationCache toasts the reason. The catches only stop an unhandled rejection.
-const handled = () => {}
 
 /** Removes an entry and offers Undo, which posts the entry the server returned back to `restore`. */
 export function useRemoveWithUndo() {
@@ -77,10 +74,16 @@ export function useShortlistToggle(
   return {
     saved,
     usable,
-    toggle: () => {
-      if (!usable) return
-      if (saved) removeWithUndo({ id, title, cover })
-      else void executeSaveToShortlist(client, { id, source }).catch(handled)
+    /** True once the server has the save. The mark itself is there at once. */
+    toggle: async (): Promise<boolean> => {
+      if (!usable) return false
+      if (saved) {
+        removeWithUndo({ id, title, cover })
+        return false
+      }
+      // A failed save needs nothing here: it rolls its mark back in its own onError and the global
+      // MutationCache toasts the reason.
+      return executeSaveToShortlist(client, { id, source }).then(() => true, () => false)
     },
   }
 }

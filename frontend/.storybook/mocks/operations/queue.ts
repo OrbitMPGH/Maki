@@ -330,6 +330,8 @@ export const waitingSeries = (seriesId: number, over: Partial<QueueSeriesDto> = 
   chapterTitle: null,
   releases: 0,
   releaseTitle: null,
+  volumes: [],
+  inPlaceOf: 0,
   sources: [{ name: 'mangadex', count: 88 }],
   seconds: 2 * 3600,
   hold: null,

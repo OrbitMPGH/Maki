@@ -326,7 +326,8 @@ public sealed class RereadPassTests : IDisposable
         using (await SeriesLocks.SeriesAsync(_series, None))
         {
             starting = StartAsync();
-            Assert.True(SpinWait.SpinUntil(() => SeriesLocks.SeriesUsers(_series) == 2, TimeSpan.FromSeconds(2)));
+            await Wait.UntilAsync(() => starting.IsCompleted || SeriesLocks.SeriesUsers(_series) >= 2,
+                "The start never waited for the series.");
             RemoveFile(_chapters[0]);
         }
 

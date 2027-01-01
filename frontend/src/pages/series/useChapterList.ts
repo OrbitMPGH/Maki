@@ -3,6 +3,9 @@ import { useLingui } from '@lingui/react/macro'
 import { useChapterView } from '../../api/hooks'
 import type { ChapterProgressDto } from '../../api/reader'
 import {
+  CHAPTER_GROUPING_STORAGE_KEY,
+  CHAPTER_GROUPINGS,
+  CHAPTER_SORT_STORAGE_KEY,
   CHAPTER_SORTS,
   chapterLabel,
   type ChapterSort,
@@ -25,9 +28,6 @@ import { useAnimeSpans } from './useAnimeSpans'
 import type { ChapterPicks } from './useChapterPicks'
 import type { SeriesPage } from './useSeriesPage'
 
-const CHAPTER_SORT_STORAGE_KEY = 'series-chapter-sort'
-const CHAPTER_GROUPING_STORAGE_KEY = 'series-chapter-grouping'
-const CHAPTER_GROUPINGS = ['auto', 'on', 'off'] as const
 const NO_VOLUME_KEYS: string[] = []
 const NO_IDS: ReadonlySet<number> = new Set()
 const NO_KEYS: ReadonlySet<string> = new Set()

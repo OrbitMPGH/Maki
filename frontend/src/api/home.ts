@@ -3,6 +3,7 @@ import { apiPost, invalidateKeys, useApiMutation } from './apiHelpers'
 import { api } from './client'
 import { bumpReadingStatusVersion, HOME_POPULAR_KEY, type DiscoverRail, type HomeReadingResponse } from './hooks'
 import type { ReadingStatus } from '../components/ui/status'
+import type { SittingAnswer } from '../lib/sitting'
 
 /** Home's popular titles: the same feed without what this reader's library holds, filled up again from further down. */
 export function useHomePopular(enabled: boolean) {
@@ -32,7 +33,7 @@ export function useHoldHomeReading() {
       await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
       const before = queryClient.getQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] })
       queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
-        data && { continueReading: data.continueReading.filter((i) => !seriesIds.includes(i.seriesId)) },
+        data && { ...data, continueReading: data.continueReading.filter((i) => !seriesIds.includes(i.seriesId)) },
       )
       return { before }
     },
@@ -51,3 +52,41 @@ export function useUndoHoldHomeReading() {
     meta: { silent: true },
   })
 }
+
+/** Why a series is in "Catch up": chapters came since you were up to date, you stopped in one, or little is left. */
+export type CatchUpGroup = 'new' | 'partway' | 'near'
+
+export interface CatchUpChapter {
+  chapterId: number
+  label: string
+  number: number | null
+  /** The last number of a file whose chapters are read as one. */
+  endNumber: number | null
+  /** Where it was left, counted from 0. */
+  page: number
+  pageCount: number
+  /** How long the rest of it takes at your pace. Null when that is unknown. */
+  seconds: number | null
+}
+
+export interface CatchUpSeries {
+  seriesId: number
+  seriesTitle: string
+  coverUrl: string | null
+  group: CatchUpGroup
+  chapters: CatchUpChapter[]
+}
+
+/** What "Catch up" can play, asked for when its panel opens. */
+export function useCatchUp(enabled = true) {
+  return useQuery({
+    queryKey: ['home', 'catch-up'],
+    queryFn: () => api<{ series: CatchUpSeries[] }>('/home/catch-up'),
+    enabled,
+    staleTime: 0,
+    meta: { silent: true },
+  })
+}
+
+/** Which chapters of a list made earlier are still to be read. */
+export const askCatchUpLeft = (chapterIds: number[]) => apiPost<SittingAnswer>('/home/catch-up/left', { chapterIds })

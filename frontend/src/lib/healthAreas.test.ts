@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HealthArea, HealthAreas, HealthCheck } from '../api/health'
 import type { NeedsYouEntry } from '../api/needsYou'
-import { areaOf, areasKey, pageKey, placeOf, verdictOf, worstState } from './healthAreas'
+import { areaOf, areasKey, pageKey, placeOf, splitAreas, verdictOf, worstState } from './healthAreas'
 
 const check = (id: string, patch: Partial<HealthCheck> = {}): HealthCheck => ({
   id,
@@ -32,6 +32,20 @@ it('sorts a check into the area the server counts it in', () => {
   expect(areaOf({ id: 'upscaler', category: 'system' })).toBe('jobs')
   expect(areaOf({ id: 'job:DEFAULT.x', category: 'job' })).toBe('jobs')
   expect(areaOf({ id: 'backup', category: 'system' })).toBe('storage')
+})
+
+it('keeps the areas with trouble apart, the worst first, and the others in their order', () => {
+  const { trouble, rest } = splitAreas([
+    area({ id: 'library', state: 'look' }),
+    area({ id: 'files', state: 'hold' }),
+    area({ id: 'storage', state: 'broken' }),
+    area({ id: 'connections', state: 'fine' }),
+    area({ id: 'downloads', state: 'look' }),
+    area({ id: 'jobs', state: 'unchecked' }),
+  ])
+  expect(trouble.map(({ id }) => id)).toEqual(['storage', 'library', 'downloads', 'files'])
+  expect(rest.map(({ id }) => id)).toEqual(['connections', 'jobs'])
+  expect(splitAreas([area()]).trouble).toEqual([])
 })
 
 it('agrees with the page on the same problems in any order, and not on hidden ones', () => {

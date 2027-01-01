@@ -65,6 +65,8 @@ public sealed class QueueSeriesList(
             var chapters = ChaptersOf(shown, covered);
             var releases = shown.Where(r => r.ChapterId is null && Volume(r).Count == 0).ToList();
             var ranges = Ranges(chapters.Values);
+            var volumes = VolumesOf(shown);
+            var hold = Hold(g.Waiting, state);
             var s = titles[g.SeriesId];
             return new QueueSeriesDto(
                 s.Id, s.Title, SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
@@ -73,12 +75,15 @@ public sealed class QueueSeriesList(
                 chapters.Count == 1 ? shown.Find(r => r.ChapterId is not null && r.Number is null)?.ChapterTitle : null,
                 releases.Count,
                 chapters.Count == 0 && releases.Count == 1 ? releases[0].ReleaseTitle : null,
+                volumes,
+                volumes.Count > 0 ? chapters.Count : 0,
                 shown.GroupBy(r => r.Source)
                     .Select(x => new QueueSeriesSourceDto(x.Key, x.Count()))
                     .OrderByDescending(x => x.Count).ThenBy(x => x.Name, StringComparer.Ordinal)
                     .ToList(),
-                g.Waiting.Count > 0 ? seconds.GetValueOrDefault(g.SeriesId) : null,
-                Hold(g.Waiting, state),
+                // What runs may still finish, but what waits has no end to name.
+                g.Waiting.Count > 0 && hold is null ? seconds.GetValueOrDefault(g.SeriesId) : null,
+                hold,
                 state.Pause.PausedSeries.ContainsKey(g.SeriesId),
                 Wait(g.Waiting, state),
                 next == g.SeriesId,
@@ -237,6 +242,37 @@ public sealed class QueueSeriesList(
     }
 
     private static IReadOnlyList<int> Volume(Row row) => DirectReleaseService.RequestedIn(row.VolumeJson);
+
+    /// <summary>The volume numbers of rows that all stand for chapters, or nothing when one of them says otherwise.</summary>
+    private static List<QueueRangeDto> VolumesOf(List<Row> rows)
+    {
+        var volumes = new List<QueueRangeDto>();
+        foreach (var row in rows)
+        {
+            if (row.ChapterId is not null || Volume(row).Count == 0 ||
+                TorrentUpgradeService.ParseRelease(row.VolumeJson)?.Span.Volumes is not { } span)
+            {
+                return [];
+            }
+
+            volumes.Add(new QueueRangeDto(span.Start, span.End));
+        }
+
+        var folded = new List<QueueRangeDto>();
+        foreach (var volume in volumes.OrderBy(v => v.From))
+        {
+            if (folded.Count > 0 && volume.From <= Math.Floor(folded[^1].To) + 1)
+            {
+                folded[^1] = folded[^1] with { To = Math.Max(folded[^1].To, volume.To) };
+            }
+            else
+            {
+                folded.Add(volume);
+            }
+        }
+
+        return folded;
+    }
 
     private static async Task<Dictionary<int, decimal?>> CoveredNumbersAsync(MakiDbContext db, IEnumerable<Row> rows, CancellationToken ct)
     {

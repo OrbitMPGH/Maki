@@ -67,6 +67,7 @@ public class TapasChapterRenumberRepairService(
         var renumbered = 0;
         var skippedSeriesIds = new List<int>();
         var heldSeriesIds = new List<int>();
+        var oldNamesSeriesIds = new List<int>();
         var renumberedSeriesIds = new List<int>();
 
         var kavita = await db.AppConfig.CountAsync(
@@ -152,7 +153,16 @@ public class TapasChapterRenumberRepairService(
 
             var highest = await MoveMarksAsync(mapping.SeriesId, before, chapters, ct);
             renumberedSeriesIds.Add(mapping.SeriesId);
-            if (kavita && chapters.Any(c => c.ChapterFile is not null && c.Number != before[c.Id]))
+            if (!chapters.Any(c => c.ChapterFile is not null && c.Number != before[c.Id]))
+            {
+                continue;
+            }
+
+            if (!kavita)
+            {
+                oldNamesSeriesIds.Add(mapping.SeriesId);
+            }
+            else
             {
                 heldSeriesIds.Add(mapping.SeriesId);
                 db.AppConfig.Add(KavitaNumberHold.For(mapping.SeriesId));
@@ -184,6 +194,11 @@ public class TapasChapterRenumberRepairService(
             foreach (var id in heldSeriesIds)
             {
                 await TellAsync("inbox.tapas.kavitaPaused", id);
+            }
+
+            foreach (var id in oldNamesSeriesIds)
+            {
+                await TellAsync("inbox.tapas.renumbered", id);
             }
         }
 

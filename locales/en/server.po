@@ -314,6 +314,24 @@ msgstr "Path belongs to another series' folder"
 msgid "error.chapter.pathOutsideRoot"
 msgstr "Path is outside the series' root folder"
 
+#. 409: the page count differs from the one the starts were picked on.
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.fileChanged"
+msgstr "The file has changed since you opened it. Open Mark chapters again and pick the pages again."
+
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.invalid"
+msgstr "Each chapter needs its own page inside the file"
+
+#. The page names say nothing and the text recognition model is not there, so there is nothing to suggest from.
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.noReader"
+msgstr "Maki can't read the contents page on this server because the text recognition files are missing"
+
+#: src/Maki.Api/Controllers/ChapterMarksController.cs
+msgid "error.chapterMarks.unreadable"
+msgstr "Maki can't open this file, or it has no pages"
+
 #: src/Maki.Api/Controllers/RecommendationFeedbackController.cs
 msgid "error.feedback.actionRequired"
 msgstr "A feedback action is required"
@@ -1335,6 +1353,10 @@ msgid "error.reader.pageOutOfRange"
 msgstr "Page is outside this chapter"
 
 #: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.startsMoved"
+msgstr "The chapter starts of this file changed. Open the chapter again to keep your place."
+
+#: src/Maki.Api/Controllers/ReaderController.cs
 msgid "error.reader.profileNotFound"
 msgstr "No such reading profile"
 
@@ -1557,6 +1579,11 @@ msgstr "This request was already approved into a different root folder"
 msgid "error.requests.approvedSeriesDeleted"
 msgstr "This request was approved earlier and that series has since been deleted. Reject it and ask for a new request."
 
+#. Another admin saved a new chapter range while this one was looking at the request.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.changedMeanwhile"
+msgstr "The chapters of this request were changed in the meantime. Check them, then approve it again."
+
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.chapterRangeInvalid"
 msgstr "The last chapter can't be lower than the first"
@@ -1598,6 +1625,20 @@ msgstr "A series to request is required"
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.seriesGone"
 msgstr "The series this request is for is no longer in the library. Reject the request instead."
+
+#. The three inbox.request.reason.* sentences are what an admin's no to a request starts from. The person who
+#. asked reads them, so they are filled in in that person's language and the admin can change them.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.onlyRaws"
+msgstr "Only the raws exist so far. Ask again when it is translated."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.noRoom"
+msgstr "There is no room for it right now."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.reason.notForUs"
+msgstr "It doesn't fit this library."
 
 #. Shown as the requester's name when the account no longer exists.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -1722,6 +1763,10 @@ msgstr "Series has a download or import in progress. Wait for it to finish befor
 #: src/Maki.Api/Controllers/SeriesController.cs
 msgid "error.series.activeDownloadDelete"
 msgstr "Series has a download in progress. Wait for it to finish before deleting."
+
+#: src/Maki.Api/Controllers/SeriesController.cs
+msgid "error.series.chapterOnDisk"
+msgstr "A chapter is already on disk."
 
 #: src/Maki.Api/Controllers/SeriesController.cs
 msgid "error.series.activeDownloadMove"
@@ -3278,6 +3323,15 @@ msgid "inbox.request.submitted.body"
 msgstr "{user} requested {title}"
 
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.title"
+msgstr "Back again"
+
+#. A request an admin kept for later is waiting for an answer once more. {user} asked for {title}.
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "inbox.request.returned.body"
+msgstr "{user} asked for {title}. It was kept for later."
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "inbox.request.edited.title"
 msgstr "Your request was adjusted"
 
@@ -3406,6 +3460,21 @@ msgstr ""
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
 msgid "inbox.tapas.notRenumbered.news"
 msgstr "Maki now takes episode numbers from their titles, but could not change the chapters you already have, because some were edited, joined or do not come from Tapas. After the next refresh, files can be under the wrong episode. Check them on the series page."
+
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.title"
+msgstr "Tapas chapters renumbered"
+
+#. "Rename files" and "Update ComicInfo" are actions in the series menu.
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.body"
+msgstr ""
+"{series}: its Tapas chapters were renumbered, but the files still carry the old numbers. Run "
+"Rename files, then Update ComicInfo."
+
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.news"
+msgstr "Its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo."
 
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
 msgid "inbox.tapas.kavitaPaused.title"
@@ -3813,6 +3882,20 @@ msgstr "Discover Weekly is ready"
 #: src/Maki.Api/Services/DiscoverWeeklyService.cs
 msgid "inbox.discoverWeekly.body"
 msgstr "{count, plural, one {# new series} other {# new series}} picked for this week."
+
+#. {period} arrives worded: the name of a month ("November") or a year ("2026").
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.title"
+msgstr "Your {period} is ready"
+
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.body"
+msgstr "{unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}."
+
+#. The same with the reader's most read series.
+#: src/Maki.Api/Jobs/RewindReadyJob.cs
+msgid "inbox.rewind.namedBody"
+msgstr "{unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}, and a lot of {series}."
 
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
 msgid "inbox.relatedWork.title"
@@ -5162,6 +5245,10 @@ msgstr "Check followed creators for new series"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.discoverWeekly"
 msgstr "Pick Discover Weekly series"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.rewindReady"
+msgstr "Announce finished Rewinds"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.readingStatusRules"

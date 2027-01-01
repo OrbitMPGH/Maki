@@ -21,7 +21,12 @@ public record QueueSeriesPageDto(
 /// <param name="ChapterTitle">The title of a chapter without a number, when it is the only one.</param>
 /// <param name="Releases">Whole releases that name no chapters.</param>
 /// <param name="ReleaseTitle">The release's title, when it is all there is.</param>
-/// <param name="Seconds">Time left until the last chapter is done, or null when it cannot be told.</param>
+/// <param name="Volumes">
+/// The volumes it downloads in place of chapters, neighbours folded together. Empty when a chapter
+/// or another release waits beside them, and for a file whose name gives no volume number.
+/// </param>
+/// <param name="InPlaceOf">How many chapters those volumes stand for, or 0 without any.</param>
+/// <param name="Seconds">Time left until the last chapter is done, or null when it cannot be told or a hold keeps it waiting.</param>
 /// <param name="Hold"><c>all</c>, <c>series</c>, <c>disk</c> or <c>source</c> when a pause or a full disk holds every waiting row.</param>
 /// <param name="Paused">The series is paused on its own, which Resume lifts.</param>
 /// <param name="Wait">Why nothing of the series can start yet, when that is not a hold.</param>
@@ -40,6 +45,8 @@ public record QueueSeriesDto(
     string? ChapterTitle,
     int Releases,
     string? ReleaseTitle,
+    IReadOnlyList<QueueRangeDto> Volumes,
+    int InPlaceOf,
     IReadOnlyList<QueueSeriesSourceDto> Sources,
     double? Seconds,
     string? Hold,

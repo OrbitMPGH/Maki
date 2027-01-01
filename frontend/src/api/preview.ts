@@ -45,8 +45,28 @@ export function useSeriesPreview(providerId: string, enabled: boolean) {
   })
 }
 
+/** Previews being read, and whether their job was let go meanwhile. */
+const reading = new Map<string, boolean>()
+
+/**
+ * Keeps a preview's pages while it is read. Adding the title takes away the button that owns the job
+ * (it is in the library now), and the reader still stands on its last page. Returns the release.
+ */
+export function holdSeriesPreview(providerId: string): () => void {
+  reading.set(providerId, reading.get(providerId) ?? false)
+  return () => {
+    const letGo = reading.get(providerId)
+    reading.delete(providerId)
+    if (letGo) releaseSeriesPreview(providerId)
+  }
+}
+
 /** Tells the server nobody is looking any more, so a fetch still running can stop. */
 export function releaseSeriesPreview(providerId: string) {
+  if (reading.has(providerId)) {
+    reading.set(providerId, true)
+    return
+  }
   void apiDelete(`/preview/${encodeURIComponent(providerId)}`).catch(() => {})
 }
 

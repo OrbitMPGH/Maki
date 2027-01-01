@@ -180,7 +180,8 @@ public sealed class BackgroundWorkProbe(
     DownloadQueueService downloads,
     UpscaleQueue upscaleQueue,
     PageConversionWorker conversion,
-    CreditScanWorker creditScan)
+    CreditScanWorker creditScan,
+    HealthSourceRecovery? sourceRecovery = null)
 {
     public bool IsBusy =>
         !buildGate.IsIdle
@@ -188,5 +189,6 @@ public sealed class BackgroundWorkProbe(
         || ImageWorkGate.IsBusy
         || upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true }
         || conversion.Working is not null
-        || creditScan.Current.Working is not null;
+        || creditScan.Current.Working is not null
+        || sourceRecovery is { IsBusy: true };
 }

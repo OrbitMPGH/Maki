@@ -1,14 +1,15 @@
 import { ActionIcon, Textarea } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
 import type { KeyboardEvent } from 'react'
 import { IconSearch, IconX } from '../lib/icons'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { Tooltip } from './ui/Tooltip'
 
 export type SearchMode = 'smart' | 'title'
 
 /**
- * The catalogue's search box: one field with the Smart / Title selector set into its trailing end.
+ * The catalogue's search box: one field with the Smart / Title selector set into its trailing end, or right
+ * under it on a phone.
  * It starts one line tall and grows with the text, so a title and a paragraph go in the same place.
  */
 export function CatalogueSearchField({
@@ -33,8 +34,7 @@ export function CatalogueSearchField({
   placeholder?: string
 }) {
   const { t } = useLingui()
-  // The selector is the field's first row on a phone, so it also comes first for the keyboard there.
-  const phone = useMediaQuery('(max-width: 47.9375em)', false, { getInitialValueInEffect: false })
+  const phone = usePhoneWidth()
 
   const modes: { value: SearchMode; label: string; tip: string }[] = [
     {
@@ -71,39 +71,41 @@ export function CatalogueSearchField({
   )
 
   return (
-    <div className="catalogue-search">
-      <div className="catalogue-search-main">
-        {phone && modeSelector}
-        <IconSearch size={18} className="catalogue-search-icon" aria-hidden />
-        <Textarea
-          variant="unstyled"
-          classNames={{ root: 'catalogue-search-text', input: 'catalogue-search-input' }}
-          autoComplete="off"
-          enterKeyHint="search"
-          aria-label={t`Search the catalogue`}
-          value={value}
-          onChange={(e) => onChange(e.currentTarget.value)}
-          onKeyDown={onKeyDown}
-          placeholder={placeholder ?? t`Search by title or creator, or describe a story`}
-          autosize
-          minRows={1}
-          maxRows={6}
-        />
-        {value.length > 0 && (
-          <ActionIcon
-            className="catalogue-search-clear"
-            variant="subtle"
-            color="var(--neutral)"
-            size={30}
-            aria-label={t`Clear search`}
-            onClick={onClear}
-          >
-            <IconX size={16} />
-          </ActionIcon>
-        )}
-        {!phone && modeSelector}
+    <>
+      <div className="catalogue-search">
+        <div className="catalogue-search-main">
+          <IconSearch size={18} className="catalogue-search-icon" aria-hidden />
+          <Textarea
+            variant="unstyled"
+            classNames={{ root: 'catalogue-search-text', input: 'catalogue-search-input' }}
+            autoComplete="off"
+            enterKeyHint="search"
+            aria-label={t`Search the catalogue`}
+            value={value}
+            onChange={(e) => onChange(e.currentTarget.value)}
+            onKeyDown={onKeyDown}
+            placeholder={placeholder ?? t`Search by title or creator, or describe a story`}
+            autosize
+            minRows={1}
+            maxRows={6}
+          />
+          {value.length > 0 && (
+            <ActionIcon
+              className="catalogue-search-clear"
+              variant="subtle"
+              color="var(--neutral)"
+              size={30}
+              aria-label={t`Clear search`}
+              onClick={onClear}
+            >
+              <IconX size={16} />
+            </ActionIcon>
+          )}
+          {!phone && modeSelector}
+        </div>
+        {pending && <span className="catalogue-search-progress" aria-hidden />}
       </div>
-      {pending && <span className="catalogue-search-progress" aria-hidden />}
-    </div>
+      {phone && modeSelector}
+    </>
   )
 }

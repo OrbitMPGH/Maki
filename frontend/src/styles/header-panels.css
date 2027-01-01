@@ -1,9 +1,16 @@
 /* The two icons in the header and the panels under them (ActivityButton.tsx, NotificationBell.tsx). */
+/* The ring keeps about 4px off the glyph's corners, so it grows with the glyph, past a small button's edge. */
 .activity-arc {
+  --activity-arc: 32px;
   position: absolute;
-  inset: 0;
-  margin: auto;
+  inset: calc(50% - var(--activity-arc) / 2);
   pointer-events: none;
+}
+.mantine-ActionIcon-root:has(.activity-arc) {
+  overflow: visible;
+}
+.nav-collapsed .app-header-actions .activity-arc {
+  --activity-arc: 36px;
 }
 /* Mantine's own loader turns: the ring stands still, and a short part of it goes round. */
 .activity-arc::before {
@@ -47,6 +54,14 @@
   color: var(--ink-3);
   font-size: var(--type-meta);
 }
+.header-panel-title > .header-panel-note {
+  margin-inline-start: 8px;
+  font-weight: var(--fw-regular);
+}
+.header-panel-title > .header-panel-note[data-under] {
+  display: block;
+  margin-inline-start: 0;
+}
 .header-panel-foot > .header-panel-note {
   flex: 1;
   min-width: 0;
@@ -77,100 +92,12 @@
   }
 }
 
-/* Chapters to read, as covers. A press opens the reader. */
-.bell-covers {
-  display: grid;
-  grid-template-columns: repeat(var(--bell-covers), minmax(0, 1fr));
-  gap: 10px;
-  padding: 4px var(--mantine-spacing-sm) 8px;
+/* The bell's messages already read, under the new ones. */
+section + .bell-earlier {
+  margin-top: 4px;
+  border-top: 1px solid var(--hairline);
 }
-.bell-cover {
-  display: block;
-  min-width: 0;
-  border-radius: var(--radius-control);
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  text-decoration: none;
-}
-.bell-cover > .thumb {
-  --thumb-w: 100%;
-  margin-bottom: 6px;
-}
-.bell-cover-title,
-.bell-cover-label {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bell-cover-title {
-  color: var(--ink-hi);
-  font-weight: var(--fw-semibold);
-}
-.bell-cover:hover > .bell-cover-title {
-  text-decoration: underline;
-}
-.bell-cover-more {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  aspect-ratio: 2 / 3;
-  align-self: start;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  text-decoration: none;
-}
-.bell-cover-more:hover {
-  background: var(--surface-hover);
-}
-.bell-cover-more > strong {
-  color: var(--ink-hi);
-  font-size: var(--type-body);
-}
-
-/* One event on one line. */
-.bell-event {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+/* A button takes the width of its text, and an inbox row reports none. */
+.header-panel .inbox-fold {
   width: 100%;
-  min-height: 44px;
-  padding: 4px var(--mantine-spacing-sm);
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  text-decoration: none;
-}
-.bell-event:hover {
-  background: var(--surface-hover);
-}
-.bell-event > .bell-event-visual {
-  display: flex;
-  flex: none;
-  justify-content: center;
-  width: 24px;
-}
-.bell-event-title {
-  flex: 0 1 auto;
-  max-width: 60%;
-  overflow: hidden;
-  color: var(--ink-hi);
-  font-weight: var(--fw-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bell-event[data-read='true'] > .bell-event-title {
-  font-weight: var(--fw-regular);
-}
-.bell-event-text {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bell-event > .inbox-time {
-  flex: none;
 }
