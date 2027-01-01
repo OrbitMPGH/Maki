@@ -450,7 +450,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'rewind-notifications',
     tab: 'preferences',
-    since: 'next',
+    since: '0.43.0',
     title: msg`A Rewind is ready`,
     within: 'notification-prefs',
     nested: true,
