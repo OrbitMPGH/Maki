@@ -274,3 +274,19 @@ export const Stacked: Story = {
     await body().findByText('Queued 12 chapters.')
   },
 }
+
+/** A tall toast behind a short one shrinks to it, whichever kind it is, and has its own height again once alone. */
+export const TallBehindShort: Story = {
+  play: async () => {
+    notifications.undo({ name: 'Pick Me Up', cover: cover(1), did: 'Dismissed for 30 days', onUndo: undone })
+    const tall = (await body().findByText('Pick Me Up')).closest<HTMLElement>('.maki-toast')!
+    const alone = tall.offsetHeight
+    const id = notifications.show({ message: 'Queued Vol. 1 Ch. 11', color: 'var(--ok)', autoClose: false })
+    const short = (await body().findByText('Queued Vol. 1 Ch. 11')).closest<HTMLElement>('.maki-toast')!
+    await expect(alone).toBeGreaterThan(short.offsetHeight)
+    await waitFor(() => expect(tall.offsetHeight).toBe(short.offsetHeight))
+    await waitFor(() => expect(tall.querySelector('.maki-undo-text')).not.toBeVisible())
+    notifications.hide(id)
+    await waitFor(() => expect(tall.offsetHeight).toBe(alone))
+  },
+}

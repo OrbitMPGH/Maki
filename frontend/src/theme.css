@@ -1090,7 +1090,8 @@ strong {
 .maki-toaster {
   transition: bottom var(--dur-medium) var(--ease-move);
 }
-.maki-toaster [data-sonner-toast] > .maki-toast {
+/* Sonner wraps a custom toast in [data-content] and [data-title], so nothing here selects it as a child. */
+.maki-toaster [data-sonner-toast] .maki-toast {
   width: 100%;
   transition: opacity var(--dur-base) var(--ease-move);
 }
@@ -1101,14 +1102,26 @@ strong {
     width: var(--width);
   }
 }
-/* A collapsed toast behind the front one keeps its card at the front one's height and hides its
-   content, as Sonner does for its own look, so the stack reads as a deck rather than overlapping text. */
-.maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] > .maki-toast {
+/* Behind the front toast a card is as tall as its place in the stack: the front one's height while
+   collapsed, its own when spread out. Its content hides while collapsed, as Sonner does for its own
+   look, so the stack reads as a deck. The front one has its height as a length too, or it would
+   jump instead of shrink when the next toast comes up; the minimum is for text that wraps anew. */
+.maki-toaster [data-sonner-toast][data-mounted='true'][data-front='true'] {
+  height: var(--initial-height);
+  min-height: min-content;
+}
+.maki-toaster [data-sonner-toast][data-front='false'] :is([data-content], [data-title], .maki-toast) {
   height: 100%;
+}
+.maki-toaster [data-sonner-toast][data-front='false'] .maki-toast {
   overflow: hidden;
 }
-.maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] > .maki-toast > * {
+.maki-toaster [data-sonner-toast] .maki-toast > :not(button) {
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] .maki-toast > * {
   opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 /* A phone's sheet has come up over it (lib/phoneSheets.ts). It comes back when the sheet goes. */
 .maki-toaster [data-sonner-toast] .maki-toast[data-behind] {
@@ -1209,10 +1222,11 @@ strong {
 .maki-follow {
   position: relative;
   overflow: hidden;
-  /* A line that wraps to two fits, so the toast is as tall at every step. */
-  min-block-size: 88px;
+  /* A line that wraps to two fits, so the toast is as tall at every step: 88px with its padding and
+     border. On the row and not the card, which has to shrink behind another toast. */
+  grid-template-rows: minmax(66px, auto);
 }
-.maki-toaster [data-sonner-toast] > .maki-follow {
+.maki-toaster [data-sonner-toast] .maki-follow {
   transition:
     opacity var(--dur-base) var(--ease-move),
     background-color var(--dur-medium) var(--ease-move),
