@@ -3005,7 +3005,7 @@ export function useRetryFailedQueue({ silent = false }: { silent?: boolean } = {
 export function useRemoveFailedQueue() {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/remove-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
+    { meta: { silent: true }, invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
