@@ -77,7 +77,7 @@ function nearbyPages(
 
 function chunks(page: Page, low: number, high: number, focus: number): number[] {
   const { image, top, height } = page
-  if (!image.complete || !image.naturalWidth || !image.naturalHeight) return []
+  if (!image.complete || !image.naturalWidth || !image.naturalHeight || image.dataset.failed) return []
   const chunkHeight = height * (image.naturalWidth * CHUNK_ASPECT) / image.naturalHeight
   const first = Math.floor(Math.max(0, low - top) / chunkHeight)
   const last = Math.min(Math.ceil(height / chunkHeight) - 1, Math.floor((Math.min(high, page.bottom) - top) / chunkHeight))

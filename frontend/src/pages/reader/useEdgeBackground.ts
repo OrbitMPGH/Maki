@@ -160,7 +160,7 @@ export function useReaderGround(
     const sample = () => {
       for (let i = page; i <= shownTo; i++) {
         const image = document.querySelector<HTMLImageElement>(`.reader-strip-part[data-chapter="${chapterId}"] img[data-chapter-page="${i}"]`)
-        if (image?.complete && image.naturalWidth > 0) note(i, image)
+        if (image?.complete && image.naturalWidth > 0 && !image.dataset.failed) note(i, image)
       }
     }
     sample()

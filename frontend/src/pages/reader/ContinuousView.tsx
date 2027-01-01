@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from 'react-dom'
 import { Button, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { getConnectivity, onConnectivityChange } from '../../lib/connectivity'
 import { enhanceBudget } from '../../lib/enhance/budget'
 import type { EnhanceFallback, EnhanceMethod, ReaderEnhance, ReaderFit } from './prefs'
 import EnhancedPage from './EnhancedPage'
@@ -15,7 +16,7 @@ import { FULL_REGION } from './pageShape'
 import { heldPageUrl } from './pageBlobs'
 import type { ServerEnhance } from './useServerEnhance'
 import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip, shownBox, stripAnchorTop } from './stripMeasure'
-import { clampToChapter, currentStripPage, flattenStrip, sameStrip, type FlatStrip, type StripPart } from './stripParts'
+import { clampToChapter, currentStripPage, endShown, flattenStrip, sameStrip, type FlatStrip, type StripPart } from './stripParts'
 import type { StripAnchor, StripTracker } from './stripPosition'
 import { STRIP_SHIFT } from './useAutoScroll'
 import { isProgrammaticScroll, markProgrammaticScroll } from './useReadingClock'
@@ -171,12 +172,18 @@ const REST_MS = 250
 const PRESS_STALE_MS = 3000
 const EMPTY_IMG = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
 
+/** A page that could not be loaded keeps its placeholder, and so the strip its length, until it is tried again. */
+const hasFailed = (element: HTMLImageElement | null | undefined) => element?.dataset.failed === 'true'
+
+/** Whether the page itself was drawn: not a placeholder, nor one that could not be loaded. */
+const wasDrawn = (element: HTMLImageElement | null | undefined) => element?.dataset.loaded === 'true'
+
 /**
  * Whether a page may still change height. A remounted page the browser has cached is `complete` at once,
  * but keeps its placeholder height until its load event sets `data-loaded`.
  */
 function unsettled(element: HTMLImageElement | null | undefined): boolean {
-  return !element?.complete || element.dataset.loaded !== 'true'
+  return !hasFailed(element) && (!element?.complete || !wasDrawn(element))
 }
 
 interface StripPageProps {
@@ -272,12 +279,18 @@ const StripPage = memo(function StripPage({
     [src, register],
   )
 
-  const retry = () => {
-    image.current?.removeAttribute('data-loaded')
+  const retry = useCallback(() => {
+    image.current?.removeAttribute('data-failed')
     setLoaded(null)
     setFailed(false)
     setAttempt((n) => n + 1)
-  }
+  }, [])
+  useEffect(() => {
+    if (!failed) return
+    return onConnectivityChange(() => {
+      if (getConnectivity() === 'online') retry()
+    })
+  }, [failed, retry])
 
   // A cut page's box is shorter than its image, so the strip, its end and the next-chapter meter end
   // at the cut. The image keeps its full size and URL, so positions stay shares of the real page.
@@ -285,14 +298,13 @@ const StripPage = memo(function StripPage({
   const [above, setAbove] = useState(0)
   useLayoutEffect(() => {
     const element = image.current
-    if (!element || (cut <= 0 && topCut <= 0)) {
+    if (!element || failed || (cut <= 0 && topCut <= 0)) {
       setCutTo(null)
       setAbove(0)
       return
     }
     const measure = () => {
       const full = element.getBoundingClientRect().height / zoom
-      // A page that failed to load has no height; its retry button is left alone.
       setCutTo(full > 0 ? cutHeight(full, cut + topCut) : null)
       setAbove(Math.round(full * topCut))
     }
@@ -300,29 +312,28 @@ const StripPage = memo(function StripPage({
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [cut, topCut, zoom])
+  }, [cut, topCut, zoom, failed])
 
   const alt = t`${label} - page ${pageNumber}`
   // Every page renders this same box, so a page that becomes or stops being the last one is never
-  // remounted. It lays nothing out (display: contents) unless the page is cut.
+  // remounted. It lays nothing out (display: contents) unless the page is cut or could not be loaded.
   return (
-    <div className="reader-strip-page" data-cut={cutTo != null ? true : undefined} style={cutTo != null ? { height: cutTo } : undefined}>
+    <div className="reader-strip-page" data-cut={cutTo != null ? true : undefined} data-failed={failed || undefined} style={cutTo != null ? { height: cutTo } : undefined}>
       <img
         ref={setRef}
         data-page={index}
         // `data-page` counts from the first page shown; this one is the chapter's own index.
         data-chapter-page={chapterPage}
         data-no-cover-fallback
-        src={parked ? EMPTY_IMG : url}
+        src={parked || failed ? EMPTY_IMG : url}
         alt={alt}
         // Stays painted under the enhanced page: Firefox snaps a canvas's edges on its own, worst
         // while scrolling, and a seam that opens between two pages then shows this page, not the background.
-        aria-hidden={enhance && covered ? true : undefined}
+        aria-hidden={(enhance && covered) || failed ? true : undefined}
         className={`reader-page ${FIT_CLASS[fit]}`}
         style={{
           ...(fit === 'original' && scale !== 100 && !shaped ? { zoom: scale / 100 } : undefined),
           ...(tone ? { filter: tone } : undefined),
-          ...(failed ? { display: 'none' } : undefined),
           ...(above > 0 ? { marginTop: -above } : undefined),
           ...((parked || !loaded) && (measured ?? size)
             ? { aspectRatio: measured ? `${measured.w} / ${measured.h}` : `${size![0]} / ${size![1]}` }
@@ -336,7 +347,7 @@ const StripPage = memo(function StripPage({
         decoding="async"
         draggable={false}
         onLoad={(event) => {
-          if (parked) return
+          if (parked || failed) return
           const el = event.currentTarget
           if (el.naturalWidth > 0 && el.naturalHeight > 0) {
             setMeasured((prev) =>
@@ -346,16 +357,18 @@ const StripPage = memo(function StripPage({
             )
           }
           setLoaded(el)
+          el.dataset.loaded = 'true'
           onSettled(src, el)
         }}
         onError={(event) => {
-          if (parked) return
+          if (parked || failed) return
           // If an LRU-evicted held blob URL failed, fall back to the real page URL before failing.
           if (attempt === 0 && held) {
             setHeld(undefined)
             return
           }
           setFailed(true)
+          event.currentTarget.dataset.failed = 'true'
           onSettled(src, event.currentTarget)
         }}
       />
@@ -377,14 +390,16 @@ const StripPage = memo(function StripPage({
         />
       )}
       {failed && (
-        <Stack align="center" gap="xs" py="xl">
-          <Text c="var(--ink-3)" size="sm">
-            <Trans>This page failed to load.</Trans>
-          </Text>
-          <Button variant="light" size="xs" onClick={retry}>
-            <Trans>Try again</Trans>
-          </Button>
-        </Stack>
+        <div className="reader-strip-failed">
+          <Stack align="center" gap="xs" py="xl">
+            <Text c="var(--ink-3)" size="sm">
+              <Trans>This page failed to load.</Trans>
+            </Text>
+            <Button variant="light" size="xs" onClick={retry}>
+              <Trans>Try again</Trans>
+            </Button>
+          </Stack>
+        </div>
       )}
     </div>
   )
@@ -869,14 +884,17 @@ export default memo(function ContinuousView({
       const line = ends.current[at]?.getBoundingClientRect()
       if (!line || line.bottom <= view.top || line.top >= view.bottom) return false
       const { start, count } = strip.parts[at]
+      if (!endShown(strip.parts[at], (index) => wasDrawn(pages.current[index]), getConnectivity() === 'offline')) return false
       return !pages.current
         .slice(0, start + count)
         .some((element) => element && unsettled(element) && element.getBoundingClientRect().bottom >= view.top)
     }
     let top: number | null = null
     // The topmost of the whole set, rather than whichever the observer named last. While images are
-    // still loading they have no height yet, so several stack inside the band at once.
+    // still loading they have no height yet, so several stack inside the band at once. A page that never
+    // showed is not the one being read, however far down the strip it is.
     for (const element of inBand.current) {
+      if (!wasDrawn(element as HTMLImageElement)) continue
       const index = pages.current.indexOf(element as HTMLImageElement)
       if (index >= 0 && (top === null || index < top)) top = index
     }
@@ -903,7 +921,6 @@ export default memo(function ContinuousView({
   }, [])
 
   const onPageSettled = useCallback((src: string, element: HTMLImageElement) => {
-    element.dataset.loaded = 'true'
     const at = flatRef.current?.index.get(src)
     const owner = at === undefined ? undefined : flatRef.current?.owners[at].chapterId
     let known = owner === undefined ? undefined : samples.current.get(owner)
@@ -930,9 +947,10 @@ export default memo(function ContinuousView({
       })
       if (owner === chapterRef.current) pageWidthRef.current?.(next.width, widths.length)
     }
-    report(true)
-    if (!settling.current.delete(src)) return
-    scrollToSeek(seekAnimated.current)
+    const sought = settling.current.delete(src)
+    // Scrolled to before it was there, it becomes the current page now. Not while a jump still looks for its place.
+    report(!(inBand.current.has(element) && settling.current.size === 0))
+    if (sought) scrollToSeek(seekAnimated.current)
   }, [scrollToSeek, report])
 
   const registerPage = useCallback((src: string, element: HTMLImageElement | null) => {
@@ -1158,6 +1176,10 @@ export default memo(function ContinuousView({
       }
       return true
     }
+    const ended = () => {
+      const last = flatRef.current?.parts.at(-1)
+      return !last || endShown(last, (index) => wasDrawn(pages.current[index]), getConnectivity() === 'offline')
+    }
     // The bottom moved away under a partly filled meter (a page grew) while the reader is still
     // heading down: hold the fill until they reach the new bottom instead of starting over.
     const grewUnder = () => progress.current > 0 && fromBottom() < scroller.clientHeight
@@ -1186,7 +1208,7 @@ export default memo(function ContinuousView({
         if (progress.current !== 0) decay()
         return
       }
-      if (delta > 0 && (!atBottom() ? grewUnder() : !settled())) {
+      if (delta > 0 && (!atBottom() ? grewUnder() : !settled() || !ended())) {
         idle = setTimeout(decay, PAST_END_IDLE_MS)
         return
       }

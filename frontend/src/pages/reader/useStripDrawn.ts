@@ -20,26 +20,25 @@ export function useStripDrawn(rootRef: RefObject<HTMLElement | null>, active: bo
       const surface = strip?.parentElement
       if (strip && surface) {
         const { top, bottom } = surface.getBoundingClientRect()
-        let failed = false
         const pages = [...strip.querySelectorAll<HTMLImageElement>('img[data-page]')].filter((page) => {
-          // A page that could not be loaded has made way for its retry button.
-          if (page.style.display === 'none') failed = true
           const box = page.getBoundingClientRect()
           return box.height > 0 && box.top < bottom && box.bottom > top
         })
-        const loaded = pages.filter((page) => page.hasAttribute('data-loaded'))
+        const failed = (page: HTMLImageElement) => page.hasAttribute('data-failed')
+        // A page that could not be loaded shows its retry button, with no picture to wait for.
+        const loaded = pages.filter((page) => page.hasAttribute('data-loaded') || failed(page))
         for (const page of loaded) {
-          if (decoded.has(page)) continue
+          if (decoded.has(page) || failed(page)) continue
           decoded.set(page, false)
           const done = () => decoded.set(page, true)
           page.decode().then(done, done)
         }
-        const first = pages.length > 0 ? pages[0] === loaded[0] : failed
+        const first = pages.length > 0 && pages[0] === loaded[0]
         if (!first) since = null
         else since ??= now
         const stood = place
         place = `${surface.scrollTop}:${surface.scrollHeight}`
-        const drawable = loaded.every((page) => decoded.get(page))
+        const drawable = loaded.every((page) => failed(page) || decoded.get(page))
         if (since !== null && stood === place && drawable && (loaded.length === pages.length || now - since > REST_MS)) {
           // In this frame, not in the one after it.
           flushSync(onDrawn)

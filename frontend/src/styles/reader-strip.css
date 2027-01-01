@@ -87,6 +87,23 @@
   align-items: safe center;
   overflow-y: clip;
 }
+/* A page that could not be loaded keeps the box it would have had, with the retry button in sight over it. */
+.reader-strip-page[data-failed] {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  min-height: 140px;
+}
+.reader-strip-failed {
+  position: absolute;
+  inset: 0;
+}
+.reader-strip-failed > * {
+  position: sticky;
+  top: 30dvh;
+}
 /* An unloaded page has no intrinsic size, so every lazy image would sit at height 0 inside the
    first viewport and the browser would fetch them all at once. A placeholder gives the strip a
    real length until each page reports its own size (ContinuousView sets data-loaded). */
