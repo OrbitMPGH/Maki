@@ -382,8 +382,8 @@ export type JoinedStrip = ReturnType<typeof useJoinedStrip>
 
 /**
  * What happens as the middle of the screen passes from one chapter of the strip to the other. Going down,
- * the chapter above is finished exactly as opening the next one finishes it. Going up, it is only looked
- * back into: nothing is written for it until the reader moves inside it.
+ * the chapter above is finished exactly as opening the next one finishes it, which is not at all when its
+ * last pages could not be loaded. Going up, it is only looked back into: nothing is written for it until the reader moves inside it.
  */
 export function useStripCrossing({
   joined,
@@ -426,8 +426,9 @@ export function useStripCrossing({
     if (!next || !edges) return
     entering.current = id
 
-    const finishes = down ? tracking && !holdingProgress() : readingCounted
-    void saveLeaving({ complete: down })
+    const complete = down && (visit.stripTracker.endShown?.() ?? true)
+    const finishes = down ? (complete || readingCounted) && tracking && !holdingProgress() : readingCounted
+    void saveLeaving({ complete })
     const seriesReadCount = manifest.seriesReadCount + (finishes && !manifest.completed ? 1 : 0)
     if (finishes) finished.current.set(chapterId, seriesReadCount)
     const adopted = adopt(

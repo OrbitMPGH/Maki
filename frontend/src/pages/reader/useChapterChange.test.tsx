@@ -212,6 +212,30 @@ describe('adopt', () => {
     expect(writes.filter((write) => write.chapter === 6)).toEqual([])
   })
 
+  it('moves on past a strip whose end never showed without finishing the chapter', async () => {
+    await openReader(5, 'Page 4 of 18')
+    visit().stripTracker.endShown = () => false
+    await until(() => expect(change().settling()).toBe(false))
+    await act(async () => void change().continuousPastEnd())
+    await until(() => expect(path).toBe('/read/6'))
+    await rest(100)
+    expect(writes.filter((write) => write.chapter === 5 && (write.completed || write.pageIndex === 17))).toEqual([])
+  })
+
+  it('shows the end screen of a strip whose end never showed without finishing the chapter', async () => {
+    manifests[5] = { ...manifests[5], prefs: { ...manifests[5].prefs, autoNextChapter: false } }
+    await openReader(5, 'Page 4 of 18')
+    visit().stripTracker.endShown = () => false
+    await until(() => expect(change().settling()).toBe(false))
+    await act(async () => void change().continuousPastEnd())
+    await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
+    expect(visit()).toMatchObject({ atEnd: true, endEarly: true, finishedFor: null })
+    await act(async () => change().openFromEnd(6))
+    await until(() => expect(path).toBe('/read/6'))
+    await rest(100)
+    expect(writes.filter((write) => write.chapter === 5 && (write.completed || write.pageIndex === 17))).toEqual([])
+  })
+
   it('leaves the start alone when the credit pages are known late, and trims the end', async () => {
     let answer: () => void = () => {}
     const late = new Promise<void>((resolve) => (answer = resolve))

@@ -185,6 +185,20 @@ describe('the joined strip', () => {
     expect(writes.filter((write) => write.chapter === 6 && write.completed)).toEqual([])
   })
 
+  it('opens the next without finishing the chapter above when its last pages never showed', async () => {
+    await toEndOf5()
+    await until(() => expect(image(5, PAGES - 1).dataset.loaded).toBe('true'))
+    for (const index of [PAGES - 2, PAGES - 1]) {
+      image(5, index).dataset.failed = 'true'
+      delete image(5, index).dataset.loaded
+    }
+    writes = []
+    await middleOn(6, 1)
+    await until(() => expect(path).toBe('/read/6'))
+    await rest(80)
+    expect(writes.filter((write) => write.chapter === 5 && (write.completed || write.pageIndex === PAGES - 1))).toEqual([])
+  })
+
   it('looks back over the divider without writing the chapter above', async () => {
     await toEndOf5()
     await middleOn(6, 0)

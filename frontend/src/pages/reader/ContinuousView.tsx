@@ -369,6 +369,8 @@ const StripPage = memo(function StripPage({
           }
           setFailed(true)
           event.currentTarget.dataset.failed = 'true'
+          // It may have been drawn before it was let go far off the screen.
+          delete event.currentTarget.dataset.loaded
           onSettled(src, event.currentTarget)
         }}
       />
@@ -1111,6 +1113,7 @@ export default memo(function ContinuousView({
       const now = placed(anchor)
       return now && resolveStripAnchor(scroller, pages.current, now)
     }
+    tracker.endShown = () => endShown(ownRef.current, (index) => wasDrawn(pages.current[index]), getConnectivity() === 'offline')
     remeasure.current = schedule
     schedule()
     scroller.addEventListener('scroll', schedule, { passive: true })
@@ -1124,6 +1127,7 @@ export default memo(function ContinuousView({
       tracker.abandonSeek = null
       tracker.anchorAt = null
       tracker.resolveAnchor = null
+      tracker.endShown = null
       tracker.set(null)
     }
   }, [tracker, filled, onRailSeek, measureNow, inChapter, anchorAt, placed])
@@ -1176,10 +1180,6 @@ export default memo(function ContinuousView({
       }
       return true
     }
-    const ended = () => {
-      const last = flatRef.current?.parts.at(-1)
-      return !last || endShown(last, (index) => wasDrawn(pages.current[index]), getConnectivity() === 'offline')
-    }
     // The bottom moved away under a partly filled meter (a page grew) while the reader is still
     // heading down: hold the fill until they reach the new bottom instead of starting over.
     const grewUnder = () => progress.current > 0 && fromBottom() < scroller.clientHeight
@@ -1208,7 +1208,7 @@ export default memo(function ContinuousView({
         if (progress.current !== 0) decay()
         return
       }
-      if (delta > 0 && (!atBottom() ? grewUnder() : !settled() || !ended())) {
+      if (delta > 0 && (!atBottom() ? grewUnder() : !settled())) {
         idle = setTimeout(decay, PAST_END_IDLE_MS)
         return
       }

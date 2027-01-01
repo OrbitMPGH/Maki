@@ -6,6 +6,7 @@ import { setConnectivity } from '../../lib/connectivity'
 import { pageUrlsFor } from '../../../.storybook/mocks/entry/fixtures'
 import { toneFilter } from './prefs'
 import ContinuousView from './ContinuousView'
+import { createStripTracker } from './stripPosition'
 
 const meta = {
   component: ContinuousView,
@@ -313,7 +314,7 @@ export const PageFailsToLoad: Story = {
  * They are asked for again once the connection is back.
  */
 export const LostConnectionDoesNotFinish: Story = {
-  args: { urls: [...pageUrlsFor(3040, 2), ...pageUrlsFor(4404, 8)], label: 'Chapter 62', onPageChange: fn() },
+  args: { urls: [...pageUrlsFor(3040, 2), ...pageUrlsFor(4404, 8)], label: 'Chapter 62', onPageChange: fn(), onPastEnd: fn(() => true), tracker: createStripTracker() },
   parameters: PageFailsToLoad.parameters,
   beforeEach: () => () => setConnectivity('online'),
   play: async ({ canvas, canvasElement, args }) => {
@@ -330,6 +331,10 @@ export const LostConnectionDoesNotFinish: Story = {
     await expect(last.getBoundingClientRect().height).toBeGreaterThan(300)
     await new Promise((resolve) => setTimeout(resolve, 300))
     await expect(args.onPageChange).not.toHaveBeenCalledWith(9)
+    await expect(args.tracker!.endShown!()).toBe(false)
+    // The reader can still go on to the next chapter, which then leaves this one unfinished.
+    for (let i = 0; i < 12; i++) scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true }))
+    await waitFor(() => expect(args.onPastEnd).toHaveBeenCalledTimes(1))
 
     const asked: string[] = []
     const observer = new MutationObserver(() => asked.push(last.src))
@@ -342,11 +347,12 @@ export const LostConnectionDoesNotFinish: Story = {
 
 /** One page at the very end that cannot be loaded does not keep a chapter from ever being finished. */
 export const OnlyTheLastPageFails: Story = {
-  args: { urls: [...pageUrlsFor(3040, 3), ...pageUrlsFor(4404, 1)], label: 'Chapter 63', onPageChange: fn() },
+  args: { urls: [...pageUrlsFor(3040, 3), ...pageUrlsFor(4404, 1)], label: 'Chapter 63', onPageChange: fn(), tracker: createStripTracker() },
   parameters: PageFailsToLoad.parameters,
   play: async ({ canvasElement, args }) => {
     await scrollToEnd(canvasElement)
     await waitFor(() => expect(args.onPageChange).toHaveBeenLastCalledWith(3))
+    await expect(args.tracker!.endShown!()).toBe(true)
   },
 }
 

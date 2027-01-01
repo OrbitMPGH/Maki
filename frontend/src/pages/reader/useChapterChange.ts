@@ -252,12 +252,12 @@ export function useChapterChange({
     [clock, hideCredits, queryClient, applyAdoption, navigate, leavingRef, enterAtEndRef, changingChapterRef, lastTransitionRef],
   )
 
-  const reachEnd = useCallback(() => {
+  const reachEnd = useCallback((shown = true) => {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
-    setEndEarly(false)
+    setEndEarly(!shown)
     if (manifest) setEndChapter(manifest.chapterId)
-    if (manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
+    if (shown && manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
   }, [manifest, tracking, holdingProgress, lastTransitionRef, setAtEnd, setEndEarly, setEndChapter, setFinishedFor])
 
   // Chapters missing between this one and the next on disk, or another series. Running off the last page
@@ -297,17 +297,19 @@ export function useChapterChange({
   /**
    * The strip ran past its last page, where the paged layouts turn past theirs. With auto-advance off,
    * or chapters missing in between, the end screen comes first: the jump is a deliberate second press.
-   * True when the next chapter is on its way.
+   * A chapter whose last pages could not be loaded is left the same way, but not finished. Every way past
+   * the end comes through here. True when the next chapter is on its way.
    */
   const continuousPastEnd = useCallback(() => {
     if (settling()) return false
+    const shown = stripTracker.endShown?.() ?? true
     if (!ahead || !advances) {
-      reachEnd()
+      reachEnd(shown || leavesFinished)
       return false
     }
-    void goTo(ahead.chapterId, { complete: true })
+    void goTo(ahead.chapterId, { complete: shown || leavesFinished })
     return true
-  }, [ahead, advances, goTo, reachEnd, settling])
+  }, [ahead, advances, goTo, reachEnd, settling, stripTracker, leavesFinished])
 
   return {
     goTo,
