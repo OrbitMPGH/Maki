@@ -931,7 +931,8 @@ export default memo(function ContinuousView({
       onPageChangeRef.current(owner.page)
       return
     }
-    if (endOnly) return
+    // At the strip's bottom nothing more will scroll, so a last page that comes late has to open its chapter itself.
+    if (endOnly && !(atBottom && settling.current.size === 0)) return
     const element = pages.current[now.index]
     const box = element?.getBoundingClientRect()
     const line = element ? Math.max(view.top, shownBox(element).top) : 0

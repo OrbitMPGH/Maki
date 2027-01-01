@@ -8,7 +8,7 @@ import { StoryProviders } from '../../../.storybook/StoryProviders'
 import type { ReaderManifest } from '../../api/reader'
 import { getSitting, reconcileSitting, resetSitting } from '../../lib/sitting'
 
-const seen = vi.hoisted(() => ({ bank: 0, broken: new Set<string>() }))
+const seen = vi.hoisted(() => ({ bank: 0, broken: new Set<string>(), short: new Set<string>() }))
 vi.mock('./useReadingClock', async (original) => {
   const clock = {
     take: () => {
@@ -24,8 +24,9 @@ vi.mock('./useReadingClock', async (original) => {
 // Pages that load, each under its own address.
 vi.mock('./usePageUrls', async (original) => {
   const { useMemo } = await import('react')
+  const tall = (id: number, index: number) => (seen.short.has(`${id}-${index}`) ? 20 : 200)
   const page = (id: number, index: number) =>
-    seen.broken.has(`${id}-${index}`) ? `data:image/png,broken${id}-${index}` : `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="200" id="p${id}-${index}"><rect width="80" height="200" fill="#777"/></svg>`)}`
+    seen.broken.has(`${id}-${index}`) ? `data:image/png,broken${id}-${index}` : `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="${tall(id, index)}" id="p${id}-${index}"><rect width="80" height="200" fill="#777"/></svg>`)}`
   return {
     ...(await original<typeof import('./usePageUrls')>()),
     usePageUrls: (id: number, count: number) => useMemo(() => Array.from({ length: count }, (_, index) => page(id, index)), [id, count]),
@@ -87,6 +88,7 @@ beforeEach(() => {
   stuck = null
   seen.bank = 0
   seen.broken.clear()
+  seen.short.clear()
   manifests = { 5: chapter(5, { resumePage: 2 }), 6: chapter(6), 7: chapter(7) }
   setProgressDebounceForTest(20, 20)
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -247,6 +249,26 @@ describe('the joined strip', () => {
     await until(() => expect(path).toBe('/read/7'))
     await rest(100)
     expect(completing(6)).toEqual([])
+  })
+
+  it('goes into a next chapter too short for the middle when its page comes late', async () => {
+    seen.short.add('6-0')
+    manifests[6] = chapter(6, { pageCount: 1, pageSizes: [[80, 20]] })
+    await toEndOf5()
+    await until(() => expect(image(6, 0).dataset.loaded).toBe('true'))
+    delete image(6, 0).dataset.loaded
+    await act(async () => {
+      surface().dispatchEvent(new WheelEvent('wheel', { deltaY: 1 }))
+      surface().scrollTop = surface().scrollHeight
+    })
+    await rest(300)
+    expect(path).toBe('/read/5')
+    await act(async () => void image(6, 0).dispatchEvent(new Event('load')))
+    await until(() => expect(path).toBe('/read/6'))
+    await rest(100)
+    seen.bank = 9
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    await until(() => expect(completing(6, 1)).not.toEqual([]))
   })
 
   it('finishes the chapter above and opens the next where the middle is', async () => {
