@@ -3462,6 +3462,21 @@ msgid "inbox.tapas.notRenumbered.news"
 msgstr "Maki now takes episode numbers from their titles, but could not change the chapters you already have, because some were edited, joined or do not come from Tapas. After the next refresh, files can be under the wrong episode. Check them on the series page."
 
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.title"
+msgstr "Tapas chapters renumbered"
+
+#. "Rename files" and "Update ComicInfo" are actions in the series menu.
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.body"
+msgstr ""
+"{series}: its Tapas chapters were renumbered, but the files still carry the old numbers. Run "
+"Rename files, then Update ComicInfo."
+
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.news"
+msgstr "Its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo."
+
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
 msgid "inbox.tapas.kavitaPaused.title"
 msgstr "Kavita progress paused for a series"
 

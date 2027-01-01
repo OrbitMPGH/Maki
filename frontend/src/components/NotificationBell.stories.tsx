@@ -112,6 +112,16 @@ export const MoreThanAPage: Story = {
   },
 }
 
+/** The read ones start past the first page, and still stand under "Earlier" once every unread one is there. */
+export const EarlierBelowAPage: Story = {
+  beforeEach: withInbox(longInbox.slice(0, 20).map((i, at) => ({ ...i, read: at >= 13 }))),
+  play: async (context) => {
+    const body = await openBell(context)
+    await context.userEvent.click(await body.findByRole('button', { name: 'Show more' }))
+    await expect(await body.findByRole('region', { name: 'Earlier' })).toBeInTheDocument()
+  },
+}
+
 export const OnAPhone: Story = {
   ...NewThenEarlier,
   globals: { viewport: { value: 'mobile1', isRotated: false } },

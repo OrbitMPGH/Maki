@@ -1,7 +1,7 @@
 import '../styles/header-panels.css'
 import { ActionIcon, Badge, Button, Box, Collapse, Group, Popover, ScrollArea, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import type { MouseEvent, ReactNode } from 'react'
+import { useEffect, type MouseEvent, type ReactNode } from 'react'
 import {
   IconAffiliate,
   IconGraphicsCard,
@@ -67,7 +67,8 @@ const EARLIER = 5
 
 /**
  * Bell over the in-app notification inbox: every unread message, then the last few read ones. The badge counts
- * exactly the rows above "Earlier", so nothing else goes in there: what is stuck has the top bar and Health.
+ * exactly the messages above "Earlier", those inside a fold too, so nothing else goes in there: what is stuck
+ * has the top bar and Health.
  * <p>
  * The badge count is its own query so it is live before anything opens the dropdown; everything else is
  * only fetched once the popover is opened, which keeps a page load to one small count request.
@@ -153,7 +154,14 @@ function BellPanel({ onClose }: { onClose: () => void }) {
   const folds = useOpenFolds()
 
   const fresh = unread.data?.pages.flatMap((page) => page.items) ?? []
-  const earlier = unread.hasNextPage ? [] : (latest.data?.pages[0]?.items ?? []).filter((item) => item.read).slice(0, EARLIER)
+  const read = (latest.data?.pages ?? []).flatMap((page) => page.items).filter((item) => item.read)
+  const earlier = unread.hasNextPage ? [] : read.slice(0, EARLIER)
+  // With a page or more of unread messages the read ones are further down.
+  const { hasNextPage: older, isFetching: fetching, isError: failedOlder, fetchNextPage: fetchOlder } = latest
+  const wantsOlder = unread.isSuccess && !unread.hasNextPage && read.length < EARLIER && older && !fetching && !failedOlder
+  useEffect(() => {
+    if (wantsOlder) void fetchOlder()
+  }, [wantsOlder, fetchOlder])
   const failed = [unread, latest].find((query) => listState(query) === 'error')
   const phases = [listState(unread), listState(latest)]
 

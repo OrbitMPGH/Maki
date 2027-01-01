@@ -46,6 +46,7 @@ public class InboxRendererTests
         { "inbox.chapters.delisted", new { count = 2 } },
         { "inbox.tapas.notRenumbered", new { } },
         { "inbox.tapas.kavitaPaused", new { } },
+        { "inbox.tapas.renumbered", new { } },
         { "inbox.backup.preUpgrade", new { name = "maki-2026.db", count = 3 } },
         { "inbox.achievement.unlocked", new { achievement = "reader", tier = 3 } },
         { "inbox.levelUp", new { level = 4, previous = 3 } },

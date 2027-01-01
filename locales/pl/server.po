@@ -4926,6 +4926,22 @@ msgstr ""
 msgid "inbox.tapas.notRenumbered.news"
 msgstr ""
 
+#. English: Tapas chapters renumbered
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.title"
+msgstr ""
+
+#. "Rename files" and "Update ComicInfo" are actions in the series menu.
+#. English: {series}: its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo.
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.body"
+msgstr ""
+
+#. English: Its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo.
+#: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+msgid "inbox.tapas.renumbered.news"
+msgstr ""
+
 #. English: Kavita progress paused for a series
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
 msgid "inbox.tapas.kavitaPaused.title"
