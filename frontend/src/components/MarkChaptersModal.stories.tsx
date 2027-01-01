@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
@@ -73,6 +74,50 @@ export const PickPages: Story = {
     await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(args.onClose).toHaveBeenCalled())
     await expect(saved).toHaveBeenCalledWith({ pageCount: 40, starts: [{ chapter: 11, page: 5 }, { chapter: 12, page: 12 }] })
+  },
+}
+
+const kept: { pages: (number | null)[] } = { pages: [] }
+
+/** Opened again after a save, it starts from what was saved: there is nothing to save and nothing to lose. */
+export const OpenedAgain: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        http.get(api('/chapterfile/7/marks'), () => HttpResponse.json(marks(kept.pages))),
+        http.put(api('/chapterfile/7/marks'), async ({ request }) => {
+          const { starts } = (await request.json()) as { starts: { chapter: number; page: number }[] }
+          kept.pages = titles.map((_, i) => starts.find((s) => s.chapter === 11 + i)?.page ?? null)
+          return new HttpResponse(null, { status: 204 })
+        }),
+        ...msw().handlers,
+      ],
+    },
+  },
+  beforeEach: () => {
+    kept.pages = []
+  },
+  render: function Render(args) {
+    const [file, setFile] = useState(args.file)
+    return (
+      <>
+        <button type="button" onClick={() => setFile(args.file)}>
+          Open again
+        </button>
+        <MarkChaptersModal file={file} onClose={() => setFile(null)} />
+      </>
+    )
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await dialog.findByRole('button', { name: 'p. 5' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull())
+    await userEvent.click(canvas.getByText('Open again'))
+    const again = await dialogOf(canvasElement)
+    await expect(await again.findByText('1 of 5 marked. The others open the whole file.')).toBeVisible()
+    await expect(again.getByRole('button', { name: 'p. 5, first page of Ch. 11' })).toBeVisible()
+    await expect(again.getByRole('button', { name: 'Save' })).toBeDisabled()
   },
 }
 

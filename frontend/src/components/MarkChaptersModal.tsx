@@ -47,7 +47,11 @@ export function MarkChaptersModal({ file, onClose }: { file: MarkedFile | null; 
   const [dirty, setDirty] = useState(false)
   const query = useChapterMarks(file?.fileId ?? null)
   const shownFile = useKeptValue(file)
-  const data = useKeptValue(file ? (query.data ?? null) : null)
+  const answer = file ? (query.data ?? null) : null
+  const lastAnswer = useKeptValue(answer)
+  // The kept one is for the closing window alone. Opened with it, the window would show the marks from before
+  // the last save, and Save would put those back.
+  const data = file ? answer : lastAnswer
   const phase = data && shownFile ? 'ready' : listState(query)
   const close = () => {
     setDirty(false)
