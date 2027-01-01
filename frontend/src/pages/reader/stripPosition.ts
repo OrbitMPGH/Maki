@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { StripEnd } from './stripParts'
 
 /** Closer than this to an edge, in pixels, is at it. */
 export const STRIP_BOTTOM_EPSILON = 2
@@ -40,8 +41,8 @@ export interface StripTracker {
   framedTarget: ((from: number, direction: 1 | -1, max: number) => number | undefined) | null
   anchorAt: ((y: number) => StripAnchor | null) | null
   resolveAnchor: ((anchor: StripAnchor) => number | null) | null
-  /** Whether the end of the present chapter was drawn. Null while no strip is mounted. */
-  endShown: (() => boolean) | null
+  /** What stands at the end of the present chapter. Null while no strip is mounted. */
+  end: (() => StripEnd) | null
 }
 
 export function createStripTracker(): StripTracker {
@@ -70,7 +71,7 @@ export function createStripTracker(): StripTracker {
     framedTarget: null,
     anchorAt: null,
     resolveAnchor: null,
-    endShown: null,
+    end: null,
   }
 }
 

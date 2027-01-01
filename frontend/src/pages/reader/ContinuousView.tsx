@@ -16,7 +16,7 @@ import { FULL_REGION } from './pageShape'
 import { heldPageUrl } from './pageBlobs'
 import type { ServerEnhance } from './useServerEnhance'
 import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip, shownBox, stripAnchorTop } from './stripMeasure'
-import { clampToChapter, currentStripPage, endShown, flattenStrip, sameStrip, type FlatStrip, type StripPart } from './stripParts'
+import { clampToChapter, currentStripPage, endOfPart, flattenStrip, sameStrip, type FlatPart, type FlatStrip, type StripPart } from './stripParts'
 import type { StripAnchor, StripTracker } from './stripPosition'
 import { STRIP_SHIFT } from './useAutoScroll'
 import { isProgrammaticScroll, markProgrammaticScroll } from './useReadingClock'
@@ -451,6 +451,7 @@ export default memo(function ContinuousView({
   below = null,
   divider = null,
   onEnter,
+  onEndShown,
   onSeekOutside,
   onDropAbove,
   makeRoom = false,
@@ -531,6 +532,8 @@ export default memo(function ContinuousView({
   divider?: ReactNode
   /** The middle of the screen has come to a page of the other chapter. */
   onEnter?: (chapterId: number, page: number, offset: number) => void
+  /** The end of the present chapter has been drawn, wherever the reader is. May be told again. */
+  onEndShown?: (chapterId: number) => void
   /** A jump on the rail to a page of the present chapter that the strip leaves out. */
   onSeekOutside?: (page: number) => void
   /** Lets the chapter above go. Called inside `flushSync`, with the strip at rest. */
@@ -565,6 +568,8 @@ export default memo(function ContinuousView({
   onPageChangeRef.current = onChapterPageChange
   const onEnterRef = useRef(onEnter)
   onEnterRef.current = onEnter
+  const onEndShownRef = useRef(onEndShown)
+  onEndShownRef.current = onEndShown
   const container = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<string, HTMLImageElement>())
   const pages = useRef<(HTMLImageElement | null)[]>([])
@@ -872,12 +877,18 @@ export default memo(function ContinuousView({
     if (settling.current.size > 0) scrollToSeek(seekAnimated.current)
   }, [shape, scrollToSeek])
 
+  const endOf = useCallback(
+    (part: FlatPart) =>
+      endOfPart(part, (index) => wasDrawn(pages.current[index]), (index) => hasFailed(pages.current[index]), getConnectivity() === 'offline'),
+    [],
+  )
   /** Tells the reader which page is current. With `endOnly`, only once a chapter's end is on the screen. */
   const inBand = useRef(new Set<Element>())
   const report = useCallback((endOnly = false) => {
     const scroller = container.current?.parentElement
     const strip = flatRef.current
     if (!scroller || !strip || strip.srcs.length === 0) return
+    if (endOf(ownRef.current) === 'shown') onEndShownRef.current?.(chapterRef.current)
     const view = scroller.getBoundingClientRect()
     // Until the images around the viewport have settled the strip is collapsed and an end sits in view
     // at the top, so it only counts once nothing that could still move it is waiting for its size. Lazy
@@ -886,7 +897,7 @@ export default memo(function ContinuousView({
       const line = ends.current[at]?.getBoundingClientRect()
       if (!line || line.bottom <= view.top || line.top >= view.bottom) return false
       const { start, count } = strip.parts[at]
-      if (!endShown(strip.parts[at], (index) => wasDrawn(pages.current[index]), getConnectivity() === 'offline')) return false
+      if (endOf(strip.parts[at]) !== 'shown') return false
       return !pages.current
         .slice(0, start + count)
         .some((element) => element && unsettled(element) && element.getBoundingClientRect().bottom >= view.top)
@@ -895,11 +906,20 @@ export default memo(function ContinuousView({
     // The topmost of the whole set, rather than whichever the observer named last. While images are
     // still loading they have no height yet, so several stack inside the band at once. A page that never
     // showed is not the one being read, however far down the strip it is.
+    let lost: number | null = null
     for (const element of inBand.current) {
-      if (!wasDrawn(element as HTMLImageElement)) continue
       const index = pages.current.indexOf(element as HTMLImageElement)
-      if (index >= 0 && (top === null || index < top)) top = index
+      if (index < 0) continue
+      if (wasDrawn(element as HTMLImageElement)) {
+        if (top === null || index < top) top = index
+      } else if (hasFailed(element as HTMLImageElement) && strip.owners[index].chapterId !== chapterRef.current) {
+        if (lost === null || index < lost) lost = index
+      }
     }
+    // Another chapter is entered by a page that could not be loaded too, at its start: with none that can, the
+    // reader would stand in a chapter that is not the present one, and no way on would work.
+    const blind = top === null && lost !== null
+    if (blind) top = strip.parts.find((part) => part.chapterId === strip.owners[lost!].chapterId)!.start
     const atBottom =
       strip.parts.length > 1 &&
       scroller.scrollTop > 0 &&
@@ -918,9 +938,9 @@ export default memo(function ContinuousView({
     onEnterRef.current?.(
       owner.chapterId,
       owner.page,
-      box && box.height > view.height ? Math.min(1, Math.max(0, (line - box.top) / box.height)) : 0,
+      !blind && box && box.height > view.height ? Math.min(1, Math.max(0, (line - box.top) / box.height)) : 0,
     )
-  }, [])
+  }, [endOf])
 
   const onPageSettled = useCallback((src: string, element: HTMLImageElement) => {
     const at = flatRef.current?.index.get(src)
@@ -1113,7 +1133,7 @@ export default memo(function ContinuousView({
       const now = placed(anchor)
       return now && resolveStripAnchor(scroller, pages.current, now)
     }
-    tracker.endShown = () => endShown(ownRef.current, (index) => wasDrawn(pages.current[index]), getConnectivity() === 'offline')
+    tracker.end = () => endOf(ownRef.current)
     remeasure.current = schedule
     schedule()
     scroller.addEventListener('scroll', schedule, { passive: true })
@@ -1127,10 +1147,10 @@ export default memo(function ContinuousView({
       tracker.abandonSeek = null
       tracker.anchorAt = null
       tracker.resolveAnchor = null
-      tracker.endShown = null
+      tracker.end = null
       tracker.set(null)
     }
-  }, [tracker, filled, onRailSeek, measureNow, inChapter, anchorAt, placed])
+  }, [tracker, filled, onRailSeek, measureNow, inChapter, anchorAt, placed, endOf])
   // At once for another chapter: a write that asks where the strip is must not be told a place in the last one.
   const measuredFor = useRef(chapterId)
   useLayoutEffect(() => {

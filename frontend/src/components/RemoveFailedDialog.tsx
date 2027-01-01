@@ -9,6 +9,17 @@ import type { QueueFailureGroupDto } from '../api/types'
 import { notifications } from '../lib/toast'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 
+/** Other rows match the filter than the question counted. */
+const isChanged = (error: Error) => error instanceof ApiError && error.status === 409
+
+const tellNotRemoved = (error: Error) => {
+  notifications.show(
+    isChanged(error)
+      ? { message: error.message, color: 'var(--warn)' }
+      : { message: now`Couldn't remove the failed downloads`, color: 'var(--danger)' },
+  )
+}
+
 const sum = (groups: QueueFailureGroupDto[], of: (group: QueueFailureGroupDto) => number) =>
   groups.reduce((total, group) => total + of(group), 0)
 
@@ -19,7 +30,7 @@ const sum = (groups: QueueFailureGroupDto[], of: (group: QueueFailureGroupDto) =
  */
 function useRemoveFailed(filter: FailedFilter, enabled: boolean) {
   const { data: groups, refetch } = useFailedQueueGroups(enabled)
-  const remove = useRemoveFailedQueue()
+  const remove = useRemoveFailedQueue(tellNotRemoved)
   const matching = (groups ?? []).filter((g) => matchesFailure(g, filter))
   const count = groups ? sum(matching, (g) => g.count) : undefined
 
@@ -40,13 +51,7 @@ function useRemoveFailed(filter: FailedFilter, enabled: boolean) {
           onRemoved()
         },
         onError: (error) => {
-          const changed = error instanceof ApiError && error.status === 409
-          if (changed) void refetch()
-          notifications.show(
-            changed
-              ? { message: error.message, color: 'var(--warn)' }
-              : { message: now`Couldn't remove the failed downloads`, color: 'var(--danger)' },
-          )
+          if (isChanged(error)) void refetch()
         },
       },
     )

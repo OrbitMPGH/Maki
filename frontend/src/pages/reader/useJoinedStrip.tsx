@@ -426,7 +426,7 @@ export function useStripCrossing({
     if (!next || !edges) return
     entering.current = id
 
-    const complete = down && (visit.stripTracker.endShown?.() ?? true)
+    const complete = down && (visit.stripTracker.end?.() ?? 'shown') === 'shown'
     const finishes = down ? (complete || readingCounted) && tracking && !holdingProgress() : readingCounted
     void saveLeaving({ complete })
     const seriesReadCount = manifest.seriesReadCount + (finishes && !manifest.completed ? 1 : 0)

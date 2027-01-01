@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampToChapter, currentStripPage, endShown, flattenStrip, sameStrip } from './stripParts'
+import { clampToChapter, currentStripPage, endOfPart, flattenStrip, sameStrip } from './stripParts'
 
 const a = { chapterId: 1, first: 2, urls: ['a2', 'a3', 'a4'] }
 const b = { chapterId: 2, first: 0, urls: ['b0', 'b1'] }
@@ -60,13 +60,15 @@ describe('clampToChapter', () => {
   })
 })
 
-describe('endShown', () => {
+describe('endOfPart', () => {
   const part = { chapterId: 1, start: 3, count: 4 }
-  const shown = (...pages: number[]) => (offline = false) => endShown(part, (index) => pages.includes(index), offline)
-  it('takes the last page', () => expect(shown(6)()).toBe(true))
-  it('takes the page before it when only the last cannot be loaded', () => expect(shown(5)()).toBe(true))
-  it('waits for the connection to say that', () => expect(shown(5)(true)).toBe(false))
-  it('is not reached over pages that never showed', () => expect(shown(3, 4)()).toBe(false))
+  const end = (drawn: number[], failed: number[], offline = false) =>
+    endOfPart(part, (index) => drawn.includes(index), (index) => failed.includes(index), offline)
+  it('takes the last page', () => expect(end([6], [])).toBe('shown'))
+  it('takes the page before it when only the last cannot be loaded', () => expect(end([5], [6])).toBe('shown'))
+  it('waits for a last page still on its way', () => expect(end([5], [])).toBe('loading'))
+  it('waits for the connection to say that', () => expect(end([5], [6], true)).toBe('lost'))
+  it('is not reached over pages that never showed', () => expect(end([3, 4], [5, 6])).toBe('lost'))
   it('leaves the chapter above out of it', () =>
-    expect(endShown({ chapterId: 1, start: 3, count: 1 }, (index) => index === 2, false)).toBe(false))
+    expect(endOfPart({ chapterId: 1, start: 3, count: 1 }, (index) => index === 2, (index) => index === 3, false)).toBe('lost'))
 })

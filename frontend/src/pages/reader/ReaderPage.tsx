@@ -392,8 +392,11 @@ export default function ReaderPage() {
   const recordedTo = heldBack ? Math.max(0, shownTo - 1) : shownTo >= last ? Math.max(shownTo, pageCount - 1) : shownTo
   const ground = useReaderGround(prefs.background, urls, shownFrom, shownTo, mode === 'vertical', chapterId)
   const cursorIdle = useIdleCursor(chromeHeld || shortcutsOpen || notesOpen)
+  // The strip can stand at its last page before that is there, by a jump or in a chapter of one page.
+  const [endShownFor, setEndShownFor] = useState<number | null>(null)
+  const endUnseen = mode === 'vertical' && endShownFor !== chapterId
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
-  const holdCompletion = heldBack && recordedTo >= pageCount - 1
+  const holdCompletion = (heldBack || endUnseen) && recordedTo >= pageCount - 1
 
   // list-state: bookmarks only mark pages; a failed load leaves the marks off and the reader works on.
   const { data: bookmarks, isLoading: bookmarksLoading } = useBookmarks(chapterId)
@@ -1006,7 +1009,8 @@ export default function ReaderPage() {
     surface,
     autoScrolling && opening === null,
     autoScrollLevel,
-    pastStripEnd,
+    // Nobody asked to go on, so it waits for a last page still on its way.
+    () => void (stripTracker.end?.() !== 'loading' && pastStripEnd()),
   )
 
   useReaderKeys({
@@ -1370,6 +1374,7 @@ export default function ReaderPage() {
                 below,
                 divider: joined.divider,
                 onEnter: enterChapter,
+                onEndShown: setEndShownFor,
                 onSeekOutside: seekToPage,
                 onDropAbove: joined.letGo,
                 makeRoom: joined.makeRoom,

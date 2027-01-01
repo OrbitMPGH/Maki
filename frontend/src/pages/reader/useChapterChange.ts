@@ -252,13 +252,15 @@ export function useChapterChange({
     [clock, hideCredits, queryClient, applyAdoption, navigate, leavingRef, enterAtEndRef, changingChapterRef, lastTransitionRef],
   )
 
-  const reachEnd = useCallback((shown = true) => {
+  const endShown = useCallback(() => (stripTracker.end?.() ?? 'shown') === 'shown', [stripTracker])
+
+  const reachEnd = useCallback((shown = endShown()) => {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
     setEndEarly(!shown)
     if (manifest) setEndChapter(manifest.chapterId)
     if (shown && manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
-  }, [manifest, tracking, holdingProgress, lastTransitionRef, setAtEnd, setEndEarly, setEndChapter, setFinishedFor])
+  }, [manifest, tracking, holdingProgress, endShown, lastTransitionRef, setAtEnd, setEndEarly, setEndChapter, setFinishedFor])
 
   // Chapters missing between this one and the next on disk, or another series. Running off the last page
   // then stops at the end screen even with auto-advance on, or the reader lands there without noticing.
@@ -302,14 +304,14 @@ export function useChapterChange({
    */
   const continuousPastEnd = useCallback(() => {
     if (settling()) return false
-    const shown = stripTracker.endShown?.() ?? true
+    const complete = endShown() || leavesFinished
     if (!ahead || !advances) {
-      reachEnd(shown || leavesFinished)
+      reachEnd(complete)
       return false
     }
-    void goTo(ahead.chapterId, { complete: shown || leavesFinished })
+    void goTo(ahead.chapterId, { complete })
     return true
-  }, [ahead, advances, goTo, reachEnd, settling, stripTracker, leavesFinished])
+  }, [ahead, advances, goTo, reachEnd, settling, endShown, leavesFinished])
 
   return {
     goTo,

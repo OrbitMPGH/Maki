@@ -3002,10 +3002,11 @@ export function useRetryFailedQueue({ silent = false }: { silent?: boolean } = {
   )
 }
 
-export function useRemoveFailedQueue() {
+/** `onError` words every failure itself. It belongs to the hook, so it still runs when the page that asked has gone. */
+export function useRemoveFailedQueue(onError: (error: Error) => void) {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/remove-failed', filter),
-    { meta: { silent: true }, invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
+    { meta: { silent: true }, onError, invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 

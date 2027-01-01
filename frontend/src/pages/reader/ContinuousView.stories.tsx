@@ -331,7 +331,7 @@ export const LostConnectionDoesNotFinish: Story = {
     await expect(last.getBoundingClientRect().height).toBeGreaterThan(300)
     await new Promise((resolve) => setTimeout(resolve, 300))
     await expect(args.onPageChange).not.toHaveBeenCalledWith(9)
-    await expect(args.tracker!.endShown!()).toBe(false)
+    await expect(args.tracker!.end!()).toBe('lost')
     // The reader can still go on to the next chapter, which then leaves this one unfinished.
     for (let i = 0; i < 12; i++) scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true }))
     await waitFor(() => expect(args.onPastEnd).toHaveBeenCalledTimes(1))
@@ -352,7 +352,7 @@ export const OnlyTheLastPageFails: Story = {
   play: async ({ canvasElement, args }) => {
     await scrollToEnd(canvasElement)
     await waitFor(() => expect(args.onPageChange).toHaveBeenLastCalledWith(3))
-    await expect(args.tracker!.endShown!()).toBe(true)
+    await expect(args.tracker!.end!()).toBe('shown')
   },
 }
 

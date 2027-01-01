@@ -214,7 +214,7 @@ describe('adopt', () => {
 
   it('moves on past a strip whose end never showed without finishing the chapter', async () => {
     await openReader(5, 'Page 4 of 18')
-    visit().stripTracker.endShown = () => false
+    visit().stripTracker.end = () => 'lost'
     await until(() => expect(change().settling()).toBe(false))
     await act(async () => void change().continuousPastEnd())
     await until(() => expect(path).toBe('/read/6'))
@@ -225,7 +225,7 @@ describe('adopt', () => {
   it('shows the end screen of a strip whose end never showed without finishing the chapter', async () => {
     manifests[5] = { ...manifests[5], prefs: { ...manifests[5].prefs, autoNextChapter: false } }
     await openReader(5, 'Page 4 of 18')
-    visit().stripTracker.endShown = () => false
+    visit().stripTracker.end = () => 'lost'
     await until(() => expect(change().settling()).toBe(false))
     await act(async () => void change().continuousPastEnd())
     await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())

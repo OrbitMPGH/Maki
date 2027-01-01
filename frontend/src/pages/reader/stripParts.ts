@@ -91,13 +91,24 @@ export function currentStripPage(
   return inBand === null ? null : { index: inBand, end: false }
 }
 
+/** What stands at a chapter's end: the page itself, one still on its way, or nothing that could be loaded. */
+export type StripEnd = 'shown' | 'loading' | 'lost'
+
 /**
  * Whether a chapter's end counts as reached by what was shown there: its last page, or the one before when only
  * the last cannot be loaded. Without it a lost connection would finish a chapter nobody saw the end of.
  */
-export function endShown({ start, count }: FlatPart, loaded: (index: number) => boolean, offline: boolean): boolean {
+export function endOfPart(
+  { start, count }: FlatPart,
+  drawn: (index: number) => boolean,
+  failed: (index: number) => boolean,
+  offline: boolean,
+): StripEnd {
   const last = start + count - 1
-  return count > 0 && (loaded(last) || (!offline && count > 1 && loaded(last - 1)))
+  if (count === 0) return 'loading'
+  if (drawn(last)) return 'shown'
+  if (!failed(last)) return 'loading'
+  return !offline && count > 1 && drawn(last - 1) ? 'shown' : 'lost'
 }
 
 /** The scroll range the present chapter's own jumps keep to: its start at the top of the screen to its end at the bottom. */

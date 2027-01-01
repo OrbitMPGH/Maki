@@ -8,7 +8,7 @@ import { StoryProviders } from '../../../.storybook/StoryProviders'
 import type { ReaderManifest } from '../../api/reader'
 import { getSitting, reconcileSitting, resetSitting } from '../../lib/sitting'
 
-const seen = vi.hoisted(() => ({ bank: 0 }))
+const seen = vi.hoisted(() => ({ bank: 0, broken: new Set<string>() }))
 vi.mock('./useReadingClock', async (original) => {
   const clock = {
     take: () => {
@@ -25,7 +25,7 @@ vi.mock('./useReadingClock', async (original) => {
 vi.mock('./usePageUrls', async (original) => {
   const { useMemo } = await import('react')
   const page = (id: number, index: number) =>
-    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="200" id="p${id}-${index}"><rect width="80" height="200" fill="#777"/></svg>`)}`
+    seen.broken.has(`${id}-${index}`) ? `data:image/png,broken${id}-${index}` : `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="200" id="p${id}-${index}"><rect width="80" height="200" fill="#777"/></svg>`)}`
   return {
     ...(await original<typeof import('./usePageUrls')>()),
     usePageUrls: (id: number, count: number) => useMemo(() => Array.from({ length: count }, (_, index) => page(id, index)), [id, count]),
@@ -86,6 +86,7 @@ beforeEach(() => {
   gone = {}
   stuck = null
   seen.bank = 0
+  seen.broken.clear()
   manifests = { 5: chapter(5, { resumePage: 2 }), 6: chapter(6), 7: chapter(7) }
   setProgressDebounceForTest(20, 20)
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -166,7 +167,88 @@ it('starts a joined chapter below its banner, whatever the recap says', () => {
   expect(joinedStartOf(1, 0.4, { page: 3, offset: 0.1 })).toEqual({ page: 3, cut: 0.1, recap: true })
 })
 
+/** Everything written for a chapter that the server would take as having read it. */
+const completing = (id: number, pages = PAGES) =>
+  writes.filter((write) => write.chapter === id && (write.completed || (write.pageIndex >= pages - 1 && write.completed !== false)))
+const press = (key: string) => act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+
+describe('a chapter whose end never showed', () => {
+  const alone = (over: Partial<ReaderManifest> = {}) => chapter(5, { resumePage: 2, ...over }, { autoNextChapter: false })
+
+  it('is not finished by a jump to its end', async () => {
+    seen.broken = new Set(['5-4', '5-5'])
+    manifests[5] = alone()
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await press('End')
+    await until(() => expect(image(5, PAGES - 1).dataset.failed).toBe('true'))
+    await until(() => expect(image(5, PAGES - 1).getBoundingClientRect().top).toBeLessThan(surface().clientHeight / 2))
+    // Again with nothing left to scroll, so the strip does not correct the page asked for.
+    await rest(200)
+    await press('End')
+    await rest(300)
+    expect(completing(5)).toEqual([])
+    // Nor by going on from there.
+    await rest(800)
+    for (let i = 0; i < 3; i++) {
+      await press('PageDown')
+      await rest(400)
+    }
+    await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
+    await rest(100)
+    expect(completing(5)).toEqual([])
+  })
+
+  it('is finished by the same jump when the page is there', async () => {
+    manifests[5] = alone()
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await press('End')
+    await until(() => expect(completing(5)).not.toEqual([]))
+  })
+
+  it('is not finished by leaving its only page', async () => {
+    seen.broken = new Set(['5-0'])
+    manifests[5] = alone({ pageCount: 1, pageSizes: [[80, 200]], resumePage: 0 })
+    await openReader(5, 'Page 1 of 1')
+    await until(() => expect(image(5, 0).dataset.failed).toBe('true'))
+    await rest(800)
+    for (let i = 0; i < 4; i++) await press('PageDown')
+    await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
+    await rest(100)
+    expect(completing(5, 1)).toEqual([])
+  })
+
+  it('is not finished while its last page is still loading', async () => {
+    manifests[5] = alone()
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await until(() => expect(image(5, PAGES - 1).dataset.loaded).toBe('true'))
+    delete image(5, PAGES - 1).dataset.loaded
+    await act(async () => {
+      surface().dispatchEvent(new WheelEvent('wheel', { deltaY: 1 }))
+      surface().scrollTop = surface().scrollHeight
+    })
+    await rest(800)
+    await press('PageDown')
+    await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
+    await rest(100)
+    expect(completing(5)).toEqual([])
+  })
+})
+
 describe('the joined strip', () => {
+  it('goes into a next chapter of which no page can be loaded, and on from there', async () => {
+    seen.broken = new Set(Array.from({ length: PAGES }, (_, index) => `6-${index}`))
+    await toEndOf5()
+    await middleOn(6, 2)
+    await until(() => expect(path).toBe('/read/6'))
+    expect(badge()).toBe(`Page 1 of ${PAGES}`)
+    await rest(900)
+    await act(async () => void (surface().scrollTop = surface().scrollHeight))
+    await press('PageDown')
+    await until(() => expect(path).toBe('/read/7'))
+    await rest(100)
+    expect(completing(6)).toEqual([])
+  })
+
   it('finishes the chapter above and opens the next where the middle is', async () => {
     await toEndOf5()
     expect(host.querySelector('.reader-divider')?.textContent).toBe(`Ch. 5 readCh. 6${PAGES} pages`)
