@@ -9,7 +9,20 @@ export function findChrome() {
     ? join(process.env.LOCALAPPDATA, 'ms-playwright')
     : join(process.env.HOME ?? '', '.cache', 'ms-playwright')
   if (existsSync(playwright)) {
-    for (const dir of readdirSync(playwright).filter((d) => d.startsWith('chromium-'))) {
+    const newest = (prefix) =>
+      readdirSync(playwright)
+        .filter((d) => d.startsWith(prefix) && /^\d+$/.test(d.slice(prefix.length)))
+        .sort((a, b) => b.slice(prefix.length) - a.slice(prefix.length))
+    // The headless shell comes first: on Windows, full Chrome tries a blank account password on each new profile,
+    // and enough runs in a row lock the user out of Windows.
+    for (const dir of newest('chromium_headless_shell-')) {
+      candidates.push(
+        join(playwright, dir, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe'),
+        join(playwright, dir, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
+        join(playwright, dir, 'chrome-linux', 'headless_shell'),
+      )
+    }
+    for (const dir of newest('chromium-')) {
       candidates.push(
         join(playwright, dir, 'chrome-win64', 'chrome.exe'),
         join(playwright, dir, 'chrome-linux', 'chrome'),

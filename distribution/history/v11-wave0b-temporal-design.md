@@ -22,6 +22,10 @@ Even a scoped 6,000-reader dated refetch (300 to 400 batched requests) is bulk c
 
 No written permission from AniList has been obtained. The project owner explicitly assumed responsibility and authorized a scoped, local-only Fold-0 evaluation fetch for Wave 0b and future waves as needed under strict local isolation rules (non-reserved readers only, separate local `.artifacts/coread-temporal-eval.db`, paced below rate limit, never overwriting `.artifacts/coread-graph.db`, never training models on the temporal snapshot, and never redistributing or committing per-user tables). Any redistribution or broader collection still requires explicit written AniList permission.
 
+### Owner Decision (2026-12-26)
+
+The owner was shown the rule above and the terms, and chose a full refresh anyway, without written permission from AniList: the public lists of the 53,060 readers behind the September files, then the recommendation votes of every title. Private accounts are not asked again, a list that has since gone private drops out, and per-reader rows stay on this machine as before. The new data is in `.artifacts/refresh-2026-12-26/`; `.artifacts/coread-graph.db` and `reco-graph.db` keep the September data. Publishing the rebuilt files is a separate decision.
+
 ## 2. Benchmark Design
 
 The benchmark addresses every limitation identified in `PLAN.md` section 4 (item 11) and `critics/astra.md` (finding 6).
