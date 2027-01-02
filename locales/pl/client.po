@@ -24358,10 +24358,15 @@ msgstr "Magical girl: dziewczyna, która przemienia się w bohaterkę w kostiumi
 
 #: src/App.tsx
 #: src/components/layout/PhoneBar.tsx
-#: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Main"
 msgstr "Menu główne"
+
+#: src/pages/series/ChaptersTab.tsx
+#, fuzzy
+msgctxt "chapters"
+msgid "Main"
+msgstr "Główne"
 
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy

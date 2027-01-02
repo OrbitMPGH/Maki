@@ -19877,7 +19877,11 @@ msgstr "Magical girl: a girl who transforms into a costumed heroine with magic p
 
 #: src/App.tsx
 #: src/components/layout/PhoneBar.tsx
+msgid "Main"
+msgstr "Main"
+
 #: src/pages/series/ChaptersTab.tsx
+msgctxt "chapters"
 msgid "Main"
 msgstr "Main"
 

@@ -24358,10 +24358,15 @@ msgstr "마법 소녀: 마법 능력을 지닌 변신 여주인공으로 변하�
 
 #: src/App.tsx
 #: src/components/layout/PhoneBar.tsx
-#: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Main"
 msgstr "메인 메뉴"
+
+#: src/pages/series/ChaptersTab.tsx
+#, fuzzy
+msgctxt "chapters"
+msgid "Main"
+msgstr "본편"
 
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy

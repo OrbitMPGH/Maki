@@ -24358,10 +24358,15 @@ msgstr "魔法少女：变身为穿着战斗服、拥有魔法力量的少女英
 
 #: src/App.tsx
 #: src/components/layout/PhoneBar.tsx
-#: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Main"
 msgstr "主菜单"
+
+#: src/pages/series/ChaptersTab.tsx
+#, fuzzy
+msgctxt "chapters"
+msgid "Main"
+msgstr "正篇"
 
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy

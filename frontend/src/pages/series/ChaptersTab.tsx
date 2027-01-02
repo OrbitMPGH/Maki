@@ -269,7 +269,7 @@ export function ChaptersTab({
         ...(readTracking
             ? [{ value: 'unread', label: t`Unread`, count: progress.obtained > 0 && !progressRows ? undefined : unreadFilterCount }]
             : []),
-        ...(hasSpecials ? [{ value: 'main', label: t`Main`, count: mainFilterCount }] : []),
+        ...(hasSpecials ? [{ value: 'main', label: t({ message: 'Main', context: 'chapters' }), count: mainFilterCount }] : []),
         { value: 'specials', label: t`Specials`, count: specialsFilterCount },
         { value: 'cutoffUnmet', label: t`Cutoff unmet`, count: cutoffUnmetFilterCount },
         ...(readTracking ? [{ value: 'skipped', label: t`Skipped`, count: skippedFilterCount }] : []),

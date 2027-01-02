@@ -24358,10 +24358,15 @@ msgstr "Büyülü kız: büyülü güçleri olan kostümlü bir kahramana dönü
 
 #: src/App.tsx
 #: src/components/layout/PhoneBar.tsx
-#: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Main"
 msgstr "Ana menü"
+
+#: src/pages/series/ChaptersTab.tsx
+#, fuzzy
+msgctxt "chapters"
+msgid "Main"
+msgstr "Ana bölümler"
 
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy

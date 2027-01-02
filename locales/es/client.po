@@ -24358,10 +24358,15 @@ msgstr "Chica mágica: una chica que se transforma en una heroína con traje y p
 
 #: src/App.tsx
 #: src/components/layout/PhoneBar.tsx
-#: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Main"
 msgstr "Menú principal"
+
+#: src/pages/series/ChaptersTab.tsx
+#, fuzzy
+msgctxt "chapters"
+msgid "Main"
+msgstr "Principales"
 
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy

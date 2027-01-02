@@ -24358,10 +24358,15 @@ msgstr "Махо-сёдзё: девочка, которая превращает
 
 #: src/App.tsx
 #: src/components/layout/PhoneBar.tsx
-#: src/pages/series/ChaptersTab.tsx
 #, fuzzy
 msgid "Main"
 msgstr "Главное меню"
+
+#: src/pages/series/ChaptersTab.tsx
+#, fuzzy
+msgctxt "chapters"
+msgid "Main"
+msgstr "Основные"
 
 #: src/pages/series/ChaptersTab.tsx
 #, fuzzy
