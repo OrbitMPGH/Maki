@@ -118,7 +118,9 @@ Per-user defaults for page fit, direction and mode by series type, with per-seri
 
 Opens on one large card for the series you read last, with the rest of **Continue reading** in a
 **Next up** tray under it, and a **Your last five weeks** card with reading days, streak and goal
-progress.
+progress. The large card says whether you are inside a chapter, have a new or next one waiting, or
+have been away for a month, and then offers the chapter you stopped at again. Press a day in the five
+weeks to see what you read on it. On a phone the row opens the whole week.
 
 Continue reading lists every series with something left to read, most recently read first, whether
 you stopped part-way through a chapter or between two. Series you put On hold or Dropped leave it

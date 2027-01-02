@@ -17,7 +17,8 @@ specials out.
 The table holds every chapter in one list and opens at your next one. From 100 chapters a bar above
 it stands for the whole series: what is read, on disk, missing its file or not there. Press or drag
 it to go to a chapter, or use the arrow keys, Page Up, Page Down, Home and End. A phone held
-sideways has no room for the bar.
+sideways has no room for the bar. **Mark read up to here** in a chapter's menu marks it and every
+earlier chapter on disk read, and can be undone.
 
 **View** holds the order, grouping by volume and the columns, and two switches. **Fold finished
 volumes** makes one line of each volume you have read. **Hide chapters you don't want** leaves out
@@ -119,6 +120,11 @@ Refreshes keep what you set, and the source stays linked, so the chapter still d
 A file that no chapter fits, including one whose name carries no number, can get a chapter of its
 own: on the **Files** tab, open **Link chapters** for the file and choose **New chapter**. A chapter
 with no number or volume needs a title.
+
+**Mark chapters**, on the row of a volume file in the **Files** tab, is for a volume whose chapters all
+open at its first page. Click the first page of each chapter, or let **Suggest** find them from the
+folders in the file or its contents page. Each chapter then opens on its own pages for every reader.
+The file itself is not changed, and the marks go when another copy replaces it.
 
 ## Delisted and missing chapters
 

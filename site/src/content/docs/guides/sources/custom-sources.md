@@ -34,6 +34,8 @@ one and appears in **Manage sources** with a **Custom** tag. See
 - A definition can mark locked or premium chapters, for example by a coin or lock icon, and read the
   scanlation group credited on each chapter. A locked chapter stays listed and waits for its unlock,
   or comes from another source, instead of failing. The group shows up in file names and ComicInfo.
+- The optional `author` and `artist` fields of the series page help Maki match a pasted link to that
+  site when the catalogue doesn't have the title.
 - If the site needs FlareSolverr, the test offers to read it through FlareSolverr, and the source
   then uses it too. See [FlareSolverr for Cloudflare](/Maki/guides/sources/flaresolverr/).
 

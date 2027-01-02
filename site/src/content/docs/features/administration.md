@@ -54,7 +54,8 @@ picks which events show in the bell and which push to their devices.
 - Eleven UI languages.
 - Eight accent colours (Blush by default) and nine backgrounds, including Cover tint (takes the
   colour of the cover on screen), OLED black and the light Paper.
-- The sidebar can collapse into a slim header.
+- The sidebar can collapse into a slim header. On a phone, a bar at the bottom holds Home, Library,
+  Discover, Search and **Menu**, which opens the rest.
 - Page transitions can be turned off or sped up under Settings, Preferences, Motion.
 - The sign-in page can show a blurred mosaic of Safe-rated covers. Admins turn this on under
   Settings, Users & security, Sign-in page.

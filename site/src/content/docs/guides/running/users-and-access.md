@@ -36,9 +36,11 @@ It switches off by itself when a second account is enabled. The switch is at the
 
 Someone without the **Add series** permission can ask for a series, on the Requests page or from
 Discover. If someone else already asked for it, Maki offers **Me too**: both are on one request and
-both hear the answer. Only admins see who asked.
+both hear the answer. Only admins see who asked. The Requests page shows how far each request is, and
+**Take back** withdraws one that is still waiting.
 
-Admins answer on the request's card. **Not this one** asks for a reason, which the person reads, or
+Admins answer on the request's card, under **To decide**. Approved ones move to **On their way** and
+then **Done**. **Not this one** asks for a reason, which the person reads, or
 **No reason**. **Keep it for later** puts the request away for a month. Whoever asked reads "Not yet"
 until then, and the request comes back to the admins with a notification.
 

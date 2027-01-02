@@ -35,7 +35,8 @@ first one, and `Esc` there closes the panel.
 The layout setting picks the mode:
 
 - **Single page** (`1`)
-- **Double page** (`2`), two pages side by side
+- **Double page** (`2`), two pages side by side. If the pairs are off, **Shift page pairs by one** (`S`)
+  moves them, and the reader remembers it for that chapter on the device.
 - **Continuous** (`3`), one scrolling strip that suits webtoons
 
 Other settings:

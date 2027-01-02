@@ -78,7 +78,7 @@ The first search of a library runs in the background, one page at a time, and wa
 <hr>
 
 Grid, list or table view, with density options. Shows download state, read progress and monitor
-status. Each cover has a menu on hover or focus to open, continue, monitor or mute the series.
+status. Press **Monitored** or **Missing** at the top to see only those series. Each cover has a menu on hover or focus to open, continue, monitor or mute the series.
 Reading progress is a ring around the status disc, which turns into a check once you've read
 everything. It can sit on the progress bar instead, under **Settings → Preferences →
 Reading progress on covers**.

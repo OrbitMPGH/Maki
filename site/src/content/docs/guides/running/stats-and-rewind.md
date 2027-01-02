@@ -43,6 +43,7 @@ Maki tells you afterwards whether you were right. A year with little in it has f
 ![The opening page of Rewind: the year written in lit covers on a wall of dimmed ones, with Welcome to your year and a Start button under it](../../../../assets/ui/stats/rewind.webp)
 
 Rewind always covers a calendar year: the current one, or the one picked when the range is **Year**.
+From 1 to 15 January it plays the year that just ended, if you read anything in it.
 Other ranges do not change it. It plays only for your own reading, so the button is missing while you
 view another reader. `/rewind` redirects to the Stats page.
 

@@ -36,7 +36,7 @@ you thumbed down, rated low or ignored as a seed are left out.
 
 ## New from creators you follow
 
-Titles from the last 12 months by creators and studios you follow, newest first. Empty until you
+Titles from the last 12 months by creators and publishers you follow, newest first. Empty until you
 follow someone. See [Follow creators](/Maki/guides/recommendations/follow-creators/).
 
 ## Side interests

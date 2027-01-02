@@ -14,7 +14,8 @@ Home Screen" still works over plain HTTP, without the offline parts.
   on this device** to keep your next unread chapters (up to 10) on the device. That page also shows
   storage use and everything saved. Saved chapters are stored per device and per account, and
   signing out keeps them. A saved copy is removed when its file is gone from the server or you lose
-  access to it. Removing one saved chapter offers **Undo**, which works offline too.
+  access to it. Removing one saved chapter offers **Undo**, which works offline too. With nothing saved
+  and no progress left to send, **Clear** removes the page copies that browsing left behind.
 
   ![Offline reading settings with storage used on this device, Keep upcoming chapters set to Off, an empty Saved chapters list and a Remove everything from this device button](../../../../assets/ui/settings/offline-reading.webp)
 

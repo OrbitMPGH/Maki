@@ -91,8 +91,9 @@ Each row also has an **Import ratings** button, enabled once the tracker is conn
 ratings from the tracker into Maki. Imported scores always become final ratings.
 
 The Scrobble page runs a sync on a schedule (an admin sets the interval) and shows the last and next
-sync, with what the last ones sent under **Syncs**. Series Maki cannot match with confidence appear under **Needs review**, where you can
-**Assign** them to a MangaBaka entry or **Ignore** them.
+sync, with what the last ones sent under **Syncs**. With Kavita
+connected, series Maki cannot match with confidence appear under **Needs review**, where you can
+**Assign** them to an entry on the tracker, by its address or ID, or **Ignore** them.
 
 ## Importing your lists
 

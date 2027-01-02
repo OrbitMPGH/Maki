@@ -74,9 +74,9 @@ Weekly is ready** tells you when your picks for the week are in. It is off by de
 names the titles.
 
 A finished download has a **Read** button that opens the chapter, in the bell, on the Notifications page
-and in the popup. The bell opens on what needs you and on covers of the chapters that are new to read:
-press a cover to open the chapter and mark its messages read. Downloads that need you are under the
-download icon beside it instead.
+and in the popup. The bell lists every unread notification, and its number counts all of them. The last
+five you have read stand under **Earlier**. Downloads that need you are under the download icon beside
+it instead.
 
 Three or more status changes, new sources or better copies in a row on one day fold into one line.
 Press it to see each series.

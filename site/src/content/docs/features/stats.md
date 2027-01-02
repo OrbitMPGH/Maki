@@ -8,8 +8,9 @@ description: Reading history, levels, streaks and achievements.
 Reading, Rhythm, Taste and Habits, built from an append-only history of reading and downloads:
 per-series read counts, activity over time and so on. Library covers the whole instance.
 
-- **Diary.** Press a day in the year of squares under Rhythm, or a bar in the reading chart, to see
-  what you read that day, how long, and the notes you wrote. It needs progress tracking to be on.
+- **Diary.** Press a day in the year of squares under Rhythm, or the bar of a day in the reading chart,
+  to see what you read that day, how long, and the notes you wrote. The bar of a month sets Stats to
+  that month instead. The diary needs progress tracking to be on.
 - **Finish next** lists the series you have started, the shortest one first. Pressing a cover opens
   the next chapter. The time left uses your usual pace over all series. Series on hold, dropped or
   archived are left out.
@@ -36,7 +37,9 @@ marked No scrobble still count.
   on, achievements earned up to then are added quietly. Only new ones send a notification.
 - Someone who switched streaks off has no streak on the leaderboard, and the Streak column is hidden
   for you when your own streaks are off.
-- The Dropped list in Stats shows the series you set to Dropped.
+- The Dropped list in Stats shows the series you set to Dropped. **Gone quiet** shows unfinished series
+  you have not read for 30 days, not counting the time you waited for a new chapter. **Resume** reads
+  on, and **Mark as dropped** moves a series to the Dropped list.
 
 ## Rewind
 

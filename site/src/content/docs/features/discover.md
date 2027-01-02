@@ -11,6 +11,19 @@ chapter count and content rating. The minimum rating moves in steps that match h
 and each step says how much of the popular catalogue it keeps. A dial moves the picks from popular
 to obscure.
 
+## Search
+
+The search on Discover and **Add series** has two modes:
+
+- **Smart** finds a title, a creator or a story you describe, such as "an ordinary guy who works on
+  himself and comes back fit, no magic". What you say to avoid ranks lower, and matching tropes appear
+  that you can require or exclude. "Something like Vinland Saga but finished" works too.
+- **Title** is a plain title search.
+
+Smart also takes a link. One from MangaBaka, AniList, MyAnimeList, MangaUpdates or Kitsu opens that
+series. A link to a series page on one of your sources is matched by its title, then by its author and
+artist.
+
 ## Discover
 
 ![Your taste tab with the biggest themes in large type, tags in most of what you read, tags you seem to avoid, read, rated and thumbs counts, and the start of Recurring themes](../../../assets/ui/discover/taste-top.webp)

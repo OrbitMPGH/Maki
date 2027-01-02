@@ -1,17 +1,17 @@
 ---
 title: Follow creators
-description: Follow an author, artist or studio, and read the New from creators you follow rail on Home and Discover.
+description: Follow an author, artist or publisher, and read the New from creators you follow rail on Home and Discover.
 ---
 
-Following a creator or studio adds a rail of their newest titles to Home and Discover.
+Following a creator or publisher adds a rail of their newest titles to Home and Discover.
 
-## Follow a creator or studio
+## Follow a creator or publisher
 
-Open a creator or studio page, for example from a credit on a series page, and press **Follow**. The
+Open a creator or publisher page, for example from a credit on a series page, and press **Follow**. The
 button becomes **Following**.
 
-The follow is tied to the role the page was opened for. Following a studio does not follow a person
-with the same name, and following an artist does not follow the same name as an author.
+The follow is tied to the role the page was opened for. Following a publisher does not follow a
+person with the same name, and following an artist does not follow the same name as an author.
 
 ## The rail
 
