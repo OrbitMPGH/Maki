@@ -25502,6 +25502,14 @@ msgstr ""
 msgid "No sure match for <0>{title}</0>. These have the closest titles."
 msgstr ""
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for this page. These are the closest by title and by the creators {site} names."
+msgstr ""
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for this page. These have the closest titles."
+msgstr ""
+
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "No syncs yet."

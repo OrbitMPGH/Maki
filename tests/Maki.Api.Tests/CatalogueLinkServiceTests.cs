@@ -46,11 +46,11 @@ public sealed class CatalogueLinkServiceTests : IDisposable
     }
 
     private static async Task<DiscoverSearchResponse> SearchAsync(
-        CatalogueLinkService service, string link, string rating = ContentRating.Pornographic)
+        CatalogueLinkService service, string link, string rating = ContentRating.Pornographic, bool useLogins = false)
     {
         var url = service.Parse(link);
         Assert.NotNull(url);
-        var response = await service.SearchAsync(url, rating);
+        var response = await service.SearchAsync(url, rating, useLogins);
         Assert.Equal(DiscoverSearchRequest.LinkMode, response.Mode);
         return response;
     }
@@ -157,6 +157,45 @@ public sealed class CatalogueLinkServiceTests : IDisposable
 
         Assert.Equal(CatalogueLinkStatus.Suggested, response.Link!.Status);
         Assert.Equal("Ren Sato", Assert.Single(response.Credits!).Name);
+    }
+
+    [Theory]
+    [InlineData("Aki Mori", CatalogueLinkStatus.Suggested)]
+    [InlineData("Nobody", CatalogueLinkStatus.None)]
+    public async Task A_page_whose_rating_nobody_knows_is_not_named_to_a_limited_account(string author, string status)
+    {
+        _dump.AddSeries(7, "Catalogue Name", authorsJson: """["Aki Mori"]""");
+        var service = Service(Site(detail: Page("What The Scanlator Calls It", author)));
+
+        var limited = await SearchAsync(service, "https://scans.test/series/x", ContentRating.Safe);
+        var all = await SearchAsync(service, "https://scans.test/series/x");
+
+        Assert.Equal(new CatalogueLink(status, "scans"), limited.Link);
+        Assert.Equal((status, "What The Scanlator Calls It"), (all.Link!.Status, all.Link.Title));
+    }
+
+    [Fact]
+    public async Task A_source_behind_a_login_is_read_only_for_who_manages_sources()
+    {
+        _dump.AddSeries(7, "Catalogue Name");
+        _settings.Set(SettingKeys.SourcePriorityOrder, "scans");
+        var asked = 0;
+        var site = new FakeSource
+        {
+            Name = "scans", Capabilities = SourceCapabilities.NeedsLogin,
+            OnResolveUrl = url => SourceUrl.PathTail(url, "https://scans.test", "/series/", firstSegmentOnly: true),
+            OnGetSeries = _ =>
+            {
+                asked++;
+                return Page("Catalogue Name");
+            },
+        };
+        var service = Service(site);
+
+        Assert.Equal(CatalogueLinkStatus.Found, (await SearchAsync(service, "https://scans.test/series/x", useLogins: true)).Link!.Status);
+        // Not even from what was read a moment ago.
+        Assert.Equal(new CatalogueLink(CatalogueLinkStatus.UnknownSite, "scans.test"), (await SearchAsync(service, "scans.test/series/x")).Link);
+        Assert.Equal(1, asked);
     }
 
     [Fact]

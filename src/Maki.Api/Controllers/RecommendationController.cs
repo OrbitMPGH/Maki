@@ -420,7 +420,8 @@ public class RecommendationController(
         {
             if (links.Parse(request.Query) is { } link)
             {
-                var linked = await links.SearchAsync(link, currentUser.MaxContentRating, ct);
+                var linked = await links.SearchAsync(
+                    link, currentUser.MaxContentRating, currentUser.Has(MakiPermission.ManageSources), ct);
                 return Ok(linked with { Items = linked.Items.Select(item => item.SlimForWire()).ToList() });
             }
 

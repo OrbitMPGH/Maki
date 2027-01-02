@@ -103,7 +103,9 @@ public sealed partial class CatalogueLinkService(
             : null;
     }
 
-    public async Task<DiscoverSearchResponse> SearchAsync(Uri link, string maxContentRating, CancellationToken ct = default)
+    /// <param name="useLogins">Whether the caller may have a source read that only answers to the saved login.</param>
+    public async Task<DiscoverSearchResponse> SearchAsync(
+        Uri link, string maxContentRating, bool useLogins, CancellationToken ct = default)
     {
         if (!await store.IsAvailableAsync(ct))
         {
@@ -141,7 +143,7 @@ public sealed partial class CatalogueLinkService(
         // leads nowhere waits until the others were asked.
         DiscoverSearchResponse? failed = null;
         DiscoverSearchResponse? unread = null;
-        foreach (var source in SourcesOf(link))
+        foreach (var source in SourcesOf(link).Where(s => useLogins || !s.Capabilities.HasFlag(SourceCapabilities.NeedsLogin)))
         {
             if (!await availability.IsEnabledAsync(source.Name, ct))
             {
@@ -316,9 +318,11 @@ public sealed partial class CatalogueLinkService(
         }
 
         var items = await store.GetByIdsAsync(shown.Take(MaxSuggestions).ToList(), allowed, ct);
+        // Nothing says how the page's own series is rated, so a limited account is not told its name.
+        var named = ContentRating.Permits(null, maxContentRating) ? page : null;
         return items.Count > 0
-            ? Answer(CatalogueLinkStatus.Suggested, site, page, items, match.Credits)
-            : Answer(CatalogueLinkStatus.None, site, page);
+            ? Answer(CatalogueLinkStatus.Suggested, site, named, items, match.Credits)
+            : Answer(CatalogueLinkStatus.None, site, named);
     }
 
     private static DiscoverSearchResponse Answer(

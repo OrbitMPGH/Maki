@@ -21,7 +21,14 @@ export function LinkSuggestionNote({ link, byCreators }: { link: CatalogueLink; 
   const { site, title } = link
   return (
     <Callout tone="info" role="status" mb="md">
-      {byCreators ? (
+      {!title ? (
+        // A limited account is not told the name of a page whose rating nobody knows.
+        byCreators ? (
+          <Trans>No sure match for this page. These are the closest by title and by the creators {site} names.</Trans>
+        ) : (
+          <Trans>No sure match for this page. These have the closest titles.</Trans>
+        )
+      ) : byCreators ? (
         <Trans>
           No sure match for <strong>{title}</strong>. These are the closest by title and by the creators {site} names.
         </Trans>

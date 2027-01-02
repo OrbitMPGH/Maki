@@ -21788,6 +21788,14 @@ msgstr "No sure match for <0>{title}</0>. These are the closest by title and by 
 msgid "No sure match for <0>{title}</0>. These have the closest titles."
 msgstr "No sure match for <0>{title}</0>. These have the closest titles."
 
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for this page. These are the closest by title and by the creators {site} names."
+msgstr "No sure match for this page. These are the closest by title and by the creators {site} names."
+
+#: src/components/CatalogueLinkAnswer.tsx
+msgid "No sure match for this page. These have the closest titles."
+msgstr "No sure match for this page. These have the closest titles."
+
 #: src/pages/ScrobblePage.tsx
 msgid "No syncs yet."
 msgstr "No syncs yet."
