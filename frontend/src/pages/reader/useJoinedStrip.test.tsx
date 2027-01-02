@@ -264,6 +264,32 @@ describe('a chapter whose end never showed', () => {
     await until(() => expect(completing(5, 1)).not.toEqual([]))
   })
 
+  it('is not finished by looking for its layout again while looking back into it', async () => {
+    manifests[5] = chapter(5, { pageSizes: undefined, resumePage: 0 }, { autoNextChapter: false, mode: 'paged' })
+    manifests[6] = chapter(6, { resumePage: 0 }, { autoNextChapter: false, mode: 'paged' })
+    await openReader(6, `Page 1 of ${PAGES}`)
+    await rest(900)
+    await press('ArrowRight')
+    await until(() => expect(path).toBe('/read/5'))
+    await until(() => expect(badge()).toBe(last))
+    await rest(300)
+    const click = (element: Element | null | undefined) => act(async () => void (element as HTMLElement).click())
+    await click(host.querySelector('button[aria-label="Reader settings"]'))
+    const page = () => [...document.querySelectorAll('button')].find((button) => /^Chapters/.test(button.textContent ?? '') && !button.getAttribute('aria-label'))
+    await until(() => expect(page()).toBeDefined())
+    await click(page())
+    const toggle = () =>
+      [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((input) =>
+        /Scroll webtoon chapters/.test(input.getAttribute('aria-label') ?? input.labels?.[0]?.textContent ?? ''))
+    await until(() => expect(toggle()).toBeDefined())
+    writes = []
+    seen.bank = 9
+    seen.probe = new Promise(() => {})
+    await click(toggle())
+    await rest(300)
+    expect(completing(5)).toEqual([])
+  })
+
   it('is not finished while its last page is still loading', async () => {
     manifests[5] = alone()
     await openReader(5, `Page 3 of ${PAGES}`)
@@ -435,6 +461,10 @@ describe('the joined strip', () => {
       went.push(path)
     }
     expect(new Set(went)).toEqual(new Set(['/read/6']))
+    // Wider pages move the end further down, so the place it was entered at says nothing any more.
+    for (const page of host.querySelectorAll<HTMLElement>('.reader-strip-part[data-chapter="5"] img')) page.style.height = '2000px'
+    await act(async () => void (surface().scrollTop = surface().scrollHeight))
+    await rest(100)
     // Scrolling back up is how to get to the other one.
     await middleOn(5, 4)
     await until(() => expect(path).toBe('/read/5'))

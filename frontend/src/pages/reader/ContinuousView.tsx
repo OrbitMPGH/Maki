@@ -886,8 +886,8 @@ export default memo(function ContinuousView({
   )
   /** Tells the reader which page is current. With `endOnly`, only once a chapter's end is on the screen. */
   const inBand = useRef(new Set<Element>())
-  /** The chapter entered at the strip's bottom, and how far down that was. */
-  const enteredAtEnd = useRef<{ chapterId: number; top: number } | null>(null)
+  /** The chapter entered at the strip's bottom, and where its end was then, from the bottom of the screen. */
+  const enteredAtEnd = useRef<{ chapterId: number; end: number } | null>(null)
   const report = useCallback((endOnly = false) => {
     const scroller = container.current?.parentElement
     const strip = flatRef.current
@@ -923,8 +923,10 @@ export default memo(function ContinuousView({
     }
     // Entered at the bottom, a chapter stays the present one while the one above it still fills the middle, also
     // once the strip has grown below it. Scrolling up is how to get back.
+    const endBelow = (id: number) =>
+      (ends.current[strip.parts.findIndex((part) => part.chapterId === id)]?.getBoundingClientRect().bottom ?? Infinity) - view.bottom
     const stay = enteredAtEnd.current
-    if (stay && scroller.scrollTop < stay.top - BOTTOM_EPSILON) enteredAtEnd.current = null
+    if (stay && endBelow(stay.chapterId) > stay.end + BOTTOM_EPSILON) enteredAtEnd.current = null
     else if (stay?.chapterId === chapterRef.current && (top ?? lost ?? own.start) < own.start) return
     const atBottom =
       strip.parts.length > 1 &&
@@ -951,7 +953,7 @@ export default memo(function ContinuousView({
     const element = pages.current[now.index]
     const box = element?.getBoundingClientRect()
     const line = element ? Math.max(view.top, shownBox(element).top) : 0
-    enteredAtEnd.current = atBottom ? { chapterId: owner.chapterId, top: scroller.scrollTop } : null
+    enteredAtEnd.current = atBottom ? { chapterId: owner.chapterId, end: endBelow(owner.chapterId) } : null
     onEnterRef.current?.(
       owner.chapterId,
       owner.page,
