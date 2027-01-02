@@ -84,8 +84,9 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
         var byChapter = existing.ToDictionary(p => p.ChapterId);
 
         // After a renumbering Kavita's marks can belong to the chapters that had the numbers before, so one the reader
-        // has not finished here counts once Kavita has them past the old numbers.
-        var mayBeOld = existing.Any(p => !p.Completed) &&
+        // has not finished here, or that came after the renumbering and has no row, counts once Kavita has them past
+        // the old numbers.
+        var mayBeOld = existing.Count(p => p.Completed) < targets.Count &&
                        await KavitaNumberHold.MayBeOldAsync(db, seriesId, read.MaxChapter, ct);
         var now = DateTime.UtcNow;
         var changed = 0;
@@ -107,6 +108,10 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
                 // reopening it here still lands where the reader left off.
                 row.Completed = true;
                 row.UpdatedAt = now;
+            }
+            else if (mayBeOld)
+            {
+                continue;
             }
             else
             {

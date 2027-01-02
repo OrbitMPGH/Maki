@@ -182,6 +182,28 @@ public sealed class KavitaNumberHoldTests : IDisposable
         Assert.Equal(highest, await KavitaNumberHold.HighestReadAsync(after, user, id, readTo, default));
     }
 
+    /// <summary>Only the renumbering itself writes rows, so a chapter listed after it has none to hold.</summary>
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(3, 1)]
+    public async Task A_chapter_without_any_progress_is_not_read_by_an_old_mark_either(int readTo, int marked)
+    {
+        var user = _db.SeedUser();
+        var id = Seed();
+        Release();
+        using (var db = _db.NewContext())
+        {
+            db.AppConfig.Add(KavitaNumberHold.OldReads(id, 2));
+            db.SaveChanges();
+        }
+
+        var read = KavitaProgress.Compute([new(1, 1, 20, 20, [.. Enumerable.Range(1, readTo).Select(n => new KavitaProgress.KavitaChapterDto(n, n, 20, 20, false))])]);
+
+        Assert.Equal(marked, await new ExternalReadSyncService(_db.ScopeFactory()).MarkAsync(user, id, read, default));
+        using var after = _db.NewContext();
+        Assert.Equal(marked, after.ChapterProgress.IgnoreQueryFilters().Count(p => p.UserId == user && p.Completed));
+    }
+
     [Fact]
     public async Task A_file_out_of_reach_keeps_the_hold()
     {
