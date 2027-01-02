@@ -26,7 +26,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['alpha'],
     definition: msg({
-      message: `The leading group in omegaverse, high-ranking and drawn to omegas.`,
+      message: `The leading group in omegaverse, usually high-ranking and drawn to omegas.`,
       comment: `Glossary: what "Alpha" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     pair: 'Omegaverse',
@@ -141,16 +141,6 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     explicit: true,
   },
   {
-    term: 'Male pregnancy',
-    script: null,
-    lang: null,
-    aliases: ['male pregnancy'],
-    definition: msg({
-      message: `A male character getting pregnant.`,
-      comment: `Glossary: what "Male pregnancy" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
-    }),
-  },
-  {
     term: 'Guideverse',
     script: null,
     lang: null,
@@ -178,9 +168,10 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['esper'],
     definition: msg({
-      message: `Someone with psychic powers, such as reading minds or moving objects.`,
+      message: `Someone with psychic powers, such as reading minds. In guideverse, anyone with powers who needs a guide.`,
       comment: `Glossary: what "Esper" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
+    pair: 'Guideverse',
   },
   {
     term: 'Dom/Sub-verse',
@@ -478,6 +469,16 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     }),
   },
   {
+    term: 'Age regression',
+    script: null,
+    lang: null,
+    aliases: ['age regression'],
+    definition: msg({
+      message: `Becoming younger again, in body or mind, or by going back to an earlier point in life.`,
+      comment: `Glossary: what "Age regression" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
     term: 'Transmigration',
     script: null,
     lang: null,
@@ -513,7 +514,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['rebirth'],
     definition: msg({
-      message: `Coming back to life or starting over as a new self.`,
+      message: `Coming back after death: as yourself, as your own younger self or as someone new.`,
       comment: `Glossary: what "Rebirth" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -564,7 +565,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['scenario deviation'],
     definition: msg({
-      message: `Events stop following the story a character remembers.`,
+      message: `A character knows what will happen, from a story or an earlier life, but events change.`,
       comment: `Glossary: what "Scenario deviation" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -618,6 +619,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
       message: `The voice or being behind a story's System, which hands a character missions and rewards.`,
       comment: `Glossary: what "System administrator" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
+    pair: 'System',
   },
   {
     term: 'Cheat',
@@ -756,10 +758,20 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['pve'],
     definition: msg({
-      message: `Short for player versus environment: players fight the game's monsters, not each other.`,
+      message: `Short for player versus environment: players face the game's enemies or challenges, not each other.`,
       comment: `Glossary: what "PvE" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     pair: 'PvP',
+  },
+  {
+    term: 'Proxy battle',
+    script: null,
+    lang: null,
+    aliases: ['proxy battle'],
+    definition: msg({
+      message: `A fight where people send others, such as summoned creatures, to battle for them.`,
+      comment: `Glossary: what "Proxy battle" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
   },
   {
     term: 'PvP',
@@ -778,8 +790,18 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['rlrpg'],
     definition: msg({
-      message: `Short for real-life role-playing game: a world people actually live in works like a game.`,
+      message: `Short for real-life role-playing game: the characters' real world works like a game, with levels or quests.`,
       comment: `Glossary: what "RLRPG" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
+    term: 'RPG',
+    script: null,
+    lang: null,
+    aliases: ['rpg'],
+    definition: msg({
+      message: `Short for role-playing game: you play a character who gains skills and grows stronger.`,
+      comment: `Glossary: what "RPG" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
   {
@@ -1042,10 +1064,9 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['false incest'],
     definition: msg({
-      message: `Romance between people who seem to be family but are not related by blood.`,
+      message: `Romance between people who count as family but are not related by blood, such as step-siblings.`,
       comment: `Glossary: what "False incest" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
-    explicit: true,
   },
   {
     term: 'Angst',
@@ -1117,7 +1138,6 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
       message: `Sexual scenes that stop just short of pornography. H is Japanese shorthand for sexual content.`,
       comment: `Glossary: what "Borderline H" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
-    explicit: true,
   },
   {
     term: 'Harlequin',
@@ -1257,7 +1277,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['talent', 'talents'],
     definition: msg({
-      message: `A natural gift for something. In Japan and Korea, also a TV personality.`,
+      message: `A natural gift for something. In entertainment, also a performer, such as an actor or TV personality.`,
       comment: `Glossary: what "Talent" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     onlyIn: ['Talents'],
@@ -1288,7 +1308,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['club manager'],
     definition: msg({
-      message: `Someone who runs a club. In school sports, the student who looks after the team.`,
+      message: `Someone who runs a club. In school sports, a student who helps the team, not the coach.`,
       comment: `Glossary: what "Club manager" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1333,22 +1353,12 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     }),
   },
   {
-    term: 'Maid cafe',
-    script: null,
-    lang: null,
-    aliases: ['maid cafe'],
-    definition: msg({
-      message: `A cafe where the staff dress and act as maids.`,
-      comment: `Glossary: what "Maid cafe" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
-    }),
-  },
-  {
     term: 'Compensated dating',
     script: null,
     lang: null,
     aliases: ['compensated dating'],
     definition: msg({
-      message: `Going on dates for money or gifts, sometimes including intimacy.`,
+      message: `Dating for money or gifts, sometimes with sex. In Japan, often schoolgirls meeting older men.`,
       comment: `Glossary: what "Compensated dating" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1379,7 +1389,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ["valentine's day"],
     definition: msg({
-      message: `14 February. In Japan and Korea, the day women give chocolate to men.`,
+      message: `14 February. In Japan and Korea, women traditionally give chocolate to men.`,
       comment: `Glossary: what "Valentine's Day" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     pair: 'White Day',
@@ -1410,8 +1420,18 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['blood types'],
     definition: msg({
-      message: `Blood groups matter here. Many people in Japan and Korea link them to personality.`,
+      message: `Blood groups. Many people in Japan and Korea link them to personality.`,
       comment: `Glossary: what "Blood types" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
+    term: 'Heterochromia',
+    script: null,
+    lang: null,
+    aliases: ['heterochromia', 'heterochromy-eyed'],
+    definition: msg({
+      message: `Having eyes of two different colours.`,
+      comment: `Glossary: what "Heterochromia" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
   {
@@ -1510,8 +1530,28 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['ova', 'oav'],
     definition: msg({
-      message: `An animated episode made for home video instead of television.`,
+      message: `Short for original video animation: made for home video instead of television or cinemas.`,
       comment: `Glossary: what "OVA" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
+    term: 'Jdrama',
+    script: null,
+    lang: null,
+    aliases: ['jdrama'],
+    definition: msg({
+      message: `Short for Japanese drama: a live-action television series from Japan.`,
+      comment: `Glossary: what "Jdrama" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
+    term: 'KDrama',
+    script: null,
+    lang: null,
+    aliases: ['kdrama'],
+    definition: msg({
+      message: `Short for Korean drama: a live-action television series from South Korea.`,
+      comment: `Glossary: what "KDrama" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
   {
@@ -1550,7 +1590,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['oel'],
     definition: msg({
-      message: `Short for Original English Language: first written in English, not translated.`,
+      message: `Short for Original English Language: first written in English, not translated from another language.`,
       comment: `Glossary: what "OEL" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1560,7 +1600,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['ogl'],
     definition: msg({
-      message: `Short for Original German Language: first written in German, not translated.`,
+      message: `Short for Original German Language: first written in German, not translated from another language.`,
       comment: `Glossary: what "OGL" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1570,7 +1610,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['ofl'],
     definition: msg({
-      message: `Short for Original French Language: first written in French, not translated.`,
+      message: `Short for Original French Language: first written in French, not translated from another language.`,
       comment: `Glossary: what "OFL" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1580,7 +1620,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['osl'],
     definition: msg({
-      message: `Short for Original Spanish Language: first written in Spanish, not translated.`,
+      message: `Short for Original Spanish Language: first written in Spanish, not translated from another language.`,
       comment: `Glossary: what "OSL" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1640,7 +1680,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['dropped'],
     definition: msg({
-      message: `Abandoned before the end, usually by whoever was translating it.`,
+      message: `Stopped before the end, usually by the publisher or translator.`,
       comment: `Glossary: what "Dropped" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -1841,8 +1881,28 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: 'ja',
     aliases: ['komainu'],
     definition: msg({
-      message: `The pair of lion-dog statues that guard Japanese shrines.`,
+      message: `Lion-dog guardians of Japanese shrines, usually a pair of statues. In stories, often living spirits.`,
       comment: `Glossary: what "Komainu" (Japanese) means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
+    term: 'Succubus',
+    script: null,
+    lang: null,
+    aliases: ['succubus'],
+    definition: msg({
+      message: `A female demon who seduces people, often in dreams, to feed on their life energy.`,
+      comment: `Glossary: what "Succubus" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
+    term: 'Incubus',
+    script: null,
+    lang: null,
+    aliases: ['incubus'],
+    definition: msg({
+      message: `A male demon who seduces people, often in dreams, to feed on their life energy.`,
+      comment: `Glossary: what "Incubus" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
   {
@@ -1901,8 +1961,18 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: 'ja',
     aliases: ['hakama'],
     definition: msg({
-      message: `Wide, pleated Japanese trousers or skirt, worn over a kimono.`,
+      message: `Wide, pleated Japanese trousers or skirt, worn over a kimono or for martial arts.`,
       comment: `Glossary: what "Hakama" (Japanese) means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+  },
+  {
+    term: 'Mahjong',
+    script: null,
+    lang: null,
+    aliases: ['mahjong'],
+    definition: msg({
+      message: `A Chinese game for four players with small tiles, often played for money.`,
+      comment: `Glossary: what "Mahjong" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
   {
@@ -1931,7 +2001,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: 'ja',
     aliases: ['kitsuke'],
     definition: msg({
-      message: `The skill of dressing someone in a kimono properly.`,
+      message: `The skill of putting on a kimono properly.`,
       comment: `Glossary: what "Kitsuke" (Japanese) means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -2031,7 +2101,7 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['cow girl'],
     definition: msg({
-      message: `A female character with cow ears, horns or a tail. Not a ranch hand.`,
+      message: `A female character with cow ears, horns or a tail. Not a female cowboy.`,
       comment: `Glossary: what "Cow girl" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
   },
@@ -2317,10 +2387,11 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     lang: null,
     aliases: ['swapping', 'partner swap'],
     definition: msg({
-      message: `Couples trading partners with each other.`,
+      message: `Couples trading partners with each other for sex.`,
       comment: `Glossary: what "Swapping" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     onlyIn: ['Partner Swap', 'Swapping'],
+    explicit: true,
   },
   {
     term: 'Swinging',
@@ -2330,6 +2401,84 @@ const WORDS: readonly Omit<GlossaryEntry, 'tagsOnly'>[] = [
     definition: msg({
       message: `Couples who agree to have sex with other people.`,
       comment: `Glossary: what "Swinging" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+    explicit: true,
+  },
+  {
+    term: 'Defloration',
+    script: null,
+    lang: null,
+    aliases: ['defloration'],
+    definition: msg({
+      message: `Someone having sex for the first time.`,
+      comment: `Glossary: what "Defloration" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+    explicit: true,
+  },
+  {
+    term: 'Anilingus',
+    script: null,
+    lang: null,
+    aliases: ['anilingus'],
+    definition: msg({
+      message: `Licking a partner's anus.`,
+      comment: `Glossary: what "Anilingus" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+    explicit: true,
+  },
+  {
+    term: 'Reverse rape',
+    script: null,
+    lang: null,
+    aliases: ['reverse rape'],
+    definition: msg({
+      message: `Rape where the usual roles are swapped, mostly a woman forcing a man.`,
+      comment: `Glossary: what "Reverse rape" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+    explicit: true,
+  },
+  {
+    term: 'Tribadism',
+    script: null,
+    lang: null,
+    aliases: ['tribadism', 'scissoring'],
+    definition: msg({
+      message: `Two women rubbing their genitals together for sexual pleasure.`,
+      comment: `Glossary: what "Tribadism" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+    explicit: true,
+  },
+  {
+    term: 'Frottage',
+    script: null,
+    lang: null,
+    aliases: ['frottage'],
+    definition: msg({
+      message: `Rubbing bodies or genitals together for sexual pleasure, without penetration.`,
+      comment: `Glossary: what "Frottage" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+    explicit: true,
+  },
+  {
+    term: '69',
+    script: null,
+    lang: null,
+    aliases: ['69'],
+    definition: msg({
+      message: `A sex position where two partners give each other oral sex at once.`,
+      comment: `Glossary: what "69" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
+    }),
+    onlyIn: ['69'],
+    explicit: true,
+  },
+  {
+    term: 'Pegging',
+    script: null,
+    lang: null,
+    aliases: ['pegging'],
+    definition: msg({
+      message: `A partner, usually a woman, penetrating a man's anus with a strap-on toy.`,
+      comment: `Glossary: what "Pegging" means in a manga tag, shown when hovering the tag. Keep the word itself as it is.`,
     }),
     explicit: true,
   },

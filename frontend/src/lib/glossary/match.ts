@@ -37,6 +37,7 @@ for (const entry of GLOSSARY) {
       if (!entry.tagsOnly) SYNOPSIS_PHRASES.set(tokenKey(alias), entry)
     }
   }
+  for (const alias of entry.tagAliases ?? []) TAG_PHRASES.set(tokenKey(alias), entry)
 }
 
 const MAX_WORDS = Math.max(...[...TAG_PHRASES.keys()].map((key) => key.split(' ').length))
