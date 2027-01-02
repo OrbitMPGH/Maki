@@ -393,6 +393,7 @@ public class TorrentImportService(
             .Where(c => c.SeriesId == series.Id)
             .ToListAsync(ct))
             .Where(c => importLanguage is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), importLanguage))
+            .OrderBy(c => c.Number ?? decimal.MaxValue)
             .ToList();
         var existingFiles = await db.ChapterFiles
             .Where(f => f.SeriesId == series.Id)
