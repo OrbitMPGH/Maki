@@ -1013,7 +1013,10 @@ public class CompactGraphWireTests : IDisposable
         };
         var tasteHandler2 = MakeCompactHandler(tasteManifest2, (tasteUrl2, CompressFile(tasteWire2)));
         var tasteInstaller2 = new TasteVectorInstaller(
-            new StubHttpClientFactory(tasteHandler2), tasteOptions, cache, settings, NullLogger<TasteVectorInstaller>.Instance);
+            new StubHttpClientFactory(tasteHandler2), tasteOptions, cache, settings, NullLogger<TasteVectorInstaller>.Instance)
+        {
+            Time = new AdvanceTimeProvider(TimeSpan.FromDays(1)),
+        };
         var tasteRes2 = await tasteInstaller2.InstallAsync(force: false);
         Assert.True(tasteRes2.Installed, tasteRes2.Reason);
         Assert.True(File.Exists(cache.SnapshotPath));
@@ -1716,6 +1719,11 @@ public class CompactGraphWireTests : IDisposable
     private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class AdvanceTimeProvider(TimeSpan offset) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + offset;
     }
 
     private sealed class RoutingHandler(byte[] manifest, Dictionary<string, byte[]> files) : HttpMessageHandler

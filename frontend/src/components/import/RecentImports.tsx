@@ -8,6 +8,7 @@ import { formatDateTime } from '../../format'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
+import { TimeAgo } from '../ui/TimeAgo'
 import {
   useImportBatches,
   useUndoImport,
@@ -75,22 +76,21 @@ function UndoConfirm({
       confirmLabel={<Trans>Undo import</Trans>}
       loading={undo.isPending}
       onConfirm={run}
-    >
-      <Stack gap="xs">
-        <Text size="sm">
-          <Trans>
-            The series and files it added go, with the CBZs Maki built from other formats, and each folder
-            gets its old name back. Files you had before the import stay where they were.
-          </Trans>
-        </Text>
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>
-            A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote
-            inside your own CBZs stay.
-          </Trans>
-        </Text>
-      </Stack>
-    </ConfirmDialog>
+      items={[
+        {
+          effect: 'goes',
+          label: <Trans>The series and files it added</Trans>,
+          note: <Trans>Also the CBZs Maki built from other formats.</Trans>,
+        },
+        { effect: 'stays', label: <Trans>Files you had before the import</Trans> },
+        { effect: 'stays', label: <Trans>Series downloaded into or read since</Trans> },
+        {
+          effect: 'note',
+          label: <Trans>Folders get their old names back</Trans>,
+          note: <Trans>ComicInfo.xml changes inside your own CBZs stay.</Trans>,
+        },
+      ]}
+    />
   )
 }
 
@@ -147,7 +147,7 @@ function FolderRow({
             </>
           )}
           {!folder.createdSeries && (
-            <Badge size="sm" variant="light" color="var(--brand)">
+            <Badge size="sm" variant="light" color="var(--neutral)">
               <Trans>Existing series</Trans>
             </Badge>
           )}
@@ -212,14 +212,13 @@ function FolderRow({
 }
 
 function BatchCard({ batch, onUndo, busy }: { batch: ImportBatch; onUndo: (t: UndoTarget) => void; busy: boolean }) {
-  const when = formatDateTime(batch.createdAt)
   const open = batch.folders.filter((f) => f.diskPending || (!f.undoneAt && !f.seriesGone))
   return (
     <Panel p="sm">
       <Group justify="space-between" mb="xs">
         <Text size="sm" fw={600}>
           <Trans>
-            Imported {when}, <Plural value={batch.folders.length} one="# folder" other="# folders" />
+            <Plural value={batch.folders.length} one="# folder" other="# folders" />, <TimeAgo value={batch.createdAt} />
           </Trans>
         </Text>
         {open.length > 1 && (

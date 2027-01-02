@@ -1,7 +1,9 @@
-import '../../../styles/stats.css'
+import '../../../styles/stats'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { formatHour, weekdayName } from '../../../format'
+import { useMediaQuery } from '@mantine/hooks'
+import { formatHour, formatList, weekdayName } from '../../../format'
+import { EMPTY_RING } from '../../../lib/readingMetrics'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const WEEKDAYS = Array.from({ length: 7 }, (_, d) => d)
@@ -16,6 +18,21 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
   const max = Math.max(1, ...secondsByWeekdayHour)
   const gridRef = useRef<HTMLDivElement>(null)
   const [focusedIndex, setFocusedIndex] = useState(0)
+  // All 24 hours fit a phone's width as slivers too thin to press one by one, so there a press on a
+  // day's row says its hours.
+  const slim = useMediaQuery('(max-width: 36em)', false, { getInitialValueInEffect: false })
+
+  const dayTip = (day: number): string => {
+    const cellDate = weekdayName(day, 'long')
+    const hours = HOURS.flatMap((hour) => {
+      const minutes = Math.round((secondsByWeekdayHour[day * 24 + hour] ?? 0) / 60)
+      const hourLabel = formatHour(hour)
+      return minutes > 0 ? [t`${hourLabel} ${minutes} min`] : []
+    })
+    if (hours.length === 0) return t`${cellDate}: nothing read`
+    const list = formatList(hours)
+    return t`${cellDate}: ${list}`
+  }
 
   const onCellKeyDown = (day: number, hour: number, e: KeyboardEvent<HTMLSpanElement>) => {
     let nextDay = day
@@ -46,7 +63,7 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
           ))}
         </div>
         {WEEKDAYS.map((day) => (
-          <div key={day} role="row" className="stats-matrix-row">
+          <div key={day} role="row" className="stats-matrix-row" data-tip={slim ? dayTip(day) : undefined}>
             <span role="rowheader" className="stats-matrix-label">
               {weekdayName(day, 'short')}
             </span>
@@ -66,7 +83,7 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
                   data-cell-index={cellIndex}
                   tabIndex={cellIndex === focusedIndex ? 0 : -1}
                   aria-label={tip}
-                  data-tip={tip}
+                  data-tip={slim ? undefined : tip}
                   onFocus={() => setFocusedIndex(cellIndex)}
                   onKeyDown={(e) => onCellKeyDown(day, hour, e)}
                   style={
@@ -82,7 +99,7 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
       </div>
       <div className="stats-matrix-scale">
         <Trans>Less</Trans>
-        <span style={{ background: 'var(--surface-2)' }} />
+        <span style={{ background: 'var(--surface-2)', boxShadow: EMPTY_RING }} />
         <span style={{ background: 'color-mix(in srgb, var(--brand) 60%, var(--surface-2))' }} />
         <span style={{ background: 'var(--brand)' }} />
         <Trans>More</Trans>

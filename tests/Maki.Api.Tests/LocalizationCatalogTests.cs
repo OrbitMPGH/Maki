@@ -21,7 +21,7 @@ namespace Maki.Api.Tests;
 public class LocalizationCatalogTests
 {
     private static readonly string RepoRoot = FindRepoRoot();
-    private static readonly string LocalesDir = Path.Combine(RepoRoot, "locales");
+    internal static readonly string LocalesDir = Path.Combine(RepoRoot, "locales");
 
     [Fact]
     public void EveryLanguageHasACatalogue()
@@ -303,7 +303,8 @@ public class LocalizationCatalogTests
     /// as orphans.
     /// <para>
     /// Three families. A notification's <c>InboxMessage.Key</c> is half a key: the catalogue holds
-    /// <c>{key}.title</c> and <c>{key}.body</c>, and the literal in C# names neither. Every
+    /// <c>{key}.title</c> and <c>{key}.body</c>, and <c>{key}.news</c> where the body names a series, and
+    /// the literal in C# names none of them. Every
     /// achievement's name, description and tier is looked up through an interpolated key built from
     /// <see cref="AchievementCatalog"/>, so the catalogue itself is the list, not the source text.
     /// And every <see cref="NamingToken.DescriptionKey"/> is <c>$"naming.token.{key}.description"</c>,
@@ -319,14 +320,19 @@ public class LocalizationCatalogTests
         // answers, not something to infer from the name: InboxRenderer has plain strings of its own
         // under this prefix. A key the catalogue defines directly is taken as written; anything else
         // is a notification, and names both halves. A typo still fails, as both halves go missing.
-        var english = Keys("en");
+        var english = Entries("en");
 
         foreach (var key in literal)
         {
-            if (key.StartsWith("inbox.", StringComparison.Ordinal) && !english.Contains(key))
+            if (key.StartsWith("inbox.", StringComparison.Ordinal) && !english.ContainsKey(key))
             {
                 all.Add($"{key}.title");
                 all.Add($"{key}.body");
+                if (english.TryGetValue($"{key}.body", out var body) && Placeholders(body).Contains("series"))
+                {
+                    all.Add($"{key}.news");
+                }
+
                 continue;
             }
 

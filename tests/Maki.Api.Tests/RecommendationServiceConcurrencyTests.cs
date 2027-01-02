@@ -12,9 +12,20 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Maki.Api.Tests;
 
 /// <summary>
+/// Runs on its own: the snapshot keys hold <see cref="StatsEventService.VisibilityVersion"/>, which any
+/// test in the process can move, and then two readers of one key build it twice.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RecommendationServiceConcurrencyCollection
+{
+    public const string Name = "recommendation-service-concurrency";
+}
+
+/// <summary>
 /// How pool builds share the service: a warm hit must not queue behind somebody else's scan, one key
 /// is built once however many readers ask for it, and a reader who leaves does not abort the scan.
 /// </summary>
+[Collection(RecommendationServiceConcurrencyCollection.Name)]
 public class RecommendationServiceConcurrencyTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);

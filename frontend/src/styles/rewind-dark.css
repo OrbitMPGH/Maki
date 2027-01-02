@@ -1,0 +1,27 @@
+/* Always dark, whatever the theme: the covers are the light in it. The recipe is the cover ground's. */
+.rewind-dark {
+  --ground-tint: var(--brand-on-art);
+  --app-bg: color-mix(in srgb, #0b0b0b 93%, var(--ground-tint));
+  --surface: color-mix(in srgb, #1b1b1b 94%, var(--ground-tint));
+  --surface-2: color-mix(in srgb, #222222 94%, var(--ground-tint));
+  --surface-hover: color-mix(in srgb, #282828 94%, var(--ground-tint));
+  --border: color-mix(in srgb, #303030 93%, var(--ground-tint));
+  --border-strong: color-mix(in srgb, #3e3e3e 93%, var(--ground-tint));
+  --ink-hi: #f1f3f5;
+  --ink: #dee2e6;
+  --ink-2: #c7cad4;
+  --ink-3: #b1b7c3;
+  --ink-4: #9aa1b0;
+  --brand: var(--brand-on-art);
+  --brand-fg: var(--brand-fg-on-art);
+  --brand-on: var(--brand-ink-on-art);
+  --focus-ring: var(--brand);
+  color-scheme: dark;
+}
+:root[data-contrast='more'] .rewind-dark {
+  --ink: #f1f3f5;
+  --ink-2: #dee2e6;
+  --ink-3: #c7cad4;
+  --border: var(--ink-4);
+  --border-strong: var(--ink-3);
+}

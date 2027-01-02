@@ -1,5 +1,6 @@
 using Maki.Api.Services;
 using Maki.Core.Quality;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -48,13 +49,13 @@ public class UpgradeRevertServiceTests : IDisposable
     public async Task Round_trip_restores_the_bytes_and_the_columns()
     {
         Assert.NotEqual(_original, _upgraded);
-        await _world.Archives.GetAsync(_fileId, _upgraded.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _upgraded.Length, 0, _path);
         var loads = _world.Archives.Loads;
 
         Assert.Equal(UpgradeRevertError.None, await RevertAsync());
 
         Assert.Equal(_original, File.ReadAllBytes(_path));
-        await _world.Archives.GetAsync(_fileId, _upgraded.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _upgraded.Length, 0, _path);
         Assert.Equal(loads + 1, _world.Archives.Loads);
 
         using var db = _world.Db.NewContext();
@@ -80,6 +81,21 @@ public class UpgradeRevertServiceTests : IDisposable
         var attempt = db.UpgradeAttempts.Single(a => a.SourceChapterId == "o1");
         Assert.Equal(UpgradeReasons.RevertedByUser, attempt.Reason);
         Assert.Equal(_world.OfficialMappingId, attempt.SourceMappingId);
+    }
+
+    [Fact]
+    public async Task A_revert_that_is_not_saved_puts_both_files_back()
+    {
+        using var cut = new CutOff(_world.Paths, db => db.ChangeTracker.Entries<Maki.Core.Entities.UpgradeHistory>()
+            .Any(e => e.State == EntityState.Modified), _world.Library);
+
+        await cut.AssertUndoneAsync(_world.Db, db =>
+            new UpgradeRevertService(db, _world.Archives, NullLogger<UpgradeRevertService>.Instance, _world.Paths)
+                .RevertAsync(_historyId, null, CancellationToken.None));
+
+        Assert.Equal(_upgraded, File.ReadAllBytes(_path));
+        Assert.Equal(UpgradeRevertError.None, await RevertAsync());
+        Assert.Equal(_original, File.ReadAllBytes(_path));
     }
 
     [Fact]
@@ -260,7 +276,7 @@ public class UpgradeRevertServiceTests : IDisposable
         using var db = _world.Db.NewContext();
         var controller = new Maki.Api.Controllers.UpgradesController(
             new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db, new TestLocalizer(),
-            NullLogger<Maki.Api.Controllers.UpgradesController>.Instance);
+            NullLogger<Maki.Api.Controllers.UpgradesController>.Instance, _world.ScanGate, new VolumeSearchGate());
         var reverts = new UpgradeRevertService(db, _world.Archives, NullLogger<UpgradeRevertService>.Instance);
         var user = new TestCurrentUser(1);
 

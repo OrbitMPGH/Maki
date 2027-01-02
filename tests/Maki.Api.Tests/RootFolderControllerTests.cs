@@ -78,6 +78,18 @@ public class RootFolderControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task List_gives_the_size_of_the_disk_beside_what_is_free()
+    {
+        SeedFolder();
+
+        var result = await Controller().List(CancellationToken.None);
+
+        var dto = Assert.Single((IEnumerable<object>)((OkObjectResult)result).Value!);
+        long? Value(string name) => (long?)dto.GetType().GetProperty(name)!.GetValue(dto);
+        Assert.InRange(Value("FreeSpace")!.Value, 1, Value("TotalSpace")!.Value);
+    }
+
+    [Fact]
     public async Task List_is_empty_for_a_non_admin_with_no_grants()
     {
         SeedFolder();
@@ -88,8 +100,20 @@ public class RootFolderControllerTests : IDisposable
         Assert.Empty(ListedIds(result));
     }
 
+    [Theory]
+    [InlineData(MakiPermission.ImportLibrary)]
+    [InlineData(MakiPermission.EditMetadata)]
+    public async Task List_shows_an_importer_and_an_editor_only_their_granted_folders(MakiPermission held)
+    {
+        var granted = SeedFolder();
+        SeedFolder();
+        var user = new TestCurrentUser(2, permissions: held, allRootFolders: false, rootFolderIds: new HashSet<int> { granted });
+
+        Assert.Equal([granted], ListedIds(await Controller(user).List(CancellationToken.None)));
+    }
+
     [Fact]
-    public void Only_the_list_is_open_to_AddSeries_and_the_writes_stay_admin()
+    public void Only_the_list_is_open_to_who_picks_a_folder_and_the_writes_stay_admin()
     {
         static string? PolicyOf(string method) =>
             typeof(RootFolderController).GetMethod(method)!
@@ -100,7 +124,7 @@ public class RootFolderControllerTests : IDisposable
 
         Assert.Null(typeof(RootFolderController)
             .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: false).SingleOrDefault());
-        Assert.Equal(Policies.AddSeries, PolicyOf(nameof(RootFolderController.List)));
+        Assert.Equal(Policies.PickRootFolder, PolicyOf(nameof(RootFolderController.List)));
         Assert.Equal(Policies.Admin, PolicyOf(nameof(RootFolderController.Add)));
         Assert.Equal(Policies.Admin, PolicyOf(nameof(RootFolderController.Delete)));
         Assert.Equal(Policies.Admin, PolicyOf(nameof(RootFolderController.Browse)));

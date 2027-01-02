@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Drawer, NumberInput, SegmentedControl } from '@mantine/core'
+import { NumberInput, SegmentedControl } from '@mantine/core'
 import { Plural, useLingui } from '@lingui/react/macro'
 import {
   IconAdjustments,
@@ -31,6 +31,7 @@ import {
 import { formatDecimal } from '../../format'
 import { useRatingFormat } from '../../api/ratings'
 import { DrillPanes } from '../ui/DrillPanes'
+import { Drawer } from '../ui/Drawer'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages, type DrillChoice } from '../ui/DrillPanel'
 import {
   DrillFooter,
@@ -198,7 +199,7 @@ export function LibraryFilterPanel({
     />
   )
 
-  const statusChips = withPicked(options.statuses, v.status === 'all' ? [] : [v.status])
+  const statusChips = withPicked(options.statuses, v.status)
   const typeChips = withPicked(options.types, v.types)
   const topGenres = options.genres.slice(0, TOP_GENRES)
   const genreChips = withPicked(
@@ -229,7 +230,7 @@ export function LibraryFilterPanel({
       help,
     )
   const matchField = (label: string, mode: string, onChange: (mode: string) => void) => (
-    <DrillField icon={IconAdjustmentsHorizontal} title={t`Match`}>
+    <DrillField icon={IconAdjustmentsHorizontal} title={t({ message: 'Match', context: 'any or all of the rules' })}>
       <SegmentedControl
         aria-label={t`Match mode for ${label}`}
         size="xs"
@@ -250,7 +251,7 @@ export function LibraryFilterPanel({
               <DrillGroup heading={t`Status`}>
                 <TagChips className="library-filter-chips">
                   {statusChips.map((o) => (
-                    <TagChip key={o.value} active={v.status === o.value} onClick={() => set.status(v.status === o.value ? 'all' : o.value)}>
+                    <TagChip key={o.value} active={v.status.includes(o.value)} onClick={() => set.status(toggle(v.status, o.value))}>
                       {o.label}
                     </TagChip>
                   ))}
@@ -587,7 +588,11 @@ export function LibraryFilterPanel({
               />
             }
             match={!v.untaggedOnly && v.tags.length > 1 ? matchField(t`Your tags`, v.tagMatch, set.tagMatch) : null}
-            after={<DrillRow icon={IconSettings} label={t`Manage tags`} chevron={false} onClick={onManageTags} />}
+            after={
+              onManageTags && (
+                <DrillRow icon={IconSettings} label={t`Manage tags`} chevron={false} onClick={onManageTags} />
+              )
+            }
           />
         )
     }
@@ -601,6 +606,7 @@ export function LibraryFilterPanel({
       size="sm"
       title={t`Filters`}
       closeOnEscape={page === 'root'}
+      dirty={false}
       classNames={{ content: 'library-filter-drawer', body: 'library-filter-drawer-body' }}
     >
       <div className="library-filter-frame">

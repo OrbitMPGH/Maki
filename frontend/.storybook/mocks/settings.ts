@@ -5,8 +5,10 @@ import { pageConversionHandlers } from './settings/pageConversion'
 import { creditGroupsHandlers } from './settings/creditGroups'
 import { browseFoldersHandler } from './settings/folders'
 import { healthOptions } from './operations/health'
+import { heatmapDays } from './insights/stats'
 import type { DropFolderSettings, DropFolderStatus } from '../../src/api/dropFolder'
 import type { LogFileInfo, LogPage, LogSettings } from '../../src/api/logs'
+import type { UpgradeProfileInput } from '../../src/api/upgrades'
 
 /** A PUT whose reply is the body it was sent, which is how most settings records answer. */
 const putEcho = (path: string) =>
@@ -130,6 +132,7 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/progress/settings'), () => HttpResponse.json(d.progressSettings)),
   putEcho('/progress/settings'),
   http.get(api('/progress/summary'), () => HttpResponse.json(d.progressSummary)),
+  http.get(api('/progress/heatmap'), () => HttpResponse.json(heatmapDays)),
   http.put(api('/progress/goals'), () => HttpResponse.json(d.progressSummary.goals)),
   http.delete(api('/progress/goals/:id'), ok),
   http.get(api('/settings/opds'), () => HttpResponse.json(d.opdsOn)),
@@ -241,7 +244,7 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/recyclebin'), () => HttpResponse.json(d.recycleBin)),
   http.get(api('/recyclebin/retention'), () => HttpResponse.json({ days: 14 })),
   http.put(api('/recyclebin/retention'), ok),
-  http.post(api('/recyclebin/:id/restore'), () => HttpResponse.json({ linked: true, chapters: 1 })),
+  http.post(api('/recyclebin/:id/restore'), () => HttpResponse.json({ linked: true, inSeries: true, chapters: 1 })),
   http.delete(api('/recyclebin/:id'), ok),
   http.delete(api('/recyclebin'), () => HttpResponse.json({ deleted: 3, failed: 0 })),
 
@@ -308,6 +311,9 @@ export const settingsHandlers: HttpHandler[] = [
   putEcho('/settings/upgrades'),
   http.post(api('/upgrades/scan'), () => HttpResponse.json({ started: true })),
   http.get(api('/upgrade-profiles'), () => HttpResponse.json(d.upgradeProfiles)),
+  http.post(api('/upgrade-profiles/preview'), async ({ request }) =>
+    HttpResponse.json(d.upgradePreviewOf((await request.json()) as UpgradeProfileInput, new URL(request.url).searchParams.get('id'))),
+  ),
   http.post(api('/upgrade-profiles'), async ({ request }) =>
     HttpResponse.json({ id: 9, version: 1, seriesCount: 0, ...((await request.json()) as object) }),
   ),

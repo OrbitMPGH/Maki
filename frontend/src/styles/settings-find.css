@@ -1,0 +1,83 @@
+/* --- Find in Settings (SettingsFind) ------------------------------------------
+   The field in the page's header, and the cards that match in place of the tab. */
+.settings-find-field {
+  width: 340px;
+  max-width: 100%;
+}
+.settings-find-field .mantine-Input-section[data-position='right'] {
+  gap: 6px;
+  justify-content: flex-end;
+  padding-inline-end: 6px;
+}
+.search-input-count {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+}
+.settings-find {
+  display: grid;
+  gap: var(--mantine-spacing-xl);
+  min-width: 0;
+  animation: mv-fade var(--dur-base) var(--ease-move) backwards;
+}
+.settings-find > * {
+  min-width: 0;
+}
+/* The name of the tab the cards below stand on, closer to them than they are to each other. */
+.settings-find-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 calc(var(--mantine-spacing-md) - var(--mantine-spacing-xl));
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.settings-find-head > h2 {
+  margin: 0;
+  font: inherit;
+}
+.settings-find-open {
+  color: var(--brand-fg);
+  font-size: inherit;
+  font-weight: inherit;
+}
+.settings-find-open:hover {
+  text-decoration: underline;
+}
+.settings-find-home {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: color var(--dur-base) var(--ease-move);
+}
+.settings-find-home:hover {
+  color: var(--brand-fg);
+}
+/* A match whose card has nothing to draw here, such as one for hardware this server doesn't have. */
+.settings-find-card:not(:has(.settings-section)) {
+  display: none;
+}
+.settings-find-card mark {
+  background: transparent;
+  color: var(--brand-fg);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.settings-find-all {
+  margin-top: 6px;
+}
+.settings-find-more {
+  justify-self: start;
+}
+@media (max-width: 47.9375em) {
+  .settings-find-field {
+    width: 100%;
+    margin-bottom: var(--mantine-spacing-md);
+  }
+}

@@ -100,6 +100,21 @@ public class LibraryImportLayoutTests : IDisposable
     }
 
     [Fact]
+    public void A_series_kept_in_folders_for_its_parts_is_one_folder()
+    {
+        WriteZip("One-Punch Man", "Volumes", "v01.cbz");
+        WriteZip("One-Punch Man", "Chapters 101-200", "c101.cbz");
+        WriteZip("Bleach", "Volumes", "v01.cbz");
+        WriteZip("Bleach", "Artbook by Kubo", "a.cbz");
+        WriteZip("Naruto", "Digital", "v01.cbz");
+        WriteZip("Naruto", "Side Stories", "a.cbz");
+        WriteZip("Shelf", "Chapter House", "v01.cbz");
+        WriteZip("Shelf", "Volume Zero Hour", "v01.cbz");
+
+        Assert.Equal(["Bleach", "Naruto", "One-Punch Man", "Shelf/Chapter House", "Shelf/Volume Zero Hour"], Folders());
+    }
+
+    [Fact]
     public void An_ignored_nested_folder_is_skipped_and_depth_is_capped()
     {
         WriteZip("A-Z", "Berserk", "Berserk v01.cbz");
@@ -137,4 +152,18 @@ public class LibraryImportLayoutTests : IDisposable
     [InlineData("", false)]
     public void Only_plain_relative_folder_paths_are_accepted(string name, bool valid) =>
         Assert.Equal(valid, LibraryImportService.IsImportFolderPath(name));
+
+    [Fact]
+    public void Makis_config_folder_is_known_only_when_it_lies_inside_the_library()
+    {
+        var config = Directory.CreateDirectory(Path.Combine(_root, "maki-config", "cache")).Parent!.FullName;
+        WriteZip("maki-config", "cache", "chapter-1.cbz");
+        WriteZip("Vagabond", "Vagabond v01.cbz");
+
+        Assert.Equal(config, HealthPaths.ConfigInside(config, _root));
+        Assert.Null(HealthPaths.ConfigInside(_root, _root));
+        Assert.Null(HealthPaths.ConfigInside(_root, config));
+        Assert.Equal(["Vagabond v01.cbz"], HealthPaths.ArchivesOutside(config, _root).Select(Path.GetFileName));
+        Assert.Single(HealthPaths.ArchivesOutside(_root, config));
+    }
 }

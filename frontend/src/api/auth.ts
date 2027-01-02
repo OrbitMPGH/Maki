@@ -3,6 +3,7 @@ import { stopConnection } from './signalr'
 import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api, ApiError, beginSession, currentSession, invalidateInitialize } from './client'
 import { noteSignedInUser, noteSignedOut } from '../lib/pageState'
+import { notifications } from '../lib/toast'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { postToWorker } from '../lib/pwa/serviceWorker'
 import { dropPushSubscription, repostPushSubscription } from './push'
@@ -119,6 +120,8 @@ export function dropAccountData(qc: QueryClient): void {
   // The live socket is account data too: it is in the old account's hub groups and would keep
   // delivering that account's inbox and admin events to whoever signs in next on this tab.
   stopConnection()
+  // An Undo still on screen would act as whoever signs in next.
+  notifications.clean()
   // The sign-in page reads SSO state from the bootstrap payload, which an admin may have changed
   // since this tab loaded it.
   invalidateInitialize()
@@ -421,6 +424,7 @@ export function useSetUserMode() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (singleUser: boolean) => apiPut<UserMode>('/settings/usermode', { singleUser }),
+    meta: { silent: true },
     onSuccess: (mode) => {
       qc.setQueryData(USER_MODE_KEY, mode)
       void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
@@ -438,6 +442,7 @@ export function useSetLoginNames() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (visible: boolean) => apiPut<{ visible: boolean }>('/settings/loginnames', { visible }),
+    meta: { silent: true },
     onSuccess: (setting) => {
       qc.setQueryData(LOGIN_NAMES_KEY, setting)
       invalidateKeys(qc, [ME_QUERY_KEY, 'notes'])
@@ -508,8 +513,11 @@ export function useSecuritySettings() {
   return useApiQuery<SecuritySettings>(['settings', 'security'], '/settings/security')
 }
 
+/** Both cards on this record say in their heading why a save failed. */
 export function useSaveSecuritySettings() {
-  return useSaveSettingsRecord<SecuritySettings>(['settings', 'security'], '/settings/security')
+  return useSaveSettingsRecord<SecuritySettings>(['settings', 'security'], '/settings/security', undefined, {
+    meta: { silent: true },
+  })
 }
 
 export interface SignInPageSettings {
@@ -522,7 +530,10 @@ export function useSignInPageSettings() {
 }
 
 export function useSaveSignInPageSettings() {
-  return useSaveSettingsRecord<SignInPageSettings>(['settings', 'signin'], '/settings/signin')
+  return useSaveSettingsRecord<SignInPageSettings>(['settings', 'signin'], '/settings/signin', undefined, {
+    optimistic: true,
+    meta: { silent: true },
+  })
 }
 
 export interface OidcSettings {
@@ -550,6 +561,6 @@ export function useOidcSettings() {
 export function useSaveOidcSettings() {
   return useApiMutation(
     (body: OidcSettings) => apiPut<OidcSettings>('/settings/oidc', body),
-    { invalidates: [['settings', 'oidc']] },
+    { meta: { silent: true }, invalidates: [['settings', 'oidc']] },
   )
 }

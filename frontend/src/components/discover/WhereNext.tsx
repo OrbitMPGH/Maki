@@ -13,6 +13,7 @@ import { SectionHeader } from '../ui/SectionHeader'
 import { TagChip } from '../ui/TagChip'
 import { DiceIcon } from '../LuckyButton'
 import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
+import { CINEMATIC, pacedMs } from '../../lib/motion'
 import { LENS_GLYPH, lensCaption, lensChipLabel } from './hopLens'
 
 /** What the lens chips can be set to: one source, or the mixed row. */
@@ -88,11 +89,11 @@ export const WhereNext = forwardRef<
       return
     }
     rolling.current = true
-    void tumble(450)
+    void tumble()
     rollTimer.current = window.setTimeout(() => {
       rolling.current = false
       onHop(pick.item, pick.lens)
-    }, 450)
+    }, pacedMs(CINEMATIC.dice))
   }
 
   return (
@@ -144,7 +145,7 @@ export const WhereNext = forwardRef<
             inert={stale}
           >
             {shown.map(({ lens: from, item }) => (
-              <div key={item.providerId} className="discover-rail-item">
+              <div key={item.providerId} className="discover-rail-item" data-reflow={`title:${item.providerId}`}>
                 <EngineCard
                   item={item}
                   inLibrarySeriesId={seriesIdFor(item)}

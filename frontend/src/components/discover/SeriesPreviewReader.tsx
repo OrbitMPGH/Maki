@@ -1,12 +1,15 @@
-import '../../styles/reader.css'
+import '../../styles/reader'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { actionFor, buildKeyMap, comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
+import { actionFor, buildKeyMap, comboFromEvent, pressesControl, useShortcutBindings } from '../../lib/shortcuts'
+import { useModalHistory } from '../../lib/useModalHistory'
 import { ActionIcon, Button, Center, Group, Portal, SegmentedControl, Stack, Text } from '@mantine/core'
 import { IconArrowLeft, IconX } from '../../lib/icons'
+import { isTextField } from '../ui/closeGuard'
 import { MetaList } from '../ui/MetaList'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { previewPageUrl, useSeriesPreview } from '../../api/preview'
+import { holdSeriesPreview, previewPageUrl, useSeriesPreview } from '../../api/preview'
+import type { ShortlistSource } from '../../api/shortlist'
 import { useCoverColour } from '../../lib/coverTint'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useReaderSettings } from '../../api/reader'
@@ -17,6 +20,9 @@ import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 import { pagesFrom, usePreload } from '../../pages/reader/usePageUrls'
 import { useReaderGround } from '../../pages/reader/useEdgeBackground'
 import { useShownInline } from '../../lib/inlineErrors'
+import { useCoversWindow } from '../../lib/pageEdges'
+import { PreviewEnd } from './PreviewEnd'
+import type { AddToLibrary } from './useAddToLibrary'
 
 const NATIVE_SCROLL_KEYS = new Set(['Space', 'Shift+Space', 'PageDown', 'PageUp'])
 
@@ -35,6 +41,9 @@ export function SeriesPreviewReader({
   seriesType,
   onClose,
   onBackToSeries = onClose,
+  add,
+  shortlistSource,
+  onLeave,
 }: {
   providerId: string
   title: string
@@ -43,8 +52,18 @@ export function SeriesPreviewReader({
   onClose: () => void
   /** The "Back to the series" buttons. Callers opened from a list, not the series modal, open the series here. */
   onBackToSeries?: () => void
+  /** The add flow of whoever opened this, so the last page adds with the folder and settings chosen there. */
+  add: AddToLibrary
+  /** What a save from the last page counts as. Null for a title opened from the shortlist. */
+  shortlistSource: ShortlistSource | null
+  /** Closes this and the window it stands over, back to where the title was found. */
+  onLeave: () => void
 }) {
   const { t } = useLingui()
+  useEffect(() => holdSeriesPreview(providerId), [providerId])
+  useCoversWindow()
+  // Back closes the preview and leaves the title's window under it.
+  useModalHistory(true, onClose)
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
   useShownInline(lostError)
 
@@ -92,6 +111,7 @@ export function SeriesPreviewReader({
   const [seekVersion, setSeekVersion] = useState(0)
   const [atEnd, setAtEnd] = useState(false)
   const endTint = useCoverColour(atEnd ? coverUrl : null)
+  const endCover = useRef<HTMLImageElement>(null)
   const seekToPage = useCallback((index: number) => {
     setPage(index)
     setSeekVersion((v) => v + 1)
@@ -127,13 +147,19 @@ export function SeriesPreviewReader({
   }, [complete])
 
   const rtl = prefs.direction === 'rtl'
+  const root = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const shortcutBindings = useShortcutBindings()
   const keyMap = useMemo(() => buildKeyMap(shortcutBindings, rtl), [shortcutBindings, rtl])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
+      const target = event.target instanceof Element ? event.target : null
+      // A search opened over the preview keeps its keys.
+      if (isTextField(target)) return
       const combo = comboFromEvent(event)
+      // Space on a button reached by keyboard presses it. The button that opened the preview is behind it.
+      if (combo && root.current?.contains(target) && target?.matches(':focus-visible') && pressesControl(target, combo)) return
       if (combo === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
@@ -225,7 +251,7 @@ export function SeriesPreviewReader({
       >
         <div className="reader-end-body">
           <div className="reader-end-finished">
-            {coverUrl && <img className="reader-end-cover" src={coverUrl} alt="" />}
+            {coverUrl && <img ref={endCover} className="reader-end-cover" src={coverUrl} alt="" />}
             <div className="reader-end-heading">
               <span className="reader-end-eyebrow">
                 <Trans>End of the preview</Trans>
@@ -234,19 +260,17 @@ export function SeriesPreviewReader({
               <span className="reader-end-series">{title}</span>
             </div>
           </div>
-          <div className="reader-end-next">
-            <span className="reader-end-note">
-              <Trans>Go back to the series to add or request it.</Trans>
-            </span>
-            <Group gap="xs" mt="md">
-              <Button onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}>
-                <Trans>Back to the series</Trans>
-              </Button>
-              <Button variant="subtle" color="var(--neutral)" className="reader-end-quiet" onClick={() => setAtEnd(false)}>
-                <Trans>Stay here</Trans>
-              </Button>
-            </Group>
-          </div>
+          <PreviewEnd
+            providerId={providerId}
+            title={title}
+            coverUrl={coverUrl}
+            coverRef={endCover}
+            add={add}
+            shortlistSource={shortlistSource}
+            onLeave={onLeave}
+            onBackToSeries={onBackToSeries}
+            onStay={() => setAtEnd(false)}
+          />
         </div>
       </div>
     )
@@ -321,6 +345,7 @@ export function SeriesPreviewReader({
   return (
     <Portal>
       <div
+        ref={root}
         className="reader-root"
         data-preview
         data-ground={ground.light ? 'light' : undefined}

@@ -46,12 +46,17 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         await db.SaveChangesAsync();
         client.DefaultRequestHeaders.Add("X-Api-Key", secret);
         Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/health")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/health/files/series?state=open")).StatusCode);
         user.Permissions = Maki.Core.Security.MakiPermission.None;
         await db.SaveChangesAsync();
         factory.Services.GetRequiredService<Maki.Api.Auth.IUserSnapshotCache>().Evict(user.Id);
-        foreach (var path in new[] { "/api/v1/health", "/api/v1/system/health", "/api/v1/health/files/1/pages/0?version=x", "/api/v1/health/operations/1/candidates/1/pages/0" })
+        foreach (var path in new[] { "/api/v1/health", "/api/v1/system/health", "/api/v1/health/areas", "/api/v1/health/fixed", "/api/v1/health/files/1/pages/0?version=x", "/api/v1/health/operations/1/candidates/1/pages/0" })
             Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.PostAsync("/api/v1/health/refresh", null)).StatusCode);
+        foreach (var path in new[] { "/api/v1/health/files/series", "/api/v1/health/files/series/1", "/api/v1/health/files/1/operation" })
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("/api/v1/health/files/series/1/repairs", new { groups = new[] { "missing" } })).StatusCode);
     }
 
     [Fact]
@@ -92,6 +97,45 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
             (await client.PutAsJsonAsync("/api/v1/creditgroups/notices/1", new { @override = "Keep" })).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden,
             (await client.PostAsJsonAsync("/api/v1/creditgroups/apply", new { noticeIds = new[] { 1 } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task How_far_the_trackers_are_takes_the_permission_to_use_them()
+    {
+        var factory = shared.Factory;
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Maki.Data.MakiDbContext>();
+        var user = new Maki.Data.Identity.MakiUser
+        {
+            UserName = "standing-reader", NormalizedUserName = "STANDING-READER", Permissions = Maki.Core.Security.MakiPermission.UseTrackers,
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        const string secret = "scrobble-standing-test-key";
+        db.UserApiKeys.Add(new Maki.Data.Identity.UserApiKey
+        {
+            UserId = user.Id, Name = "standing test", KeyHash = Maki.Api.Auth.ApiKeyCrypto.Hash(secret), Prefix = "standing",
+            Scope = Maki.Data.Identity.UserApiKeyScope.Full, CreatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/inbox/unread-count")).StatusCode);
+        client.DefaultRequestHeaders.Add("X-Api-Key", secret);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
+
+        // MyAnimeList turned the sign-in down: the card still says whose account it was.
+        db.ScrobbleTokens.Add(new Maki.Core.Entities.ScrobbleToken { UserId = user.Id, Service = "mal", AccessToken = "", Username = "reader" });
+        await db.SaveChangesAsync();
+        using var status = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/v1/scrobble/status"));
+        var mal = status.RootElement.GetProperty("connections").EnumerateArray().Single(c => c.GetProperty("service").GetString() == "mal");
+        Assert.False(mal.GetProperty("connected").GetBoolean());
+        Assert.Equal("reader", mal.GetProperty("username").GetString());
+
+        user.Permissions = Maki.Core.Security.MakiPermission.None;
+        await db.SaveChangesAsync();
+        factory.Services.GetRequiredService<Maki.Api.Auth.IUserSnapshotCache>().Evict(user.Id);
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/scrobble/standing")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/v1/inbox/unread-count")).StatusCode);
     }
 
     [Fact]
@@ -140,8 +184,8 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         [
             "anilist-reviews", "coread-graph", "custom-source-repositories", "ease-table", "embedding-model", "feel-vectors", "flaresolverr",
             "github-release-page", "github-releases", "headless-browser", "indexer-download", "intel-gpu-runtime", "jackett", "kavita",
-            "kitsu-reactions", "mal-web", "mangabaka-dump", "notifications", "page-share", "prebuilt-index", "prowlarr", "ranker",
-            "reader-cohorts", "reco-graph", "scrobble", "suwayomi", "suwayomi-pages", "taste-vectors", "upscale-models", "webpush",
+            "kitsu-reactions", "mal-web", "mangabaka-covers", "mangabaka-dump", "notifications", "page-share", "prebuilt-index", "prowlarr", "ranker",
+            "reader-cohorts", "reco-graph", "reranker-model", "scrobble", "search-profiles", "suwayomi", "suwayomi-pages", "taste-vectors", "upscale-models", "webpush",
         ];
 
         var factory = shared.Factory;
@@ -279,6 +323,11 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         foreach (var key in await scheduler.GetJobKeys(Quartz.Impl.Matchers.GroupMatcher<Quartz.JobKey>.AnyGroup()))
         {
             var job = (await scheduler.GetJobDetail(key))!.JobType;
+            var takes = job.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType).ToList();
+            Assert.True(
+                !takes.Any(t => t.Namespace?.StartsWith("Maki.Metadata") == true && t.Name.EndsWith("Installer"))
+                || takes.Contains(typeof(Maki.Api.Jobs.ArtifactBuildGate)),
+                $"{job.Name} installs an artifact without waiting on the build gate");
             if (job.GetConstructors().Any(c => c.GetParameters().Any(p =>
                     p.ParameterType == typeof(Maki.Api.Jobs.ArtifactBuildGate) && !p.HasDefaultValue)))
             {
@@ -290,6 +339,49 @@ public class HostStartupTests(ConfigDirCollection.SharedHostFixture shared)
         // The sequence finds its run listener on the scheduler.
         Assert.IsType<Maki.Api.Jobs.StartupRuns>(
             scheduler.ListenerManager.GetJobListener(Maki.Api.Jobs.StartupRuns.ListenerName));
+    }
+
+    [Fact]
+    public async Task Staggered_repeating_triggers_do_not_share_a_second()
+    {
+        var scheduler = await shared.Factory.Services.GetRequiredService<Quartz.ISchedulerFactory>().GetScheduler();
+        var completed = await scheduler.GetTrigger(new Quartz.TriggerKey("completed-downloads"));
+        Assert.NotNull(completed);
+        var anchor = completed!.StartTimeUtc.AddSeconds(-15);
+
+        string[] staggered =
+        [
+            "torrent-removal",
+            "upscaler-idle-unload-trigger",
+            "smart-download-trigger",
+            "health-check",
+            "artifact-idle-unload-trigger",
+            "retry-failed-downloads",
+            "embedder-idle-unload-trigger",
+            "source-discovery",
+            "browser-idle-shutdown-trigger",
+            "discover-weekly-trigger",
+            "scrobble-trigger",
+            "upgrade-volume-search-trigger",
+            "drop-folder-import-trigger",
+            "scheduled-backup-trigger",
+            "import-lists-trigger",
+            "read-file-cleanup",
+            "anime-signal-trigger",
+            "manga-list-signal-trigger",
+        ];
+
+        var seenSeconds = new Dictionary<int, string>();
+        foreach (var name in staggered)
+        {
+            var trigger = await scheduler.GetTrigger(new Quartz.TriggerKey(name));
+            Assert.NotNull(trigger);
+            var secondInMinute = ((int)Math.Round((trigger!.StartTimeUtc - anchor).TotalSeconds) % 60 + 60) % 60;
+            Assert.True(secondInMinute % 15 != 0, $"{name} lands on a 15s completed-downloads mark (offset {secondInMinute}s)");
+            Assert.False(seenSeconds.TryGetValue(secondInMinute, out var other),
+                $"{name} shares second offset {secondInMinute}s with {other}");
+            seenSeconds[secondInMinute] = name;
+        }
     }
 
     /// <summary>

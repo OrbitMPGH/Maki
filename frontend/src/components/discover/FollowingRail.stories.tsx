@@ -28,7 +28,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await expect(await canvas.findByRole('heading', { name: 'New from creators you follow' })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show more' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show all' }))
     await waitFor(() => expect(args.onShowMore).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'following', sort: 'newest', excludeInteracted: true, releasedWithinMonths: 12 }),
     ))

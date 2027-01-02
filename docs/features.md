@@ -34,20 +34,26 @@
   Progress is tracked and merged with Kavita so nothing double-counts. A read meter shows how far
   through the series you are, and time-remaining estimates are based on comparable chapters.
   Wide pages in single-page mode can be shown whole, split into two halves in reading order, or
-  rotated. **Crop borders** (shortcut C) trims plain white or black margins. Chapters with very
-  tall pages open in continuous mode on their own, and on touch you pull past the end of a
-  chapter to open the next one. In continuous mode a tap on the bottom or top third of the
+  rotated. Double-page mode reads where the printed two-page spreads fall and pairs the pages before
+  them to match; where it guesses wrong, **Shift page pairs by one** (shortcut S) moves the pairs.
+  **Crop borders** (shortcut C) trims plain white or black margins. Chapters with very
+  tall pages open in continuous mode on their own. There the next chapter follows below the last
+  page. In continuous mode a tap on the bottom or top third of the
   screen (or Space, Page Down, Page Up) moves about a screen at a time, and **Auto-scroll**
   (shortcut A, speed with [ and ]) scrolls on its own, pausing while a finger is down or the
   toolbar is up. The page bar has one segment per page, lit up to the page
   on screen; hovering a segment shows that page's thumbnail, and clicking or dragging jumps to it.
+- **An ending, and reading again.** A completed series you have read to the end shows the time it
+  took and names up to three series to go on with. **Read again** starts a second reading that Home,
+  the reader, Komga and OPDS apps follow, without losing a read mark.
 - **Reading profiles.** Per-user defaults for page fit, direction, and mode by series type, with
   per-series overrides on top.
 - **Home.** Opens on one large card for the series you read last, with the rest of **Continue
   reading** in a **Next up** tray under it, and a **Your last five weeks** card with reading days,
   streak and goal progress. Continue reading lists every series with something left to read, most
   recently read first, whether you stopped part-way through a chapter or between two.
-  **Recently added**, **You might like** and the other rails follow. Every part can be reordered or switched off per user in the layout editor.
+  **Next up** can show only what you have nearly caught up with or left a while ago, and put the
+  second group on hold in one press. **Recently added**, **You might like** and the other rails follow. Every part can be reordered or switched off per user in the layout editor.
 - **Scrobbling.** Sends read progress to AniList, MyAnimeList, Kitsu, MangaBaka, and
   MangaUpdates, whether the reading happened in Maki, over OPDS, in KOReader, or in Kavita. Your lists on those trackers can also be
   imported into the library from Settings.
@@ -55,11 +61,11 @@
   to add its library. Entries are matched by tracker ids, then by title, with a review table for
   fixes. Categories become tags and read chapters are marked read.
 - **Anime tie-in.** For a series with an anime adaptation, Maki can start you at the chapter where
-  the anime ended.
+  the anime ended. Home shows the season, that chapter and how far into the manga it is.
 - **OPDS server.** OPDS 1.2 with page streaming (OPDS-PSE), so Panels, Chunky, KOReader, and
   Mihon read straight from Maki. Off by default. Each user's feed URL carries its own rotatable
   token, and pages streamed this way count as read.
-- **KOReader progress sync.** Maki is a KOReader sync server: chapters downloaded to KOReader
+- **KOReader sync.** Maki is a KOReader sync server: chapters downloaded to KOReader
   report the page you reached, even when read offline, and KOReader picks up where you stopped in
   Maki. Signs in with the OPDS token. See [KOReader](koreader.md).
 - **Komga-compatible API.** Apps that only connect to a Komga server, like the Mihon Komga
@@ -158,7 +164,7 @@ screen. It is off until a reader turns it on. Library files are never modified.
   type, status, genre, chapter count, content rating, and popularity.
 - **Browse.** The Browse tab has catalog and genre rails, recent-reading picks, side interests,
   and **Readers like you**. **Your Taste** shows reading behavior, grouped interests,
-  and how your taste has moved. **Show more** opens the full list of a rail. Detail cards show
+  and how your taste has moved. **Show all** opens the full list of a rail. Detail cards show
   categorized tags, alternate titles, creators, per-source ratings, and reviews from MyAnimeList and AniList, plus Kitsu reactions.
 - **Metadata.** One MangaBaka search identifies a series and brings along its MyAnimeList,
   AniList, MangaUpdates, and Kitsu IDs. The local
@@ -169,8 +175,8 @@ screen. It is off until a reader turns it on. Library files are never modified.
 
 ## Stats
 
-- **History.** Overview and Library tabs built from an append-only history of reading and
-  downloads: per-series read counts, activity over time, and so on.
+- **History.** Reading, Rhythm, Taste, Habits and Library tabs built from an append-only history of
+  reading and downloads: per-series read counts, a reading diary, activity over time, and so on.
 - **Progress.** Levels, streaks, achievements, and reading time, with a Reader track (yours) and a
   Library track (the whole instance). Series marked Full incognito stay out of it until you
   switch them to Off or No scrobble.
@@ -229,17 +235,22 @@ screen. It is off until a reader turns it on. Library files are never modified.
 - **Multilingual libraries.** A series' link to a source can hold several languages, each with
   its own chapter rows and files, with the language recorded in ComicInfo.xml. Per-user
   title-language preferences pick the display title without renaming anything on disk.
-- **Library view.** Grid or list view with density options. Shows download state, read badges,
+- **Library view.** Grid, list or table view with density options, and shelves above the covers for
+  each reading status and saved filter. Shows download state, read badges,
   and monitor status. Filter by source, chapter count, or user tag, save filters, and set Wanted
   in bulk. Per-series incognito keeps a title out of trackers, and at the Full level out of
   stats too, without hiding it.
 - **Activity queue.** Updates live over SignalR with per-page progress. You can retry or remove
   items and review downloads that need a decision, for example an import that would replace
-  existing chapter files.
+  existing chapter files. Failed downloads stand together by cause with the step that helps.
+- **Needs you.** Activity, Import, Scrobble, Health and Notifications start with what is stuck, why,
+  and the button that fixes it. Each person only sees what they can do something about.
 - **Library health.** Admins can index and verify archives, and find missing, unreadable,
   duplicate, or suspicious files. Repeated findings of one kind fold into one row with
-  **Acknowledge all**. Replacement and deletion operations are reviewed before they run, and
-  unlinked CBZs can be imported.
+  **Hide**, which keeps a problem out of the counts until it gets worse, for a week or for good. A checked replacement
+  for a missing file goes into the library by itself. Deletions wait for your review, and so does a
+  replacement when the old file is there or a reader has a bookmark, a page note or an open page in the
+  chapter. Unlinked CBZs can be imported.
 
 ## Administration
 
@@ -258,7 +269,7 @@ screen. It is off until a reader turns it on. Library files are never modified.
 - **Interface.** Eleven UI languages. Eight accent colours (Blush by default) and nine
   backgrounds, among them Cover tint, which takes the colour of the cover on screen, OLED black
   and the light Paper. The sidebar can collapse into a slim header, and page transitions can be
-  turned off or sped up under Settings, Appearance, Motion. The sign-in page can show a blurred
+  turned off or sped up under Settings, Preferences, Motion. The sign-in page can show a blurred
   mosaic of Safe-rated covers.
 - **REST API.** Available at `/api/v1` with `X-Api-Key` auth. Swagger is served at `/swagger`
   when running in the Development environment.

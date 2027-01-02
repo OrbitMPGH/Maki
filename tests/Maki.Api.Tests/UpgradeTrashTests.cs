@@ -9,7 +9,6 @@ using Quartz;
 
 namespace Maki.Api.Tests;
 
-[Collection(OneRunPerProcessCollection.Name)]
 public class UpgradeTrashTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();
@@ -44,6 +43,20 @@ public class UpgradeTrashTests : IDisposable
             new Maki.Api.Services.Upscaling.UpscaleCache(_world.Paths, _world.Settings, NullLogger<Maki.Api.Services.Upscaling.UpscaleCache>.Instance),
             NullLogger<HousekeepingJob>.Instance);
         await job.Execute(new TestJobContext());
+    }
+
+    [Fact]
+    public async Task A_name_at_the_limit_is_shortened_to_make_room_for_the_trash_prefix()
+    {
+        var name = new string('a', 251) + ".cbz";
+        using var db = _world.Db.NewContext();
+
+        var relative = await UpgradeTrash.NewRelativePathAsync(db, _world.Library, _world.SeriesId, "conv-1234", name, default);
+
+        var fitted = Path.GetFileName(relative);
+        Assert.Equal(255, fitted.Length);
+        Assert.StartsWith("conv-1234-aaa", fitted);
+        Assert.EndsWith(".cbz", fitted);
     }
 
     [Fact]
@@ -220,7 +233,7 @@ public class UpgradeTrashTests : IDisposable
         using var db = _world.Db.NewContext();
         var services = new ServiceCollection().AddSingleton(_world.Queue).BuildServiceProvider();
         var monitor = new HealthMonitor(db, null!, _world.Settings, _world.Paths, _world.Registry, _world.Availability,
-            services, new RecordingNotifications(), _world.Inbox, new KeyLocalizer(), new TestUserLocaleResolver(), null!);
+            services, new RecordingNotifications(), _world.Inbox, new KeyLocalizer(), new TestUserLocaleResolver(), null!, new HealthRefreshGate());
         await monitor.RefreshAsync(CancellationToken.None);
     }
 

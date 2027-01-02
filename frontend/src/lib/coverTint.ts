@@ -1,8 +1,20 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useThemeChoice } from '../theme-context'
 import { smallCoverUrl } from './coverSrcSet'
-import { EASE_LOOP_CSS, PAGE, pacedMs } from './motion'
+import { DUR, EASE_LOOP_CSS, PAGE, pacedMs } from './motion'
 import { prefersReducedMotion } from './motionPrefs'
+import { webkit } from './webkit'
+
+/**
+ * The address a cover is sampled and remembered under. A picture handed over from another page comes as
+ * the browser resolved it, with the host in front and its blur behind `#`, and has to find the same entry.
+ */
+function sampleUrlOf(coverUrl: string | null | undefined): string | null {
+  if (!coverUrl) return null
+  const { origin } = window.location
+  const url = coverUrl.startsWith(`${origin}/`) ? coverUrl.slice(origin.length) : coverUrl
+  return (smallCoverUrl(url) ?? url).replace(/#.*$/, '')
+}
 
 const MAX_TINT_CACHE = 32
 const tintCache = new Map<string, string | null>()
@@ -92,6 +104,19 @@ function sampleTint(img: HTMLImageElement): string | null {
   return toHex(hue, Math.min(0.75, Math.max(0.45, sat)), 0.55)
 }
 
+/** Samples a cover that is on screen already, so the page it opens has its colour from the first frame. */
+export function sampleShownCover(img: HTMLImageElement | null | undefined) {
+  const url = sampleUrlOf(img?.currentSrc || img?.src)
+  if (!img || !url || !img.complete || img.naturalWidth === 0 || tintCache.has(url)) return
+  writeCachedTint(url, sampleTint(img))
+}
+
+/**
+ * How long a page that has gone keeps its tint, in case the next one brings its own. Writing the tint
+ * restyles the whole page, which Safari takes long enough over to stop a cover flying back to its card.
+ */
+const RELEASE_MS = webkit ? 800 : 400
+
 const ACCENT = 'var(--brand)'
 /** What the property holds now: the last value written, or the accent when it is unset. */
 let current = ACCENT
@@ -106,23 +131,18 @@ function clearVeil() {
 }
 
 /**
- * Held by lib/pageTransition.ts while a page transition prepares the new page, which is captured on
- * the old ground. The tint then eases in alongside the cross-fade. Writing it before the capture left
- * the cross-fade's 0.2s, front-loaded curve as the only blend, which read as a snap.
+ * Held by lib/pageTransition.ts while a page transition prepares the new page. Nothing is on screen
+ * but the old page's picture, so a tint known by then is written at once: the new page is captured
+ * on its own ground and never changes colour after it is up.
  */
 let holds = 0
-/** Where the ground goes once the last hold is released; undefined when nothing asked to move. */
-let pending: string | null | undefined
 export function holdTint(): () => void {
   holds++
   let released = false
   return () => {
     if (released) return
     released = true
-    if (--holds > 0 || pending === undefined) return
-    const tint = pending
-    pending = undefined
-    easeTint(tint)
+    holds--
   }
 }
 
@@ -130,29 +150,40 @@ let settling: Promise<void> = Promise.resolve()
 /** Resolves once the cover the current page asked for has been sampled. */
 export const tintSettled = () => settling
 
+function writeTint(value: string) {
+  current = value
+  const { style } = document.documentElement
+  if (value === ACCENT) style.removeProperty(PROPERTY)
+  else style.setProperty(PROPERTY, value)
+}
+
+/** Puts the ground on `tint` with no blend, for a page that has not been painted yet. */
+function setTint(tint: string | null) {
+  const to = tint ?? ACCENT
+  // On its way there already, so the blend is left to finish.
+  if (to === current) return
+  clearVeil()
+  writeTint(to)
+}
+
+const groundOf = (tint: string) => `color-mix(in srgb, #0b0b0b 93%, ${tint})`
+
 /**
  * Moves the ground to `tint`, or back to the accent for null. Writes `--ground-tint` on `:root`
  * once (avoiding 60-120fps full-document style recalcs during route transitions) and cross-fades
  * the old ground colour out on a dedicated `z-index: -1` backdrop veil via a GPU-composited
- * opacity animation.
+ * opacity animation. Whatever paints the ground itself stands in front of that veil in the new colour
+ * from the first frame, so it has to ease along (the top bar) or let the ground through (the series band).
  */
-function easeTint(tint: string | null) {
-  if (holds > 0) {
-    pending = tint
-    return
-  }
+function easeTint(tint: string | null, seconds: number = PAGE.rise) {
+  if (holds > 0) return setTint(tint)
   const root = document.documentElement
-  clearVeil()
   const from = current
   const to = tint ?? ACCENT
-  const write = (value: string) => {
-    current = value
-    if (value === ACCENT) root.style.removeProperty(PROPERTY)
-    else root.style.setProperty(PROPERTY, value)
-  }
-  if (from === to) return write(to)
+  if (from === to) return
+  clearVeil()
 
-  const duration = pacedMs(PAGE.rise)
+  const duration = pacedMs(seconds)
   if (
     prefersReducedMotion() ||
     duration <= 0 ||
@@ -160,7 +191,7 @@ function easeTint(tint: string | null) {
     root.dataset.contrast === 'more' ||
     !document.body
   ) {
-    return write(to)
+    return writeTint(to)
   }
 
   // Capture the old ground colour on a dedicated backdrop layer, write the final tint once, and
@@ -168,17 +199,19 @@ function easeTint(tint: string | null) {
   const veil = document.createElement('div')
   veil.setAttribute('aria-hidden', 'true')
   veil.style.cssText =
-    'position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:' +
-    `color-mix(in srgb, #0b0b0b 93%, ${from});`
+    `position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:${groundOf(from)};`
   document.body.prepend(veil)
   veilEl = veil
 
-  write(to)
+  writeTint(to)
 
   if (typeof veil.animate !== 'function') {
     clearVeil()
     return
   }
+  document
+    .querySelector('.app-header')
+    ?.animate({ backgroundColor: [groundOf(from), groundOf(to)] }, { duration, easing: EASE_LOOP_CSS })
   const anim = veil.animate([{ opacity: 1 }, { opacity: 0 }], {
     duration,
     easing: EASE_LOOP_CSS,
@@ -192,23 +225,30 @@ function easeTint(tint: string | null) {
   void anim.finished.then(cleanup, cleanup)
 }
 
+type Sampled = { url: string; tint: string | null; late: boolean }
+
 /**
  * The same sampled colour for a surface that owns its own ground (the reader's end screen), without
  * touching the app's. Null until the cover loads, and for a cover with no real colour or one the
  * canvas may not read.
  */
 export function useCoverColour(coverUrl: string | null | undefined): string | null {
-  const sampleUrl = smallCoverUrl(coverUrl) ?? coverUrl ?? null
-  const [sampled, setSampled] = useState<{ url: string; tint: string | null } | null>(() => {
+  return useSampledCover(coverUrl)?.tint ?? null
+}
+
+/** `useCoverColour`, and whether the colour came after the page was up and so has to ease in. */
+export function useSampledCover(coverUrl: string | null | undefined): Pick<Sampled, 'tint' | 'late'> | null {
+  const sampleUrl = sampleUrlOf(coverUrl)
+  const [sampled, setSampled] = useState<Sampled | null>(() => {
     if (!sampleUrl) return null
     const cached = readCachedTint(sampleUrl)
-    return cached.hit ? { url: sampleUrl, tint: cached.tint } : null
+    return cached.hit ? { url: sampleUrl, tint: cached.tint, late: false } : null
   })
   useEffect(() => {
     if (!sampleUrl) return
     const cached = readCachedTint(sampleUrl)
     if (cached.hit) {
-      setSampled((prev) => (prev?.url === sampleUrl && prev.tint === cached.tint ? prev : { url: sampleUrl, tint: cached.tint }))
+      setSampled((prev) => (prev?.url === sampleUrl && prev.tint === cached.tint ? prev : { url: sampleUrl, tint: cached.tint, late: holds === 0 }))
       return
     }
     const img = new Image()
@@ -216,20 +256,22 @@ export function useCoverColour(coverUrl: string | null | undefined): string | nu
     img.onload = () => {
       const tint = sampleTint(img)
       writeCachedTint(sampleUrl, tint)
-      setSampled({ url: sampleUrl, tint })
+      setSampled({ url: sampleUrl, tint, late: holds === 0 })
     }
     img.src = sampleUrl
     return () => {
       img.onload = null
     }
   }, [sampleUrl])
-  return sampled && sampled.url === sampleUrl ? sampled.tint : null
+  return sampled?.url === sampleUrl ? sampled : null
 }
 
-export function useCoverTint(coverUrl: string | null | undefined) {
+/** `easeIn` blends a colour known from the start too, for a page that comes up over the ground of the last one. */
+export function useCoverTint(coverUrl: string | null | undefined, easeIn = false) {
   const { background } = useThemeChoice()
   const active = background === 'cover'
-  const sampleUrl = smallCoverUrl(coverUrl) ?? coverUrl ?? null
+  const sampleUrl = sampleUrlOf(coverUrl)
+  const mounted = useRef(false)
 
   // A layout effect so a page transition preparing this page sees the cover on its way during the
   // commit itself, rather than whenever React gets round to passive effects.
@@ -239,7 +281,11 @@ export function useCoverTint(coverUrl: string | null | undefined) {
     const cached = readCachedTint(sampleUrl)
     if (cached.hit) {
       settling = Promise.resolve()
-      easeTint(cached.tint)
+      // Known before the page's first frame, it starts there. A new cover on a page already up eases.
+      if (easeIn && !mounted.current) easeTint(cached.tint, PAGE.coverFlight)
+      else if (mounted.current) easeTint(cached.tint)
+      else setTint(cached.tint)
+      mounted.current = true
       return () => {
         if (holds > 0) {
           if (id === owner) easeTint(null)
@@ -247,9 +293,10 @@ export function useCoverTint(coverUrl: string | null | undefined) {
         }
         window.setTimeout(() => {
           if (id === owner) easeTint(null)
-        }, 400)
+        }, RELEASE_MS)
       }
     }
+    mounted.current = true
     let done!: () => void
     settling = new Promise<void>((resolve) => (done = resolve))
     const img = new Image()
@@ -257,7 +304,7 @@ export function useCoverTint(coverUrl: string | null | undefined) {
     img.onload = () => {
       const tint = sampleTint(img)
       writeCachedTint(sampleUrl, tint)
-      if (id === owner) easeTint(tint)
+      if (id === owner) easeTint(tint, DUR.slow)
       done()
     }
     img.onerror = () => {
@@ -269,7 +316,7 @@ export function useCoverTint(coverUrl: string | null | undefined) {
       img.onload = null
       img.onerror = null
       done()
-      // Inside a page transition the accent only becomes pending, and the next cover replaces it.
+      // Inside a page transition the next page's cover is written right after, before anything paints.
       // Otherwise deferred, so moving from one series to the next goes straight from cover to cover
       // instead of dipping back to the accent in between.
       if (holds > 0) {
@@ -278,7 +325,7 @@ export function useCoverTint(coverUrl: string | null | undefined) {
       }
       window.setTimeout(() => {
         if (id === owner) easeTint(null)
-      }, 400)
+      }, RELEASE_MS)
     }
-  }, [active, sampleUrl])
+  }, [active, sampleUrl, easeIn])
 }

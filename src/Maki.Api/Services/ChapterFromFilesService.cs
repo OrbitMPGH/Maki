@@ -3,6 +3,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Naming;
 using Maki.Core.Parsing;
+using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Data;
@@ -101,13 +102,18 @@ public class ChapterFromFilesService(
 
         // The languages each number and each volume entry already has, kept up to date as rows are built,
         // so a file's numbers are checked against them rather than against every chapter of the series.
-        var numberLanguages = new Dictionary<decimal, List<string>>();
+        // Volume 2's chapter 1 is a chapter of its own only when the numbering starts over in each volume.
+        var files = unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var restarts = VolumeNumbering.Restarts(chapters.Select(c => (c.Number, c.Volume))
+            .Concat(files.Select(f => (f.Parsed.Number ?? f.Parsed.Chapters?.First, f.Parsed.Volume))));
+        var numberLanguages = new Dictionary<decimal, List<(string Language, int? Volume)>>();
         var volumeEntryLanguages = new Dictionary<int, List<string>>();
         void Note(Chapter c)
         {
             if (c.Number is { } number)
             {
-                (numberLanguages.TryGetValue(number, out var list) ? list : numberLanguages[number] = []).Add(ChapterFileLanguage.Of(c));
+                (numberLanguages.TryGetValue(number, out var list) ? list : numberLanguages[number] = [])
+                    .Add((ChapterFileLanguage.Of(c), c.Volume));
             }
 
             if (Chapter.IsVolumeEntry(c) && c.Volume is { } entryVolume)
@@ -117,15 +123,18 @@ public class ChapterFromFilesService(
             }
         }
 
-        static bool Has<TKey>(Dictionary<TKey, List<string>> languages, TKey key, string language) where TKey : notnull =>
-            languages.TryGetValue(key, out var list) && list.Any(l => SourceLanguages.Same(l, language));
+        bool HasNumber(decimal number, int? volume, string language) =>
+            numberLanguages.TryGetValue(number, out var list) && list.Any(l => SourceLanguages.Same(l.Language, language) &&
+                (!restarts || VolumeNumbering.SameVolume(l.Volume, volume)));
+        bool HasVolumeEntry(int volume, string language) =>
+            volumeEntryLanguages.TryGetValue(volume, out var list) && list.Any(l => SourceLanguages.Same(l, language));
 
         foreach (var chapter in chapters)
         {
             Note(chapter);
         }
 
-        foreach (var file in unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
+        foreach (var file in files)
         {
             // A name that could be several of the series' languages names none of them.
             var language = fileLanguage ?? ChapterFileLanguage.FromName(file.Path, seriesLanguages) switch
@@ -145,7 +154,7 @@ public class ChapterFromFilesService(
                 ? [parsed.Number!.Value]
                 : parsed.Contents(markers(file.Path), parsed.NamedChapters.Select(n => (decimal?)n));
             var fresh = numbers
-                .Where(n => n > 0 && !Has(numberLanguages, n, language) &&
+                .Where(n => n > 0 && !HasNumber(n, volume, language) &&
                             folded?.Any(p => p.Number == n && SourceLanguages.Same(p.Language, language)) is not true)
                 .ToList();
             foreach (var number in fresh)
@@ -169,7 +178,7 @@ public class ChapterFromFilesService(
 
             for (var v = parsed.Volume!.Value; v <= (parsed.VolumeEnd ?? parsed.Volume.Value); v++)
             {
-                if (v <= above || Has(volumeEntryLanguages, v, language))
+                if (v <= above || HasVolumeEntry(v, language))
                 {
                     continue;
                 }
@@ -199,8 +208,9 @@ public class ChapterFromFilesService(
     /// <summary>
     /// Removes every volume entry whose file now also backs numbered chapters, moving each reader's
     /// progress onto them: a finished volume marks all of them read (as a bulk mark, with the high
-    /// water mark raised silently, since the read was already counted once), a volume part read
-    /// keeps its place on the first of them. Saves.
+    /// water mark raised silently, since the read was already counted once), a volume part read marks
+    /// the chapters before the page reached the same way and keeps its place in the one that holds it.
+    /// Without chapter starts, marked by hand or in the page names, the place stays on the first of them. Saves.
     /// </summary>
     public async Task<int> RetireVolumeEntriesAsync(Series series, List<Chapter> chapters, CancellationToken ct)
     {
@@ -230,24 +240,67 @@ public class ChapterFromFilesService(
         {
             var takers = ChapterOrder.Sort(
                 chapters.Where(c => c.Number != null && c.ChapterFileId == entry.ChapterFileId),
-                c => c.Number, c => c.Volume, c => c.Id);
+                c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, Chapter.NumbersRestart(chapters));
+            var places = rows.Any(p => p.ChapterId == entry.Id && !p.Completed && p.UnreadAt is null) ||
+                         bookmarks.Any(b => b.ChapterId == entry.Id)
+                ? await PlacesAsync(series, entry, takers, ct)
+                : [];
             foreach (var row in rows.Where(p => p.ChapterId == entry.Id).ToList())
             {
                 var free = takers.Where(t => !rows.Any(p => p.UserId == row.UserId && p.ChapterId == t.Id)).ToList();
-                if (free.Count == 0 || (row.UnreadAt is not null && !row.Completed))
+                if (free.Count == 0)
                 {
                     db.ChapterProgress.Remove(row);
                     rows.Remove(row);
                     continue;
                 }
 
-                row.ChapterId = free[0].Id;
-                if (!row.Completed)
+                if (row.UnreadAt is not null && !row.Completed)
                 {
+                    // Every chapter keeps the mark, or the next Kavita or tracker import reads them again.
+                    row.ChapterId = free[0].Id;
+                    foreach (var taker in free.Skip(1))
+                    {
+                        var copy = new ChapterProgress
+                        {
+                            UserId = row.UserId, SeriesId = series.Id, ChapterId = taker.Id,
+                            StartedAt = row.StartedAt, UpdatedAt = row.UpdatedAt, UnreadAt = row.UnreadAt
+                        };
+                        db.ChapterProgress.Add(copy);
+                        rows.Add(copy);
+                    }
+
                     continue;
                 }
 
-                foreach (var taker in free.Skip(1))
+                List<Chapter> read;
+                if (row.Completed)
+                {
+                    row.ChapterId = free[0].Id;
+                    read = free.Skip(1).ToList();
+                }
+                else if (PlaceOf(places, row.PageIndex) is { } place)
+                {
+                    read = free.Where(t => places.Any(p => p.Chapter == t && p.End <= place.Start)).ToList();
+                    if (free.Contains(place.Chapter))
+                    {
+                        row.ChapterId = place.Chapter.Id;
+                        row.PageIndex = Math.Max(0, row.PageIndex - place.Start);
+                        row.PageCount = place.End - place.Start;
+                    }
+                    else
+                    {
+                        db.ChapterProgress.Remove(row);
+                        rows.Remove(row);
+                    }
+                }
+                else
+                {
+                    row.ChapterId = free[0].Id;
+                    continue;
+                }
+
+                foreach (var taker in read)
                 {
                     var copy = new ChapterProgress
                     {
@@ -259,24 +312,32 @@ public class ChapterFromFilesService(
                         BulkMarked = true,
                         StartedAt = row.StartedAt,
                         UpdatedAt = row.UpdatedAt,
-                        CompletedAt = row.CompletedAt
+                        CompletedAt = row.CompletedAt ?? row.UpdatedAt
                     };
                     db.ChapterProgress.Add(copy);
                     rows.Add(copy);
                 }
 
-                var highest = (takers.Max(t => t.Number!.Value), entry.Volume!.Value);
-                silentMarks[row.UserId] = silentMarks.TryGetValue(row.UserId, out var mark) && mark.Chapter >= highest.Item1
-                    ? mark
-                    : highest;
+                if (!row.Completed && read.Count == 0)
+                {
+                    continue;
+                }
+
+                var highest = row.Completed
+                    ? (Chapter: takers.Max(t => t.Number!.Value), Volume: entry.Volume!.Value)
+                    : (Chapter: read.Max(t => t.Number!.Value), Volume: 0);
+                var mark = silentMarks.GetValueOrDefault(row.UserId);
+                silentMarks[row.UserId] = (Math.Max(mark.Chapter, highest.Chapter), Math.Max(mark.Volume, highest.Volume));
             }
 
             foreach (var bookmark in bookmarks.Where(b => b.ChapterId == entry.Id).ToList())
             {
-                if (takers.Count > 0 &&
-                    !bookmarks.Any(b => b.ChapterId == takers[0].Id && b.UserId == bookmark.UserId && b.PageIndex == bookmark.PageIndex))
+                var place = PlaceOf(places, bookmark.PageIndex);
+                var taker = place?.Chapter ?? takers[0];
+                var page = Math.Max(0, bookmark.PageIndex - (place?.Start ?? 0));
+                if (!bookmarks.Any(b => b.ChapterId == taker.Id && b.UserId == bookmark.UserId && b.PageIndex == page))
                 {
-                    bookmark.ChapterId = takers[0].Id;
+                    (bookmark.ChapterId, bookmark.PageIndex) = (taker.Id, page);
                 }
                 else
                 {
@@ -296,7 +357,11 @@ public class ChapterFromFilesService(
             chapters.Remove(entry);
         }
 
-        await db.SaveChangesAsync(ct);
+        using (db.MovingReads())
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
         foreach (var (userId, (chapter, volume)) in silentMarks)
         {
             await progress.ImportSilentAsync(userId, series.Id, null, series.Title, (double)chapter, volume, ct);
@@ -306,4 +371,50 @@ public class ChapterFromFilesService(
             retiring.Count, series.Title);
         return retiring.Count;
     }
+
+    /// <summary>The pages of a volume file one chapter holds; <paramref name="End"/> is the page after the last.</summary>
+    private sealed record Place(Chapter Chapter, int Start, int End);
+
+    /// <summary>
+    /// Which pages of the entry's file each taker holds, as the reader cuts them: by the starts marked by hand, which
+    /// may leave some of them out, else by the page names. Empty when those do not say so for every one of them, or
+    /// the file cannot be read.
+    /// </summary>
+    private async Task<List<Place>> PlacesAsync(Series series, Chapter entry, List<Chapter> takers, CancellationToken ct)
+    {
+        var file = await db.ChapterFiles.Where(f => f.Id == entry.ChapterFileId)
+            .Select(f => new { f.RelativePath, f.ChapterMarks }).FirstOrDefaultAsync(ct);
+        var root = await db.RootFolders.Where(r => r.Id == series.RootFolderId).Select(r => r.Path).FirstOrDefaultAsync(ct);
+        if (file is null || root is null || LibraryPaths.Resolve(root, file.RelativePath) is not { } path)
+        {
+            return [];
+        }
+
+        var (total, boundaries) = VolumeChapterScanner.ScanCbzBoundaries(path);
+        var marks = ChapterMarks.Parse(file.ChapterMarks) is { } set && set.PageCount == total ? set : null;
+        boundaries = marks?.Boundaries ?? boundaries;
+        var places = new List<Place>();
+        foreach (var taker in takers)
+        {
+            var marked = boundaries.Where(b => b.Chapter == taker.Number).ToList();
+            if (marked.Count != 1)
+            {
+                if (marks is not null)
+                {
+                    continue;
+                }
+
+                return [];
+            }
+
+            var after = boundaries.Where(b => b.PageIndex > marked[0].PageIndex).Select(b => b.PageIndex);
+            places.Add(new Place(taker, marked[0].PageIndex, after.DefaultIfEmpty(total).Min()));
+        }
+
+        return places;
+    }
+
+    /// <summary>The chapter holding a page of the volume; pages no chapter claims go with the one before them.</summary>
+    private static Place? PlaceOf(List<Place> places, int page) =>
+        places.Where(p => p.Start <= page).MaxBy(p => p.Start) ?? places.MinBy(p => p.Start);
 }

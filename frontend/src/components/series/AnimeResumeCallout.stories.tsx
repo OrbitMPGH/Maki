@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { animeResume } from '../../../.storybook/mocks/series'
+import { onPhone } from '../../../.storybook/phone'
 import { AnimeResumeCallout } from './AnimeResumeCallout'
 
 const meta = {
@@ -57,6 +58,22 @@ export const AlreadyMarked: Story = {
 
 export const ActionRunning: Story = {
   args: { pending: 'read' },
+}
+
+/** Two short lines on a phone, with the whole of it and the other two actions in its menu. */
+export const Phone: Story = {
+  ...onPhone(),
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const reach = await canvas.findByText('Anime ends at ch. 38')
+    await expect(reach.scrollWidth).toBeLessThanOrEqual(reach.clientWidth)
+    await userEvent.click(await canvas.findByRole('button', { name: /read ch\. 39/i }))
+    await expect(args.onRead).toHaveBeenCalledOnce()
+    await userEvent.click(canvas.getByRole('button', { name: /more|actions/i }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: /mark ch\. 1 to 38 watched/i })).toBeVisible()
+    await userEvent.click(body.getByRole('menuitem', { name: /not this anime/i }))
+    await expect(args.onDismiss).toHaveBeenCalledOnce()
+  },
 }
 
 export const Catalogue: Story = {

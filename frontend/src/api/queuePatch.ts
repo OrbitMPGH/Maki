@@ -1,4 +1,11 @@
+import type { QueueSeriesPageDto } from './queueSeries'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
+
+/** Activity's list, one entry per series, and the rows of an opened one under its series' id. */
+export const QUEUE_BY_SERIES_KEY = ['queue', 'by-series']
+/** The same past its 500th series, for the search. */
+export const QUEUE_ALL_SERIES_KEY = [...QUEUE_BY_SERIES_KEY, 'all']
+export const QUEUE_WAITING_KEY = ['queue', 'waiting']
 
 /** One active queue row of a series, from `GET queue/series/{id}/chapters`: every row, unpaged. */
 export interface SeriesQueueChapterDto {
@@ -145,4 +152,42 @@ function bareQueueItem(row: SeriesQueueChapterDto, series: { id: number; title: 
     upgrade: null,
     seriesCoverUrl: null,
   }
+}
+
+/** What a worker has taken. The rest of the active rows wait or have stopped. */
+const RUNNING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
+
+const put = (rows: QueueItemDto[], at: number, item: QueueItemDto) => rows.map((q, i) => (i === at ? item : q))
+
+/**
+ * Applies a `queueUpdated` push to the list by series. Page progress only replaces its card. Anything that moves a
+ * row between the parts calls `onMoved`, because the counts and ranges of its series change with it.
+ *
+ * A finished card stays until that refetch, or until the next chapter of the same series takes its place, so the
+ * cards don't close and open again between two chapters.
+ */
+export function patchQueueSeriesPage(
+  old: QueueSeriesPageDto | undefined,
+  item: QueueItemDto,
+  onMoved: () => void,
+): QueueSeriesPageDto | undefined {
+  if (!old) return old
+  const { running } = old
+  const at = running.findIndex((q) => q.id === item.id)
+  if (RUNNING.has(item.status)) {
+    if (at !== -1) return { ...old, running: put(running, at, item) }
+    onMoved()
+    const finished = running.findIndex((q) => q.seriesId === item.seriesId && isQueueDone(q.status))
+    return { ...old, running: finished === -1 ? [...running, item] : put(running, finished, item) }
+  }
+  onMoved()
+  if (at === -1) return old
+  return { ...old, running: item.status === 'Completed' ? put(running, at, item) : running.filter((q) => q.id !== item.id) }
+}
+
+/** The same push for the rows of an opened series. A row it doesn't know waits for the refetch. */
+export function patchQueueWaiting(old: QueueItemDto[] | undefined, item: QueueItemDto): QueueItemDto[] | undefined {
+  if (!old?.some((q) => q.id === item.id)) return old
+  if (RUNNING.has(item.status) || isQueueDone(item.status)) return old.filter((q) => q.id !== item.id)
+  return old.map((q) => (q.id === item.id ? item : q))
 }

@@ -20,6 +20,8 @@ public record AnimeResumeApplyResult(int Updated, int? ResumeChapterId, decimal 
 /// <param name="SeriesId">The library copy, or null for a manga nobody has added yet.</param>
 /// <param name="MangaBakaId">What the rail's dismissal is keyed on, for both kinds of card.</param>
 /// <param name="Catalogue">The dump row behind a card with no library copy, which is what the Discover modal opens.</param>
+/// <param name="LastChapter">The last chapter anyone knows of, for the bar behind "1 to 60". Null when nobody knows.</param>
+/// <param name="ResumeDownloaded">Whether <paramref name="ResumeChapterId"/> is here to read.</param>
 public record HomeAnimeResumeItem(
     int? SeriesId,
     int MangaBakaId,
@@ -31,7 +33,9 @@ public record HomeAnimeResumeItem(
     string? CoveredLabel,
     int? ResumeChapterId,
     string? ResumeChapterLabel,
-    MangaBakaRecommendation? Catalogue = null);
+    MangaBakaRecommendation? Catalogue = null,
+    decimal? LastChapter = null,
+    bool ResumeDownloaded = false);
 
 /// <summary>
 /// "Start where the anime ended": joins the reader's anime list against a series' anime coverage
@@ -45,7 +49,8 @@ public class AnimeResumeService(
     ReadingProgressService progress,
     MangaBakaLocalStore catalogue,
     ICurrentUser currentUser,
-    HiddenContentService hidden)
+    HiddenContentService hidden,
+    CoverAccentCache? accents = null)
 {
     private int UserId => db.Scope.UserId;
 
@@ -250,8 +255,11 @@ public class AnimeResumeService(
             var library = Library(resume.CoveredTo, chapters, completed);
             if (library.HighestCompleted >= resume.CoveredTo) continue;
             if (Suppressed(resume, library, dismissed.TryGetValue(s.Id, out var at) ? at : null)) continue;
-            if (NothingAfter(resume.CoveredTo, chapters.Max(c => c.Number), s.TotalChapters)) continue;
+            var lastChapter = LastKnown(chapters.Max(c => c.Number), s.TotalChapters);
+            if (resume.CoveredTo >= lastChapter) continue;
 
+            // Has the cover read in the background when nobody did yet, for the blur in its address.
+            accents?.CachedTintFor(s.Id);
             items.Add(new HomeAnimeResumeItem(
                 s.Id,
                 s.MangaBakaId!.Value,
@@ -262,7 +270,9 @@ public class AnimeResumeService(
                 resume.CoveredTo,
                 resume.CoveredLabel,
                 library.Resume?.Id,
-                library.Resume is { } r ? ChapterLabel.For(r.Number, r.Volume, r.Title, r.IsOneShot) : null));
+                library.Resume is { } r ? ChapterLabel.For(r.Number, r.Volume, r.Title, r.IsOneShot) : null,
+                LastChapter: lastChapter,
+                ResumeDownloaded: library.Resume?.HasFile ?? false));
         }
 
         return items;
@@ -284,16 +294,16 @@ public class AnimeResumeService(
         if (ids.Count == 0) return [];
 
         var rowsByManga = rows.ToLookup(r => r.MangaBakaId!.Value);
-        var resolved = new Dictionary<long, AnimeResume>();
+        var resolved = new Dictionary<long, (AnimeResume Resume, decimal? LastChapter)>();
         foreach (var (id, coverage) in await catalogue.GetAnimeCoverageAsync(ids, ct))
         {
             var resume = AnimeResumeResolver.Resolve(
                 AnimeSignalGrouping.Watched(rowsByManga[id].ToList()),
                 AnimeCoverage.Parse(coverage.AnimeStart, coverage.AnimeEnd),
                 coverage.TotalChapters);
-            if (resume is not null && !NothingAfter(resume.CoveredTo, null, coverage.TotalChapters))
+            if (resume is not null && !(resume.CoveredTo >= coverage.TotalChapters))
             {
-                resolved[id] = resume;
+                resolved[id] = (resume, coverage.TotalChapters);
             }
         }
         if (resolved.Count == 0) return [];
@@ -303,7 +313,7 @@ public class AnimeResumeService(
         return cards.Select(card =>
         {
             var id = long.Parse(card.ProviderId);
-            var resume = resolved[id];
+            var (resume, lastChapter) = resolved[id];
             return new HomeAnimeResumeItem(
                 null,
                 (int)id,
@@ -315,21 +325,17 @@ public class AnimeResumeService(
                 resume.CoveredLabel,
                 null,
                 null,
-                card);
+                card,
+                lastChapter);
         }).ToList();
     }
 
     /// <summary>
-    /// The anime adapted every chapter anyone knows of (Your Lie in April's one season is all 44), so
-    /// there is nowhere to continue. An unknown total keeps the card.
+    /// The last chapter anyone knows of. An anime that adapts up to it leaves nowhere to continue
+    /// (Your Lie in April's one season is all 44), and an unknown total keeps the card.
     /// </summary>
-    private static bool NothingAfter(decimal coveredTo, decimal? lastChapterRow, decimal? totalChapters)
-    {
-        var last = lastChapterRow is null ? totalChapters
-            : totalChapters is null ? lastChapterRow
-            : Math.Max(lastChapterRow.Value, totalChapters.Value);
-        return last is { } known && coveredTo >= known;
-    }
+    private static decimal? LastKnown(decimal? lastChapterRow, decimal? totalChapters) =>
+        lastChapterRow is { } row && totalChapters is { } total ? Math.Max(row, total) : lastChapterRow ?? totalChapters;
 
     /// <summary>
     /// Takes a title off the rail. With <paramref name="coveredTo"/> it stays off until a newly

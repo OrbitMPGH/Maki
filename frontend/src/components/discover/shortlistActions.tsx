@@ -1,4 +1,4 @@
-import { Button, Group, Text } from '@mantine/core'
+import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -9,43 +9,50 @@ import {
   useIsShortlisted,
   type ShortlistSource,
 } from '../../api/shortlist'
+import { forget, willLeave, willReturn } from '../../lib/reflow'
 import { notifications } from '../../lib/toast'
 
-// A failed save, remove or Undo needs nothing here: each rolls its optimistic mark back in its own
-// onError and the global MutationCache toasts the reason. The catches only stop an unhandled rejection.
-const handled = () => {}
 
 /** Removes an entry and offers Undo, which posts the entry the server returned back to `restore`. */
 export function useRemoveWithUndo() {
   const { t } = useLingui()
   const client = useQueryClient()
-  return (id: number, title: string) => {
+  return ({
+    id,
+    title,
+    cover,
+    shownAs = id,
+  }: {
+    id: number
+    title: string
+    cover?: string | null
+    /** The id its row carries on the Shortlist tab, where a merged entry has two. */
+    shownAs?: number
+  }) => {
+    const listed = `shortlist:${shownAs}`
+    willLeave(listed)
     // Executed imperatively on the MutationCache rather than per-card MutationObservers: cards
     // mount by the hundred on Discover, and an unmounted row's observer callbacks would never run.
     executeRemoveFromShortlist(client, { id })
       .then((removed) => {
         if (!removed) return
-        const toast = notifications.show({
+        notifications.undo({
           autoClose: 8000,
-          withAction: true,
-          message: (
-            <Group gap="xs" wrap="wrap">
-              <Text size="sm">{t`Removed ${title} from your shortlist.`}</Text>
-              <Button
-                size="xs"
-                variant="subtle"
-                onClick={() => {
-                  notifications.hide(toast)
-                  void executeRestoreShortlistEntry(client, removed).catch(handled)
-                }}
-              >
-                {t`Undo`}
-              </Button>
-            </Group>
-          ),
+          name: title,
+          cover,
+          did: t`Removed from your shortlist`,
+          join: {
+            action: 'shortlist-remove',
+            did: (count) =>
+              plural(count, { one: '# removed from your shortlist', other: '# removed from your shortlist' }),
+          },
+          onUndo: () => {
+            willReturn(listed)
+            return executeRestoreShortlistEntry(client, removed)
+          },
         })
       })
-      .catch(handled)
+      .catch(() => forget(listed))
   }
 }
 
@@ -53,7 +60,12 @@ export function useRemoveWithUndo() {
  * Save or remove one title from where it is shown. `providerId` is the card's id; a merged entry
  * answers to it too, so the server finds the stored key itself.
  */
-export function useShortlistToggle(providerId: string, title: string, source: ShortlistSource = OTHER_SOURCE) {
+export function useShortlistToggle(
+  providerId: string,
+  title: string,
+  source: ShortlistSource = OTHER_SOURCE,
+  cover?: string | null,
+) {
   const saved = useIsShortlisted(providerId)
   const client = useQueryClient()
   const removeWithUndo = useRemoveWithUndo()
@@ -62,10 +74,16 @@ export function useShortlistToggle(providerId: string, title: string, source: Sh
   return {
     saved,
     usable,
-    toggle: () => {
-      if (!usable) return
-      if (saved) removeWithUndo(id, title)
-      else void executeSaveToShortlist(client, { id, source }).catch(handled)
+    /** True once the server has the save. The mark itself is there at once. */
+    toggle: async (): Promise<boolean> => {
+      if (!usable) return false
+      if (saved) {
+        removeWithUndo({ id, title, cover })
+        return false
+      }
+      // A failed save needs nothing here: it rolls its mark back in its own onError and the global
+      // MutationCache toasts the reason.
+      return executeSaveToShortlist(client, { id, source }).then(() => true, () => false)
     },
   }
 }

@@ -348,6 +348,22 @@ public static class SettingKeys
     public const string UiCardProgress = "ui.cardprogress";
 
     /// <summary>
+    /// How far a reader got with the Rewind Home offers around New Year, as JSON: the year, the page
+    /// they closed it on, whether they reached the end and whether they put the card away. One row for
+    /// the latest year. Not a setting anybody edits. See <c>RewindService</c>.
+    /// </summary>
+    public const string UiRewind = "ui.rewind";
+
+    /// <summary>The years and months whose Rewind a reader played, as "2026,2026-11", so the shelf in Stats stops calling them new.</summary>
+    public const string UiRewindPlayed = "ui.rewindplayed";
+
+    /// <summary>
+    /// The last month and year the inbox was told about, as JSON. Its own row, because the job writes it while
+    /// the reader may be saving <see cref="UiRewindPlayed"/>. See <c>RewindReadyJob</c>.
+    /// </summary>
+    public const string UiRewindTold = "ui.rewindtold";
+
+    /// <summary>
     /// Which supplementary rails the series page shows, as a <see cref="SeriesSectionsSpec"/> JSON
     /// blob. Unset = both on.
     /// <para>
@@ -356,6 +372,12 @@ public static class SettingKeys
     /// </para>
     /// </summary>
     public const string UiSeriesSections = "ui.seriessections";
+
+    /// <summary>
+    /// How this person likes the chapter list drawn, as a <see cref="ChapterViewSpec"/> JSON blob.
+    /// Unset = a plain list with every volume open and every chapter in it.
+    /// </summary>
+    public const string UiChapterView = "ui.chapterview";
 
     /// <summary>
     /// Which language the UI prefers series titles in: an ordered comma-separated list of codes
@@ -784,6 +806,13 @@ public static class SettingKeys
     public const string RecommendationsPrebuiltGeneratedAt = "recommendations.prebuiltgeneratedat";
 
     /// <summary>
+    /// Companion key for an artifact installer's <c>*GeneratedAt</c> setting: records when the
+    /// manifest was last checked, the manifest URL checked, and its ETag so restarts within the
+    /// freshness window skip redundant outbound manifest requests.
+    /// </summary>
+    public static string ArtifactManifestCheckKey(string generatedAtKey) => $"{generatedAtKey}.check";
+
+    /// <summary>
     /// Which embedding model to use: "base" (the only selectable tier) or "off". "large" was
     /// retired as a selectable option; any account still holding it is migrated to "base" on
     /// startup (see Program.cs).
@@ -942,6 +971,18 @@ public static class SettingKeys
     public const string RecommendationsFeelVectorsGeneratedAt = "recommendations.feelvectorsgeneratedat";
 
     /// <summary>
+    /// Kill-switch for the descriptive search profiles (<c>search-profiles.db</c>). On by default;
+    /// setting it to <c>false</c> skips downloading the published artifact.
+    /// </summary>
+    public const string RecommendationsSearchProfiles = "recommendations.searchprofiles";
+
+    /// <summary>Manifest the search profiles are downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsSearchProfilesUrl = "recommendations.searchprofilesurl";
+
+    /// <summary>The installer's own record of when the installed search profiles were generated.</summary>
+    public const string RecommendationsSearchProfilesGeneratedAt = "recommendations.searchprofilesgeneratedat";
+
+    /// <summary>
     /// Kill switch for the reader-cohort artifact, the same shape as the three crowd switches: it
     /// turns a derivation off at deployment level rather than expressing a taste, so it has an
     /// endpoint and deliberately no UI. Gates the download as well as the reads, since there is no
@@ -1094,6 +1135,8 @@ public static class SettingKeys
     public const string ScrobblePlanToRead = "scrobble.plantoread";
     /// <summary>CSV of Kavita library ids to restrict scrobbling to; empty = all.</summary>
     public const string ScrobbleLibraryIds = "scrobble.libraryids";
+    /// <summary>JSON of Kavita library id to name from its last answer, so the filter can name them while Kavita is away.</summary>
+    public const string KavitaLibraryNames = "kavita.librarynames";
     public const string ScrobbleLastSyncAt = "scrobble.lastsyncat";
 
     /// <summary>Per-tracker "push reading progress to this service" toggle. Unset = on.</summary>

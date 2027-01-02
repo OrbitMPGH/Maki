@@ -8,7 +8,7 @@
 
 <p align="center">
   Add a series once and Maki keeps it complete.<br>
-  A self-hosted manga manager in the spirit of <a href="https://sonarr.tv">Sonarr</a> and <a href="https://radarr.video">Radarr</a>, with a reader built in.
+  A self-hosted manga manager and downloader in the spirit of the <a href="https://wiki.servarr.com">*arr stack</a>, with a reader and recommendations built in.
 </p>
 
 <p align="center">
@@ -142,7 +142,7 @@ library, history and tracker connections are already attached to that account.
 
 ## Sources
 
-39 sources are built in, from official publisher sites to scanlation groups, in over a dozen
+45 sources are built in, from official publisher sites to scanlation groups, in over a dozen
 languages. Nothing to install. If you already run [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server),
 point Maki at it and its extensions appear next to the built-in sources.
 
@@ -163,11 +163,11 @@ Notes on languages, FlareSolverr and mirror overrides are also in
 | GigaViewer sites | Official Japanese: Shonen Jump+, Comic Days, Sunday Webry, MAGCOMI, Tonari no Young Jump, Comic Zenon, Kurage Bunch (free episodes only) |
 | KadoComi (Comic Walker) | Official, Japanese |
 | MangaPill | |
-| Weeb Central | Requires FlareSolverr |
+| Weeb Central | FlareSolverr when challenged |
 | MangaFire | Language filter, requires [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) |
 | TCB Scans | Domain override via `MAKI_SOURCE_TCBSCANS_BASEURL` |
 | Asura Scans | Manhwa/manhua |
-| Flame Comics | Manhwa/manhua, requires FlareSolverr |
+| Flame Comics | Manhwa/manhua, FlareSolverr when challenged |
 | TopManhua | Manhwa/manhua, requires FlareSolverr |
 | MangaKatana | |
 | MangaKakalot | Requires FlareSolverr |
@@ -176,7 +176,7 @@ Notes on languages, FlareSolverr and mirror overrides are also in
 | Dynasty Scans | English, yuri |
 | Toonily | Manhwa, adult, requires FlareSolverr |
 | Manhwa18.net | Adult, requires FlareSolverr |
-| Baozi Manhua | Simplified Chinese manhua |
+| Baozi Manhua | Simplified Chinese manhua, FlareSolverr when challenged; chapters may not download from the Windows app |
 | Manhuagui | Simplified Chinese, mirror override via `MAKI_SOURCE_MANHUAGUI_BASEURL` |
 | Manga Livre | Brazilian Portuguese |
 | Taiyō | Brazilian Portuguese |
@@ -191,7 +191,7 @@ Notes on languages, FlareSolverr and mirror overrides are also in
 | Cứu Truyện | Vietnamese, FlareSolverr when challenged, mirror override via `MAKI_SOURCE_CUUTRUYEN_BASEURL` |
 | Team-X | Arabic, requires FlareSolverr; the domain rotates, override it with `MAKI_SOURCE_TEAMX_BASEURL` |
 | Sen Manga | Japanese raws |
-| Rawkuma | Japanese raws, FlareSolverr when challenged, mirror override via `MAKI_SOURCE_RAWKUMA_BASEURL` |
+| Rawkuma | Japanese raws, requires FlareSolverr, mirror override via `MAKI_SOURCE_RAWKUMA_BASEURL` |
 | Madokami | Needs a Madokami account (Settings > Downloads > Madokami); downloads whole volume and chapter archives |
 
 </details>

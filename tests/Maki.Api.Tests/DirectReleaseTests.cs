@@ -420,7 +420,7 @@ public sealed partial class DirectReleaseTests : IDisposable
 
         using var db = _world.Db.NewContext();
         var controller = new UpgradesController(new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)), db,
-            new TestLocalizer(), NullLogger<UpgradesController>.Instance);
+            new TestLocalizer(), NullLogger<UpgradesController>.Instance, _world.ScanGate, new VolumeSearchGate());
         var result = await controller.GrabProposal(db.TorrentProposals.Single().Id, Torrents(db), new TestCurrentUser(5), CancellationToken.None);
 
         Assert.Equal(ReleaseRefusedException.DirectChanged, Code(result));
@@ -696,6 +696,43 @@ public sealed partial class DirectReleaseTests : IDisposable
         using var db = _world.Db.NewContext();
         Assert.Equal(3, db.Chapters.Count(c => c.Language == "en" && c.ChapterFile!.SourceName == UpgradeWorld.Agg));
         Assert.Equal(3, db.Chapters.Count(c => c.Language == "fr" && c.ChapterFile!.SourceName == Provenance));
+    }
+
+    [Fact]
+    public async Task A_share_that_goes_away_during_the_download_gets_the_release_once_it_is_back()
+    {
+        Chapters(3, withFiles: false);
+        Edit(db => db.ChapterFiles.Add(new ChapterFile
+        {
+            SeriesId = _world.SeriesId, RelativePath = "Kaguya/extra.cbz", SourceName = "import", DateAdded = DateTime.UtcNow
+        }));
+        var item = await GrabAsync(Volume(1, [1, 2, 3]));
+        var works = _source.OnDownload;
+        var downloads = 0;
+        var away = _world.Library + "-away";
+        Directory.CreateDirectory(Path.Combine(_world.Library, "Kaguya"));
+        _source.OnDownload = async (path, target, ct) =>
+        {
+            downloads++;
+            await works(path, target, ct);
+            Directory.Move(_world.Library, away);
+            Directory.CreateDirectory(_world.Library);
+        };
+
+        await ProcessAsync(item.Id);
+
+        var parked = Row(item.Id);
+        Assert.Equal((QueueStatus.RateLimited, ChapterDownloadProcessor.RootFolderUnavailableKey, 0), (parked.Status, parked.ErrorKey, parked.RetryCount));
+        Assert.NotNull(parked.NextAttempt);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_world.Library));
+
+        Directory.Delete(_world.Library);
+        Directory.Move(away, _world.Library);
+        await ProcessAsync(item.Id);
+
+        Assert.Equal((QueueStatus.Completed, null), (Row(item.Id).Status, Row(item.Id).ErrorKey));
+        Assert.Equal(1, downloads);
+        Assert.Single(InSeriesFolder());
     }
 
     [Fact]

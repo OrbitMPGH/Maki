@@ -109,7 +109,7 @@ function wordScore(word: string, title: PreparedTitle): number | null {
 }
 
 /** Whether `scoreTitle` would give 0, without any edit distance. */
-function plainMatch(query: PreparedQuery, title: PreparedTitle): boolean {
+export function plainMatch(query: PreparedQuery, title: PreparedTitle): boolean {
   if (title.raw.includes(query.raw)) return true
   if (query.spaced && title.spaced.includes(query.spaced)) return true
   if (query.compact && title.compact.includes(query.compact)) return true
@@ -183,6 +183,18 @@ export function fuzzyFilter<T>(
   }
   const best = Math.min(...close.map((c) => c.score))
   return close.filter((c) => c.score === best).map((c) => c.item)
+}
+
+/** `items` with those titled exactly `query` first, the rest in the order they came in. */
+export function exactTitlesFirst<T>(
+  items: readonly T[],
+  query: string,
+  titlesOf: (item: T) => readonly PreparedTitle[],
+): T[] {
+  const prepared = prepareQuery(query)
+  const isExact = (item: T) =>
+    titlesOf(item).some((title) => title.raw === prepared.raw || (prepared.spaced !== '' && title.spaced === prepared.spaced))
+  return [...items.filter(isExact), ...items.filter((item) => !isExact(item))]
 }
 
 /** Prepares each item's titles once, keyed by the item object, for repeated `fuzzyFilter` calls. */

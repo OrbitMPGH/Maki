@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
-import { useElementSize } from '@mantine/hooks'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Button, Text, UnstyledButton } from '@mantine/core'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { IconBook, IconCircleCheck, IconClock, IconLightning, IconPlayerPause } from '../../../lib/icons'
 import type {
@@ -16,11 +15,12 @@ import type {
 import { Panel } from '../../../components/ui/Panel'
 import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { showOwnStats } from '../../../lib/pageState'
 import { fadeInImage } from '../../../lib/useImageReveal'
-import { Tooltip } from '../../../components/ui/Tooltip'
+import { StopPoints } from './StopPoints'
 
-/** Closest two pinned covers may sit, in px, before the later one moves over. */
-const PIN_GAP = 36
+/** Points either side of 50% that are still "about halfway". */
+const HALFWAY = 5
 
 /** The "short, finished" cutoff when the reader's own lengths are not known. */
 const DEFAULT_SHORT = 60
@@ -50,7 +50,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
         <Text size="sm" fw={600}>
           <Trans>The length you finish</Trans>
         </Text>
-        <Text span className="taste-stops-finished tnum">
+        <Text span className="taste-stops-finished">
           <IconCircleCheck size={16} aria-hidden />
           {finishedCount}
         </Text>
@@ -65,7 +65,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
             {row.label}
           </span>
           <span className="taste-length-track" aria-hidden>
-            <b style={{ width: `${Math.max(2, (row.value / scale) * 100)}%` }} />
+            <b style={{ width: `${(row.value / scale) * 100}%` }} />
           </span>
           <span className="taste-length-value tnum">
             {plural(Math.round(row.value), { one: '# chapter', other: '# chapters' })}
@@ -76,51 +76,45 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
   )
 }
 
-/** Where in a series the reader puts it down: the stop histogram with the series pinned under it. */
-function StopCurve({
+/** Where in a series the reader puts it down, by the covers of the ones they stopped. */
+function StopPanel({
   behaviour,
   onFilters,
 }: {
   behaviour: ReadingBehaviour
   onFilters: (filters: RecommendationFilters) => void
 }) {
-  const { t } = useLingui()
   const cutoff = shortCutoff(behaviour.length)
   const cutoffText = formatNumber(cutoff)
-  const { medianStopPoint, stopPointHistogram: buckets, abandoned, seriesFinished } = behaviour
-  const max = Math.max(0, ...buckets)
-  const median = medianStopPoint === null ? null : Math.min(buckets.length - 1, Math.floor(medianStopPoint * buckets.length))
-  const stop = medianStopPoint === null ? null : formatPercent(medianStopPoint)
+  const { medianStopPoint: median, seriesFinished, abandoned } = behaviour
+  const dropped = behaviour.dropped ?? []
+  const stoppedSeries = abandoned.length + dropped.length
+  const stop = median === null ? '' : formatPercent(median)
+  const halfway = median !== null && Math.abs(Math.round(median * 100) - 50) <= HALFWAY
   const finished = plural(seriesFinished, { one: '# finished', other: '# finished' })
-  const { ref: chart, width } = useElementSize()
-  const gap = width > 0 ? (PIN_GAP / width) * 100 : 6
-
-  // Spread left to right, then back from the right edge, so pins bunched near the end step left of
-  // each other instead of stacking at the clamp.
-  const pins = [...abandoned]
-    .sort((a, b) => a.measure - b.measure)
-    .map((item) => ({ item, at: item.measure * 100 }))
-  for (let i = 1; i < pins.length; i++) pins[i].at = Math.max(pins[i].at, pins[i - 1].at + gap)
-  for (let i = pins.length - 1; i >= 0; i--) {
-    const room = i === pins.length - 1 ? 96 : pins[i + 1].at - gap
-    pins[i].at = Math.max(4, Math.min(pins[i].at, room))
-  }
 
   return (
     <Panel className="taste-read-panel">
       <div className="taste-read-head">
         <p className="taste-big-line">
-          {stop === null ? (
+          {median === null || stoppedSeries === 0 ? (
             <span className="taste-big">
-              <Trans>You finish what you start</Trans>
+              {seriesFinished > 0 ? (
+                <Trans>You finish what you start</Trans>
+              ) : (
+                <Trans>None of your series have gone quiet</Trans>
+              )}
             </span>
           ) : (
             <>
-              <span className="taste-big tnum">
-                <Trans>{stop} in</Trans>
-              </span>{' '}
+              <span className="taste-big">{halfway ? <Trans>About halfway</Trans> : <Trans>{stop} in</Trans>}</span>{' '}
               <span className="taste-big-caption">
-                <Trans>is where you usually stop</Trans>
+                <Plural
+                  value={stoppedSeries}
+                  _1="is where you left the one series you stopped reading"
+                  one="is where you left the # series you stopped reading"
+                  other="is where you leave the # series you stopped reading"
+                />
               </span>
             </>
           )}
@@ -135,67 +129,13 @@ function StopCurve({
         </Button>
       </div>
 
-      {max > 0 && median !== null && (
-        <div ref={chart} className="taste-stops" role="group" aria-label={t`Where you stop in series you did not finish`}>
-          <div className="taste-stops-bars" role="list">
-            {buckets.map((count, i) => {
-              const from = formatPercent(i / buckets.length)
-              const to = formatPercent((i + 1) / buckets.length)
-              const label = plural(count, {
-                one: `# series stopped between ${from} and ${to}`,
-                other: `# series stopped between ${from} and ${to}`,
-              })
-              return (
-                <Tooltip key={i} label={label}>
-                  <span
-                    className="taste-stops-bar"
-                    role="listitem"
-                    data-median={i === median || undefined}
-                    style={{ height: `${Math.max(3, (count / max) * 100)}%` }}
-                  >
-                    <VisuallyHidden>{label}</VisuallyHidden>
-                    {i === median && (
-                      <span className="taste-stops-median">
-                        <Trans>Your median</Trans>
-                      </span>
-                    )}
-                  </span>
-                </Tooltip>
-              )
-            })}
-          </div>
-          <div className="taste-stops-axis">
-            <span className="taste-stops-start">
-              <Trans>Start</Trans>
-            </span>
-            {pins.map(({ item, at }) => {
-              const title = item.title
-              const stopped = formatPercent(item.measure)
-              return (
-                <Link
-                  key={item.seriesId}
-                  to={`/series/${item.seriesId}`}
-                  className="taste-stops-pin"
-                  style={{ left: `${at}%` }}
-                  title={title}
-                  aria-label={t`${title}, stopped ${stopped} in`}
-                >
-                  <span className="taste-cover taste-stops-cover">
-                    {item.coverUrl && <img {...fadeInImage} src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
-                  </span>
-                  <span className="tnum">{stopped}</span>
-                </Link>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {median !== null && <StopPoints quiet={abandoned} dropped={dropped} median={median} />}
 
       {behaviour.length ? (
         <LengthBars length={behaviour.length} finishedCount={finished} />
       ) : (
         seriesFinished > 0 && (
-          <Text className="taste-stops-finished tnum">
+          <Text className="taste-stops-finished">
             <IconCircleCheck size={16} aria-hidden />
             {finished}
           </Text>
@@ -219,8 +159,8 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
             <span className="taste-cover">
               {item.coverUrl && <img {...fadeInImage} src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
             </span>
-            <span className="tnum">{formatReadingTime(item.measure)}</span>
-            <VisuallyHidden>{item.title}</VisuallyHidden>
+            <span className="taste-trio-time">{formatReadingTime(item.measure)}</span>
+            <span className="taste-trio-name">{item.title}</span>
           </Link>
         ))}
       </div>
@@ -255,10 +195,10 @@ function FormatSwitch({
             aria-pressed={f.format === value}
             onClick={() => onChange(f.format)}
           >
-            <span className="taste-format-time tnum">{formatReadingTime(f.medianSeconds)}</span>
+            <span className="taste-format-time">{formatReadingTime(f.medianSeconds)}</span>
             <span className="taste-format-text">
               <span className="taste-format-name">{names[f.format]}</span>
-              <span className="taste-format-count tnum">{timed}</span>
+              <span className="taste-format-count">{timed}</span>
             </span>
           </UnstyledButton>
         )
@@ -296,7 +236,7 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
           </span>
         ) : (
           <>
-            <span className="taste-big tnum">{formatReadingTime(pace)}</span>{' '}
+            <span className="taste-big">{formatReadingTime(pace)}</span>{' '}
             <span className="taste-big-caption">
               <Trans>a typical chapter</Trans>
             </span>
@@ -306,33 +246,31 @@ function Pace({ behaviour }: { behaviour: ReadingBehaviour }) {
 
       {formats && <FormatSwitch formats={formats} value={format} onChange={setFormat} />}
 
-      {hasLists ? (
-        <div className="taste-trios">
+      {hasLists && (
+        <div
+          className="taste-trios"
+          data-single={savoured.length === 0 || devoured.length === 0 || undefined}
+          data-few={savoured.length + devoured.length < 3 || undefined}
+        >
           <CoverTrio title={t`You slow down for`} icon={IconClock} items={savoured} />
           <CoverTrio title={t`You tear through`} icon={IconLightning} items={devoured} />
         </div>
-      ) : (
-        pace !== null && (
-          <Text size="sm" c="var(--ink-3)" mt="md">
-            <Trans>Not enough timed chapters yet.</Trans>
-          </Text>
-        )
       )}
 
       <div className="taste-read-figures">
         {biggestDayCount !== null && (
           <span>
-            <b className="tnum">{formatNumber(biggestDayCount)}</b>
+            <b>{formatNumber(biggestDayCount)}</b>
             <Trans>chapters, biggest day</Trans>
           </span>
         )}
         <span>
-          <b className="tnum">{formatNumber(readingDays)}</b>
+          <b>{formatNumber(readingDays)}</b>
           <Trans>reading days</Trans>
         </span>
         {medianChaptersPerReadingDay !== null && (
           <span>
-            <b className="tnum">{formatDecimal(medianChaptersPerReadingDay)}</b>
+            <b>{formatDecimal(medianChaptersPerReadingDay)}</b>
             <Trans>chapters a day</Trans>
           </span>
         )}
@@ -391,7 +329,7 @@ function BingeRow({ example, longest }: { example: BingeHabit['examples'][number
         {example.coverUrl && <img {...fadeInImage} src={smallCoverUrl(example.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className="taste-binge-title">{example.title}</span>
-      <span className="taste-binge-summary tnum">{summary}</span>
+      <span className="taste-binge-summary">{summary}</span>
       <span className="taste-binge-days" role="img" aria-label={t`${title}: ${summary}`}>
         <span style={{ width: `${(example.chapters / longest) * 100}%` }}>
           {blocksOf(example.perDay, blockRoom(example.chapters, longest)).map((count, i) => (
@@ -417,7 +355,7 @@ function Binge({ binge, onFilters }: { binge: BingeHabit; onFilters: (filters: R
     <Panel className="taste-binge">
       <div className="taste-binge-lead">
         <p className="taste-big-line">
-          <span className="taste-big tnum">
+          <span className="taste-big">
             <Trans>
               {binged} of {total}
             </Trans>
@@ -476,7 +414,7 @@ export function TasteHabits({
   return (
     <>
       <div className="taste-read">
-        <StopCurve behaviour={behaviour} onFilters={onFilters} />
+        <StopPanel behaviour={behaviour} onFilters={onFilters} />
         <Pace behaviour={behaviour} />
       </div>
       {behaviour.binge && <Binge binge={behaviour.binge} onFilters={onFilters} />}
@@ -486,7 +424,7 @@ export function TasteHabits({
 
 export function StatsLink({ section, children }: { section: 'habits' | 'taste'; children: React.ReactNode }) {
   return (
-    <Button component={Link} to={`/stats?section=${section}`} variant="subtle" size="compact-sm" color="var(--ink-2)">
+    <Button component={Link} to={`/stats?section=${section}`} onClick={showOwnStats} variant="subtle" size="compact-sm" color="var(--ink-2)">
       {children}
     </Button>
   )

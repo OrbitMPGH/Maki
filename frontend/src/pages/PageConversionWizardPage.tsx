@@ -1,9 +1,9 @@
 import '../styles/page-conversion.css'
 import { useMemo, useRef, useState } from 'react'
-import { Button, Group, Menu, Modal, Skeleton, Stack, Switch, Text } from '@mantine/core'
+import { Button, Group, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { IconArrowLeft, IconChevronDown, IconPlus } from '../lib/icons'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   MAX_PAGE_CONVERSION_RULES,
@@ -45,6 +45,8 @@ import { FORMAT_LABELS, STOP_LABELS } from '../components/pageconversion/labels'
 import { SelectCards } from '../components/SelectCards'
 import { RULE_TEMPLATES, newRuleDraft, toRuleDraft, toRuleDtos, type RuleDraft } from '../components/pageconversion/ruleTemplates'
 import { PageHeader } from '../components/ui/PageHeader'
+import { Menu } from '../components/ui/Menu'
+import { Modal } from '../components/ui/Modal'
 import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -83,18 +85,15 @@ export default function PageConversionWizardPage() {
   const draft: PageConversionSettings | null = status && rulesReady ? { ...status.settings, ...edits } : null
 
   return (
-    <SurfaceFrame pageStyle="operational">
+    <SurfaceFrame width="narrow" pageStyle="operational">
       <PageHeader
         compact
+        className="page-conversion-header"
         title={<Trans>Page conversion</Trans>}
         description={
           <Trans>Choose how each kind of file and page is stored, and look at your own pages before anything is rewritten.</Trans>
         }
-        actions={
-          <Button component={Link} to={SETTINGS_URL} variant="default" leftSection={<IconArrowLeft size={16} />}>
-            <Trans>Back to settings</Trans>
-          </Button>
-        }
+        items={[{ id: 'back', label: t`Back to settings`, icon: IconArrowLeft, to: SETTINGS_URL, phone: 'icon' }]}
       />
       {!status && statusFailed ? (
         <ListError
@@ -235,7 +234,7 @@ function Plan({
               <PanelTitle order={2}>
                 <Trans>Convert pages</Trans>
               </PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Text size="sm" c="var(--ink-3)" className="panel-title-note">
                 {format ? (
                   <Trans>
                     Rules are checked from the top, and the first one a file matches decides what happens to it. A
@@ -386,7 +385,7 @@ function Plan({
         </Panel>
       )}
 
-      <div className="pc-plan-footer">
+      <div className="pc-plan-footer above-bottom-edge">
         <FooterSummary on={!!format} estimate={estimate} />
         <Group gap="sm" justify="flex-end" ml="auto">
           {format && (estimate.result || estimate.broken || estimate.startFailed) && (

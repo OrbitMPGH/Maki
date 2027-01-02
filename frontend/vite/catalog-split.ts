@@ -51,6 +51,8 @@ function sliceForOrigin(file: string): CatalogSlice {
   if (
     norm === 'src/pages/SettingsPage.tsx' ||
     norm.startsWith('src/pages/settings/') ||
+    // The search window lists every setting, so it loads this slice with its own code.
+    norm.startsWith('src/components/palette/') ||
     (norm.startsWith('src/components/settings/') &&
       norm !== 'src/components/settings/RatingCategoriesModal.tsx' &&
       norm !== 'src/components/settings/SaveButton.tsx') ||
@@ -69,14 +71,13 @@ function sliceForOrigin(file: string): CatalogSlice {
       norm !== 'src/pages/stats/ReadingHeatmap.tsx' &&
       norm !== 'src/pages/stats/StatsRange.ts' &&
       norm !== 'src/pages/stats/AchievementBadge.tsx' &&
-      norm !== 'src/pages/stats/AchievementGrid.tsx' &&
       norm !== 'src/pages/stats/StatsSection.tsx' &&
       norm !== 'src/pages/stats/SeriesLink.tsx' &&
       norm !== 'src/pages/stats/sections/ProgressSection.tsx')
   ) {
     return 'stats'
   }
-  if (norm === 'src/pages/HealthPage.tsx' || norm.startsWith('src/components/health/')) {
+  if (norm.startsWith('src/pages/health/') || norm.startsWith('src/components/health/')) {
     return 'health'
   }
   if (
@@ -87,16 +88,15 @@ function sliceForOrigin(file: string): CatalogSlice {
   ) {
     return 'ops'
   }
-  if (
-    norm === 'src/pages/DiscoverPage.tsx' ||
-    (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx')
-  ) {
+  if (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx') {
     return 'discover'
   }
   if (
-    norm === 'src/pages/SeriesDetailPage.tsx' ||
+    norm.startsWith('src/pages/series/') ||
     norm === 'src/components/SourceMappingsSection.tsx' ||
     norm === 'src/components/SourceCompareModal.tsx' ||
+    norm === 'src/components/SourceLinkModal.tsx' ||
+    norm === 'src/components/RemoveSourceDialogs.tsx' ||
     norm === 'src/components/RelinkFilesModal.tsx' ||
     norm === 'src/components/ManageSourcesModal.tsx' ||
     norm === 'src/components/SeriesFilesSection.tsx'
@@ -112,7 +112,7 @@ function sliceForOrigin(file: string): CatalogSlice {
     return 'reader'
   }
   if (
-    norm === 'src/pages/ActivityPage.tsx' ||
+    norm.startsWith('src/pages/activity/') ||
     norm === 'src/components/ImportReviewModal.tsx'
   ) {
     return 'activity'
@@ -141,9 +141,9 @@ const PO_REGEX = /\.po(?:\?slice=([\w-]+))?$/
  * The partition is computed once from `sourceLocale` (`en`) origins, so every locale splits on the
  * exact same message IDs and every message lands in exactly one slice.
  */
-export function splitCatalogs(): Plugin {
+export function splitCatalogs({ diskCache = false } = {}): Plugin {
   let config: LinguiConfigNormalized
-  let isServe = false
+  let useDiskCache = diskCache
   let cacheDir = ''
   let pluginStamp = ''
   let originSlicesPromise: Promise<Map<string, CatalogSlice>> | null = null
@@ -190,7 +190,7 @@ export function splitCatalogs(): Plugin {
     enforce: 'pre',
     configResolved(resolved) {
       config = getConfig()
-      isServe = resolved.command === 'serve'
+      useDiskCache = diskCache || resolved.command === 'serve'
       cacheDir = path.join(resolved.root, 'node_modules/.cache/maki-catalog-split')
       try {
         const selfStat = fs.statSync(fileURLToPath(import.meta.url))
@@ -219,7 +219,7 @@ export function splitCatalogs(): Plugin {
         const cleanId = id.split('?')[0]
         const sourceLocale = config.sourceLocale ?? 'en'
         let diskCachePath: string | null = null
-        if (isServe && cacheDir) {
+        if (useDiskCache && cacheDir) {
           try {
             const targetStat = fs.statSync(cleanId)
             const sourcePoPath = path.join(path.dirname(path.dirname(cleanId)), sourceLocale, path.basename(cleanId))

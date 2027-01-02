@@ -9,6 +9,7 @@ const meta = {
   component: DiscoverTasteStrip,
   tags: ['ai-generated'],
   parameters: { layout: 'padded', msw: discoverPage() },
+  args: { view: 'read' },
 } satisfies Meta<typeof DiscoverTasteStrip>
 
 export default meta

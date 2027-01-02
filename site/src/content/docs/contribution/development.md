@@ -21,7 +21,7 @@ docker buildx build -f distribution/docker/Dockerfile --platform linux/amd64,lin
 ```
 
 - The build context must be the repo root. Both stages copy `locales/` in (the API embeds `server.po`, Vite bundles `client.po`), and the build fails if a language is missing from either stage.
-- `distribution/docker/entrypoint.sh` fixes ownership of `/config` and drops to `PUID`/`PGID` via `gosu`.
+- `distribution/docker/entrypoint.sh` fixes ownership of `/config` and drops to `PUID`/`PGID` via `gosu`. A container started as another user (`--user`) skips both.
 - State lives in the `/config` volume. The library is a separate mount you can share with Kavita.
 - CI and the `distribution/build-*.ps1` scripts build this same file.
 

@@ -1,4 +1,5 @@
-﻿using Maki.Api.Configuration;
+﻿using Maki.Api.Auth;
+using Maki.Api.Configuration;
 using Maki.Api.Dtos;
 using Maki.Api.Localization;
 using Maki.Api.Services;
@@ -15,6 +16,7 @@ using Maki.Core.Security;
 using Maki.Core.Io;
 using Maki.Data;
 using Maki.Data.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
@@ -36,10 +38,14 @@ namespace Maki.Api.Controllers;
 /// <paramref name="PageOffset"/> is how far down the page the continuous strip is (0 to 1), so a tall
 /// slice resumes mid-page. Absent means the top of the page.
 /// </para>
+/// <para>
+/// <paramref name="Marks"/> is the manifest's own, naming the chapter starts the page number counts from.
+/// Absent (an older client) is taken to mean the present ones.
+/// </para>
 /// </summary>
 public record SaveProgressRequest(
     int PageIndex, bool? Completed, int? Seconds, bool? Final, DateTime? ClientTime = null, string? OpId = null,
-    double? PageOffset = null);
+    double? PageOffset = null, string? Marks = null);
 
 /// <summary>A null spec clears the series override, falling back to whatever the series resolves to.</summary>
 public record SeriesReaderPrefsRequest(ReaderPrefsSpec? Prefs);
@@ -58,6 +64,9 @@ public record SeriesPageWidthRequest(int? Width);
 /// </para>
 /// </summary>
 public record SetChaptersStateRequest(int[] ChapterIds, string State);
+
+/// <summary>The <c>before</c> of a bulk read-state change, sent back to undo it.</summary>
+public record RestoreChaptersStateRequest(ReadMark[] Marks);
 
 /// <summary>
 /// Pages of a chapter to upscale on the server, current page first, plus the first pages of the
@@ -224,6 +233,40 @@ public class ReaderController(
     private const int MinPageWidth = 16;
     private const int MaxPageWidth = 20000;
 
+    /// <summary>
+    /// The 404 for a chapter that cannot be opened. One the caller may see also says which chapter it
+    /// is and where to go next; for any other id the answer is the same as for one that does not exist.
+    /// </summary>
+    private async Task<IActionResult> UnreadableAsync(int id, CancellationToken ct)
+    {
+        const string key = "error.reader.chapterNotReadable";
+        var row = await db.Chapters.AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => new { Chapter = c, c.Series!.Title, c.Series.CoverPath, c.Series.LastMetadataRefresh })
+            .FirstOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return this.NotFoundMessage(localizer, key);
+        }
+
+        var (_, next) = await reader.NeighboursAsync(row.Chapter, ct);
+        var nextChapter = next is int nextId
+            ? await db.Chapters.AsNoTracking().FirstOrDefaultAsync(c => c.Id == nextId, ct)
+            : null;
+        return NotFound(new
+        {
+            code = key,
+            error = localizer.Get(key, null),
+            seriesId = row.Chapter.SeriesId,
+            seriesTitle = row.Title,
+            seriesCoverUrl = SeriesDto.CoverUrlFor(row.Chapter.SeriesId, row.CoverPath, row.LastMetadataRefresh),
+            label = ChapterLabel.For(row.Chapter),
+            hasFile = row.Chapter.ChapterFileId != null,
+            nextChapterId = nextChapter?.Id,
+            nextChapterLabel = nextChapter is null ? null : ChapterLabel.For(nextChapter),
+        });
+    }
+
     [HttpGet("chapter/{id:int}")]
     public async Task<IActionResult> Manifest(
         int id,
@@ -236,7 +279,7 @@ public class ReaderController(
         var slice = await reader.SliceAsync(id, ct);
         if (slice is null)
         {
-            return this.NotFoundMessage(localizer, "error.reader.chapterNotReadable");
+            return await UnreadableAsync(id, ct);
         }
 
         // Every page's box is held before its image arrives, so the strip does not reflow as pages
@@ -247,7 +290,7 @@ public class ReaderController(
         var userState = await db.UserSeriesStates.AsNoTracking()
             .OwnedByScopeUser(db)
             .Where(s => s.SeriesId == slice.Series.Id)
-            .Select(s => new { s.ReaderPrefsJson, s.ReadingProfileId, s.ReaderPageWidth })
+            .Select(s => new { s.ReaderPrefsJson, s.ReadingProfileId, s.ReaderPageWidth, s.RereadStartedAt })
             .FirstOrDefaultAsync(ct);
         var resolved = await profiles.ResolveForAsync(
             slice.Series.Type, userState?.ReaderPrefsJson, userState?.ReadingProfileId, ct);
@@ -266,10 +309,10 @@ public class ReaderController(
         var seriesFinished = slice.Series.Status == SeriesStatus.Completed &&
             await RatingCheckpointService.FinishedAsync(db, currentUser.UserId, slice.Series.Id, ct);
         var finishesSeries = false;
-        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is { } thisNumber)
+        if (slice.Series.Status == SeriesStatus.Completed && slice.Chapter.Number is not null)
         {
-            var highest = await SeriesFinishRule.HighestNumberAsync(db, slice.Series.Id, ct);
-            finishesSeries = SeriesFinishRule.Closes(slice.Series.Status, (double)thisNumber, highest);
+            finishesSeries = (await SeriesFinishRule.EndAsync(db, slice.Series.Id, ct))
+                .ClosedBy(slice.Series.Status, slice.Chapter);
         }
 
         // The same median the series page's time to finish uses, so the two never disagree about
@@ -292,6 +335,9 @@ public class ReaderController(
             ? await creditStore.GetAsync(slice, ct)
             : null;
         var sizes = sizesRead is null ? null : await sizesRead;
+        var previousNumber = previous is int previousId
+            ? await db.Chapters.AsNoTracking().Where(c => c.Id == previousId).Select(c => c.Number).FirstOrDefaultAsync(ct)
+            : null;
 
         return Ok(new
         {
@@ -300,6 +346,7 @@ public class ReaderController(
             seriesTitle = slice.Series.Title,
             label = ChapterLabel.For(slice.Chapter),
             number = slice.Chapter.Number,
+            title = ChapterTitles.Meaningful(slice.Chapter, filePath: slice.ArchivePath),
             pageCount = slice.PageCount,
             seriesChapterCount = ending.ChapterCount,
             seriesReadCount = ending.ReadCount,
@@ -309,10 +356,11 @@ public class ReaderController(
             readingPace = pace is null
                 ? null
                 : new { chapterSeconds = (int)Math.Round(pace.MedianSeconds), style = pace.Style, totalChapters = paceTotal },
-            resumePage = ReaderService.ResumePageFor(saved, slice.PageCount),
-            resumeOffset = ReaderService.ResumeOffsetFor(saved, slice.PageCount),
+            resumePage = ReaderService.ResumePageFor(saved, slice.PageCount, userState?.RereadStartedAt),
+            resumeOffset = ReaderService.ResumeOffsetFor(saved, slice.PageCount, userState?.RereadStartedAt),
             completed = saved?.Completed ?? false,
             previousChapterId = previous,
+            previousChapterNumber = previousNumber,
             nextChapterId = next,
             nextChapterLabel = ending.NextLabel,
             nextChapterNumber = ending.NextNumber,
@@ -325,7 +373,8 @@ public class ReaderController(
             autoProfileId = resolved.AutoProfileId,
             pageWidth,
             pageSizes = sizes,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion + slice.MarksTag, slice.ArchiveSize),
+            marks = slice.MarksTag,
             credits = credits is null
                 ? null
                 : new { headPages = credits.HeadPages, headOffset = credits.HeadOffset, tailPages = credits.TailPages, tailOffset = credits.TailOffset },
@@ -421,14 +470,15 @@ public class ReaderController(
                 .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
                 .FirstOrDefaultAsync(ct)
             : null;
-        // Chapters the reading order leaves out because they are switched off are still here, so the
-        // jump over them is not one over missing chapters.
+        // Chapters the reading order leaves out because they are switched off, or because this volume's file
+        // held them too, are still here, so the jump over them is not one over missing chapters.
         List<int> passedOver = [];
         if (current.Number is { } from && nextChapter?.Number is { } to && to - from > 1)
         {
             var off = await db.Chapters.AsNoTracking()
                 .Where(c => c.SeriesId == seriesId && c.Language == current.Language &&
-                            c.ChapterFileId != null && !c.Wanted && c.Number != null)
+                            c.ChapterFileId != null && (!c.Wanted || c.ChapterFileId == current.ChapterFileId) &&
+                            c.Number != null)
                 .Select(c => c.Number!.Value)
                 .ToListAsync(ct);
             // x.1 stands for x as its first part; an extra such as x.5 does not.
@@ -452,7 +502,18 @@ public class ReaderController(
     public async Task<IActionResult> Page(int id, int page, CancellationToken ct)
     {
         var slice = await reader.PageSliceAsync(id, ct);
-        if (slice is null || page < 0 || page >= slice.PageCount)
+        return slice is null ? NotFound() : await ServePageAsync(slice, page, ct);
+    }
+
+    /// <summary>A page by its position in a whole file, for finding where its chapters start.</summary>
+    [HttpGet("file/{id:int}/page/{page:int}")]
+    [Authorize(Policy = Policies.EditMetadata)]
+    public async Task<IActionResult> FilePage(int id, int page, [FromServices] ChapterMarksService files, CancellationToken ct) =>
+        await files.WholeFileAsync(id, ct) is { } slice ? await ServePageAsync(slice, page, ct) : NotFound();
+
+    private async Task<IActionResult> ServePageAsync(ReaderService.PageSlice slice, int page, CancellationToken ct)
+    {
+        if (page < 0 || page >= slice.PageCount)
         {
             return NotFound();
         }
@@ -471,11 +532,13 @@ public class ReaderController(
         var absIndex = slice.StartPage + page;
         // Read once, so the version, the ETag and what is served agree if a scan lands mid-request.
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
-        var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
-        var cleaned = !jpegXl && !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
-        var etag = new EntityTagHeaderValue(cleaned
-            ? $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\""
-            : $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
+        var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{slice.MarksTag}{marks?.Suffix}";
+        var cleaned = !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
+        var order = ReaderPageOrder.Tag(slice.Pages);
+        var asStored = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{representation}\"");
+        var etag = cleaned
+            ? new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}{order}-{absIndex}{marks!.Suffix}\"")
+            : asStored;
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);
@@ -515,7 +578,8 @@ public class ReaderController(
 
             // Not cleaned after all, so this is not the page the ETag names; never let it be kept.
             Response.Headers.CacheControl = "no-store";
-            return File(original, CbzReader.ContentType(entry));
+            etag = asStored;
+            stream = new MemoryStream(original);
         }
 
         if (jpegXl && contentType != JpegXlPages.MediaType)
@@ -556,7 +620,8 @@ public class ReaderController(
 
     /// <summary>
     /// A page URL's version: the file and its version, and while its pages are served with their
-    /// watermarks taken out, which scan that is (<see cref="WatermarkPages.Suffix"/>).
+    /// watermarks taken out, which scan that is (<see cref="WatermarkPages.Suffix"/>). The archive version
+    /// passed in carries the slice's <c>MarksTag</c>, since a marked file's chapters start elsewhere.
     /// </summary>
     private string PageVersion(int chapterFileId, string archiveVersion, long archiveSize) =>
         $"{chapterFileId}-{archiveVersion}{watermarks?.Suffix(chapterFileId, archiveSize)}";
@@ -567,7 +632,7 @@ public class ReaderController(
     /// file on disk. Anything else revalidates against the ETag.
     /// </summary>
     private void SetPageCacheControl(ReaderService.PageSlice slice) =>
-        SetPageCacheControl(PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize));
+        SetPageCacheControl(PageVersion(slice.ChapterFileId, slice.ArchiveVersion + slice.MarksTag, slice.ArchiveSize));
 
     private void SetPageCacheControl(string version) =>
         Response.Headers.CacheControl = Request.Query["v"] == version
@@ -745,7 +810,7 @@ public class ReaderController(
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
         var etag = new EntityTagHeaderValue(
             $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{key.Marks}{representation}\"");
-        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{key.Marks}");
+        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{slice.MarksTag}{key.Marks}");
         // A pipeline change raises the generation; a URL without the current one must not be kept for a year.
         if (Request.Query["g"] != UpscaleCache.Generation)
         {
@@ -829,7 +894,7 @@ public class ReaderController(
 
         var webp = MediaCoverController.AcceptsWebp(Request);
         var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue(
-            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
+            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}{ReaderPageOrder.Tag(slice.Pages)}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
         Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
         if (Request.GetTypedHeaders().IfNoneMatch.Any(t => t.Equals(etag)))
         {
@@ -894,7 +959,7 @@ public class ReaderController(
         return Ok(new
         {
             headPages = found.HeadPages, headOffset = found.HeadOffset, tailPages = found.TailPages, tailOffset = found.TailOffset,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion + slice.MarksTag, slice.ArchiveSize),
         });
     }
 
@@ -946,6 +1011,12 @@ public class ReaderController(
         if (slice is null)
         {
             return NotFound();
+        }
+
+        // Read on other chapter starts than the file has now, so the page, and finishing it, may be another chapter's.
+        if (request.Marks is { } marks && marks != slice.MarksTag)
+        {
+            return this.Fail(localizer, "error.reader.startsMoved");
         }
 
         // A completing write from a reader holding a stale manifest is clamped by the service rather than
@@ -1031,23 +1102,41 @@ public class ReaderController(
             .Where(c => ids.Contains(c.Id))
             .Select(c => c.Id)
             .ToListAsync(ct);
-        if (visible.Count == 0)
+        var before = new List<ReadMark>();
+        var updated = visible.Count;
+        if (visible.Count > 0)
         {
-            return Ok(new { updated = 0 });
+            switch (state)
+            {
+                case "watched":
+                    updated = await reader.MarkWatchedAsync(visible, ct, before);
+                    break;
+                case "unread":
+                    await reader.ClearProgressAsync(visible, ct, before);
+                    break;
+                default:
+                    updated = await reader.MarkReadAsync(visible, ct, before);
+                    break;
+            }
         }
 
-        if (state == "watched")
+        return Ok(new { updated, before });
+    }
+
+    /// <summary>
+    /// Undoes a bulk read-state change with the <c>before</c> it answered with. A chapter outside the
+    /// caller's root folders drops out, and one read since keeps what it has now.
+    /// </summary>
+    [HttpPost("chapters/restore")]
+    public async Task<IActionResult> RestoreChaptersState(RestoreChaptersStateRequest req, CancellationToken ct)
+    {
+        var marks = (req.Marks ?? []).DistinctBy(m => m.ChapterId).ToArray();
+        if (marks.Length > MaxBulkChapters)
         {
-            return Ok(new { updated = await reader.MarkWatchedAsync(visible, ct) });
+            return this.Fail(localizer, "error.reader.tooManyChapters", new { max = MaxBulkChapters });
         }
 
-        if (state == "unread")
-        {
-            await reader.ClearProgressAsync(visible, ct);
-            return Ok(new { updated = visible.Count });
-        }
-
-        return Ok(new { updated = await reader.MarkReadAsync(visible, ct) });
+        return Ok(new { restored = await reader.RestoreMarksAsync(marks, ct) });
     }
 
     public record SetSeriesStateRequest(string State);
@@ -1103,7 +1192,7 @@ public class ReaderController(
         return Ok(versions.Select(v => new
         {
             id = v.ChapterId,
-            pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion, SizeOf(v.ArchiveVersion)),
+            pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion + v.MarksTag, SizeOf(v.ArchiveVersion)),
         }));
     }
 
@@ -1171,13 +1260,27 @@ public class ReaderController(
     private async Task<bool> MayUseKavitaImportAsync(CancellationToken ct) =>
         currentUser.Has(MakiPermission.Admin) || await kavitaUser.ResolveAsync(ct) == currentUser.UserId;
 
+    /// <summary>
+    /// A bookmark past the end, left when an upgrade put a shorter copy in place, stands on the last page. The row
+    /// keeps its page, since undoing the upgrade brings the longer copy back.
+    /// </summary>
     [HttpGet("chapter/{id:int}/bookmarks")]
-    public async Task<IActionResult> Bookmarks(int id, CancellationToken ct) =>
-        Ok(await db.ReaderBookmarks
+    public async Task<IActionResult> Bookmarks(int id, CancellationToken ct)
+    {
+        var bookmarks = await db.ReaderBookmarks
             .Where(b => b.ChapterId == id)
             .OrderBy(b => b.PageIndex)
             .Select(b => new { b.Id, b.ChapterId, b.PageIndex, b.CreatedAt })
-            .ToListAsync(ct));
+            .ToListAsync(ct);
+        var last = await LastPageAsync(id, ct);
+        return Ok(bookmarks
+            .Select(b => b with { PageIndex = Math.Min(b.PageIndex, last) })
+            .DistinctBy(b => b.PageIndex));
+    }
+
+    /// <summary>The chapter's last page, which in a volume file is not the file's. No limit where the file cannot be read.</summary>
+    private async Task<int> LastPageAsync(int chapterId, CancellationToken ct) =>
+        await reader.PageSliceAsync(chapterId, ct) is { PageCount: > 0 } slice ? slice.PageCount - 1 : int.MaxValue;
 
     /// <summary>
     /// Adds or removes a bookmark on a page. Idempotent per (chapter, page), so a double-tap of
@@ -1192,11 +1295,13 @@ public class ReaderController(
             return NotFound();
         }
 
+        var last = await LastPageAsync(id, ct);
         var existing = await db.ReaderBookmarks
-            .FirstOrDefaultAsync(b => b.ChapterId == id && b.PageIndex == page, ct);
-        if (existing is not null)
+            .Where(b => b.ChapterId == id && (b.PageIndex == page || (page == last && b.PageIndex > last)))
+            .ToListAsync(ct);
+        if (existing.Count > 0)
         {
-            db.ReaderBookmarks.Remove(existing);
+            db.ReaderBookmarks.RemoveRange(existing);
             await db.SaveChangesAsync(ct);
             return Ok(new { chapterId = id, page, bookmarked = false });
         }
@@ -1259,23 +1364,44 @@ public class ReaderController(
         // Tombstones excluded: a chapter the user just marked unread is the most recently touched
         // incomplete row, and resuming into it would hijack "Continue reading". It is still unread,
         // so the ordered fallback below picks it up in its proper place.
+        // While the series is read again, a chapter finished before that and left partway since counts too.
+        var pass = await RereadPass.StartAsync(db, seriesId, ct);
         var inProgress = await db.ChapterProgress
             .AsNoTracking()
-            .Where(p => p.SeriesId == seriesId && !p.Completed && p.UnreadAt == null && p.PageIndex > 0 &&
+            .Where(p => p.SeriesId == seriesId && p.UnreadAt == null && p.PageIndex > 0 &&
+                        (!p.Completed || (pass != null && p.CompletedAt <= pass && p.UpdatedAt > pass &&
+                                          p.PageIndex < p.PageCount - 1)) &&
                         db.Chapters.Any(c => c.Id == p.ChapterId && c.ChapterFileId != null))
             .OrderByDescending(p => p.UpdatedAt)
             .FirstOrDefaultAsync(ct);
         if (inProgress is not null)
         {
-            return Ok(new ContinuePointDto(inProgress.ChapterId, inProgress.PageIndex));
+            var chapter = await db.Chapters
+                .AsNoTracking()
+                .Where(c => c.Id == inProgress.ChapterId)
+                .Select(c => new { c.Number, c.Volume, c.Title, c.IsOneShot })
+                .FirstAsync(ct);
+            return Ok(new ContinuePointDto(
+                inProgress.ChapterId, inProgress.PageIndex,
+                ChapterLabel.For(chapter.Number, chapter.Volume, chapter.Title, chapter.IsOneShot), inProgress.PageCount));
         }
 
-        var next = await continueReading.NextForAsync(seriesId, ct);
+        var next = await continueReading.NextForAsync(seriesId, ct, followPass: true);
 
         return next is null
             ? this.NotFoundMessage(localizer, "error.reader.nothingToRead")
-            : Ok(new ContinuePointDto(next.ChapterId, 0));
+            : Ok(new ContinuePointDto(next.ChapterId, 0, next.Label));
     }
+
+    /// <summary>
+    /// The chapter a typed number names, for the search window: <c>number</c> is "54" or "12.5", <c>volume</c> only
+    /// counts in a series that starts over in every volume, and <c>upTo</c> adds the unread chapters up to it.
+    /// 204 when the series has no such chapter.
+    /// </summary>
+    [HttpGet("series/{seriesId:int}/chapter")]
+    public async Task<IActionResult> ChapterByNumber(
+        int seriesId, [FromQuery] decimal number, [FromQuery] int? volume, [FromQuery] bool upTo, CancellationToken ct) =>
+        await continueReading.ByNumberAsync(seriesId, number, volume, upTo, ct) is { } chapter ? Ok(chapter) : NoContent();
 
     /// <summary>
     /// The last pages read in a series, newest first, for the series page's and Home's Last pages
@@ -1305,4 +1431,5 @@ public class ReaderController(
     }
 }
 
-public sealed record ContinuePointDto(int ChapterId, int Page);
+/// <param name="PageCount">0 for a chapter that hasn't been opened.</param>
+public sealed record ContinuePointDto(int ChapterId, int Page, string? Label = null, int PageCount = 0);

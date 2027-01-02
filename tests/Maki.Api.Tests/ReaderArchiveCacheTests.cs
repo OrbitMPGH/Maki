@@ -42,6 +42,18 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         return path;
     }
 
+    [Fact]
+    public async Task A_file_replaced_at_the_same_size_is_read_again()
+    {
+        var path = WriteZip("s/a.cbz", ("001.jpg", "one"));
+        var cache = NewCache();
+        Assert.Equal(["001.jpg"], (await cache.GetAsync(2, 10, 1, path)).Pages);
+
+        WriteZip("s/a.cbz", ("p01.jpg", "one"), ("p02.jpg", "two"));
+
+        Assert.Equal(["p01.jpg", "p02.jpg"], (await cache.GetAsync(2, 10, 2, path)).Pages);
+    }
+
     private static string Pages(int count) => string.Join(",", Enumerable.Range(1, count));
 
     private static async Task<string?> ReadAsync(ReaderArchiveCache cache, string path, string entry)
@@ -60,7 +72,7 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         var size = new FileInfo(path).Length;
 
         var results = await Task.WhenAll(Enumerable.Range(0, 32)
-            .Select(_ => Task.Run(() => cache.GetAsync(7, size, path))));
+            .Select(_ => Task.Run(() => cache.GetAsync(7, size, 0, path))));
 
         Assert.All(results, r => Assert.Same(results[0], r));
         Assert.Equal(40, results[0].Pages.Count);
@@ -114,7 +126,7 @@ public sealed class ReaderArchiveCacheTests : IDisposable
 
         Assert.Null(await ReadAsync(cache, notZip, "001.jpg"));
         Assert.Null(await ReadAsync(cache, ok, "missing.jpg"));
-        Assert.Empty((await cache.GetAsync(1, 9, notZip)).Pages);
+        Assert.Empty((await cache.GetAsync(1, 9, 0, notZip)).Pages);
     }
 
     [Fact]
@@ -145,10 +157,10 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         var path = WriteZip("e/ch.cbz", ("001.jpg", "p"));
         var cache = NewCache();
         var size = new FileInfo(path).Length;
-        await cache.GetAsync(3, size, path);
+        await cache.GetAsync(3, size, 0, path);
 
         cache.Invalidate(3);
-        await cache.GetAsync(3, size, path);
+        await cache.GetAsync(3, size, 0, path);
 
         Assert.Equal(2, cache.Loads);
         Assert.Equal(2, cache.Handles.Parses);
@@ -162,9 +174,9 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         var size = new FileInfo(path).Length;
 
         using var cts = new CancellationTokenSource();
-        var cancelling = Task.Run(() => cache.GetAsync(11, size, path, cts.Token));
+        var cancelling = Task.Run(() => cache.GetAsync(11, size, 0, path, cts.Token));
         var others = Enumerable.Range(0, 16)
-            .Select(_ => Task.Run(() => cache.GetAsync(11, size, path)))
+            .Select(_ => Task.Run(() => cache.GetAsync(11, size, 0, path)))
             .ToArray();
         cts.Cancel();
 
@@ -195,7 +207,7 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         // each becoming their own winner - so this pins the invariant that holds either way:
         // nobody swallows the failure, and the key is left in a state the next call can retry.
         var waiters = Enumerable.Range(0, 4)
-            .Select(_ => Task.Run(() => cache.GetAsync(13, 5, null!, CancellationToken.None)))
+            .Select(_ => Task.Run(() => cache.GetAsync(13, 5, 0, null!, CancellationToken.None)))
             .ToArray();
 
         foreach (var waiter in waiters)
@@ -210,7 +222,7 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         // the load instead of returning a cached failure or a stale result.
         var goodPath = WriteZip("g/ch.cbz", ("001.jpg", "p"));
         var size = new FileInfo(goodPath).Length;
-        var info = await cache.GetAsync(13, size, goodPath);
+        var info = await cache.GetAsync(13, size, 0, goodPath);
 
         Assert.Single(info.Pages);
         Assert.True(cache.Loads > loadsAfterFailure);
@@ -231,12 +243,12 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         var cache = NewCache();
         var size = new FileInfo(path).Length;
 
-        Assert.Empty((await cache.GetAsync(14, size, path)).Pages);
-        Assert.Empty((await cache.GetAsync(14, size, path)).Pages);
+        Assert.Empty((await cache.GetAsync(14, size, 0, path)).Pages);
+        Assert.Empty((await cache.GetAsync(14, size, 0, path)).Pages);
         Assert.Equal(1, cache.Loads);
 
         _clock.Advance(ReaderArchiveCache.EmptyEntryLifetime);
-        await cache.GetAsync(14, size, path);
+        await cache.GetAsync(14, size, 0, path);
 
         Assert.Equal(2, cache.Loads);
     }
@@ -247,41 +259,42 @@ public sealed class ReaderArchiveCacheTests : IDisposable
     public async Task The_capacity_sweep_survives_reads_and_invalidations_from_many_threads()
     {
         var handles = new ReaderArchiveHandles();
-        // Mostly missing files: they still take a handle and run the sweep, without the file IO
-        // that would otherwise keep the threads too slow to meet inside it.
         var real = WriteZip("race/real.cbz", ("001.jpg", "page"));
-        var paths = Enumerable.Range(0, ReaderArchiveHandles.Capacity * 4)
-            .Select(i => Path.Combine(_root, "race", $"missing-{i}.cbz"))
-            .Append(real)
-            .ToArray();
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        var reads = 0;
+        var paths = Enumerable.Range(0, ReaderArchiveHandles.Capacity * 4).Select(i => $"entry-{i}").ToArray();
+        using var stop = new CancellationTokenSource();
 
-        var readers = Enumerable.Range(0, 16).Select(seed => Task.Run(async () =>
+        // Entries are taken without opening a file: failed opens kept the threads out of the sweep, and
+        // three seconds of them missed the bug one run in three.
+        var takers = Enumerable.Range(0, 8).Select(seed => Task.Factory.StartNew(() =>
         {
             var random = new Random(seed);
-            while (!stop.IsCancellationRequested)
+            for (var n = 0; n < 3_000; n++)
             {
-                var path = paths[random.Next(paths.Length)];
-                using var page = await handles.ReadPageAsync(path, "001.jpg", CancellationToken.None);
-                Assert.Equal(path == real, page is not null);
-                Interlocked.Increment(ref reads);
-            }
-        }));
-        var invalidator = Task.Run(async () =>
-        {
-            var random = new Random(100);
-            while (!stop.IsCancellationRequested)
-            {
+                handles.Touch(paths[random.Next(paths.Length)]);
                 handles.Invalidate(paths[random.Next(paths.Length)]);
-                await Task.Yield();
             }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+        var reader = Task.Run(async () =>
+        {
+            do
+            {
+                using var page = await handles.ReadPageAsync(real, "001.jpg", CancellationToken.None);
+                Assert.NotNull(page);
+            }
+            while (!stop.IsCancellationRequested);
         });
 
-        await Task.WhenAll(readers.Append(invalidator));
+        try
+        {
+            await Task.WhenAll(takers);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await reader;
+        }
 
-        Assert.True(reads > 0);
-        Assert.True(handles.Count <= ReaderArchiveHandles.Capacity + 16);
+        Assert.True(handles.Count <= ReaderArchiveHandles.Capacity + takers.Length + 1);
     }
 
     [Fact]
@@ -335,7 +348,7 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         var bodies = Enumerable.Range(1, 40).Select(i => Body(i, 50_000 + i * 997)).ToArray();
         var path = WriteStoredZip("s/vol.cbz", bodies.Select((b, i) => ($"{i + 1:000}.jpg", b)).ToArray());
         var cache = NewCache();
-        await cache.GetAsync(1, new FileInfo(path).Length, path);
+        await cache.GetAsync(1, new FileInfo(path).Length, 0, path);
 
         var pages = await Task.WhenAll(Enumerable.Range(0, 120)
             .Select(i => Task.Run(() => ReadBytesAsync(cache, path, $"{i % 40 + 1:000}.jpg"))));
@@ -442,7 +455,7 @@ public sealed class ReaderArchiveCacheTests : IDisposable
 
         await File.WriteAllBytesAsync(path, bytes);
         var cache = NewCache();
-        await cache.GetAsync(1, bytes.Length, path);
+        await cache.GetAsync(1, bytes.Length, 0, path);
 
         byte[]? expected;
         using (var zip = ZipFile.OpenRead(path))

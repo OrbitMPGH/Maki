@@ -3,8 +3,10 @@ title: Add your first series
 description: From an empty library to your first downloaded chapter.
 ---
 
-1. Click **Add series**, search for a title and pick it. Maki links sources and syncs chapters in the
-   background.
+1. Click **Add series**, search for a title and pick it. You can also describe the
+   story or paste a link, see [Search](/Maki/features/discover/#search). Maki links sources and syncs chapters in the
+   background, and the message that appears says how far it is. If no source has the series, press
+   **Choose a source** there.
 
    ![Add series page with a search for Mushishi showing matches as cover cards with ratings, year and chapter count, and filters for genres, creators, type, status and more](../../../../assets/ui/pages/add-series-search.webp)
 

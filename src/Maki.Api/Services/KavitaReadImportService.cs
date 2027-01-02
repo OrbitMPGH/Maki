@@ -165,12 +165,18 @@ public class KavitaReadImportService(
                 continue;
             }
 
-            marked += await externalReads.MarkAsync(userId, localSeriesId, progress, ct);
-
             using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            if (await KavitaNumberHold.HoldsAsync(db, localSeriesId, ct))
+            {
+                continue;
+            }
+
+            marked += await externalReads.MarkAsync(userId, localSeriesId, progress, ct);
             var reading = scope.ServiceProvider.GetRequiredService<ReadingProgressService>();
             await reading.ImportSilentAsync(userId, localSeriesId, series.Id, title,
-                progress.MaxChapter, progress.MaxVolume, ct);
+                await KavitaNumberHold.HighestReadAsync(db, userId, localSeriesId, progress.MaxChapter, ct),
+                progress.MaxVolume, ct);
         }
 
         logger.LogInformation(

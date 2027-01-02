@@ -4,6 +4,7 @@ using Maki.Core.Sources;
 using Maki.Data;
 using Maki.Metadata.MangaBaka;
 using Microsoft.EntityFrameworkCore;
+using Maki.Core.Paths;
 
 namespace Maki.Api.Services;
 
@@ -78,7 +79,7 @@ public class HealthCheckService(
 
         foreach (var folder in await db.RootFolders.ToListAsync(ct))
         {
-            if (!Directory.Exists(folder.Path))
+            if (!await RootAvailability.IsOnlineAsync(folder.Path, holdsFiles: false, ct))
             {
                 issues.Add(new HealthIssue("rootFolder", "error", "health.issue.rootInaccessible",
                     new { path = folder.Path }, Key: $"root:{folder.Id}"));
@@ -86,10 +87,10 @@ public class HealthCheckService(
         }
 
         // Only worth flagging when the series is actually monitored — a "Monitor: none" series
-        // with no source isn't waiting on anything.
+        // with no source isn't waiting on anything. One whose first match still runs isn't without yet.
         var noMappings = await db.Series
             .Active()
-            .Where(s => s.MonitorNewItems != NewChapterMonitorMode.None &&
+            .Where(s => s.MonitorNewItems != NewChapterMonitorMode.None && !s.SourceMatchPending &&
                         !s.SourceMappings.Any(m => m.Enabled && !disabledSources.Contains(m.SourceName)))
             .Select(s => new { s.Id, s.Title })
             .ToListAsync(ct);

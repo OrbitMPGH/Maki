@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { ActionIcon, Button, Divider, Group, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -9,13 +10,19 @@ import {
   useRatingText,
   useSetRatingBreakdown,
 } from '../../api/ratings'
+import { currentSession } from '../../api/client'
 import { breakdownScore, parseRating, roundRating, RATING_STEP } from '../../lib/rating'
 import { RATING_WORDS, ratingWordFor } from '../../lib/ratingWords'
 import { IconCheck, IconChevronDown, IconListDetails, IconMinus, IconPencil, IconPlus, IconX } from '../../lib/icons'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary, notifyLazyLoadFailed } from '../LazyOverlay'
 import { DrillBack, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { DrillPanes } from '../ui/DrillPanes'
-import { RatingCategoriesEditor } from '../settings/RatingCategoriesModal'
 import { RatingWordGrid } from './RatingWordGrid'
+
+const LazyRatingCategoriesEditor = retryableLazy(() =>
+  import('../settings/RatingCategoriesModal').then((m) => ({ default: m.RatingCategoriesEditor })),
+)
 
 const BREAKDOWN_SAVE_DELAY_MS = 400
 
@@ -31,6 +38,7 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
   const latest = useRef<Promise<boolean>>(Promise.resolve(true))
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { mutateAsync } = save
+  const [session] = useState(currentSession)
 
   /**
    * Saves what is waiting now. Resolves once the latest save is done, to whether it stored, so a
@@ -41,7 +49,8 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
     timer.current = null
     const next = pending.current
     pending.current = null
-    if (next) {
+    // Another account that signed in from another tab takes this panel down, and would get its scores.
+    if (next && session === currentSession()) {
       const run: Promise<boolean> = mutateAsync({ seriesId, scores: next }).then(
         ({ ratingBreakdown }) => {
           confirmed.current = ratingBreakdown ?? {}
@@ -58,7 +67,7 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
       latest.current = run
     }
     return latest.current
-  }, [mutateAsync, seriesId])
+  }, [mutateAsync, seriesId, session])
 
   useEffect(
     () => () => {
@@ -78,22 +87,42 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
 
 /**
  * The overall score as the panel holds it. Changes stay a draft until the panel closes (it unmounts)
- * or "Use" commits one, so stepping through values saves once, not each time.
+ * or "Use" commits one, so stepping through values saves once, not each time. A page that goes away
+ * (a reload, a closed tab) doesn't unmount it, so that saves too, with a number still being typed.
  */
-function useRatingDraft(value: number | null, onChange: (rating: number) => void, immediate: boolean) {
+function useRatingDraft(
+  value: number | null,
+  onChange: (rating: number) => void,
+  immediate: boolean,
+  typed: RefObject<number | null>,
+) {
   const [draft, setDraft] = useState<number | null>(null)
   const latest = useRef<number | null>(null)
   const saved = useRef(value)
   const save = useRef(onChange)
+  const [session] = useState(currentSession)
   useEffect(() => {
     save.current = onChange
   }, [onChange])
-  useEffect(
-    () => () => {
-      if (latest.current != null && latest.current !== saved.current) save.current(latest.current)
-    },
-    [],
-  )
+  useEffect(() => {
+    const flush = (next = latest.current) => {
+      // Somebody else signed in from another tab: the rating was not theirs.
+      if (next == null || next === saved.current || session !== currentSession()) return
+      saved.current = next
+      save.current(next)
+    }
+    const leave = () => flush(typed.current ?? latest.current)
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', leave)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', leave)
+      leave()
+    }
+  }, [session, typed])
 
   const change = (rating: number) => {
     latest.current = rating
@@ -137,17 +166,7 @@ function MiniScale({ value }: { value: number }) {
  * Controlled: `onChange` is the host's idea of setting the rating, so the archive dialog can hold it.
  * Without `breakdown` (a list that has no category scores loaded) the categories are left out.
  */
-export function RatingPanel({
-  seriesId,
-  value,
-  soFar = false,
-  finished,
-  breakdown,
-  onChange,
-  onClear,
-  canEditCategories = false,
-  immediate = false,
-}: {
+export interface RatingPanelProps {
   seriesId: number
   value: number | null
   soFar?: boolean
@@ -166,18 +185,35 @@ export function RatingPanel({
    * score (the archive dialog), so its own confirm button never reads a stale one.
    */
   immediate?: boolean
-}) {
+}
+
+export function RatingPanel({
+  seriesId,
+  value,
+  soFar = false,
+  finished,
+  breakdown,
+  onChange,
+  onClear,
+  canEditCategories = false,
+  immediate = false,
+}: RatingPanelProps) {
   const { t, i18n } = useLingui()
   const { settings } = useRatingSettings()
   const { precision, format } = useRatingFormat()
   const label = useCategoryLabel()
   const pages = useDrillPages<Page>('main', PARENTS)
   const { scores, update, flush } = useBreakdownDraft(seriesId, breakdown)
-  const { draft, change, commit, forget } = useRatingDraft(value, onChange, immediate)
+  const typed = useRef<number | null>(null)
+  const { draft, change, commit, forget } = useRatingDraft(value, onChange, immediate, typed)
   const [cleared, setCleared] = useState(false)
   const [typing, setTyping] = useState<string | null>(null)
+  const [categoriesAttempt, setCategoriesAttempt] = useState(0)
+  const typeButton = useRef<HTMLButtonElement>(null)
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const decimal = precision === 'decimal'
+  const parsed = typing == null ? null : parseRating(typing)
+  typed.current = parsed == null || decimal ? parsed : Math.round(parsed)
   const shown = cleared ? null : (draft ?? value)
   const wordOf = (score: number) => i18n._(ratingWordFor(score).label)
 
@@ -190,9 +226,13 @@ export function RatingPanel({
     pick(roundRating(base + direction * (decimal ? RATING_STEP : 1)))
   }
   const finishTyping = () => {
-    const parsed = typing == null ? null : parseRating(typing)
     setTyping(null)
-    if (parsed != null) pick(decimal ? parsed : Math.round(parsed))
+    if (typed.current != null) pick(typed.current)
+  }
+  /** Ends the typing from the keyboard, which has to stay in the panel: the field goes and takes the focus with it. */
+  const leaveTyping = (end: () => void) => {
+    flushSync(end)
+    typeButton.current?.focus()
   }
 
   const categories = settings.categories.filter((c) => c.enabled)
@@ -252,15 +292,23 @@ export function RatingPanel({
                 autoFocus
                 inputMode="decimal"
                 aria-label={t`Your rating`}
+                // The first Escape takes back the number, so a window around the panel leaves it alone.
+                data-mantine-stop-propagation="true"
                 onChange={(e) => setTyping(e.currentTarget.value)}
                 onBlur={finishTyping}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') finishTyping()
-                  if (e.key === 'Escape') setTyping(null)
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    leaveTyping(finishTyping)
+                  }
+                  if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    leaveTyping(() => setTyping(null))
+                  }
                 }}
               />
             ) : (
-              <UnstyledButton className="rating-panel-value tnum" aria-label={t`Type a rating`} onClick={() => setTyping(format(shown))}>
+              <UnstyledButton ref={typeButton} className="rating-panel-value" aria-label={t`Type a rating`} onClick={() => setTyping(format(shown))}>
                 {format(shown)}
               </UnstyledButton>
             )}
@@ -380,7 +428,7 @@ export function RatingPanel({
         ) : (
           <Text size="sm" c="var(--ink-3)">
             <Trans>
-              Suggests <span className="rating-panel-sum tnum">{suggested}</span>
+              Suggests <span className="rating-panel-sum">{suggested}</span>
             </Trans>
           </Text>
         )}
@@ -411,7 +459,10 @@ export function RatingPanel({
           icon={IconPencil}
           label={<Trans>Edit categories</Trans>}
           value={<Trans>{of} on</Trans>}
-          onClick={() => pages.open('categories')}
+          onClick={() => {
+            LazyRatingCategoriesEditor.preload()
+            pages.open('categories')
+          }}
         />
       )}
     </>
@@ -420,7 +471,19 @@ export function RatingPanel({
   const categoriesPage = (
     <>
       <DrillBack ref={pages.backRef} title={<Trans>Edit categories</Trans>} onBack={pages.back} />
-      <RatingCategoriesEditor />
+      <LazyBoundary
+        key={categoriesAttempt}
+        onError={() => {
+          LazyRatingCategoriesEditor.reset()
+          notifyLazyLoadFailed()
+          setCategoriesAttempt((n) => n + 1)
+          pages.back()
+        }}
+      >
+        <Suspense fallback={null}>
+          <LazyRatingCategoriesEditor />
+        </Suspense>
+      </LazyBoundary>
     </>
   )
 

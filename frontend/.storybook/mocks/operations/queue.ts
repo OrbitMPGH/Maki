@@ -1,13 +1,19 @@
 import { http, HttpResponse } from 'msw'
 import type {
+  QueueEtaDto,
   QueueFailureGroupDto,
   QueueHistoryDto,
   QueueHistoryGroupsDto,
-  QueueEtaDto,
   QueueItemDto,
   QueuePauseDto,
   TorrentImportPlanDto,
 } from '../../../src/api/types'
+import type {
+  QueueFinishedDto,
+  QueueIdleDto,
+  QueueSeriesDto,
+  QueueSeriesPageDto,
+} from '../../../src/api/queueSeries'
 import type {
   CutoffUnmetPageDto,
   CutoffUnmetRowDto,
@@ -310,6 +316,105 @@ export const pausedSeriesAndDisk: QueuePauseDto = {
   diskHolds: [{ rootFolderId: 2, path: '/mnt/ssd/manga', freeBytes: 3.2 * 1024 ** 3, minFreeBytes: 5 * 1024 ** 3 }],
 }
 
+const RUNNING = ['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing']
+const STOPPED = ['Failed', 'AwaitingImport']
+
+/** One series' waiting row, for a queue made by hand. */
+export const waitingSeries = (seriesId: number, over: Partial<QueueSeriesDto> = {}): QueueSeriesDto => ({
+  seriesId,
+  title: title(seriesId),
+  coverUrl: `/api/v1/mediacover/${seriesId}/cover.jpg`,
+  ranges: [{ from: 42, to: 129 }],
+  moreRanges: 0,
+  chapters: 88,
+  chapterTitle: null,
+  releases: 0,
+  releaseTitle: null,
+  volumes: [],
+  inPlaceOf: 0,
+  sources: [{ name: 'mangadex', count: 88 }],
+  seconds: 2 * 3600,
+  hold: null,
+  paused: false,
+  wait: null,
+  next: false,
+  running: false,
+  movable: true,
+  waiting: 88,
+  removable: 88,
+  failed: 0,
+  review: 0,
+  ...over,
+})
+
+/** The server's fold of rows into series, near enough for a story: every number is a range of its own. */
+export function bySeries(items: QueueItemDto[], over: Partial<Omit<QueueSeriesPageDto, 'series'>> = {}): QueueSeriesPageDto {
+  const active = items.filter((q) => q.status !== 'Completed' && q.status !== 'Cancelled')
+  const running = active.filter((q) => RUNNING.includes(q.status))
+  const ids = [...new Set(active.filter((q) => !running.includes(q)).map((q) => q.seriesId))]
+  const series = ids.map((id) => {
+    const rows = active.filter((q) => q.seriesId === id && !running.includes(q))
+    const waits = rows.filter((q) => !STOPPED.includes(q.status))
+    const told = waits.length > 0 ? waits : rows
+    const chapters = told.filter((q) => q.releaseTitle === null)
+    const releases = told.filter((q) => q.releaseTitle !== null)
+    const numbers = chapters.flatMap((q) => (q.chapterNumber === null ? [] : [Number(q.chapterNumber)]))
+    const sourceNames = [...new Set(told.map((q) => q.sourceName))]
+    const late = waits.length === 1 && waits[0].status === 'RateLimited' ? waits[0] : null
+    return waitingSeries(id, {
+      title: rows[0].seriesTitle,
+      ranges: numbers.map((n) => ({ from: n, to: n })),
+      chapters: chapters.length,
+      chapterTitle: chapters.length === 1 && numbers.length === 0 ? chapters[0].chapterTitle : null,
+      releases: releases.length,
+      releaseTitle: chapters.length === 0 && releases.length === 1 ? releases[0].releaseTitle : null,
+      sources: sourceNames.map((name) => ({ name, count: told.filter((q) => q.sourceName === name).length })),
+      seconds: waits.length > 0 ? 12 * 60 : null,
+      wait: late && { kind: 'rateLimited', source: late.sourceName, until: late.nextAttempt },
+      running: running.some((q) => q.seriesId === id),
+      movable: waits.length > 0,
+      waiting: waits.length,
+      removable: rows.filter((q) => q.releaseTitle === null).length,
+      failed: rows.filter((q) => q.status === 'Failed').length,
+      review: rows.filter((q) => q.status === 'AwaitingImport').length,
+    })
+  })
+  const rank = (row: QueueSeriesDto) => (row.waiting === 0 ? 2 : row.running ? 0 : 1)
+  return {
+    running,
+    series: series.sort((x, y) => rank(x) - rank(y)),
+    total: series.length,
+    waiting: series.reduce((sum, row) => sum + row.waiting, 0),
+    queueSeconds: 47 * 60,
+    ...over,
+  }
+}
+
+const waitingRows = (items: QueueItemDto[], seriesId: number) =>
+  items.filter((q) => q.seriesId === seriesId && !RUNNING.includes(q.status) && q.status !== 'Completed' && q.status !== 'Cancelled')
+
+/** The queue by series and what its rows open to, for these rows. */
+export const queueOf = (items: QueueItemDto[], over?: Parameters<typeof bySeries>[1]) => [
+  http.get(api('/queue/series'), () => HttpResponse.json(bySeries(items, over))),
+  http.get(api('/queue/series/:seriesId/waiting'), ({ params }) => HttpResponse.json(waitingRows(items, Number(params.seriesId)))),
+]
+
+export const finishedDownloads: QueueFinishedDto[] = [2, 3, 5, 8].map((seriesId, i) => ({
+  seriesId,
+  title: title(seriesId),
+  coverUrl: `/api/v1/mediacover/${seriesId}/cover.jpg`,
+  ranges: [{ from: 20 + i, to: 20 + i * 3 }],
+  moreRanges: 0,
+  chapters: 1 + i * 2,
+  chapterTitle: null,
+  releaseTitle: null,
+  finishedAt: minutesAgo(4 + i * 50),
+  // The last one has nothing left to read.
+  readChapterId: i === 3 ? null : 900 + i,
+}))
+
+export const idleQueue: QueueIdleDto = { lastCheckAt: minutesAgo(16), nextCheckAt: minutesAgo(-14), missing: 0 }
+
 export const queueEta: QueueEtaDto = {
   queueSeconds: 47 * 60,
   series: [
@@ -606,6 +711,14 @@ export const queueHandlers = [
     } satisfies QueuePauseDto)
   }),
   http.delete(api('/queue/pause/series/:id'), () => HttpResponse.json(noPause)),
+  ...queueOf(queueItems),
+  http.post(api('/queue/series/:id/next'), () => HttpResponse.json({ moved: 2, undo: 'a1', resumed: false })),
+  http.post(api('/queue/series/:id/next/:undo/undo'), () => HttpResponse.json({ restored: 2, paused: false })),
+  http.post(api('/queue/series/:id/move'), () => new HttpResponse(null, { status: 204 })),
+  http.delete(api('/queue/series/:id'), () => HttpResponse.json({ removed: 2, undo: 'b1' })),
+  http.post(api('/queue/series/:id/restore/:undo'), () => HttpResponse.json({ restored: 2, skipped: 0 })),
+  http.get(api('/queue/finished'), () => HttpResponse.json(finishedDownloads)),
+  http.get(api('/queue/idle'), () => HttpResponse.json(idleQueue)),
   http.get(api('/queue/eta'), () => HttpResponse.json(queueEta)),
   http.get(api('/queue/failed'), () => HttpResponse.json(failureGroups)),
   http.post(api('/queue/retry-failed'), () => HttpResponse.json({ affected: 6 })),

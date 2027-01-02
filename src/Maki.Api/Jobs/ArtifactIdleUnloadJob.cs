@@ -8,6 +8,7 @@ using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.ReaderCohorts;
 using Maki.Metadata.RecoGraph;
+using Maki.Metadata.SearchProfiles;
 using Maki.Sources.Suwayomi;
 using Microsoft.Extensions.Caching.Memory;
 using Quartz;
@@ -64,7 +65,6 @@ public class ArtifactIdleUnloadJob(
     SimilarSeriesService? similarSeries = null,
     MangaBakaLocalStore? dump = null,
     EfQueryCache? queryCache = null,
-    Services.Watermarks.WatermarkPages? watermarks = null,
     RabbitHoleService? rabbitHole = null,
     Func<int>? resolveIdleMinutes = null,
     Func<int>? resolveCoreIdleMinutes = null,
@@ -73,6 +73,7 @@ public class ArtifactIdleUnloadJob(
     SeriesReviewService? reviews = null,
     SourceMatchSearchCache? sourceMatchCache = null,
     ReaderRecapCache? readerRecap = null,
+    SearchProfileCache? searchProfiles = null,
     SemanticRecommender? semantic = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
@@ -97,9 +98,6 @@ public class ArtifactIdleUnloadJob(
 
     /// <summary>Quiet period before dropping OS page cache accumulated on <c>mangabaka.db</c> by searches and lookups.</summary>
     internal static readonly TimeSpan DumpPageCacheIdleWindow = TimeSpan.FromMinutes(30);
-
-    /// <summary>Quiet period before the watermark templates a page clean loaded are dropped.</summary>
-    internal static readonly TimeSpan WatermarkTemplateIdleWindow = TimeSpan.FromMinutes(15);
 
     public Task Execute(IJobExecutionContext context)
     {
@@ -133,6 +131,7 @@ public class ArtifactIdleUnloadJob(
             released += ease.ReleaseIfIdle(idleFor) ? 1 : 0;
             released += recoGraph.ReleaseIfIdle(idleFor) ? 1 : 0;
             released += cohorts.ReleaseIfIdle(idleFor) ? 1 : 0;
+            released += searchProfiles?.ReleaseIfIdle(idleFor) == true ? 1 : 0;
             var poolIdle = TimeSpan.FromMinutes(Math.Max(minutes, PoolIdleWindow.TotalMinutes));
             var interactivePoolIdle = TimeSpan.FromMinutes(Math.Max(minutes, InteractivePoolIdleWindow.TotalMinutes));
             released += (recommendations?.ReleaseIdlePools(poolIdle, interactivePoolIdle) ?? 0) > 0 ? 1 : 0;
@@ -146,12 +145,6 @@ public class ArtifactIdleUnloadJob(
             if (dump?.DropScanCacheIfIdle(dumpIdle) == true)
             {
                 logger.LogDebug("Dropped idle MangaBaka dump page cache after {Minutes:F0} minute(s)", dumpIdle.TotalMinutes);
-            }
-
-            // Small (about half a megabyte a stamp), so it never asks for the collect below on its own.
-            if (watermarks?.ForgetTemplatesIfIdle(TimeSpan.FromMinutes(Math.Max(minutes, WatermarkTemplateIdleWindow.TotalMinutes))) == true)
-            {
-                logger.LogDebug("Dropped idle watermark templates");
             }
 
             suwayomiIds?.ReleaseIfIdle(poolIdle);

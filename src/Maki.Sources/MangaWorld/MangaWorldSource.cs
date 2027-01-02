@@ -101,7 +101,9 @@ public partial class MangaWorldSource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/manga/{sourceSeriesId}",
             cover,
             string.IsNullOrEmpty(description) ? null : description,
-            status);
+            status,
+            SourceCredits.Of(SourceCredits.TextsOf(
+                doc, "dl.manga-facts a[href*='/archive?author='], dl.manga-facts a[href*='/archive?artist=']")));
     }
 
     private static string? MapStatus(string? statusText) => statusText switch

@@ -20,7 +20,7 @@ the archive to a `.partial` file and moves it into place when complete, so a rea
 half-written file.
 
 Off by default. With **Save a cover.jpg into each series' library folder** on, under **Settings,
-Library, ComicInfo & covers**, the series folder also gets a `cover.jpg` beside the CBZ files, not
+Library, Names and files**, the series folder also gets a `cover.jpg` beside the CBZ files, not
 inside them.
 
 ![ComicInfo & covers card with Write ComicInfo.xml into imported files switched on and Save a cover.jpg into each series' library folder switched off](../../../../assets/ui/settings/library-files.webp)
@@ -71,7 +71,7 @@ say nothing about violence.
 
 Files Maki did not download, such as library imports or finished torrents, can get their
 ComicInfo.xml rewritten. The **Write ComicInfo.xml into imported files** switch, on by default under
-**Settings, Library, ComicInfo & covers**, controls this:
+**Settings, Library, Names and files**, controls this:
 
 - Series-level fields (title, summary, authors, genres) are standardized to Maki's metadata.
 - Number and volume always come from the linked chapter or the file name. The date comes from the

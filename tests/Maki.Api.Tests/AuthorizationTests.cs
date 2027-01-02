@@ -157,6 +157,25 @@ public class AuthorizationTests
             new FakeCurrentUser(true, MakiPermission.AddSeries), MakiPermission.AddSeries));
     }
 
+    [Theory]
+    [InlineData(MakiPermission.AddSeries, true)]
+    [InlineData(MakiPermission.ImportLibrary, true)]
+    [InlineData(MakiPermission.EditMetadata, true)]
+    [InlineData(MakiPermission.Admin, true)]
+    [InlineData(MakiPermission.UseOpds | MakiPermission.DeleteSeries, false)]
+    public async Task AnyWorkThatStartsWithARootFolderMayListThem(MakiPermission held, bool allowed)
+    {
+        var options = new AuthorizationOptions();
+        options.AddMakiPolicies();
+        var context = new AuthorizationHandlerContext(
+            options.GetPolicy(Policies.PickRootFolder)!.Requirements, new ClaimsPrincipal(), null);
+
+        await new PermissionAuthorizationHandler(new FakeCurrentUser(true, held)).HandleAsync(context);
+
+        Assert.Equal(allowed, context.HasSucceeded);
+        Assert.Equal(allowed, held.MayPickRootFolder());
+    }
+
     [Fact]
     public async Task TheHandlerAllowsAnAdminAnything()
     {

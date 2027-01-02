@@ -3,6 +3,7 @@ import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { relinkPlan, seriesMsw } from '../../.storybook/mocks/series'
+import type { RelinkProblemReason } from '../api/hooks'
 import { RelinkFilesModal } from './RelinkFilesModal'
 
 const planning = (plan: ReturnType<typeof relinkPlan>) => seriesMsw(http.post(api('/series/:id/relink/plan'), () => HttpResponse.json(plan)))
@@ -23,6 +24,117 @@ export const Plan: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: /Trust .*v01/ })).toBeChecked())
+    await expect(within(dialog).getByText('7 on disk')).toBeVisible()
+    await expect(within(dialog).getByText('5 missing')).toBeVisible()
+    await expect(within(dialog).getByText('9 on disk')).toBeVisible()
+    await expect(within(dialog).getByText('3 missing')).toBeVisible()
+  },
+}
+
+const problem = (reason: RelinkProblemReason, folder: string | null = '/library/manga/Lanterns Over Kasumi') =>
+  planning({
+    ...relinkPlan(1),
+    files: [],
+    chapters: [],
+    moved: 0,
+    supersededCount: 0,
+    supersededBytes: 0,
+    unrecognized: 0,
+    problem: { reason, folder },
+  })
+
+export const LibraryOffline: Story = {
+  args: { onChangeFolder: fn() },
+  parameters: { msw: problem('libraryOffline', '/library/manga') },
+  play: async ({ args, canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByText("The library folder can't be reached")).toBeVisible()
+    await expect(within(dialog).getByText('/library/manga')).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Relink' })).toBeDisabled()
+    await expect(within(dialog).queryByText(/missing|on disk/)).toBeNull()
+    await expect(within(dialog).getByRole('button', { name: 'Try again' })).toBeEnabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change folder' }))
+    await expect(args.onChangeFolder).toHaveBeenCalledOnce()
+  },
+}
+
+const shows = (title: string): Story['play'] => async ({ canvasElement }) => {
+  const dialog = await dialogOf(canvasElement)
+  await expect(await within(dialog).findByText(title)).toBeVisible()
+  await expect(within(dialog).getByRole('button', { name: 'Relink' })).toBeDisabled()
+}
+
+export const FolderGone: Story = {
+  parameters: { msw: problem('folderGone') },
+  play: shows('The series folder is gone'),
+}
+
+export const FolderOutsideLibrary: Story = {
+  parameters: { msw: problem('outsideLibrary') },
+  play: shows('The folder leads outside the library'),
+}
+
+export const FolderUnreadable: Story = {
+  parameters: { msw: problem('unreadable') },
+  play: shows('Maki may not read this folder'),
+}
+
+export const FolderWithoutComics: Story = {
+  parameters: { msw: problem('noComics') },
+  play: shows('This folder holds no comic files'),
+}
+
+/** The folder answers again, and the plan takes the place of the reason. */
+export const TryAgain: Story = {
+  parameters: {
+    msw: (() => {
+      let asked = 0
+      return seriesMsw(
+        http.post(api('/series/:id/relink/plan'), () =>
+          HttpResponse.json(
+            asked++ === 0
+              ? { ...relinkPlan(1), files: [], chapters: [], problem: { reason: 'folderGone', folder: '/library/manga/Lanterns' } }
+              : relinkPlan(1),
+          ),
+        ),
+      )
+    })(),
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Try again' }))
+    await expect(await within(dialog).findByText('9 on disk')).toBeVisible()
+    await expect(within(dialog).queryByText('The series folder is gone')).toBeNull()
+  },
+}
+
+export const OneFolderEmpty: Story = {
+  parameters: { msw: planning({ ...relinkPlan(1), emptyFolders: ['/library/manga/Lanterns Over Kasumi/Extras'] }) },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByText('/library/manga/Lanterns Over Kasumi/Extras')).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: /^Relink \d+ chapters?$/ })).toBeEnabled()
+  },
+}
+
+/** Chapters are missing and no file here holds one of them. */
+export const NothingToGain: Story = {
+  parameters: {
+    msw: planning({
+      ...relinkPlan(1),
+      files: [],
+      chapters: relinkPlan(1).chapters.map((c) => ({ ...c, state: 'missing', toLabel: null })),
+      moved: 0,
+      supersededCount: 0,
+      supersededBytes: 0,
+      unrecognized: 0,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByText('No file here holds a missing chapter.')).toBeVisible()
+    await expect(within(dialog).getAllByText('12 missing')).toHaveLength(2)
+    await expect(within(dialog).getByRole('button', { name: 'Nothing to relink' })).toBeDisabled()
   },
 }
 

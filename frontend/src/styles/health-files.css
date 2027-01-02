@@ -1,0 +1,339 @@
+/* Health's Files tab: one row per series with its strip and its map, and what the details of a file add to
+   the panel (pages/health/SeriesRows.tsx, FileMap.tsx, FileReview.tsx). */
+
+/* One set of colors for the marks of a strip and the squares of a map. */
+.health-strip path,
+.health-square {
+  --state: color-mix(in srgb, var(--ok) 42%, var(--surface));
+}
+.health-strip path[data-state='missing'],
+.health-square[data-state='missing'] {
+  --state: var(--danger);
+}
+.health-strip path[data-state='damaged'],
+.health-square[data-state='damaged'] {
+  --state: var(--warn);
+}
+.health-strip path[data-state='twice'],
+.health-square[data-state='twice'] {
+  --state: var(--ink-2);
+}
+.health-strip path[data-state='other'],
+.health-square[data-state='other'] {
+  --state: var(--ink-4);
+}
+
+.health-series-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+}
+.health-series-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+}
+.health-series-list > li + li {
+  border-top: 1px solid var(--hairline);
+}
+.health-series-list > li[data-selected] {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+/* Fixed at both ends, so names, strips and buttons stand under each other in every row. */
+.health-series-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 2fr) minmax(7.5rem, 0.8fr) minmax(7rem, 1.1fr) 14.5rem 30px;
+  gap: 0 12px;
+  align-items: center;
+  min-height: 64px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.health-series-row[data-loose] {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  padding-inline-start: 46px;
+  cursor: default;
+}
+@media (hover: hover) {
+  .health-series-row:not([data-loose]):hover {
+    background: var(--surface-hover);
+  }
+}
+.health-series-folder {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 48px;
+  place-items: center;
+  color: var(--ink-3);
+}
+/* Three lines at most, which is as tall as the cover. */
+.health-series-kinds {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  line-height: 16px;
+}
+.health-series-kinds > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.health-series-kinds svg {
+  flex: none;
+}
+.health-series-kinds > [data-group='missing'] {
+  color: var(--danger-fg);
+}
+.health-series-kinds > :is([data-group='damaged'], [data-group='unreadable']) {
+  color: var(--warn);
+}
+.health-series-strip {
+  min-width: 0;
+}
+.health-strip {
+  display: block;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+/* A series is read the way the page is. */
+[dir='rtl'] .health-strip {
+  transform: scaleX(-1);
+}
+.health-strip path {
+  fill: var(--state);
+}
+.health-series-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.health-series-toggle {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+}
+.health-series-open {
+  padding: 4px 14px 16px 46px;
+}
+
+/* No room for five columns: what is wrong and the strip go under the name, the buttons under those. */
+@container (width < 52rem) {
+  .health-series-row {
+    grid-template-columns: max-content minmax(0, 1fr) max-content 30px;
+    row-gap: 8px;
+  }
+  .health-series-row > .health-series-actions {
+    grid-area: 1 / 3;
+  }
+  .health-series-row > .health-series-toggle {
+    grid-area: 1 / 4;
+  }
+  .health-series-row > :is(.health-series-kinds, .health-series-strip) {
+    grid-column: 2 / -1;
+  }
+  .health-series-strip:empty {
+    display: none;
+  }
+  .health-series-kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+  }
+}
+@container (width < 32rem) {
+  .health-series-row {
+    grid-template-columns: max-content minmax(0, 1fr) 30px;
+  }
+  .health-series-row > .health-series-toggle {
+    grid-area: 1 / 3;
+  }
+  .health-series-row > .health-series-actions {
+    grid-area: 4 / 2 / auto / -1;
+    justify-content: space-between;
+  }
+  .health-series-row:has(> .health-series-strip:empty) > .health-series-actions {
+    grid-row: 3;
+  }
+  .health-series-row[data-loose] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .health-series-row[data-loose] > .health-series-actions {
+    grid-area: 2 / 1;
+  }
+  .health-series-open {
+    padding-inline-start: 14px;
+  }
+}
+
+.health-map-hint {
+  margin: 0 0 8px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.health-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.5rem, 1fr));
+  gap: 4px;
+}
+.health-square {
+  position: relative;
+  min-width: 0;
+  height: 28px;
+  padding: 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--state);
+  color: var(--ink-hi);
+  font: inherit;
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.health-square[data-wide] {
+  grid-column: span 2;
+}
+/* The states differ without their colors too: stripes, a folded corner, a second edge, a dashed one. */
+.health-square[data-state='missing'] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--state) 0 5px,
+    color-mix(in srgb, var(--state) 78%, var(--ink-hi)) 5px 7px
+  );
+  color: var(--danger-on);
+}
+.health-square[data-state='damaged'] {
+  background: linear-gradient(225deg, var(--warn-on) 6px, var(--state) 6.5px);
+  color: var(--warn-on);
+}
+.health-square[data-state='twice'] {
+  box-shadow: inset 0 0 0 2px var(--state), inset 0 0 0 3px var(--surface);
+  color: var(--surface);
+}
+.health-square[data-state='other'] {
+  border: 1px dashed var(--ink-3);
+  background: color-mix(in srgb, var(--state) 22%, var(--surface));
+}
+.health-square[data-selected] {
+  box-shadow: 0 0 0 1px var(--surface), 0 0 0 3px var(--brand);
+  overflow: visible;
+}
+.health-square[aria-current] {
+  outline: 2px solid var(--ink-hi);
+  outline-offset: 1px;
+}
+.health-square:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* The keyboard brings a square clear of what lies over the page's edges. */
+.health-square {
+  scroll-margin-block: calc(var(--page-top-edge) + 1rem) calc(var(--page-bottom-edge, 0px) + var(--phone-bar-h, 0px) + 1rem);
+}
+.health-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.health-legend > li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.health-legend .health-square {
+  width: 18px;
+  height: 14px;
+  border-radius: var(--radius-2xs);
+  cursor: default;
+}
+@media (max-width: 47.9375em) {
+  .health-map {
+    grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+    gap: 6px;
+  }
+  .health-map > .health-square {
+    height: 44px;
+  }
+}
+
+/* A file's row is the button for its details, and the chevron says so. */
+.health-row-chevron {
+  display: block;
+  margin-inline-start: auto;
+  color: var(--ink-4);
+}
+[dir='rtl'] .health-row-chevron {
+  transform: scaleX(-1);
+}
+
+/* In the details of a file, which are 24rem wide. */
+.health-breaks {
+  overflow-wrap: anywhere;
+}
+.health-pane-copies {
+  margin-top: 10px;
+}
+.health-pane-copy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.health-pane-findings {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The words of the buttons start where the other lines do. */
+.health-pane-answers {
+  margin-inline-start: -8px;
+}
+.health-pane-hint {
+  margin-top: 4px;
+  color: var(--ink-3);
+}
+/* A page at the size of the window, which scrolls for a long strip. */
+.health-page-large {
+  max-height: 75dvh;
+}
+
+/* What a bulk action left out: a line for each reason, and the files behind a button. */
+.health-report-reasons {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+/* A whole series can come back. */
+.health-report-files {
+  max-height: 17rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActionIcon, Button, Group, Modal, Stack, Text, VisuallyHidden } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
-import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { ActionIcon, Button, Group, Text, VisuallyHidden } from '@mantine/core'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { IconArrowBackUp, IconKeyboard, IconPlus, IconX } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
@@ -30,8 +29,11 @@ import { twoColumns } from '../../lib/columns'
 import { formatList } from '../../format'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
 import { MODAL_SIZE } from '../ui/modalSizes'
-import { SettingsGroupTitle } from './SettingsGroupTitle'
+import { shortcutsSummary } from '../../pages/settings/readingSummaries'
+import { SettingRow } from './SettingRow'
+import { SettingsRows, SettingsRowsBlock } from './SettingsRow'
 import { Tooltip } from '../ui/Tooltip'
 
 const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key, i) => key === b[i])
@@ -51,7 +53,6 @@ export function KeyboardShortcutsSection() {
   const [recording, setRecording] = useState<ShortcutActionId | null>(null)
   const [status, setStatus] = useState('')
   const [open, setOpen] = useState(false)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
   // Until the saved set arrives nothing can be edited: an edit made over the defaults would save
   // them over whatever the user had.
   const loaded = Boolean(data)
@@ -153,23 +154,15 @@ export function KeyboardShortcutsSection() {
     setStatus(t`Every shortcut is back to its default keys`)
     commit(resolveBindings(undefined), 'first')
     setUndoFrom(previous)
-    const toast = (undoToast.current = notifications.show({
+    const toast = (undoToast.current = notifications.undo({
       autoClose: 8000,
-      withAction: true,
-      message: (
-        <Group gap="xs" wrap="wrap">
-          <Text size="sm">{now`Every shortcut is back to its default keys.`}</Text>
-          <Button
-            size="xs"
-            variant="subtle"
-            onClick={() => undoReset(previous)}
-          >
-            {now`Undo`}
-          </Button>
-        </Group>
-      ),
-      onClose: () => {
-        if (undoToast.current !== toast) return
+      name: now`Keyboard shortcuts`,
+      icon: IconKeyboard,
+      did: now`Every shortcut is back to its default keys`,
+      onUndo: () => undoReset(previous),
+      // After it times out, the footer goes on offering it.
+      onKeep: (by) => {
+        if (by !== 'closed' || undoToast.current !== toast) return
         undoToast.current = null
         setUndoFrom(null)
       },
@@ -286,69 +279,46 @@ export function KeyboardShortcutsSection() {
   )
 
   return (
-    <SettingsSection
-      id="keyboard-shortcuts"
-      title={<Trans>Keyboard shortcuts</Trans>}
-      actions={
-        changed &&
-        loaded && (
-          <Button size="xs" variant="subtle" onClick={resetAll}>
-            <Trans>Reset all</Trans>
-          </Button>
-        )
-      }
-    >
+    <SettingsSection id="keyboard-shortcuts" title={<Trans>Keyboard shortcuts</Trans>} panelProps={{ p: 0 }}>
       {!open && (
         <VisuallyHidden role="status" aria-live="polite">
           {status}
         </VisuallyHidden>
       )}
       {isError && !data ? (
-        <Group gap="sm" justify="space-between">
-          <Text size="sm" c="var(--danger-fg)">
-            <Trans>Couldn't load your shortcuts.</Trans>
-          </Text>
-          <Button size="xs" variant="default" loading={isFetching} onClick={() => void refetch()}>
-            <Trans>Try again</Trans>
-          </Button>
-        </Group>
+        <SettingsRowsBlock>
+          <Group gap="sm" justify="space-between">
+            <Text size="sm" c="var(--danger-fg)">
+              <Trans>Couldn't load your shortcuts.</Trans>
+            </Text>
+            <Button size="xs" variant="default" loading={isFetching} onClick={() => void refetch()}>
+              <Trans>Try again</Trans>
+            </Button>
+          </Group>
+        </SettingsRowsBlock>
       ) : (
-        <Group justify="space-between" wrap="wrap" gap="md">
-          <Stack gap={2} className="settings-summary">
-            <SettingsGroupTitle>
-              {customised.length === 0 ? (
-                <Trans>Every key is the default</Trans>
-              ) : (
-                <Plural
-                  value={customised.length}
-                  one="# action has keys of your own"
-                  other="# actions have keys of your own"
-                />
-              )}
-            </SettingsGroupTitle>
-            {customised.length > 0 && customised.length <= 3 && (
-              <Text size="sm" c="var(--ink-3)">
-                {formatList(customised.map((action) => i18n._(action.label)))}
-              </Text>
-            )}
-          </Stack>
-          <Button
-            variant="default"
-            leftSection={<IconKeyboard size={16} />}
+        <SettingsRows>
+          <SettingRow
+            icon={IconKeyboard}
+            label={t`Keyboard shortcuts`}
+            hint={
+              customised.length > 0 && customised.length <= 3
+                ? formatList(customised.map((action) => i18n._(action.label)))
+                : undefined
+            }
             disabled={!loaded}
-            onClick={() => setOpen(true)}
-            style={{ flexShrink: 0 }}
-          >
-            <Trans>Edit shortcuts</Trans>
-          </Button>
-        </Group>
+            value={loaded && shortcutsSummary(customised.length)}
+            onOpen={() => setOpen(true)}
+          />
+        </SettingsRows>
       )}
 
       <Modal
         opened={open}
         onClose={close}
         size={MODAL_SIZE.xwide}
-        fullScreen={phone}
+        // Every change saves at once.
+        dirty={false}
         // While a key is being recorded, Esc cancels the recording rather than closing the list.
         closeOnEscape={recording === null}
         title={<ModalHeading title={t`Keyboard shortcuts`} />}

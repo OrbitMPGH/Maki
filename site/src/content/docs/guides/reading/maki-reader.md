@@ -10,7 +10,8 @@ notes on pages, see [Chapter notes](/Maki/guides/reading/chapter-notes/).
 
 ![Reader quick settings panel with the Auto (Manga) profile chip and Incognito at the top, Single, Double and Continuous layouts, direction, page fit, brightness and four colour filters, and rows for Wide pages, Page look, Enhance, Chapters and While reading](../../../../assets/ui/reader/settings-panel.webp)
 
-The gear in the bottom bar opens the quick settings panel. At the top sit the reading profile in use
+The gear in the bottom bar opens the quick settings panel. On a phone or in a narrow window it is
+**View** in the bottom bar, a sheet that also holds zoom and full screen. At the top sit the reading profile in use
 and **Incognito**. Under them are the settings you change while reading: the layout, direction, page
 fit, a brightness slider and four colour filters (none, gray, sepia, invert), each shown on the page
 you are on. The rows under them show their
@@ -21,7 +22,7 @@ current value and open a page of their own:
   of the page's edge and eases between pages) and **Crop borders**.
 - **Enhance**, see below. **Method** is a row that opens a list of the methods on this device and on
   the server, each with a line on what it does or why it cannot be picked yet.
-- **Chapters**: showing the chapter name when a new chapter opens, auto-advance to the next chapter,
+- **Chapters**: showing the chapter name when a new chapter opens, going on to the next chapter,
   **Skip recaps**, **Hide credit pages** and scrolling webtoon chapters.
 - **While reading**: tap zones, the page number, **Notes beside the page**, **Progress rail**,
   **Adaptive scrolling** (Continuous only) and **Keep the screen awake**.
@@ -34,7 +35,8 @@ first one, and `Esc` there closes the panel.
 The layout setting picks the mode:
 
 - **Single page** (`1`)
-- **Double page** (`2`), two pages side by side
+- **Double page** (`2`), two pages side by side. If the pairs are off, **Shift page pairs by one** (`S`)
+  moves them, and the reader remembers it for that chapter on the device.
 - **Continuous** (`3`), one scrolling strip that suits webtoons
 
 Other settings:
@@ -56,14 +58,21 @@ In the Single and Double layouts you can also:
 - **Pinch to zoom** around the point between your fingers. Ctrl and the scroll wheel, or a trackpad
   pinch, zoom the same way. While zoomed, drag with a finger or the mouse to move around the page.
   Double-tap zooms in on the spot you tapped.
-- **Swipe** sideways to turn the page, following the reading direction. Mostly vertical drags are
-  ignored, and a zoomed page pans instead.
+- **Swipe** sideways to turn the page, following the reading direction. The page moves with your
+  finger, with the next one beside it, and goes back when you let go early. Dragging with the mouse
+  does the same. Mostly vertical drags are ignored, and a zoomed page pans instead.
 - **Turn pages with the scroll wheel.** A page taller than the screen scrolls first, then turns from
   the bottom, and scrolling up from the top goes back. A trackpad swipe turns one page at most.
 
 The mouse cursor hides after a couple of seconds at rest over the page.
 
 ## Continuous mode
+
+With auto-advance on, the next chapter follows below the last page. A line between the two names it
+and says how many pages are below. The title, the page number, notes and bookmarks go with the page
+in the middle of the screen, and a chapter counts as read once its last page has left the middle.
+Scroll back up and you are in the chapter before again. The end screen comes instead when chapters in
+between are missing.
 
 With tap zones on, a tap on the bottom third of the screen moves the strip down most of a screen,
 and a tap on the top third moves it back. A strip of what you just read stays at the top so you keep
@@ -100,8 +109,10 @@ the whole library in the background under **Settings → Library → Credit page
 
 ## End of a chapter
 
-At the end of a chapter, keep scrolling (or pull, on touch) to open the next one. The prompt names
-the chapter and fills a ring as you pull. With auto-advance off, the end screen shows instead:
+In Continuous the next chapter follows below, see above. Where it can't, because you are half way
+through it or it opens in another layout, keep scrolling (or pull, on touch) to open it. The prompt
+names the chapter and fills a ring as you pull. The page you were on stays until the next chapter can
+show its own. With auto-advance off, the end screen shows instead:
 
 - About how much reading time is left in the series at your pace. Hover the page counter while you
   read for the same figure plus the rest of the chapter.
@@ -118,6 +129,14 @@ the chapter and fills a ring as you pull. With auto-advance off, the end screen 
 ![End of chapter screen for the last chapter on disk of Frieren, showing the read progress, the time left in the series, a line about wanted chapters, and Back to series, Stay here and Add a note](../../../../assets/ui/reader/chapter-end.webp)
 
 ![End of chapter screen for Frieren Ch. 63 warning that chapter 64 isn't downloaded, so reading on skips it, with Read Ch. 65, Back to series and Stay here](../../../../assets/ui/reader/missing-chapter.webp)
+
+## Chapter list
+
+Press `L`, or the series name in the top bar, for the list of chapters. On a phone it is **Chapters**
+in the bottom bar. It follows the sorting you picked on the series page and marks what you have read,
+the page you are on, and what is on its way. Type a number or a title to find a chapter, and choose
+one to go there. A chapter you don't have yet can be
+downloaded from its row.
 
 ## Page bar
 
@@ -174,24 +193,25 @@ list, which opens **Settings → Reading → Keyboard shortcuts**.
 | --- | --- |
 | `→` | Next page. Reversed when reading right to left. |
 | `←` | Previous page. Reversed when reading right to left. |
-| `Space` | Next page. In Continuous, down a screen. |
-| `Shift` + `Space` | Previous page. In Continuous, up a screen. |
-| `Page Down` / `Page Up` | In Continuous, down or up a screen |
+| `Space` / `Page Down` | Down a tall page, then the next page. In Continuous, down a screen. |
+| `Shift` + `Space` / `Page Up` | Up a tall page, then the previous page. In Continuous, up a screen. |
 | `A` | Auto-scroll on or off, in Continuous |
 | `[` / `]` | Auto-scroll slower / faster |
 | `Home` / `End` | First page / last page |
 | `1`, `2`, `3` | Single page, double page, continuous |
 | `D` | Switch reading direction |
+| `S` | Shift page pairs by one, in double page |
 | `C` | Crop borders on or off |
 | `E` | Enhance on Always, or back to what you had |
 | `+` (or `=`) / `-` | Zoom in / zoom out |
 | `0` | Reset zoom |
 | `F` | Full screen |
+| `L` | Chapter list |
 | `T` | Page thumbnails |
 | `B` | Bookmark this page |
 | `,` or `<` / `.` or `>` | Previous / next bookmark |
 | `H` (hold) | Show the original page while the key is held, if enhancement is on |
-| `Esc` | Back to the page you opened the chapter from, such as Home or the Library, or the series page after a reload or a link. Outside full screen only, since `Esc` leaves full screen first. |
+| `Esc` | Closes what is open first: full screen, a panel, the page strip, then the bars. After that, back to the page you opened the chapter from, such as Home or the Library, or the series page after a reload or a link. |
 | `?` | Show or hide the shortcut list |
 
 :::tip

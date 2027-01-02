@@ -1,8 +1,6 @@
-import { errorText } from '../api/errorText'
-import { Badge, Button, Group, Modal, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { Badge, Button, Group, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import { notifications } from '../lib/toast'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { t as now } from '@lingui/core/macro'
@@ -24,6 +22,8 @@ import { formatBytes } from '../format'
 import { SearchInput } from './ui/SearchInput'
 import { IconArrowUp } from '../lib/icons'
 import { EmptyState } from './ui/EmptyState'
+import { Modal } from './ui/Modal'
+import { ListError } from './ui/ListState'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Panel } from './ui/Panel'
@@ -43,6 +43,8 @@ function listText(parts: string[]): string {
     : parts.join(', ')
 }
 
+const FIRST_ANSWER_MS = 200
+
 export function ReleaseSearchModal({
   seriesId,
   opened,
@@ -52,18 +54,27 @@ export function ReleaseSearchModal({
   seriesId: number
   opened: boolean
   onClose: () => void
-  /** The series title first, then alt titles; each gets a button that puts it in the search box. */
+  /** The series title first, then alt titles; each gets a button that searches for it. */
   titles?: string[]
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const [input, setInput] = useState('')
   const [manualQuery, setManualQuery] = useState<string | undefined>(undefined)
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
-  const inputRef = useRef<HTMLInputElement>(null)
-  const { data, isFetching, error } = useReleaseSearch(seriesId, opened, manualQuery)
+  const { data, isFetching, error, refetch } = useReleaseSearch(seriesId, opened, manualQuery)
   const releases = data?.releases
   const grab = useGrabRelease()
+  // The answer that no indexer is set up is there at once, and its window is a small one. The window waits
+  // this long for it, so it never opens at one size and changes to the other.
+  const [held, setHeld] = useState(true)
+  useEffect(() => {
+    if (!opened) return setHeld(true)
+    const timer = window.setTimeout(() => setHeld(false), FIRST_ANSWER_MS)
+    return () => window.clearTimeout(timer)
+  }, [opened])
+  useEffect(() => {
+    if (opened && !isFetching) setHeld(false)
+  }, [opened, isFetching])
   const noIndexer = error instanceof ApiError && error.code === 'error.release.indexerNotConfigured'
   const resultCount = releases?.length ?? 0
   const sourceCount = new Set(releases?.map((r) => r.indexer)).size
@@ -85,22 +96,27 @@ export function ReleaseSearchModal({
     }
   }, [data])
 
-  const search = () => {
-    const q = input.trim()
-    if (q) {
-      setManualQuery(q)
-    }
+  const searchFor = (query: string) => {
+    const q = query.trim()
+    if (!q) return
+    // The same query again changes nothing to fetch, so after a failure it has to be asked for.
+    if (q === manualQuery && error) void refetch()
+    else setManualQuery(q)
   }
+  const search = () => searchFor(input)
 
-  // Sized to what it holds: a results table needs the width, a one-line answer doesn't.
-  const narrow = !isFetching && (error != null || (releases != null && releases.length === 0))
+  // The size of the window while it searched, which it keeps whatever the answer is.
+  const [waited, setWaited] = useState<number>()
+  const noteWaited = useCallback((table: HTMLDivElement | null) => {
+    if (table) setWaited(table.offsetHeight)
+  }, [])
 
   return (
     <Modal
-      opened={opened}
+      opened={opened && !held}
       onClose={onClose}
-      size={narrow ? MODAL_SIZE.default : MODAL_SIZE.xwide}
-      fullScreen={phone}
+      size={noIndexer ? MODAL_SIZE.default : MODAL_SIZE.xwide}
+      phone="full"
       title={
         <ModalHeading
           title={<Trans>Search releases</Trans>}
@@ -120,7 +136,6 @@ export function ReleaseSearchModal({
         <Stack gap="md">
           <Group gap="xs" wrap="nowrap">
             <SearchInput
-              ref={inputRef}
               style={{ flex: 1 }}
               aria-label={t`Search query`}
               placeholder={t`Search query`}
@@ -152,7 +167,7 @@ export function ReleaseSearchModal({
                   disabled={isFetching}
                   onClick={() => {
                     setInput(title)
-                    inputRef.current?.focus()
+                    searchFor(title)
                   }}
                 >
                   {title}
@@ -161,9 +176,17 @@ export function ReleaseSearchModal({
             </Group>
           )}
 
-          {isFetching && <TableSkeleton columns={6} rows={5} />}
+          {isFetching && (
+            <div ref={noteWaited}>
+              <TableSkeleton columns={6} rows={5} />
+            </div>
+          )}
 
-          {error && !isFetching && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
+          {error && !isFetching && (
+            <Stack justify="center" mih={waited}>
+              <ListError title={t`Couldn't search for releases`} error={error} onRetry={refetch} />
+            </Stack>
+          )}
 
           {data?.indexerFailed && !isFetching && (
             <ModalNote tone="warn">
@@ -172,12 +195,14 @@ export function ReleaseSearchModal({
           )}
 
           {releases && releases.length === 0 && !isFetching && (
-            <EmptyState
-              compact
-              mood="asleep"
-              title={t`No releases found`}
-              description={tried.length > 1 ? <Trans>Searched for {triedList}.</Trans> : undefined}
-            />
+            <Stack justify="center" mih={waited}>
+              <EmptyState
+                compact
+                mood="asleep"
+                title={t`No releases found`}
+                description={tried.length > 1 ? <Trans>Searched for {triedList}.</Trans> : undefined}
+              />
+            </Stack>
           )}
 
           {releases && releases.length > 0 && !isFetching && (
@@ -227,12 +252,12 @@ export function ReleaseSearchModal({
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Text size="sm" className="tnum">
+                            <Text size="sm" className="release-search-size">
                               {formatBytes(size)}
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Group gap={6} wrap="nowrap">
+                            <div className="release-search-pills">
                               {direct ? (
                                 <Tooltip label={t`Maki downloads it from the source itself, without seeders.`} maw={260}>
                                   <Text size="sm" component="span" c="var(--ink-2)" tabIndex={0}>
@@ -243,7 +268,7 @@ export function ReleaseSearchModal({
                                 <Text
                                   size="sm"
                                   component="span"
-                                  className="release-search-seeds tnum"
+                                  className="release-search-seeds"
                                   data-health={seedHealth(seeders, belowMinimum)}
                                 >
                                   <IconArrowUp size={16} aria-hidden />
@@ -265,7 +290,7 @@ export function ReleaseSearchModal({
                                   </Badge>
                                 </Tooltip>
                               )}
-                            </Group>
+                            </div>
                           </Table.Td>
                           <Table.Td>
                             {parsed && verdictKey && (
@@ -287,14 +312,14 @@ export function ReleaseSearchModal({
                                   </Stack>
                                 }
                               >
-                                <Group gap={4} wrap="nowrap">
+                                <div className="release-search-pills">
                                   <Badge size="sm" variant="light" color={QUALITY_TIER_COLOR[parsed.tier]}>
                                     {renderLabel(QUALITY_TIER_LABELS[parsed.tier])}
                                   </Badge>
                                   <Badge size="sm" variant="light" color={SPAN_VERDICT_COLOR[verdictKey]}>
                                     {renderLabel(SPAN_VERDICT_LABELS[verdictKey])}
                                   </Badge>
-                                </Group>
+                                </div>
                               </Tooltip>
                             )}
                           </Table.Td>

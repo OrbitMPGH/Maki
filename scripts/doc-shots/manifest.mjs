@@ -243,7 +243,7 @@ const SELECT_CHAPTERS = (rows) => [
   ...rows.map((nth) => ({ click: { css: 'main tbody tr td:nth-child(2)', nth }, settle: 300 })),
   SCROLL_TO_CHAPTERS,
 ]
-const CHAPTER_MENU = (item) => [{ click: { css: 'main button', text: 'More' } }, { waitFor: '.mantine-Menu-dropdown' }, { click: { css: '[role=menuitem]', text: item } }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }]
+const CHAPTER_MENU = (item) => [{ click: { css: '.selection-bar-more' } }, { waitFor: '.mantine-Menu-dropdown' }, { click: { css: '[role=menuitem]', text: item } }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }]
 const RENUMBER = {
   path: frierenChapters,
   steps: [
@@ -413,8 +413,20 @@ export const SHOTS = [
 
   // Health
   { name: 'health/running-now', path: '/health', capture: { rail: 'Running now' } },
-  { name: 'health/system-checks', path: '/health', capture: { rail: 'System checks' } },
-  { name: 'health/scheduled-jobs', path: '/health', capture: { rail: 'Scheduled jobs' } },
+  {
+    name: 'health/system-checks',
+    path: '/health',
+    rewrites: FAKE.CHECKS_FAILING,
+    steps: [{ click: { css: '[data-all-checks]' } }, { wait: 600 }, { click: { css: '.health-checks-action label', text: 'Show passing' } }, { eval: () => document.activeElement?.blur() }],
+    capture: { css: '.mantine-Modal-content' },
+    note: 'Faked failing checks',
+  },
+  {
+    name: 'health/scheduled-jobs',
+    path: '/health',
+    steps: [{ click: { css: '.section-header-action button', text: 'All', nth: 1 } }, { wait: 600 }],
+    capture: { css: '.mantine-Modal-content' },
+  },
   { name: 'health/image-cache', path: '/health', capture: { rail: 'Image cache and backups' } },
 
   // Library
@@ -486,7 +498,7 @@ export const SHOTS = [
   { name: 'discover/trending', path: '/discover', capture: { rail: 'Trending now' } },
   { name: 'discover/following', path: '/discover', capture: { rail: 'New from creators you follow' } },
   { name: 'discover/genre-wall', path: '/discover', capture: { css: '.discover-genre-wall' } },
-  { name: 'discover/show-more', path: '/discover', steps: [{ click: { text: 'Show more', tag: 'button, a' } }, { wait: 1200 }] },
+  { name: 'discover/show-more', path: '/discover', steps: [{ click: { text: 'Show all', tag: 'button, a' } }, { wait: 1200 }] },
   {
     name: 'discover/feedback-menu',
     path: '/discover',
@@ -504,7 +516,7 @@ export const SHOTS = [
     name: 'discover/hidden-everywhere',
     path: '/discover',
     rewrites: FAKE.HIDDEN_EVERYWHERE,
-    steps: [{ click: { text: 'Show more', tag: 'button, a' } }, { wait: 1200 }, { click: { label: 'More filter actions' } }, { waitFor: '[role=menu]' }, { click: 'Hidden everywhere' }, { wait: 1000 }],
+    steps: [{ click: { text: 'Show all', tag: 'button, a' } }, { wait: 1200 }, { click: { label: 'More filter actions' } }, { waitFor: '[role=menu]' }, { click: 'Hidden everywhere' }, { wait: 1000 }],
     capture: { css: '.mantine-Modal-content', last: true },
     pad: 0,
     note: 'Faked: two hidden genres and a tag',
@@ -512,17 +524,17 @@ export const SHOTS = [
 
   { name: 'activity/dropdown', path: '/home', rewrites: QUEUE_BUSY, steps: [{ click: { css: '[aria-label^="Activity"]' } }, { waitFor: '.mantine-Popover-dropdown' }], capture: { css: '.mantine-Popover-dropdown' }, note: 'Faked queue' },
   { name: 'activity/pause-panel', path: '/activity', steps: [{ click: 'Pause downloads' }, { waitFor: '.mantine-Popover-dropdown' }], capture: { css: '.mantine-Popover-dropdown' } },
-  { name: 'activity/history-run', path: '/activity', steps: [{ click: { css: '.history-run-head' } }], capture: { rail: 'History' } },
+  { name: 'activity/history-run', path: '/activity', steps: [{ click: { css: '.activity-history-table [aria-expanded]' } }], capture: { rail: 'History' } },
 
   { name: 'health/scan-menu', path: '/health', steps: [{ click: 'Scan files' }, { waitFor: '.mantine-Menu-dropdown' }], capture: { css: '.mantine-Menu-dropdown' } },
 
-  { name: 'settings/notification-editor', path: '/settings?s=notifications', viewport: { height: 1500 }, steps: [{ wait: 1500 }, { click: 'Add connection' }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
+  { name: 'settings/notification-editor', path: '/settings?s=notifications', viewport: { height: 1500 }, steps: [{ wait: 1500 }, { click: 'Add notification' }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
   { name: 'settings/user-editor', path: '/settings?s=users', viewport: { height: 1500 }, steps: [{ wait: 1500 }, { click: 'Add user' }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
   { name: 'settings/manage-sources', path: '/settings?s=sources', steps: [{ wait: 1500 }, { click: 'Manage sources' }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
   {
     name: 'settings/manage-sources-flaresolverr',
     path: '/settings?s=sources',
-    steps: [{ wait: 1500 }, { click: 'Manage sources' }, { waitFor: '.mantine-Modal-content' }, { type: 'Flame', into: '[aria-label="Search sources"]' }, { wait: 800 }],
+    steps: [{ wait: 1500 }, { click: 'Manage sources' }, { waitFor: '.mantine-Modal-content' }, { type: 'MangaFire', into: '[aria-label="Search sources"]' }, { wait: 800 }],
     capture: { css: '.mantine-Modal-content' },
     pad: 0,
   },
@@ -550,14 +562,14 @@ export const SHOTS = [
   { name: 'stats/range', path: '/stats', capture: { css: '.stats-range-group' } },
   { name: 'stats/reading', path: '/stats', capture: { css: '#stats-reading' } },
   { name: 'stats/progress', path: '/stats', capture: { css: '#stats-progress' } },
-  { name: 'stats/rewind', path: '/stats', steps: [{ click: 'Play Rewind' }, { waitFor: '.rewind-overlay' }, { wait: 2500 }] },
+  { name: 'stats/rewind', path: '/stats', steps: [{ click: 'Play Rewind' }, { waitFor: '.rewind-stage[data-open]' }, { wait: 1500 }] },
 
   { name: 'library/table', path: '/library?view=table&groupBy=status' },
   { name: 'library/filters', path: '/library', steps: [{ click: 'Filters' }, { waitFor: '.library-filter-root' }], capture: { css: '.library-filter-root' } },
   {
     name: 'library/select',
     path: '/library',
-    steps: [{ click: { label: 'Select' } }, { click: { css: '.library-card', nth: 0 } }, { click: { css: '.library-card', nth: 2 } }, { click: { css: '.library-card', nth: 3 } }, { wait: 600 }],
+    steps: [{ click: { css: '.page-header button', text: 'Select' } }, { click: { css: '.library-card .cover-card', nth: 0 } }, { click: { css: '.library-card .cover-card', nth: 2 } }, { click: { css: '.library-card .cover-card', nth: 3 } }, { wait: 600 }],
   },
 
   {
@@ -669,7 +681,7 @@ export const SHOTS = [
     name: 'settings/recycle-bin-window',
     path: '/settings?s=recycle-bin',
     rewrites: FAKE.RECYCLE_BIN,
-    steps: [{ wait: 1500 }, { click: 'Open recycle bin' }, { waitFor: '.mantine-Modal-content' }, { wait: 600 }],
+    steps: [{ wait: 1500 }, { click: { css: '#setting-recycle-bin button', text: 'Deleted files' } }, { waitFor: '.mantine-Modal-content' }, { wait: 600 }],
     capture: { css: '.mantine-Modal-content' },
     pad: 0,
     note: 'Faked bin contents',

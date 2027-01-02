@@ -1,8 +1,10 @@
+using Maki.Core;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Maki.Core.Http;
 using Maki.Core.Http.Proxy;
 using Maki.Sources.Common;
 
@@ -10,16 +12,25 @@ namespace Maki.Sources.MangaTube;
 
 /// <summary>The parsed body of a Manga-Tube response, kept as a string so both the challenge
 /// detector and the JSON caller can read it without consuming the content stream twice.</summary>
-internal readonly record struct MangaTubeResponse(HttpStatusCode Status, string? ContentType, string Body)
+internal readonly record struct MangaTubeResponse(
+    HttpStatusCode Status, string? ContentType, string Body, TimeSpan? RetryAfter = null)
 {
     public JsonElement AsJson()
     {
         return JsonRead.Parse(Body);
     }
 
-    /// <summary>Throws with the status attached, so RateLimitDetector sees a 429/503 even when the body is JSON.</summary>
+    /// <summary>
+    /// Throws for anything but a 2xx. A 503 is a rate limit here: the client leaves it to this class,
+    /// because the challenge page comes with one too.
+    /// </summary>
     public void EnsureSuccess(string path)
     {
+        if (Status == HttpStatusCode.ServiceUnavailable)
+        {
+            throw new RateLimitException($"Rate limited by manga-tube.me (HTTP 503) for {path}", RetryAfter);
+        }
+
         if ((int)Status is < 200 or > 299)
         {
             throw new HttpRequestException(
@@ -28,11 +39,11 @@ internal readonly record struct MangaTubeResponse(HttpStatusCode Status, string?
     }
 }
 
-internal readonly record struct MangaTubeChallenge(string Arg1, string Arg2, string Arg3, string Token);
+internal readonly record struct MangaTubeChallenge(string Token, int ZeroBits);
 
 /// <summary>
-/// Every request to manga-tube.me, API included, first answers with a home-grown arithmetic
-/// challenge (200 text/html, "Verifying the connection. Please wait...") unless it carries a
+/// Every request to manga-tube.me, API included, first answers with a home-grown proof-of-work
+/// challenge (503 text/html, "Verifying the connection. Please wait...") unless it carries a
 /// valid <c>__mtbpass</c> cookie. This holds that cookie behind a lock and re-solves once when a
 /// request comes back challenged, rather than relying on the DI-owned HttpClient's own state:
 /// IHttpClientFactory rotates primary handlers every couple of minutes, which would silently drop
@@ -101,8 +112,15 @@ internal sealed partial class MangaTubeSession(
         }
 
         using var response = await Client.SendAsync(request, ct);
+        return await ReadAsync(response, ct);
+    }
+
+    private static async Task<MangaTubeResponse> ReadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
         var body = await response.Content.ReadAsStringAsync(ct);
-        return new MangaTubeResponse(response.StatusCode, response.Content.Headers.ContentType?.MediaType, body);
+        var retryAfter = response.Headers.RetryAfter?.Delta
+            ?? (response.Headers.RetryAfter?.Date is { } date ? date - DateTimeOffset.UtcNow : null);
+        return new MangaTubeResponse(response.StatusCode, response.Content.Headers.ContentType?.MediaType, body, retryAfter);
     }
 
     // Matches both marker spellings the site (and the Keiyoushi interceptor it was reverse
@@ -126,12 +144,13 @@ internal sealed partial class MangaTubeSession(
             }
 
             var shell = await SendOnceAsync(HttpMethod.Get, "/", null, null, route, ct);
-            var challenge = ParseChallenge(shell.Body);
+            if (!IsChallenge(shell))
+            {
+                shell.EnsureSuccess("/");
+            }
 
-            // The page's own script waits ~1s before solving; matched here rather than fired
-            // immediately, since the site can tell the two timings apart.
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
-            var solution = Solve(challenge);
+            var challenge = ParseChallenge(shell.Body);
+            var nonce = await ProofOfWork.SolveAsync($"{challenge.Token}:", challenge.ZeroBits, ct);
 
             using var solveRequest = new HttpRequestMessage(HttpMethod.Post, "/");
             route.ApplyTo(solveRequest);
@@ -139,10 +158,7 @@ internal sealed partial class MangaTubeSession(
             content.Headers.ContentType = new MediaTypeHeaderValue("application/x-www-form-urlencoded");
             solveRequest.Content = content;
             solveRequest.Headers.TryAddWithoutValidation("x-challange-token", challenge.Token);
-            solveRequest.Headers.TryAddWithoutValidation("x-challange-arg1", challenge.Arg1);
-            solveRequest.Headers.TryAddWithoutValidation("x-challange-arg2", challenge.Arg2);
-            solveRequest.Headers.TryAddWithoutValidation("x-challange-arg3", challenge.Arg3);
-            solveRequest.Headers.TryAddWithoutValidation("x-challange-arg4", solution);
+            solveRequest.Headers.TryAddWithoutValidation("x-challange-nonce", nonce.ToString(CultureInfo.InvariantCulture));
 
             using var solveResponse = await Client.SendAsync(solveRequest, ct);
             var mtbpass = solveResponse.Headers.TryGetValues("Set-Cookie", out var setCookieValues)
@@ -150,6 +166,12 @@ internal sealed partial class MangaTubeSession(
                 : null;
             if (mtbpass is null)
             {
+                var refusal = await ReadAsync(solveResponse, ct);
+                if (!IsChallenge(refusal))
+                {
+                    refusal.EnsureSuccess("/");
+                }
+
                 throw new InvalidOperationException("Manga-Tube challenge solve did not return a __mtbpass cookie.");
             }
 
@@ -174,7 +196,7 @@ internal sealed partial class MangaTubeSession(
         var colon = value.IndexOf(':');
         var expiryPart = colon >= 0 ? value[..colon] : value;
         return long.TryParse(expiryPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out var epochMs)
-            ? DateTimeOffset.FromUnixTimeMilliseconds(epochMs)
+            ? UnixTime.FromMilliseconds(epochMs)
             : null;
     }
 
@@ -186,45 +208,11 @@ internal sealed partial class MangaTubeSession(
             throw new InvalidOperationException("Manga-Tube challenge marker not found in response.");
         }
 
-        using var doc = JsonDocument.Parse(match.Groups[1].Value);
-        var root = doc.RootElement;
-        var arg3 = root.GetProperty("arg3").GetString()
-            ?? throw new InvalidOperationException("Manga-Tube challenge is missing arg3.");
-        if (arg3 is not ("a" or "b" or "c" or "d"))
-        {
-            throw new InvalidOperationException($"Manga-Tube challenge has an unrecognized op '{arg3}'.");
-        }
-
+        var root = JsonRead.Parse(match.Groups[1].Value);
         return new MangaTubeChallenge(
-            root.GetProperty("arg1").GetString() ?? throw new InvalidOperationException("Manga-Tube challenge is missing arg1."),
-            root.GetProperty("arg2").GetString() ?? throw new InvalidOperationException("Manga-Tube challenge is missing arg2."),
-            arg3,
-            root.GetProperty("tk").GetString() ?? throw new InvalidOperationException("Manga-Tube challenge is missing tk."));
+            root.StringOrNull("tk") ?? throw new InvalidOperationException("Manga-Tube challenge is missing tk."),
+            root.Int32OrNull("d") ?? throw new InvalidOperationException("Manga-Tube challenge is missing d."));
     }
-
-    /// <summary>
-    /// arg1/arg2 are hex integers, arg3 picks the op, and the answer must be formatted exactly
-    /// as JavaScript's <c>Number.prototype.toString()</c> would: an integral result as a bare
-    /// integer, otherwise the shortest round-tripping decimal. <c>double.ToString("R")</c>
-    /// matches that at these magnitudes.
-    /// </summary>
-    internal static string Solve(MangaTubeChallenge challenge)
-    {
-        var a = Convert.ToInt64(challenge.Arg1, 16);
-        var b = Convert.ToInt64(challenge.Arg2, 16);
-        double result = challenge.Arg3 switch
-        {
-            "a" => (double)a / b,
-            "b" => (double)(a * b),
-            "c" => (double)(a - b),
-            "d" => (double)(a + b),
-            _ => throw new InvalidOperationException($"Manga-Tube challenge has an unrecognized op '{challenge.Arg3}'.")
-        };
-
-        return FormatNumber(result);
-    }
-
-    internal static string FormatNumber(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
     [GeneratedRegex(@"_challange\s*=\s*(\{[^;]*\})")]
     private static partial Regex ChallengeObjectPattern();

@@ -3,14 +3,20 @@
    Paths are relative to this file, so link it from wherever the mockup lives. Needs
    frontend/node_modules (run `npm ci` in frontend/ once). See docs/mockup-baseline.md.
 
-   Do not open theme.css to look up values: it is 16k lines (about 120k tokens). Use the tokens
+   Do not open theme.css to look up values: it is over 17k lines (about 120k tokens). Use the tokens
    through var(); their names are listed in docs/mockup-baseline.md. Only grep -n theme.css for the
    class names of the surface you are changing. */
 
 @import url('../../frontend/node_modules/@fontsource-variable/onest/index.css');
-@import url('../../frontend/node_modules/@fontsource-variable/bricolage-grotesque/index.css');
+@import url('../../frontend/src/fonts/bricolage-grotesque.css');
 @import url('../../design-system/preview.css');
 @import url('../../frontend/src/theme.css');
+@import url('../../frontend/src/styles/discover-cards.css');
+@import url('../../frontend/src/styles/reader.css');
+@import url('../../frontend/src/styles/reader-pages.css');
+@import url('../../frontend/src/styles/reader-strip.css');
+@import url('../../frontend/src/styles/reader-bars.css');
+@import url('../../frontend/src/styles/reader-end.css');
 
 /* Variables Mantine writes at runtime from theme.ts. theme.css and preview.css read them; outside
    the app nothing sets them, so they are pinned here to the same values. */
@@ -81,7 +87,7 @@
 
 /* The page column every standard page sits in. */
 .mk-page {
-  max-width: var(--content-wide, 72rem);
+  max-width: var(--content-wide, 100rem);
   margin: 0 auto;
   padding: var(--spacing-xl) var(--spacing-lg);
   display: flex;

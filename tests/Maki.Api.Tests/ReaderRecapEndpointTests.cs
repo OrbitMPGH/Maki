@@ -7,6 +7,7 @@ using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -157,7 +158,16 @@ public sealed class ReaderRecapEndpointTests : IDisposable
     private async Task<IActionResult> ToggleBookmarkAsync(int chapterId, int page)
     {
         using var db = _db.NewContext(1);
-        var controller = new ReaderController(
+        return await Controller(db).ToggleBookmark(chapterId, page, default);
+    }
+
+    private async Task<JsonElement> BookmarksAsync(int chapterId)
+    {
+        using var db = _db.NewContext(1);
+        return JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await Controller(db).Bookmarks(chapterId, default)).Value, Web);
+    }
+
+    private ReaderController Controller(MakiDbContext db) => new(
             new TestLocalizer(), db,
             new ReaderService(db, _archives, null!, null!, new ReadingSessionService(db), NullLogger<ReaderService>.Instance),
             null!, null!, null!, null!, null!, new AppPaths(_configDir),
@@ -165,8 +175,6 @@ public sealed class ReaderRecapEndpointTests : IDisposable
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
-        return await controller.ToggleBookmark(chapterId, page, default);
-    }
 
     [Theory]
     [InlineData(-1)]
@@ -180,6 +188,21 @@ public sealed class ReaderRecapEndpointTests : IDisposable
         Assert.IsNotType<OkObjectResult>(result);
         using var db = _db.NewContext(1);
         Assert.Empty(db.ReaderBookmarks.Where(b => b.ChapterId == chapter));
+    }
+
+    [Fact]
+    public async Task A_bookmark_past_a_shorter_copy_stands_on_the_last_page_and_can_be_removed_there()
+    {
+        var chapter = AddChapter(1, Art(6, 500), 100);
+        await ToggleBookmarkAsync(chapter, 4);
+        using (var zip = ZipFile.Open(Path.Combine(_root, "S", "c1.cbz"), ZipArchiveMode.Update))
+        {
+            zip.Entries.Skip(3).ToList().ForEach(e => e.Delete());
+        }
+
+        Assert.Equal(2, Assert.Single((await BookmarksAsync(chapter)).EnumerateArray()).GetProperty("pageIndex").GetInt32());
+        await ToggleBookmarkAsync(chapter, 2);
+        Assert.Empty((await BookmarksAsync(chapter)).EnumerateArray());
     }
 
     [Fact]

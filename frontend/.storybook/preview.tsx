@@ -1,25 +1,29 @@
 import type { Decorator, Preview } from '@storybook/react-vite'
 import { mswLoader } from 'msw-storybook-addon/csf3'
+import { delay, http } from 'msw'
 import { configure } from 'storybook/test'
 import { notifications } from '../src/lib/toast'
 import { reloadA11yPrefs } from '../src/lib/a11yPrefs'
+import { forgetAll } from '../src/lib/reflow'
 import { resetSeriesPageWidths } from '../src/pages/reader/pageWidth'
 import '@mantine/core/styles.css'
 import '../src/theme.css'
+import '../src/styles/discover-cards.css'
 import '../src/styles/activity.css'
 import '../src/styles/discover.css'
 import '../src/styles/hero-views.css'
+import '../src/styles/series-phone.css'
 import '../src/styles/home.css'
 import '../src/styles/library.css'
 import '../src/styles/scrobble.css'
 import '../src/styles/series.css'
-import '../src/styles/stats.css'
+import '../src/styles/stats'
 import '../src/styles/taste.css'
 import '../src/lib/tabIndicator'
 const isVitestBrowser = Boolean((globalThis as { __vitest_browser__?: boolean }).__vitest_browser__)
 if (!isVitestBrowser) {
   void import('@fontsource-variable/onest')
-  void import('@fontsource-variable/bricolage-grotesque/opsz.css')
+  void import('../src/fonts/bricolage-grotesque.css')
 }
 import { ACCENTS, BACKGROUNDS, DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../src/theme-context'
 import { loadFullLocale, SUPPORTED_LOCALES, type LocaleCode } from '../src/i18n'
@@ -76,7 +80,8 @@ if (navigator.webdriver) {
   configure({ asyncUtilTimeout: 5000 })
   const style = document.createElement('style')
   style.textContent =
-    '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}'
+    // The id outranks theme.css, which gives the fades their time back under reduced motion.
+    ':is(*,#still),:is(*,#still)::before,:is(*,#still)::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}'
   document.head.appendChild(style)
 }
 
@@ -99,6 +104,10 @@ function resetBrowserState() {
   reloadA11yPrefs()
   // Reader page widths are cached per seriesId in a module-level Map across isolate: false stories.
   resetSeriesPageWidths()
+  // An item a story took out still counts as leaving, and lib/slideTo.ts holds still for it.
+  forgetAll()
+  // The Needs you group opens by itself only at the top of the page.
+  window.scrollTo(0, 0)
   resetSettingsMockState()
   resetDiscoverMockState()
 }
@@ -123,6 +132,14 @@ const withProviders: Decorator = (Story, { globals, parameters }) => {
   )
 }
 
+// Mocked answers arrive within a millisecond. A toast shown from a `userEvent` click is drawn 4 ms later (the browser
+// holds back timers set from a chain of timers), so an answer that updates that toast has to come after it. With no
+// answer of their own, these leave the request to the next handler.
+const waitFirst = async () => {
+  await delay(10)
+}
+const slowWrites = [http.post('/api/*', waitFirst), http.put('/api/*', waitFirst), http.patch('/api/*', waitFirst), http.delete('/api/*', waitFirst)]
+
 const preview: Preview = {
   decorators: [withProviders],
   loaders: [
@@ -135,8 +152,8 @@ const preview: Preview = {
       // cannot be started again. Images never go through fetch; main.ts serves those.
       const swDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'serviceWorker')
       if (navigator.webdriver) {
-        // Under Vitest browser mode, intercept fetch/XHR in-page instead of funneling 20 workers
-        // through Service Worker IPC, then restore navigator.serviceWorker for PWA feature checks.
+        // Under the test runner, intercept fetch/XHR in-page instead of funneling every page through
+        // Service Worker IPC, then restore navigator.serviceWorker for PWA feature checks.
         delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker
       } else if ('serviceWorker' in navigator) {
         const sw = navigator.serviceWorker
@@ -187,6 +204,7 @@ const preview: Preview = {
     // Admin comes from the default `/auth/me` handler, so a `signedInAs` in `parameters.msw` still wins.
     if (parameters.auth === 'reader') msw.use(signedInAs(readerMe))
     else if (parameters.auth === 'signedOut') msw.use(signedInAs(null))
+    msw.use(...slowWrites)
   },
   async afterEach({ parameters }) {
     if (parameters.allowUnmocked || unmockedRequests.length === 0) return
@@ -236,8 +254,8 @@ const preview: Preview = {
       // 'todo' - show a11y violations in the test UI only
       // 'error' - fail CI on a11y violations
       // 'off' - skip a11y checks entirely
-      // Standalone `vitest run` (`VITEST_STORYBOOK === 'false'`) discards 'todo' reports after
-      // running axe-core on every story, so skip it there while keeping 'todo' in the Storybook UI.
+      // `test-storybook` and a standalone `vitest run` (`VITEST_STORYBOOK === 'false'`) discard 'todo'
+      // reports after running axe-core on every story, so skip it there and keep 'todo' in the Storybook UI.
       test: import.meta.env.VITEST_STORYBOOK === 'false' ? 'off' : 'todo',
     },
   },

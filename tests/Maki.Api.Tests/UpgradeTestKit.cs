@@ -232,9 +232,11 @@ internal sealed class UpgradeWorld : IDisposable
         Notifications, Inbox, new TestLocalizer(), new TestUserLocaleResolver(), TimeProvider.System,
         NullLogger<DownloadBatchNotifier>.Instance);
 
+    public UpgradeScanGate ScanGate { get; } = new();
+
     public UpgradeScanService Scanner(MakiDbContext db, DownloadBatchNotifier batches) => new(
         db, new UpgradeEvaluationService(db, TestQuality.Create(Registry)), Registry, Availability, Probes(), Queue,
-        batches, Settings, TimeProvider.System, NullLogger<UpgradeScanService>.Instance);
+        batches, Settings, TimeProvider.System, ScanGate, NullLogger<UpgradeScanService>.Instance);
 
     public ChapterDownloadProcessor Processor(MakiDbContext db, DownloadBatchNotifier batches, StatsEventService? stats = null) => new(
         db, Registry, Sources.Resolver(Registry, Availability),

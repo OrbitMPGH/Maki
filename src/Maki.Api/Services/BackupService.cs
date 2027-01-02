@@ -1,3 +1,4 @@
+using Maki.Core.Reading;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
@@ -168,8 +169,11 @@ public class BackupService(
 
     /// <summary>Write time of the newest backup zip of any kind, or <see cref="DateTime.MinValue"/> when there is none.</summary>
     public static DateTime NewestBackupUtc(AppPaths paths) =>
-        Directory.EnumerateFiles(paths.BackupDir, "*.zip").Select(File.GetLastWriteTimeUtc)
+        Zips(paths).Select(File.GetLastWriteTimeUtc)
             .DefaultIfEmpty(DateTime.MinValue).Max();
+
+    private static IEnumerable<string> Zips(AppPaths paths) =>
+        Directory.EnumerateFiles(paths.BackupDir, "*.zip").Where(f => !ComicFile.IsMacStub(f));
 
     public IReadOnlyList<BackupInfo> List()
     {
@@ -177,7 +181,7 @@ public class BackupService(
             return [];
 
         var list = new List<BackupInfo>();
-        foreach (var file in Directory.EnumerateFiles(paths.BackupDir, "*.zip"))
+        foreach (var file in Zips(paths))
         {
             var info = new FileInfo(file);
             list.Add(new BackupInfo(info.Name, info.Length, ReadManifest(file) ?? FallbackManifest(info)));
@@ -298,7 +302,16 @@ public class BackupService(
             if (dbEntry.Length > MaxExtractedDatabaseBytes)
                 throw Reject("error.system.backupTooLarge");
 
-            Directory.CreateDirectory(tempDir);
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.CreateDirectory(tempDir);
+            }
+            else
+            {
+                // The backup holds everyone's keys and password hashes, and waits here until the next start.
+                Directory.CreateDirectory(tempDir, ConfigFolderChecks.OwnerAndGroup);
+            }
+
             dbEntry.ExtractToFile(stagedDb, overwrite: true);
             archive.GetEntry(ConfigEntry)?.ExtractToFile(Path.Combine(tempDir, ConfigEntry), overwrite: true);
         }
@@ -448,19 +461,20 @@ public class BackupService(
     private void SwapIntoPending(string tempDir, string parent)
     {
         string? previous = null;
-        if (Directory.Exists(paths.RestorePendingDir))
-        {
-            previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
-            Directory.Move(paths.RestorePendingDir, previous);
-        }
-
         try
         {
+            if (Directory.Exists(paths.RestorePendingDir))
+            {
+                previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
+                Directory.Move(paths.RestorePendingDir, previous);
+            }
+
             Directory.Move(tempDir, paths.RestorePendingDir);
         }
         catch
         {
-            if (previous is not null)
+            // The first move can fail after it happened too (an NFS retransmit).
+            if (previous is not null && Directory.Exists(previous) && !Directory.Exists(paths.RestorePendingDir))
                 Directory.Move(previous, paths.RestorePendingDir);
             throw;
         }

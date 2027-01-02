@@ -2,6 +2,7 @@
 using System.Text;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.MangaPlus;
 
@@ -52,6 +53,7 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
     // Title.
     private const int TitleId = 1;
     private const int TitleName = 2;
+    private const int TitleAuthor = 3;
     private const int TitlePortraitImageUrl = 4;
     private const int TitleLanguage = 7;
 
@@ -65,6 +67,7 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
     // ChapterListGroup splits its chapters across three lists (first / mid / last), the middle
     // one being the paywalled stretch the site shows as locked.
     private static readonly int[] ChapterLists = [2, 3, 4];
+    private const int SubscriberChapterList = 3;
 
     // Chapter.
     private const int ChapterId = 2;
@@ -80,6 +83,7 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
     // SuccessResult.mangaViewer → MangaViewer.pages → Page.mangaPage.
     private const int SuccessMangaViewer = 10;
     private const int ViewerPages = 1;
+    private const int ViewerToken = 19;
     private const int PageMangaPage = 1;
     private const int MangaPageImageUrl = 1;
     private const int MangaPageEncryptionKey = 5;
@@ -127,7 +131,8 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
             title?.String(TitleName) ?? sourceSeriesId,
             $"{BaseUrl}/titles/{sourceSeriesId}",
             title?.String(TitlePortraitImageUrl),
-            WithLanguage(view?.String(DetailOverview), MangaPlusLanguages.Code(title?.Number(TitleLanguage))));
+            WithLanguage(view?.String(DetailOverview), MangaPlusLanguages.Code(title?.Number(TitleLanguage))),
+            Authors: SourceCredits.Of(SourceCredits.Split(title?.String(TitleAuthor))));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
@@ -176,7 +181,8 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
                         Title: string.IsNullOrWhiteSpace(subTitle) ? null : subTitle,
                         Language: language,
                         ReleaseDate: UnixTime(ch.Number(ChapterStartTimestamp)),
-                        Url: $"{BaseUrl}/viewer/{chapterId}"));
+                        Url: $"{BaseUrl}/viewer/{chapterId}",
+                        Locked: list == SubscriberChapterList));
                 }
             }
         }
@@ -198,24 +204,26 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
         try
         {
             data = await GetAsync(
-                "manga_viewer", ct,
+                "manga_viewer_v3", ct,
                 ("chapter_id", chapter.SourceChapterId),
                 ("split", "yes"),
                 ("img_quality", "super_high"));
         }
         catch (SourceErrorException ex) when (ex.Message.Contains(SubscriptionRequiredCode, StringComparison.Ordinal))
         {
-            // Listed, but only for subscribers. A 404 is what sends the download on to the next
-            // source rather than failing the chapter on this one.
-            throw new HttpRequestException(
-                $"mangaplus: chapter {chapter.SourceChapterId} needs a MANGA Plus subscription ({ex.Message})",
-                ex, System.Net.HttpStatusCode.NotFound);
+            // Listed, but only for subscribers. The download goes on to the next source, or waits.
+            throw new ChapterLockedException(
+                $"mangaplus: chapter {chapter.SourceChapterId} needs a MANGA Plus subscription ({ex.Message})");
         }
 
         var pages = new List<PageRequest>();
         var viewer = data?.Message(SuccessMangaViewer);
         if (viewer is not null)
         {
+            // The site's own reader sends the token with every page image; the CDN does not insist on it yet.
+            var headers = viewer.String(ViewerToken) is { Length: > 0 } token
+                ? new Dictionary<string, string> { ["Plus-Vw-Token"] = token }
+                : null;
             foreach (var page in viewer.Messages(ViewerPages))
             {
                 // banners / ads have no mangaPage
@@ -226,7 +234,7 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
                     continue;
                 }
 
-                pages.Add(new PageRequest(imageUrl, Headers: null, XorKeyHex: mangaPage!.String(MangaPageEncryptionKey)));
+                pages.Add(new PageRequest(imageUrl, headers, XorKeyHex: mangaPage!.String(MangaPageEncryptionKey)));
             }
         }
 
@@ -270,7 +278,7 @@ public class MangaPlusSource(IHttpClientFactory httpClientFactory) : ISource, IN
 
                 var entry = new SourceSeriesResult(
                     id, name, $"{BaseUrl}/titles/{id}", title.String(TitlePortraitImageUrl),
-                    WithLanguage(null, language), Language: language);
+                    WithLanguage(null, language), Author: title.String(TitleAuthor), Language: language);
 
                 (language == SourceLanguages.Default ? catalog : translated).Add(entry);
             }

@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
@@ -65,9 +66,10 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
             return NotFound();
         }
 
-        if (request.Label?.Trim() is { Length: > 0 } label && !string.Equals(label, tag.Label, StringComparison.OrdinalIgnoreCase))
+        if (request.Label?.Trim() is { Length: > 0 } label && !string.Equals(label, tag.Label, StringComparison.Ordinal))
         {
-            if (await db.Tags.AnyAsync(t => t.Label == label && t.Id != id, ct))
+            label = TagService.Normalize(label);
+            if (await tagService.OtherHasLabelAsync(id, label, ct))
             {
                 return this.Fail(localizer, "error.tags.labelExists", new { label });
             }
@@ -80,23 +82,46 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
             tag.Color = color;
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
+        {
+            // Another request took the label after the check.
+            return this.Fail(localizer, "error.tags.labelExists", new { label = tag.Label });
+        }
+
+        SeriesPageSharedCache.InvalidateTags();
         return Ok(new TagDto(tag.Id, tag.Label, tag.Color, await SeriesCount(tag.Id, ct)));
     }
 
-    /// <summary>Deletes the tag and unlinks it from every series (the join rows cascade).</summary>
+    /// <summary>
+    /// Deletes the tag and unlinks it from every series (the join rows cascade). Refused while it is the only
+    /// tag of a notification connection: one without tags covers every series, so the delete would widen it.
+    /// </summary>
     [Authorize(Policy = Policies.ManageTags)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
+        // Takes SQLite's write lock before the check, or two deletes at once could take both tags of a connection.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var tag = await db.Tags.FirstOrDefaultAsync(t => t.Id == id, ct);
         if (tag is null)
         {
             return NotFound();
         }
 
+        // Which connection is not said: only admins may see them, and managing tags takes less.
+        if (await db.Notifications.AnyAsync(n => n.Tags.Count == 1 && n.Tags.Any(t => t.TagId == id), ct))
+        {
+            return this.Fail(localizer, "error.tags.onlyTagOfNotification", new { label = tag.Label });
+        }
+
         db.Tags.Remove(tag);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        SeriesPageSharedCache.InvalidateTags();
         return NoContent();
     }
 
@@ -113,32 +138,30 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
         }
 
         var wanted = add.Concat(remove).Distinct().ToList();
-        var tags = await db.Tags.Where(t => wanted.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
-        if (tags.Count != wanted.Count)
+        if (await db.Tags.CountAsync(t => wanted.Contains(t.Id), ct) != wanted.Count)
         {
             return this.Fail(localizer, "error.tags.unknownTagIds");
         }
 
-        var series = await db.Series
-            .Include(s => s.UserTags)
-            .Where(s => request.SeriesIds.Contains(s.Id))
-            .ToListAsync(ct);
-
-        foreach (var s in series)
+        var updated = await TagService.SaveLinksAsync(db, async () =>
         {
-            foreach (var tagId in add)
+            var known = await db.Tags.Where(t => add.Contains(t.Id)).ToListAsync(ct);
+            var series = await db.Series
+                .Include(s => s.UserTags)
+                .Where(s => request.SeriesIds.Contains(s.Id))
+                .ToListAsync(ct);
+
+            foreach (var s in series)
             {
-                if (s.UserTags.All(t => t.Id != tagId))
-                {
-                    s.UserTags.Add(tags[tagId]);
-                }
+                s.UserTags.AddRange(known.Where(tag => s.UserTags.All(t => t.Id != tag.Id)).ToList());
+                s.UserTags.RemoveAll(t => remove.Contains(t.Id));
             }
 
-            s.UserTags.RemoveAll(t => remove.Contains(t.Id));
-        }
-
-        await db.SaveChangesAsync(ct);
-        return Ok(new { updated = series.Count });
+            await db.SaveChangesAsync(ct);
+            return series.Count;
+        });
+        SeriesPageSharedCache.InvalidateTags();
+        return Ok(new { updated });
     }
 
     private Task<int> SeriesCount(int tagId, CancellationToken ct) =>

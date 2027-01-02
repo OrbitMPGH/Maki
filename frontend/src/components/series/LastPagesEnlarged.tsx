@@ -11,76 +11,21 @@ import {
 import { Link } from 'react-router-dom'
 import { FocusTrap, Portal } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconArrowsMaximize, IconBook, IconChevronLeft, IconChevronRight, IconPhotoScan, IconX } from '../../lib/icons'
+import { IconBook, IconChevronLeft, IconChevronRight, IconPhotoScan, IconX } from '../../lib/icons'
 import { pageUrlNow, readerPageHref, type LastPagesDto } from '../../api/reader'
 import { serverChapterLabel } from '../../format'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs } from '../../lib/motion'
 import { pageScroller } from '../../lib/pageScroll'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useModalHistory } from '../../lib/useModalHistory'
 import { LastPagesWhere } from './LastPagesStrip'
 import { LastPagesStripScroll, lastPagesResumeHref } from './LastPagesWindow'
 
-const OPEN_MS = 300
-const CLOSE_MS = 230
-const EASE_OPEN = 'cubic-bezier(0.16, 1, 0.3, 1)'
-const EASE_CLOSE = 'cubic-bezier(0.32, 0.72, 0, 1)'
+export { EnlargeLastPagesChip, useLastPagesSurface } from './lastPagesSurface'
+
 /** Breathing room under the Here line in the taller enlarged strip view. */
 const ENLARGED_TAIL = 96
-
-/**
- * Shared reveal and enlarge state for a Last pages surface (series page or Home). Keeps mature
- * reveal per visit and resets both whenever the series changes.
- */
-export function useLastPagesSurface(seriesId: number, rating: string | null) {
-  const [revealedSeries, setRevealedSeries] = useState<number | null>(null)
-  const [enlargedSeries, setEnlargedSeries] = useState<number | null>(null)
-  const originRef = useRef<HTMLDivElement | null>(null)
-  const enlargeBtnRef = useRef<HTMLButtonElement>(null)
-
-  const revealed = rating === null || revealedSeries === seriesId
-  const enlarged = revealed && enlargedSeries === seriesId
-
-  const reveal = useCallback(() => setRevealedSeries(seriesId), [seriesId])
-  const openEnlarged = useCallback(() => setEnlargedSeries(seriesId), [seriesId])
-  const closeEnlarged = useCallback((refocus = true) => {
-    setEnlargedSeries(null)
-    if (refocus) requestAnimationFrame(() => enlargeBtnRef.current?.focus())
-  }, [])
-
-  return {
-    revealed,
-    enlarged,
-    originRef,
-    enlargeBtnRef,
-    reveal,
-    openEnlarged,
-    closeEnlarged,
-  }
-}
-
-/** Quiet header chip to open the enlarged Last pages view, matching Hide and Close beside it. */
-export function EnlargeLastPagesChip({
-  buttonRef,
-  onClick,
-}: {
-  buttonRef?: RefObject<HTMLButtonElement | null>
-  onClick: () => void
-}) {
-  const { t } = useLingui()
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className="m-chip quiet"
-      aria-label={t`Enlarge last pages`}
-      onClick={onClick}
-    >
-      <IconArrowsMaximize size={13} aria-hidden />
-      <Trans>Enlarge</Trans>
-    </button>
-  )
-}
 
 interface ElementKeyframe {
   transform: string
@@ -176,8 +121,7 @@ function animatePagedTiles(
     inner.style.transform = `translate3d(${-savedScroll}px, 0, 0)`
   }
 
-  const duration = direction === 'open' ? OPEN_MS : CLOSE_MS
-  const easing = direction === 'open' ? EASE_OPEN : EASE_CLOSE
+  const duration = pacedMs(direction === 'open' ? DUR.flight : DUR.slide)
   const fill: FillMode = direction === 'close' ? 'forwards' : 'none'
   const fullFrame: Keyframe = {
     transform: 'translate3d(0, 0, 0) scale(1)',
@@ -194,7 +138,7 @@ function animatePagedTiles(
       direction === 'open'
         ? [{ transform: originFrame.transform, clipPath: originFrame.clipPath, opacity: originFrame.opacity }, fullFrame]
         : [fullFrame, { transform: originFrame.transform, clipPath: originFrame.clipPath, opacity: originFrame.opacity }]
-    animations.push(toTiles[i].animate(frames, { duration, easing, fill }))
+    animations.push(toTiles[i].animate(frames, { duration, easing: EASE_MOVE_CSS, fill }))
   }
 
   const cleanup = () => {
@@ -275,25 +219,20 @@ function LastPagesEnlargedDialog({
 
     const scrim = scrimRef.current
     const bar = barRef.current
+    const closeMs = pacedMs(DUR.slide)
 
     if (scrim) {
       animsRef.current.push(
         scrim.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: CLOSE_MS,
-          easing: 'ease-out',
+          duration: closeMs,
+          easing: EASE_MOVE_CSS,
           fill: 'forwards',
         }),
       )
     }
     if (bar) {
       animsRef.current.push(
-        bar.animate(
-          [
-            { opacity: 1, translate: '0 0' },
-            { opacity: 0, translate: '0 -6px' },
-          ],
-          { duration: 140, easing: 'ease-out', fill: 'forwards' },
-        ),
+        bar.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.fast), easing: EASE_MOVE_CSS, fill: 'forwards' }),
       )
     }
 
@@ -310,7 +249,7 @@ function LastPagesEnlargedDialog({
             { transform: 'translate3d(0, 0, 0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 10px)' },
             { transform: target.transform, clipPath: target.clipPath },
           ],
-          { duration: CLOSE_MS, easing: EASE_CLOSE, fill: 'forwards' },
+          { duration: closeMs, easing: EASE_MOVE_CSS, fill: 'forwards' },
         )
         animsRef.current.push(primaryAnim)
       }
@@ -320,9 +259,9 @@ function LastPagesEnlargedDialog({
       primaryAnim = stage.animate(
         [
           { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
-          { transform: 'translate3d(0, 12px, 0) scale(0.94)', opacity: 0 },
+          { transform: `scale(${MOVE.open})`, opacity: 0 },
         ],
-        { duration: CLOSE_MS, easing: EASE_CLOSE, fill: 'forwards' },
+        { duration: closeMs, easing: EASE_MOVE_CSS, fill: 'forwards' },
       )
       animsRef.current.push(primaryAnim)
     }
@@ -336,7 +275,7 @@ function LastPagesEnlargedDialog({
     }
     primaryAnim.onfinish = finish
     // Fallback only if the browser drops the animation finish callback.
-    closeTimer.current = window.setTimeout(finish, CLOSE_MS + 350)
+    closeTimer.current = window.setTimeout(finish, closeMs + 350)
   }, [cancelAnims, data.strip, onClose, originRef])
 
   useEffect(
@@ -366,19 +305,22 @@ function LastPagesEnlargedDialog({
 
     const scrim = scrimRef.current
     const bar = barRef.current
+    const openMs = pacedMs(DUR.flight)
 
     const running: Animation[] = []
     if (scrim) {
-      running.push(scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS, easing: 'ease-out' }))
+      running.push(scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: openMs, easing: EASE_MOVE_CSS }))
     }
     if (bar) {
       running.push(
         bar.animate(
           [
-            { opacity: 0, translate: '0 -8px' },
+            { opacity: 0, offset: 0, easing: EASE_MOVE_CSS },
+            { translate: `0 ${-MOVE.rise}px`, offset: 0, easing: EASE_CSS },
             { opacity: 1, translate: '0 0' },
           ],
-          { duration: 220, delay: 40, easing: EASE_OPEN, fill: 'backwards' },
+          // Once the pages have nearly landed.
+          { duration: pacedMs(DUR.medium), delay: openMs * 0.6, fill: 'backwards' },
         ),
       )
     }
@@ -403,7 +345,7 @@ function LastPagesEnlargedDialog({
             { transform: start.transform, clipPath: start.clipPath },
             { transform: 'translate3d(0, 0, 0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 10px)' },
           ],
-          { duration: OPEN_MS, easing: EASE_OPEN },
+          { duration: openMs, easing: EASE_MOVE_CSS },
         )
         running.push(primary)
       }
@@ -413,10 +355,10 @@ function LastPagesEnlargedDialog({
       running.push(
         stage.animate(
           [
-            { transform: 'translate3d(0, 12px, 0) scale(0.94)', opacity: 0 },
+            { transform: `scale(${MOVE.open})`, opacity: 0 },
             { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
           ],
-          { duration: OPEN_MS, easing: EASE_OPEN },
+          { duration: openMs, easing: EASE_MOVE_CSS },
         ),
       )
     }
@@ -534,7 +476,7 @@ function LastPagesEnlargedDialog({
         <div ref={barRef} className="lpe-bar">
           <span className="lpe-title">
             <IconPhotoScan size={16} aria-hidden />
-            <span className="lpe-where tnum">
+            <span className="lpe-where">
               <LastPagesWhere data={data} next={next} />
             </span>
           </span>
@@ -613,7 +555,7 @@ function LastPagesEnlargedDialog({
                           }}
                         />
                       )}
-                      <span className="pg-n tnum">{badge}</span>
+                      <span className="pg-n">{badge}</span>
                       <Link
                         to={readerPageHref(p.chapterId, p.page)}
                         className="lpe-page-open"

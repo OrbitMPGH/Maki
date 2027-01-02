@@ -8,7 +8,6 @@ using Quartz;
 
 namespace Maki.Api.Tests;
 
-[Collection(OneRunPerProcessCollection.Name)]
 public class UpgradeScanJobTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();
@@ -135,6 +134,6 @@ public class UpgradeScanJobTests : IDisposable
 
         Assert.Equal(UpgradeOptions.MarkerDate(UpgradeOptions.LocalNow(TimeProvider.System)),
             await _world.Settings.GetAsync(SettingKeys.UpgradesLastScanDate));
-        Assert.False(UpgradeScanService.IsRunning);
+        Assert.False(_world.ScanGate.IsRunning);
     }
 }

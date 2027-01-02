@@ -2,10 +2,10 @@ import { useCallback } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { CONTENT_RATING_LABELS as RATING_LABELS } from '../../api/hooks'
-import { TYPE_LABELS as BASE_TYPE_LABELS } from '../../components/CatalogueFilters'
+import { TYPE_LABELS as BASE_TYPE_LABELS } from '../../components/catalogueLabels'
 import { useLabel } from '../../i18n-context'
 
-export { GENRE_LABELS } from '../../components/CatalogueFilters'
+export { GENRE_LABELS } from '../../components/catalogueLabels'
 
 // Descriptors, rendered at the call site with `useLabel()`. A name with no entry here is data and
 // passes through as-is: `LABELS[name] ?? name`.

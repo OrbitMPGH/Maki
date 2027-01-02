@@ -117,11 +117,18 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             .AsNoTracking()
             .OwnedByScopeUser(db)
             .Where(p => p.SeriesId == seriesId && p.UnreadAt == null && !p.Watched && !p.BulkMarked)
-            .Select(p => new { p.ChapterId, p.PageIndex, p.PageOffset, p.Completed, p.UpdatedAt })
+            .Select(p => new { p.ChapterId, p.PageIndex, p.PageOffset, p.PageCount, p.Completed, p.CompletedAt, p.UpdatedAt })
             .ToListAsync(ct);
         if (rows.Count == 0)
         {
             return null;
+        }
+
+        if (await RereadPass.StartAsync(db, seriesId, ct) is { } reread)
+        {
+            rows = [.. rows.Select(p => RereadPass.IsPartRead(p.Completed, p.CompletedAt, p.PageIndex, p.PageCount, p.UpdatedAt, reread)
+                ? p with { Completed = false }
+                : p)];
         }
 
         var chapters = await db.Chapters
@@ -238,10 +245,11 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
         // Earlier chapters in reading order, one step per chapter number so other languages' copies
         // count as one chapter. A step takes its newest finished copy that can be read and stops the
         // walk when no copy qualifies.
-        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
+        var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, seriesId, ct);
+        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, byVolume);
         var anchorIndex = ordered.FindIndex(c => c.Id == anchorId);
         var walked = new HashSet<(decimal, int?)>();
-        if (ContinueReadingService.SlotOf(onDisk[anchorId].Number, onDisk[anchorId].Volume) is { } anchorSlot)
+        if (ContinueReadingService.SlotOf(onDisk[anchorId].Number, onDisk[anchorId].Volume, byVolume) is { } anchorSlot)
         {
             walked.Add(anchorSlot);
         }
@@ -249,7 +257,7 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
         for (var i = anchorIndex - 1; i >= 0 && pages.Count < take; i--)
         {
             var c = ordered[i];
-            var slot = ContinueReadingService.SlotOf(c.Number, c.Volume);
+            var slot = ContinueReadingService.SlotOf(c.Number, c.Volume, byVolume);
             if (slot is { } s && !walked.Add(s))
             {
                 continue;
@@ -257,7 +265,7 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
 
             var copies = slot is null
                 ? [c]
-                : ordered.Take(anchorIndex).Where(o => ContinueReadingService.SlotOf(o.Number, o.Volume) == slot).ToList();
+                : ordered.Take(anchorIndex).Where(o => ContinueReadingService.SlotOf(o.Number, o.Volume, byVolume) == slot).ToList();
             int? chosen = null;
             var chosenLength = 0;
             foreach (var copy in copies
@@ -340,14 +348,16 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             return null;
         }
 
+        // Read again: the map starts over with the count beside it.
+        var pass = await RereadPass.StartAsync(db, seriesId, ct);
         var completed = (await db.ChapterProgress
                 .AsNoTracking()
                 .OwnedByScopeUser(db)
-                .Where(p => p.SeriesId == seriesId && p.Completed && p.UnreadAt == null)
+                .Where(p => p.SeriesId == seriesId && p.Completed && p.UnreadAt == null && (pass == null || p.CompletedAt > pass))
                 .Select(p => p.ChapterId)
                 .ToListAsync(ct))
             .ToHashSet();
-        var unread = (await continueReading.NextForAsync(seriesId, ct))?.UnreadChapterIds ?? new HashSet<int>();
+        var unread = (await continueReading.NextForAsync(seriesId, ct, followPass: true))?.UnreadChapterIds ?? new HashSet<int>();
 
         var chapters = await db.Chapters
             .AsNoTracking()
@@ -355,18 +365,19 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot, OnDisk = c.ChapterFileId != null })
             .ToListAsync(ct);
 
-        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
+        var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, seriesId, ct);
+        var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, byVolume);
 
         // One cell per read chapter number, drawn from a copy on disk when there is one so the cell opens.
         var readCopy = ordered
-            .Where(c => completed.Contains(c.Id) && ContinueReadingService.SlotOf(c.Number, c.Volume) is not null)
-            .GroupBy(c => ContinueReadingService.SlotOf(c.Number, c.Volume)!.Value)
+            .Where(c => completed.Contains(c.Id) && ContinueReadingService.SlotOf(c.Number, c.Volume, byVolume) is not null)
+            .GroupBy(c => ContinueReadingService.SlotOf(c.Number, c.Volume, byVolume)!.Value)
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(c => c.OnDisk) ?? g.First()).Id);
         var cells = new List<ReadingMapCellDto>(ordered.Count);
         foreach (var c in ordered)
         {
             var read = completed.Contains(c.Id);
-            if (read && ContinueReadingService.SlotOf(c.Number, c.Volume) is { } slot && readCopy[slot] != c.Id)
+            if (read && ContinueReadingService.SlotOf(c.Number, c.Volume, byVolume) is { } slot && readCopy[slot] != c.Id)
             {
                 continue;
             }

@@ -32,33 +32,19 @@
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-sm);
-  padding: 0.6rem 0;
+  padding: 0.4rem 0;
 }
 .recycle-bin-group-toggle {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   flex: 1 1 auto;
   min-width: 0;
   border-radius: var(--radius-control);
-}
-.recycle-bin-group-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.recycle-bin-group-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .recycle-bin-chevron {
   display: flex;
   flex-shrink: 0;
   color: var(--ink-3);
   cursor: pointer;
-  transition: transform var(--dur-medium) var(--ease), color var(--dur-base) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move), color var(--dur-base) var(--ease-move);
 }
 .recycle-bin-group-head:has(.recycle-bin-group-toggle:hover) .recycle-bin-chevron,
 .recycle-bin-chevron:hover {
@@ -79,7 +65,7 @@
   grid-template-columns: minmax(0, 1fr) 5.5rem 6.5rem auto;
   align-items: center;
   gap: var(--mantine-spacing-md);
-  margin-inline-start: 40px;
+  margin-inline-start: 44px;
   padding: 0.55rem 0;
   border-top: 1px solid var(--line-soft);
 }
@@ -108,7 +94,7 @@
   .recycle-bin-group-actions {
     grid-row: 2;
     grid-column: 1 / -1;
-    margin-inline-start: 40px;
+    margin-inline-start: 42px;
   }
   .recycle-bin-row {
     grid-template-columns: auto auto 1fr;

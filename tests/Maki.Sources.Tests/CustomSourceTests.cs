@@ -56,6 +56,7 @@ public class CustomSourceTests
     {
         var series = await Source().GetSeriesAsync(SeriesId);
 
+        Assert.Equal(["Satou Shio"], series.Authors!);
         Assert.Equal("Thus, the Seasons Learn of Blue", series.Title);
         Assert.StartsWith("https://silentquill.net/img/og/thus-the-seasons-learn-of-blue.jpg", series.CoverUrl);
         Assert.StartsWith("Natsuki Sano is a high school boy", series.Description);
@@ -139,6 +140,27 @@ public class CustomSourceTests
         Assert.NotNull(pageRoute);
         Assert.NotEmpty(routes);
         Assert.All(routes, route => Assert.Equal(pageRoute, route));
+    }
+
+    [Fact]
+    public async Task Images_send_the_solved_browser_not_the_definitions()
+    {
+        var definition = SilentQuill();
+        definition = definition with
+        {
+            Headers = new Dictionary<string, string> { ["User-Agent"] = "Mine/1.0", ["Referer"] = "https://silentquill.net/reader" },
+        };
+        var source = new CustomSource(definition, new BindingRecorder(), new FakeHttpClientFactory([]), new SpacingGate(TimeSpan.Zero),
+            (host, referer, _) => host == "silentquill.net"
+                ? new Dictionary<string, string> { ["Referer"] = referer, ["Cookie"] = "cf_clearance=abc", ["User-Agent"] = "Solved/1.0" }
+                : new Dictionary<string, string> { ["Referer"] = referer });
+        var chapter = new SourceChapter("custom-silentquill", SeriesId, "thus-the-seasons-learn-of-blue-chapter-2",
+            "Ch. 2", 2, null, null, "en", null);
+
+        var headers = (await source.GetPagesAsync(chapter)).Pages[0].Headers!;
+
+        Assert.Equal(("Solved/1.0", "cf_clearance=abc", "https://silentquill.net/reader"),
+            (headers["User-Agent"], headers["Cookie"], headers["Referer"]));
     }
 
     [Fact]

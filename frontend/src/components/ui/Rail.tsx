@@ -7,19 +7,49 @@ import {
   useRef,
   useState,
   type HTMLAttributes,
+  type ReactNode,
 } from 'react'
-import { createPortal } from 'react-dom'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { afterPaint } from '../../lib/afterPaint'
 import { IconChevronLeft, IconChevronRight } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
+import { Reflow } from './Reflow'
 
 const RAIL_GAP = 14
-const HEADER_SEARCH_LIMIT = 8
+/** How long after its last scroll event a rail counts as having arrived. */
+const SETTLED_MS = 150
+
+export interface RailReach {
+  /** Cards are hidden before the first one in view, in reading order. */
+  back: boolean
+  /** Cards are hidden after the last one in view. */
+  on: boolean
+}
+
+/** What lies out of view on each side. A right-to-left scroller counts down from zero. */
+export function railReach(scrollLeft: number, max: number): RailReach & { backPx: number; onPx: number } {
+  const at = Math.abs(scrollLeft)
+  return {
+    back: at > 1 && max > 1,
+    on: max > 1 && at < max - 1,
+    backPx: Math.round(Math.min(at, Math.max(0, max))),
+    onPx: Math.round(Math.max(0, max - at)),
+  }
+}
+
+/** Where one press leads: a screenful of whole cards on, at least two, from `at`. */
+export function railStop(at: number, direction: -1 | 1, step: number, visible: number, max: number): number {
+  // About 85% of what shows, so the card the eye stopped at stays in view.
+  const cards = Math.max(2, Math.floor((visible * 0.85) / step))
+  const clamp = (px: number) => Math.min(max, Math.max(0, px))
+  const card = direction > 0 ? Math.floor((at + 2) / step) : Math.ceil((at - 2) / step)
+  const snapped = clamp((card + direction * cards) * step)
+  return Math.abs(snapped - at) < 2 ? clamp(at + direction * cards * step) : snapped
+}
 
 type RailMeasureEntry = {
   rail: HTMLDivElement
-  apply: (left: boolean, right: boolean) => void
+  apply: (reach: RailReach, middle: number) => void
   lastLeftPx: number
   lastRightPx: number
 }
@@ -31,6 +61,16 @@ const pendingRails = new Map<HTMLDivElement, RailMeasureEntry>()
 let cancelBatch: (() => void) | null = null
 let batchUrgent = false
 
+/** The middle of the covers, from the top of the box the arrows stand in. */
+function coverMiddle(rail: HTMLElement, first: Element | null): number {
+  const box = rail.parentElement
+  if (!first || !box) return 0
+  const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top
+  // offsetHeight, so a card lifted under the pointer doesn't move the arrows.
+  const cover = first.querySelector<HTMLElement>('.cover-poster') ?? (first as HTMLElement)
+  return Math.round(top + cover.offsetHeight / 2)
+}
+
 function flushRailBatch() {
   cancelBatch = null
   batchUrgent = false
@@ -41,8 +81,8 @@ function flushRailBatch() {
     entry: RailMeasureEntry
     leftPx: number
     rightPx: number
-    left: boolean
-    right: boolean
+    reach: RailReach
+    middle: number
   }> = []
 
   // Read phase: measure all rails while styles are clean.
@@ -52,19 +92,19 @@ function flushRailBatch() {
     const first = rail.firstElementChild
     if (first?.checkVisibility && !first.checkVisibility({ contentVisibilityAuto: true })) continue
     const max = rail.scrollWidth - rail.clientWidth
-    const scrollLeft = rail.scrollLeft
+    const { backPx, onPx, back, on } = railReach(rail.scrollLeft, max)
     measurements.push({
       entry,
-      leftPx: Math.round(Math.max(0, scrollLeft)),
-      rightPx: Math.round(Math.max(0, max - scrollLeft)),
-      left: scrollLeft > 1,
-      right: max > 1 && scrollLeft < max - 1,
+      leftPx: backPx,
+      rightPx: onPx,
+      reach: { back, on },
+      middle: back || on ? coverMiddle(rail, first) : 0,
     })
   }
 
   // Write phase: update CSS variables only when changed, then sync React arrow reach state.
   for (const m of measurements) {
-    const { entry, leftPx, rightPx, left, right } = m
+    const { entry, leftPx, rightPx, reach, middle } = m
     if (entry.lastLeftPx !== leftPx) {
       entry.lastLeftPx = leftPx
       entry.rail.style.setProperty('--rail-left', `${leftPx}px`)
@@ -73,7 +113,7 @@ function flushRailBatch() {
       entry.lastRightPx = rightPx
       entry.rail.style.setProperty('--rail-right', `${rightPx}px`)
     }
-    entry.apply(left, right)
+    entry.apply(reach, middle)
   }
 }
 
@@ -169,46 +209,39 @@ function observeRail(entry: RailMeasureEntry): () => void {
 }
 
 /**
- * The `.section-header` a rail belongs to: the nearest one before it among its siblings, looking
- * through single-child wrappers (Discover's ranked wrapper) and stopping at another rail. A rail
- * with no header of its own, such as a group inside a panel, finds none and gets no arrows.
- */
-function findHeader(rail: HTMLElement): HTMLElement | null {
-  let node: HTMLElement | null = rail
-  while (node) {
-    let sibling = node.previousElementSibling
-    for (let i = 0; sibling && i < HEADER_SEARCH_LIMIT; i++) {
-      if (sibling.classList.contains('section-header')) return sibling as HTMLElement
-      if (sibling.classList.contains('discover-rail') || sibling.querySelector('.discover-rail')) return null
-      sibling = sibling.previousElementSibling
-    }
-    const parent: HTMLElement | null = node.parentElement
-    if (!parent || parent.children.length !== 1) return null
-    node = parent
-  }
-  return null
-}
-
-/**
- * The scroller behind every horizontal rail. It fades its edges when it overflows, and puts a pair
- * of prev/next buttons into the slot at the right end of the rail's `SectionHeader`, found by
- * position so the pages that render a header and a rail side by side need no wiring.
+ * The scroller behind every horizontal rail. An edge with more behind it fades and carries a round
+ * button at the middle of the covers, shown while the pointer is over the rail or its heading, or the
+ * focus is inside. A rail that fits has neither, and a touch screen has no buttons.
  */
 export function Rail({
   engine,
   className,
   children,
+  end,
   ...rest
-}: HTMLAttributes<HTMLDivElement> & { engine?: boolean }) {
+}: HTMLAttributes<HTMLDivElement> & {
+  engine?: boolean
+  /** Stands after the last card, at a card's width, and slides with the cards. */
+  end?: ReactNode
+}) {
   const { t } = useLingui()
   const ref = useRef<HTMLDivElement>(null)
-  const [reach, setReach] = useState({ left: false, right: false })
-  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const backRef = useRef<HTMLButtonElement>(null)
+  const onRef = useRef<HTMLButtonElement>(null)
+  const [{ back, on, middle }, setReach] = useState({ back: false, on: false, middle: 0 })
+  // Where the running scroll leads, so quick presses add up instead of each starting from where the
+  // rail happens to be.
+  const aim = useRef<number | null>(null)
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
   const entryRef = useRef<RailMeasureEntry | null>(null)
+  // Read before the ends change: with no fade to wait for, a button that goes has lost its focus by
+  // the time the effect runs.
+  const focused = useRef<Element | null>(null)
   // `children` is a new array every render; the effects below only care when the set of cards changes.
   const childKeys = Children.toArray(children)
     .map((child) => (isValidElement(child) ? child.key : ''))
     .join('|')
+  const ends = Boolean(end)
 
   const getEntry = useCallback((rail: HTMLDivElement): RailMeasureEntry => {
     if (!entryRef.current || entryRef.current.rail !== rail) {
@@ -216,7 +249,13 @@ export function Rail({
         rail,
         lastLeftPx: -1,
         lastRightPx: -1,
-        apply: (left, right) => setReach((prev) => (prev.left === left && prev.right === right ? prev : { left, right })),
+        apply: (reach, middle) => {
+          setReach((prev) => {
+            if (prev.back === reach.back && prev.on === reach.on && prev.middle === middle) return prev
+            if (prev.back !== reach.back || prev.on !== reach.on) focused.current = document.activeElement
+            return { ...reach, middle }
+          })
+        },
       }
     }
     return entryRef.current
@@ -227,14 +266,11 @@ export function Rail({
     if (rail) enqueueRailMeasure(getEntry(rail), true)
   }, [getEntry])
 
-  // The header can mount after the rail, and a rail can be replaced under a stale slot, so the
-  // lookup repeats whenever the children change or the stored slot has left the document.
-  useLayoutEffect(() => {
-    const rail = ref.current
-    if (!rail) return
-    const found = findHeader(rail)?.querySelector<HTMLElement>('.section-header-arrows') ?? null
-    setSlot(found)
-  }, [childKeys, slot?.isConnected])
+  const settleSoon = useCallback(() => {
+    clearTimeout(settle.current)
+    settle.current = setTimeout(() => (aim.current = null), SETTLED_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(settle.current), [])
 
   // Offscreen rails are content-visibility: auto, so their scrollWidth is only real once they have
   // been laid out. Batch measurements through the shared read-then-write queue so multiple rails
@@ -244,35 +280,25 @@ export function Rail({
     if (!rail) return
     const entry = getEntry(rail)
     enqueueRailMeasure(entry, false)
-    rail.addEventListener('scroll', scheduleImmediate, { passive: true })
+    const onScroll = () => {
+      if (aim.current !== null) settleSoon()
+      scheduleImmediate()
+    }
+    // A hand on the rail takes it over from the button.
+    const takeOver = () => (aim.current = null)
+    rail.addEventListener('scroll', onScroll, { passive: true })
+    rail.addEventListener('wheel', takeOver, { passive: true })
+    rail.addEventListener('pointerdown', takeOver, { passive: true })
     rail.addEventListener('contentvisibilityautostatechange', scheduleImmediate)
     const unobserve = observeRail(entry)
     return () => {
-      rail.removeEventListener('scroll', scheduleImmediate)
+      rail.removeEventListener('scroll', onScroll)
+      rail.removeEventListener('wheel', takeOver)
+      rail.removeEventListener('pointerdown', takeOver)
       rail.removeEventListener('contentvisibilityautostatechange', scheduleImmediate)
       unobserve()
     }
-  }, [getEntry, scheduleImmediate, childKeys])
-
-  useEffect(() => {
-    const rail = ref.current
-    const header = slot?.closest<HTMLElement>('.section-header')
-    if (!rail || !slot || !header) return
-    const on = () => slot.setAttribute('data-hover', 'true')
-    const off = () => slot.removeAttribute('data-hover')
-    const targets = [rail, header]
-    for (const el of targets) {
-      el.addEventListener('pointerenter', on)
-      el.addEventListener('pointerleave', off)
-    }
-    return () => {
-      for (const el of targets) {
-        el.removeEventListener('pointerenter', on)
-        el.removeEventListener('pointerleave', off)
-      }
-      off()
-    }
-  }, [slot])
+  }, [getEntry, scheduleImmediate, settleSoon, childKeys, ends])
 
   const move = (direction: -1 | 1) => {
     const rail = ref.current
@@ -284,62 +310,72 @@ export function Rail({
     const gap = parseFloat(style.columnGap || style.gap) || RAIL_GAP
     const step =
       first && second
-        ? Math.max(1, second.getBoundingClientRect().left - first.getBoundingClientRect().left)
+        ? Math.max(1, Math.abs(second.getBoundingClientRect().left - first.getBoundingClientRect().left))
         : cardWidth + gap
-    // Advance ~85% of the visible rail width, snapped to whole card boundaries, minimum 2 cards.
-    const visibleWidth = rail.clientWidth
-    const targetCards = Math.max(2, Math.floor((visibleWidth * 0.85) / step))
-    const stride = targetCards * step
-    const maxScroll = Math.max(0, rail.scrollWidth - visibleWidth)
-    const currentCard =
-      direction > 0 ? Math.floor((rail.scrollLeft + 2) / step) : Math.ceil((rail.scrollLeft - 2) / step)
-    const snapped = Math.min(maxScroll, Math.max(0, (currentCard + direction * targetCards) * step))
-    const nextLeft =
-      Math.abs(snapped - rail.scrollLeft) < 2
-        ? Math.min(maxScroll, Math.max(0, rail.scrollLeft + direction * stride))
-        : snapped
-    rail.scrollTo({ left: nextLeft, behavior: scrollBehavior() })
+    const max = Math.max(0, rail.scrollWidth - rail.clientWidth)
+    const next = railStop(aim.current ?? Math.abs(rail.scrollLeft), direction, step, rail.clientWidth, max)
+    aim.current = next
+    settleSoon()
+    rail.scrollTo({ left: style.direction === 'rtl' ? -next : next, behavior: scrollBehavior() })
   }
 
-  const scrollable = reach.left || reach.right
+  // The button at an end that was just reached goes. The focus it held moves to the other one.
+  useLayoutEffect(() => {
+    const active = focused.current
+    focused.current = null
+    if (!active) return
+    if (!on && back && active === onRef.current) backRef.current?.focus({ preventScroll: true })
+    if (!back && on && active === backRef.current) onRef.current?.focus({ preventScroll: true })
+  }, [back, on])
+
+  const arrow = (direction: -1 | 1) => {
+    const off = direction < 0 ? !back : !on
+    const Icon = direction < 0 ? IconChevronLeft : IconChevronRight
+    return (
+      <button
+        ref={direction < 0 ? backRef : onRef}
+        type="button"
+        className="rail-arrow"
+        data-side={direction < 0 ? 'back' : 'on'}
+        data-off={off || undefined}
+        aria-hidden={off || undefined}
+        tabIndex={off ? -1 : undefined}
+        style={{ top: middle }}
+        aria-label={direction < 0 ? t`Scroll back` : t`Scroll forward`}
+        // A press on one that is on its way out still lands on it.
+        onFocus={off ? () => (direction < 0 ? onRef : backRef).current?.focus({ preventScroll: true }) : undefined}
+        onClick={() => move(direction)}
+      >
+        <Icon size={20} aria-hidden />
+      </button>
+    )
+  }
 
   return (
-    <>
+    <div className="rail">
+      {(back || on) && (
+        <>
+          {arrow(-1)}
+          {arrow(1)}
+        </>
+      )}
       <div
         ref={ref}
         className={className ? `discover-rail ${className}` : 'discover-rail'}
         data-engine={engine || undefined}
-        data-fade-start={reach.left || undefined}
-        data-fade-end={reach.right || undefined}
+        data-fade-start={back || undefined}
+        data-fade-end={on || undefined}
         {...rest}
       >
-        {children}
-      </div>
-      {slot &&
-        scrollable &&
-        createPortal(
-          <>
-            <button
-              type="button"
-              className="rail-arrow"
-              aria-label={t`Scroll back`}
-              disabled={!reach.left}
-              onClick={() => move(-1)}
-            >
-              <IconChevronLeft size={16} aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="rail-arrow"
-              aria-label={t`Scroll forward`}
-              disabled={!reach.right}
-              onClick={() => move(1)}
-            >
-              <IconChevronRight size={16} aria-hidden />
-            </button>
-          </>,
-          slot,
+        <Reflow within={ref} kind="card">
+          {children}
+        </Reflow>
+        {ends && (
+          <div className="discover-rail-item rail-end-item" data-reflow="rail:end">
+            {end}
+          </div>
         )}
-    </>
+      </div>
+    </div>
   )
 }

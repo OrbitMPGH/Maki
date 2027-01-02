@@ -1,4 +1,4 @@
-import '../../styles/reader.css'
+import '../../styles/reader'
 import type { ComponentProps } from 'react'
 import { Group, SegmentedControl, Slider, Stack, Switch } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'

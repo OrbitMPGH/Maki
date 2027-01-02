@@ -69,6 +69,8 @@ public class ManualImportServiceTests : IDisposable
         return (root.Id, series.Id);
     }
 
+    private readonly DropFolderState _dropFolder = new();
+
     private ManualImportService Service(MakiDbContext db, ICurrentUser? user = null, StringComparison? grant = null)
     {
         var scans = new KavitaScanService(
@@ -86,7 +88,33 @@ public class ManualImportServiceTests : IDisposable
             new UpgradeEvaluationService(db, TestQuality.Create(registry)), new RecordingInbox(),
             NullLogger<TorrentImportService>.Instance);
         return new ManualImportService(db, importer, user ?? new TestCurrentUser(1),
-            NullLogger<ManualImportService>.Instance) { GrantComparison = grant ?? LibraryPaths.PathComparison };
+            NullLogger<ManualImportService>.Instance, dropFolder: _dropFolder) { GrantComparison = grant ?? LibraryPaths.PathComparison };
+    }
+
+    [Fact]
+    public async Task A_move_import_leaves_a_zip_with_a_password_where_it_is()
+    {
+        var (_, seriesId) = Seed();
+        var locked = Path.Combine(_outside, "Vagabond 001.cbz");
+        WriteZip(locked);
+        var bytes = File.ReadAllBytes(locked);
+        for (var i = 0; i + 10 < bytes.Length; i++)
+        {
+            if (bytes[i] != 'P' || bytes[i + 1] != 'K') continue;
+            if (bytes[i + 2] == 3 && bytes[i + 3] == 4) bytes[i + 6] |= 1;
+            if (bytes[i + 2] == 1 && bytes[i + 3] == 2) bytes[i + 8] |= 1;
+        }
+
+        File.WriteAllBytes(locked, bytes);
+        await using var db = _db.NewContext();
+
+        var result = await Service(db).ImportAsync(
+            _outside, seriesId, TorrentImportMode.SkipExisting, null, ImportPlacement.Move, default);
+
+        Assert.False(result!.Applied && result.Imported > 0);
+        Assert.True(File.Exists(locked));
+        await using var check = _db.NewContext();
+        Assert.Empty(await check.ChapterFiles.ToListAsync());
     }
 
     [Fact]
@@ -179,6 +207,7 @@ public class ManualImportServiceTests : IDisposable
         Assert.True(result!.Applied, result.ErrorKey);
         Assert.Equal(2, result.Imported);
         Assert.Empty(Directory.GetFiles(_outside));
+        Assert.Contains(_outside, _dropFolder.ImportedByHand.Keys);
 
         await using var check = _db.NewContext();
         Assert.Equal(2, await check.Chapters.CountAsync(c => c.ChapterFileId != null));

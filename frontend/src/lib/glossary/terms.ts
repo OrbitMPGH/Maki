@@ -7,9 +7,12 @@ export interface GlossaryEntry {
   /** The term as shown in the card. Never translated: it is the word being explained. */
   term: string
   script: string | null
-  lang: GlossaryLanguage
+  /** The language the word comes from. Null for an English word, which shows no label. */
+  lang: GlossaryLanguage | null
   /** Lowercase spellings to match. A leading hyphen marks a name suffix such as `-kun`. */
   aliases: readonly string[]
+  /** English spellings of the same word, matched in tags only. */
+  tagAliases?: readonly string[]
   definition: MessageDescriptor
   pair?: string
   /** In synopses, only explained on a series carrying one of these tags. Tags always explain. */
@@ -18,6 +21,8 @@ export interface GlossaryEntry {
   explicit?: true
   /** Explained on tag chips only, never in synopses (the word is too common in English prose). */
   tagsOnly?: true
+  /** The only tags this is explained in, for a word that means something ordinary in others. */
+  onlyIn?: readonly string[]
   /** A proper noun, so synopses match it capitalised as well. */
   proper?: true
   /** In synopses, only matched when the next word is one of these. */
@@ -34,7 +39,7 @@ const MARTIAL = ['Wuxia', 'Xianxia', 'Murim', 'Cultivation', 'Martial Arts', 'Xu
  * Curated against the MangaBaka catalogue: every term appears in a tag name or in at least thirty
  * synopses as a plain lowercase word. Not shown at all in the Japanese, Korean or Chinese interface.
  */
-export const GLOSSARY: readonly GlossaryEntry[] = [
+export const LOANWORDS: readonly GlossaryEntry[] = [
   {
     term: 'Shounen',
     script: '少年',
@@ -477,6 +482,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     script: 'ロリ',
     lang: 'ja',
     aliases: ['loli', 'lolis'],
+    tagAliases: ['lolita'],
     definition: msg({
       message: `A girl character who looks very young.`,
       comment: `Glossary: what the manga term "Loli" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.`,
@@ -557,6 +563,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     script: 'パイズリ',
     lang: 'ja',
     aliases: ['paizuri'],
+    tagAliases: ['boobjob'],
     definition: msg({
       message: `A sex act using the breasts.`,
       comment: `Glossary: what the manga term "Paizuri" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.`,
@@ -1772,6 +1779,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
       comment: `Glossary: what the manga term "Go" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.`,
     }),
     tagsOnly: true,
+    onlyIn: ['Go'],
   },
   {
     term: 'Kanji',
@@ -1992,6 +2000,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     script: '素股',
     lang: 'ja',
     aliases: ['sumata'],
+    tagAliases: ['intercrural'],
     definition: msg({
       message: `Rubbing between the thighs as a substitute for penetration.`,
       comment: `Glossary: what the manga term "Sumata" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.`,

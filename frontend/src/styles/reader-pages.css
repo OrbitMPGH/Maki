@@ -1,0 +1,309 @@
+/* Single and Double, page fits, the held page and the chapter card. */
+/* Chapter-change flash (a .reader-card). Sits below the top bar, safe area included, so it doesn't
+   collide with the chrome when that happens to be up. It never takes a pointer event: a tap
+   through it is a page turn. */
+.reader-chapter-banner {
+  position: absolute;
+  top: calc(56px + var(--safe-top) + 12px);
+  z-index: 3;
+  --from: -1;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards,
+    mv-fade-out var(--dur-slow) var(--ease-move) calc(var(--dur-banner) - var(--dur-slow)) forwards;
+}
+/* It stays while the chapter loads. Without the attribute the fade out starts its wait, and the two
+   that brought the card in are not run again. */
+.reader-chapter-banner[data-opening] {
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
+
+.reader-page[data-reveal],
+.reader-region[data-reveal] {
+  position: relative;
+  z-index: 1;
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+}
+
+/* The last chapter's page, held over the next one until that can be drawn (heldPicture.tsx). */
+.reader-held {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: clip;
+  pointer-events: none;
+}
+.reader-held * {
+  animation: none !important;
+  transition: none !important;
+}
+/* The part of a Continuous strip that was on screen, its pages where they were. */
+.reader-held-strip {
+  position: absolute;
+  inset: 0;
+}
+.reader-held-strip > canvas {
+  position: absolute;
+}
+/* Over the page being left while the next chapter loads. It comes on slowly, so a chapter that opens
+   soon after hardly dims anything, and goes with the page. */
+.reader-opening-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-medium) var(--ease-move);
+}
+.reader-opening-veil[data-on] {
+  opacity: 1;
+  transition-duration: var(--dur-slow);
+}
+
+/* Single and Double pinch, pan and swipe in script (usePagedGestures), so the browser neither
+   scrolls nor zooms under them. Its own pinch zoom would scale the toolbar with the page. */
+.reader-surface[data-gestures] {
+  touch-action: none;
+}
+
+.reader-surface[data-gestures][data-zoomed] {
+  cursor: grab;
+}
+.reader-surface[data-gestures][data-panning] {
+  cursor: grabbing;
+}
+.reader-surface[data-swiping='true'] {
+  overflow-x: hidden;
+}
+.reader-surface[data-swiping] > .reader-paged {
+  will-change: translate;
+}
+
+.reader-paged {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  /* `safe` on both axes: a page wider or taller than the viewport (1:1 on a phone, or zoomed in)
+     is centred by overflowing equally in both directions, and the half that overflows towards the
+     scroll origin can never be scrolled back to. `safe` drops the centring in exactly that case
+     and pins the page to the start edge, which is the half you read first. */
+  align-items: safe center;
+  justify-content: safe center;
+  transform-origin: left top;
+}
+/* One spread. The one on screen is laid out by .reader-paged as if this box were not there. */
+.reader-leaf {
+  display: contents;
+}
+/* The one before or after it, dragged along by a finger (pageSwipe.ts gives it its place). It is laid
+   out like the one on screen, so nothing moves when it becomes that one. */
+.reader-leaf[data-beside] {
+  position: absolute;
+  width: 100%;
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  overflow: clip;
+  pointer-events: none;
+}
+.reader-leaf[data-wide] {
+  width: max-content;
+  min-width: 100%;
+}
+/* Two pages of a spread butt together with no seam: a gap reads as a rendering fault. */
+.reader-leaf[data-double='true'] .reader-page {
+  max-width: 50%;
+}
+
+.reader-page {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.reader-fit-width {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+/* dvh, not vh: on mobile browsers vh is the *large* viewport (address bar retracted), so a page
+   fitted to it is taller than what is actually on screen until the user scrolls the bar away. */
+.reader-fit-height {
+  max-height: 100dvh;
+  width: auto;
+  max-width: 100%;
+}
+.reader-fit-screen {
+  max-height: 100dvh;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+}
+.reader-fit-original {
+  max-width: none;
+}
+/* In paged mode fit height and fit screen fill the viewport, enlarging a page smaller than it the way
+   fit width does; max-height alone only ever shrank one. The width comes from the page's own ratio
+   (--reader-page-ratio, set by PagedView on the page or its RegionPage box), so the page never distorts. */
+.reader-paged .reader-fit-height,
+.reader-paged .reader-fit-screen,
+.reader-region:is([data-fit='height'], [data-fit='screen']) {
+  width: min(100%, 100dvh * var(--reader-page-ratio, 1000));
+  height: auto;
+  max-height: none;
+}
+
+/* A trimmed, split or turned page (PagedView's RegionPage). The canvas inside takes the fit
+   classes and gives the box its size; `clip` rather than `hidden` keeps this from becoming a scroll
+   container, whose flex min-width of 0 would let a 1:1 page shrink and cut its own edge off. */
+.reader-region {
+  position: relative;
+  overflow: clip;
+}
+.reader-region[data-fit='width'] {
+  width: 100%;
+}
+.reader-leaf[data-double='true'] .reader-region {
+  max-width: 50%;
+}
+.reader-leaf[data-double='true'] .reader-region .reader-page {
+  max-width: 100%;
+}
+.reader-region-frame {
+  position: absolute;
+  overflow: clip;
+}
+.reader-region-image {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* Enhance output (EnhancedPage). In a RegionPage it fills the region's frame; in the continuous
+   strip it is placed over its page image, which stays in the flow and keeps the strip's layout. */
+.reader-enhanced {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+}
+.reader-enhanced-overlay {
+  inset: auto;
+}
+/* An upscale landing on a page already on screen fades in over the original, which EnhancedPage
+   keeps painted underneath until the animation ends. */
+.reader-enhanced[data-fade],
+.reader-enhanced-server[data-fade] {
+  animation: mv-fade var(--dur-medium) var(--ease-move);
+}
+:root[data-reduce-motion] .reader-enhanced[data-fade],
+:root[data-reduce-motion] .reader-enhanced-server[data-fade] {
+  animation: none;
+}
+
+/* The reader's floating card, shared by the chapter banner and the next-chapter meter. Centred
+   with auto margins rather than left: 50%, which would cap its width at half the screen. Sized in
+   --rc, one design pixel that grows past 1280px wide so the card stays readable on a 4K screen
+   (1.35x at 2560, 1.8x at 3840). */
+.reader-card {
+  --rc: clamp(0.0625rem, 0.028rem + 0.035vw, 0.1125rem);
+  inset-inline: 16px;
+  z-index: var(--reader-overlay-z-index);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--rc) * 12);
+  width: fit-content;
+  max-width: min(calc(var(--rc) * 560), calc(100% - 32px));
+  margin-inline: auto;
+  padding: calc(var(--rc) * 10) calc(var(--rc) * 16) calc(var(--rc) * 10) calc(var(--rc) * 10);
+  border-radius: var(--radius-hero);
+  border: 1px solid var(--reader-border);
+  background: var(--reader-surface-2);
+  color: var(--reader-ink);
+  pointer-events: none;
+}
+.reader-card:not(:has(> .reader-banner-lead, > .reader-ring)) {
+  padding-inline-start: calc(var(--rc) * 14);
+}
+.reader-card-cover {
+  width: calc(var(--rc) * 40);
+  aspect-ratio: 2 / 3;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+  box-shadow: 0 0 0 1px var(--reader-border-strong);
+}
+/* The chapter card's cover. The spinner lies over it, so the card keeps its width once the chapter
+   is up. */
+.reader-banner-lead {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.reader-banner-lead:not([data-bare])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  background: rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.reader-chapter-banner[data-opening] .reader-banner-lead::after {
+  opacity: 1;
+}
+.reader-banner-spinner {
+  position: absolute;
+  z-index: 1;
+  width: calc(var(--rc) * 24);
+  height: calc(var(--rc) * 24);
+  color: var(--reader-ink);
+  animation: reader-enhance-spin var(--dur-spin) linear infinite;
+}
+.reader-banner-lead[data-bare] .reader-banner-spinner {
+  position: static;
+  color: var(--brand);
+}
+:root[data-reduce-motion] .reader-banner-spinner {
+  animation: none;
+}
+
+.reader-card-text {
+  display: grid;
+  gap: var(--rc);
+  min-width: 0;
+}
+.reader-card-eyebrow {
+  overflow: hidden;
+  font-size: max(var(--type-micro), calc(var(--rc) * 12));
+  font-weight: var(--fw-semibold);
+  color: var(--brand-fg-on-art);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-card-title {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: calc(var(--rc) * 19);
+  font-weight: var(--fw-bold);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-card-title[data-wrap] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.reader-card-meta {
+  font-size: max(var(--type-micro), calc(var(--rc) * 12));
+  color: var(--reader-ink-3);
+}

@@ -73,6 +73,9 @@ public enum InboxEventType
 
     /// <summary>The reader's Discover Weekly picks for a new week are ready. Off unless turned on.</summary>
     DiscoverWeekly = 29,
+
+    /// <summary>The reader's Rewind of the month, or of the year, that just ended can be played.</summary>
+    RewindReady = 30,
 }
 
 /// <summary>
@@ -83,6 +86,15 @@ public static class InboxEventTypes
 {
     /// <summary>The message key <see cref="InboxEventType.UpgradeRestoreFailed"/> rows are raised with.</summary>
     public const string UpgradeRestoreFailedKey = "inbox.upgrade.restoreFailed";
+
+    /// <summary>One chapter arrived; the row carries its id.</summary>
+    public const string ChapterDownloadedKey = "inbox.chapter.downloaded";
+
+    /// <summary>A run of one series' chapters arrived. The row names the series only.</summary>
+    public const string ChaptersDownloadedKey = "inbox.chapters.downloaded";
+
+    /// <summary>A finished Rewind. Its row names the most read series, or none.</summary>
+    public const string RewindKey = "inbox.rewind";
 
     public static readonly InboxEventType[] All = Enum.GetValues<InboxEventType>()
         .Where(t => t != InboxEventType.Unknown)
@@ -109,7 +121,7 @@ public static class InboxEventTypes
     /// </para>
     /// </summary>
     public static bool IsOperational(InboxEventType type) =>
-        type is InboxEventType.DownloadFailed or InboxEventType.UpgradeRestoreFailed;
+        type is InboxEventType.DownloadFailed or InboxEventType.UpgradeRestoreFailed or InboxEventType.HealthIssue;
 
     /// <summary>
     /// Events that are off unless the user turns them on. A finished source match already redraws

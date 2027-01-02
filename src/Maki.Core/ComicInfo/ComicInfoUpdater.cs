@@ -52,7 +52,7 @@ public static class ComicInfoUpdater
         if (Reading.ComicFile.IsPdf(cbzPath)) return false;
 
         string newXml;
-        using (var source = ZipFile.OpenRead(cbzPath))
+        using (var source = LegacyText.OpenZip(cbzPath))
         {
             var existingEntry = FindComicInfoEntry(source);
             ComicInfo? info = null;
@@ -64,8 +64,7 @@ public static class ComicInfoUpdater
                     entryStream, MaxComicInfoBytes, "comicinfo", existingEntry.Length);
                 if (bytes != null)
                 {
-                    using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-                    existingXml = reader.ReadToEnd();
+                    existingXml = LegacyText.Decode(bytes);
                     info = ComicInfoBuilder.Deserialize(new StringReader(existingXml));
                 }
             }
@@ -89,6 +88,21 @@ public static class ComicInfoUpdater
 
         RewriteArchive(cbzPath, newXml);
         return true;
+    }
+
+    /// <summary>The ComicInfo.xml of an archive, or null when it has none or one that cannot be read.</summary>
+    public static ComicInfo? Read(string cbzPath)
+    {
+        using var source = LegacyText.OpenZip(cbzPath);
+        if (FindComicInfoEntry(source) is not { } entry)
+        {
+            return null;
+        }
+
+        using var stream = entry.Open();
+        return PooledStreams.ReadAllBytesCapped(stream, MaxComicInfoBytes, "comicinfo", entry.Length) is { } bytes
+            ? ComicInfoBuilder.Deserialize(new StringReader(LegacyText.Decode(bytes)))
+            : null;
     }
 
     private static void Standardize(
@@ -118,7 +132,14 @@ public static class ComicInfoUpdater
         // File-level fields: prefer the linked chapter, then the parsed file name,
         // then whatever the file already declared.
         var number = chapter?.Number ?? parsed.Number;
-        if (number is decimal n)
+        if (chapter is { IsOneShot: true, Number: null } && !string.IsNullOrWhiteSpace(provenance?.Source))
+        {
+            // A download of Maki's own never has a number here, so one in the file or its name is from before
+            // the chapter turned out to be an extra.
+            number = null;
+            info.Number = null;
+        }
+        else if (number is decimal n)
         {
             info.Number = n.ToString("0.###", CultureInfo.InvariantCulture);
         }
@@ -189,10 +210,12 @@ public static class ComicInfoUpdater
     /// </summary>
     private static void RewriteArchive(string cbzPath, string comicInfoXml)
     {
-        var partialPath = cbzPath + ".partial";
+        var partialPath = FileNameSanitizer.PartialPath(cbzPath);
         try
         {
-            using (var source = ZipFile.OpenRead(cbzPath))
+            // One a killed run left: creating the archive refuses a name that is taken.
+            File.Delete(partialPath);
+            using (var source = LegacyText.OpenZip(cbzPath))
             using (var target = ZipFile.Open(partialPath, ZipArchiveMode.Create))
             {
                 var comicInfo = target.CreateEntry("ComicInfo.xml", CompressionLevel.Optimal);
@@ -230,7 +253,7 @@ public static class ComicInfoUpdater
                 }
             }
 
-            File.Move(partialPath, cbzPath, overwrite: true);
+            MoveOver(partialPath, cbzPath);
         }
         catch
         {
@@ -240,6 +263,27 @@ public static class ComicInfoUpdater
             }
 
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Windows refuses to replace a file somebody has open. A reader is done with a page in a moment, so a few
+    /// tries are worth it before the archive keeps its old ComicInfo.xml.
+    /// </summary>
+    private static void MoveOver(string partialPath, string cbzPath)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(partialPath, cbzPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 6 && OperatingSystem.IsWindows() &&
+                                       (ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 

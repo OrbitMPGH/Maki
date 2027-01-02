@@ -137,6 +137,8 @@ internal static class SevenZipProcess
 
         try
         {
+            // A process that already ended satisfies the wait whatever the token says.
+            linkedCts.Token.ThrowIfCancellationRequested();
             process.WaitForExitAsync(linkedCts.Token).GetAwaiter().GetResult();
         }
         catch (OperationCanceledException)

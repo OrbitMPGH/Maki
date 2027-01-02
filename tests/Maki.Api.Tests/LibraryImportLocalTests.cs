@@ -210,6 +210,13 @@ public class LibraryImportLocalTests : IDisposable
     [InlineData("Rating Pending", null)]
     public void Reads_the_comic_info_age_rating(string ageRating, string? contentRating)
     {
+        var prefixed = Maki.Core.Import.LocalSeriesMetadata.From("Series", new Maki.Core.ComicInfo.ComicInfo
+        {
+            Genre = "Demographic: Shounen, Tags: Romance, Content Rating: Safe, romance, Drama", Tags = "School, Time Travel",
+        });
+        Assert.Equal(["Shounen", "Romance", "Drama"], prefixed.Genres);
+        Assert.Equal(["School", "Time Travel"], prefixed.Tags);
+
         var metadata = Maki.Core.Import.LocalSeriesMetadata.From(
             "T", new Maki.Core.ComicInfo.ComicInfo { AgeRating = ageRating, Manga = "Yes" });
 

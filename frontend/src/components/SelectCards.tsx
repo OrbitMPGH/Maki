@@ -1,9 +1,12 @@
+import type { CSSProperties } from 'react'
 import { SimpleGrid, Text, UnstyledButton } from '@mantine/core'
 
 export interface SelectCardOption<T extends string> {
   value: T
   title: string
   subtitle: string
+  /** A colour token stem (`cr-safe`), worn while this tile is chosen or included. Default: the accent. */
+  tone?: string
 }
 
 /**
@@ -46,8 +49,14 @@ export function SelectCards<T extends string>({
             aria-pressed={active}
             data-active={active || undefined}
             data-included={inRange || undefined}
+            data-tone={o.tone}
+            style={
+              o.tone
+                ? ({ '--select-tone': `var(--${o.tone})`, '--select-tone-soft': `var(--${o.tone}-soft)` } as CSSProperties)
+                : undefined
+            }
           >
-            <Text size="sm" fw={active ? 700 : 600}>
+            <Text size="sm" fw={active ? 700 : 600} className="select-card-title">
               {o.title}
             </Text>
             <Text size="xs" c="var(--ink-3)" mt={2}>

@@ -103,13 +103,10 @@ public class UpgradeScanService(
     DownloadBatchNotifier batches,
     IAppSettings settings,
     TimeProvider time,
+    UpgradeScanGate gate,
     ILogger<UpgradeScanService> logger)
 {
     public const int SampleCount = 6;
-
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-
-    public static bool IsRunning => Gate.CurrentCount == 0;
 
     /// <summary>
     /// The pass over every series. Does nothing while <c>upgrades.enabled</c> is off unless
@@ -142,7 +139,7 @@ public class UpgradeScanService(
     private async Task<UpgradeScanResult> RunAsync(int? onlySeries, bool ignoreGlobalSwitch, CancellationToken ct,
         int? onlyChapter = null, int? userId = null)
     {
-        if (!await Gate.WaitAsync(0, ct))
+        if (!gate.TryEnter(ct))
         {
             throw new UpgradeScanBusyException();
         }
@@ -205,7 +202,7 @@ public class UpgradeScanService(
         }
         finally
         {
-            Gate.Release();
+            gate.Exit();
         }
     }
 

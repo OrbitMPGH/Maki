@@ -12,7 +12,7 @@ export interface FilterOption {
 
 /** Every filter the drawer edits, as the Library page keeps them. */
 export interface LibraryFilterValues {
-  status: string
+  status: string[]
   types: string[]
   contentRatings: string[]
   readingStatuses: string[]
@@ -93,7 +93,8 @@ export interface LibraryFilterPanelProps {
   activeCount: number
   onReset: () => void
   /** Closes the drawer and opens the tag manager. */
-  onManageTags: () => void
+  /** Absent for a user who may not edit tags. */
+  onManageTags?: () => void
 }
 
 export function nameOf(options: FilterOption[], value: string) {
@@ -257,12 +258,23 @@ export function useActiveFilterChips(
     if (value != null) chips.push({ key, label: value, onRemove })
   }
 
-  if (v.status !== 'all') chips.push({ key: 'status', label: nameOf(options.statuses, v.status), onRemove: () => set.status('all') })
-  for (const value of v.readingStatuses) {
+  // Both can read "Completed", so these two say which filter they belong to.
+  for (const status of v.status) {
+    const name = t`Status`
+    const value = nameOf(options.statuses, status)
     chips.push({
-      key: `reading:${value}`,
-      label: nameOf(options.readingStatuses, value),
-      onRemove: () => set.readingStatuses(v.readingStatuses.filter((x) => x !== value)),
+      key: `status:${status}`,
+      label: t`${name}: ${value}`,
+      onRemove: () => set.status(v.status.filter((x) => x !== status)),
+    })
+  }
+  for (const status of v.readingStatuses) {
+    const name = t`Reading status`
+    const value = nameOf(options.readingStatuses, status)
+    chips.push({
+      key: `reading:${status}`,
+      label: t`${name}: ${value}`,
+      onRemove: () => set.readingStatuses(v.readingStatuses.filter((x) => x !== status)),
     })
   }
   for (const value of v.types) {

@@ -77,13 +77,37 @@ internal class MdRelationshipAttributes
     [JsonPropertyName("fileName")]
     public string? FileName { get; set; }
 
-    /// <summary>Scanlation group's display name, present when the relationship is "scanlation_group".</summary>
+    /// <summary>Display name of a "scanlation_group", "author" or "artist" relationship.</summary>
     [JsonPropertyName("name")]
     public string? Name { get; set; }
+
+    /// <summary>The uploader's name, present when the relationship is "user".</summary>
+    [JsonPropertyName("username")]
+    public string? Username { get; set; }
 
     /// <summary>The group is the official publisher's account (Manga UP!, Comikey).</summary>
     [JsonPropertyName("official")]
     public bool Official { get; set; }
+}
+
+internal class MdCover
+{
+    [JsonPropertyName("attributes")]
+    public MdCoverAttributes Attributes { get; set; } = new();
+}
+
+internal class MdCoverAttributes
+{
+    /// <summary>"5" or "12.5"; null for a cover that belongs to no volume.</summary>
+    [JsonPropertyName("volume")]
+    public string? Volume { get; set; }
+
+    [JsonPropertyName("fileName")]
+    public string? FileName { get; set; }
+
+    /// <summary>The edition's language: "ja", "en", "pt-br".</summary>
+    [JsonPropertyName("locale")]
+    public string? Locale { get; set; }
 }
 
 internal class MdChapter
@@ -123,6 +147,12 @@ internal class MdChapterAttributes
 
     [JsonPropertyName("publishAt")]
     public DateTime? PublishAt { get; set; }
+
+    [JsonPropertyName("readableAt")]
+    public DateTime? ReadableAt { get; set; }
+
+    [JsonPropertyName("updatedAt")]
+    public DateTime? UpdatedAt { get; set; }
 }
 
 internal class MdAtHomeResponse

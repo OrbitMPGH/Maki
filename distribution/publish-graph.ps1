@@ -87,7 +87,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "ranker", "both", "all")]
+  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "ranker", "searchprofiles", "both", "all")]
   [string]$Graph = "both",
   [string]$ArtifactsDir = "",
   [long]$MinPairs = 0,
@@ -204,6 +204,17 @@ $profiles = @{
     PackTool   = "pack-ranker.cs"
     MinPairs   = 1000
     Notes      = "A small tree model that ranks Maki's personal recommendations from its channel scores, plus the page-share table built from that model's own pages for AniList reading lists, keyed by MangaBaka id. The model holds weights only: no reader, series list or per-user row. The page-share table is an aggregate, one share per series. Assets on this tag are replaced in place, so the download URL is stable."
+  }
+  searchprofiles = [pscustomobject]@{
+    Name       = "searchprofiles"
+    Label      = "Search profiles"
+    Tag        = "search-profiles-latest"
+    Fetcher    = "build-search-profiles.py"
+    WorkingDb  = ""
+    ExportDb   = "search-profiles.db"
+    PackOnly   = $true
+    MinPairs   = 10000
+    Notes      = "Structured English search profiles (premise, tone, character dynamics, reader appeal) plus Arctic-256 vectors, keyed by MangaBaka id, for Maki's descriptive and semantic search. Written by an AI model (Qwen4) from each series' public catalogue metadata; contains no user data. Assets on this tag are replaced in place, so the download URL is stable."
   }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"

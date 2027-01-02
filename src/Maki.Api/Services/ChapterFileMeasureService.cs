@@ -416,6 +416,15 @@ public class ChapterFileMeasureService(
             .Select(g => new { Path = g.Key, Count = g.Count() })
             .ToListAsync(ct);
 
-        return byRoot.Where(r => Directory.Exists(r.Path)).Sum(r => r.Count);
+        var pending = 0;
+        foreach (var root in byRoot)
+        {
+            if (await RootAvailability.IsOnlineAsync(root.Path, holdsFiles: true, ct))
+            {
+                pending += root.Count;
+            }
+        }
+
+        return pending;
     }
 }

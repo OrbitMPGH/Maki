@@ -57,10 +57,23 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
         }
     }
 
+    private sealed class StubDescriber(DescriptiveSearchOutcome outcome) : DescriptiveSearcher(
+        null!, null!, null!, null!, null!, null!, NullLogger<DescriptiveSearcher>.Instance)
+    {
+        public bool? Refined { get; private set; }
+
+        public override Task<DescriptiveSearchOutcome> SearchAnyAsync(
+            string query, RecommendationFilters? filters = null, int limit = 60, bool refine = false, CancellationToken ct = default)
+        {
+            Refined = refine;
+            return Task.FromResult(outcome);
+        }
+    }
+
     private EmbeddingOptions? _embedding;
     private MangaBakaDumpOptions? _dumpOptions;
 
-    private DiscoverService Service(SemanticSearcher searcher, bool vectorIndex = false)
+    private DiscoverService Service(SemanticSearcher searcher, bool vectorIndex = false, DescriptiveSearcher? describer = null)
     {
         _dump.AddSeries(1, "Berserk", year: 1989, rating: 80, genresJson: """["Action"]""")
             .AddSeries(2, "Berserk Horror Edition", year: 2016, rating: 70, genresJson: """["Horror"]""")
@@ -87,7 +100,27 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
             searcher,
             new VectorIndexCache(embedding, options, NullLogger<VectorIndexCache>.Instance),
             new CatalogueIndexCache(options, NullLogger<CatalogueIndexCache>.Instance),
-            NullLogger<DiscoverService>.Instance);
+            NullLogger<DiscoverService>.Instance,
+            descriptiveSearcher: describer);
+    }
+
+    [Theory]
+    [InlineData(false, "describe", true)]
+    [InlineData(true, "semantic", false)]
+    public async Task The_answer_says_whether_the_query_was_read_as_a_description(bool named, string mode, bool canRefine)
+    {
+        var item = new MangaBakaRecommendation(
+            "1", "Berserk", null, null, null, Maki.Core.Entities.SeriesStatus.Completed, 80, null, [], [], false, null, null);
+        var describer = new StubDescriber(new DescriptiveSearchOutcome([item], [], ["magic"], true) { Named = named, CanRefine = canRefine });
+        var searcher = new StubSearcher(canEmbed: true, SemanticSearchOutcome.Empty, readyWithin: true);
+
+        var response = await Service(searcher, describer: describer)
+            .SearchAsync(new DiscoverSearchRequest("a lonely knight, no magic", null, Refine: true));
+
+        Assert.True(describer.Refined);
+        Assert.Equal(mode, response.Mode);
+        Assert.Equal(canRefine, response.CanRefine);
+        Assert.Equal("1", Assert.Single(response.Items).ProviderId);
     }
 
     private static DiscoverSearchRequest Narrowed(RecommendationFilters filters) => new("berserk", filters);
@@ -189,5 +222,59 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
 
         Assert.Equal("title", response.Mode);
         Assert.Equal(["1", "3"], response.Items.Select(i => i.ProviderId).Order());
+    }
+
+    private sealed class CountingLocalStore(MangaBakaDumpOptions options)
+        : MangaBakaLocalStore(options, NullLogger<MangaBakaLocalStore>.Instance)
+    {
+        public int FilterIdsCalls { get; private set; }
+        public int GetProfileRowsCalls { get; private set; }
+
+        public override Task<IReadOnlySet<long>> FilterIdsAsync(
+            IReadOnlyCollection<long> ids, RecommendationFilters filters, CancellationToken ct = default)
+        {
+            FilterIdsCalls++;
+            return base.FilterIdsAsync(ids, filters, ct);
+        }
+
+        public override Task<IReadOnlyDictionary<long, MangaBakaProfileRow>> GetProfileRowsAsync(
+            IReadOnlyCollection<long> ids, CancellationToken ct = default)
+        {
+            GetProfileRowsCalls++;
+            return base.GetProfileRowsAsync(ids, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Title_fallback_skips_store_filter_and_profile_queries_when_every_hit_is_indexed()
+    {
+        _dump.AddSeries(1, "Berserk", year: 1989, rating: 80, genresJson: """["Action"]""")
+            .AddSeries(2, "Berserk Horror Edition", year: 2016, rating: 70, genresJson: """["Horror"]""")
+            .BuildSearchIndex();
+        var options = new MangaBakaDumpOptions(_dump.Path, Path.GetTempPath());
+        var store = new CountingLocalStore(options);
+
+        Directory.CreateDirectory(_vectorDir);
+        var embedding = new EmbeddingOptions(_vectorDir, Path.Combine(_vectorDir, "embeddings.db"), _vectorDir,
+            EmbeddingModelProfile.Base with { Dimensions = 4 });
+        var vectors = new EmbeddingStore(embedding);
+        vectors.EnsureSchema();
+        vectors.UpsertBatch([(1L, "h", [1f, 0f, 0f, 0f]), (2L, "h", [0f, 1f, 0f, 0f])]);
+
+        var searcher = new StubSearcher(canEmbed: false, SemanticSearchOutcome.Empty);
+        var service = new DiscoverService(
+            store,
+            searcher,
+            new VectorIndexCache(embedding, options, NullLogger<VectorIndexCache>.Instance),
+            new CatalogueIndexCache(options, NullLogger<CatalogueIndexCache>.Instance),
+            NullLogger<DiscoverService>.Instance);
+
+        var response = await service.SearchAsync(Narrowed(new RecommendationFilters(
+            Genres: ["Action"], ContentRatings: ["safe"])));
+
+        Assert.Equal("title", response.Mode);
+        Assert.Equal(["1"], response.Items.Select(i => i.ProviderId));
+        Assert.Equal(0, store.FilterIdsCalls);
+        Assert.Equal(0, store.GetProfileRowsCalls);
     }
 }

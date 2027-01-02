@@ -22,7 +22,7 @@ import { Callout } from '../../components/ui/Callout'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListError, listState } from '../../components/ui/ListState'
 import { isOfflineUnavailable } from '../../api/client'
-import { TastePortrait } from './taste/TastePortrait'
+import { LateAvoids, TastePortrait } from './taste/TastePortrait'
 import { SideLanes, TasteThemes } from './taste/TasteThemes'
 import { StatsLink, TasteHabits } from './taste/TasteHabits'
 import { TasteDrift } from './taste/TasteDrift'
@@ -39,7 +39,7 @@ function TasteSkeleton() {
             <Skeleton h={26} w={170} radius="md" />
             <Skeleton h={30} w={270} radius="md" />
           </Group>
-          <div className="taste-headline" style={{ gap: '0.24em' }}>
+          <div className="taste-headline" style={{ gap: '0.32em' }}>
             {['58%', '54%', '52%'].map((w) => (
               <Skeleton key={w} h="0.8em" w={w} />
             ))}
@@ -49,15 +49,16 @@ function TasteSkeleton() {
             <div>
               <Skeleton h={14} w={150} mb="sm" />
               <Group gap={10}>
-                {[132, 120, 128, 140, 124].map((w) => (
+                {[198, 186, 214, 186, 136].map((w) => (
                   <Skeleton key={w} h={30} w={w} radius="md" />
                 ))}
               </Group>
             </div>
+            <LateAvoids />
           </div>
           <div className="taste-portrait-figures">
             {[60, 64, 110, 150].map((w) => (
-              <Skeleton key={w} h={18} w={w} />
+              <Skeleton key={w} h={34} w={w} />
             ))}
           </div>
           <Group gap="sm">

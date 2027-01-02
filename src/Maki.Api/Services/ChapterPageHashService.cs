@@ -1,3 +1,4 @@
+using Maki.Api.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Http;
 using Maki.Core.Images;
@@ -16,11 +17,8 @@ public interface IChapterPageHasher
 }
 
 /// <summary>Downloads the chapter's pages into a temporary folder, hashes them and deletes them again.</summary>
-public class ChapterPageHasher(PageDownloader pageDownloader, ILogger<ChapterPageHasher> logger) : IChapterPageHasher
+public class ChapterPageHasher(PageDownloader pageDownloader, AppPaths paths, ILogger<ChapterPageHasher> logger) : IChapterPageHasher
 {
-    /// <summary>Under the system temp folder; a run killed mid-chapter leaves its pages for <c>HousekeepingJob</c>.</summary>
-    internal const string TempFolder = "maki-page-hashes";
-
     public async Task<PageEvidence?> HashAsync(ISource source, SourceChapter chapter, CancellationToken ct)
     {
         using var pages = await source.GetPagesAsync(chapter, ct);
@@ -29,7 +27,7 @@ public class ChapterPageHasher(PageDownloader pageDownloader, ILogger<ChapterPag
             return null;
         }
 
-        var dir = Path.Combine(Path.GetTempPath(), TempFolder, Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(paths.PageHashDir, Guid.NewGuid().ToString("N"));
         try
         {
             var files = await pageDownloader.DownloadAsync(pages, source.Name, dir, null, ct, source as IPageClientSource);
@@ -76,15 +74,19 @@ public static class PageHashStore
     /// not fetch the chapter again for it.
     /// </summary>
     /// <param name="uploadedAt">The link's upload time when the pages were fetched; hashes of an upload replaced since are dropped.</param>
-    public static Task StoreAsync(
+    public static async Task StoreAsync(
         MakiDbContext db, int mappingId, string sourceChapterId, DateTime? uploadedAt, PageEvidence evidence, CancellationToken ct)
     {
         var pages = ChapterPageMatch.Format(evidence.Pages);
         var strip = evidence.Strip is { } windows ? ChapterPageMatch.FormatStrip([.. windows]) : string.Empty;
-        return db.ChapterSourceLinks
+        var updated = await db.ChapterSourceLinks
             .Where(l => l.SourceMappingId == mappingId && l.SourceChapterId == sourceChapterId &&
                         (uploadedAt == null || l.ReleaseDate == uploadedAt))
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.PageHashes, pages).SetProperty(l => l.StripHashes, strip), ct);
+        if (updated > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
+        }
     }
 
     /// <summary>

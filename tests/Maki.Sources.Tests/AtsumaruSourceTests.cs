@@ -1,4 +1,5 @@
-﻿using Maki.Core.Sources;
+﻿using Maki.Core.Http;
+using Maki.Core.Sources;
 using Maki.Sources.Atsumaru;
 using Maki.Sources.Common;
 
@@ -16,7 +17,7 @@ public class AtsumaruSourceTests
         SourceFor(new()
         {
             ["manga/page"] = FakeHttpClientFactory.Fixture("atsumaru-page.json"),
-            ["manga/info"] = FakeHttpClientFactory.Fixture("atsumaru-info.json")
+            ["manga/allChapters"] = FakeHttpClientFactory.Fixture("atsumaru-chapters.json")
         });
 
     [Fact]
@@ -116,9 +117,9 @@ public class AtsumaruSourceTests
     {
         var chapters = await WithSeries().ListChaptersAsync("94bKW");
 
-        // scan-alpha covers four numbers to scan-beta's three, so alpha wins every number both
+        // scan-alpha covers five numbers to scan-beta's three, so alpha wins every number both
         // groups carry and beta only contributes the 2.5 alpha never scanlated.
-        Assert.Equal(["alpha0", "alpha1", "alpha2", "beta2h", "alpha3"],
+        Assert.Equal(["alpha0", "alpha1", "alpha2", "beta2h", "alpha3", "alpha4"],
             chapters.Select(c => c.SourceChapterId));
     }
 
@@ -127,10 +128,9 @@ public class AtsumaruSourceTests
     {
         var chapters = await WithSeries().ListChaptersAsync("94bKW");
 
-        Assert.Equal([0m, 1m, 2m, 2.5m, 3m], chapters.Select(c => c.Number));
+        Assert.Equal([0m, 1m, 2m, 2.5m, 3m, 4m], chapters.Select(c => c.Number));
         Assert.All(chapters, c => Assert.Equal("en", c.Language));
         Assert.All(chapters, c => Assert.Null(c.Volume));
-        Assert.All(chapters, c => Assert.Null(c.ReleaseDate));
     }
 
     [Fact]
@@ -191,5 +191,27 @@ public class AtsumaruSourceTests
         var chapters = await WithSeries().ListChaptersAsync("94bKW");
 
         Assert.Equal(61, chapters.Single(c => c.SourceChapterId == "alpha1").PageCount);
+    }
+
+    [Fact]
+    public async Task ListChapters_dates_a_chapter_but_not_a_back_catalogue_imported_in_one_day()
+    {
+        var chapters = await WithSeries().ListChaptersAsync("94bKW");
+
+        Assert.All(chapters.Where(c => c.Number is 0 or 1 or 2 or 3), c => Assert.Null(c.ReleaseDate));
+        Assert.Equal(new DateTime(2026, 1, 5, 8, 30, 0, DateTimeKind.Utc), chapters.Single(c => c.Number == 2.5m).ReleaseDate);
+        Assert.Equal(new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc), chapters.Single(c => c.Number == 4m).ReleaseDate);
+    }
+
+    [Fact]
+    public async Task GetPages_reads_the_single_promo_image_as_a_rate_limit()
+    {
+        var source = SourceFor(new()
+        {
+            ["read/chapter"] = """{"readChapter":{"pages":[{"number":0,"image":"/static/promo/app.webp"}]}}"""
+        });
+
+        await Assert.ThrowsAsync<RateLimitException>(() => source.GetPagesAsync(
+            new SourceChapter("atsumaru", "94bKW", "alpha1", "1", 1m, null, null, "en", null)));
     }
 }

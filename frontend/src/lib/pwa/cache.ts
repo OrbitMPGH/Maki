@@ -31,6 +31,18 @@ export async function cacheDeleteWhere(cacheName: string, test: (url: string) =>
   return deleted
 }
 
+/** The size of everything in a cache, in bytes. */
+export async function cacheBytes(cacheName: string): Promise<number> {
+  if (!available() || !(await caches.has(cacheName))) return 0
+  const cache = await caches.open(cacheName)
+  let bytes = 0
+  for (const request of await cache.keys()) {
+    const response = await cache.match(request)
+    if (response) bytes += (await response.blob()).size
+  }
+  return bytes
+}
+
 export async function deleteCache(cacheName: string): Promise<boolean> {
   if (!available()) return false
   return caches.delete(cacheName)

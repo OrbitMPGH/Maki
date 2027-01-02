@@ -19,7 +19,7 @@ import { seriesProgressVisual, seriesStatusVisual, statusColor } from '../ui/sta
 import { LightBadge } from '../series/lightMantine'
 import { relativeTime } from '../ui/time'
 import { useLabel } from '../../i18n-context'
-import { formatBytes, formatCalendarDate, formatRecentDate } from '../../format'
+import { formatBytes, formatCalendarDate, formatDate, formatRecentDate } from '../../format'
 import { shownRating, isProvisional } from '../../lib/rating'
 import {
   LIBRARY_COLUMN_LABELS,
@@ -29,6 +29,7 @@ import {
 } from './libraryColumns'
 import { type ColumnSpec, useColumnWidths } from '../../lib/useColumnWidths'
 import { Thumb } from '../ui/Thumb'
+import { ProgressBar } from '../ui/ProgressBar'
 
 const TITLE_MIN = 240
 const CHECK_TRACK = '36px'
@@ -67,10 +68,13 @@ const ResizeContext = createContext<ResizeHandle | null>(null)
 export function LibraryTableFrame({
   columns,
   selectMode,
+  rowCount,
   children,
 }: {
   columns: readonly LibraryColumn[]
   selectMode: boolean
+  /** Every row, the header included, since only those near the screen are mounted. */
+  rowCount?: number
   children: ReactNode
 }) {
   const { t } = useLinguiMacro()
@@ -100,6 +104,7 @@ export function LibraryTableFrame({
       className="library-table"
       role="table"
       aria-label={t`Library`}
+      aria-rowcount={rowCount}
       style={libraryTableLayout(columns, selectMode, widths) as CSSProperties}
     >
       <ResizeContext.Provider value={handleProps}>{children}</ResizeContext.Provider>
@@ -152,7 +157,7 @@ export function LibraryTableHeader({
   }
   return (
     <div role="rowgroup" className="library-table-head">
-      <div role="row" className="library-table-row">
+      <div role="row" aria-rowindex={1} className="library-table-row">
         {selectMode && <div role="columnheader" className="library-table-th library-table-check-cell" aria-label={t`Selected`} />}
         {header('title', t`Title`)}
         {columns.map((c) => header(c, _(LIBRARY_COLUMN_LABELS[c])))}
@@ -180,6 +185,7 @@ const Empty = () => <span className="library-table-empty">–</span>
 
 export const LibraryTableRow = memo(function LibraryTableRow({
   series,
+  rowIndex,
   columns,
   selectMode,
   selected,
@@ -191,6 +197,8 @@ export const LibraryTableRow = memo(function LibraryTableRow({
   sourceLabel,
 }: {
   series: SeriesDto
+  /** Its place in the whole table, counting the header, since only the rows near the screen are mounted. */
+  rowIndex?: number
   columns: readonly LibraryColumn[]
   selectMode: boolean
   selected: boolean
@@ -216,13 +224,11 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         )
       }
       case 'chapters': {
-        const { total, have, pct, complete } = progress
+        const { total, nothingWanted, have, waiting } = progress
         return (
           <span className="library-table-progress">
-            <span className="row-bar">
-              <span className="cover-bar-fill" data-complete={complete || undefined} style={{ width: `${pct}%`, display: 'block' }} />
-            </span>
-            <span className="tnum">{total > 0 ? `${have}/${total}` : have}</span>
+            <ProgressBar kind="disk" value={nothingWanted ? 0 : have} max={total} rest={waiting} size={4} className="row-bar" />
+            <span>{total > 0 ? `${have}/${total}` : have}</span>
           </span>
         )
       }
@@ -248,10 +254,10 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         )
       }
       case 'added':
-        return <span className="tnum">{formatRecentDate(series.added)}</span>
+        return formatRecentDate(series.added)
       case 'lastRead':
         return series.lastReadAt ? (
-          <span className="tnum" title={formatCalendarDate(series.lastReadAt)}>
+          <span title={formatDate(series.lastReadAt)}>
             {relativeTime(series.lastReadAt, 'narrow')}
           </span>
         ) : (
@@ -259,14 +265,14 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         )
       case 'released':
         return series.latestChapterAt ? (
-          <span className="tnum" title={formatCalendarDate(series.latestChapterAt)}>
+          <span title={formatCalendarDate(series.latestChapterAt)}>
             {relativeTime(series.latestChapterAt, 'narrow')}
           </span>
         ) : (
           <Empty />
         )
       case 'size':
-        return series.sizeOnDisk != null ? <span className="tnum">{formatBytes(series.sizeOnDisk)}</span> : <Empty />
+        return series.sizeOnDisk != null ? formatBytes(series.sizeOnDisk) : <Empty />
       case 'sources': {
         const linked = series.sources ?? []
         if (linked.length === 0) return <Empty />
@@ -275,24 +281,30 @@ export const LibraryTableRow = memo(function LibraryTableRow({
           const label = sourceLabel(key)
           return enabled.has(key) ? label : t`${label} (disabled)`
         })
+        // One name and a count: the column holds one and a half, which cut the second mid-word.
+        const shown = linked.find((key) => enabled.has(key)) ?? linked[0]
+        const rest = named.filter((_, i) => linked[i] !== shown)
         return (
           <span className="library-table-chips" data-tip={named.join(', ')}>
-            {linked.map((key) => (
-              <TagChip
-                key={key}
-                size="sm"
-                dot={enabled.has(key) ? 'var(--ok)' : 'var(--ink-4)'}
-                className={enabled.has(key) ? undefined : 'library-table-chip-off'}
-              >
-                {sourceLabel(key)}
-                {!enabled.has(key) && (
-                  <VisuallyHidden>
-                    {' '}
-                    <Trans>Disabled</Trans>
-                  </VisuallyHidden>
-                )}
+            <TagChip
+              size="sm"
+              dot={enabled.has(shown) ? 'var(--ok)' : 'var(--ink-4)'}
+              className={enabled.has(shown) ? undefined : 'library-table-chip-off'}
+            >
+              {sourceLabel(shown)}
+              {!enabled.has(shown) && (
+                <VisuallyHidden>
+                  {' '}
+                  <Trans>Disabled</Trans>
+                </VisuallyHidden>
+              )}
+            </TagChip>
+            {rest.length > 0 && (
+              <TagChip size="sm">
+                <span aria-hidden>+{rest.length}</span>
+                <VisuallyHidden>{rest.join(', ')}</VisuallyHidden>
               </TagChip>
-            ))}
+            )}
           </span>
         )
       }
@@ -313,13 +325,13 @@ export const LibraryTableRow = memo(function LibraryTableRow({
             <Trans>Due</Trans>
           </LightBadge>
         ) : (
-          <span className="tnum" title={formatCalendarDate(at)}>
+          <span title={formatDate(at)}>
             {relativeTime(at, 'narrow')}
           </span>
         )
       }
       case 'year':
-        return series.year != null ? <span className="tnum">{series.year}</span> : <Empty />
+        return series.year != null ? series.year : <Empty />
       case 'author': {
         const name = (series.authorStory || series.authorArt || '').trim()
         return name ? <span className="library-table-text" title={name}>{name}</span> : <Empty />
@@ -357,8 +369,10 @@ export const LibraryTableRow = memo(function LibraryTableRow({
   return (
     <div
       role="row"
+      aria-rowindex={rowIndex}
       className="library-table-row"
       data-series-id={series.id}
+      data-reflow={`series:${series.id}`}
       data-selected={selected || undefined}
       data-offline={offline}
       onClick={(e) => {

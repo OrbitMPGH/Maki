@@ -231,7 +231,7 @@ public static class HealthInventory
 
         if (retired.Count == 0) return [];
         var retiredIds = retired.Select(r => r.Id).ToList();
-        foreach (var finding in await db.HealthFindings.Where(f => retiredIds.Contains(f.FileId) && f.State != "resolved").ToListAsync(ct))
+        foreach (var finding in await db.HealthFindings.Where(f => EF.Parameter(retiredIds).Contains(f.FileId) && f.State != "resolved").ToListAsync(ct))
             finding.State = "resolved";
         return retired.Where(r => r.ContentHash != null).Select(r => r.ContentHash!).Distinct().ToList();
     }
@@ -246,8 +246,8 @@ public static class HealthInventory
         if (live.Count == 0) return [];
         var ids = live.Select(f => f.Id).ToList();
         var hashes = live.Where(f => f.ContentHash != null).Select(f => f.ContentHash!).Distinct().ToList();
-        await db.HealthFiles.Where(f => ids.Contains(f.Id)).ExecuteUpdateAsync(u => u.SetProperty(f => f.Removed, true), ct);
-        await db.HealthFindings.Where(f => ids.Contains(f.FileId) && f.State != "resolved")
+        await db.HealthFiles.Where(f => EF.Parameter(ids).Contains(f.Id)).ExecuteUpdateAsync(u => u.SetProperty(f => f.Removed, true), ct);
+        await db.HealthFindings.Where(f => EF.Parameter(ids).Contains(f.FileId) && f.State != "resolved")
             .ExecuteUpdateAsync(u => u.SetProperty(f => f.State, "resolved"), ct);
         if (hashes.Count > 0) await HealthDuplicates.ResolveLonelyAsync(db, hashes, ct);
         return ids;

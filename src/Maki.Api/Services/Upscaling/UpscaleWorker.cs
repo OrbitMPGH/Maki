@@ -74,7 +74,8 @@ public sealed class UpscaleWorker(
         var native = await watermarks!.CleanToNativeAsync(marks, slice.ChapterFileId, absIndex, page, ct);
         if (native is null)
         {
-            return (null, marks.Suffix);
+            // With the mark still on it, the page must not be kept under a name that says it is off.
+            return (marks.Pages.ContainsKey(absIndex) ? new DecodedPage(null, UpscaleReasons.InferenceFailed) : null, marks.Suffix);
         }
 
         if (Math.Max(native.Width, native.Height) > PageConversion.MaxEdge ||

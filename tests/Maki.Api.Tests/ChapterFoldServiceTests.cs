@@ -1,3 +1,4 @@
+using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -12,10 +13,15 @@ namespace Maki.Api.Tests;
 public sealed class ChapterFoldServiceTests : IDisposable
 {
     private readonly TestDb _db = new();
+    private readonly string _config = Directory.CreateTempSubdirectory("maki-fold-").FullName;
     private readonly FakeSource _parts = new() { Name = "parts" };
     private readonly FakeSource _whole = new() { Name = "whole" };
 
-    public void Dispose() => _db.Dispose();
+    public void Dispose()
+    {
+        _db.Dispose();
+        Directory.Delete(_config, recursive: true);
+    }
 
     private static SourceMapping Mapping(string source) => new()
     {
@@ -84,7 +90,7 @@ public sealed class ChapterFoldServiceTests : IDisposable
             new ChapterFileDeletion(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), TimeProvider.System,
                 TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance),
             new ChapterPartJoiner(db, new NamingService(new FakeAppSettings()), TestQuality.Create(), new SourceRegistry([]),
-                NullLogger<ChapterPartJoiner>.Instance),
+                new AppPaths(_config), NullLogger<ChapterPartJoiner>.Instance),
             new SourceRegistry([]),
             new FakeAppSettings(),
             TimeProvider.System,
@@ -506,6 +512,7 @@ public sealed class ChapterFoldServiceTests : IDisposable
         services.AddSingleton<IAppSettings>(new FakeAppSettings());
         services.AddScoped<NamingService>();
         services.AddScoped<ChapterFileQualityService>();
+        services.AddSingleton(new AppPaths(_config));
         services.AddScoped<ChapterPartJoiner>();
         services.AddScoped<ChapterFoldService>();
         using var provider = services.BuildServiceProvider();

@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using Maki.Core.Paths;
 using Maki.Api.Localization;
 using System.Text.Json;
 using Maki.Core.Configuration;
@@ -38,7 +39,31 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
         }
     }
 
+    /// <summary>
+    /// How often a scan may fail before it is given up. The oldest scan runs first, so one that can never finish held
+    /// back every later one for good, and a busy database is worth another try.
+    /// </summary>
+    internal const int ScanTries = 3;
+
+    private readonly Dictionary<int, int> _failedScans = [];
+
+    private bool ScanGivenUp(int id)
+    {
+        var tries = _failedScans[id] = _failedScans.GetValueOrDefault(id) + 1;
+        return tries >= ScanTries && _failedScans.Remove(id);
+    }
+
+    internal static Task FailAsync(MakiDbContext db, int scanId, string error, CancellationToken ct) =>
+        db.HealthScans.Where(s => s.Id == scanId && (s.Status == "pending" || s.Status == "running"))
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.Status, "failed")
+                .SetProperty(s => s.Error, error)
+                .SetProperty(s => s.FinishedAt, DateTime.UtcNow), ct);
+
     private bool _zoneWarned;
+
+    /// <summary>Repairs with a new copy that waits for somebody, for <see cref="HealthOperationService.PlaceMissingAsync"/>.</summary>
+    private readonly Dictionary<int, DateTime> _repairsLeft = [];
 
     /// <summary>
     /// The configured scan time zone, or the host's own when that id is unknown here. Options can be
@@ -141,8 +166,9 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                     // queued again on every pass. The roots are only touched when something is waiting.
                     var unanalysed = UnanalysedSince(db, baseline);
                     arrivals = await unanalysed.AnyAsync(stoppingToken);
-                    var onlineRoots = !arrivals ? [] : (await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(stoppingToken))
-                        .Where(r => Directory.Exists(r.Path)).Select(r => r.Id).ToList();
+                    var onlineRoots = new List<int>();
+                    foreach (var root in !arrivals ? [] : await db.RootFolders.Select(r => new { r.Id, r.Path }).ToListAsync(stoppingToken))
+                        if (await RootAvailability.IsOnlineAsync(root.Path, holdsFiles: true, stoppingToken)) onlineRoots.Add(root.Id);
                     var series = !arrivals ? [] : await unanalysed
                         .Where(f => db.Series.Any(s => s.Id == f.SeriesId && onlineRoots.Contains(s.RootFolderId)))
                         .Where(f => !db.DownloadQueue.Any(q => q.SeriesId == f.SeriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting))
@@ -174,6 +200,12 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                     HealthScanService.Running[scan.Id] = scanCancellation;
                     try { await scope.ServiceProvider.GetRequiredService<HealthScanService>().RunAsync(scan, scanCancellation.Token, options.ScanWorkers); }
                     catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested) { db.ChangeTracker.Clear(); }
+                    catch (Exception ex) when (ex is not OperationCanceledException && ScanGivenUp(scan.Id))
+                    {
+                        logger.LogError(ex, "Health scan {Scan} failed {Tries} times in a row; giving up on it", scan.Id, ScanTries);
+                        db.ChangeTracker.Clear();
+                        await FailAsync(db, scan.Id, ex.Message, stoppingToken);
+                    }
                     finally { HealthScanService.Running.TryRemove(scan.Id, out _); }
                     // Before the count below, so the files it relinks are not reported as missing.
                     if (scan.Status is "completed" or "partial" && scan.FileIdsJson == "[]")
@@ -206,57 +238,13 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                                 localizer.GetFor(locale, "notify.scan.findings.body", new { count = found })));
                     }
                 }
+                await HealthOperationService.CancelAbandonedAsync(db, stoppingToken);
                 var downloading = await db.HealthOperations.Where(o => o.Kind == "repair" && o.Status == "downloading").ToListAsync(stoppingToken);
                 busy = scan != null || deferred || arrivals || downloading.Count > 0;
-                foreach (var op in downloading)
-                {
-                    var items = await db.DownloadQueue.Where(q => q.HealthOperationId == op.Id).ToListAsync(stoppingToken);
-                    if (items.Any(i => i.Status is QueueStatus.Failed or QueueStatus.Cancelled))
-                    {
-                        op.Status = "failed"; op.ErrorKey = "health.operation.error.downloadFailed";
-                        foreach (var item in items.Where(i => i.Status != QueueStatus.Completed))
-                        { item.Status = QueueStatus.Cancelled; scope.ServiceProvider.GetRequiredService<DownloadQueueService>().CancelWork(item.Id); }
-                    }
-                    else if (items.Count > 0 && items.All(i => i.Status == QueueStatus.Completed))
-                    {
-                        var file = await db.HealthFiles.FindAsync([op.FileId], stoppingToken);
-                        var root = file == null ? null : await db.RootFolders.FindAsync([file.RootFolderId], stoppingToken);
-                        if (root == null) { op.Status = "failed"; op.ErrorKey = "health.operation.error.rootMissing"; }
-                        else
-                        {
-                            var candidates = new List<RepairCandidate>();
-                            foreach (var item in items)
-                            {
-                                var relative = $".maki/health/{op.Id}/chapter-{item.ChapterId}.cbz";
-                                // Verified, always. Applying a replacement checks the candidate's
-                                // hash and refuses one whose analysis found errors, and an indexed
-                                // candidate has neither - it would be rejected at the last step
-                                // after the download had already happened.
-                                var analysis = await ArchiveHealthAnalyzer.AnalyzeAsync(
-                                    HealthPaths.Resolve(root.Path, relative), stoppingToken, verify: true);
-                                candidates.Add(new(item.ChapterId!.Value, relative, analysis.Hash ?? "", analysis,
-                                    SourceMappingId: item.SourceMappingId, SourceChapterId: item.SourceChapterId));
-                            }
-                            op.JournalJson = JsonSerializer.Serialize(candidates, HealthScanService.Json);
-                            op.Status = "review";
-                        }
-                    }
-                    var nextStatus = op.Status;
-                    var nextJournal = op.JournalJson;
-                    var nextErrorKey = op.ErrorKey;
-                    await HealthOperationService.MutationGate.WaitAsync(stoppingToken);
-                    try
-                    {
-                        await db.Entry(op).ReloadAsync(stoppingToken);
-                        if (op.Status == "downloading")
-                        {
-                            op.Status = nextStatus; op.JournalJson = nextJournal; op.ErrorKey = nextErrorKey;
-                            await db.SaveChangesAsync(stoppingToken);
-                        }
-                    }
-                    finally { HealthOperationService.MutationGate.Release(); }
-                }
+                var operations = scope.ServiceProvider.GetRequiredService<HealthOperationService>();
+                foreach (var op in downloading) await operations.AdvanceAsync(op, stoppingToken);
                 await db.SaveChangesAsync(stoppingToken);
+                await operations.PlaceMissingAsync(_repairsLeft, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { logger.LogError(ex, "Health worker pass failed; retrying"); }

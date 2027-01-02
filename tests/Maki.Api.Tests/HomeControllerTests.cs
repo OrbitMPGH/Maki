@@ -104,6 +104,32 @@ public class HomeControllerTests : IDisposable
     private static IReadOnlyList<HomeRecentSeriesItem> Recent(IActionResult result) =>
         Assert.IsType<List<HomeRecentSeriesItem>>(Assert.IsType<OkObjectResult>(result).Value);
 
+    // One bulk "mark unread" writes up to 2,000 rows, as many as the scan reads.
+    [Fact]
+    public async Task Continue_survives_two_thousand_chapters_marked_unread()
+    {
+        var reading = _db.SeedSeries("Berserk");
+        var chapterId = SeedChapter(reading, 1);
+        SeedProgress(reading, chapterId, pageIndex: 5, completed: false, updatedAt: Base);
+        var cleared = _db.SeedSeries("Cleared");
+        using (var db = _db.NewContext())
+        {
+            var chapters = Enumerable.Range(1, 2000).Select(n => new Chapter { SeriesId = cleared, Number = n }).ToList();
+            db.Chapters.AddRange(chapters);
+            db.SaveChanges();
+            var later = Base.AddDays(1);
+            db.ChapterProgress.AddRange(chapters.Select(c => new ChapterProgress
+            {
+                UserId = 1, SeriesId = cleared, ChapterId = c.Id, StartedAt = later, UpdatedAt = later, UnreadAt = later,
+            }));
+            db.SaveChanges();
+        }
+
+        var response = Reading(await Controller().Reading(ct: CancellationToken.None));
+
+        Assert.Equal(chapterId, Assert.Single(response.ContinueReading).ChapterId);
+    }
+
     [Fact]
     public async Task Continue_returns_the_part_read_chapter_with_its_resume_page()
     {
@@ -270,6 +296,106 @@ public class HomeControllerTests : IDisposable
         Assert.Equal(second, item.ChapterId);
         Assert.Equal(6, item.Page);
         Assert.Equal(20, item.PageCount);
+    }
+
+    [Fact]
+    public async Task The_reading_item_says_when_the_offered_chapter_arrived()
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1, addedAt: Base);
+        SeedChapter(seriesId, 2, addedAt: Base.AddDays(9));
+        SeedChapter(seriesId, 3, addedAt: Base.AddDays(12));
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base.AddDays(2));
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Equal(Base.AddDays(9), item.ArrivedAt);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_relinked_or_redownloaded_chapter_has_no_arrival_date(bool relinked)
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var second = SeedChapter(seriesId, 2, addedAt: Base.AddDays(9));
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base.AddDays(2));
+        using (var db = _db.NewContext())
+        {
+            var fileId = db.Chapters.Single(c => c.Id == second).ChapterFileId;
+            var file = db.ChapterFiles.Single(f => f.Id == fileId);
+            if (relinked)
+            {
+                file.SourceName = ChapterFile.RelinkSourceName;
+            }
+            else
+            {
+                file.ReplacedAtUtc = file.DateAdded;
+            }
+
+            db.SaveChanges();
+        }
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Equal(second, item.ChapterId);
+        Assert.Null(item.ArrivedAt);
+    }
+
+    [Fact]
+    public async Task The_chapter_before_is_offered_to_reread()
+    {
+        // 2.5 has no file and was never read, so the chapter before 3 is 2.
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var second = SeedChapter(seriesId, 2);
+        SeedMissingChapter(seriesId, 2.5m);
+        SeedChapter(seriesId, 3);
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base);
+        SeedProgress(seriesId, second, pageIndex: 19, completed: true, updatedAt: Base.AddDays(1));
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Equal(second, item.PreviousChapterId);
+        Assert.Equal("Ch.2", item.PreviousChapterLabel);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_chapter_before_that_is_gone_or_only_watched_is_not_offered(bool gone)
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var second = SeedChapter(seriesId, 2);
+        SeedChapter(seriesId, 3);
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base);
+        SeedProgress(seriesId, second, pageIndex: 19, completed: true, updatedAt: Base.AddDays(1), watched: !gone);
+        if (gone)
+        {
+            RemoveFile(second);
+        }
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Null(item.PreviousChapterId);
+    }
+
+    [Fact]
+    public async Task An_edition_nobody_read_is_not_offered_because_another_was_watched()
+    {
+        var seriesId = _db.SeedSeries();
+        var first = SeedChapter(seriesId, 1);
+        var watched = SeedChapter(seriesId, 2);
+        SeedChapter(seriesId, 2);
+        SeedChapter(seriesId, 3);
+        SeedProgress(seriesId, first, pageIndex: 19, completed: true, updatedAt: Base);
+        SeedProgress(seriesId, watched, pageIndex: 19, completed: true, updatedAt: Base.AddDays(1), watched: true);
+
+        var item = Assert.Single(Reading(await Controller().Reading(ct: CancellationToken.None)).ContinueReading);
+
+        Assert.Null(item.PreviousChapterId);
     }
 
     [Fact]

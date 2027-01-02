@@ -23,6 +23,13 @@ public static class SeriesFolders
             .Where(f => f.SeriesId == series.Id)
             .Select(f => f.RelativePath)
             .ToListAsync(ct);
+        return await ForKnownPathsAsync(db, series, paths, ct);
+    }
+
+    /// <summary>Same as <see cref="ForAsync"/>, reusing relative paths the caller already loaded.</summary>
+    internal static async Task<List<string>> ForKnownPathsAsync(
+        MakiDbContext db, Series series, IEnumerable<string> paths, CancellationToken ct)
+    {
         var folders = new List<string> { series.FolderName };
         var seen = new HashSet<string>(folders, LibraryPaths.FolderComparer);
         var elsewhere = paths.Select(LibraryPaths.TopFolder)
@@ -99,10 +106,26 @@ public static class SeriesFolders
         return 0;
     }
 
-    /// <summary>Removes <paramref name="dir"/> only when nothing at all is in it.</summary>
-    public static void RemoveIfEmpty(string dir)
+    /// <summary>
+    /// Removes <paramref name="dir"/> only when nothing is in it, or nothing but <paramref name="makiCover"/>
+    /// (Maki's own cover.jpg), which then goes too.
+    /// </summary>
+    public static void RemoveIfEmpty(string dir, string? makiCover = null)
     {
-        if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+        if (!Directory.Exists(dir))
+        {
+            return;
+        }
+
+        var left = Directory.EnumerateFileSystemEntries(dir).Take(2).ToList();
+        if (left is [var only] && makiCover is not null && LibraryPaths.FolderComparer.Equals(only, makiCover) &&
+            File.Exists(only))
+        {
+            File.Delete(only);
+            left.Clear();
+        }
+
+        if (left.Count == 0)
         {
             Directory.Delete(dir, recursive: false);
         }

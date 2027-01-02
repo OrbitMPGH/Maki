@@ -4,9 +4,12 @@ import { UnstyledButton } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
+import { pageTopEdge } from '../../lib/pageEdges'
 import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
 import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { isDayKey } from './diary/days'
+import { jumpToDiary } from './diary/openDay'
 import {
   STATS_SECTIONS,
   isStatsSectionKey,
@@ -14,13 +17,27 @@ import {
   type StatsSectionKey,
 } from './sectionList'
 
+/** Whether a section has anything on the page: one with nothing to show takes no room (stats.css). */
+const isShown = (el: Element) => el.getClientRects().length > 0
+
+/** Where a link leads: its own section, else the next one that is there, else the last one before it. */
+function sectionTarget(key: StatsSectionKey): HTMLElement | null {
+  const at = STATS_SECTIONS.findIndex((s) => s.key === key)
+  const inTurn = [...STATS_SECTIONS.slice(at), ...STATS_SECTIONS.slice(0, at).reverse()]
+    .map((s) => document.getElementById(sectionElementId(s.key)))
+    .filter((el) => el !== null)
+  return inTurn.find(isShown) ?? inTurn[0] ?? null
+}
+
+const sectionKeyOf = (el: Element) => el.id.slice('stats-'.length) as StatsSectionKey
+
 /**
  * The strip of section links pinned under the app header. Highlights whichever section is in the
  * upper part of the viewport. A click writes `?section=` so the link can be shared; scrolling
  * never does, or the back button would step through sections instead of leaving the page.
  * `end` sits at the far side of the strip, so the window picker stays reachable while scrolled.
  */
-export function StatsRail({ end }: { end?: ReactNode }) {
+export function StatsRail({ end, without }: { end?: ReactNode; /** Sections with nothing to show, whose links are left out. */ without?: ReadonlySet<StatsSectionKey> }) {
   const { t, i18n } = useLingui()
   const { singleUser } = useAuth()
   const renderLabel = useLabel()
@@ -43,7 +60,8 @@ export function StatsRail({ end }: { end?: ReactNode }) {
   useEffect(() => {
     const requested = searchParams.get('section')
     if (!isStatsSectionKey(requested)) return
-    const jump = () => document.getElementById(sectionElementId(requested))?.scrollIntoView({ block: 'start' })
+    if (requested === 'rhythm' && isDayKey(searchParams.get('day')) && pendingScrollRestore() === null) return jumpToDiary()
+    const jump = () => sectionTarget(requested)?.scrollIntoView({ block: 'start' })
     jump()
     let userMoved = false
     const stop = () => {
@@ -70,24 +88,27 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     const elements = STATS_SECTIONS.map((s) => document.getElementById(sectionElementId(s.key))).filter(
       (el): el is HTMLElement => el !== null,
     )
+    // A band across the upper part of the screen, below the page's top edge and this rail.
+    const top = (elements[0] ? pageTopEdge(elements[0]) : 0) + 80
     const sectionForViewport = (): StatsSectionKey => {
       const bottom = pageViewportHeight() * 0.45
-      const inBand = elements.find((el) => {
+      const shown = elements.filter(isShown)
+      const inBand = shown.find((el) => {
         const rect = el.getBoundingClientRect()
-        return rect.top < bottom && rect.bottom > 120
+        return rect.top < bottom && rect.bottom > top
       })
-      if (inBand) return inBand.id.slice('stats-'.length) as StatsSectionKey
-      let nearest = elements[0]
-      for (const el of elements) {
+      if (inBand) return sectionKeyOf(inBand)
+      let nearest = shown[0]
+      for (const el of shown) {
         if (el.getBoundingClientRect().top <= bottom) nearest = el
       }
-      return (nearest?.id.slice('stats-'.length) as StatsSectionKey | undefined) ?? STATS_SECTIONS[0].key
+      return nearest ? sectionKeyOf(nearest) : STATS_SECTIONS[0].key
     }
     const visible = new Set<string>()
     const observer = new IntersectionObserver(
       (records) => {
         for (const r of records) {
-          const key = r.target.id.slice('stats-'.length)
+          const key = sectionKeyOf(r.target)
           if (r.isIntersecting) visible.add(key)
           else visible.delete(key)
         }
@@ -96,8 +117,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
         if (first) setActive(first.key)
         else setActive((cur) => cur ?? sectionForViewport())
       },
-      // A band across the upper part of the screen, below the app header and this rail.
-      { rootMargin: '-120px 0px -55% 0px' },
+      { rootMargin: `-${top}px 0px -55% 0px` },
     )
     elements.forEach((el) => observer.observe(el))
     // The same band, read directly once a Back restore has landed, since the observer may have
@@ -112,24 +132,17 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     }
   }, [])
 
-  // Marks whichever box is pinned (the whole rail, or the bar alone on a phone) while it is stuck,
-  // so it can draw the edge the content scrolls under. Same check as the Library toolbar.
+  // Marks the rail while it is pinned, so it can draw the edge the content scrolls under. Same check
+  // as the Library toolbar.
   useEffect(() => {
     const box = boxRef.current
-    const bar = box?.querySelector<HTMLElement>('.stats-rail-bar')
-    if (!box || !bar) return
+    if (!box) return
     let frame = 0
     const check = () => {
       frame = 0
-      for (const el of [box, bar]) {
-        const style = getComputedStyle(el)
-        const stuck =
-          style.position === 'sticky' &&
-          style.display !== 'contents' &&
-          el.getBoundingClientRect().top <= (parseFloat(style.top) || 0) + 0.5
-        if (stuck) el.dataset.stuck = ''
-        else delete el.dataset.stuck
-      }
+      const stuck = box.getBoundingClientRect().top <= (parseFloat(getComputedStyle(box).top) || 0) + 0.5
+      if (stuck) box.dataset.stuck = ''
+      else delete box.dataset.stuck
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check)
@@ -179,11 +192,10 @@ export function StatsRail({ end }: { end?: ReactNode }) {
       ro?.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [active, singleUser, i18n.locale, indicatorReady])
+  }, [active, singleUser, i18n.locale, indicatorReady, without])
 
   return (
     <div ref={boxRef} className="stats-rail">
-      {/* Its own box so a phone can pin the links alone and let the window picker scroll away. */}
       <div className="stats-rail-bar">
       <nav
         ref={railRef}
@@ -191,7 +203,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
         aria-label={t`Stats sections`}
         data-indicator={indicator ? '' : undefined}
       >
-        {STATS_SECTIONS.map((s) => {
+        {STATS_SECTIONS.filter((s) => !without?.has(s.key)).map((s) => {
         const isActive = active === s.key
         return (
           <UnstyledButton
@@ -200,10 +212,9 @@ export function StatsRail({ end }: { end?: ReactNode }) {
             className={isActive ? 'stats-rail-link is-active' : 'stats-rail-link'}
             aria-current={isActive ? 'location' : undefined}
             onClick={() => {
-              document
-                .getElementById(sectionElementId(s.key))
-                ?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
-              setActive(s.key)
+              const target = sectionTarget(s.key)
+              target?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
+              setActive(target ? sectionKeyOf(target) : s.key)
               setSearchParams(
                 (prev) => {
                   const next = new URLSearchParams(prev)

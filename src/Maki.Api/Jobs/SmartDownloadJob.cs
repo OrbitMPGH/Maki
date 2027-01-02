@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Parsing;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
@@ -74,10 +75,10 @@ public class SmartDownloadJob(
 
         var dueSeries = await SeriesNeedingTopUpAsync(db, limit, ct);
 
-        foreach (var (series, after) in dueSeries)
+        foreach (var (series, after, afterVolume, read) in dueSeries)
         {
             var chapters = await db.Chapters.AsNoTracking().Where(c => c.SeriesId == series.Id).ToListAsync(ct);
-            var ahead = Ahead(chapters, after).ToList();
+            var ahead = Ahead(chapters, after, afterVolume, read).ToList();
 
             // Caught up: every batch below is drawn from the missing wanted chapters past the reader,
             // so with none there is nothing to queue. A series with nothing on disk (no chapters listed
@@ -107,7 +108,8 @@ public class SmartDownloadJob(
             var latest = await LatestRowsAsync(db, chapters, ct);
             var backingOff = BackingOff(latest, maxAttempts, DateTime.UtcNow);
             var walls = WaitingOnManualRetry(latest);
-            var missing = Chapter.NextWanted(BeforeWall(ahead, walls), batchSize, backingOff);
+            var byVolume = Chapter.NumbersRestart(chapters);
+            var missing = Chapter.NextWanted(BeforeWall(ahead, walls, byVolume), batchSize, backingOff, byVolume);
             if (hold.Active)
             {
                 // Smart reads in order, so a volume release covering the next chapter holds the whole batch.
@@ -222,9 +224,17 @@ public class SmartDownloadJob(
     /// order, and the reader has to buy that chapter before going on anyway, so walking a paywalled
     /// tail would only fail every chapter in it, a batch per tick. One-shots have no number and stay in.
     /// </summary>
-    internal static IEnumerable<Chapter> BeforeWall(IEnumerable<Chapter> chapters, IReadOnlySet<int> walls)
+    /// <param name="byVolume">Whether the numbers start over in each volume.</param>
+    internal static IEnumerable<Chapter> BeforeWall(
+        IEnumerable<Chapter> chapters, IReadOnlySet<int> walls, bool byVolume = false)
     {
         var list = chapters.ToList();
+        if (byVolume)
+        {
+            var places = list.Where(c => c.Number is not null && walls.Contains(c.Id)).Select(Chapter.PlaceByVolume).ToList();
+            return places.Count == 0 ? list : list.Where(c => c.Number is null || Chapter.PlaceByVolume(c).CompareTo(places.Min()) <= 0);
+        }
+
         var wall = list.Where(c => c.Number is not null && walls.Contains(c.Id)).Min(c => c.Number);
         return wall is null ? list : list.Where(c => c.Number is null || c.Number <= wall);
     }
@@ -314,13 +324,21 @@ public class SmartDownloadJob(
     /// chapter: a series read up to 40 on a tracker with nothing on disk would otherwise download
     /// 1-10, which nobody is going to read. One-shots have no number and stay in, sorted last.
     /// </summary>
-    internal static IEnumerable<Chapter> Ahead(IEnumerable<Chapter> chapters, decimal? after) =>
-        after is { } position ? chapters.Where(c => c.Number is null || c.Number > position) : chapters;
+    /// <param name="afterVolume">The last volume read, for a series without chapter numbers.</param>
+    /// <param name="read">The chapters up to the reader's place, for a series whose numbers start over in each volume.</param>
+    internal static IEnumerable<Chapter> Ahead(
+        IEnumerable<Chapter> chapters, decimal? after, double? afterVolume = null, IReadOnlySet<int>? read = null) =>
+        read is not null ? chapters.Where(c => !read.Contains(c.Id))
+        : afterVolume is { } volume ? chapters.Where(c => !Chapter.IsVolumeEntry(c) || c.Volume > volume)
+        : after is { } position ? chapters.Where(c => c.Number is null || c.Number > position)
+        : chapters;
 
-    /// <summary>The two columns of a Smart series the job reads.</summary>
-    internal sealed record SmartSeries(int Id, string Title);
+    /// <summary>What the job reads of a Smart series.</summary>
+    /// <param name="VolumesOnly">It has whole volumes and no numbered chapter, so reading is measured in volumes.</param>
+    internal sealed record SmartSeries(int Id, string Title, bool VolumesOnly);
 
-    internal sealed record TopUp(SmartSeries Series, decimal? After);
+    internal sealed record TopUp(
+        SmartSeries Series, decimal? After, double? AfterVolume = null, IReadOnlySet<int>? Read = null);
 
     /// <summary>
     /// Smart-monitored series due for a top-up, with the position the batch starts after.
@@ -328,7 +346,9 @@ public class SmartDownloadJob(
     /// <item>Nobody has read it yet: due only while nothing wanted is on disk, so a new series gets
     /// its first batch on its own and then waits for someone to start reading.</item>
     /// <item>Someone has: due once the downloaded, unread chapters past the furthest reader number
-    /// <paramref name="limit"/> or fewer, including none at all.</item>
+    /// <paramref name="limit"/> or fewer, including none at all. A series without chapter numbers counts
+    /// whole volumes past the last one read instead, and one whose numbers start over in each volume goes by the
+    /// chapters read, since its mark stands still from the second volume on.</item>
     /// </list>
     /// A library import still owing its link stage is never due: its files are on disk but no
     /// chapter points at them yet, so it reads as an empty series and would download what it has.
@@ -340,7 +360,9 @@ public class SmartDownloadJob(
             .AsNoTracking()
             .Active()
             .Where(s => s.MonitorNewItems == NewChapterMonitorMode.Smart && s.PendingImportLink == PendingImportLink.None)
-            .Select(s => new SmartSeries(s.Id, s.Title))
+            .Select(s => new SmartSeries(s.Id, s.Title,
+                db.Chapters.Any(c => c.SeriesId == s.Id && c.Number == null && !c.IsOneShot && c.Volume != null) &&
+                !db.Chapters.Any(c => c.SeriesId == s.Id && c.Number != null)))
             .ToListAsync(ct);
         if (smartSeries.Count == 0)
         {
@@ -354,9 +376,9 @@ public class SmartDownloadJob(
         // "not due" and top-ups would stop.
         var downloaded = (await db.Chapters
                 .Where(c => ids.Contains(c.SeriesId) && c.ChapterFileId != null && c.Wanted)
-                .Select(c => new { c.SeriesId, c.Number })
+                .Select(c => new { c.SeriesId, c.Number, c.Volume, c.IsOneShot })
                 .ToListAsync(ct))
-            .ToLookup(c => c.SeriesId, c => c.Number);
+            .ToLookup(c => c.SeriesId);
 
         // The furthest mark across every reader: the files are shared, and pre-downloading for the
         // furthest reader covers everyone behind them. A series can also carry more than one state
@@ -365,8 +387,10 @@ public class SmartDownloadJob(
         var positions = await db.ReadingStates
             .Where(s => s.SeriesId != null && ids.Contains(s.SeriesId.Value))
             .GroupBy(s => s.SeriesId!.Value)
-            .Select(g => new { SeriesId = g.Key, Max = g.Max(s => s.MaxChapter) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.Max, ct);
+            .Select(g => new { SeriesId = g.Key, Max = g.Max(s => s.MaxChapter), MaxVolume = g.Max(s => s.MaxVolume) })
+            .ToDictionaryAsync(x => x.SeriesId, ct);
+
+        var restarting = await SeriesFinishRule.RestartingAsync(db, ids, ct);
 
         var due = new List<TopUp>();
         foreach (var series in smartSeries)
@@ -382,23 +406,84 @@ public class SmartDownloadJob(
                 continue;
             }
 
+            if (series.VolumesOnly)
+            {
+                if (onDisk.Count(c => !c.IsOneShot && c.Volume > max.MaxVolume) <= limit)
+                {
+                    due.Add(new TopUp(series, null, max.MaxVolume));
+                }
+
+                continue;
+            }
+
+            if (restarting.Contains(series.Id))
+            {
+                var chapters = await db.Chapters.AsNoTracking().Where(c => c.SeriesId == series.Id).ToListAsync(ct);
+                var read = await ReadByVolumeAsync(db, series.Id, chapters, max.Max, max.MaxVolume, ct);
+                if (chapters.Count(c => c.ChapterFileId != null && c.Wanted && c.Number != null && !read.Contains(c.Id)) <= limit)
+                {
+                    due.Add(new TopUp(series, null, Read: read));
+                }
+
+                continue;
+            }
+
             // A mark outside decimal's range (a bad import) would fail the whole run for every series.
             decimal after;
             try
             {
-                after = (decimal)max;
+                after = (decimal)max.Max;
             }
             catch (OverflowException)
             {
                 continue;
             }
 
-            if (onDisk.Count(n => n > after) <= limit)
+            if (onDisk.Count(c => c.Number > after) <= limit)
             {
                 due.Add(new TopUp(series, after));
             }
         }
 
         return due;
+    }
+
+    /// <summary>
+    /// The chapters behind the readers: in each volume those up to the furthest one anybody finished, and the whole of
+    /// a volume nobody began that comes before one they did. Not everything before the furthest place, since older
+    /// versions read and downloaded chapter 1 of every volume before chapter 2 of any. With none finished here
+    /// (progress from a tracker), the marks say how far: the whole volumes, or without any the chapters of the first
+    /// one. A chapter mark beside whole volumes may belong to any of them, so it is not used.
+    /// </summary>
+    private static async Task<HashSet<int>> ReadByVolumeAsync(
+        MakiDbContext db, int seriesId, List<Chapter> chapters, double maxChapter, double maxVolume, CancellationToken ct)
+    {
+        var finished = (await db.ChapterProgress.IgnoreQueryFilters()
+                .Where(p => p.SeriesId == seriesId && p.Completed)
+                .Select(p => p.ChapterId)
+                .ToListAsync(ct))
+            .ToHashSet();
+        var placed = chapters.Where(c => c.Number is not null || Chapter.IsVolumeEntry(c)).ToList();
+        var read = placed.Where(c => finished.Contains(c.Id)).ToList();
+        var furthest = read.GroupBy(c => Chapter.PlaceByVolume(c).Volume)
+            .ToDictionary(g => g.Key, g => g.Max(c => Chapter.PlaceByVolume(c).Number));
+        // A prologue or an extra listed without a volume says nothing about the volumes.
+        var reached = read.Where(c => c.Volume is not null || (c.Number >= 1 && !Chapter.IsSpecial(c.Number)))
+            .Max(c => (int?)Chapter.PlaceByVolume(c).Volume);
+        var first = placed.Min(c => c.Volume);
+        return [.. placed.Where(Behind).Select(c => c.Id)];
+
+        bool Behind(Chapter c)
+        {
+            var (volume, number) = Chapter.PlaceByVolume(c);
+            if (furthest.TryGetValue(volume, out var upTo))
+            {
+                return number <= upTo;
+            }
+
+            return reached is not null
+                ? volume < reached
+                : c.Volume is not null && (maxVolume >= 1 ? c.Volume <= maxVolume : c.Volume == first && (double?)c.Number <= maxChapter);
+        }
     }
 }

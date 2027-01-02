@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using Maki.Api.Dtos;
 using Maki.Api.Jobs;
 using Maki.Core.Entities;
+using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Data;
 using Maki.Metadata.MangaBaka;
@@ -231,6 +232,10 @@ internal static class LibraryListRows
             .Select(s => s.Id)
             .ToListAsync(ct)).ToHashSet();
 
+        // Only the archived rows show it, so a list without any asks nothing.
+        var archivedAndRead = series.Where(s => s.ArchivedAt != null && readCounts.ContainsKey(s.Id)).Select(s => s.Id).ToArray();
+        var skippedCounts = archivedAndRead.Length == 0 ? [] : await SkippedCountsAsync(db, archivedAndRead, ct);
+
         var newChapterCounts = await (newChapters ?? NewChapterCountsAsync(db, ids, ct));
 
         var communityRatings = await communityRatingsTask;
@@ -338,6 +343,7 @@ internal static class LibraryListRows
                     ? Math.Round(score / 10.0, 1)
                     : null,
                 SizeOnDisk = hasFileStats ? fileStats.Bytes : null,
+                SkippedChapterCount = skippedCounts.GetValueOrDefault(s.Id),
                 // A series that is due (no plan yet) carries a time already past, so the client reads
                 // it as due and two builds of the same row stay equal.
                 NextCheckAt = refreshable.Contains(s.Id) ? s.NextCheckAt ?? s.LastCheckAt ?? s.Added : null,
@@ -390,7 +396,7 @@ internal static class LibraryListRows
     /// Recently added rail shows. Series with nothing new are absent.
     /// <para>
     /// Decides unread for the batch chapters only, by the rule
-    /// <see cref="ContinueReadingService.NextForAsync(IReadOnlyCollection{int}, CancellationToken)"/>
+    /// <see cref="ContinueReadingService.NextForAsync(IReadOnlyCollection{int}, CancellationToken, bool)"/>
     /// applies (completed, or another chapter of the series in the same
     /// <see cref="ContinueReadingService.SlotOf"/> completed), rather than resolving "what's next"
     /// over every chapter of every series. After an import a batch is a whole series, so the chapters
@@ -415,6 +421,8 @@ internal static class LibraryListRows
                 .ToListAsync(ct))
             .ToHashSet();
 
+        var restarting = await SeriesFinishRule.RestartingAsync(db, batches.Keys, ct);
+
         // Id lists go as one JSON array parameter, since a batch can be the whole library after an
         // import. The batch files are the caller's to see and their chapters are of the same series,
         // so the reads below that start from them skip the visibility filter.
@@ -434,8 +442,9 @@ internal static class LibraryListRows
                 .ToListAsync(ct);
             foreach (var row in slots)
             {
-                // Chapter 0 is one slot per volume, which the count above does not tell apart.
-                if (row.Zeros > 1)
+                // Chapter 0 is one slot per volume, which the count above does not tell apart, and so is every
+                // chapter where the numbers start over.
+                if (row.Zeros > 1 || restarting.Contains(row.SeriesId))
                 {
                     started.Add(row.SeriesId);
                 }
@@ -479,7 +488,7 @@ internal static class LibraryListRows
             .ToList();
         var completed = reads.Select(r => r.Id).ToHashSet();
         var readSlots = reads
-            .Select(r => (r.SeriesId, Slot: ContinueReadingService.SlotOf(r.Number, r.Volume)))
+            .Select(r => (r.SeriesId, Slot: ContinueReadingService.SlotOf(r.Number, r.Volume, restarting.Contains(r.SeriesId))))
             .Where(r => r.Slot is not null)
             .Select(r => (r.SeriesId, r.Slot!.Value))
             .ToHashSet();
@@ -487,16 +496,67 @@ internal static class LibraryListRows
         var chaptersByFile = batchChapters.ToLookup(c => c.FileId, c => new NewChapterBatch.Chapter(c.Id, c.Number, c.Volume));
         var unreadBySeries = batchChapters
             .Where(c => !completed.Contains(c.Id) &&
-                        !(ContinueReadingService.SlotOf(c.Number, c.Volume) is { } slot && readSlots.Contains((c.SeriesId, slot))))
+                        !(ContinueReadingService.SlotOf(c.Number, c.Volume, restarting.Contains(c.SeriesId)) is { } slot &&
+                          readSlots.Contains((c.SeriesId, slot))))
             .GroupBy(c => c.SeriesId)
             .ToDictionary(g => g.Key, g => (IReadOnlySet<int>)g.Select(c => c.Id).ToHashSet());
 
         foreach (var (seriesId, unread) in unreadBySeries)
         {
-            var count = NewChapterBatch.UnreadChapters(batches[seriesId], id => chaptersByFile[id], unread).Count;
+            var count = NewChapterBatch.UnreadChapters(batches[seriesId], id => chaptersByFile[id], unread, restarting.Contains(seriesId)).Count;
             if (count > 0)
             {
                 counts[seriesId] = count;
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// Per series, the chapters the caller read past, by the rule <c>isSkipped</c> in the frontend's
+    /// <c>chapterTable.ts</c> applies on the series page: numbered, wanted and unread, its number not
+    /// finished in any language, and below the highest finished number of its own language, both volume by
+    /// volume where the numbers start over in each. Series with none are absent.
+    /// </summary>
+    internal static async Task<Dictionary<int, int>> SkippedCountsAsync(MakiDbContext db, int[] seriesIds, CancellationToken ct)
+    {
+        var finished = (await db.ChapterProgress.AsNoTracking()
+                .OwnedByScopeUser(db)
+                .Where(p => p.Completed && p.UnreadAt == null)
+                .Join(db.Chapters, p => p.ChapterId, c => c.Id, (p, c) => c)
+                .Where(c => seriesIds.Contains(c.SeriesId) && !c.IsOneShot && c.Number != null)
+                .Select(c => new { c.Id, c.SeriesId, c.Language, c.Volume, Number = c.Number!.Value })
+                .ToListAsync(ct))
+            .ToLookup(c => c.SeriesId);
+        if (finished.Count == 0)
+        {
+            return [];
+        }
+
+        var restarting = await SeriesFinishRule.RestartingAsync(db, seriesIds, ct);
+        var candidates = await db.Chapters.AsNoTracking()
+            .Where(c => seriesIds.Contains(c.SeriesId) && !c.IsOneShot && c.Number != null && c.Wanted)
+            .Select(c => new { c.Id, c.SeriesId, c.Language, c.Volume, Number = c.Number!.Value })
+            .ToListAsync(ct);
+
+        var counts = new Dictionary<int, int>();
+        foreach (var group in candidates.GroupBy(c => c.SeriesId))
+        {
+            var byVolume = restarting.Contains(group.Key);
+            (int Volume, decimal Number) Place(int? volume, decimal number) => (VolumeNumbering.PartOf(number, volume, byVolume), number);
+            var read = finished[group.Key].ToList();
+            var places = read.Select(c => Place(c.Volume, c.Number)).ToHashSet();
+            var highest = read
+                .GroupBy(c => c.Language, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Max(c => Place(c.Volume, c.Number)), StringComparer.OrdinalIgnoreCase);
+            // A finished chapter's own number is in the set, so it never counts itself.
+            var skipped = group.Count(c =>
+                !places.Contains(Place(c.Volume, c.Number)) && highest.TryGetValue(c.Language, out var top) &&
+                Place(c.Volume, c.Number).CompareTo(top) < 0);
+            if (skipped > 0)
+            {
+                counts[group.Key] = skipped;
             }
         }
 

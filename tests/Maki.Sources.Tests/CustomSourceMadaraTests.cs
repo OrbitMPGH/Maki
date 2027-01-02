@@ -69,6 +69,7 @@ public class CustomSourceMadaraTests
         var source = Source(Toonily(), fetcher);
 
         var series = await source.GetSeriesAsync(SeriesId);
+        Assert.Equal(["Wang Kang Cheol", "Mina-chan"], series.Authors!);
         var chapters = await source.ListChaptersAsync(SeriesId);
         var builtIn = await new Toonily.ToonilySource(fetcher).ListChaptersAsync(SeriesId);
 

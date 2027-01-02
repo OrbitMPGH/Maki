@@ -1,3 +1,4 @@
+import '../../styles/reader'
 import { memo, useEffect, useRef, type Ref } from 'react'
 import { useLingui } from '@lingui/react/macro'
 

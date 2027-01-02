@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Button, Modal } from '@mantine/core'
+import { Button } from '@mantine/core'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Route, Routes, useNavigate } from 'react-router-dom'
 import { KeptPages } from './KeptPages'
+import { Modal } from '../ui/Modal'
 
 function MockDiscoverWithModal() {
   const [opened, setOpened] = useState(false)

@@ -9,11 +9,11 @@ using Quartz;
 
 namespace Maki.Api.Tests;
 
-[Collection(OneRunPerProcessCollection.Name)]
 public class UpgradeVolumeSearchJobTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();
     private readonly FakeReleases _releases = new();
+    private readonly VolumeSearchGate _gate = new();
     private readonly SettableClock _clock = SettableClock.LocalNoon();
 
     public UpgradeVolumeSearchJobTests()
@@ -33,7 +33,7 @@ public class UpgradeVolumeSearchJobTests : IDisposable
         using var db = _world.Db.NewContext();
         var torrents = new TorrentUpgradeService(db, new UpgradeEvaluationService(db, TestQuality.Create(_world.Registry)),
             _releases, _world.Inbox, _world.Settings, _clock, new FakeRelatedTitles().Provider(), NullLogger<TorrentUpgradeService>.Instance);
-        var job = new UpgradeVolumeSearchJob(torrents, _world.Settings, _clock, NullLogger<UpgradeVolumeSearchJob>.Instance);
+        var job = new UpgradeVolumeSearchJob(torrents, _world.Settings, _clock, _gate, NullLogger<UpgradeVolumeSearchJob>.Instance);
         await job.Execute(new TestJobContext(force ? new JobDataMap { [UpgradeVolumeSearchJob.ForceKey] = true } : null, ct));
     }
 
@@ -70,7 +70,7 @@ public class UpgradeVolumeSearchJobTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(ct: cts.Token));
 
         Assert.Null(await _world.Settings.GetAsync(SettingKeys.UpgradesLastVolumeSearchDate));
-        Assert.False(UpgradeVolumeSearchJob.IsRunning);
+        Assert.False(_gate.IsRunning);
     }
 
     private void ForgetLastSearch()

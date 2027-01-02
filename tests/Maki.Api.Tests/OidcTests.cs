@@ -6,6 +6,8 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Data.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OAuth.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +23,63 @@ namespace Maki.Api.Tests;
 /// </summary>
 public class OidcTests
 {
+    // ---- claims from UserInfo ----
+
+    [Theory]
+    [InlineData("""{"email":"other@example.com","email_verified":true}""", false)]
+    [InlineData("""{"email":"ADA@example.com","email_verified":true}""", true)]
+    [InlineData("""{"email_verified":true}""", true)]
+    public async Task UserInfoVerifiesOnlyItsOwnAddress(string userInfo, bool verified)
+    {
+        using var fixture = new TestDb();
+        var actions = new ClaimActionCollection();
+        AuthServiceCollectionExtensions.MapUserInfoClaims(actions, await LoadAsync(fixture));
+        var identity = new ClaimsIdentity([new Claim("sub", "1"), new Claim("email", "ada@example.com")]);
+        using var info = System.Text.Json.JsonDocument.Parse(userInfo);
+
+        foreach (var action in actions)
+        {
+            action.Run(info.RootElement, identity, "issuer");
+        }
+
+        Assert.Equal(verified, OidcClaimMapper.EmailVerified(identity.Claims.ToList()));
+    }
+
+    [Fact]
+    public void AProviderThatNeverAnsweredIsNotAFailedSignIn()
+    {
+        Assert.Equal("providerUnreachable", SsoErrorCodes.ForFailure(new InvalidOperationException("", new HttpRequestException("refused"))));
+        Assert.Equal(SsoErrorCodes.Fallback, SsoErrorCodes.ForFailure(new HttpRequestException("no", null, System.Net.HttpStatusCode.Unauthorized)));
+        Assert.Equal(SsoErrorCodes.Fallback, SsoErrorCodes.ForFailure(null));
+    }
+
+    [Fact]
+    public async Task ClaimsTheProviderOnlyGivesThroughUserInfoCount()
+    {
+        using var fixture = new TestDb();
+        fixture.SetConfig(
+            (SettingKeys.AuthOidcAdminClaim, "groups=maki-admins"),
+            (SettingKeys.AuthOidcPermissionClaim, "roles"));
+        var options = await LoadAsync(fixture);
+        var actions = new ClaimActionCollection();
+        actions.MapJsonKey("email", "email");
+        AuthServiceCollectionExtensions.MapUserInfoClaims(actions, options);
+        var identity = new ClaimsIdentity([new Claim("sub", "1"), new Claim("preferred_username", "from-token")]);
+        using var info = System.Text.Json.JsonDocument.Parse(
+            """{"sub":"1","email":"a@example.com","email_verified":true,"preferred_username":"other","groups":["maki-admins","x"],"roles":"AddSeries"}""");
+
+        foreach (var action in actions)
+        {
+            action.Run(info.RootElement, identity, "issuer");
+        }
+
+        var claims = identity.Claims.ToList();
+        Assert.True(OidcClaimMapper.EmailVerified(claims));
+        Assert.Equal("from-token", OidcClaimMapper.UserName(options, claims, "1"));
+        Assert.Equal(MakiPermission.Admin, OidcClaimMapper.Map(options, claims, MakiPermission.None));
+        Assert.Contains(claims, c => c is { Type: "roles", Value: "AddSeries" });
+    }
+
     // ---- settings and their gates ----
 
     [Fact]
@@ -1071,5 +1130,81 @@ public class OidcTests
             new IdentityErrorDescriber(),
             null!,
             NullLogger<UserManager<MakiUser>>.Instance);
+    }
+
+    // ---- what the backchannel evens out between providers ----
+
+    private sealed class Provider(Func<HttpRequestMessage, string, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        public List<(string? Authorization, string Body)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+            Requests.Add((request.Headers.Authorization?.ToString(), body));
+            return answer(request, body);
+        }
+    }
+
+    private static HttpResponseMessage Json(System.Net.HttpStatusCode status, string body, string? contentType = null)
+    {
+        var response = new HttpResponseMessage(status) { Content = new StringContent(body, null, "application/json") };
+        if (contentType is not null)
+        {
+            response.Content.Headers.Remove("Content-Type");
+            response.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        }
+
+        return response;
+    }
+
+    [Fact]
+    public async Task AUserInfoAnswerWithTwoMediaTypesStillReadsAsJson()
+    {
+        const string cloudflare = "application/json; charset=utf-8, application/json";
+        Assert.Null(Json(System.Net.HttpStatusCode.OK, "{}", cloudflare).Content.Headers.ContentType);
+        using var client = new HttpClient(new OidcBackchannelHandler
+        {
+            InnerHandler = new Provider((_, _) => Json(System.Net.HttpStatusCode.OK, "{}", cloudflare)),
+        });
+
+        using var response = await client.GetAsync("https://sso.test/userinfo");
+
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASecretRefusedInTheBodyIsSentOnceMoreAsHttpBasic(bool basicWorks)
+    {
+        var provider = new Provider((request, _) => request.Headers.Authorization is not null && basicWorks
+            ? Json(System.Net.HttpStatusCode.OK, """{"id_token":"x"}""")
+            : Json(System.Net.HttpStatusCode.Unauthorized, """{"error":"invalid_client"}"""));
+        using var client = new HttpClient(new OidcBackchannelHandler { InnerHandler = provider });
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = "maki", ["client_secret"] = "p@ss:word", ["code"] = "a+b/c=", ["grant_type"] = "authorization_code",
+        });
+
+        using var response = await client.PostAsync("https://sso.test/token", content);
+
+        Assert.Equal(basicWorks, response.IsSuccessStatusCode);
+        Assert.Equal(2, provider.Requests.Count);
+        Assert.Equal("Basic " + Convert.ToBase64String("maki:p%40ss%3Aword"u8), provider.Requests[1].Authorization);
+        Assert.Equal("client_id=maki&code=a%2Bb%2Fc%3D&grant_type=authorization_code", provider.Requests[1].Body);
+    }
+
+    [Fact]
+    public async Task ARefusedAuthorizationCodeIsNotSentAgain()
+    {
+        var provider = new Provider((_, _) => Json(System.Net.HttpStatusCode.BadRequest, """{"error":"invalid_grant"}"""));
+        using var client = new HttpClient(new OidcBackchannelHandler { InnerHandler = provider });
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["client_id"] = "maki", ["client_secret"] = "s" });
+
+        using var response = await client.PostAsync("https://sso.test/token", content);
+
+        Assert.Equal("""{"error":"invalid_grant"}""", await response.Content.ReadAsStringAsync());
+        Assert.Single(provider.Requests);
     }
 }

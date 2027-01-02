@@ -70,8 +70,8 @@ export const SearchResults: Story = {
 
 export const SearchByTyping: Story = {
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByPlaceholderText('Search by title, description, or by feel')
-    await userEvent.type(await canvas.findByPlaceholderText('Search by title, description, or by feel'), 'tea')
+    await canvas.findByPlaceholderText('Search by title, by feel, or paste a link')
+    await userEvent.type(await canvas.findByPlaceholderText('Search by title, by feel, or paste a link'), 'tea')
     await expect(await canvas.findByRole('button', { name: 'View and add Clockwork Tea House' }, { timeout: 5000 })).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Clear search' }))
     await expect((await canvas.findAllByRole('button', { name: /^View and add / }))[0]).toBeVisible()
@@ -186,7 +186,7 @@ export const MeaningSearchUnavailableForReader: Story = {
 
 export const FiltersOpen: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByPlaceholderText('Search by title, description, or by feel')
+    await canvas.findByPlaceholderText('Search by title, by feel, or paste a link')
     await userEvent.click(await canvas.findByRole('button', { name: 'Status' }))
     await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('button', { name: 'Completed' }))
     await expect(await canvas.findByRole('button', { name: 'Reset' })).toBeVisible()

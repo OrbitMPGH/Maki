@@ -84,6 +84,34 @@ public class ReadingTimeEstimateServiceTests : IDisposable
         Assert.Null(estimate);
     }
 
+    [Fact]
+    public async Task Many_series_at_once_get_the_pace_each_gets_alone()
+    {
+        var timed = _db.SeedSeries("Timed", configure: s => s.Type = SeriesTypes.Manga);
+        var strips = _db.SeedSeries("Strips", configure: s => s.Type = SeriesTypes.Manhwa);
+        var pagedTarget = _db.SeedSeries("Paged target", configure: s => s.Type = SeriesTypes.Manga);
+        var stripTarget = _db.SeedSeries("Strip target", configure: s => s.Type = SeriesTypes.Manhwa);
+        // More than the pace looks back over: the oldest ones are slow, and must not count.
+        SeedTimedChapters(timed, [.. Enumerable.Repeat(900, 120), .. Enumerable.Repeat(120, 100)]);
+        SeedTimedChapters(strips, 600, 600, 620);
+        var modes = new Dictionary<int, string>
+        {
+            [timed] = ReaderPrefsSpec.ModePaged,
+            [strips] = ReaderPrefsSpec.ModeVertical,
+            [pagedTarget] = ReaderPrefsSpec.ModePaged,
+            [stripTarget] = ReaderPrefsSpec.ModeVertical,
+        };
+
+        using var db = _db.NewContext(1);
+        var service = new ReadingTimeEstimateService(db);
+        var together = await service.PacesAsync(modes);
+
+        foreach (var (seriesId, mode) in modes)
+        {
+            Assert.Equal(await service.PaceAsync(seriesId, mode), together[seriesId]);
+        }
+    }
+
     private void SeedTimedChapters(
         int seriesId,
         params int[] seconds) =>

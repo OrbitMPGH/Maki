@@ -9,12 +9,16 @@ import { Link } from 'react-router-dom'
 import type { SeriesDto } from '../../api/types'
 import { seriesDownloadStateVisual, seriesProgressVisual, seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
 import { coverSrcSet, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { useLabel } from '../../i18n-context'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
 import { useCardProgress } from '../../lib/cardProgress'
 import { imageLoadedBefore, useImageReveal } from '../../lib/useImageReveal'
+import { isPageScrolling } from '../../lib/pageScrolling'
+import { webkit } from '../../lib/webkit'
+import { ProgressBar } from './ProgressBar'
 
 /** What a library entry offers while the server is out of reach. */
 export type OfflineAvailability = 'saved' | 'unavailable'
@@ -68,19 +72,23 @@ export const CoverCard = memo(function CoverCard({
   const progressMode = useCardProgress()
   const coverSeen = imageLoadedBefore(series.coverUrl)
   const coverReveal = useImageReveal(series.coverUrl, eager || coverSeen)
+  // Decoding at once saves a blank frame when a filter brings a card back into view. A row mounted by
+  // scrolling is still off screen, and Safari would decode it on the main thread, mid-scroll.
+  const decodeAtOnce = coverSeen && !(webkit && isPageScrolling())
   const download = seriesDownloadStateVisual(series)
   const status = seriesStatusVisual(series.status)
   const statusLabel = renderLabel(status.label)
   const StatusGlyph = seriesStatusGlyph(series.status)
   // Shared with the list row (`SeriesRow`) so the two views can never report different numbers
   // for the same series.
-  const { total, nothingWanted, have, readable, pct, complete, readPct, unread, read } = seriesProgressVisual(
+  const { total, nothingWanted, have, obtained, readable, waiting, readPct, unread, read } = seriesProgressVisual(
     series,
     readTracking,
   )
-  // The "Series cards" setting moves reading from the ring round the disc onto the bar. With nothing
-  // tracking reading the bar has nothing to add, so it stays a download bar.
-  const readsOnBar = progressMode === 'reading' && total > 0 && read !== null
+  // The "Series cards" setting moves reading from the ring round the disc onto the bar. That goes for
+  // every cover, started or not, so one library never mixes the two bars. With nothing tracking
+  // reading at all, they all stay download bars.
+  const readsOnBar = progressMode === 'reading' && readTracking && total > 0
   const { newChapterCount = 0 } = series
   // No total at all means no source has listed a chapter yet; "0 of ?" left that to be guessed.
   // With the "N new" pill beside it the long form ran out of room ("30 of ..."), so it goes compact.
@@ -117,8 +125,7 @@ export const CoverCard = memo(function CoverCard({
   const readThrough = showsReadRing && unread === 0
   // On the bar, reading is drawn as a share of the whole series, so it can pass what is downloaded.
   // Downloaded chapters switched off and not read (specials inside a volume) are not left to read.
-  const readTotal = total - (have - readable)
-  const readOfTotal = readsOnBar && readTotal > 0 ? Math.min(100, (read / readTotal) * 100) : 0
+  const readTotal = total - (obtained - readable)
   const readTip = readThrough ? t`All downloaded chapters read` : t`${{ readChapterCount: read }} of ${{ have: readable }} downloaded read`
   const notMonitoredTip = t`Not monitored`
   const mutedTip = t`Notifications muted`
@@ -136,20 +143,18 @@ export const CoverCard = memo(function CoverCard({
   // With no total the bar would only ever read 0%; it keeps its space so the grid holds still.
   // The wrapper is a taller hover target for the tooltip than the 4px bar.
   const bar = (
-    <div className="cover-bar-hit" data-tip={barTip}>
-      <div
-        className="cover-bar"
-        data-empty={total === 0 || undefined}
-        data-reading={readsOnBar || undefined}
-        data-finished={readOfTotal >= 100 || undefined}
-      >
-        <div
-          className="cover-bar-fill"
-          data-complete={complete || undefined}
-          style={{ width: `${pct}%` }}
+    <div className="cover-bar-hit" data-empty={total === 0 || undefined} data-tip={barTip}>
+      {readsOnBar ? (
+        <ProgressBar
+          kind="read"
+          value={read ?? 0}
+          max={readTotal}
+          rest={nothingWanted ? 0 : Math.min(unread ?? readable, have)}
+          className="cover-bar"
         />
-        {readOfTotal > 0 && <div className="cover-bar-read" style={{ width: `${readOfTotal}%` }} />}
-      </div>
+      ) : (
+        <ProgressBar kind="disk" value={nothingWanted ? 0 : have} max={total} rest={waiting} className="cover-bar" />
+      )}
     </div>
   )
 
@@ -176,7 +181,7 @@ export const CoverCard = memo(function CoverCard({
         }
       }}
     >
-      <div className="cover-poster">
+      <div className="cover-poster" style={coverWaitStyle(series.coverUrl)}>
         {series.coverUrl ? (
           <img
             {...coverReveal}
@@ -186,7 +191,7 @@ export const CoverCard = memo(function CoverCard({
             alt=""
             loading={eager || coverSeen ? 'eager' : 'lazy'}
             fetchPriority={eager ? 'high' : undefined}
-            decoding={coverSeen ? 'sync' : 'async'}
+            decoding={decodeAtOnce ? 'sync' : 'async'}
           />
         ) : (
           <div className="cover-placeholder" aria-hidden>{series.displayTitle}</div>
@@ -285,7 +290,7 @@ export const CoverCard = memo(function CoverCard({
 
   if (!menu) return card
   return (
-    <div className="reading-card library-card">
+    <div className="reading-card library-card" data-reflow={`series:${series.id}`}>
       {card}
       {!selectMode && !offline && <CoverCardMenu series={series} />}
     </div>

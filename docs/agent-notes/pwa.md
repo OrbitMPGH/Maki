@@ -6,6 +6,10 @@ Covers: `frontend/src/sw/**`, `frontend/src/pwa/**`, `frontend/src/lib/pwa/**`, 
 
 Design and rationale: `docs/design-pwa.md`. Push server side is in `stats-notifications.md`, progress replay semantics in `reader-progress.md`.
 
+## Phone shell
+
+- The bar, the last-chapter strip and the Menu sheet stand outside `<main>`. The strip folds through `lib/pageScroll.ts`, never `window.scrollY`, or it doesn't move in the installed iOS app. Offline it shows only a chapter saved on the device.
+
 ## Secure context
 
 - Service workers, Cache Storage, Push, Notification and `navigator.storage` only exist on HTTPS or localhost. Most self-hosters use plain HTTP on the LAN, where all of this is absent and nothing may throw. Page code reaches these APIs only through `lib/pwa/*`; `check:secure-context` enforces it. `src/sw/**` is exempt because the worker only runs in a secure context.
@@ -14,7 +18,7 @@ Design and rationale: `docs/design-pwa.md`. Push server side is in `stats-notifi
 
 ## Service worker
 
-- The page's bootstrap requests on a first visit go out before the worker controls it. `registerServiceWorker` re-fetches `/initialize.json` and `auth/me` on `controllerchange` so both are cached for the next offline launch; a new boot-critical request needs the same.
+- The page's bootstrap requests on a first visit go out before the worker controls it. `registerServiceWorker` seeds Cache Storage on `controllerchange` directly from the live `/initialize.json` and `/api/v1/bootstrap` responses already received during cold boot (falling back to network fetches only when absent), so offline launches work without duplicating cold-boot requests.
 - Hand-rolled, built by `vite/sw-plugin.ts` as a nested build in `closeBundle` into `dist/sw.js` (IIFE, unhashed, `no-cache`). `precompress()` must stay after it in the plugin array or `sw.js.br` is missing.
 - Precache covers the shell, offline-reading routes (`HomePage`, `LibraryPage`, `SeriesDetailPage`, `ReaderPage`) with their static imports/CSS, and the core latin fonts. Other routes, locale catalogs, and optional/non-latin fonts cache on first visit into `maki-assets` and stay there while their hash is in `__ASSETS__`. `installShell` reuses unchanged hashed `/assets/*` across upgrades and migrates unchanged non-precached assets from older shell caches into `maki-assets`. An install that could not fetch every precache entry throws, so the old worker and its complete shell keep serving (activating would delete them) and the browser retries the update later.
 - Navigations are network-first, so `skipWaiting` plus `clients.claim` is safe. Do not switch the shell to cache-first: an old `index.html` would point at deleted chunk hashes.
@@ -30,7 +34,7 @@ Design and rationale: `docs/design-pwa.md`. Push server side is in `stats-notifi
 ## Progress queue
 
 - Two writers share the merge rules in `pwa/db.ts`: the SW captures a failed live PUT as a non-mergeable row that keeps the write's `opId` (it may have landed), and the page writes mergeable rows directly while offline. A page row never exceeds 900 s; a captured row is one row as sent (the server clamps). A page write at or past the last page is stored as `completed`, since a later merge moves the position the server would derive it from.
-- Replay runs in the page (the SW cannot read the XSRF cookie), one at a time across tabs. It first checks that a live `/auth/me` (not served offline) is the rows' user, and sends nothing otherwise. Replays carry `X-Maki-Replay: 1`, which the SW passes through without capturing. A row keeps an explicit `completed: false` as `held` (the reader's held-back last half of a one-page chapter, whether queued by the page or captured by the SW), and the replay sends `true`, `false` for a held row, or nothing so the server derives it. It deletes a row on 2xx, 403, 404, 410, or 400 `error.reader.pageOutOfRange`. Other 4xx keep the row and bump `attempts`; the fifth such refusal drops it. The reader's settle wait skips rows already refused.
+- Replay runs in the page (the SW cannot read the XSRF cookie), one at a time across tabs. It first checks that a live `/auth/me` (not served offline) is the rows' user, and sends nothing otherwise. Replays carry `X-Maki-Replay: 1`, which the SW passes through without capturing. A row keeps an explicit `completed: false` as `held` (the reader's held-back last half of a one-page chapter, whether queued by the page or captured by the SW), and the replay sends `true`, `false` for a held row, or nothing so the server derives it. It deletes a row on 2xx, 403, 404, 410, or 400 `error.reader.pageOutOfRange` or `error.reader.startsMoved`. Other 4xx keep the row and bump `attempts`; the fifth such refusal drops it. The reader's settle wait skips rows already refused.
 - The reader seeds its resume page and finished state from queued rows only while offline. Online it relies on the replay: the server applies a stale completion unless the chapter was marked unread after it.
 
 ## Saved chapters

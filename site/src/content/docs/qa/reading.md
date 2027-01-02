@@ -18,7 +18,7 @@ Safari clears a site's data after seven days without use unless Maki is on the h
 
 ### An AVIF page will not open in KOReader or on iOS. What do I do?
 
-KOReader and iOS before 16 cannot open AVIF, and KOReader and most comic apps cannot open JPEG XL either. Under **Settings → Library → Page conversion**, pick WebP for the files you read there. New downloads use it, and a library pass converts existing files. Every reader Maki works with opens WebP. Pages streamed over OPDS or the Komga API are sent as WebP when they are JPEG XL, but a downloaded CBZ keeps the format it was stored in.
+KOReader and iOS before 16 cannot open AVIF, and KOReader and most comic apps cannot open JPEG XL either. Under **Settings → Library → Page conversion**, pick WebP for the files you read there. New downloads use it, and a library pass converts existing files. Every reader Maki works with opens WebP. AVIF pages streamed over OPDS are sent as JPEG, and JPEG XL pages streamed over OPDS or the Komga API as WebP, but a downloaded CBZ keeps the format it was stored in.
 
 ### KOReader does not sync my progress or does not recognise a book. Why?
 

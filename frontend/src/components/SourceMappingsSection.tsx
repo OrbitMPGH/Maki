@@ -1,18 +1,13 @@
-import { errorText } from '../api/errorText'
 import { memo, Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
   Button,
-  Checkbox,
   Group,
   Image,
   Loader,
-  Menu,
-  Modal,
   MultiSelect,
   Popover,
-  Select,
   Skeleton,
   Stack,
   Switch,
@@ -20,6 +15,7 @@ import {
   Text,
   VisuallyHidden,
 } from '@mantine/core'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../lib/motion'
 import { HoverTooltip } from './series/HoverTooltip'
 import {
   IconAlertTriangle,
@@ -28,36 +24,30 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconColumns,
-  IconDots,
+  IconDotsVertical,
   IconGripVertical,
   IconRuler,
   IconSortAscendingNumbers,
-  IconExternalLink,
   IconLink,
   IconPencil,
   IconPlugConnected,
   IconPower,
-  IconRefresh,
   IconTrash,
   IconWand,
 } from '../lib/icons'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useTimeout } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
+import { markOf, willLeave } from '../lib/reflow'
 import { notifications } from '../lib/toast'
 import {
   useAutoMatchSources,
   useCreateMapping,
-  useDeleteMapping,
   useDismissNearMiss,
-  useRefreshSourceSnapshots,
-  useRemoveMapping,
-  useResolveSourceUrl,
   useSourceMappings,
   useSourceMatchFailures,
   useSourceMatchProgress,
   useSourceNearMisses,
   useSources,
-  useSourceSearch,
   useReorderMappings,
   useUpdateMapping,
   type SourceOrderMode,
@@ -65,7 +55,6 @@ import {
 import { FoldCheckProgress, MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
 import type { LocalizedTitle, SourceMappingDto } from '../api/types'
 import { useDirectReleases, volumesText } from '../api/directReleases'
-import { englishSearchTitles } from '../api/titles'
 import {
   QUALITY_TIER_COLOR,
   QUALITY_TIER_LABELS,
@@ -76,45 +65,44 @@ import {
   type SourceQualityDto,
 } from '../api/upgrades'
 import { useAuth } from '../auth/AuthProvider'
-import { formatDateTime, formatRecentDate } from '../format'
+import { LazyBoundary, LazyWindow, notifyLazyLoadFailed } from './LazyOverlay'
+import { usePhoneWidth } from '../lib/phoneWidth'
+import { formatDateTime, formatDecimal, formatRecentDate } from '../format'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
-import { ConfirmDialog } from './ui/ConfirmDialog'
-import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { Menu } from './ui/Menu'
+import { MetaList } from './ui/MetaList'
 import { Note } from './ui/Note'
+import { OverflowButton } from './ui/OverflowButton'
 import { Panel } from './ui/Panel'
-import { SearchInput } from './ui/SearchInput'
+import { Reflow } from './ui/Reflow'
 import { StatusDot } from './ui/StatusDot'
-import { Thumb } from './ui/Thumb'
+import { SeriesLine } from './ui/SeriesLine'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
-import { pressable } from '../lib/pressable'
-import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
+import { SOURCE_ICONS } from '../sourceIcons'
 import { invalidateKeys } from '../api/apiHelpers'
-import { ApiError } from '../api/client'
-import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
 import { retryableLazy } from '../lib/retryableLazy'
-import { ensureCatalogGroup } from '../i18n'
 
 const LazySourceCompareModal = retryableLazy(() =>
   import('./SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })),
 )
-
-const LazyManageSourcesModal = retryableLazy(() =>
-  Promise.all([import('../pages/settings/ManageSourcesModal'), ensureCatalogGroup('settings')]).then(([m]) => ({
-    default: m.ManageSourcesModal,
-  })),
+const LazySourceLinkModal = retryableLazy(() =>
+  import('./SourceLinkModal').then((m) => ({ default: m.SourceLinkModal })),
+)
+const LazyRemoveSourceDialogs = retryableLazy(() =>
+  import('./RemoveSourceDialogs').then((m) => ({ default: m.RemoveSourceDialogs })),
 )
 import { useSourceLabel } from '../sourceLabels'
 import { SourceReleases } from './SourceReleases'
 import { MonoValue } from './ui/MonoValue'
 import { PanelTitle } from './ui/PanelTitle'
-import { MODAL_SIZE } from './ui/modalSizes'
 import { Callout } from './ui/Callout'
 import { DrillChoices } from './ui/DrillPanel'
 import { LightBadge } from './series/lightMantine'
+import { useRowFold } from './series/useRowFold'
 import type { NumberingClashPair } from '../lib/numberingClash'
 import { formatList } from '../lib/listFormat'
 import { announce } from '../lib/announce'
@@ -157,7 +145,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   /** Pairs from `Series.numberingClash`, so each row involved can say which side of a clash it is on. */
   numberingClashes?: NumberingClashPair[]
 }) {
-  const { data: mappings, isFetching: mappingsFetching } = useSourceMappings(seriesId)
+  const { data: mappings, isFetching: mappingsFetching, isError: mappingsError } = useSourceMappings(seriesId)
   const { data: sourceOrder } = useSourceOrder(seriesId)
   const setOrderMode = useSetSourceOrderMode(seriesId)
   const measureSources = useMeasureSources(seriesId)
@@ -205,11 +193,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const dismissNearMiss = useDismissNearMiss(seriesId)
   const queryClient = useQueryClient()
   const updateMapping = useUpdateMapping()
-  const deleteMapping = useDeleteMapping()
-  const removeMapping = useRemoveMapping()
   const createMapping = useCreateMapping()
   const autoMatch = useAutoMatchSources()
-  const refreshSnapshots = useRefreshSourceSnapshots()
   const { can } = useAuth()
   const { data: directReleases } = useDirectReleases(seriesId, can('DownloadChapters'))
 
@@ -222,35 +207,12 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const [compareOpen, setCompareOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
   const hintId = useId()
-  const [sourceName, setSourceName] = useState<string | null>(null)
-  const [query, setQuery] = useState(seriesTitle)
-  const otherEnglishTitles = useMemo(() => englishSearchTitles(altTitles, seriesTitle), [altTitles, seriesTitle])
+  const phone = usePhoneWidth()
   const [removing, setRemoving] = useState<SourceMappingDto | null>(null)
+  const [removeLoaded, setRemoveLoaded] = useState(false)
+  const [removeAttempt, setRemoveAttempt] = useState(0)
+  if (removing !== null && !removeLoaded) setRemoveLoaded(true)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
-  const removingSourceName = removing ? sourceLabel(removing.sourceName) : undefined
-  const [deleteFiles, setDeleteFiles] = useState(false)
-  const [fallbackOpen, setFallbackOpen] = useState(false)
-  const [debounced] = useDebouncedValue(query, 400)
-  // A pasted URL bypasses search: the backend maps it to a source + series id.
-  const pastedUrl = /^https?:\/\//i.test(debounced.trim()) ? debounced.trim() : ''
-  const { data: results, isFetching } = useSourceSearch(
-    sourceName ?? '',
-    pastedUrl ? '' : debounced,
-  )
-  const {
-    data: resolved,
-    isFetching: resolving,
-    error: resolveError,
-  } = useResolveSourceUrl(pastedUrl)
-  // No source knows the pasted address: an admin can set the site up as a custom source right here,
-  // or fix the one that already reads that host but whose series template didn't match.
-  const [setupSite, setSetupSite] = useState<WizardRequest | null>(null)
-  const searching = (isFetching && !results?.length) || (resolving && !resolved)
-  const unrecognised = resolveError instanceof ApiError && resolveError.code === 'error.search.noSourceRecognizesUrl'
-  const pastedHost = pastedUrl ? sourceHost(pastedUrl) : null
-  const ownerOfHost = pastedHost
-    ? sources?.find((s) => s.custom && sourceHost(s.baseUrl) === pastedHost) ?? null
-    : null
 
   // A source switched off in Settings can't be linked, and its existing mappings here are
   // inert: their own on/off state is kept and shown read-only rather than being rewritten.
@@ -264,8 +226,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     unmappedSources?.some((s) => s.name === n.sourceName),
   )
 
-  // Sources whose row has finished fading out. Kept here rather than derived, because "the exit
-  // animation has played" is a fact about this table and nothing else knows it.
+  // Sources whose "No match" has been up long enough to read. Kept here rather than derived, because
+  // nothing else knows that this table has shown it.
   const [faded, setFaded] = useState<Record<string, true>>({})
   const hasProgress = Object.keys(progress ?? {}).length > 0
   // Cleared off the back of the progress map emptying, which `sourceMatchFinished` does. Hanging it
@@ -332,12 +294,17 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         document.documentElement.hasAttribute('data-reduce-motion') ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-source]'))
+      // Not a removed row, which `Reflow` keeps in the table while it fades.
+      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-source]:not([inert])'))
       const nextSources = rows.map((tr) => tr.dataset.source).filter((s): s is string => !!s)
       const prevTops = prevRowTopsRef.current
       const sameRowSet =
         prevTops.size === nextSources.length && nextSources.every((source) => prevTops.has(source))
-      const shouldFlip = prevPendingRef.current.size > 0 || sameRowSet
+      // Reflow slides the rest up behind a row that leaves on a mark.
+      const reflowed = [...prevTops.keys()].some(
+        (source) => !nextSources.includes(source) && markOf(`source:${source}`)?.kind === 'leave',
+      )
+      const shouldFlip = !reflowed && (prevPendingRef.current.size > 0 || sameRowSet)
 
       rows.forEach((tr) => {
         const source = tr.dataset.source
@@ -351,7 +318,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         if (shouldFlip && prevTop !== undefined && Math.abs(prevTop - top) > 1 && typeof tr.animate === 'function') {
           tr.animate(
             [{ transform: `translateY(${prevTop - top}px)` }, { transform: 'translateY(0)' }],
-            { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+            { duration: pacedMs(DUR.slide), easing: EASE_MOVE_CSS },
           )
         }
 
@@ -361,8 +328,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
           settleTargets.forEach((el) => {
             if (typeof el.animate === 'function') {
               el.animate([{ opacity: 0 }, { opacity: 1 }], {
-                duration: 220,
-                easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+                duration: pacedMs(DUR.medium),
+                easing: EASE_MOVE_CSS,
               })
             }
           })
@@ -373,6 +340,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     prevRowTopsRef.current = nextTops
     prevPendingRef.current = currentPending
   }, [orderedMappings, pendingRows])
+
   // Both switches, as everywhere else: a mapping is only live if its own toggle is on *and* the
   // source isn't switched off globally. Comparing one source against nothing proves nothing.
   const comparable =
@@ -382,15 +350,6 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       .filter((m) => m.enabled && !sourceDisabled(m.sourceName))
       .map((m, i) => [m.id, i + 1]),
   )
-  const missingSnapshots =
-    mappings?.filter(
-      (m) =>
-        m.id !== removing?.id &&
-        m.enabled &&
-        !sourceDisabled(m.sourceName) &&
-        !m.chapterSnapshotAt,
-    ) ?? []
-  const missingSnapshotNames = missingSnapshots.map((m) => sourceLabel(m.sourceName)).join(', ')
 
   const orderValue = sourceOrder?.seriesMode ?? 'default'
   const orderOptions = [
@@ -410,6 +369,20 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     },
   ]
   const orderLabel = orderOptions.find((o) => o.value === orderValue)?.label ?? ''
+  // Auto-match, then Link source, give up their words before the menu drops to a line of its own.
+  const headRow = useRef<HTMLDivElement>(null)
+  const headActions = useRef<HTMLDivElement>(null)
+  const fold = useRowFold(headActions, 2, `${orderLabel}|${i18n.locale}`, !phone, headRow)
+  const openLink = () => {
+    setModalOpen(true)
+  }
+  const matchNow = () =>
+    autoMatch.mutate([seriesId], {
+      onSuccess: () =>
+        notifications.show({
+          message: now`Searching sources for a match…`,
+        }),
+    })
 
   const link = (mappingName: string, sourceSeriesId: string, url: string) => {
     if (createMapping.isPending) return
@@ -427,13 +400,13 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
 
   return (
     <>
-      <Group justify="space-between">
+      <Group ref={headRow} justify="space-between" className="panel-title-row">
         <PanelTitle icon={IconPlugConnected}>
           <Trans>Sources</Trans>
         </PanelTitle>
         {/* Both held while auto-matching runs: (SeriesId, SourceName) is unique, so a hand-linked
             source that the matcher is about to add itself fails its whole batch of mappings. */}
-        <Group gap="xs">
+        <Group ref={headActions} gap="xs">
           {sourceOrder && (
             <Popover
               opened={orderOpen}
@@ -476,19 +449,28 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             disabled={!matching}
           >
             <Box component="span" display="inline-flex">
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconLink size={16} />}
-                disabled={matching || nothingLeftToMatch}
-                onClick={() => {
-                  setSourceName(unmappedSources?.[0]?.name ?? null)
-                  setQuery(seriesTitle)
-                  setModalOpen(true)
-                }}
-              >
-                <Trans>Link source</Trans>
-              </Button>
+              {fold >= 2 ? (
+                <ActionIcon
+                  variant="light"
+                  size={30}
+                  aria-label={t`Link source`}
+                  data-tip={matching ? undefined : t`Link source`}
+                  disabled={matching || nothingLeftToMatch}
+                  onClick={openLink}
+                >
+                  <IconLink size={16} />
+                </ActionIcon>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconLink size={16} />}
+                  disabled={matching || nothingLeftToMatch}
+                  onClick={openLink}
+                >
+                  <Trans>Link source</Trans>
+                </Button>
+              )}
             </Box>
           </HoverTooltip>
           <HoverTooltip
@@ -502,29 +484,35 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             maw={240}
           >
             <Box component="span" display="inline-flex">
-              <Button
-                size="xs"
-                variant="default"
-                leftSection={<IconWand size={16} />}
-                disabled={matching || nothingLeftToMatch}
-                loading={autoMatch.isPending}
-                onClick={() =>
-                  autoMatch.mutate([seriesId], {
-                    onSuccess: () =>
-                      notifications.show({
-                        message: now`Searching sources for a match…`,
-                      }),
-                  })
-                }
-              >
-                <Trans>Auto-match</Trans>
-              </Button>
+              {fold >= 1 ? (
+                <ActionIcon
+                  variant="default"
+                  size={30}
+                  aria-label={t`Auto-match`}
+                  disabled={matching || nothingLeftToMatch}
+                  loading={autoMatch.isPending}
+                  onClick={matchNow}
+                >
+                  <IconWand size={16} />
+                </ActionIcon>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<IconWand size={16} />}
+                  disabled={matching || nothingLeftToMatch}
+                  loading={autoMatch.isPending}
+                  onClick={matchNow}
+                >
+                  <Trans>Auto-match</Trans>
+                </Button>
+              )}
             </Box>
           </HoverTooltip>
-          <Menu position="bottom-end" width={280} withinPortal>
+          <Menu position="bottom-end" width={280} withinPortal sheetTitle={t`Sources`}>
             <Menu.Target>
               <ActionIcon variant="default" size={30} aria-label={t`More source actions`}>
-                {scouting || measureSources.isPending ? <Loader size={12} /> : <IconDots size={16} />}
+                {scouting || measureSources.isPending ? <Loader size={12} /> : <IconDotsVertical size={19} />}
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
@@ -682,7 +670,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       )}
 
       {(mappings?.length ?? 0) === 0 && pendingRows.length === 0 ? (
-        !matching && !mappingsFetching && (
+        !matching && !mappingsFetching && !mappingsError && mappings !== undefined && (
           <EmptyState compact mood="asleep" title={t`No sources linked. Chapters cannot be synced or downloaded.`} />
         )
       ) : (
@@ -711,6 +699,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             </Table.Tr>
             </Table.Thead>
             <Table.Tbody ref={tbodyRef}>
+              <Reflow within={tbodyRef} kind="row">
               {(orderedMappings ?? []).map((m, index) => {
               const { sourceName: sourceKey } = m
               const sourceName = sourceLabel(sourceKey)
@@ -724,9 +713,32 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               const volumesLabel = volumesText(volumes) ?? plural(volumes.length, { one: '# release', other: '# releases' })
               const discoveredOn = m.discoveredAt ? formatDateTime(m.discoveredAt) : ''
               const detailsId = `${hintId}-details-${m.id}`
+              const askRemove = () => {
+                setRemoving(m)
+              }
+              const languages = (
+                <MappingLanguages
+                  mapping={m}
+                  supported={sources?.find((s) => s.name === m.sourceName)?.supportsLanguageFilter ?? false}
+                  onChange={(languageFilter) => updateMapping.mutate({ ...m, languageFilter })}
+                />
+              )
+              const measuring = scoutProgressFor(m.id)
+              const scoutCell = measuring && measuring.state !== 'done' && (
+                <ScoutCell
+                  progress={measuring}
+                  needsFlareSolverr={sources?.find((s) => s.name === m.sourceName)?.needsFlareSolverr ?? false}
+                />
+              )
+              const quality = scoutCell || (
+                <MappingQuality
+                  quality={qualities?.find((q) => q.mappingId === m.id)}
+                  tier={sourceOrder?.tiers[m.id]}
+                />
+              )
               return (
               <Fragment key={m.sourceName}>
-              <Table.Tr data-source={m.sourceName} {...(byQuality ? {} : reorder.rowProps(index))}>
+              <Table.Tr data-source={m.sourceName} data-reflow={`source:${m.sourceName}`} {...(byQuality ? {} : reorder.rowProps(index))}>
                 <Table.Td data-stack="start">
                   {byQuality ? (
                     tryOrder.has(m.id) && (
@@ -784,7 +796,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                             <Trans>Source off</Trans>
                           </StatusDot>
                         )}
-                        {m.origin && m.origin != "Unknown" && <HoverTooltip label={m.origin == "CrossId" ? t`Resolved using ID. High accuracy` : m.origin == "TitleSearch" ? t`Resolved using fuzzy title search. Medium accuracy` : t`Added manually`}>
+                        {!phone && m.origin && m.origin != "Unknown" && <HoverTooltip label={m.origin == "CrossId" ? t`Resolved using ID. High accuracy` : m.origin == "TitleSearch" ? t`Resolved using fuzzy title search. Medium accuracy` : t`Added manually`}>
                           <LightBadge data-settle="" color={ORIGIN_COLORS[m.origin] ?? 'var(--neutral)'} style={{ flexShrink: 0 }}>
                             {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
                           </LightBadge>
@@ -793,7 +805,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                           <HoverTooltip label={t`${sourceName} hosts whole volumes. Open to grab one.`} maw={260}>
                             <button
                               type="button"
-                              className="source-volumes-toggle tnum"
+                              className="source-volumes-toggle"
                               aria-expanded={open}
                               aria-controls={open ? detailsId : undefined}
                               onClick={toggleDetails}
@@ -802,7 +814,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                             </button>
                           </HoverTooltip>
                         )}
-                        {m.discoveredAt && (
+                        {!phone && m.discoveredAt && (
                           <HoverTooltip label={t`Found by the background search for new sources on ${discoveredOn}`}>
                             <LightBadge data-settle="" color="var(--neutral)" style={{ flexShrink: 0 }}>
                               <Trans>Found later</Trans>
@@ -844,34 +856,22 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                             </LightBadge>
                           </HoverTooltip>
                         )}
+                        {phone && (
+                          <div className="source-facts">
+                            {scoutCell || (
+                              <SourceFacts
+                                off={!m.enabled}
+                                tier={sourceOrder?.tiers[m.id]}
+                                last={sourceOrder?.lastChapters?.[m.id]}
+                              />
+                            )}
+                          </div>
+                        )}
                     </Group>
                   </Group>
                 </Table.Td>
-                <Table.Td>
-                  <MappingLanguages
-                    mapping={m}
-                    supported={
-                      sources?.find((s) => s.name === m.sourceName)?.supportsLanguageFilter ?? false
-                    }
-                    onChange={(languageFilter) => updateMapping.mutate({ ...m, languageFilter })}
-                  />
-                </Table.Td>
-                <Table.Td>
-                  {(() => {
-                    const progress = scoutProgressFor(m.id)
-                    return progress && progress.state !== 'done' ? (
-                      <ScoutCell
-                        progress={progress}
-                        needsFlareSolverr={sources?.find((s) => s.name === m.sourceName)?.needsFlareSolverr ?? false}
-                      />
-                    ) : (
-                      <MappingQuality
-                        quality={qualities?.find((q) => q.mappingId === m.id)}
-                        tier={sourceOrder?.tiers[m.id]}
-                      />
-                    )
-                  })()}
-                </Table.Td>
+                {!phone && <Table.Td>{languages}</Table.Td>}
+                {!phone && <Table.Td>{quality}</Table.Td>}
                 <Table.Td ta="center" data-stack="end">
                   <HoverTooltip
                     label={t`${sourceName} is switched off in Settings → Downloads → Sources. This series' setting is kept and applies again once it's back on.`}
@@ -892,8 +892,18 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       />
                     </Box>
                   </HoverTooltip>
+                  {phone && (
+                    <SourceRowMenu
+                      name={sourceName}
+                      open={open}
+                      onDetails={toggleDetails}
+                      up={byQuality ? null : reorder.moveButton(m.id, index, -1, sourceName)}
+                      down={byQuality ? null : reorder.moveButton(m.id, index, 1, sourceName)}
+                      onRemove={askRemove}
+                    />
+                  )}
                 </Table.Td>
-                <Table.Td className="sources-row-actions">
+                {!phone && <Table.Td className="sources-row-actions">
                   <Group gap={0} wrap="nowrap" justify="flex-end">
                   {!byQuality && (
                     <span className="sources-moves">
@@ -923,21 +933,35 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       variant="subtle"
                       color="var(--danger)"
                       data-row-action="danger"
-                      onClick={() => {
-                        setRemoving(m)
-                        setDeleteFiles(false)
-                      }}
+                      data-reflow-focus
+                      onClick={askRemove}
                       aria-label={t`Remove mapping for ${sourceName}`}
                     >
                       <IconTrash size={19} />
                     </ActionIcon>
                   </HoverTooltip>
                   </Group>
-                </Table.Td>
+                </Table.Td>}
               </Table.Tr>
               {open && (
-                <Table.Tr id={detailsId} className="sources-table-details">
+                <Table.Tr id={detailsId} className="sources-table-details" data-reflow={`source-details:${m.sourceName}`}>
                   <Table.Td colSpan={6}>
+                    {phone && (
+                      <Group gap="md" mb="xs">
+                        {languages}
+                        {quality}
+                        {m.origin && m.origin !== 'Unknown' && (
+                          <LightBadge color={ORIGIN_COLORS[m.origin] ?? 'var(--neutral)'}>
+                            {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
+                          </LightBadge>
+                        )}
+                        {m.discoveredAt && (
+                          <Text size="xs" c="var(--ink-3)">
+                            <Trans>Found by the background search for new sources on {discoveredOn}</Trans>
+                          </Text>
+                        )}
+                      </Group>
+                    )}
                     <SourceMappingDetails mapping={m} />
                     {volumes.length > 0 && (
                       <Box mt="xs">
@@ -958,21 +982,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                 <Table.Tr
                   key={name}
                   data-source={name}
-                  className={
-                    state === 'NoMatch'
-                      ? 'source-row-leaving'
-                      : state === 'Matched'
-                        ? 'source-row-found'
-                        : undefined
-                  }
-                  onAnimationEnd={(e) => {
-                    // Animation events bubble, so check which one ended: a Skeleton's shimmer
-                    // reaching its end would otherwise retire the row before it had faded.
-                    if (state !== 'NoMatch' || !e.animationName.startsWith('source-row-leaving')) {
-                      return
-                    }
-                    setFaded((prev) => ({ ...prev, [name]: true }))
-                  }}
+                  data-reflow={`source:${name}`}
+                  className={state === 'Matched' ? 'source-row-found' : undefined}
                 >
                   <Table.Td data-stack="start">
                     <Skeleton height={14} width={16} radius="sm" ml={{ base: 0, sm: 20 }} animate={state === 'Searching'} />
@@ -1001,6 +1012,12 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                         ) : state === 'NoMatch' ? (
                           <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
                             <Trans>No match</Trans>
+                            <LeavesOnceRead
+                              onRead={() => {
+                                willLeave(`source:${name}`)
+                                setFaded((prev) => ({ ...prev, [name]: true }))
+                              }}
+                            />
                           </StatusDot>
                         ) : state === 'Failed' ? (
                           <StatusDot tone="warn" style={{ flexShrink: 0 }}>
@@ -1014,23 +1031,24 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       </Group>
                     </Group>
                   </Table.Td>
-                  <Table.Td>
+                  {!phone && <Table.Td>
                     <Skeleton height={12} width={28} radius="sm" animate={state === 'Searching'} />
-                  </Table.Td>
-                  <Table.Td>
+                  </Table.Td>}
+                  {!phone && <Table.Td>
                     <Skeleton height={20} width={72} radius="sm" animate={state === 'Searching'} />
-                  </Table.Td>
+                  </Table.Td>}
                   <Table.Td ta="center" data-stack="end">
                     <Skeleton height={16} width={30} radius="xl" mx="auto" animate={state === 'Searching'} />
                   </Table.Td>
-                  <Table.Td className="sources-row-actions">
+                  {!phone && <Table.Td className="sources-row-actions">
                     <Group gap={6} wrap="nowrap" justify="flex-end" pr={3}>
                       <Skeleton height={22} width={22} radius="sm" animate={state === 'Searching'} />
                       <Skeleton height={22} width={22} radius="sm" animate={state === 'Searching'} />
                     </Group>
-                  </Table.Td>
+                  </Table.Td>}
                 </Table.Tr>
               ))}
+              </Reflow>
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
@@ -1045,10 +1063,21 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             const label = sourceLabel(n.sourceName)
             return (
               <Panel key={n.id} p="xs">
-                <Group wrap="nowrap" align="flex-start">
-                  {n.coverUrl && <Thumb src={n.coverUrl} width={40} />}
-                  <Stack gap={2} miw={0} style={{ flex: 1 }}>
-                    <Group gap={6} wrap="nowrap">
+                <SeriesLine
+                  size="lg"
+                  title={
+                    n.url ? (
+                      <a href={n.url} target="_blank" rel="noreferrer" className="source-name-link">
+                        {n.title}
+                      </a>
+                    ) : (
+                      n.title
+                    )
+                  }
+                  coverUrl={n.coverUrl ?? undefined}
+                  meta={[n.author, n.language?.toUpperCase()]}
+                  above={
+                    <>
                       {SOURCE_ICONS[n.sourceName] && (
                         <Image src={SOURCE_ICONS[n.sourceName]} alt="" w={16} h={16} fit="contain" style={{ flex: '0 0 auto' }} />
                       )}
@@ -1058,386 +1087,165 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
                       <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
                         <Trans>No match</Trans>
                       </StatusDot>
+                    </>
+                  }
+                  end={
+                    <Group gap={6} wrap="nowrap">
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconLink size={16} />}
+                        disabled={createMapping.isPending}
+                        aria-label={t`Link ${n.title} on ${label}`}
+                        onClick={() => link(n.sourceName, n.sourceSeriesId, n.url)}
+                      >
+                        <Trans>Link</Trans>
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        disabled={dismissNearMiss.isPending}
+                        aria-label={t`Dismiss ${n.title} on ${label}`}
+                        onClick={() => dismissNearMiss.mutate(n.id)}
+                      >
+                        <Trans>Dismiss</Trans>
+                      </Button>
                     </Group>
-                    <Text
-                      fw={600}
-                      size="sm"
-                      lineClamp={2}
-                      {...(n.url
-                        ? { component: 'a', href: n.url, target: '_blank', rel: 'noreferrer', className: 'source-name-link' }
-                        : {})}
-                    >
-                      {n.title}
+                  }
+                >
+                  {n.description && (
+                    <Text size="xs" c="var(--ink-3)" lineClamp={2} mt={4}>
+                      {n.description}
                     </Text>
-                    {(n.author || n.language) && (
-                      <Text size="xs" c="var(--ink-3)" truncate>
-                        {[n.author, n.language?.toUpperCase()].filter(Boolean).join(' · ')}
-                      </Text>
-                    )}
-                    {n.description && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={2}>
-                        {n.description}
-                      </Text>
-                    )}
-                  </Stack>
-                  <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
-                    <Button
-                      size="xs"
-                      variant="light"
-                      leftSection={<IconLink size={16} />}
-                      disabled={createMapping.isPending}
-                      aria-label={t`Link ${n.title} on ${label}`}
-                      onClick={() => link(n.sourceName, n.sourceSeriesId, n.url)}
-                    >
-                      <Trans>Link</Trans>
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="default"
-                      disabled={dismissNearMiss.isPending}
-                      aria-label={t`Dismiss ${n.title} on ${label}`}
-                      onClick={() => dismissNearMiss.mutate(n.id)}
-                    >
-                      <Trans>Dismiss</Trans>
-                    </Button>
-                  </Group>
-                </Group>
+                  )}
+                </SeriesLine>
               </Panel>
             )
           })}
         </Stack>
       )}
 
-      {removing !== null && !fallbackOpen && (
-      <ConfirmDialog
-        opened
-        onClose={() => setRemoving(null)}
-        title={removing ? t`Remove ${removingSourceName}?` : t`Remove source?`}
-        confirmLabel={<Trans>Remove and clean up</Trans>}
-        confirmDisabled={missingSnapshots.length > 0 || !removing}
-        loading={removeMapping.isPending}
-        onConfirm={() =>
-          removing &&
-          removeMapping.mutate(
-            { id: removing.id, seriesId, deleteFiles },
-            {
-              onSuccess: (result) => {
-                const kept = result.detachedFiles - result.deletedFiles
-                const failedCount = result.failedFileDeletions
-                const chaptersMsg = plural(result.removedChapters, {
-                  one: 'Removed # unsupported chapter',
-                  other: 'Removed # unsupported chapters',
-                })
-                const filesMsg = plural(kept, {
-                  one: '# file left unlinked',
-                  other: '# files left unlinked',
-                })
-                const failuresMsg =
-                  failedCount > 0
-                    ? plural(failedCount, {
-                        one: '# could not be deleted',
-                        other: '# could not be deleted',
-                      })
-                    : null
-                notifications.show({
-                  message: failuresMsg
-                    ? `${chaptersMsg}; ${filesMsg}; ${failuresMsg}`
-                    : `${chaptersMsg}; ${filesMsg}`,
-                  color: failedCount > 0 ? 'var(--warn)' : 'var(--ok)',
-                })
-                setRemoving(null)
-              },
-            },
-          )
-        }
-      >
-        <Stack gap="md">
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>
-              Chapters not listed by another enabled source will be removed. Files downloaded from
-              this source will be detached so they cannot be read as the correct chapter.
-            </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Detached CBZs stay in the Files section unless you choose to delete them.</Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
-          </Text>
-
-          {missingSnapshots.length > 0 && (
-            <ModalNote tone="warn">
-              <Stack gap="xs" align="flex-start">
-                <Text size="sm" fw={600}>
-                  <Trans>One refresh required</Trans>
-                </Text>
-                <Text size="sm">
-                  <Trans>
-                    {missingSnapshotNames} must record a chapter snapshot before Maki can safely
-                    clean the list. Later source removals use the stored snapshots and make no
-                    source requests.
-                  </Trans>
-                </Text>
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconRefresh size={16} />}
-                  loading={refreshSnapshots.isPending}
-                  onClick={() => {
-                    if (!removing) return
-                    refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
-                      onSuccess: () =>
-                        notifications.show({
-                          message: now`Chapter snapshots refreshed`,
-                          color: 'var(--ok)',
-                        }),
-                    })
-                  }}
-                >
-                  <Trans>Refresh chapters</Trans>
-                </Button>
-              </Stack>
-            </ModalNote>
-          )}
-
-          {can('DeleteSeries') && (
-            <Checkbox
-              label={t`Also delete detached files from disk`}
-              checked={deleteFiles}
-              onChange={(event) => setDeleteFiles(event.currentTarget.checked)}
-            />
-          )}
-
-          <Text size="sm">
-            <Trans>
-              Reading progress and bookmarks for the removed chapter rows go with them. This can't be undone.
-            </Trans>
-          </Text>
-
-          <Group gap={6} wrap="wrap">
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>Only want the mapping gone?</Trans>
-            </Text>
-            <Button variant="subtle" size="compact-sm" color="var(--danger)" onClick={() => setFallbackOpen(true)}>
-              <Trans>Remove without cleanup</Trans>
-            </Button>
-          </Group>
-        </Stack>
-      </ConfirmDialog>
-      )}
-
-      {fallbackOpen && (
-      <ConfirmDialog
-        opened
-        onClose={() => setFallbackOpen(false)}
-        title={t`Remove source without cleanup?`}
-        confirmLabel={<Trans>Remove source only</Trans>}
-        loading={deleteMapping.isPending}
-        onConfirm={() =>
-          removing &&
-          deleteMapping.mutate(
-            { id: removing.id, seriesId },
-            {
-              onSuccess: () => {
-                notifications.show({
-                  message: now`Source removed without cleanup`,
-                  color: 'var(--warn)',
-                })
-                setFallbackOpen(false)
-                setRemoving(null)
-              },
-            },
-          )
-        }
-      >
-        <Stack gap="md">
-          <Text size="sm">
-            <Trans>
-              Only the source mapping goes. Chapter rows and files stay exactly as they are and may need
-              cleaning up by hand later. This can't be undone.
-            </Trans>
-          </Text>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>Maki will not link this entry again on its own. Linking it by hand undoes that.</Trans>
-          </Text>
-        </Stack>
-      </ConfirmDialog>
-      )}
-
-      {modalOpen && (
-      <Modal
-        opened
-        onClose={() => setModalOpen(false)}
-        title={<ModalHeading title={t`Link a source`} />}
-        size={MODAL_SIZE.default}
-      >
-        <Stack>
-          <Group grow>
-            <Select
-              label={t`Source`}
-              data={
-                unmappedSources?.map((s) => ({ value: s.name, label: s.displayName })) ?? []
-              }
-              value={sourceName}
-              onChange={setSourceName}
-            />
-            <SearchInput
-              label={t`Search or paste a series URL`}
-              value={query}
-              onClear={() => setQuery('')}
-              onChange={(e) => setQuery(e.currentTarget.value)}
-            />
-          </Group>
-          {otherEnglishTitles.length > 0 && (
-            <Group gap={6} wrap="wrap">
-              <Text size="xs" c="var(--ink-3)"><Trans>Search for</Trans></Text>
-              {[seriesTitle, ...otherEnglishTitles].map((title) => (
-                <Button
-                  key={title}
-                  size="compact-xs"
-                  variant={query.trim() === title ? 'light' : 'default'}
-                  onClick={() => setQuery(title)}
-                  maw="100%"
-                >
-                  <Text span size="xs" truncate>{title}</Text>
-                </Button>
-              ))}
-            </Group>
-          )}
-          <Stack gap="xs" aria-busy={searching || undefined}>
-            {/* Framed like the results and as many as a search usually brings, so the dialog is at
-                its full height before they land. */}
-            {searching &&
-              Array.from({ length: 6 }, (_, i) => (
-                <Panel key={i} p="xs" aria-hidden>
-                  <Group wrap="nowrap">
-                    <Skeleton w={40} h={60} radius="sm" />
-                    <Stack gap={6} style={{ flex: 1 }}>
-                      <Skeleton height={12} width="60%" radius="sm" />
-                      <Skeleton height={10} width="85%" radius="sm" />
-                    </Stack>
-                  </Group>
-                </Panel>
-              ))}
-            {pastedUrl && resolved && (
-              <Panel
-                p="xs"
-                style={{ cursor: 'pointer' }}
-                {...pressable(() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url), { role: false })}
-              >
-                <Group wrap="nowrap">
-                  {resolved.coverUrl && <Thumb src={resolved.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Group gap="xs">
-                      <Text fw={600} size="sm">
-                        {resolved.title}
-                      </Text>
-                      <LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>
-                    </Group>
-                    {resolved.url && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={1}>
-                        {resolved.url}
-                      </Text>
-                    )}
-                  </div>
-                </Group>
-              </Panel>
-            )}
-            {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
-            {pastedUrl && unrecognised && can('Admin') && (
-              <Group>
-                {ownerOfHost?.custom ? (
-                  <Button
-                    size="xs"
-                    variant="default"
-                    leftSection={<IconPencil size={16} />}
-                    onClick={() => setSetupSite({ editId: ownerOfHost.custom!.id })}
-                  >
-                    <Trans>Edit {ownerOfHost.displayName}</Trans>
-                  </Button>
-                ) : (
-                  <Button size="xs" variant="default" onClick={() => setSetupSite({ setupUrl: pastedUrl })}>
-                    <Trans>Set up this site as a source</Trans>
-                  </Button>
-                )}
-              </Group>
-            )}
-            {!searching && !pastedUrl && results?.map((r) => (
-              <Panel
-                key={r.sourceSeriesId}
-                p="xs"
-                style={{ cursor: 'pointer' }}
-                {...pressable(() => sourceName && link(sourceName, r.sourceSeriesId, r.url), { role: false })}
-              >
-                <Group wrap="nowrap">
-                  {r.coverUrl && <Thumb src={r.coverUrl} width={40} />}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Text fw={600} size="sm">
-                      {r.title}
-                    </Text>
-                    {r.url && (
-                      <Text size="xs" c="var(--ink-3)" lineClamp={1}>
-                        {r.url}
-                      </Text>
-                    )}
-                  </div>
-                  {r.url && (
-                    <HoverTooltip label={t`Open the page to check it's the right series`}>
-                      <ActionIcon
-                        component="a"
-                        href={r.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        variant="subtle"
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={t`Open source page`}
-                      >
-                        <IconExternalLink size={16} />
-                      </ActionIcon>
-                    </HoverTooltip>
-                  )}
-                </Group>
-              </Panel>
-            ))}
-            {sourceName && debounced.trim().length > 1 && results?.length === 0 && !isFetching && (
-              <EmptyState compact mood="asleep" title={t`No results.`} />
-            )}
-          </Stack>
-        </Stack>
-        <ModalFooter
-          status={createMapping.isPending ? <Trans>Linking and listing chapters…</Trans> : undefined}
+      {removeLoaded && (
+        <LazyBoundary
+          key={removeAttempt}
+          onError={() => {
+            LazyRemoveSourceDialogs.reset()
+            notifyLazyLoadFailed()
+            setRemoveLoaded(false)
+            setRemoving(null)
+            setRemoveAttempt((n) => n + 1)
+          }}
         >
-          <Button variant="default" onClick={() => setModalOpen(false)}>
-            <Trans>Close</Trans>
-          </Button>
-        </ModalFooter>
-      </Modal>
+          <Suspense fallback={null}>
+            <LazyRemoveSourceDialogs
+              seriesId={seriesId}
+              seriesTitle={seriesTitle}
+              removing={removing}
+              mappings={mappings}
+              sourceDisabled={sourceDisabled}
+              onClose={() => setRemoving(null)}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
 
-      {compareOpen && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {modalOpen && (
+          <LazySourceLinkModal
+            opened
+            onClose={() => setModalOpen(false)}
+            seriesTitle={seriesTitle}
+            altTitles={altTitles}
+            sources={sources}
+            unmappedSources={unmappedSources}
+            linking={createMapping.isPending}
+            onLink={link}
+          />
+        )}
+      </LazyWindow>
+
+      <LazyWindow>
+        {compareOpen && (
           <LazySourceCompareModal
             seriesId={seriesId}
             opened
             onClose={() => setCompareOpen(false)}
           />
-        </Suspense>
-      )}
-      {can('Admin') && setupSite !== null && (
-        <Suspense fallback={null}>
-          <LazyManageSourcesModal
-            opened
-            onClose={() => setSetupSite(null)}
-            wizard={setupSite}
-            closeWithWizard
-            // The failed resolve is asked again, so the Link a source modal offers the new source.
-            onCustomSaved={() => void queryClient.invalidateQueries({ queryKey: ['resolve-source', pastedUrl] })}
-          />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
     </>
   )
 })
+
+/** Reading time, so not shortened by Faster animations. */
+const NO_MATCH_MS = 1000
+
+/** Drawn with a result that is only there to be read. */
+function LeavesOnceRead({ onRead }: { onRead: () => void }) {
+  useTimeout(onRead, NO_MATCH_MS, { autoInvoke: true })
+  return null
+}
+
+/** A source's one line on a phone: its kind, and the last chapter it lists. */
+function SourceFacts({ off, tier, last }: { off: boolean; tier: QualityTierName | undefined; last: number | undefined }) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  const chapter = last === undefined ? null : formatDecimal(last)
+  return (
+    <MetaList
+      inline
+      items={[off ? t`Off` : tier && renderLabel(QUALITY_TIER_LABELS[tier]), chapter !== null && t`to ch. ${chapter}`]}
+    />
+  )
+}
+
+type MoveButton = ReturnType<ReturnType<typeof useRowReorder>['moveButton']>
+
+/** What a source's row offers on a phone, where it has room for its switch and one button. */
+function SourceRowMenu({
+  name,
+  open,
+  onDetails,
+  up,
+  down,
+  onRemove,
+}: {
+  name: string
+  open: boolean
+  onDetails: () => void
+  /** Null while downloads go by quality, when there is no order to set. */
+  up: MoveButton | null
+  down: MoveButton | null
+  onRemove: () => void
+}) {
+  const { t } = useLingui()
+  return (
+    <Menu position="bottom-end" withinPortal sheetTitle={name}>
+      <Menu.Target>
+        <OverflowButton data-reflow-focus aria-label={t`Actions for ${name}`} />
+      </Menu.Target>
+      <Menu.Dropdown>
+        {up && (
+          <Menu.Item leftSection={<IconArrowUp size={16} />} disabled={up['data-disabled']} onClick={up.onClick}>
+            <Trans>Move up</Trans>
+          </Menu.Item>
+        )}
+        {down && (
+          <Menu.Item leftSection={<IconArrowDown size={16} />} disabled={down['data-disabled']} onClick={down.onClick}>
+            <Trans>Move down</Trans>
+          </Menu.Item>
+        )}
+        <Menu.Item leftSection={open ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />} onClick={onDetails}>
+          {open ? <Trans>Hide details</Trans> : <Trans>Details</Trans>}
+        </Menu.Item>
+        <Menu.Divider />
+        <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={onRemove}>
+          <Trans>Remove mapping</Trans>
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  )
+}
 
 /** What a row keeps out of its own line: the id on the source, when its chapters were last checked, and the last error. */
 function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {

@@ -29,10 +29,18 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+type Play = Pick<Parameters<NonNullable<Story['play']>>[0], 'canvas' | 'userEvent'>
+const openPage = async ({ canvas, userEvent }: Play, name: 'Font and spacing' | 'Colour and transparency' | 'Controls') =>
+  userEvent.click(await canvas.findByRole('button', { name: new RegExp(`^${name}`) }))
+const goBack = async ({ canvas, userEvent }: Play) => userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
+
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('radiogroup', { name: 'Text size' })).toBeVisible()
-    await expect(canvas.getByRole('switch', { name: 'Larger controls' })).not.toBeChecked()
+    await expect(canvas.getByRole('radiogroup', { name: 'High contrast' })).toBeVisible()
+    for (const page of ['Colour and transparency', 'Font and spacing', 'Controls']) {
+      await expect(canvas.getByRole('button', { name: new RegExp(`^${page}.*Standard$`) })).toBeVisible()
+    }
     await expect(root().dataset.cvd).toBeUndefined()
   },
 }
@@ -49,6 +57,7 @@ export const HighContrast: Story = {
 
 export const ColourBlindPalette: Story = {
   play: async ({ canvas, userEvent }) => {
+    await openPage({ canvas, userEvent }, 'Colour and transparency')
     const group = within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' }))
     await userEvent.click(group.getByRole('radio', { name: 'Red-green' }))
     await waitFor(() => expect(root().dataset.cvd).toBe('redgreen'))
@@ -68,14 +77,35 @@ export const TextSize: Story = {
 
 export const Switches: Story = {
   play: async ({ canvas, userEvent }) => {
+    await openPage({ canvas, userEvent }, 'Controls')
     await userEvent.click(await canvas.findByRole('switch', { name: 'Larger controls' }))
     await userEvent.click(canvas.getByRole('switch', { name: 'Underline links' }))
-    await userEvent.click(canvas.getByRole('switch', { name: 'Wider text spacing' }))
+    await expect(canvas.getByRole('link', { name: 'Motion is under Look' })).toBeVisible()
+    await goBack({ canvas, userEvent })
+    await openPage({ canvas, userEvent }, 'Font and spacing')
+    await userEvent.click(await canvas.findByRole('switch', { name: 'Wider text spacing' }))
     await waitFor(() => {
       expect(root().dataset.targets).toBe('large')
       expect(root().dataset.links).toBe('underline')
       expect(root().dataset.textSpacing).toBe('wide')
     })
+  },
+}
+
+/** A choice answers in its own row, and Reset puts the default back. */
+export const UndoAndReset: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await openPage({ canvas, userEvent }, 'Controls')
+    await userEvent.click(await canvas.findByText('Underline links'))
+    await waitFor(() => expect(root().dataset.links).toBe('underline'))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(root().dataset.links).toBeUndefined())
+    await goBack({ canvas, userEvent })
+    await openPage({ canvas, userEvent }, 'Colour and transparency')
+    const palette = within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' }))
+    await userEvent.click(palette.getByRole('radio', { name: 'Red-green' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reset Colour-blind palette' }))
+    await waitFor(() => expect(root().dataset.cvd).toBeUndefined())
   },
 }
 
@@ -91,8 +121,9 @@ export const NarrowAtLargeText: Story = {
   beforeEach: () => {
     setA11yPref('textScale', 200)
   },
-  play: async ({ canvas }) => {
-    for (const name of ['Text size', 'Notification timing']) {
+  play: async ({ canvas, userEvent }) => {
+    for (const [page, name] of [[null, 'Text size'], ['Controls', 'Notification timing']] as const) {
+      if (page) await openPage({ canvas, userEvent }, page)
       const group = await canvas.findByRole('radiogroup', { name })
       await waitFor(() => {
         const box = group.getBoundingClientRect()
@@ -102,6 +133,7 @@ export const NarrowAtLargeText: Story = {
           expect(label.bottom).toBeLessThanOrEqual(box.bottom + 1)
         }
       })
+      if (page) await goBack({ canvas, userEvent })
     }
   },
 }
@@ -109,6 +141,7 @@ export const NarrowAtLargeText: Story = {
 /** A choice saved in another tab since this one loaded survives a change made here. */
 export const KeepsOtherTabChoices: Story = {
   play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole('radiogroup', { name: 'High contrast' })
     localStorage.setItem('maki-a11y', JSON.stringify({ textScale: 175 }))
     const group = within(await canvas.findByRole('radiogroup', { name: 'High contrast' }))
     await userEvent.click(group.getByRole('radio', { name: 'On' }))
@@ -121,7 +154,8 @@ export const KeepsOtherTabChoices: Story = {
 
 /** Another tab saving a choice updates this one. */
 export const FollowsOtherTabs: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await openPage({ canvas, userEvent }, 'Colour and transparency')
     const stop = watchSystemA11y()
     try {
       localStorage.setItem('maki-a11y', JSON.stringify({ palette: 'redgreen' }))
@@ -142,10 +176,15 @@ export const SavedChoices: Story = {
     setA11yPref('toastTiming', 'persist')
     setA11yPref('readableFont', true)
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('button', { name: /^Font and spacing.*Readable font$/ })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /^Colour and transparency.*Blue-yellow palette$/ })).toBeVisible()
+    await openPage({ canvas, userEvent }, 'Controls')
     const timing = within(await canvas.findByRole('radiogroup', { name: 'Notification timing' }))
     await waitFor(() => expect(timing.getByRole('radio', { name: 'Until dismissed' })).toBeChecked())
-    await expect(canvas.getByRole('switch', { name: 'Readable font' })).toBeChecked()
+    await goBack({ canvas, userEvent })
+    await openPage({ canvas, userEvent }, 'Font and spacing')
+    await expect(await canvas.findByRole('switch', { name: 'Readable font' })).toBeChecked()
     await expect(root().dataset.font).toBe('readable')
   },
 }

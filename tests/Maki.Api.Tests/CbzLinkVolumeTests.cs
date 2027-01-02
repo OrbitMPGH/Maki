@@ -4,6 +4,7 @@ using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Sources;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -29,7 +30,7 @@ public class CbzLinkVolumeTests : IDisposable
         }
     }
 
-    private CbzLinkService Service(Maki.Data.MakiDbContext db)
+    private CbzLinkService Service(Maki.Data.MakiDbContext db, ILogger<CbzLinkService>? logger = null, CancellationToken stopping = default)
     {
         var registry = new SourceRegistry([]);
         return new CbzLinkService(
@@ -45,7 +46,54 @@ public class CbzLinkVolumeTests : IDisposable
             new SourceAvailability(_settings, registry),
             TestQuality.Create(registry),
             _settings,
-            NullLogger<CbzLinkService>.Instance);
+            logger ?? NullLogger<CbzLinkService>.Instance,
+            rewriting: _rewriting,
+            lifetime: new StoppingLifetime(stopping));
+    }
+
+    private readonly RewritingSeries _rewriting = new();
+
+    private sealed class OnMessage(string start, Action act) : ILogger<CbzLinkService>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception).StartsWith(start, StringComparison.Ordinal))
+            {
+                act();
+            }
+        }
+    }
+
+    /// <summary>Maki can be closed while it writes ComicInfo.xml into the files, which takes minutes on a slow disk.</summary>
+    [Fact]
+    public async Task Files_are_linked_before_the_first_of_them_is_rewritten()
+    {
+        var series = SeedSeries(chapterCount: 2);
+        string[] paths = [WriteVolume("Berserk Ch.1.cbz", 1), WriteVolume("Berserk Ch.2.cbz", 2)];
+        var linkedThen = new List<int>();
+        var searchedThen = new List<bool>();
+        var logger = new OnMessage("Standardized ComicInfo.xml", () =>
+        {
+            using var other = _db.NewContext();
+            linkedThen.Add(other.Chapters.Count(c => c.SeriesId == series.Id && c.ChapterFileId != null));
+            searchedThen.Add(!_rewriting.Ids.Contains(series.Id));
+        });
+
+        using (var db = _db.NewContext())
+        {
+            await Service(db, logger).LinkFilesAsync(
+                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent");
+        }
+
+        Assert.Equal([2, 2], linkedThen);
+        Assert.Equal([false, false], searchedThen);
+        Assert.Empty(_rewriting.Ids);
+        using var after = _db.NewContext();
+        Assert.All(after.ChapterFiles.ToList(), f => Assert.Equal(new FileInfo(Path.Combine(_root, f.RelativePath)).Length, f.Size));
     }
 
     /// <summary>Chapters 1-6 with no volume and no files, the shape a scrape source produces.</summary>
@@ -89,6 +137,41 @@ public class CbzLinkVolumeTests : IDisposable
         }
 
         return path;
+    }
+
+    [Fact]
+    public async Task Stopping_a_rewrite_keeps_the_links_and_the_sizes_of_what_was_rewritten()
+    {
+        var series = SeedSeries(chapterCount: 2);
+        string[] paths = [WriteVolume("Berserk Ch.1.cbz", 1), WriteVolume("Berserk Ch.2.cbz", 2)];
+        using var stop = new CancellationTokenSource();
+        using (var db = _db.NewContext())
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(db, new OnMessage("Standardized ComicInfo.xml", stop.Cancel), stop.Token).LinkFilesAsync(
+                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent"));
+        }
+
+        using var after = _db.NewContext();
+        Assert.Equal(2, after.Chapters.Count(c => c.SeriesId == series.Id && c.ChapterFileId != null));
+        Assert.All(after.ChapterFiles.ToList(), f => Assert.Equal(new FileInfo(Path.Combine(_root, f.RelativePath)).Length, f.Size));
+        Assert.Empty(_rewriting.Ids);
+    }
+
+    [Fact]
+    public async Task A_dropped_request_does_not_stop_the_rewrites()
+    {
+        var series = SeedSeries(chapterCount: 2);
+        string[] paths = [WriteVolume("Berserk Ch.1.cbz", 1), WriteVolume("Berserk Ch.2.cbz", 2)];
+        using var request = new CancellationTokenSource();
+        var rewritten = 0;
+        var logger = new OnMessage("Standardized ComicInfo.xml", () => { rewritten++; request.Cancel(); });
+        using (var db = _db.NewContext())
+        {
+            await Service(db, logger).LinkFilesAsync(
+                db.Series.Single(s => s.Id == series.Id), Path.Combine(_root, "Berserk"), paths, "torrent", ct: request.Token);
+        }
+
+        Assert.Equal(2, rewritten);
     }
 
     private async Task LinkAsync(Series series, string path, string sourceName = "torrent")
@@ -353,6 +436,26 @@ public class CbzLinkVolumeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_volume_numbered_through_the_series_takes_no_chapter_of_the_sources_volume()
+    {
+        var series = SeedSeries(chapterCount: 0);
+        using (var seed = _db.NewContext())
+        {
+            seed.Chapters.AddRange(new[] { 22.1m, 22.2m }.Select(n =>
+                new Chapter { SeriesId = series.Id, Number = n, Volume = 3, Language = "en" }));
+            seed.Chapters.AddRange(new[] { 31m, 32m, 33m }.Select(n =>
+                new Chapter { SeriesId = series.Id, Number = n, Volume = 4, Language = "en" }));
+            seed.SaveChanges();
+        }
+
+        await LinkAsync(series, WriteVolume("Berserk v03 (Digital) (Oak).cbz", 31, 32, 33));
+
+        using var db = _db.NewContext();
+        Assert.Equal([31m, 32m, 33m], db.Chapters.Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
+            .Select(c => c.Number!.Value).ToList().Order());
+    }
+
+    [Fact]
     public async Task A_volume_whose_markers_restart_per_volume_still_links_by_range()
     {
         var series = SeedSeries(chapterCount: 0);
@@ -370,12 +473,14 @@ public class CbzLinkVolumeTests : IDisposable
     }
 
     [Theory]
-    [InlineData("torrent", "Berserk v01 (Digital) (Oak).cbz", true)]
-    [InlineData("Manual", "Berserk v01 (Digital) (Oak).cbz", false)]
+    [InlineData("torrent", "Berserk v01 (Digital) (Oak).cbz", null, true)]
+    [InlineData("Manual", "Berserk v01 (Digital) (Oak).cbz", null, false)]
     // A rename that sorted the split first called the volume "Ch.2.1-3", which reads as a chapter.
-    [InlineData("torrent", "Berserk Ch.2.1-3.cbz", true)]
+    [InlineData("torrent", "Berserk Ch.2.1-3.cbz", null, true)]
+    // Somebody marked where the split starts, so it is in the file.
+    [InlineData("torrent", "Berserk v01 (Digital) (Oak).cbz", "3|1:0,2:1,2.1:2", false)]
     public async Task A_rescan_unlinks_splits_an_older_build_put_on_a_marked_volume(
-        string sourceName, string fileName, bool released)
+        string sourceName, string fileName, string? marks, bool released)
     {
         var series = SeedSeries(chapterCount: 3);
         AddSplitsInVolumeOne(series, 2.1m);
@@ -385,7 +490,7 @@ public class CbzLinkVolumeTests : IDisposable
             var file = new ChapterFile
             {
                 SeriesId = series.Id, RelativePath = Path.Combine("Berserk", Path.GetFileName(path)),
-                SourceName = sourceName, DateAdded = DateTime.UtcNow
+                SourceName = sourceName, DateAdded = DateTime.UtcNow, ChapterMarks = marks, Size = new FileInfo(path).Length
             };
             seed.ChapterFiles.Add(file);
             seed.SaveChanges();

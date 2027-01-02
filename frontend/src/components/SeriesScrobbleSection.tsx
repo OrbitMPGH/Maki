@@ -129,7 +129,7 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
   }
 
   return (
-    <>
+    <div className="series-trackers">
       <SectionHeader
         icon={IconRefreshDot}
         title={t`Scrobbling`}
@@ -186,7 +186,7 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
                             </Tooltip>
                           ) : (
                             <StatusDot
-                              tone={statusToken(trackerConnectionVisual(false, true).color)}
+                              tone={statusToken(trackerConnectionVisual(false, false).color)}
                               aria-hidden
                               style={{ flexShrink: 0 }}
                             />
@@ -210,7 +210,7 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
                       {/* Progress keeps its column on every row, so each state starts under State. */}
                       {(s.reviewReason || s.method === 'ignored') && (
                         <Table.Td>
-                          <Text size="sm" className="tnum">
+                          <Text size="sm">
                             {progressLabel(s)}
                           </Text>
                         </Table.Td>
@@ -235,7 +235,7 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
                       ) : (
                         <>
                           <Table.Td>
-                            <Text size="sm" className="tnum">
+                            <Text size="sm">
                               {progressLabel(s)}
                             </Text>
                           </Table.Td>
@@ -264,7 +264,7 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
                             )}
                           </Table.Td>
                           <Table.Td>
-                            <Text size="sm" c="var(--ink-3)" className="tnum">
+                            <Text size="sm" c="var(--ink-3)">
                               {s.syncedAt ? <TimeAgo value={s.syncedAt} /> : '-'}
                             </Text>
                           </Table.Td>
@@ -278,6 +278,6 @@ export const SeriesScrobbleSection = memo(function SeriesScrobbleSection({ serie
           </Panel>
         )}
       </div>
-    </>
+    </div>
   )
 })

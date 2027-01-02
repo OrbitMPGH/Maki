@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ActionIcon, Box, Button, CloseButton, Divider, Group, Modal, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { ActionIcon, Box, Button, CloseButton, Divider, Group, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
 import {
   IconArrowDown,
   IconClock,
@@ -26,6 +26,9 @@ import { HeroBackdrop } from '../series/HeroBackdrop'
 import { heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { useImageReveal } from '../../lib/useImageReveal'
+import { appHistory, coverFlightDue } from '../../lib/pageTransition'
+import { useSharperCover } from '../../lib/useSharperCover'
+import { growInto, pressedCover, shrinkInto, type PressedCover } from '../../lib/windowGrow'
 import { HeroChips } from '../series/HeroChips'
 import { HeroLength } from './HeroLength'
 import { engineReason } from '../ui/DiscoverRail'
@@ -34,16 +37,19 @@ import {
   seriesStatusVisual,
   statusToken,
 } from '../ui/status'
+import { Modal } from '../ui/Modal'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { DiscoverGlance } from './DiscoverGlance'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
+import { useAddToLibrary } from './useAddToLibrary'
+import { useGlanceColumn } from './useGlanceColumn'
 import { DiscoverReviews } from './DiscoverReviews'
 import { ScoreFigure, scoreWord } from './ScoreFigure'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
 import { PreviewChapterButton } from './PreviewChapterButton'
 import { ShortlistButton, ShortlistNote } from './ShortlistButton'
-import { WHERE_NEXT_SOURCE, useIsShortlisted, type ShortlistSource } from '../../api/shortlist'
+import { OTHER_SOURCE, WHERE_NEXT_SOURCE, useIsShortlisted, type ShortlistSource } from '../../api/shortlist'
 import { useRabbitHole, type HopLens } from '../../api/rabbitHole'
 import { WhereNext, type LensChoice } from './WhereNext'
 import { hopReason } from './hopLens'
@@ -62,18 +68,23 @@ import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
 import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { CINEMATIC, DUR, EASE_CSS, EASE_MOVE_CSS, MOVE, pacedMs, stepX } from '../../lib/motion'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
-import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
-import { glossName, keyboardFocus } from '../glossary/glossName'
-import type { GlossaryOptions } from '../../lib/glossary/match'
+import { GlossaryText } from '../glossary/Glossary'
+import { keyboardFocus } from '../glossary/glossName'
 import { useLabel } from '../../i18n-context'
-import { GENRE_LABELS, TYPE_LABELS } from '../CatalogueFilters'
+import { GENRE_LABELS, TYPE_LABELS } from '../catalogueLabels'
 import { MetaList } from '../ui/MetaList'
-import { TagChip, TagChips } from '../ui/TagChip'
+import { TagChips } from '../ui/TagChip'
 import { useModalHistory } from '../../lib/useModalHistory'
 import { Tooltip } from '../ui/Tooltip'
+import { useMediaQuery } from '@mantine/hooks'
+import { useQueryClient } from '@tanstack/react-query'
+import { weeklyReasonFor } from '../../api/discoverWeekly'
+import { GlossedChip } from './GlossedChip'
+import { WhyThisPick } from './WhyThisPick'
+import { whyParts } from './whyParts'
 
 /** The collapsed bar's height; also how far above the top edge the add card must go to bring it in. */
 const BAR_HEIGHT = 64
@@ -168,6 +179,7 @@ export function DiscoverDetailModal({
   const posterReveal = useImageReveal(item?.providerId, false, posterRef)
   const heroRowRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  const actionColRef = useRef<HTMLDivElement | null>(null)
   const prevShownIdRef = useRef<string | null>(null)
 
   const actions: TrailActions = {
@@ -233,7 +245,7 @@ export function DiscoverDetailModal({
   }
   const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true, isOpen)
   // Started here so the external review sites are asked while the detail is still loading.
-  useCatalogueReviews(item?.providerId ?? null, isOpen)
+  const reviews = useCatalogueReviews(item?.providerId ?? null, isOpen)
   const { scope: diceScope, tumble } = useDiceTumble()
   const rerolling = useRef(false)
   const rerollTimer = useRef<number | undefined>(undefined)
@@ -353,8 +365,8 @@ export function DiscoverDetailModal({
     scrollTarget?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })
     setBarShown(false)
     if (reduceMotion() || !dir) return
-    const offset = dir === 'forward' ? 'translateX(14px)' : dir === 'back' ? 'translateX(-14px)' : 'translateY(8px)'
-    const duration = pacedMs(DUR.slide)
+    const offset = dir === 'swap' ? `translateY(${MOVE.rise}px)` : `translateX(${stepX(dir === 'back')}px)`
+    const duration = pacedMs(dir === 'swap' ? DUR.medium : DUR.slide)
     const animations: Animation[] = []
     for (const el of [heroRowRef.current, bodyRef.current]) {
       if (!el?.animate) continue
@@ -362,10 +374,11 @@ export function DiscoverDetailModal({
       animations.push(
         el.animate(
           [
-            { opacity: 0.2, transform: offset },
+            { opacity: 0.2, offset: 0, easing: EASE_MOVE_CSS },
+            { transform: offset, offset: 0, easing: EASE_CSS },
             { opacity: 1, transform: 'none' },
           ],
-          { duration, easing: EASE_CSS },
+          { duration },
         ),
       )
     }
@@ -373,6 +386,41 @@ export function DiscoverDetailModal({
       for (const a of animations) a.cancel()
     }
   }, [shownId, scroller])
+
+  // The cover that was pressed grows into the poster, and closing sends it back to its card, unless
+  // another title was opened in here since.
+  const [grown, setGrown] = useState<{ id: string; opening: number; path: string; cover: PressedCover } | null>(null)
+  useLayoutEffect(() => {
+    const pressed = isOpen && openedItem ? pressedCover(openedItem) : null
+    if (isOpen) {
+      setGrown(
+        pressed && openedItem
+          ? { id: openedItem.providerId, opening: openCount, path: appHistory.location.pathname, cover: pressed }
+          : null,
+      )
+    }
+    // Only the press that opens the window counts, not the dice or a hop inside it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, openCount])
+  useLayoutEffect(() => {
+    const poster = posterRef.current
+    const frame = poster?.closest<HTMLElement>('.mantine-Modal-content')
+    if (!isOpen || grown?.opening !== openCount || !scroller || !poster || !frame) return
+    const words = [heroRowRef.current?.querySelector('.hero-column') ?? null, actionColRef.current, bodyRef.current]
+    return growInto({ cover: grown.cover, poster, frame, words })
+  }, [isOpen, openCount, grown, scroller])
+  const closeState = useRef({ grown, home: false })
+  useLayoutEffect(() => {
+    if (isOpen) {
+      closeState.current = { grown, home: !hopped && grown?.id === shownId }
+      return
+    }
+    const { grown: from, home } = closeState.current
+    closeState.current = { grown: null, home: false }
+    // Closed because the page changes: that flight is lib/pageTransition's, or nobody's.
+    if (!from || !home || !posterRef.current || coverFlightDue() || appHistory.location.pathname !== from.path) return
+    shrinkInto(from.cover, posterRef.current)
+  }, [isOpen, grown, hopped, shownId])
   useEffect(() => {
     if (open) return
     window.clearTimeout(rerollTimer.current)
@@ -387,12 +435,12 @@ export function DiscoverDetailModal({
       return
     }
     rerolling.current = true
-    void tumble(500)
+    void tumble()
     rerollTimer.current = window.setTimeout(() => {
       rerolling.current = false
       navDirRef.current = 'swap'
       onReroll()
-    }, 500)
+    }, pacedMs(CINEMATIC.dice))
   }
 
   const title = detail?.title ?? item?.title ?? ''
@@ -416,7 +464,11 @@ export function DiscoverDetailModal({
   }, [detail, detailId])
   // The card's 334x500 thumbnail stands in until the detail row's full-size art arrives: it is
   // already in the browser's image cache, so the modal opens with a cover rather than a hole.
-  const cover = preferWebpCover(detail?.coverUrl) ?? (item ? heroCoverUrl(item) : null)
+  // Opened from a cover on the page, that very picture comes first.
+  const cover = useSharperCover(
+    grown && grown.id === shownId ? grown.cover.src : null,
+    preferWebpCover(detail?.coverUrl) ?? (item ? heroCoverUrl(item) : null),
+  )
 
   // Every one of these is on the card's own row as well as the detail response, so the band is
   // complete from the first frame and the detail request fills in rather than rearranges.
@@ -434,6 +486,12 @@ export function DiscoverDetailModal({
   // The reader's own median, so the estimate is theirs rather than a site average. Null until the
   // native reader has timed enough chapters, and then the figure stays out rather than guessing.
   const { data: behaviour } = useReadingBehaviour(0, isOpen)
+  // After the requests above, so they still go first.
+  const add = useAddToLibrary(item, detail, {
+    inLibrarySeriesId,
+    rootFolders,
+    addedFrom: feedbackContext ? 'recommendation' : 'library',
+  })
   const pace = behaviour?.medianSecondsPerChapter ?? null
   const catchUpMinutes = pace != null && chapters ? Math.max(1, Math.round((pace * chapters) / 60)) : null
   const paceMinutes = pace != null ? Math.max(1, Math.round(pace / 60)) : 0
@@ -444,6 +502,36 @@ export function DiscoverDetailModal({
     ? hopReason(stop)
     : ((item ? engineReason(item) : null) ??
       (origin && trail?.at === 1 ? { Glyph: IconIntersect, text: t`More like ${origin}` } : null))
+  // Why this pick, for the title the window was opened on: a hop has its own reason in the line above the title.
+  const queryClient = useQueryClient()
+  const openedId = openedItem?.providerId
+  // Once per opening: a thumbs down fetches the week again without the pick, and the panel must not go with it.
+  const weeklyReason = useMemo(
+    () => weeklyReasonFor(queryClient, openedFrom, openedId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryClient, openedId, openCount],
+  )
+  const why = item && onOpenedStop ? whyParts(item, weeklyReason) : null
+  // One column, the width of `.detail-split`'s own: the panel follows the synopsis instead of the tags.
+  const oneColumn = useMediaQuery('(max-width: 56.25em)', false, { getInitialValueInEffect: false })
+  const glance = useGlanceColumn({
+    detailId: detail?.providerId,
+    reviewCount: reviews.data
+      ? reviews.data.reviews.length + reviews.data.quickTakes.length
+      : reviews.isLoading
+        ? null
+        : 0,
+    oneColumn,
+  })
+  const glancePanel = detail && <DiscoverGlance ref={glance.glanceRef} detail={detail} onNavigate={onClose} />
+  const whyPanel = why && (
+    <WhyThisPick
+      why={why}
+      seriesIdFor={seriesIdFor}
+      onLeave={onClose}
+      onOpen={(next) => actions.hopTo({ item: next, lens: null, from: null })}
+    />
+  )
   // The wire value picks the label and an unknown one falls through as itself, which is what
   // `useLabel` does with a plain string.
   const genreLabel = (g: string) => renderLabel(GENRE_LABELS[g] ?? g)
@@ -470,13 +558,14 @@ export function DiscoverDetailModal({
   const readerHintHigher = readerHint ? readerHint.score > readerHint.baseline : false
 
   return (
-    // Explicit zIndex: Discover's fullscreen "Show more" modal (FeedExpandModal) can open this
+    // Explicit zIndex: Discover's fullscreen "Show all" modal (FeedExpandModal) can open this
     // one from a card click inside it, and both default to the same Mantine modal z-index, so
     // whichever mounted first would otherwise win and this modal opened from behind it.
     //
     // No padding and no Mantine close button: the hero band bleeds to the modal's own edges, and a
     // header row above it would push the art down and put a hairline across the top of the card.
     <Modal
+      phone="own"
       opened={isOpen}
       onClose={onClose}
       onExitTransitionEnd={() => {
@@ -591,7 +680,7 @@ export function DiscoverDetailModal({
                   />
                 )}
                 {inLibrarySeriesId == null && (
-                  <ShortlistButton compact providerId={item.providerId} title={title} source={savedFrom} />
+                  <ShortlistButton compact providerId={item.providerId} title={title} cover={item.thumbUrl ?? cover} source={savedFrom} />
                 )}
                 {/* The add panel portals its own primary action in here, so the bar's button is the
                     same add with the same settings, not a second copy of the form's state. */}
@@ -750,7 +839,7 @@ export function DiscoverDetailModal({
                 {/* One card for everything there is to do with the series: the add settings, the
                     add itself last, and the lighter actions as the card's footer. Top-aligned with
                     the poster, so the band has one top line. */}
-                <div className="discover-action-col">
+                <div className="discover-action-col" ref={actionColRef}>
                   <div className="discover-action-slot">
                     <div className="discover-action-card" ref={setActionCard}>
                       {/* Keyed by provider id: a half-filled request belongs to the series it was
@@ -759,10 +848,8 @@ export function DiscoverDetailModal({
                         key={item.providerId}
                         item={item}
                         detail={detail}
-                        inLibrarySeriesId={inLibrarySeriesId}
-                        rootFolders={rootFolders}
+                        add={add}
                         onClose={onClose}
-                        addedFrom={feedbackContext ? 'recommendation' : 'library'}
                         barSlot={barSlot}
                         onDeepChange={onCardDeep}
                         posterRef={posterRef}
@@ -787,10 +874,16 @@ export function DiscoverDetailModal({
                             compact
                             providerId={item.providerId}
                             title={title}
+                            cover={item.thumbUrl ?? cover}
                             source={savedFrom}
                           />
                         )}
-                        <RecommendationFeedbackMenu providerId={item.providerId} compact />
+                        <RecommendationFeedbackMenu
+                          providerId={item.providerId}
+                          title={title}
+                          cover={item.thumbUrl ?? cover}
+                          compact
+                        />
                         {!whereNextEmpty && (
                           <Button
                             className="where-next-jump"
@@ -815,8 +908,8 @@ export function DiscoverDetailModal({
           </Box>
 
           <div className="discover-body" ref={bodyRef}>
-          <div className="detail-split">
-              <div className="detail-main">
+          <div className="detail-split" ref={glance.splitRef}>
+              <div className="detail-main" ref={glance.mainRef}>
                 <Panel>
                   <Stack gap="md">
                     <PanelTitle order={2} icon={IconFileText}>
@@ -918,7 +1011,7 @@ export function DiscoverDetailModal({
                         <Divider color="var(--hairline)" />
                         <TagChips>
                           {detail.genres.map((g) => (
-                            <GlossedGenre key={g} name={g} label={genreLabel(g)} options={glossary} />
+                            <GlossedChip key={g} name={g} label={genreLabel(g)} options={glossary} />
                           ))}
                         </TagChips>
                       </>
@@ -926,16 +1019,22 @@ export function DiscoverDetailModal({
                   </Stack>
                 </Panel>
 
+                {oneColumn && whyPanel}
+
                 {detail && detail.tags.length > 0 && <DiscoverTags tags={detail.tags} />}
+
+                {glance.column === 'main' && glancePanel}
               </div>
 
               {/* The column beside the reading one: what other readers made of it, then the facts
-                  about it. Mounted only once there is something to put in it, which is what lets
-                  `.detail-split` drop the track and give the synopsis the whole width. */}
-              {detail && (
-                <div className="detail-aside">
-                  <DiscoverReviews providerId={item?.providerId ?? detail.providerId} ids={detail} />
-                  <DiscoverGlance detail={detail} onNavigate={onClose} />
+                  about it when they fit better here than under the tags. Mounted only once there is
+                  something to put in it, which is what lets `.detail-split` drop the track and give
+                  the synopsis the whole width. */}
+              {(detail || (whyPanel && !oneColumn)) && (
+                <div className="detail-aside" ref={glance.asideRef}>
+                  {!oneColumn && whyPanel}
+                  {detail && <DiscoverReviews providerId={item?.providerId ?? detail.providerId} ids={detail} />}
+                  {glance.column === 'aside' && glancePanel}
                 </div>
               )}
             </div>
@@ -960,17 +1059,16 @@ export function DiscoverDetailModal({
               coverUrl={cover}
               seriesType={detail?.type ?? null}
               onClose={() => setPreviewFor(null)}
+              add={add}
+              shortlistSource={savedFrom ?? OTHER_SOURCE}
+              onLeave={() => {
+                setPreviewFor(null)
+                onClose()
+              }}
             />
           )}
         </div>
       )}
     </Modal>
   )
-}
-
-/** A genre chip; MangaBaka genres include loanwords such as Shounen and Isekai. */
-function GlossedGenre({ name, label, options }: { name: string; label: string; options: GlossaryOptions | null }) {
-  const glossed = glossName(name, options, label)
-  const chip = <TagChip>{glossed.label}</TagChip>
-  return glossed.entries.length > 0 ? <GlossaryTip entries={glossed.entries}>{chip}</GlossaryTip> : chip
 }

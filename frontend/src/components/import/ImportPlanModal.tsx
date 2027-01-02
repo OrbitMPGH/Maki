@@ -4,12 +4,10 @@ import {
   Button,
   Collapse,
   Group,
-  Modal,
   SegmentedControl,
   Skeleton,
   Stack,
   Text,
-  
   UnstyledButton,
 } from '@mantine/core'
 import { SearchInput } from '../ui/SearchInput'
@@ -27,7 +25,8 @@ import {
 } from '../../api/libraryImport'
 import { formatBytes } from '../../format'
 import { useLabel } from '../../i18n-context'
-import { FigureStrip } from '../ui/FigureStrip'
+import { FigureStrip, type Figure } from '../ui/FigureStrip'
+import { Modal } from '../ui/Modal'
 import { MetaList } from '../ui/MetaList'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -208,7 +207,7 @@ function FileRow({ file, deferred }: { file: ImportPlanFile; deferred: boolean }
           </Text>
         )}
       </div>
-      <Text size="xs" c={warn ? 'var(--warn)' : 'var(--ink-2)'} className="tnum import-plan-file-link">
+      <Text size="xs" c={warn ? 'var(--warn)' : 'var(--ink-2)'} className="import-plan-file-link">
         <LinkCell file={file} deferred={deferred} />
       </Text>
       <Text size="xs" c="var(--ink-3)" className="tnum import-plan-file-size">
@@ -291,12 +290,12 @@ function FolderHead({ plan }: { plan: ImportPlan }) {
         </>
       )}
       {plan.kind === 'restore' ? (
-        <Badge size="sm" variant="light" color="var(--brand)">
+        <Badge size="sm" variant="light" color="var(--neutral)">
           {t({ message: `Restore ${title}`, context: 'series' })}
         </Badge>
       ) : (
         plan.existingSeriesId !== null && (
-          <Badge size="sm" variant="light" color="var(--brand)">
+          <Badge size="sm" variant="light" color="var(--neutral)">
             <Trans>In library</Trans>
           </Badge>
         )
@@ -394,12 +393,10 @@ function FolderRow({ plan, defaultOpen }: { plan: ImportPlan; defaultOpen: boole
         {text}
         <IconChevronDown size={16} className="import-plan-chevron" aria-hidden />
       </UnstyledButton>
-      <Collapse expanded={opened} id={bodyId}>
-        {opened && (
-          <div className="import-plan-folder-body">
-            <FolderBody plan={plan} />
-          </div>
-        )}
+      <Collapse expanded={opened} keepMounted={false} id={bodyId}>
+        <div className="import-plan-folder-body">
+          <FolderBody plan={plan} />
+        </div>
       </Collapse>
     </div>
   )
@@ -411,25 +408,38 @@ function PlanList({ plans }: { plans: ImportPlan[] }) {
   const { t } = useLingui()
   const look = plans.filter(needsLook)
   const renamed = plans.filter((p) => !p.error && p.folderAction === 'rename')
-  const [filter, setFilter] = useState<Filter>(look.length > 0 ? 'look' : 'all')
+  const firstFilter: Filter = look.length > 0 ? 'look' : 'all'
+  const [filter, setFilter] = useState<Filter>(firstFilter)
   const [query, setQuery] = useState('')
 
   const allFiles = plans.flatMap((p) => p.files ?? [])
   const errors = plans.filter((p) => p.error).length
-  const figures = [
-    { label: t`Folders`, value: plans.length - errors },
+  const importable = plans.length - errors
+  const figures: Figure[] = [
+    { label: t`Folders`, value: importable },
     { label: t`Files`, value: allFiles.length },
-    { label: t`Renamed`, value: renamed.length },
+    {
+      label: t`Renamed`,
+      value: renamed.length,
+      share: { value: renamed.length, total: importable },
+      action: t`Show folders`,
+      active: filter === 'renamed',
+      // The search would hide some of the folders the number counts.
+      onPress: () => {
+        setQuery('')
+        setFilter(filter === 'renamed' ? firstFilter : 'renamed')
+      },
+    },
     { label: t`CBZs built`, value: allFiles.filter(isBuilt).length },
     {
       label: t`Stay unlinked`,
       value: allFiles.filter((f) => f.unlinked).length,
-      tone: 'warn' as const,
+      tone: 'warn',
     },
     {
       label: t`Left out`,
       value: plans.reduce((n, p) => n + (p.skipped?.length ?? 0), 0),
-      tone: 'warn' as const,
+      tone: 'warn',
     },
     ...(errors > 0 ? [{ label: t`Can't import`, value: errors, tone: 'danger' as const }] : []),
   ]

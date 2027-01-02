@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Maki stories</title>
+    <script>
+      // Read by preview.tsx and by patches/storybook+*.patch before anything else loads.
+      globalThis.__vitest_browser__ = true
+    </script>
+  </head>
+  <body>
+    <script type="module" src="./entry.ts"></script>
+  </body>
+</html>

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
 
 let held = false
@@ -18,6 +18,33 @@ export function setCompareHeld(value: boolean) {
 
 export function useCompareHeld(): boolean {
   return useSyncExternalStore(subscribe, () => held)
+}
+
+export const COMPARE_STYLE: CSSProperties = { touchAction: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }
+
+const release = () => setCompareHeld(false)
+
+/** For the button that shows the originals as long as it is held down. */
+export const compareHandlers = {
+  onPointerDown: (event: PointerEvent<HTMLElement>) => {
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    setCompareHeld(true)
+  },
+  onPointerUp: release,
+  onPointerCancel: release,
+  onLostPointerCapture: release,
+  onPointerLeave: release,
+  onKeyDown: (event: ReactKeyboardEvent) => {
+    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+      event.preventDefault()
+      setCompareHeld(true)
+    }
+  },
+  onKeyUp: (event: ReactKeyboardEvent) => {
+    if (event.key === ' ' || event.key === 'Enter') release()
+  },
+  onBlur: release,
+  onContextMenu: (event: SyntheticEvent) => event.preventDefault(),
 }
 
 /**

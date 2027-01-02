@@ -44,6 +44,37 @@ public sealed partial class PageConversionPreviewTests
         Assert.Empty(restColour);
     }
 
+    // White with a strip of noise at the top: large enough to be looked at, with next to nothing on it.
+    private static byte[] NearlyBlank(int seed)
+    {
+        const int w = 800, h = 1200;
+        var image = new Raster(w, h, bands: 3);
+        var random = new Random(seed);
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            var tone = y < 40 ? (byte)random.Next(256) : (byte)255;
+            image[x, y] = new Rgba(tone, tone, tone);
+        }
+
+        return image.EncodeJpeg(95);
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(5)] // The High stop keeps this one, and still it shows more than a blank page does.
+    public async Task A_nearly_blank_page_gives_way_to_a_fuller_one(int quality)
+    {
+        Assert.True(NearlyBlank(3).Length > PageConversion.MinPageBytes);
+        Assert.True(PageConversion.Convert(NearlyBlank(3), ".jpg", High).Converted);
+        Assert.Equal(quality == 90, PageConversion.Convert(Noise(500, 750, 4, quality), ".jpg", High).Converted);
+        AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, i => i == 4 ? Noise(500, 750, i, quality) : NearlyBlank(i), pages: 9);
+
+        var sample = Assert.Single(await RowSamples(PlanWithAggregatorRule(), -1, "greyscale"));
+
+        Assert.Equal(4, sample.Page);
+    }
+
     [Fact]
     public async Task A_skip_rule_has_no_row_samples_and_bad_requests_are_refused()
     {

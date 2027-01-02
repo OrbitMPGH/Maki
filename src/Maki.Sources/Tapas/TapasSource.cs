@@ -16,7 +16,7 @@ namespace Maki.Sources.Tapas;
 /// about an hour and are read from the episode page at download time. Follows the Keiyoushi Tapastic
 /// extension and zzyil/AIO-Webtoon-Downloader (both GPLv3).
 /// </summary>
-public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
+public partial class TapasSource(IHttpClientFactory httpClientFactory) : INoticeSource
 {
     public const string HttpClientName = "source-tapas";
 
@@ -51,7 +51,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             var doc = await Client.GetDocumentAsync($"series/{Uri.EscapeDataString(tail)}/info", ct);
             return SeriesIdFromMeta(doc);
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
             return null;
         }
@@ -109,6 +109,10 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
+        string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
+        (await ListWithNoticesAsync(sourceSeriesId, languageFilter, ct)).Chapters;
+
+    public async Task<ChapterListing> ListWithNoticesAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
         RequireNumeric(sourceSeriesId, "series");
@@ -151,7 +155,11 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             }
         }
 
-        return SourceChapterList.Normalize(Chapters(sourceSeriesId, episodes));
+        // An episode with a price is never a notice, and a series with one is licensed.
+        var licensed = episodes.Any(e => e.Paid);
+        var listed = episodes.Zip(Chapters(sourceSeriesId, episodes))
+            .ToLookup(r => r.Second.Number is null && !r.First.Paid && IsNotice(r.First.Title, licensed), r => r.Second);
+        return new ChapterListing(SourceChapterList.Normalize(listed[false]), Complete: true, Notices: [.. listed[true]]);
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
@@ -171,7 +179,7 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
         return new ChapterPages(article.QuerySelectorAll("img.content__img").Select(ImageUrl).ToPageRequests(BaseUrl));
     }
 
-    private sealed record Episode(string Id, string? Title, int Scene, DateTime? Published, bool Locked);
+    private sealed record Episode(string Id, string? Title, int Scene, DateTime? Published, bool Locked, bool Paid);
 
     private static Episode? EpisodeOf(JsonElement row)
     {
@@ -185,23 +193,29 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
         var scene = row.TryGetProperty("scene", out var s) ? JsonRead.Int(s) ?? 0 : 0;
         var published = UtcDate.Parse(JsonRead.Property(row, "publish_date"));
         var open = row.IsTrue("free") || row.IsTrue("unlocked") || row.IsTrue("free_access");
-        return new Episode(id, string.IsNullOrEmpty(title) ? null : WebUtility.HtmlDecode(title), scene, published, !open);
+        return new Episode(id, string.IsNullOrEmpty(title) ? null : WebUtility.HtmlDecode(title), scene, published, !open,
+            Paid: !open || row.IsTrue("must_pay"));
     }
 
     /// <summary>
     /// Chapter numbers come from the titles ("Episode 12") when the oldest episode that is not an
     /// extra ("Prologue", "Notice") carries one, since the site's <c>scene</c> sequence counts prologues
     /// and extras and so runs ahead of the real numbers (Solo Leveling's "Episode 1" is scene 2).
+    /// A series whose deciding episode reads "1. Title" takes its numbers from <see cref="DottedNumbers"/>.
     /// Otherwise they come from <c>scene</c>, counted from that episode. Only that one episode decides
     /// and nothing later changes an earlier episode's number, so a growing series is never renumbered
-    /// under the episodes already linked. Extras ahead of it stay unnumbered under either scheme. A
+    /// under the episodes already linked. Extras ahead of it stay unnumbered under either scheme, except that
+    /// the first prologue is chapter 0, so it is read first (unless another episode has that number). A
     /// title that repeats an earlier number, a season restarting without saying so included, is left
     /// unnumbered under its title.
     /// </summary>
     private List<SourceChapter> Chapters(string sourceSeriesId, List<Episode> episodes)
     {
-        var fromTitles = EpisodeTitles.Numbers(episodes.Select(e => e.Title ?? string.Empty).ToList());
+        var episodeTitles = episodes.Select(e => e.Title ?? string.Empty).ToList();
         var lead = episodes.FindIndex(e => !IsExtra(e.Title));
+        var fromTitles = DottedNumbers(episodeTitles) is { } dotted
+            ? dotted.Select(number => (Number: number, Season: (int?)null)).ToList()
+            : EpisodeTitles.Numbers(episodeTitles);
         var useTitles = lead < 0 || fromTitles[lead].Number is not null;
         var leadScene = lead < 0 ? 0 : episodes[lead].Scene;
 
@@ -211,6 +225,12 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
                     Volume: (int?)null, Title: e.Title ?? string.Empty))
             .ToList();
         var titles = EpisodeTitles.DistinctUnnumbered(rows);
+        var prologue = episodes.Take(lead < 0 ? episodes.Count : lead).ToList()
+            .FindIndex(e => e.Title is { } t && PrologueTitle().IsMatch(t) && !PostTitle().IsMatch(t));
+        if (prologue >= 0 && rows[prologue].Number is null && rows.All(r => r.Number != 0))
+        {
+            rows[prologue] = rows[prologue] with { Number = 0 };
+        }
 
         return episodes.Select((e, i) => new SourceChapter(
             Name,
@@ -226,13 +246,114 @@ public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             Locked: e.Locked)).ToList();
     }
 
+    /// <summary>
+    /// The numbers of a series titled "1. The End of the Tunnel", oldest episode first, or null when its
+    /// first episode that is not an extra is titled any other way. A later title may also open with
+    /// "Episode 12", and any of them with a season marker. Anything else ("Side Story Ep. 3", "Season 2 Teaser") is
+    /// an extra, since the dotted run counts on past it, and so is an episode that repeats a number. A run that
+    /// starts over is a new season and counts on from the last one, as the site's own sequence does. A "0." or
+    /// a notice in the middle of a run ("0. Hiatus") starts none, since every episode after it would move.
+    /// </summary>
+    public static List<decimal?>? DottedNumbers(IReadOnlyList<string> titles)
+    {
+        var lead = titles.TakeWhile(IsExtra).Count();
+        if (lead == titles.Count || DottedNumber(titles[lead]) is not { } first ||
+            ChapterNumberParser.Parse(titles[lead]).NumberWithPart is not null)
+        {
+            return null;
+        }
+
+        var numbers = new List<decimal?>(titles.Count);
+        var seen = new HashSet<decimal>();
+        decimal before = 0, highest = 0, inSeason = 0;
+        for (var i = 0; i < titles.Count; i++)
+        {
+            var marker = SeasonMarker().Match(titles[i]);
+            var title = titles[i][marker.Length..];
+            var own = DottedNumber(title) ??
+                      (EpisodeLabel().IsMatch(title) ? ChapterNumberParser.Parse(title).NumberWithPart : null);
+            // "1. Prologue" ahead of "1. The Tunnel" must not take its number.
+            if (own is not { } value || (i < lead && value >= first))
+            {
+                numbers.Add(null);
+                continue;
+            }
+
+            if (value <= 1 && inSeason >= (marker.Success ? 2 : RestartAfter))
+            {
+                if (value < 1 || NoticeTitle().IsMatch(title))
+                {
+                    numbers.Add(null);
+                    continue;
+                }
+
+                (before, inSeason) = (decimal.Floor(highest), 0);
+            }
+
+            inSeason = Math.Max(inSeason, value);
+            highest = Math.Max(highest, before + value);
+            numbers.Add(seen.Add(before + value) ? before + value : null);
+        }
+
+        return numbers;
+    }
+
+    /// <summary>
+    /// How far a run has to be before another "1." without a season marker starts a new season. Below it, the title
+    /// is taken for a repeat.
+    /// </summary>
+    private const int RestartAfter = 10;
+
+    /// <summary>"S2 ", "[Season 2] " or "S2: " in front of an episode's own title.</summary>
+    [GeneratedRegex(@"^\s*[\[(]?\s*(?:season\s*|s)[0-9]{1,2}\s*[\])]?[\s:,\p{Pd}]+", RegexOptions.IgnoreCase)]
+    private static partial Regex SeasonMarker();
+
+    private static decimal? DottedNumber(string title) =>
+        DottedTitle().Match(title) is { Success: true } match
+            ? decimal.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)
+            : null;
+
+    [GeneratedRegex(@"^\s*#?([0-9]{1,5}(?:\.[0-9]{1,2})?)\.(?![0-9.])")]
+    private static partial Regex DottedTitle();
+
+    [GeneratedRegex(@"^\s*(?:episode|ep|chapter|ch)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EpisodeLabel();
+
     /// <summary>A prologue, notice or teaser ahead of the first episode, which carries no number.</summary>
-    private static bool IsExtra(string? title) =>
+    public static bool IsExtra(string? title) =>
         title is not null && ExtraTitle().IsMatch(title) && ChapterNumberParser.Parse(title).NumberWithPart is null;
 
     [GeneratedRegex(@"\b(?:prologue|teaser|trailer|preview|intro|introduction|announcement|notice|hiatus|q\s*&\s*a)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex ExtraTitle();
+
+    /// <summary>Without "Prologue" and "Intro", which a new season may well open with.</summary>
+    [GeneratedRegex(@"\b(?:teaser|trailer|preview|announcement|notice|hiatus|q\s*&\s*a)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NoticeTitle();
+
+    [GeneratedRegex(@"\bprologue\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PrologueTitle();
+
+    /// <summary>
+    /// Whether a free episode without a number is a notice and no chapter. A licensed series numbers its
+    /// chapters, so there anything with no digit in its title is one too ("Seven seas collaboration"). A
+    /// community comic often numbers none, or not its last, so there only the title's words count.
+    /// </summary>
+    private static bool IsNotice(string? title, bool licensed) =>
+        title is not null && !StoryTitle().IsMatch(title) &&
+        (PostTitle().IsMatch(title) ||
+         (licensed && !title.Any(char.IsDigit) && !SpecialTitle().IsMatch(title)));
+
+    [GeneratedRegex(@"\b(?:prologue|epilogue|side[\s-]*stor(?:y|ies)|extras?|bonus|interlude)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StoryTitle();
+
+    /// <summary>Apart from <see cref="NoticeTitle"/>, which decides chapter numbers and so must not grow.</summary>
+    [GeneratedRegex(@"\b(?:teaser|trailer|preview|announcements?|notice|hiatus|contest|q\s*&\s*a)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PostTitle();
+
+    /// <summary>Not in <see cref="StoryTitle"/>: many notices are titled "Special Announcement".</summary>
+    [GeneratedRegex(@"\b(?:specials?|finale?|episode|chapter)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SpecialTitle();
 
     private static bool IsNumeric(string value) => value.Length is > 0 and <= 18 && value.All(char.IsAsciiDigit);
 

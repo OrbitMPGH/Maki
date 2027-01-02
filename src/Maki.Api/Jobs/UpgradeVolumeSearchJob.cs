@@ -16,14 +16,11 @@ namespace Maki.Api.Jobs;
 /// </summary>
 [DisallowConcurrentExecution]
 public class UpgradeVolumeSearchJob(
-    TorrentUpgradeService torrents, IAppSettings settings, TimeProvider time, ILogger<UpgradeVolumeSearchJob> logger) : IJob
+    TorrentUpgradeService torrents, IAppSettings settings, TimeProvider time, VolumeSearchGate gate,
+    ILogger<UpgradeVolumeSearchJob> logger) : IJob
 {
     public static readonly JobKey Key = new("upgrade-volume-search");
     public const string ForceKey = "force";
-
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-
-    public static bool IsRunning => Gate.CurrentCount == 0;
 
     /// <summary>
     /// Bulk-added series searched per tick, every 30 minutes, so an import list reaches the indexer a few
@@ -46,7 +43,7 @@ public class UpgradeVolumeSearchJob(
             return;
         }
 
-        if (!await Gate.WaitAsync(0, ct))
+        if (!gate.TryEnter(ct))
         {
             logger.LogDebug("Volume search skipped; one is already running");
             return;
@@ -115,7 +112,7 @@ public class UpgradeVolumeSearchJob(
         }
         finally
         {
-            Gate.Release();
+            gate.Exit();
             // Shutdown mid-search leaves the day open so the next boot runs it; an admin's Stop closes it.
             if (daily && (!ct.IsCancellationRequested || JobOutcome.StoppedByAdmin(context)))
             {

@@ -16,7 +16,7 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 6. `node docs/mockup-kit/check-mockup.mjs <your folder>/mockup.html`, then go through section 5.
 7. To share it (artifact, `html_preview`, another folder): `node docs/mockup-kit/bundle.mjs <your folder>/mockup.html <your folder>/mockup.bundle.html`.
 
-**Never read `frontend/src/theme.css` for values.** It is 16k lines and about 120k tokens. Values come through `var()` and the token list below. Only `grep -n` it for the class names of the surface you are changing.
+**Never read `frontend/src/theme.css` for values.** It is over 17k lines and about 120k tokens. Values come through `var()` and the token list below. Only `grep -n` it for the class names of the surface you are changing.
 
 ## 0. The mockup kit
 
@@ -67,10 +67,10 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 | Earlier mockups and the owner's verdicts | `research/mockups/<date>-<topic>/` and `research/design-feedback/<date>-<topic>/` (git-ignored, main checkout only) |
 
 **Fonts.** The kit loads them; nothing to set up.
-- **Bricolage Grotesque** (`--font-display`, package `@fontsource-variable/bricolage-grotesque`): names and figures. Page, section and modal titles, every series title, headline numbers. Weight 700, tracking -0.025em (-0.02em on section titles and figures).
+- **Bricolage Grotesque** (`--font-display`, the trimmed files in `frontend/src/fonts/`): names and figures. Page, section and modal titles, every series title, headline numbers. Weight 700 at -0.025em, 800 (`--fw-heavy`) at -0.02em for the largest titles, -0.02em on section titles and figures.
 - **Onest** (`--font-sans`, package `@fontsource-variable/onest`): everything read or operated. Body 0.9375rem at 400, labels and meta 0.8125rem, buttons 600.
 - **Monospace** (`--font-mono`, the system's `ui-monospace`): paths, naming tokens, logs only.
-- Counts next to counts use tabular figures (`.tnum`, or `.figure` for headline numbers).
+- Fixed-width digits (`.tnum`) only in right-aligned columns and for numbers that change while you look. Headline numbers take `.figure`.
 - No other faces, and no Google Fonts links.
 
 **Tokens you will use most.** Names only; values differ per theme, so always read them through `var()`.
@@ -82,9 +82,9 @@ Read only this, section 4 and the surface's own code before you start. Everythin
 - Kinds and scales: `--anime`, `--volume`, `--rating`, `--cr-safe` to `--cr-explicit`, `--q-official` to `--q-aggregator`.
 - Type sizes: `--type-display`, `--type-route`, `--type-page-title`, `--type-feature`, `--type-section-title`, `--type-section`, `--type-subhead`, `--type-body`, `--type-meta`, `--type-micro`, `--type-figure`. Weights `--fw-regular` to `--fw-heavy`.
 - Radii: `--radius-control` (6), `--radius-chip`/`--radius-cover` (7), `--radius-thumb` (8), `--radius-surface` (9), `--radius-hero` (12), `--radius-overlay` (13), `--radius-pill`.
-- Spacing (Mantine's scale, set by the kit): `--spacing-xs` 10, `-sm` 12, `-md` 16, `-lg` 20, `-xl` 32. Page widths `--content-wide` (72rem), `--content-prose` (42rem).
+- Spacing (Mantine's scale, set by the kit): `--spacing-xs` 10, `-sm` 12, `-md` 16, `-lg` 20, `-xl` 32. Page widths `--content-wide` (100rem), `--content-narrow` (72rem, pages of settings), `--content-prose` (42rem).
 - Shadows: `--shadow-card`, `--shadow-cover`, `--shadow-raised`, `--shadow-object`, `--shadow-stuck`.
-- Motion: `--ease`, `--dur-fast` to `--dur-slow`.
+- Motion: `--ease-move` (fades, and travel between two visible places), `--ease` (the distance of something that arrives, press feedback), `--dur-fast` to `--dur-slow`.
 
 ## 1. Where the baseline comes from (reference)
 
@@ -112,7 +112,7 @@ These are the questions asked, in order, before any HTML is written.
 - every status also carries an icon or a word.
 If the new thing fits none of these, raise it with the owner rather than borrowing a nearby hue.
 
-**What weight and size does each piece of text get?** Pick the type tier by what the text is (`section-title`, `body`, `meta`, `micro`, `figure`), never by the size wanted. Names and figures in Bricolage Grotesque, everything read or operated in Onest. Counts next to counts are tabular.
+**What weight and size does each piece of text get?** Pick the type tier by what the text is (`section-title`, `body`, `meta`, `micro`, `figure`), never by the size wanted. Names and figures in Bricolage Grotesque, everything read or operated in Onest. Fixed-width digits only in right-aligned columns and running counters.
 
 **What does it look like in its other states?** Empty (`EmptyState` with a mood, framed if it replaces a table), pending (a skeleton in the content's shape), failed (danger `Callout` with Retry), full on real data, long titles, a phone width when the surface is used on phones (tables stack, segmented controls wrap).
 
@@ -134,7 +134,7 @@ If the new thing fits none of these, raise it with the owner rather than borrowi
 
 ## 4. Settled rulings that mockups keep breaking
 
-Each of these was shown to the owner and decided. Don't re-propose the rejected side. Synced with the owner's rulings on 2026-12-21; whoever records a new ruling appends it here as one line and updates this date.
+Each of these was shown to the owner and decided. Don't re-propose the rejected side. Synced with the owner's rulings on 2026-12-25; whoever records a new ruling appends it here as one line and updates this date. Lines marked (decided) are the owner's picks from the 2026-12-24 design pass that the app may not show yet: draw them in a mockup anyway, and drop the mark when they land.
 
 **Frame and heroes**
 - The hero band (cover art behind the title) is only for the series page, the Discover detail modal, sign-in and Rewind. Every other page is a plain `PageHeader` inside the page frame. No panel or band hung beside a `PageHeader` (Home's glance row beside the title on wide screens is the one exception).
@@ -142,23 +142,33 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - No alt titles in heroes; the year goes in the type pill.
 - The series page and the Discover modal are the model for the rest of the app: cover hero, big Bricolage title, poster, progress.
 - Normal left sidebar or top bar. No vertical spine tabs, no vertical side text.
+- Work pages (Activity, Health, Import, Notifications, Requests, Scrobble) and Stats are 100rem wide and centred. Settings and Page conversion are 72rem, centred: wider put a setting too far from its button. Home, Library, Discover and the creator page use the full window.
+- Activity, Health's Overview and Scrobble have a side column that folds under the main one when narrow. Activity's history and Health's files open a details panel beside the list instead of a dialog, a sheet on a phone. Import and Requests have neither yet. The series page has no details panel.
+- Large titles are narrower and tighter as they grow: Bricolage's size axis does it, so set a size and never a width.
+- One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "...".
+- On a phone a bottom bar holds Home, Library, Discover, Search and Menu, with a strip for the last chapter above it in Library and Discover. The rest stands as tiles in the Menu sheet; there is no drawer. Dialogs and menus open as one kind of sheet with a grip, a title and 48 px rows or buttons.
+- A notification about a series: cover, the series as the title, the news and the time under it, Read at the end.
+- The bell holds only messages, one row each, and its number is the number of new rows. No Needs you block and no row of bare covers in it (2026-12-30).
 
 **Surfaces and depth**
 - No glass, no `backdrop-filter`, no glows, no radial wash behind a hero. Anything floating is opaque; selection is a flat ring or fill.
 - Grouped content keeps its outline: figure strips, the Library index, Stats figures and the series synopsis stay bordered. Unboxing them was rejected twice ("printed on the background").
 - Hero grounds stay at `app-bg`; lifting them washes the art out.
 - A coloured panel edge means state only (warn, danger, attention), never decoration.
-- No coloured left edge, rail or spine to show structure on rows. Separate groups with height, fill, gap and type size. The read-row accent stripe is the one kept use.
+- No coloured left edge, rail or spine to show structure on rows. Separate groups with height, fill, gap and type size. The read-row accent stripe is the one kept use; unread notifications have none.
+- Notices keep their coloured boxes. Only their stacking and order may change.
 
 **Colour and life**
 - Refine, don't strip. Removing colour, icons and section icons "lost a lot of life". The accent stays on section icons and should reach plenty of places, not only primary buttons.
 - Figure deltas: up green, down red. Thumbs up and down keep green and red even at zero.
+- A bar's colour says what it measures: read is the accent, on disk green, wanted a paler amber behind it, working blue, a share neutral, except in the accent under Your shelf and Biggest on disk. Its length is the number, never relative to the best row.
+- Chapter tags: Next up pink, Recently added white, forecasts in Upcoming blue.
 - Table pills stay pills; values-as-plain-text was reverted.
 
 **Covers**
 - Rounded corners, translucent rim, status disc at top right, title and progress on the cover over the "Mild" scrim. Don't move text under the cover or darken the scrim.
 - Hover effects go on the card, never on the image (`filter` or `transform` on the image causes a compositor glitch).
-- On cover cards the download bar stays primary and coloured; reading progress is secondary.
+- On cover cards the download bar stays the main mark and coloured, in the on-disk green. With Series cards set to show reading on the bar it is the accent, also when everything is read.
 
 **Controls and settings**
 - Settings panels that set a few options use the drill-panel grammar: rows showing their current value, sub-pages that slide in, segmented choices with one help line. No dropdowns inside a raised panel.
@@ -166,10 +176,19 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Catalogue filters stay inline and apply live; no side drawer.
 - Library's Select and the dice stay visible, never folded into "...".
 - Catalogue search is one full-width field with the Smart / Describe / Title selector set into its trailing end, the same place in every mode; Describe grows the field downward with Find series inside it (2026-12-21).
+- One toolbar with fixed places (search, filters, then count, sort, view, "...") and one selection bar at the bottom. The toolbar stays while selecting, and the bar says how many picks a filter hides.
+- One settings row for every control. Switches, short choices and order save at once with Saved and Undo beside them; text, numbers and passwords wait for Save in their own card, whose heading names them.
+- Ctrl K is for getting around with the keyboard: pages first with nothing typed, and Enter on a series opens it. Read is there as the second button, never the one already chosen.
+- "Show all" opens a full list, "Show more" unfolds text or adds rows in place, "View and add" opens the window of a series you don't have. Never "See all".
+- The Home hero's bar shows only inside a chapter. The pill says "114 left" in every state, never "37 of 151 read".
+- A message about missing content under content of the same kind (reviews) is a tinted `Callout`, never plain text: it read as part of the review above.
 - Figures stay visual (strips, not folded text); the Library figure strip stays hidden on a phone.
 
 **Behaviour that shows in a mockup**
 - Rebuildable single items go with an Undo toast; the user's own writing asks to confirm; a delete names what can't be undone.
+- A confirm with several consequences lists them as "goes", "stays" and "your choice", not as prose (decided).
+- Problems that need the reader's action stand in one "Needs you" group on the work pages, the worst one also in the top bar. Nobody gets a row they can't act on (decided).
+- Passing into another chapter has to be plain to see: in Continuous a break as wide as the screen with the chapter's name in large type.
 - Lists: skeleton, then danger `Callout` with Retry on failure, then `EmptyState` only when the list is truly empty.
 
 ## 5. Before handing a mockup over

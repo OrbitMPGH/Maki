@@ -145,6 +145,7 @@ export function LastPagesStripScroll({
       tabIndex={tabIndex}
       aria-hidden={ariaHidden}
       aria-label={ariaLabel}
+      data-read={role === 'link' ? (data.finished ? `${data.chapterId}:${data.page}` : data.chapterId) : undefined}
       data-autofocus={autoFocusTarget || undefined}
       onScroll={onScroll}
       onClick={onClick}
@@ -168,6 +169,7 @@ export function LastPagesStripScroll({
                 data-i={i}
                 data-chapter={p.chapterId}
                 data-page={p.page}
+                data-read={onSliceClick && !isHere ? `${p.chapterId}:${p.page}` : undefined}
                 data-clip={clipped || undefined}
                 style={clipped ? ({ '--ct': clipTop, '--cb': clipBottom } as CSSProperties) : undefined}
               >

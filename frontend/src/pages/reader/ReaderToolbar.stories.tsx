@@ -2,39 +2,120 @@ import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { chapters, doublePrefs, makeManifest, mangaPrefs, readingProfiles, webtoonPrefs } from '../../../.storybook/mocks/entry/fixtures'
+import { i18n } from '../../i18n'
 import ReaderToolbar from './ReaderToolbar'
 
 type ToolbarProps = ComponentProps<typeof ReaderToolbar>
 
+/** The groups the bars take, laid out flat so a story names only what it changes. */
+interface FlatProps extends Pick<ToolbarProps, 'manifest' | 'prefs' | 'autoScroll' | 'visible' | 'onHold' | 'onReveal'> {
+  page: number
+  pageLabel: string
+  bookmarkedPages?: ReadonlySet<number>
+  readingCounted: boolean
+  onSeek: (page: number) => void
+  onPrevChapter: () => void
+  onNextChapter: () => void
+  onPrefs: ToolbarProps['settings']['onPrefs']
+  selection: ToolbarProps['settings']['selection']
+  onSelection: ToolbarProps['settings']['onSelection']
+  source: ToolbarProps['settings']['source']
+  autoProfileId: number | null
+  profiles: ToolbarProps['settings']['profiles']
+  incognito: boolean
+  onIncognito: (value: boolean) => void
+  zoom: number
+  zoomMax: number
+  onZoomIn: () => void
+  onZoomOut: () => void
+  onZoomReset: () => void
+  bookmarked: boolean
+  bookmarkDisabled: boolean
+  onToggleBookmark: () => void
+  noteCount: number
+  notesOpen: boolean
+  onToggleNotes: () => void
+  serverEnhancing?: boolean
+  stripOpen: boolean
+  onToggleStrip: () => void
+  onOpenChapter: ToolbarProps['tools']['onOpenChapter']
+  pairShift?: ToolbarProps['place']['pairShift']
+  hiddenCredits?: ToolbarProps['settings']['hiddenCredits']
+  fullscreen: boolean
+  onToggleFullscreen: () => void
+  onShortcuts: () => void
+}
+
 // The page owns the prefs, so a toggle has to land somewhere for the control to move.
-function StatefulToolbar(props: ToolbarProps) {
+function StatefulToolbar(props: FlatProps) {
   const [prefs, setPrefs] = useState(props.prefs)
   const [selection, setSelection] = useState(props.selection)
   const [incognito, setIncognito] = useState(props.incognito)
+  const [chaptersOpen, setChaptersOpen] = useState(false)
   return (
     <ReaderToolbar
-      {...props}
+      manifest={props.manifest}
       prefs={prefs}
-      onPrefs={(patch) => {
-        props.onPrefs(patch)
-        setPrefs((current) => ({ ...current, ...patch }))
+      place={{
+        page: props.page,
+        pageLabel: props.pageLabel,
+        bookmarkedPages: props.bookmarkedPages,
+        readingCounted: props.readingCounted,
+        hasPrevious: props.manifest.previousChapterId !== null,
+        hasNext: props.manifest.nextChapterId !== null,
+        previousNumber: props.manifest.previousChapterNumber,
+        nextNumber: props.manifest.nextChapterNumber,
+        pairShift: props.pairShift,
+        onSeek: props.onSeek,
+        onPrevChapter: props.onPrevChapter,
+        onNextChapter: props.onNextChapter,
       }}
-      selection={selection}
-      onSelection={(next) => {
-        props.onSelection(next)
-        setSelection(next)
+      zoom={{ level: props.zoom, max: props.zoomMax, onIn: props.onZoomIn, onOut: props.onZoomOut, onReset: props.onZoomReset }}
+      bookmark={{ on: props.bookmarked, disabled: props.bookmarkDisabled, offline: props.bookmarkDisabled, onToggle: props.onToggleBookmark }}
+      notes={{ count: props.noteCount, open: props.notesOpen, onToggle: props.onToggleNotes }}
+      enhance={{ server: props.serverEnhancing ?? false, phase: null }}
+      autoScroll={props.autoScroll}
+      settings={{
+        onPrefs: (patch) => {
+          props.onPrefs(patch)
+          setPrefs((current) => ({ ...current, ...patch }))
+        },
+        autoLayout: false,
+        selection,
+        onSelection: (next) => {
+          props.onSelection(next)
+          setSelection(next)
+        },
+        source: props.source,
+        autoProfileId: props.autoProfileId,
+        profiles: props.profiles,
+        incognito,
+        onIncognito: (value) => {
+          props.onIncognito(value)
+          setIncognito(value)
+        },
+        hiddenCredits: props.hiddenCredits ?? null,
+        onTapZonesShown: () => {},
       }}
-      incognito={incognito}
-      onIncognito={(value) => {
-        props.onIncognito(value)
-        setIncognito(value)
+      tools={{
+        chaptersOpen,
+        onChapters: setChaptersOpen,
+        onOpenChapter: props.onOpenChapter,
+        stripOpen: props.stripOpen,
+        onToggleStrip: props.onToggleStrip,
+        fullscreen: props.fullscreen,
+        onToggleFullscreen: props.onToggleFullscreen,
+        onShortcuts: props.onShortcuts,
       }}
+      visible={props.visible}
+      onHold={props.onHold}
+      onReveal={props.onReveal}
     />
   )
 }
 
 const meta = {
-  component: ReaderToolbar,
+  component: StatefulToolbar,
   tags: ['ai-generated'],
   parameters: { layout: 'fullscreen' },
   args: {
@@ -69,6 +150,7 @@ const meta = {
     onToggleNotes: fn(),
     stripOpen: false,
     onToggleStrip: fn(),
+    onOpenChapter: fn(),
     visible: true,
     onHold: fn(),
     onReveal: fn(),
@@ -82,7 +164,7 @@ const meta = {
       </div>
     ),
   ],
-} satisfies Meta<typeof ReaderToolbar>
+} satisfies Meta<typeof StatefulToolbar>
 
 export default meta
 type Story = StoryObj<typeof meta>
@@ -157,9 +239,7 @@ export const NextChapterFromTheToolbar: Story = {
 export const EverythingRead: Story = {
   args: { manifest: chapters[2096], readingCounted: true, page: 23, pageLabel: '24' },
   play: async ({ canvas }) => {
-    // The phone and wide readouts both say it; one shows at a time.
-    const shown = (await canvas.findAllByText(/^all \d+ read/)).filter((el) => el.checkVisibility())
-    await expect(shown).toHaveLength(1)
+    await expect(await canvas.findByText(/^all \d+ read/)).toBeVisible()
   },
 }
 
@@ -214,51 +294,26 @@ export const Hidden: Story = {
   args: { visible: false },
 }
 
-export const Mobile: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile2' } },
-  globals: { viewport: { value: 'mobile2', isRotated: false } },
-  play: async ({ canvas }) => {
-    // No room for the word "Series" beside a bare count; the count carries its own unit.
-    const count = await canvas.findByText('131/142 read')
-    await expect(count).toBeVisible()
-    await expect(canvas.getByText('Series')).not.toBeVisible()
-    // Whole, on the visible line, and clear of the notes button.
-    await expect(count.scrollWidth).toBeLessThanOrEqual(count.clientWidth)
-    await expect(count.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      count.closest('.reader-bar-subtitle')!.getBoundingClientRect().bottom,
-    )
-    await expect(count.getBoundingClientRect().right).toBeLessThanOrEqual(
-      canvas.getByRole('button', { name: 'Notes (3)' }).getBoundingClientRect().left,
-    )
-  },
-}
-
-// Compare, incognito and a note count on the narrowest phone: with no room for the whole count the
-// series readout drops out of the line, rather than running under the buttons or being cut short.
-export const CrowdedOnAPhone: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  args: { prefs: { ...mangaPrefs, enhance: 'always' }, serverEnhancing: true, incognito: true },
-  play: async ({ canvas }) => {
-    const count = await canvas.findByText('131/142 read')
-    const compare = await canvas.findByRole('button', { name: 'Hold to compare' })
-    const subtitle = count.closest('.reader-bar-subtitle')!
-    await expect(count.getBoundingClientRect().top).toBeGreaterThanOrEqual(subtitle.getBoundingClientRect().bottom)
-    await expect(subtitle.getBoundingClientRect().right).toBeLessThanOrEqual(compare.getBoundingClientRect().left)
-  },
-}
-
 const PHONE_VIEWPORTS = {
   phone393: { name: 'Phone 393', styles: { width: '393px', height: '852px' }, type: 'mobile' },
-  phone360: { name: 'Phone 360', styles: { width: '360px', height: '780px' }, type: 'mobile' },
+  phone390: { name: 'Phone 390', styles: { width: '390px', height: '844px' }, type: 'mobile' },
+  phone320: { name: 'Phone 320', styles: { width: '320px', height: '568px' }, type: 'mobile' },
+  sideways: { name: 'Phone on its side', styles: { width: '740px', height: '360px' }, type: 'mobile' },
 } as const
+
+const on = (viewport: keyof typeof PHONE_VIEWPORTS, locale = 'en') => ({
+  parameters: { viewport: { options: PHONE_VIEWPORTS } },
+  globals: { viewport: { value: viewport, isRotated: false }, locale },
+})
+
+type Canvas = Parameters<NonNullable<Story['play']>>[0]['canvas']
 
 /**
  * The bottom bar's buttons, every one inside the bar and the screen, and the scrubber's box. What
  * sits above the bar clears it by --reader-bottom-bar, so that has to match the bar's height.
  */
-async function bottomBar(canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> }) {
-  const slider = await canvas.findByRole('slider', { name: 'Page' })
+async function bottomBar(canvas: Canvas) {
+  const slider = (await canvas.findAllByRole('slider'))[0]
   const bar = slider.closest<HTMLElement>('.reader-bar-bottom')!
   const barBox = bar.getBoundingClientRect()
   const buttons = within(bar).getAllByRole('button')
@@ -275,69 +330,196 @@ async function bottomBar(canvas: { findByRole: (role: string, options: { name: s
   return { scrub: slider.closest<HTMLElement>('.reader-scrub')!.getBoundingClientRect(), bar, slider }
 }
 
-/** On a phone the scrubber comes first in Tab order, as it is the row on top. */
-async function scrubberFirst(bar: HTMLElement, slider: HTMLElement) {
-  const first = within(bar).getAllByRole('button')[0]
-  await expect(slider.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+/** Five tools, a fifth of the screen each and as tall as a finger, with a name that is whole. */
+async function fiveTools(bar: HTMLElement) {
+  const tools = [...bar.querySelectorAll<HTMLElement>('.reader-tool')]
+  await expect(tools).toHaveLength(5)
+  for (const tool of tools) {
+    const box = tool.getBoundingClientRect()
+    await expect(box.height).toBeGreaterThanOrEqual(48)
+    await expect(Math.abs(box.width - tools[0].getBoundingClientRect().width)).toBeLessThan(1)
+    const name = tool.querySelector<HTMLElement>('.reader-tool-name')!
+    await waitFor(() => expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth))
+    await expect(name.scrollHeight).toBeLessThanOrEqual(name.clientHeight + 1)
+    await expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(9.9)
+  }
+  return tools
 }
 
-/**
- * On a phone the scrubber takes a full-width row of its own above the tools; beside seven buttons
- * it was left about 80px at 393px.
- */
-export const PhoneScrubberOnItsOwnRow: Story = {
-  parameters: { viewport: { options: PHONE_VIEWPORTS } },
-  globals: { viewport: { value: 'phone393', isRotated: false } },
-  play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBe(393)
-    const { scrub, bar, slider } = await bottomBar(canvas)
-    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
-    await scrubberFirst(bar, slider)
-    // The first button is the chapter arrow that used to sit beside the scrubber.
-    const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
-    await expect(scrub.bottom).toBeLessThanOrEqual(previous.top)
-    // Both rows sit inside the bar.
-    await expect(previous.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().bottom)
-    await expect(scrub.top).toBeGreaterThanOrEqual(bar.getBoundingClientRect().top)
+const paced = { chapterSeconds: 300, style: 'paged', totalChapters: 150 } as const
+
+/** The top bar only says where you are; the chapters around this one stand at the ends of the page bar. */
+export const Phone: Story = {
+  ...on('phone390'),
+  args: { manifest: { ...chapters[1132], title: 'A lamp in the rain', readingPace: paced } },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const top = canvasElement.querySelector<HTMLElement>('.reader-bar-top')!
+    await expect(await canvas.findByText('A lamp in the rain')).toBeVisible()
+    await expect(within(top).getAllByRole('button')).toHaveLength(1)
+    const { scrub, bar } = await bottomBar(canvas)
+    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.55)
+    await expect(within(bar).getByText('6 / 18')).toBeVisible()
+    await expect(within(bar).getByText(/ left$/)).toBeVisible()
+    await fiveTools(bar)
+    // Right to left, the next chapter lies on the left.
+    const next = within(bar).getByRole('button', { name: /^Next chapter\s*133$/ })
+    const previous = within(bar).getByRole('button', { name: /^Previous chapter\s*131$/ })
+    await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(scrub.left)
+    await expect(previous.getBoundingClientRect().left).toBeGreaterThanOrEqual(scrub.right)
+    await userEvent.click(next)
+    await expect(args.onNextChapter).toHaveBeenCalledOnce()
+    await userEvent.click(within(bar).getByRole('button', { name: 'Notes (3)' }))
+    await expect(args.onToggleNotes).toHaveBeenCalledOnce()
   },
 }
 
-/** The narrowest phones keep every tool on the second row inside the screen. */
-export const PhoneScrubberAt320: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
+export const PhoneLeftToRight: Story = {
+  ...on('phone390'),
+  args: { prefs: { ...mangaPrefs, direction: 'ltr' } },
   play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBeLessThanOrEqual(320)
-    const { scrub } = await bottomBar(canvas)
-    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
+    const { scrub, bar } = await bottomBar(canvas)
+    await expect(within(bar).getByRole('button', { name: /^Next chapter/ }).getBoundingClientRect().left).toBeGreaterThanOrEqual(scrub.right)
   },
 }
 
-/** Zoomed in at 320px, Reset zoom joins the row and the tools wrap; the bar grows to hold them. */
-export const PhoneZoomedAt320: Story = {
-  args: { zoom: 2.5 },
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBeLessThanOrEqual(320)
-    await canvas.findByRole('button', { name: 'Reset zoom' })
-    await bottomBar(canvas)
+export const PhoneBookmarked: Story = {
+  ...on('phone390'),
+  args: { bookmarked: true, bookmarkedPages: new Set([5]) },
+  play: async ({ args, canvas, userEvent }) => {
+    const bookmark = await canvas.findByRole('button', { name: 'Bookmark' })
+    await expect(bookmark).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(bookmark)
+    await expect(args.onToggleBookmark).toHaveBeenCalledOnce()
   },
 }
 
-/** Continuous mode with auto-scroll running adds its speed controls to the tools row. */
-export const PhoneAutoScrollRunning: Story = {
+/** Without a next chapter its end of the page bar stays empty. */
+export const PhoneWithoutNextChapter: Story = {
+  ...on('phone390'),
+  args: { manifest: chapters[1142], page: 11, pageLabel: '12' },
+  play: async ({ canvas }) => {
+    const { scrub, bar } = await bottomBar(canvas)
+    await expect(within(bar).queryByRole('button', { name: /^Next chapter/ })).toBeNull()
+    await expect(within(bar).getByRole('button', { name: /^Previous chapter/ })).toBeVisible()
+    await expect(scrub.left).toBeGreaterThan(40)
+  },
+}
+
+export const PhoneSideways: Story = {
+  ...on('sideways'),
+  play: async ({ canvas }) => {
+    const { bar } = await bottomBar(canvas)
+    await expect(bar.offsetHeight).toBeLessThan(window.innerHeight / 3)
+  },
+}
+
+/** Compare, incognito, a note count and a long title on the narrowest phone. */
+export const PhoneCrowded: Story = {
+  ...on('phone320'),
   args: {
-    prefs: webtoonPrefs,
-    autoScroll: { on: true, level: 3, onToggle: fn(), onLevel: fn() },
+    manifest: { ...chapters[1132], title: 'The night the harbour lamps went out one after the other' },
+    prefs: { ...mangaPrefs, enhance: 'always' },
+    serverEnhancing: true,
+    incognito: true,
+    zoom: 2.5,
   },
-  parameters: { viewport: { options: PHONE_VIEWPORTS } },
-  globals: { viewport: { value: 'phone393', isRotated: false } },
   play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBe(393)
-    await canvas.findByRole('button', { name: 'Scroll faster' })
-    const { bar, slider } = await bottomBar(canvas)
-    await scrubberFirst(bar, slider)
+    const { bar } = await bottomBar(canvas)
+    await fiveTools(bar)
+    await expect(canvas.getByText('Chapter 132').getBoundingClientRect().right).toBeLessThanOrEqual(320)
+  },
+}
+
+/** "Bookmark" and "View" by their message ids, in the words a catalogue may not have yet. */
+const names = (locale: string, bookmark: string, view: string): Story => ({
+  ...on('phone320', locale),
+  loaders: [
+    async () => {
+      i18n.load(locale, { PZlHt8: [bookmark], LsvJDO: [view] })
+      return {}
+    },
+  ],
+  play: async ({ canvas }) => {
+    const { bar } = await bottomBar(canvas)
+    await expect(within(bar).getByText(bookmark)).toBeVisible()
+    await expect(within(bar).getByText(view)).toBeVisible()
+    await fiveTools(bar)
+  },
+})
+
+export const NamesAt320InGerman: Story = names('de', 'Lesezeichen', 'Ansicht')
+export const NamesAt320InSpanish: Story = names('es', 'Marcadores', 'Vista')
+export const NamesAt320InRussian: Story = names('ru', 'Закладка', 'Вид')
+export const NamesAt320InPolish: Story = names('pl', 'Zakładka', 'Widok')
+export const NamesAt320InJapanese: Story = names('ja', 'しおり', '表示')
+
+type PlayArgs = Parameters<NonNullable<Story['play']>>[0]
+
+async function openView({ canvas, canvasElement, userEvent }: Pick<PlayArgs, 'canvas' | 'canvasElement' | 'userEvent'>) {
+  await userEvent.click(await canvas.findByRole('button', { name: 'View' }))
+  const sheet = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'View' })
+  await waitFor(() => expect(within(sheet).getByRole('radiogroup', { name: 'Layout' })).toBeVisible())
+  return within(sheet)
+}
+
+export const ViewInSingle: Story = {
+  ...on('phone390'),
+  play: async (context) => {
+    const { args, userEvent } = context
+    const sheet = await openView(context)
+    await userEvent.click(sheet.getByRole('button', { name: 'Zoom in' }))
+    await expect(args.onZoomIn).toHaveBeenCalledOnce()
+    await expect(sheet.getByRole('button', { name: 'Zoom out' })).toHaveAttribute('aria-disabled', 'true')
+    await expect(sheet.queryByRole('button', { name: 'Scroll faster' })).toBeNull()
+    await expect(sheet.queryByRole('button', { name: /^Hold to compare/ })).toBeNull()
+    await userEvent.click(sheet.getByRole('button', { name: /^Page look/ }))
+    await userEvent.click(await sheet.findByRole('button', { name: /^Back/ }))
+    await expect(await sheet.findByRole('radiogroup', { name: 'Layout' })).toBeVisible()
+  },
+}
+
+export const ViewInDouble: Story = {
+  ...on('phone390'),
+  args: { manifest: chapters[1201], prefs: doublePrefs, page: 3, pageLabel: '4-5', source: 'Global', pairShift: { on: false, onToggle: fn() } },
+  play: async (context) => {
+    const sheet = await openView(context)
+    await context.userEvent.click(sheet.getByRole('switch', { name: /^Shift page pairs by one/ }))
+    await expect(context.args.pairShift?.onToggle).toHaveBeenCalledOnce()
+  },
+}
+
+/** Start leaves the page to the strip: the sheet closes with it. */
+export const ViewInContinuous: Story = {
+  ...on('phone390'),
+  args: {
+    manifest: chapters[3040],
+    prefs: webtoonPrefs,
+    page: 12,
+    pageLabel: '13',
+    autoProfileId: 2,
+    autoScroll: { on: false, level: 3, onToggle: fn(), onLevel: fn() },
+  },
+  play: async (context) => {
+    const { args, canvasElement, userEvent } = context
+    const sheet = await openView(context)
+    await expect(sheet.queryByRole('button', { name: 'Zoom in' })).toBeNull()
+    await userEvent.click(sheet.getByRole('button', { name: 'Scroll faster' }))
+    await expect(args.autoScroll?.onLevel).toHaveBeenCalledWith(4)
+    await userEvent.click(sheet.getByRole('button', { name: 'Start' }))
+    await expect(args.autoScroll?.onToggle).toHaveBeenCalledOnce()
+    await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog', { name: 'View' })).toBeNull())
+  },
+}
+
+export const ViewWithEnhance: Story = {
+  ...on('phone390'),
+  args: { prefs: { ...mangaPrefs, enhance: 'always', hideCredits: true }, serverEnhancing: true, hiddenCredits: { count: 2, cut: false, onShow: fn() } },
+  play: async (context) => {
+    const sheet = await openView(context)
+    await expect(sheet.getByRole('button', { name: /^Hold to compare/ })).toBeVisible()
+    await context.userEvent.click(sheet.getByRole('button', { name: /^Chapters/ }))
+    await context.userEvent.click(await sheet.findByRole('button', { name: 'Show' }))
+    await expect(context.args.hiddenCredits?.onShow).toHaveBeenCalledOnce()
   },
 }
 
@@ -346,7 +528,7 @@ export const TabletScrubberInline: Story = {
   parameters: { viewport: { defaultViewport: 'tablet' } },
   globals: { viewport: { value: 'tablet', isRotated: false } },
   play: async ({ canvas }) => {
-    await expect(window.innerWidth).toBeGreaterThan(576)
+    await expect(window.innerWidth).toBeGreaterThan(767)
     const { scrub, bar } = await bottomBar(canvas)
     const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
     await expect(scrub.left).toBeGreaterThan(previous.right - 1)

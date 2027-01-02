@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 using Microsoft.EntityFrameworkCore;
 
@@ -148,7 +149,7 @@ public sealed record ImportBuiltFile(
     {
         try
         {
-            using var zip = ZipFile.OpenRead(cbzPath);
+            using var zip = LegacyText.OpenZip(cbzPath);
             var pages = zip.Entries
                 .Where(e => e.Name.Length > 0 && CbzReader.IsImage(e.FullName))
                 .OrderBy(e => e.FullName, StringComparer.Ordinal)

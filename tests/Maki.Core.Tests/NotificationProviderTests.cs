@@ -49,6 +49,15 @@ public class NotificationProviderTests
         ConfigJson = """{"webhookUrl":"https://discord.com/api/webhooks/abc"}"""
     };
 
+    [Theory]
+    [InlineData("https://ntfy.sh/", "manga", "https://ntfy.sh")]
+    [InlineData("https://ntfy.sh/manga", "manga", "https://ntfy.sh")]
+    [InlineData("https://ntfy.sh/manga/", "manga", "https://ntfy.sh")]
+    [InlineData("https://example.org/ntfy", "manga", "https://example.org/ntfy")]
+    [InlineData("http://manga", "manga", "http://manga")]
+    public void Ntfy_posts_to_the_server_when_the_topic_address_was_pasted(string url, string topic, string expected) =>
+        Assert.Equal(expected, NtfyNotificationProvider.ServerUrl(url, topic));
+
     [Fact]
     public async Task Discord_posts_an_embed_to_the_webhook_url()
     {

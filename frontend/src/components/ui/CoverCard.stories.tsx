@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, neverResolve } from '../../../.storybook/mocks/api'
 import { librarySeries } from '../../../.storybook/mocks/home'
 import { setCardProgress } from '../../lib/cardProgress'
 import { CoverCard } from './CoverCard'
@@ -45,6 +45,19 @@ export const UnreadButNothingNew: Story = {
   },
 }
 
+/** On its way: the blur its address carries, else its colour mixed into the surface. */
+export const Waiting: Story = {
+  parameters: { msw: [http.get(api('/mediacover/:id/:file'), () => neverResolve())] },
+  args: {
+    series: { ...lanterns, coverAccent: '#3f8f9b', coverUrl: '/api/v1/mediacover/1/cover.jpg?v=1#n_gJ3Qx4eHCIiIioiIhoeIhwhwiH' },
+  },
+  play: async ({ canvasElement }) => {
+    const poster = canvasElement.querySelector<HTMLElement>('.cover-poster')
+    await expect(poster?.style.backgroundImage).toMatch(/^url\("data:image\/png/)
+    await expect(poster?.querySelector('img')?.getAttribute('src')).not.toContain('data:')
+  },
+}
+
 export const FullyRead: Story = {
   args: { series: shiokaze },
   play: async ({ canvas }) => {
@@ -65,7 +78,7 @@ export const ReadingBar: Story = {
       readingStatus: 'OnHold',
       progressTotal: 48,
       progressHave: 24,
-      progressRead: 24,
+      progressRead: 12,
     },
   },
   beforeEach: () => {
@@ -78,13 +91,11 @@ export const ReadingBar: Story = {
     await expect(disc).not.toHaveAttribute('data-read')
     const card = await canvas.findByRole('link')
     const bar = card.querySelector('.cover-bar-hit')
-    const downloads = bar?.querySelector<HTMLElement>('.cover-bar-fill')
-    const reading = bar?.querySelector<HTMLElement>('.cover-bar-read')
-    await expect(bar).toHaveAttribute('data-tip', '24 of 48 downloaded, 24 read')
-    await expect(downloads?.style.width).toBe('50%')
-    await expect(reading?.style.width).toBe('50%')
-    await expect(downloads?.getBoundingClientRect().top).toBe(reading!.getBoundingClientRect().top)
-    await expect(downloads?.getBoundingClientRect().bottom).toBe(reading!.getBoundingClientRect().bottom)
+    const reading = bar?.querySelector<HTMLElement>('.progress-bar-fill')
+    await expect(bar).toHaveAttribute('data-tip', '24 of 48 downloaded, 12 read')
+    // Read first, then the rest of what is on disk: together they end at 24 of 48.
+    await expect(reading?.style.width).toBe('25%')
+    await expect(bar?.querySelector<HTMLElement>('.progress-bar-rest')?.style.width).toBe('25%')
   },
 }
 
@@ -101,9 +112,159 @@ export const ReadingBarLeavesOutSwitchedOff: Story = {
     const card = await canvas.findByRole('link')
     await waitFor(() => {
       const bar = card.querySelector('.cover-bar')
-      expect(bar).toHaveAttribute('data-finished')
-      expect(bar?.querySelector<HTMLElement>('.cover-bar-read')?.style.width).toBe('100%')
+      // Read to the end it stays your accent; green is for what is on disk.
+      expect(bar).toHaveAttribute('data-kind', 'read')
+      expect(bar?.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('100%')
     })
+  },
+}
+
+/** Everything on disk and not switched off is read, with more still wanted: nothing pale is left. */
+export const ReadingBarNothingUnread: Story = {
+  args: {
+    series: { ...lanterns, progressTotal: 160, progressHave: 80, progressReadable: 60, progressRead: 60 },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toMatch(/^42\.8/)
+    await expect(card.querySelector('.cover-bar > .progress-bar-rest')).toBeNull()
+  },
+}
+
+/** Not started: the same bar with only its pale part, as long as what is on disk. No amber, no green. */
+export const ReadingBarNotStarted: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      readChapterCount: null,
+      progressTotal: 48,
+      progressHave: 24,
+      progressReadable: 24,
+      progressRead: null,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toBe('0%')
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-rest')?.style.width).toBe('50%')
+  },
+}
+
+/** Nothing on disk yet, so nothing to read: an empty track. */
+export const ReadingBarNothingOnDisk: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      chapterFileCount: 0,
+      newChapterCount: 0,
+      readChapterCount: null,
+      progressTotal: 48,
+      progressHave: 0,
+      progressReadable: 0,
+      progressRead: null,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toBe('0%')
+    await expect(card.querySelector('.cover-bar > .progress-bar-rest')).toBeNull()
+  },
+}
+
+/** Bar is chosen but nothing tracks reading: every cover keeps its download bar. */
+export const ReadingBarWithoutTracking: Story = {
+  args: {
+    readTracking: false,
+    series: { ...lanterns, monitored: true, progressTotal: 48, progressHave: 24 },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'disk')
+  },
+}
+
+/** Half on disk, the other half wanted: green, then amber. Without monitoring nothing is waited for. */
+export const WantedChaptersMissing: Story = {
+  args: { series: { ...lanterns, monitored: true, wantedChapterCount: 48, progressTotal: 48, progressHave: 24 } },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'disk')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('50%')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-rest')?.style.width).toBe('50%')
+  },
+}
+
+/** Read, then cleared from disk: the bar and count drop to what is left, the ring stays closed. */
+export const DeletedFilesAreNotOnDisk: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      newChapterCount: 0,
+      wantedChapterCount: 48,
+      chapterFileCount: 12,
+      removedChapterCount: 36,
+      readChapterCount: 48,
+      progressTotal: 48,
+      progressHave: 48,
+      progressReadable: 48,
+      progressRead: 48,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('12 of 48')).toBeVisible()
+    const card = await canvas.findByRole('link')
+    await expect(card.querySelector('.cover-bar-hit')).toHaveAttribute('data-tip', '12 of 48 downloaded, 48 read')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('25%')
+    await expect(card.querySelector('.progress-bar-rest')).toBeNull()
+    const disc = await canvas.findByRole('img', { name: /\. All downloaded chapters read$/ })
+    await expect(disc).toHaveAttribute('data-read', 'all')
+  },
+}
+
+/** Deleted before they were read: they are left to read, but not drawn as unread chapters on disk. */
+export const ReadingBarLeavesOutDeleted: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      chapterFileCount: 6,
+      removedChapterCount: 18,
+      progressTotal: 48,
+      progressHave: 24,
+      progressReadable: 24,
+      progressRead: 12,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.progress-bar-fill')?.style.width).toBe('25%')
+    await expect(card.querySelector<HTMLElement>('.progress-bar-rest')?.style.width).toBe('12.5%')
   },
 }
 

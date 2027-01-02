@@ -1,4 +1,5 @@
 using Maki.Api.Configuration;
+using Maki.Api.Dtos;
 using Maki.Api.Services;
 using Maki.Core.Images;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -89,6 +90,43 @@ public sealed class CoverAccentCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_from_before_the_blurs_keeps_its_colours_and_gets_blurs_in_the_background()
+    {
+        WriteRedCover(25);
+        var path = _covers.CoverPathFor(25);
+        Directory.CreateDirectory(Path.GetDirectoryName(new AppPaths(_root).CoverAccentsPath)!);
+        File.WriteAllLines(new AppPaths(_root).CoverAccentsPath,
+            ["maki-cover-accents 1", $"25 {File.GetLastWriteTimeUtc(path).Ticks} #123456"]);
+        var accents = Persistent();
+
+        // The request is answered from the file: no decode, so the old colour and no blur yet.
+        Assert.Equal(new CoverTint("#123456", null), accents.TintFor(25));
+        for (var i = 0; i < 100 && accents.CachedTintFor(25).ThumbHash is null; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        var blur = accents.CachedTintFor(25).ThumbHash;
+        Assert.NotNull(blur);
+        Assert.Contains(blur, await SavedAsync(accents));
+        Assert.Equal(blur, Persistent().CachedTintFor(25).ThumbHash);
+    }
+
+    [Fact]
+    public void The_address_of_a_cover_carries_the_blur_of_the_picture_it_has_now()
+    {
+        WriteRedCover(26);
+        var path = _covers.CoverPathFor(26);
+        var blur = _accents.TintFor(26).ThumbHash!.TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        Assert.EndsWith($"#{blur}", SeriesDto.CoverUrlFor(26, path));
+        Assert.DoesNotContain('#', SeriesDto.CoverUrlFor(26, path, blur: false)!);
+
+        CoverVersionCache.Set(path, 1);
+        Assert.Equal("/api/v1/mediacover/26/cover.jpg?v=1", SeriesDto.CoverUrlFor(26, path));
+    }
+
+    [Fact]
     public async Task A_replaced_cover_and_a_damaged_file_are_worked_out_again()
     {
         WriteRedCover(22);
@@ -125,7 +163,8 @@ public sealed class CoverAccentCacheTests : IDisposable
 
         var saved = await SavedAsync(accents);
         Assert.Contains(colour, saved);
-        Assert.DoesNotContain("24 ", saved);
+        // At the start of its line: a file time of another cover can end in 24.
+        Assert.DoesNotContain("\n24 ", saved);
     }
 
     [Fact]

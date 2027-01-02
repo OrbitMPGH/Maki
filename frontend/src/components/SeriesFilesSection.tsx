@@ -1,10 +1,11 @@
-import { useDeferredValue, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Skeleton, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Group, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf,
   IconFileUnknown,
   IconFileZip,
+  IconBookmarks,
   IconFolder,
   IconLink,
   IconLock,
@@ -13,29 +14,35 @@ import {
   IconWand,
   IconListCheck,
   IconTrash,
-  IconX,
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { useSeriesFiles, useSeriesFilesSummary, useDeleteSeriesFiles } from '../api/hooks'
 import { isOfflineUnavailable } from '../api/client'
-import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
+import { offersPermanentDelete } from '../api/recycleBin'
+import { BinNote } from './BinNote'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { useSetFileTrusted } from '../api/upgrades'
 import type { SeriesFileDto } from '../api/types'
 import { formatBytes, serverChapterLabel } from '../format'
+import { LazyRowMenu } from './series/ChapterTableRows'
 import { FileQualityBadge } from './series/FileQualityBadge'
+import { useFileTableWindow } from './series/useFileTableWindow'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { isPdfFile } from '../lib/files'
+import { addShown, allShownPicked, dropGone, removeShown } from '../lib/selection'
 import { fileStatusVisual } from './ui/status'
+import { Menu } from './ui/Menu'
 import { MonoValue, sharedPrefixLength, splitForTruncation, textWidthCh } from './ui/MonoValue'
 import { Callout } from './ui/Callout'
 import { Panel } from './ui/Panel'
 import { useAuth } from '../auth/AuthProvider'
 import { LinkFileToChaptersModal } from './LinkFileToChaptersModal'
+import { MarkChaptersModal, type MarkedFile } from './MarkChaptersModal'
 import { RelinkFilesModal } from './RelinkFilesModal'
 import { SectionHeader } from './ui/SectionHeader'
+import { SelectionBar } from './ui/SelectionBar'
 import { EmptyState } from './ui/EmptyState'
 import { ListError } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -75,24 +82,38 @@ function mappedLabel(file: SeriesFileDto): string {
   return now`Ch. ${chapters}`
 }
 
+const comparable = (label: string) => label.replace(/\s/g, '').replace(/–/g, '-').toLowerCase()
+
+/** What the file name says, in the house form, when that is not what the file is mapped to. */
+export function parsedElsewhere(file: SeriesFileDto): string | null {
+  if (file.parsedLabel === null) return null
+  const parsed = serverChapterLabel(file.parsedLabel)
+  return comparable(parsed) === comparable(mappedLabel(file)) ? null : parsed
+}
+
 const hasLinks = (file: SeriesFileDto) => file.mappedChapters.length > 0 || file.status === 'linked'
+/** A file whose chapters can start on different pages, and that Maki has a record of to keep them in. */
+const hasSeveralChapters = (file: SeriesFileDto) => file.quality !== null && file.mappedChapters.length > 1
 const MAPPED_TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
-// The fixed columns take 784px; this leaves the file name about 190px, so a phone sees it and the
-// parsed label before the table scrolls.
+// The fixed columns take 784px; this leaves the file name about 190px before the table scrolls.
 const FILE_TABLE_MIN_WIDTH = 974
 
-export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
+export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: number; onChangeFolder?: () => void }) {
   const { t } = useLingui()
   const isPhone = useMediaQuery('(max-width: 47.99em)') ?? false
   const renderLabel = useLabel()
   const { can } = useAuth()
   const canLink = can('EditMetadata')
   const canDownload = can('DownloadChapters')
+  const canDelete = can('DeleteSeries')
+  const hasRowActions = canLink || canDownload || canDelete
   const [linkFile, setLinkFile] = useState<SeriesFileDto | null>(null)
+  const [markFile, setMarkFile] = useState<MarkedFile | null>(null)
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [filesTbody, setFilesTbody] = useState<HTMLTableSectionElement | null>(null)
   const { data: fetchedFiles, isLoading, isFetching, refetch, error: filesError } = useSeriesFiles(seriesId)
   // The tab's count, already in from the page: Select takes its place before the listing lands.
   const { data: filesSummary } = useSeriesFilesSummary(seriesId)
@@ -101,14 +122,14 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   // initial value is null, not undefined: React ignores an undefined one, so a cached listing would
   // render in the click's own pass again.
   const files = useDeferredValue(fetchedFiles ?? null, null)
+  const canMark = canLink && (files?.some(hasSeveralChapters) ?? false)
   const rendering = isLoading || (fetchedFiles !== undefined && files === null)
   const deleteFiles = useDeleteSeriesFiles(seriesId)
-  const binDays = useRecycleBinDays(confirmOpen)
   const [binRefused, setBinRefused] = useState(false)
   const closeConfirm = () => {
     setConfirmOpen(false)
     setBinRefused(false)
-    // A row's own delete button selects just that file; cancelling leaves nothing selected.
+    // A row's own Delete selects just that file; cancelling leaves nothing selected.
     if (!selectMode) setSelected(new Set())
   }
 
@@ -131,7 +152,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                 : done,
           })
           closeConfirm()
-          exitSelectMode()
+          // What couldn't be deleted is still on disk, and stays picked.
+          if (r.failed === 0 || !selectMode) exitSelectMode()
         },
         onError: (error) => {
           if (offersPermanentDelete(error)) setBinRefused(true)
@@ -139,6 +161,9 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       },
     )
   const setFileTrusted = useSetFileTrusted()
+  const picked = confirmOpen ? (files ?? []).filter((f) => selected.has(f.relativePath)) : []
+  const pickedBytes = picked.reduce((sum, f) => (f.onDisk ? sum + f.size : sum), 0)
+  const pickedSize = pickedBytes > 0 ? formatBytes(pickedBytes) : null
 
   const problems = files?.filter((f) => f.status !== 'linked').length ?? 0
   const unlinkedOnDisk = files?.filter((f) => f.onDisk && f.status !== 'linked').length ?? 0
@@ -158,6 +183,27 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
     setSelectMode(false)
     setSelected(new Set())
   }
+  const selectButton = useRef<HTMLButtonElement>(null)
+  const restoreSelectFocus = useRef(false)
+  const closeSelection = useCallback((restoreFocus: boolean) => {
+    restoreSelectFocus.current = restoreFocus
+    setSelectMode(false)
+    setSelected(new Set())
+  }, [])
+  useEffect(() => {
+    if (selectMode || !restoreSelectFocus.current) return
+    restoreSelectFocus.current = false
+    selectButton.current?.focus({ preventScroll: true })
+  }, [selectMode])
+
+  // Only what is on disk can be picked, so a file that left it is no pick any more.
+  const pathsOnDisk = (files ?? []).filter((f) => f.onDisk).map((f) => f.relativePath)
+  const allPicked = allShownPicked(selected, pathsOnDisk)
+  useEffect(() => {
+    if (!fetchedFiles) return
+    const onDisk = new Set(fetchedFiles.filter((f) => f.onDisk).map((f) => f.relativePath))
+    setSelected((s) => dropGone(s, onDisk))
+  }, [fetchedFiles])
 
   const toggleSelected = (path: string) =>
     setSelected((s) => {
@@ -167,24 +213,32 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       return next
     })
 
-  const tableHead = (
+  const tableWindow = useFileTableWindow(
+    files ?? [],
+    filesTbody,
+    `${seriesId}|${selectMode ? 'select' : 'view'}`,
+  )
+  const visibleFiles = files ? files.slice(tableWindow.start, tableWindow.end) : []
+  const fileColumnCount = 5 + (selectMode ? 1 : hasRowActions ? 1 : 0)
+
+  const renderTableHead = (rowIndexed: boolean) => (
     <Table.Thead>
-      <Table.Tr>
+      <Table.Tr aria-rowindex={rowIndexed ? 1 : undefined}>
         {selectMode && <Table.Th w={40}><VisuallyHidden><Trans>Select</Trans></VisuallyHidden></Table.Th>}
         <Table.Th><Trans>File</Trans></Table.Th>
-        <Table.Th w={100}><Trans>Parsed</Trans></Table.Th>
         <Table.Th w={156}><Trans>Status</Trans></Table.Th>
-        <Table.Th w={152}><Trans>Mapped to</Trans></Table.Th>
+        <Table.Th w={{ base: 152, lg: 252 }}><Trans>Mapped to</Trans></Table.Th>
         <Table.Th w={84}><Trans>Size</Trans></Table.Th>
         <Table.Th w={172}><Trans>Quality</Trans></Table.Th>
-        {!selectMode && <Table.Th w={52 + (canLink ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
+        {!selectMode && hasRowActions && <Table.Th w={18 + (canDelete ? 34 : 0) + (canLink ? 34 : 0) + (canMark ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
       </Table.Tr>
     </Table.Thead>
   )
 
   // While the missing-files banner shows, its button is the one place Relink lives.
   const showRelink = !!files && files.length > 0 && !selectMode && canLink && !mostlyMissing
-  const showSelect = (files ? files.length > 0 : (filesSummary?.count ?? 0) > 0) && !selectMode
+  // Delete is the one thing a selection can do.
+  const showSelect = canDelete && (files ? files.some((f) => f.onDisk) : (filesSummary?.count ?? 0) > 0) && !selectMode
   const relinkTip = t`Rebuild chapter links from the folder, volumes first`
 
   return (
@@ -220,6 +274,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               )}
               {showSelect && (
                 <ActionIcon
+                  ref={selectButton}
                   size="input-xs"
                   variant="default"
                   aria-label={t`Select`}
@@ -255,6 +310,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               )}
               {showSelect && (
                 <Button
+                  ref={selectButton}
                   size="xs"
                   variant="default"
                   leftSection={<IconListCheck size={16} />}
@@ -269,8 +325,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
         }
       />
       {/* Hidden only while the missing-files banner shows and accounts for every problem counted here. */}
-      {files && problems > 0 && !(mostlyMissing && !selectMode && problems === missingCount) && (
-        <Text size="sm" c="var(--ink-3)" className="tnum">
+      {files && problems > 0 && !(mostlyMissing && problems === missingCount) && (
+        <Text size="sm" c="var(--ink-3)">
           <Plural value={problems} one="# needs attention" other="# need attention" />
         </Text>
       )}
@@ -282,9 +338,9 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             </VisuallyHidden>
             <Table.ScrollContainer minWidth={FILE_TABLE_MIN_WIDTH}>
               <Table className="panel-table ops-table" layout="fixed" aria-busy>
-                {tableHead}
+                {renderTableHead(false)}
                 <Table.Tbody>
-                  <FileRowSkeletons />
+                  <FileRowSkeletons actions={hasRowActions} />
                 </Table.Tbody>
               </Table>
             </Table.ScrollContainer>
@@ -297,7 +353,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           <EmptyState compact framed mood="asleep" title={t`No files in the series folder.`} />
         ) : (
         <>
-          {mostlyMissing && !selectMode && (
+          {mostlyMissing && (
             <Callout
               icon={IconFileUnknown}
               role="status"
@@ -335,7 +391,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               </Text>
             </Callout>
           )}
-          {unlinkedOnDisk > 0 && canLink && !selectMode && (
+          {unlinkedOnDisk > 0 && canLink && (
             <Callout icon={IconLink} style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
               <Text size="sm" c="var(--ink-2)">
                 <Plural
@@ -351,59 +407,41 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               </Text>
             </Callout>
           )}
-          {selectMode && (
-            <Paper bg="var(--surface-sunken)" px="sm" py="xs" mt="sm" style={{ borderRadius: 'var(--radius-control)' }}>
-              <Group gap="xs" justify="space-between">
-                <Group gap="xs">
-                  <Text size="sm" c="var(--ink-3)">
-                    <Plural value={selected.size} one="# selected" other="# selected" />
-                  </Text>
-                  <Button
-                    size="xs"
-                    variant="subtle"
-                    onClick={() =>
-                      setSelected(new Set(files.filter((f) => f.onDisk).map((f) => f.relativePath)))
-                    }
-                  >
-                    <Trans>Select all on disk</Trans>
-                  </Button>
-                </Group>
-                <Group gap="xs">
-                  <Button
-                    size="xs"
-                    variant="light"
-                    color="var(--danger)"
-                    leftSection={<IconTrash size={16} />}
-                    disabled={selected.size === 0}
-                    onClick={() => setConfirmOpen(true)}
-                  >
-                    <Trans>Delete selected</Trans>
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    leftSection={<IconX size={16} />}
-                    onClick={exitSelectMode}
-                  >
-                    <Trans>Done</Trans>
-                  </Button>
-                </Group>
-              </Group>
-            </Paper>
-          )}
-
           <Panel p={0} className="table-panel series-files-panel" mt="sm">
             <Table.ScrollContainer minWidth={FILE_TABLE_MIN_WIDTH}>
               {/* Fixed, so the file name takes what the other columns leave and loses its middle
                   rather than pushing them into wrapping. */}
-              <Table className="panel-table ops-table series-files-table" layout="fixed" highlightOnHover>
-                {tableHead}
-                <Table.Tbody>
-                  {files.map((f) => {
+              <Table
+                className="panel-table ops-table series-files-table"
+                layout="fixed"
+                highlightOnHover
+                aria-rowcount={files.length + 1}
+              >
+                {renderTableHead(true)}
+                <Table.Tbody ref={setFilesTbody}>
+                  {tableWindow.padTop > 0 && (
+                    <tr
+                      key="file-virtual-pad-top"
+                      className="chapter-virtual-spacer"
+                      aria-hidden
+                      style={{ height: tableWindow.padTop }}
+                    >
+                      <td colSpan={fileColumnCount} />
+                    </tr>
+                  )}
+                  {visibleFiles.map((f, offset) => {
+                    const rowIndex = tableWindow.start + offset
                     const v = fileStatusVisual(f.status)
                     const { fileName } = f
+                    const parsed = parsedElsewhere(f)
+                    const parsedNote = parsed !== null && t`The file name says ${parsed}.`
                     return (
-                      <Table.Tr key={f.relativePath} data-muted={f.status === 'missing' || undefined}>
+                      <Table.Tr
+                        key={f.relativePath}
+                        aria-rowindex={rowIndex + 2}
+                        data-file-idx={rowIndex}
+                        data-muted={f.status === 'missing' || undefined}
+                      >
                         {selectMode && (
                           <Table.Td className="files-cell-select">
                             <Checkbox
@@ -430,22 +468,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                             />
                           </Group>
                         </Table.Td>
-                        <Table.Td className="files-cell-parsed">
-                          {f.parsedLabel ? (
-                            <Badge
-                              size="sm"
-                              variant="light"
-                              color={f.isVolume ? 'var(--volume)' : 'var(--neutral)'}
-                              className="tnum files-parsed-pill"
-                            >
-                              {serverChapterLabel(f.parsedLabel)}
-                            </Badge>
-                          ) : (
-                            <Text size="sm" c="var(--ink-3)">
-                              -
-                            </Text>
-                          )}
-                        </Table.Td>
                         <Table.Td className="files-cell-status">
                           <Badge size="sm" variant="light" color={v.color} leftSection={<v.Icon size={12} />}>
                             {renderLabel(v.label)}
@@ -462,45 +484,74 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                   })}
                                   <br />
                                   {mappedLabel(f)}
+                                  {parsedNote && (
+                                    <>
+                                      <br />
+                                      {parsedNote}
+                                    </>
+                                  )}
                                 </>
                               }
                               maw={360}
                               events={MAPPED_TOOLTIP_EVENTS}
                             >
-                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>
+                              <Text size="sm" className="mapped-to-label" truncate="end" tabIndex={0}>
                                 {mappedLabel(f)}
                               </Text>
                             </Tooltip>
                           ) : !hasLinks(f) && f.onDisk && canLink && !selectMode ? (
-                            <Button
-                              size="compact-xs"
-                              variant="light"
-                              leftSection={<IconLink size={13} />}
-                              onClick={() => setLinkFile(f)}
-                            >
-                              <Trans>Link chapters</Trans>
-                            </Button>
+                            <Tooltip label={parsedNote} disabled={!parsedNote}>
+                              <Button
+                                size="compact-xs"
+                                variant="light"
+                                leftSection={<IconLink size={13} />}
+                                onClick={() => setLinkFile(f)}
+                              >
+                                <Trans>Link chapters</Trans>
+                              </Button>
+                            </Tooltip>
                           ) : hasLinks(f) ? (
-                            <Tooltip label={mappedLabel(f)} maw={360} events={MAPPED_TOOLTIP_EVENTS}>
-                              <Text size="sm" className="tnum mapped-to-label" truncate="end" tabIndex={0}>
+                            <Tooltip
+                              label={
+                                parsedNote ? (
+                                  <>
+                                    {mappedLabel(f)}
+                                    <br />
+                                    {parsedNote}
+                                  </>
+                                ) : (
+                                  mappedLabel(f)
+                                )
+                              }
+                              maw={360}
+                              events={MAPPED_TOOLTIP_EVENTS}
+                            >
+                              <Text size="sm" className="mapped-to-label" truncate="end" tabIndex={0}>
                                 {mappedLabel(f)}
                               </Text>
                             </Tooltip>
                           ) : (
-                            <Text size="sm" c="var(--ink-3)" className="tnum" truncate="end">
-                              {mappedLabel(f)}
-                            </Text>
+                            <Tooltip label={parsedNote} disabled={!parsedNote} events={MAPPED_TOOLTIP_EVENTS}>
+                              <Text
+                                size="sm"
+                                c="var(--ink-3)"
+                                truncate="end"
+                                tabIndex={parsedNote ? 0 : undefined}
+                              >
+                                {mappedLabel(f)}
+                              </Text>
+                            </Tooltip>
                           )}
                         </Table.Td>
                         <Table.Td className="files-cell-size">
-                          <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                          <Text size="sm" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
                             {formatBytes(f.size)}
                           </Text>
                         </Table.Td>
                         <Table.Td className="files-cell-quality">
                           <FileQualityBadge quality={f.quality} />
                         </Table.Td>
-                        {!selectMode && (
+                        {!selectMode && hasRowActions && (
                           <Table.Td className="files-cell-actions">
                             <Group gap={2} wrap="nowrap" justify="flex-end">
                             {/* An unlinked file has its Link chapters button under Mapped to. */}
@@ -515,6 +566,20 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                   aria-label={t`Change linked chapters of ${fileName}`}
                                 >
                                   <IconLink size={19} />
+                                </ActionIcon>
+                              </Tooltip>
+                            )}
+                            {canLink && hasSeveralChapters(f) && (
+                              <Tooltip label={t`Mark chapters`}>
+                                <ActionIcon
+                                  variant="subtle"
+                                  color="var(--neutral)"
+                                  data-row-action=""
+                                  disabled={!f.onDisk}
+                                  onClick={() => setMarkFile({ fileId: f.quality!.fileId, fileName })}
+                                  aria-label={t`Mark where the chapters of ${fileName} start`}
+                                >
+                                  <IconBookmarks size={19} />
                                 </ActionIcon>
                               </Tooltip>
                             )}
@@ -542,31 +607,68 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                 </ActionIcon>
                               </Tooltip>
                             )}
-                            <Tooltip label={f.onDisk ? t`Delete from disk` : t`File missing`}>
-                              <ActionIcon
-                                variant="subtle"
-                                color="var(--danger)"
-                                data-row-action="danger"
-                                disabled={!f.onDisk}
-                                onClick={() => {
-                                  setSelected(new Set([f.relativePath]))
-                                  setConfirmOpen(true)
-                                }}
-                                aria-label={t`Delete ${fileName}`}
-                              >
-                                <IconTrash size={19} />
-                              </ActionIcon>
-                            </Tooltip>
+                            {canDelete && (
+                              <LazyRowMenu
+                                ariaLabel={t`More actions for ${fileName}`}
+                                sheetTitle={fileName}
+                                renderDropdown={() => (
+                                  <Menu.Item
+                                    color="var(--danger)"
+                                    leftSection={<IconTrash size={16} />}
+                                    disabled={!f.onDisk}
+                                    onClick={() => {
+                                      setSelected(new Set([f.relativePath]))
+                                      setConfirmOpen(true)
+                                    }}
+                                  >
+                                    <Trans>Delete file</Trans>
+                                  </Menu.Item>
+                                )}
+                              />
+                            )}
                             </Group>
                           </Table.Td>
                         )}
                       </Table.Tr>
                     )
                   })}
+                  {tableWindow.padBottom > 0 && (
+                    <tr
+                      key="file-virtual-pad-bottom"
+                      className="chapter-virtual-spacer"
+                      aria-hidden
+                      style={{ height: tableWindow.padBottom }}
+                    >
+                      <td colSpan={fileColumnCount} />
+                    </tr>
+                  )}
                 </Table.Tbody>
               </Table>
             </Table.ScrollContainer>
           </Panel>
+
+          <SelectionBar
+            open={selectMode}
+            label={t`Selected files`}
+            count={selected.size}
+            all={{
+              label: plural(pathsOnDisk.length, { one: 'All # on disk', other: 'All # on disk' }),
+              pressed: allPicked,
+              onToggle: () => setSelected((s) => (allPicked ? removeShown(s, pathsOnDisk) : addShown(s, pathsOnDisk))),
+            }}
+            actions={[]}
+            danger={[
+              {
+                key: 'delete',
+                label: t`Delete`,
+                icon: IconTrash,
+                onRun: () => setConfirmOpen(true),
+                loading: deleteFiles.isPending,
+              },
+            ]}
+            busy={deleteFiles.isPending}
+            onClose={closeSelection}
+          />
 
           <ConfirmDialog
             opened={confirmOpen}
@@ -576,33 +678,47 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             onConfirm={() => deleteSelected(false)}
             loading={deleteFiles.isPending}
             confirmDisabled={binRefused}
+            items={[
+              {
+                effect: 'goes',
+                label: pickedSize ? (
+                  <Plural value={selected.size} one={`# file, ${pickedSize}`} other={`# files, ${pickedSize}`} />
+                ) : (
+                  <Plural value={selected.size} one="# file" other="# files" />
+                ),
+                note: <BinNote refused={binRefused} one={selected.size === 1} />,
+              },
+              ...(picked.some((f) => f.mappedChapters.length > 1)
+                ? [{ effect: 'goes' as const, label: <Trans>Chapters in the same volume file lose it too</Trans> }]
+                : []),
+              {
+                effect: 'stays',
+                label: <Trans>The chapters and their reading history</Trans>,
+                note: <Trans>Maki won't download them again unless you ask.</Trans>,
+              },
+            ]}
           >
-            <Stack gap="md">
-              <Text size="sm" c="var(--ink-3)">
-                <Plural
-                  value={selected.size}
-                  one="This moves # file to the recycle bin."
-                  other="This moves # files to the recycle bin."
-                />{' '}
-                <Trans>Chapters that share a volume archive will also lose their file.</Trans>
-              </Text>
-              <Text size="sm" c="var(--ink-3)">
-                <Plural
-                  value={binDays}
-                  one="Files can be restored from Settings for # day, then they are deleted for good."
-                  other="Files can be restored from Settings for # days, then they are deleted for good."
-                />
-              </Text>
-              {binRefused && (
-                <PermanentDeleteFallback loading={deleteFiles.isPending} onConfirm={() => deleteSelected(true)} />
-              )}
-            </Stack>
+            {binRefused && (
+              <PermanentDeleteFallback loading={deleteFiles.isPending} onConfirm={() => deleteSelected(true)} />
+            )}
           </ConfirmDialog>
         </>
       ))}
 
       <LinkFileToChaptersModal seriesId={seriesId} file={linkFile} onClose={() => setLinkFile(null)} />
-      <RelinkFilesModal seriesId={seriesId} opened={relinkOpen} onClose={() => setRelinkOpen(false)} />
+      <MarkChaptersModal file={markFile} onClose={() => setMarkFile(null)} />
+      <RelinkFilesModal
+        seriesId={seriesId}
+        opened={relinkOpen}
+        onClose={() => setRelinkOpen(false)}
+        onChangeFolder={
+          onChangeFolder &&
+          (() => {
+            setRelinkOpen(false)
+            onChangeFolder()
+          })
+        }
+      />
     </div>
   )
 }
@@ -610,7 +726,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
 const SKELETON_NAME_WIDTHS = ['72%', '58%', '66%', '50%', '62%', '54%']
 
 /** Stand-in rows while the folder is scanned, one bar per real cell so the columns keep their widths. */
-function FileRowSkeletons() {
+function FileRowSkeletons({ actions }: { actions: boolean }) {
   return SKELETON_NAME_WIDTHS.map((nameWidth, i) => (
     <Table.Tr key={i} aria-hidden>
       <Table.Td>
@@ -619,12 +735,11 @@ function FileRowSkeletons() {
           <Skeleton h={14} w={nameWidth} />
         </Group>
       </Table.Td>
-      <Table.Td><Skeleton h={18} w={44} radius="sm" /></Table.Td>
       <Table.Td><Skeleton h={18} w={78} radius="sm" /></Table.Td>
-      <Table.Td><Skeleton h={14} w={64} /></Table.Td>
+      <Table.Td><Skeleton h={14} w={120} /></Table.Td>
       <Table.Td><Skeleton h={14} w={52} /></Table.Td>
       <Table.Td><Skeleton h={18} w={110} radius="sm" /></Table.Td>
-      <Table.Td><Skeleton h={18} w={56} ml="auto" /></Table.Td>
+      {actions && <Table.Td><Skeleton h={18} w={56} ml="auto" /></Table.Td>}
     </Table.Tr>
   ))
 }

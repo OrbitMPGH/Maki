@@ -1,6 +1,7 @@
 import { Button, VisuallyHidden } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { RecommendationItem } from '../../api/hooks'
+import { useAuth } from '../../auth/AuthProvider'
 import { sectionSource } from '../../api/shortlist'
 import { IconArrowRight, IconArrowUp, IconPlus } from '../../lib/icons'
 import { formatNumber } from '../../format'
@@ -34,6 +35,7 @@ export function DiscoverTrendingChart({
   onOpen: OpenItem
 }) {
   const { t } = useLingui()
+  const { can } = useAuth()
   const [first, ...rest] = items.slice(0, SHOWN)
   if (!first) return null
   const source = sectionSource('trending')
@@ -76,9 +78,9 @@ export function DiscoverTrendingChart({
             ) : (
               <>
                 <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => onOpen(first, source)}>
-                  <Trans>Add to library</Trans>
+                  {can('AddSeries') ? <Trans>View and add</Trans> : <Trans>Request</Trans>}
                 </Button>
-                <ShortlistButton providerId={first.providerId} title={first.title} source={source} compact />
+                <ShortlistButton providerId={first.providerId} title={first.title} cover={first.thumbUrl ?? first.coverUrl} source={source} compact />
               </>
             )}
           </div>
@@ -90,7 +92,7 @@ export function DiscoverTrendingChart({
           return (
             <li key={item.providerId}>
               <button type="button" className="discover-chart-row" onClick={() => onOpen(item, source)}>
-                <span className="discover-chart-row-rank tnum" aria-hidden>
+                <span className="discover-chart-row-rank" aria-hidden>
                   {i + 2}
                 </span>
                 {coverProps ? (
@@ -138,7 +140,7 @@ function Climb({ value, long }: { value?: number | null; long?: boolean }) {
   if (value == null) return null
   const places = formatNumber(value)
   return (
-    <span className="discover-chart-climb tnum">
+    <span className="discover-chart-climb">
       <IconArrowUp size={12} />
       {long ? <Plural value={value} one="# place this month" other="# places this month" /> : places}
     </span>

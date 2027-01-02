@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Button, Modal, Stack } from '@mantine/core'
+import { Button, Stack } from '@mantine/core'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useAnnouncements, useSeenAppearanceAnnouncement } from '../api/hooks'
 import { useThemeChoice } from '../theme-context'
 import { AppearancePicker } from './AppearancePicker'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { Modal } from './ui/Modal'
 
 /**
  * Tells someone who was already using Maki that background and accent are separate choices now, and
@@ -47,7 +48,7 @@ export default function AppearanceAnnouncementModal() {
           description={
             <Trans>
               Background and accent colour are now picked separately. Tinted black is the new default;
-              pick Night to keep the old look. Both are under Settings, Appearance.
+              pick Night to keep the old look. Both are under Settings, Preferences.
             </Trans>
           }
         />

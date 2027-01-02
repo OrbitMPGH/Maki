@@ -611,7 +611,7 @@ public sealed class HealthDuplicateTests : IDisposable
     }
 
     /// <summary>A junction on Windows (no privilege needed), a symbolic link elsewhere. False when the host refuses.</summary>
-    private static bool MakeDirectoryLink(string link, string target)
+    internal static bool MakeDirectoryLink(string link, string target)
     {
         try
         {

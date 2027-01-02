@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.MangaBaka;
@@ -69,6 +68,8 @@ public class RankerInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>Kill switch, default on. Off means no download and the hand-set blend.</summary>
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
         !string.Equals(await settings.GetAsync(SettingKeys.RecommendationsRanker, ct), "false", StringComparison.OrdinalIgnoreCase);
@@ -88,17 +89,21 @@ public class RankerInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        RankerManifest? manifest;
-        try
+        var fetch = await ArtifactManifestCheck.FetchAsync<RankerManifest>(
+            client, settings, SettingKeys.RecommendationsRankerGeneratedAt, manifestUrl,
+            hasLocalArtifact: cache.HasArtifact, force, Time, ct);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<RankerManifest>(json);
+            return new RankerResult(false, "install.ranker.current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
-            logger.LogDebug(ex, "Ranker manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Ranker manifest unavailable at {Url}", manifestUrl);
             return new RankerResult(false, "install.ranker.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
         {
@@ -123,6 +128,8 @@ public class RankerInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(
+                settings, SettingKeys.RecommendationsRankerGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
             return new RankerResult(false, "install.ranker.current");
         }
 
@@ -146,10 +153,8 @@ public class RankerInstaller(
             var rows = ValidateStaged(staging, manifest.RowCount);
 
             await cache.SwapDatabaseAsync(staging, ct);
-            await settings.SetAsync(
-                SettingKeys.RecommendationsRankerGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, SettingKeys.RecommendationsRankerGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed the ranker from {Tag} (page-share table of {Rows} series)", ReleaseTag, rows);
             return new RankerResult(true, "install.ranker.installed", rows, new { rows });

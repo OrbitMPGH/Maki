@@ -4,8 +4,9 @@ import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../.storybook/mocks/api'
 import { discoverPage } from '../../.storybook/mocks/discover'
 import { useState } from 'react'
-import { Menu, UnstyledButton } from '@mantine/core'
+import { UnstyledButton } from '@mantine/core'
 import { HiddenContentMenuItem, HiddenContentModal, PresetMenu } from './DiscoverPresets'
+import { Menu } from './ui/Menu'
 
 const meta = {
   component: PresetMenu,
@@ -85,7 +86,7 @@ export const DeleteWithUndo: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Saved filters' }))
     const [remove] = await body(canvasElement).findAllByRole('button', { name: /^Delete saved filter/ })
     await userEvent.click(remove)
-    await expect(await body(canvasElement).findByText('Deleted saved filter Short and finished.')).toBeVisible()
+    await expect(await body(canvasElement).findByText('Saved filter deleted')).toBeVisible()
     await expect(await body(canvasElement).findByRole('button', { name: 'Undo' })).toBeVisible()
   },
 }

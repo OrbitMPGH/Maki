@@ -2,7 +2,6 @@ import '../../styles/notes.css'
 import { useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react'
 import { CloseButton, Popover } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
-import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, pacedMs } from '../../lib/motion'
 import { useLinger } from '../../pages/reader/useLinger'
 import { NotesPanelBody } from './NotesPanel'
@@ -41,7 +40,7 @@ export function NotesDropdown({
   zIndex?: number
 }) {
   const section = useRef<HTMLElement>(null)
-  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.fast))
+  const mounted = useLinger(opened, pacedMs(DUR.fast))
   const layer = useMemo(() => ({ zIndex: zIndex === undefined ? undefined : zIndex + 1 }), [zIndex])
   useEffect(() => {
     if (!opened) return

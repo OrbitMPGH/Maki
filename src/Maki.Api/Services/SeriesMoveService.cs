@@ -1,6 +1,9 @@
+using Maki.Api.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Security;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,8 +56,13 @@ public class SeriesMoveService(
     ICurrentUser currentUser,
     KavitaScanService kavitaScans,
     ILogger logger,
-    ReaderArchiveCache? archives = null)
+    ReaderArchiveCache? archives = null,
+    AppPaths? paths = null)
 {
+    internal Action<string, string> MoveFolder { get; init; } = Directory.Move;
+
+    internal Action<string> DeleteFolder { get; init; } = ForceDelete.Folder;
+
     public async Task<SeriesMoveResult> MoveAsync(int id, int rootFolderId, bool moveFiles, CancellationToken ct)
     {
         // Read under the lock: a move or rename that held it first may have changed the root or the
@@ -62,6 +70,14 @@ public class SeriesMoveService(
         // The caller's context may already track the series (the bulk worker loads it first), and a
         // query hands back that instance as it was, so it is reloaded.
         using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
+
+        // A move or rename that was cut off left files the rows do not point at yet. Its note says where from and to,
+        // and would take them back out of the place this move puts them.
+        if (paths is not null && !await MoveJournal.RecoverSeriesAsync(db, paths, id, logger, ct))
+        {
+            return SeriesMoveResult.Conflict("error.series.rootUnavailable");
+        }
+
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is not null)
         {
@@ -121,70 +137,8 @@ public class SeriesMoveService(
         // not updated and would otherwise resolve it under the old root. The series' own folder
         // moves whole; a folder it only has some files in gives up just those files, the same
         // line Delete draws, so anything else living there stays put.
-        var undo = new List<(string From, string To, bool IsDirectory)>();
+        using var journal = MoveJournal.Begin(paths, MoveCommit.SeriesInRoot, id, [series.RootFolder, destination], logger, destination.Id);
         var emptiedFolders = new List<string>();
-        // Directories the partial-folder branch below created for a single file's destination,
-        // deepest first. A failed later file rolls the moved files back but leaves these behind;
-        // left in place, the next attempt's Directory.Exists(target) pre-check sees a directory
-        // that already exists and fails with error.series.destinationExists.
-        var createdDirs = new List<string>();
-
-        void CreateDirectoryTracked(string path)
-        {
-            var dir = path;
-            while (!Directory.Exists(dir))
-            {
-                createdDirs.Add(dir);
-                var parent = Path.GetDirectoryName(dir);
-                if (string.IsNullOrEmpty(parent) || parent == dir)
-                {
-                    break;
-                }
-
-                dir = parent;
-            }
-
-            Directory.CreateDirectory(path);
-        }
-
-        void RollbackMoves()
-        {
-            for (var i = undo.Count - 1; i >= 0; i--)
-            {
-                var (from, to, isDirectory) = undo[i];
-                try
-                {
-                    if (isDirectory)
-                    {
-                        MoveDirectory(to, from);
-                    }
-                    else
-                    {
-                        System.IO.File.Move(to, from);
-                    }
-                }
-                catch (Exception rollbackEx)
-                {
-                    logger.LogError(rollbackEx, "Could not move {Path} back to {Root} after a failed series move",
-                        from, series.RootFolder.Path);
-                }
-            }
-
-            foreach (var dir in createdDirs)
-            {
-                try
-                {
-                    if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
-                    {
-                        Directory.Delete(dir, recursive: false);
-                    }
-                }
-                catch (Exception rollbackEx)
-                {
-                    logger.LogError(rollbackEx, "Could not remove {Path} after a failed series move", dir);
-                }
-            }
-        }
 
         if (moveFiles)
         {
@@ -196,6 +150,21 @@ public class SeriesMoveService(
             var trackedPaths = await db.ChapterFiles.Where(f => f.SeriesId == id)
                 .Select(f => f.RelativePath).ToListAsync(ct);
             var sourceRoot = series.RootFolder.Path;
+
+            // A share that is not there reads as a series without files, and the move would then only
+            // point the series at the other root and leave its files behind.
+            if (!await RootAvailability.IsOnlineAsync(sourceRoot, trackedPaths.Count > 0, ct))
+            {
+                return SeriesMoveResult.Conflict("error.series.rootUnavailable");
+            }
+
+            if (!await RootAvailability.IsOnlineAsync(destination.Path,
+                    await db.ChapterFiles.IgnoreQueryFilters().AnyAsync(
+                        f => db.Series.IgnoreQueryFilters().Any(s => s.Id == f.SeriesId && s.RootFolderId == destination.Id), ct), ct))
+            {
+                return SeriesMoveResult.Conflict("error.series.destinationUnavailable", new { folder = destination.Path });
+            }
+
             bool TrackedPathTraversesLink(string folder) => trackedPaths
                 .Where(p => LibraryPaths.FolderComparer.Equals(LibraryPaths.TopFolder(p), folder))
                 .Any(p => LibraryPaths.Resolve(sourceRoot, LibraryPaths.ComparisonKey(p)) is { } path
@@ -233,8 +202,15 @@ public class SeriesMoveService(
                     if (index == 0)
                     {
                         var target = Path.Combine(destination.Path, folder);
-                        MoveDirectory(source, target);
-                        undo.Add((source, target, true));
+                        if (Directory.Exists(FolderMover.AsideName(source)))
+                        {
+                            // Refused before the note: putting a move back would merge that folder into this one.
+                            throw new IOException($"{FolderMover.AsideName(source)} is still there from a move that did not finish");
+                        }
+
+                        journal.Moving(source, target, folder: true, copies: true);
+                        FolderMover.Move(source, target, MoveFolder, DeleteFolder);
+                        journal.Moved();
                         continue;
                     }
 
@@ -248,9 +224,9 @@ public class SeriesMoveService(
                             continue;
                         }
 
-                        CreateDirectoryTracked(Path.GetDirectoryName(to)!);
-                        System.IO.File.Move(from, to);
-                        undo.Add((from, to, false));
+                        journal.Moving(from, to);
+                        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                        UpgradeTrash.PlaceFile(from, to);
                     }
 
                     emptiedFolders.Add(source);
@@ -258,7 +234,7 @@ public class SeriesMoveService(
                 catch (Exception ex)
                 {
                     logger.LogWarning(ex, "Could not move series folder for {Title} to {Destination}", series.Title, destination.Path);
-                    RollbackMoves();
+                    await journal.PutBackAsync();
 
                     return SeriesMoveResult.ServerError("error.series.moveFailed");
                 }
@@ -293,23 +269,27 @@ public class SeriesMoveService(
         var oldRootFolderId = series.RootFolderId;
         using (await SeriesLocks.FolderNamesAsync(CancellationToken.None))
         {
-            if ((await SeriesCreationService.SeriesFoldersInRootAsync(db, destination.Id, id, CancellationToken.None))
-                .Contains(series.FolderName))
-            {
-                RollbackMoves();
-                return SeriesMoveResult.Conflict("error.series.destinationExists", new { folder = newFolder });
-            }
-
-            series.RootFolderId = destination.Id;
             var healthRows = new List<object>();
             try
             {
+                if ((await SeriesCreationService.SeriesFoldersInRootAsync(db, destination.Id, id, CancellationToken.None))
+                    .Contains(series.FolderName))
+                {
+                    await journal.PutBackAsync();
+                    return SeriesMoveResult.Conflict("error.series.destinationExists", new { folder = newFolder });
+                }
+
+                series.RootFolderId = destination.Id;
                 // Cancellation must not be observed here: every file has already moved, so a
                 // cancelled save would leave the DB pointing at the old root while the files sit
                 // in the new one. CancellationToken.None keeps this write unconditional.
                 await HealthInventory.MoveSeriesAsync(db, id, destination.Id, healthRows, CancellationToken.None);
                 await db.SaveChangesAsync(CancellationToken.None);
+                journal.Settled();
                 archives?.InvalidateSeriesPageSlices(id);
+                ReleaseOutlookService.Invalidate();
+                ChapterFoldPreviewService.Invalidate();
+                SeriesPageSharedCache.InvalidateScopeDependent();
             }
             catch (Exception ex)
             {
@@ -320,7 +300,7 @@ public class SeriesMoveService(
                 }
 
                 logger.LogError(ex, "Could not save the series move for {Title} to {Destination}", series.Title, destination.Path);
-                RollbackMoves();
+                await journal.SettleAsync(db);
 
                 return SeriesMoveResult.ServerError("error.series.moveSaveFailed", new { message = ex.Message });
             }
@@ -357,93 +337,4 @@ public class SeriesMoveService(
         db.DownloadQueue.AnyAsync(q => q.SeriesId == seriesId &&
             q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
             q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting, ct);
-
-    /// <summary>
-    /// <see cref="Directory.Move"/> only works within one volume — root folders routinely live on
-    /// different mounts/drives, so fall back to a recursive copy + delete when the direct move
-    /// fails (cross-device rename).
-    /// </summary>
-    private static void MoveDirectory(string source, string destination)
-    {
-        try
-        {
-            Directory.Move(source, destination);
-            return;
-        }
-        catch (IOException)
-        {
-            // Likely cross-volume; fall through to copy+delete.
-        }
-
-        try
-        {
-            CopyDirectory(source, destination);
-        }
-        catch
-        {
-            // The source is untouched until the copy completes, so a half-written copy can go.
-            if (Directory.Exists(destination))
-            {
-                Directory.Delete(destination, recursive: true);
-            }
-
-            throw;
-        }
-
-        try
-        {
-            Directory.Delete(source, recursive: true);
-        }
-        catch
-        {
-            // Some of the source is already gone. The copy is complete, so restore what is missing
-            // from it and drop the copy, leaving the folder whole at its old path for the caller's
-            // rollback rather than split across two roots.
-            RestoreMissing(destination, source);
-            Directory.Delete(destination, recursive: true);
-            throw;
-        }
-    }
-
-    private static void RestoreMissing(string copy, string original)
-    {
-        Directory.CreateDirectory(original);
-        foreach (var file in Directory.GetFiles(copy))
-        {
-            var target = Path.Combine(original, Path.GetFileName(file));
-            if (!System.IO.File.Exists(target))
-            {
-                System.IO.File.Copy(file, target);
-            }
-        }
-
-        foreach (var dir in Directory.GetDirectories(copy))
-        {
-            RestoreMissing(dir, Path.Combine(original, Path.GetFileName(dir)));
-        }
-    }
-
-    private static void RefuseLink(string path)
-    {
-        if (LibraryPaths.IsLink(path))
-        {
-            throw new IOException($"Refusing to copy the symbolic link or junction {path}");
-        }
-    }
-
-    private static void CopyDirectory(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-        foreach (var file in Directory.GetFiles(source))
-        {
-            RefuseLink(file);
-            System.IO.File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
-        }
-
-        foreach (var dir in Directory.GetDirectories(source))
-        {
-            RefuseLink(dir);
-            CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
-        }
-    }
 }

@@ -10,15 +10,19 @@ import '@mantine/core/styles.css'
 // the theme's font stack named a face without anything ever loading it. Onest carries Cyrillic, so
 // the Russian locale sets in the same face as the rest.
 import '@fontsource-variable/onest'
-import '@fontsource-variable/bricolage-grotesque'
+import './fonts/bricolage-grotesque.css'
 import './theme.css'
+import './styles/discover-cards.css'
 // Before App: decides whether the window or the shell's <main> scrolls.
 import './lib/pageScroll'
 import './lib/pageScrolling'
 import './lib/coverFallback'
 import './lib/scrollFades'
 import './lib/tabIndicator'
-import { appHistory, holdCaptureWhile, PageTransitionCommit } from './lib/pageTransition'
+import { appHistory, holdCaptureWhile, nameSeriesWith, PageTransitionCommit } from './lib/pageTransition'
+import { mindModalEntries } from './lib/useModalHistory'
+// Loaded with the app: its listener has to come before the router's.
+import './lib/useLeaveGuard'
 import { preloadRouteAsync, reloadForChunkError } from './lib/routePreload'
 import { AppThemeProvider } from './theme-context'
 import { AppI18nProvider } from './i18n-context'
@@ -26,14 +30,21 @@ import { i18n, loadLocale, resolveInitialLocale } from './i18n'
 import App from './App.tsx'
 import { ApiError, isOfflineUnavailable, UnauthorizedError } from './api/client'
 import { hydratePreloadedBoot } from './api/bundles'
-import type { MetadataSettings, UiSettings } from './api/hooks'
-import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
+import { SERIES_LIST_KEY, seriesDetailKey, type MetadataSettings, type UiSettings } from './api/hooks'
+import type { SeriesDto } from './api/types'
+import {
+  isDiscoverAvailable,
+  readRememberedStartPageTarget,
+  rememberStartPageTarget,
+  resolveStartPageTarget,
+} from './lib/startPage'
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
 import { reportUnlessShownInline } from './lib/inlineErrors'
 import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
 
 syncSkeletonPulses()
+mindModalEntries(appHistory)
 // Replace TanStack Query's default setTimeout(cb, 0) notification scheduler with queueMicrotask
 // to avoid Chrome Windows timer-queue overhead when dozens of queries mount or settle together.
 notifyManager.setScheduler(queueMicrotask)
@@ -142,6 +153,14 @@ holdCaptureWhile(
   (onChange) => queryClient.getQueryCache().subscribe(onChange),
 )
 
+nameSeriesWith(
+  (id) =>
+    (
+      queryClient.getQueryData<SeriesDto>(seriesDetailKey(id)) ??
+      queryClient.getQueryData<SeriesDto[]>(SERIES_LIST_KEY)?.find((s) => s.id === id)
+    )?.displayTitle,
+)
+
 if (import.meta.env.PROD) {
   registerServiceWorker(() => {
     const me = queryClient.getQueryData<Me | null>(ME_QUERY_KEY)
@@ -150,13 +169,25 @@ if (import.meta.env.PROD) {
 }
 
 // Start consuming the preloaded bootstrap, route bundle, and active route chunk alongside locale
-// loading so direct-entry pages render synchronously with warm data on the first commit. Both are
-// bounded so a slow server or network never leaves the page blank instead of rendering loaders.
+// loading so direct-entry pages (and "/" redirects) render synchronously with warm data on the
+// first commit without an extra sequential preload hop. Bounded so a slow network never stalls paint.
+let signedOut = false
+try {
+  signedOut = localStorage.getItem('maki-signed-in') === '0'
+} catch {}
+const initialRoutePath =
+  window.location.pathname === '/'
+    ? signedOut
+      ? null
+      : (readRememberedStartPageTarget() ?? '/home')
+    : window.location.pathname
 const bootPromise = hydratePreloadedBoot(queryClient)
-const routePromise = Promise.race([
-  preloadRouteAsync(window.location.pathname).catch(() => {}),
-  new Promise<void>((r) => setTimeout(r, 250)),
-])
+const routePromise = initialRoutePath
+  ? Promise.race([
+      preloadRouteAsync(initialRoutePath).catch(() => {}),
+      new Promise<void>((r) => setTimeout(r, 250)),
+    ])
+  : Promise.resolve()
 
 // Awaited before the first render rather than loaded in an effect: a catalogue that arrives after
 // mount means the app paints once in English and then swaps, which is worse than one chunk fetch on

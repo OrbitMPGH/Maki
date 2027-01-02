@@ -74,7 +74,8 @@ public sealed partial class CustomSource
             SeriesUrl(seriesId).AbsoluteUri,
             Str(root, "thumbnail"),
             Clean(Str(root, "description")),
-            CustomSourceEnums.Status(Str(root, "status")));
+            CustomSourceEnums.Status(Str(root, "status")),
+            SourceCredits.Of(SourceCredits.Names(root, "author")));
     }
 
     private async Task<IReadOnlyList<ListedChapter>> HeanEntriesAsync(string seriesId, CancellationToken ct)

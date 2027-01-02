@@ -441,7 +441,7 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
         var before = Row(fileId);
         await ConvertAsync(fileId, null);
         var converted = Row(fileId);
-        await _world.Archives.GetAsync(fileId, converted.Size, path);
+        await _world.Archives.GetAsync(fileId, converted.Size, 0, path);
         var loads = _world.Archives.Loads;
         using (var seed = _world.Db.NewContext())
         {
@@ -470,7 +470,7 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
         Assert.Empty(TrashedOriginals());
         Assert.DoesNotContain(TmpFiles(), f => Path.GetFileName(f).StartsWith(PageConversionUndoService.AsidePrefix));
         Assert.Contains(Path.Combine(_world.Library, "Series"), kavita.PendingScans);
-        await _world.Archives.GetAsync(fileId, converted.Size, path);
+        await _world.Archives.GetAsync(fileId, converted.Size, 0, path);
         Assert.Equal(loads + 1, _world.Archives.Loads);
 
         using var status = _world.Db.NewContext();
@@ -700,7 +700,7 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
     }
 
     [Fact]
-    public async Task A_converted_copy_a_failed_rollback_left_aside_survives_the_sweep_and_goes_back_on_the_next_undo()
+    public async Task A_converted_copy_left_aside_survives_the_sweep_and_goes_back_on_the_next_undo()
     {
         var (_, fileId, path) = JpegChapter(1);
         var original = File.ReadAllBytes(path);
@@ -727,10 +727,13 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
             Assert.StartsWith("pageConversion.undo.moveFailed", Assert.Single(failed.Reasons));
         }
 
-        Assert.False(File.Exists(path));
-        Assert.Equal(converted, File.ReadAllBytes(aside));
+        // The moves are taken back from the journal when the rollback itself fails.
+        Assert.Equal(converted, File.ReadAllBytes(path));
+        Assert.False(File.Exists(aside));
+        Assert.True(File.GetLastWriteTimeUtc(path) > DateTime.UtcNow.AddMinutes(-5));
+
+        File.Move(path, aside);
         Assert.EndsWith(".cbz.aside", aside);
-        Assert.True(File.GetLastWriteTimeUtc(aside) > DateTime.UtcNow.AddMinutes(-5));
 
         var tmp = Path.GetDirectoryName(aside)!;
         var leftover = Path.Combine(tmp, "123.cbz");
@@ -780,5 +783,23 @@ public sealed class PageConversionHistoryTests : PageConversionTestBase
         var avif = new PageConversionPlan(PageConversionFormat.Avif, PageConversionStop.Lossless, false, []);
 
         Assert.NotEqual(PageConversionEstimateService.Hash(webp), PageConversionEstimateService.Hash(avif));
+    }
+
+    [Fact]
+    public async Task An_undo_that_is_not_saved_puts_both_copies_back()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var original = File.ReadAllBytes(path);
+        await ConvertAsync(fileId, null);
+        using var cut = new CutOff(_world.Paths, db => db.ChangeTracker.Entries<PageConversionHistory>()
+            .Any(e => e.State == EntityState.Modified), _world.Library);
+
+        await cut.AssertUndoneAsync(_world.Db, db => Undo(db).Undo.UndoAsync(_world.SeriesId, false, false, CancellationToken.None));
+
+        Assert.Null(History(fileId).UndoneAtUtc);
+        using var again = _world.Db.NewContext();
+        Assert.Equal(1, (await Undo(again).Undo.UndoAsync(_world.SeriesId, false, false, CancellationToken.None))!.Restored);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.False(File.Exists(PageConversionUndoService.AsidePath(_world.Library, fileId)));
     }
 }

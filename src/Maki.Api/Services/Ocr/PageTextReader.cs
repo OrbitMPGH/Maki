@@ -48,6 +48,13 @@ public interface IPageTextReader
         return text is null ? null : CreditText.IsScanlator(text, colour);
     }
 
+    /// <summary>
+    /// The text lines on the whole page with where each one is, for a page whose layout says what belongs
+    /// together. Null like <see cref="ReadAsync"/>.
+    /// </summary>
+    Task<IReadOnlyList<TextLine>?> ReadLinesAsync(byte[] image, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<TextLine>?>(null);
+
     /// <summary>Loads the models now, so a read that follows does not wait for them. Never throws.</summary>
     Task PrepareAsync();
 }
@@ -135,9 +142,6 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     /// <summary>Minimum cached detection pixel area before a pre-decode flush is worthwhile.</summary>
     private const int FlushBeforeDecodeArenaPixels = 500_000;
 
-    /// <summary>Initial chunk size for the shared <c>kSameAsRequested</c> CPU arena.</summary>
-    private const int ArenaInitialChunkBytes = 1024 * 1024;
-
     /// <summary>Smallest valid recognition input width used to flush an unreferenced CPU arena when no boxes ran.</summary>
     private const int ArenaFlushWidth = 32;
 
@@ -155,6 +159,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     private volatile bool _failed;
     private int _disposed;
     private int _arenaShrinkCount;
+    private volatile bool _lastFlushUsedCallerOwnedOutput;
 
     /// <summary>Set by every read and cleared by <see cref="ShrinkArenaIfIdle"/>, so repeated shrinks with no read between them cost nothing.</summary>
     private volatile bool _readSinceShrink;
@@ -179,6 +184,8 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     internal bool HasRetainedArena => _models is { HasArenaAllocations: true };
 
     internal int ArenaShrinkCount => Volatile.Read(ref _arenaShrinkCount);
+
+    internal bool LastFlushUsedCallerOwnedOutput => _lastFlushUsedCallerOwnedOutput;
 
     internal int MinRecognitionWidth { get; set; } = MinLineWidth;
 
@@ -225,11 +232,17 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return text is null ? null : CreditText.IsScanlator(text, colour);
     }
 
+    public async Task<IReadOnlyList<TextLine>?> ReadLinesAsync(byte[] image, CancellationToken ct)
+    {
+        var placed = new List<TextLine>();
+        return (await ReadCoreAsync(image, 1, bottom: false, stopOnOfficial: false, ct, placed)).Text is null ? null : placed;
+    }
+
     private async Task<string?> ReadTextAsync(byte[] image, double share, bool bottom, CancellationToken ct) =>
         (await ReadCoreAsync(image, share, bottom, stopOnOfficial: false, ct)).Text;
 
     private async Task<(string? Text, bool StoppedOfficial)> ReadCoreAsync(
-        byte[] image, double share, bool bottom, bool stopOnOfficial, CancellationToken ct)
+        byte[] image, double share, bool bottom, bool stopOnOfficial, CancellationToken ct, List<TextLine>? placed = null)
     {
         LastRecognitionBatchesRun = 0;
         if (_failed || Volatile.Read(ref _disposed) != 0)
@@ -253,6 +266,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
             _readSinceShrink = true;
             var scratch = _scratch ??= new Scratch();
+            scratch.Placed = placed;
             _lastUsedUtc = DateTime.UtcNow;
             try
             {
@@ -302,6 +316,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             }
             finally
             {
+                scratch.Placed = null;
                 scratch.TrimOversized();
                 _lastUsedUtc = DateTime.UtcNow;
             }
@@ -362,17 +377,23 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         try
         {
             if (Volatile.Read(ref _disposed) != 0 ||
-                _models is null ||
+                _models is not { } models ||
                 (idleFor > TimeSpan.Zero && DateTime.UtcNow - _lastUsedUtc < idleFor))
             {
                 return false;
             }
 
-            _models.Dispose();
             _models = null;
-            _scratch?.Dispose();
-            _scratch = null;
-            _readSinceShrink = false;
+            try
+            {
+                models.Dispose();
+            }
+            finally
+            {
+                _scratch?.Dispose();
+                _scratch = null;
+                _readSinceShrink = false;
+            }
             if (idleFor > TimeSpan.Zero)
             {
                 _logger.LogInformation("Unloaded the OCR models after {Minutes:F0} idle minute(s)", idleFor.TotalMinutes);
@@ -403,10 +424,18 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         _gate.Wait();
         try
         {
-            _models?.Dispose();
+            var models = _models;
             _models = null;
-            _scratch?.Dispose();
-            _scratch = null;
+            try
+            {
+                models?.Dispose();
+            }
+            finally
+            {
+                _scratch?.Dispose();
+                _scratch = null;
+                _readSinceShrink = false;
+            }
         }
         finally
         {
@@ -425,7 +454,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             return null;
         }
 
-        OcrArenaLease? arenaLease = null;
+        OrtCpuArena? arenaLease = null;
         InferenceSession? det = null;
         InferenceSession? rec = null;
         RunOptions? normalRunOptions = null;
@@ -439,12 +468,12 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             // Detection and recognition run sequentially behind _gate and share one kSameAsRequested
             // env arena (with adaptive page-end shrinkage), avoiding power-of-two over-allocation and
             // keeping both sessions in one working set until ReleaseIfIdle unloads them.
-            arenaLease = OcrArenaLease.TryAcquire();
+            arenaLease = OrtCpuArena.TryAcquire();
             var intraOpThreads = 1;
             var useEnvAllocator = arenaLease is not null;
             if (!useEnvAllocator)
             {
-                _logger.LogDebug("Shared OCR CPU arena could not be registered; using per-session arenas");
+                _logger.LogDebug("Shared CPU arena could not be registered; using per-session arenas");
             }
 
             det = LoadSession(detection, "det", intraOpThreads, useEnvAllocator, requireCharacterMetadata: false);
@@ -455,15 +484,14 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             }
 
             normalRunOptions = new RunOptions();
-            shrinkRunOptions = new RunOptions();
-            shrinkRunOptions.AddRunConfigEntry("memory.enable_memory_arena_shrinkage", "cpu:0");
+            shrinkRunOptions = OrtCpuArena.CreateShrinkRunOptions();
 
             // Class 0 is the CTC blank, then the model's list, then a space.
             string[] characters = ["", .. list.Split('\n'), " "];
             return new Models(
                 det, det.InputMetadata.Keys.First(),
                 rec, rec.InputMetadata.Keys.First(),
-                characters, normalRunOptions, shrinkRunOptions, arenaLease);
+                characters, normalRunOptions, shrinkRunOptions, arenaLease, FlushArena, _logger);
         }
         catch (Exception e)
         {
@@ -582,7 +610,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return new InferenceSession(sourcePath, fallbackOptions);
     }
 
-    private static Microsoft.ML.OnnxRuntime.SessionOptions CreateSessionOptions(
+    internal static Microsoft.ML.OnnxRuntime.SessionOptions CreateSessionOptions(
         int intraOpThreads, bool useEnvAllocator, GraphOptimizationLevel optimizationLevel, string? optimizedPath)
     {
         var options = OnnxMemoryOptions.Create(intraOpThreads: intraOpThreads, fixedShapes: false);
@@ -946,6 +974,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return (null, false, totalBatches);
             }
 
+            scratch.TileTop = top;
             var (stoppedOfficial, batchesRun) = ReadTile(
                 models, scratch, source.Tile(top, tileHeight), source.Width, tileHeight, lines,
                 multiTile, isLastTile, minRecWidth, stopOnOfficial);
@@ -1093,7 +1122,9 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
     /// <summary>
     /// Runs a minimal recognition inference with <see cref="Models.ShrinkRunOptions"/> so ORT's
-    /// <c>BFCArena::Shrink()</c> releases all unreferenced <c>cpu:0</c> arena regions.
+    /// <c>BFCArena::Shrink()</c> releases all unreferenced <c>cpu:0</c> arena regions. When the
+    /// recognition output shape is known, passes a caller-owned output buffer so ORT does not keep
+    /// an arena chunk alive for the dummy run's output tensor while another lease holds the arena.
     /// </summary>
     private unsafe void FlushArena(Models models)
     {
@@ -1103,8 +1134,21 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         {
             using var input = OrtValue.CreateTensorValueWithData(
                 OrtMemoryInfo.DefaultInstance, TensorElementType.Float, FlushShape, (IntPtr)ptr, (long)flushFloats * sizeof(float));
-            using var _ = models.Recognition.Run(
-                models.ShrinkRunOptions, models.RecognitionInputNames, [input], models.RecognitionOutputNames);
+            if (TryRunFlushWithCallerOutput(models, input))
+            {
+                _lastFlushUsedCallerOwnedOutput = true;
+            }
+            else
+            {
+                using var fallback = models.Recognition.Run(
+                    models.ShrinkRunOptions, models.RecognitionInputNames, [input], models.RecognitionOutputNames);
+                if (fallback.Count == 1)
+                {
+                    models.FlushOutputShape = [.. fallback[0].GetTensorTypeAndShape().Shape];
+                }
+
+                _lastFlushUsedCallerOwnedOutput = false;
+            }
         }
         finally
         {
@@ -1116,6 +1160,44 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         models.HasArenaAllocations = false;
         models.ArenaMaxHeight = 0;
         models.ArenaMaxWidth = 0;
+    }
+
+    private static unsafe bool TryRunFlushWithCallerOutput(Models models, OrtValue input)
+    {
+        if (models.FlushOutputShape is not { Length: > 0 } outputShape || models.RecognitionOutputNames.Length != 1)
+        {
+            return false;
+        }
+
+        long elements = 1;
+        foreach (var dim in outputShape)
+        {
+            if (dim <= 0)
+            {
+                return false;
+            }
+
+            elements = checked(elements * dim);
+        }
+
+        var outPtr = NativeMemory.Alloc((nuint)elements, sizeof(float));
+        try
+        {
+            using var output = OrtValue.CreateTensorValueWithData(
+                OrtMemoryInfo.DefaultInstance, TensorElementType.Float, outputShape, (IntPtr)outPtr, elements * sizeof(float));
+            models.Recognition.Run(
+                models.ShrinkRunOptions, models.RecognitionInputNames, [input], models.RecognitionOutputNames, [output]);
+            return true;
+        }
+        catch (OnnxRuntimeException)
+        {
+            models.FlushOutputShape = null;
+            return false;
+        }
+        finally
+        {
+            NativeMemory.Free(outPtr);
+        }
     }
 
     private static void ComputeTiles(int width, int height, List<(int Top, int Bottom)> tiles)
@@ -1766,6 +1848,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             if (score >= TextScore && !string.IsNullOrWhiteSpace(text))
             {
                 lines.Add(text);
+                scratch.Placed?.Add(boxes[i].Line(text, scratch.TileTop));
             }
         }
 
@@ -2038,7 +2121,15 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return output;
     }
 
-    private readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order);
+    private readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order)
+    {
+        public TextLine Line(string text, int tileTop)
+        {
+            var halfWidth = (Math.Abs(Ux) * Length + Math.Abs(Uy) * Thickness) / 2;
+            var halfHeight = (Math.Abs(Uy) * Length + Math.Abs(Ux) * Thickness) / 2;
+            return new TextLine(text, Cx - halfWidth, tileTop + Cy - halfHeight, Cx + halfWidth, tileTop + Cy + halfHeight);
+        }
+    }
 
     /// <summary>
     /// One tile's fetch, worked out once by <see cref="TileBandStream.PrepareTile"/>: source rows
@@ -2492,6 +2583,10 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
         public ResampleScratch Resample { get; } = new();
         public List<string> Lines { get; } = new(32);
+
+        /// <summary>Set for a read that wants to know where each line is.</summary>
+        public List<TextLine>? Placed { get; set; }
+        public int TileTop { get; set; }
         public List<(int Top, int Bottom)> Tiles { get; } = new(8);
         public List<Box> Boxes { get; } = new(64);
         public List<(int Start, int Length, int Width)> PlannedBatches { get; } = new(16);
@@ -2639,92 +2734,6 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         }
     }
 
-    /// <summary>
-    /// Ref-counted lease for the process-wide ORT CPU env arena (<c>kSameAsRequested</c>) shared
-    /// between the detection and recognition sessions while any <see cref="PageTextReader"/> is loaded.
-    /// </summary>
-    private sealed class OcrArenaLease : IDisposable
-    {
-        private static readonly object Sync = new();
-        private static int _users;
-        private static OrtMemoryInfo? _memInfo;
-        private static OrtArenaCfg? _arenaCfg;
-
-        private int _disposed;
-
-        private OcrArenaLease()
-        {
-        }
-
-        public static OcrArenaLease? TryAcquire()
-        {
-            lock (Sync)
-            {
-                if (_users > 0)
-                {
-                    _users++;
-                    return new OcrArenaLease();
-                }
-
-                OrtArenaCfg? cfg = null;
-                OrtMemoryInfo? mem = null;
-                try
-                {
-                    // arenaExtendStrategy = 1 (kSameAsRequested), initialChunkSizeBytes = 4 MiB.
-                    cfg = new OrtArenaCfg(0, 1, ArenaInitialChunkBytes, -1);
-                    mem = new OrtMemoryInfo(OrtMemoryInfo.allocatorCPU, OrtAllocatorType.ArenaAllocator, 0, OrtMemType.Default);
-                    OrtEnv.Instance().CreateAndRegisterAllocator(mem, cfg);
-                    _arenaCfg = cfg;
-                    _memInfo = mem;
-                    _users = 1;
-                    return new OcrArenaLease();
-                }
-                catch (OnnxRuntimeException)
-                {
-                    mem?.Dispose();
-                    cfg?.Dispose();
-                    return null;
-                }
-            }
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            {
-                return;
-            }
-
-            lock (Sync)
-            {
-                if (_users == 0 || --_users > 0)
-                {
-                    return;
-                }
-
-                var mem = _memInfo;
-                var cfg = _arenaCfg;
-                _memInfo = null;
-                _arenaCfg = null;
-                try
-                {
-                    if (mem is not null)
-                    {
-                        OrtEnv.Instance().UnregisterAllocator(mem);
-                    }
-                }
-                catch (OnnxRuntimeException)
-                {
-                }
-                finally
-                {
-                    mem?.Dispose();
-                    cfg?.Dispose();
-                }
-            }
-        }
-    }
-
     private sealed class Models(
         InferenceSession detection,
         string detectionInput,
@@ -2733,9 +2742,13 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         string[] characters,
         RunOptions normalRunOptions,
         RunOptions shrinkRunOptions,
-        OcrArenaLease? arenaLease)
+        OrtCpuArena? arenaLease,
+        Action<Models> flushArena,
+        ILogger logger)
         : IDisposable
     {
+        private int _disposed;
+
         public InferenceSession Detection { get; } = detection;
         public string[] DetectionInputNames { get; } = [detectionInput];
         public string[] DetectionOutputNames { get; } = [.. detection.OutputNames];
@@ -2750,14 +2763,54 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         public int ArenaMaxWidth { get; set; }
         public bool HasArenaAllocations { get; set; }
         public bool NeedsShrink { get; set; }
+        public long[]? FlushOutputShape { get; set; } = ResolveFlushOutputShape(recognition, recognition.OutputNames);
+
+        private static long[]? ResolveFlushOutputShape(InferenceSession recognition, IReadOnlyList<string> outputNames)
+        {
+            if (outputNames.Count != 1 || !recognition.OutputMetadata.TryGetValue(outputNames[0], out var meta))
+            {
+                return null;
+            }
+
+            var dims = meta.Dimensions;
+            if (dims.Length == 3 && dims[2] > 0)
+            {
+                var steps = dims[1] > 0 ? dims[1] : ArenaFlushWidth / 8;
+                return [1, steps, dims[2]];
+            }
+
+            return null;
+        }
 
         public void Dispose()
         {
-            Detection.Dispose();
-            Recognition.Dispose();
-            NormalRunOptions.Dispose();
-            ShrinkRunOptions.Dispose();
-            arenaLease?.Dispose();
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                if (UsesEnvArena && (HasArenaAllocations || NeedsShrink))
+                {
+                    try
+                    {
+                        flushArena(this);
+                    }
+                    catch (Exception ex) when (ex is OnnxRuntimeException or ObjectDisposedException)
+                    {
+                        logger.LogDebug(ex, "Could not flush the OCR CPU arena before unloading models");
+                    }
+                }
+            }
+            finally
+            {
+                Detection.Dispose();
+                Recognition.Dispose();
+                NormalRunOptions.Dispose();
+                ShrinkRunOptions.Dispose();
+                arenaLease?.Dispose();
+            }
         }
     }
 }

@@ -687,7 +687,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
             }
             else if (IsArchive(file))
             {
-                using var zip = ZipFile.OpenRead(file);
+                using var zip = LegacyText.OpenZip(file);
                 foreach (var entry in zip.Entries.Where(e => IsImage(e.FullName)).OrderBy(e => e.FullName, StringComparer.Ordinal))
                 {
                     yield return ($"{Path.GetFileName(file)}/{entry.FullName}", entry.Length, entry.Open);

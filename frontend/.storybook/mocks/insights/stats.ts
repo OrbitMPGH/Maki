@@ -12,7 +12,13 @@ import type {
   ProgressSummary,
   ReadingBehaviour,
 } from '../../../src/api/hooks'
-import type { StatsInsightsDto, StatsStandingDto } from '../../../src/api/stats'
+import type {
+  ReadingDayDetailDto,
+  ReadingDayDto,
+  ReadingDaySeriesDto,
+  StatsInsightsDto,
+  StatsStandingDto,
+} from '../../../src/api/stats'
 import type { UserSummary } from '../../../src/api/auth'
 import { adminMe, cover, daysAgo, readerMe } from '../api'
 import { catalogue, seriesById } from '../shared'
@@ -128,7 +134,7 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
         { bucket: '2026-10-17', chaptersRead: 3, chaptersDownloaded: 3, seriesAdded: 2, readingSeconds: 1100 },
         { bucket: '2026-10-18', chaptersRead: 1, chaptersDownloaded: 0, seriesAdded: 0, readingSeconds: 400 },
       ],
-      topRead: [{ seriesId: 5, title: seriesById(5).title, coverUrl: cover(5), count: 4 }],
+      topRead: [{ seriesId: 5, title: seriesById(5).title, coverUrl: cover(5), count: 4, seconds: 1500 }],
       leastRead: [],
       topGenres: [{ name: 'Romance', weight: 4 }],
       topTags: [],
@@ -136,7 +142,7 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
       added: [{ ...ref(5), at: daysAgo(2), providerId: null }],
       removed: [],
       dropped: [],
-      topByTime: [{ seriesId: 5, title: seriesById(5).title, seconds: 1500, coverUrl: cover(5) }],
+      topByTime: [{ seriesId: 5, title: seriesById(5).title, seconds: 1500, coverUrl: cover(5), count: 4 }],
     }
   }
 
@@ -171,12 +177,16 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
       [5, 0.17],
       [9, 0.12],
       [3, 0.09],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f) })),
+      [10, 0.04],
+      [8, 0.03],
+      [12, 0.02],
+      [4, 0.02],
+    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f), seconds: share(f) * 400 })),
     leastRead: [
       [7, 0.01],
       [11, 0.01],
       [2, 0.02],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f) })),
+    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, coverUrl: cover(id), count: share(f), seconds: share(f) * 400 })),
     topGenres: [
       { name: 'Fantasy', weight: 54 },
       { name: 'Adventure', weight: 31 },
@@ -201,9 +211,15 @@ export function activityFor(from: string, to: string, kind: StatsKind): Activity
     dropped: feedDropped,
     topByTime: [
       [1, 0.34],
-      [6, 0.2],
-      [5, 0.18],
-    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, seconds: Math.round(readingSeconds * f), coverUrl: cover(id) })),
+      [5, 0.2],
+      [6, 0.18],
+      [10, 0.1],
+      [9, 0.07],
+      [3, 0.05],
+      [12, 0.03],
+      [8, 0.02],
+      [4, 0.01],
+    ].map(([id, f]) => ({ seriesId: id, title: seriesById(id).title, seconds: Math.round(readingSeconds * f), coverUrl: cover(id), count: share(f) })),
   }
 }
 
@@ -296,6 +312,8 @@ export function insightsFor(from: string, to: string, kind: StatsKind): StatsIns
 const behaviour = (rich: boolean): ReadingBehaviour => ({
   seriesStarted: rich ? 24 : 1,
   seriesFinished: rich ? 9 : 0,
+  seriesReading: rich ? 12 : 1,
+  seriesQuiet: rich ? 3 : 0,
   finishRate: rich ? 0.375 : null,
   medianStopPoint: rich ? 0.34 : null,
   medianSecondsPerChapter: rich ? 420 : null,
@@ -320,9 +338,9 @@ const behaviour = (rich: boolean): ReadingBehaviour => ({
     : [],
   abandoned: rich
     ? [
-        { ...ref(7), value: '', measure: 0 },
-        { ...ref(11), value: '', measure: 0 },
-        { ...ref(12), value: '', measure: 0 },
+        { ...ref(7), value: '', measure: 0.31, lastReadAt: daysAgo(74), chaptersLeft: 41 },
+        { ...ref(11), value: '', measure: 0.24, lastReadAt: daysAgo(41), chaptersLeft: 37 },
+        { ...ref(12), value: '', measure: 0.12, lastReadAt: daysAgo(120), chaptersLeft: 88 },
       ]
     : [],
   stopPointHistogram: rich ? [3, 4, 3, 2, 1, 1, 0, 1, 0, 0] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -333,8 +351,10 @@ export function standingFor(kind: StatsKind): StatsStandingDto {
   if (kind !== 'rich') {
     return {
       behaviour: behaviour(false),
-      backlog: { unreadChapters: 0, seriesWithUnread: 0, hoursAtPace: null, top: [] },
-      midway: [],
+      backlog: { unreadChapters: 0, seriesWithUnread: 0, hoursAtPace: null },
+      finishNext: [],
+      lastRead: { ...ref(5), read: 4, left: 24, etaSeconds: null, finishes: false, lastReadAt: daysAgo(2) },
+      medianSittingSeconds: null,
       creators: [],
       ratings: null,
       seriesFullyRead: 0,
@@ -346,21 +366,18 @@ export function standingFor(kind: StatsKind): StatsStandingDto {
       unreadChapters: 482,
       seriesWithUnread: 7,
       hoursAtPace: 56,
-      top: [
-        { ...ref(8), read: 0, unread: 210 },
-        { ...ref(7), read: 12, unread: 108 },
-        { ...ref(3), read: 40, unread: 48 },
-        { ...ref(6), read: 150, unread: 53 },
-        { ...ref(11), read: 20, unread: 37 },
-        { ...ref(1), read: 131, unread: 11 },
-      ],
     },
-    midway: [
-      { ...ref(3), read: 40, held: 88, etaSeconds: 20_160, lastReadAt: daysAgo(2) },
-      { ...ref(6), read: 150, held: 203, etaSeconds: 22_260, lastReadAt: daysAgo(1) },
-      { ...ref(11), read: 20, held: 57, etaSeconds: null, lastReadAt: daysAgo(15) },
-      { ...ref(7), read: 12, held: 120, etaSeconds: 45_360, lastReadAt: daysAgo(30) },
+    finishNext: [
+      { ...ref(1), read: 131, left: 11, etaSeconds: 4620, finishes: false },
+      { ...ref(4), read: 30, left: 14, etaSeconds: 5880, finishes: true },
+      { ...ref(9), read: 22, left: 21, etaSeconds: 8820, finishes: false },
+      { ...ref(11), read: 20, left: 37, etaSeconds: 15_540, finishes: false },
+      { ...ref(3), read: 40, left: 48, etaSeconds: 20_160, finishes: false },
+      { ...ref(6), read: 150, left: 53, etaSeconds: 22_260, finishes: false },
+      { ...ref(7), read: 12, left: 108, etaSeconds: 45_360, finishes: false },
     ],
+    lastRead: { ...ref(6), read: 150, left: 53, etaSeconds: 22_260, finishes: false, lastReadAt: daysAgo(1) },
+    medianSittingSeconds: 1680,
     creators: [
       { name: 'Aoi Mizuhara', story: true, art: true, seriesRead: 2, chaptersRead: 179 },
       { name: 'Mei Okabe', story: false, art: true, seriesRead: 1, chaptersRead: 96 },
@@ -483,7 +500,9 @@ export function libraryFor(kind: 'rich' | 'empty'): LibraryComposition {
   }
 }
 
-const ach = (a: Partial<Achievement> & Pick<Achievement, 'key' | 'name' | 'description' | 'icon'>): Achievement => ({
+const TIER_NAMES = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Legend']
+
+const ach = (a: Partial<Achievement> & Pick<Achievement, 'key' | 'name' | 'description' | 'icon'>): Achievement => withTiers({
   track: 'Reader',
   graded: true,
   hidden: false,
@@ -497,8 +516,17 @@ const ach = (a: Partial<Achievement> & Pick<Achievement, 'key' | 'name' | 'descr
   ...a,
 })
 
+/** The day of every tier it has, each 20 days before the next, as the server sends them along. */
+const withTiers = (a: Achievement): Achievement => ({
+  ...a,
+  tierNames: a.graded ? TIER_NAMES.slice(0, a.tiers.length) : null,
+  reachedAt: a.tiers.map((_, i) =>
+    i < a.tier && a.unlockedAt ? new Date(Date.parse(a.unlockedAt) - (a.tier - 1 - i) * 20 * 86_400_000).toISOString() : null,
+  ),
+})
+
 export const achievements: Achievement[] = [
-  ach({ key: 'chapters', name: 'Page Turner', description: 'Read chapters.', icon: 'book', tier: 3, tierName: 'Gold', value: 612, nextThreshold: 1000, unlockedAt: daysAgo(40) }),
+  ach({ key: 'reader', name: 'Page Turner', description: 'Read chapters.', icon: 'book', tier: 3, tierName: 'Gold', value: 612, nextThreshold: 1000, unlockedAt: daysAgo(40) }),
   ach({ key: 'marathoner', name: 'Marathoner', description: 'Spend time in the reader.', icon: 'clock', tier: 2, tierName: 'Silver', value: 213_000, nextThreshold: 360_000, tiers: [36_000, 108_000, 360_000], unlockedAt: daysAgo(60) }),
   ach({ key: 'finisher', name: 'Finisher', description: 'Finish series.', icon: 'flag', tier: 1, tierName: 'Bronze', value: 9, nextThreshold: 25, tiers: [5, 25, 75], unlockedAt: daysAgo(90) }),
   ach({ key: 'explorer', name: 'Explorer', description: 'Read across genres.', icon: 'compass', tier: 0, value: 3, nextThreshold: 8, tiers: [8, 15, 25] }),
@@ -517,6 +545,36 @@ export const heatmapDays: HeatmapDay[] = Array.from({ length: 365 }, (_, i) => {
   const chapters = n < 0.45 ? 0 : n < 0.75 ? 1 + Math.floor(n * 4) : n < 0.93 ? 4 + Math.floor(n * 8) : 12 + Math.floor(n * 14)
   return { date: daysAgo(i).slice(0, 10), chapters, seconds: chapters * 400 }
 }).filter((d) => d.chapters > 0)
+
+const daySeries = (day: HeatmapDay): ReadingDaySeriesDto[] =>
+  [1, 3, 6].slice(0, day.chapters).map((id, i, all) => ({
+    seriesId: id,
+    title: seriesById(id).title,
+    coverUrl: cover(id),
+    chapters: i === 0 ? day.chapters - all.length + 1 : 1,
+    seconds: (i === 0 ? day.chapters - all.length + 1 : 1) * 400,
+  }))
+
+/** The days of `heatmapDays` in a range, oldest first, as `stats/days` has them. */
+export const readingDaysFor = (from: string, to: string): ReadingDayDto[] =>
+  heatmapDays
+    .filter((d) => d.date >= from && d.date <= to)
+    .reverse()
+    .map((d) => ({ ...d, volumes: 0, pages: d.chapters * 21, series: daySeries(d), seriesCount: daySeries(d).length }))
+
+export const readingDayFor = (date: string): ReadingDayDetailDto => {
+  const day = readingDaysFor(date, date)[0]
+  return {
+    date,
+    chapters: day?.chapters ?? 0,
+    volumes: 0,
+    seconds: day?.seconds ?? 0,
+    pages: day?.pages ?? 0,
+    hours: Array.from({ length: 24 }, (_, h) => (h === 21 ? (day?.seconds ?? 0) : 0)),
+    series: day?.series ?? [],
+    notes: [],
+  }
+}
 
 export const leaderboard: LeaderboardRow[] = [
   { userId: 1, name: 'Maki', level: 12, chaptersRead: 1284, currentStreak: 6 },

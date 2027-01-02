@@ -25,16 +25,14 @@
     "ds:build": "node ../scripts/design-system/build.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "test-storybook": "node ../scripts/frontend/run-storybook-tests.mjs",
+    "test-storybook": "node .storybook/runner/run.ts",
     "test-unit": "vitest --project unit run"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
-    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/onest": "^5.3.1",
     "@lingui/core": "^6.7.0",
     "@lingui/react": "^6.7.0",
-    "@mantine/charts": "^9.4.1",
     "@mantine/core": "^9.4.1",
     "@mantine/hooks": "^9.4.1",
     "@microsoft/signalr": "^10.0.0",
@@ -44,12 +42,12 @@
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.7",
-    "recharts": "^3.9.2",
     "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@chromatic-com/storybook": "^5.5.1",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@lingui/babel-plugin-lingui-macro": "^6.7.0",
     "@lingui/cli": "^6.7.0",
     "@lingui/vite-plugin": "^6.7.0",
@@ -86,7 +84,7 @@
   },
   "overrides": {
     "@joshwooding/vite-plugin-react-docgen-typescript": {
-      "glob": "^14.0.6"
+      "glob": "^15.0.21"
     }
   }
 }

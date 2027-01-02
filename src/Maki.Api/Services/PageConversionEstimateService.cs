@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Maki.Core.Configuration;
 using Maki.Core.Images;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -421,7 +422,7 @@ public class PageConversionEstimateService(
         List<(byte[] Bytes, string Extension)> pages;
         try
         {
-            using var zip = ZipFile.OpenRead(path);
+            using var zip = LegacyText.OpenZip(path);
             pages = ArchivePageConverter.MiddlePages(zip, PagesPerFile, ct);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or EndOfStreamException or

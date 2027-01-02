@@ -4,12 +4,6 @@
    wanted; nothing here adds a colour meaning. The cover art behind both surfaces stays as it is
    whatever is open. Motion is opacity and height; page tiles and cells may lift, covers never do. */
 
-/* One focus ring for every control in them. */
-:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg, .lpe-btn, .lpe-nav, .lpe-page-open, .lpe-win, .lpe-track):focus-visible {
-  outline: 2px solid var(--brand-fg);
-  outline-offset: 2px;
-}
-
 /* The small neutral chip: Map/Bars in the Progress card, Hide and Close on the panels. */
 .m-chip {
   all: unset;
@@ -29,9 +23,9 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .m-chip:hover {
   background: var(--surface-hover);
@@ -101,18 +95,18 @@
   margin-top: 0;
   opacity: 0;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity var(--dur-base) var(--ease);
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    margin-top var(--dur-medium) var(--ease-move),
+    opacity var(--dur-base) var(--ease-move);
 }
 .dstrip-wrap[data-open] {
   grid-template-rows: 1fr;
   margin-top: 12px;
   opacity: 1;
   transition:
-    grid-template-rows var(--dur-slide) var(--ease),
-    margin-top var(--dur-slide) var(--ease),
-    opacity var(--dur-fast) var(--ease);
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    margin-top var(--dur-slide) var(--ease-move),
+    opacity var(--dur-fast) var(--ease-move);
 }
 /* Side room, so the ring on the page you stopped on is not clipped by the height animation. */
 .dstrip-clip {
@@ -165,7 +159,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .dstrip-sub::before,
 .hhead-sub::before {
@@ -228,8 +222,8 @@
   scroll-snap-align: start;
   text-decoration: none;
   transition:
-    translate var(--dur-medium) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    translate var(--dur-medium) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .pg:hover {
   translate: 0 -2px;
@@ -249,7 +243,7 @@
   background: var(--pg-veil, var(--surface));
   opacity: min(0.25, calc(var(--i) * 0.04));
   pointer-events: none;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease-move);
 }
 .pg:hover::after,
 .pg:focus-visible::after {
@@ -269,12 +263,12 @@
   overflow: hidden;
   max-width: calc(100% - 8px);
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--mantine-radius-xs);
   background: rgba(13, 13, 13, 0.88);
   /* Fixed light ink: the pill is dark on every theme, Light and Paper included. */
   color: #e9ecef;
-  font-size: 0.6875rem;
-  font-weight: var(--fw-strong);
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -322,7 +316,7 @@
 }
 .pg-gate b {
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--surface-hover);
   color: var(--ink-hi);
   font-weight: var(--fw-semibold);
@@ -409,10 +403,10 @@
 .lp-here b {
   position: absolute;
   padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 0.6875rem;
+  border-radius: var(--mantine-radius-xs);
+  font-size: var(--type-badge);
   font-style: normal;
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -448,17 +442,16 @@
 }
 .dstrip-wrap[data-open] .lp-win,
 .hstage[data-anim][data-open] .lp-win {
-  animation: pg-in 220ms var(--ease) both;
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
 }
 .dstrip-wrap[data-open] .pg {
-  animation: pg-in 220ms var(--ease) both;
-  animation-delay: min(140ms, calc(var(--i) * 20ms));
-}
-@keyframes pg-in {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+  /* 20ms apart, the first six. */
+  animation-delay: calc(var(--dur-fast) * min(var(--i), 5) / 6);
 }
 
 /* --- Enlarged Last pages overlay ------------------------------------------------------------------ */
@@ -545,8 +538,8 @@
   cursor: pointer;
   text-decoration: none;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .lpe-btn:hover {
   background: rgba(255, 255, 255, 0.16);
@@ -660,7 +653,6 @@
   bottom: 8px;
   left: 8px;
   padding: 2px 7px;
-  font-size: 0.75rem;
 }
 .lpe-page[data-here] .pg-n {
   background: var(--brand);
@@ -677,15 +669,15 @@
   width: 28px;
   height: 28px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: rgba(13, 13, 13, 0.88);
   color: #e9ecef;
   text-decoration: none;
   opacity: 0.72;
   transition:
-    opacity var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    opacity var(--dur-fast) var(--ease-move),
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .lpe-page:hover .lpe-page-open,
 .lpe-page-open:focus-visible {
@@ -709,20 +701,16 @@
   width: 40px;
   height: 40px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(13, 14, 18, 0.86);
   color: #f1f3f5;
   box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.75);
   cursor: pointer;
-  animation: lpe-nav-in 180ms ease 140ms backwards;
+  /* Once the pages have nearly landed. */
+  animation: mv-fade var(--dur-medium) var(--ease-move) calc(var(--dur-flight) * 0.6) backwards;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
-}
-@keyframes lpe-nav-in {
-  from {
-    opacity: 0;
-  }
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move);
 }
 .lpe-nav:hover {
   background: rgba(26, 28, 36, 0.96);
@@ -787,39 +775,39 @@
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 100ms ease 70ms;
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    opacity var(--dur-fast) var(--ease-move) calc(var(--dur-fast) / 2);
 }
 .pv-map {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 110ms ease;
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    opacity var(--dur-fast) var(--ease-move);
 }
 .series-progress[data-map] .pv-bars {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    opacity var(--dur-fast) var(--ease),
-    grid-template-rows 280ms var(--ease);
+    opacity var(--dur-fast) var(--ease-move),
+    grid-template-rows var(--dur-slide) var(--ease-move);
 }
 .series-progress[data-map] .pv-map {
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows 280ms var(--ease),
-    opacity 0ms;
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    opacity 0s;
 }
 /* The bars are a mouse shortcut to the map; the Map chip is the keyboard's way in. */
 .hero-bars[data-bars-click] {
   position: relative;
   /* The hover wash's padding comes out of the margin, so the bars sit where they always did. */
-  margin: 10px -8px 0;
+  margin: 0 -8px;
   padding: 8px 8px 6px;
   border-radius: var(--radius-surface);
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease-move);
 }
 .hero-bars[data-bars-click]:hover {
   background: color-mix(in srgb, var(--ink-3) 8%, transparent);
@@ -834,8 +822,8 @@
   font-weight: var(--fw-semibold);
   opacity: 0;
   transition:
-    opacity var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    opacity var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move);
 }
 .hero-bars[data-bars-click]:hover .bars-cue {
   opacity: 1;
@@ -847,7 +835,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .cmap-top:empty {
   display: none;
@@ -877,7 +865,7 @@
 }
 .you-sub {
   color: var(--ink-3);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .you-line {
   display: inline-flex;
@@ -913,13 +901,12 @@
   font-family: inherit;
   font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move);
 }
 .range-pill:hover,
 .stepper button:hover {
@@ -974,7 +961,7 @@
 }
 .cmap-box[data-anim] {
   overflow: hidden;
-  transition: height 220ms var(--ease);
+  transition: height var(--dur-slide) var(--ease-move);
 }
 .cmap-box[data-scroll] {
   max-height: 22rem;
@@ -1003,11 +990,11 @@
 }
 .cmap-rl {
   flex: none;
-  width: 32px;
+  width: 36px;
   overflow: hidden;
   margin-right: calc(6px - var(--gg));
   color: var(--ink-4);
-  font-size: 0.6875rem;
+  font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   line-height: 1;
   text-align: right;
@@ -1027,24 +1014,24 @@
   place-items: center;
   width: var(--cell, 12px);
   height: var(--cell, 12px);
-  border-radius: 3px;
+  border-radius: var(--radius-2xs);
   background: color-mix(in srgb, var(--ink-3) 34%, transparent);
   color: var(--ink-2);
   font-family: inherit;
   font-size: var(--type-meta);
   font-weight: 700;
   line-height: 1;
-  transition: scale var(--dur-fast) var(--ease);
+  transition: scale var(--dur-fast) var(--ease-move);
 }
 button.run-c {
   cursor: pointer;
 }
 .cmap[data-mode='big'] .run-c {
-  border-radius: 7px;
+  border-radius: var(--radius-chip);
 }
 .cmap:is([data-mode='picked'], [data-mode='mid']) .run-c {
-  border-radius: 4px;
-  font-size: 0.6875rem;
+  border-radius: var(--mantine-radius-xs);
+  font-size: var(--type-badge);
 }
 .run-c[data-k='read'] {
   background: var(--brand);
@@ -1095,15 +1082,10 @@ button.run-c {
   position: relative;
   z-index: 3;
 }
-/* Opening the map: the bars fade out, then the rows fade in 12ms apart, capped at 160ms. */
+/* Opening the map: the bars fade out, then the rows fade in 20ms apart, the first six. */
 .series-progress[data-map-entering] .cmap-row {
-  animation: cell-in 200ms var(--ease) both;
-  animation-delay: calc(120ms + min(160ms, var(--ri) * 12ms));
-}
-@keyframes cell-in {
-  from {
-    opacity: 0;
-  }
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+  animation-delay: calc(var(--dur-fast) * (1 + min(var(--ri), 5) / 6));
 }
 .run-keys {
   display: flex;
@@ -1150,13 +1132,9 @@ button.run-c {
   box-shadow: var(--shadow-raised), 0 18px 44px -12px rgba(0, 0, 0, 0.6);
   font-size: var(--type-meta);
   /* The house popover's entrance (theme.ts popoverScaleFade). */
-  animation: cpop-in var(--dur-base) var(--ease) both;
-}
-@keyframes cpop-in {
-  from {
-    opacity: 0;
-    scale: 0.97;
-  }
+  animation:
+    mv-open var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
 }
 .cpop-t {
   display: flex;
@@ -1207,7 +1185,7 @@ button.run-c {
   width: 24px;
   height: 24px;
   margin: -4px -4px -4px 0;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   color: var(--ink-3);
   cursor: pointer;
 }
@@ -1229,7 +1207,7 @@ button.run-c {
   }
   .series-page .series-hero:not([data-compact]) .series-hero-content:has(> .series-progress[data-map]) {
     grid-template-columns: minmax(0, 2fr) minmax(max(18rem, var(--open-w)), 0.6fr);
-    transition: grid-template-columns 300ms var(--ease);
+    transition: grid-template-columns var(--dur-slide) var(--ease-move);
   }
   .series-page .series-hero:not([data-compact]) .series-progress .cmap-host {
     min-width: calc(var(--open-w) - 42px);
@@ -1288,16 +1266,8 @@ button.run-c {
 
 /* A row reached from the map's "Show in Chapters" lights up once, so the eye lands on it. */
 .chapter-table tr[data-found] > td {
-  animation: chapter-row-found var(--dur-highlight, 1.2s) var(--ease) 1;
-}
-@keyframes chapter-row-found {
-  0%,
-  30% {
-    background: color-mix(in srgb, var(--ink-3) 18%, transparent);
-  }
-  100% {
-    background: transparent;
-  }
+  --tint: color-mix(in srgb, var(--ink-3) 18%, transparent);
+  animation: mv-tint var(--dur-highlight) var(--ease-move);
 }
 
 /* --- Home: pills, and the stage between the copy and the five-week grid ------------------------------ */
@@ -1328,9 +1298,9 @@ button.run-c {
   font-weight: var(--fw-semibold);
   cursor: pointer;
   transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    background-color var(--dur-fast) var(--ease-move),
+    border-color var(--dur-fast) var(--ease-move),
+    color var(--dur-fast) var(--ease-move);
 }
 .home-pill svg {
   color: var(--ink-3);
@@ -1339,7 +1309,7 @@ button.run-c {
   background: var(--surface-hover);
   color: var(--ink-hi);
 }
-.home-pill[aria-expanded='true'] {
+.home-pill:is([aria-expanded='true'], [aria-pressed='true']) {
   border-color: color-mix(in srgb, var(--brand) 60%, var(--border-strong));
   background: color-mix(in srgb, var(--brand) 18%, var(--surface-2));
   color: var(--ink-hi);
@@ -1358,15 +1328,15 @@ button.run-c {
   min-width: 0;
   margin-top: 0;
   transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1);
+    grid-template-rows var(--dur-medium) var(--ease-move),
+    margin-top var(--dur-medium) var(--ease-move);
 }
 .hstage[data-open] {
   grid-template-rows: 1fr;
   margin-top: 24px;
   transition:
-    grid-template-rows var(--dur-slide) var(--ease),
-    margin-top var(--dur-slide) var(--ease);
+    grid-template-rows var(--dur-slide) var(--ease-move),
+    margin-top var(--dur-slide) var(--ease-move);
 }
 .hstage-in {
   display: grid;
@@ -1386,11 +1356,11 @@ button.run-c {
   max-width: 100%;
   min-width: 0;
   opacity: 0;
-  transition: opacity var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease-move);
 }
 .hstage[data-open] .hpanel {
   opacity: 1;
-  transition: opacity 90ms ease;
+  transition: opacity var(--dur-fast) var(--ease-move);
 }
 @starting-style {
   .hstage[data-open] .hpanel {
@@ -1415,7 +1385,7 @@ button.run-c {
 }
 .hmap-end {
   color: var(--ink-4);
-  font-size: 0.75rem;
+  font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   line-height: 1;
 }
@@ -1428,22 +1398,25 @@ button.run-c {
 }
 /* Entrances: the current page and the current cell first, all within about 250ms. */
 .hstage[data-anim][data-open] .pg {
-  animation: pg-in 170ms var(--ease) both;
-  animation-delay: min(80ms, calc(var(--i) * 14ms));
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+  animation-delay: calc(var(--dur-fast) * min(var(--i), 5) / 6);
 }
 .hstage[data-anim][data-open] .cmap .run-c {
-  animation: cell-in 150ms var(--ease) both;
-  animation-delay: calc(40ms + min(60ms, var(--ri, 0) * 20ms));
+  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+  animation-delay: calc(var(--dur-fast) * (1 + min(var(--ri, 0), 4)) / 6);
 }
 .hstage[data-anim][data-open] .cmap .run-c:is([data-k='current'], [data-k='next']) {
-  animation-delay: 0ms;
+  animation-delay: 0s;
 }
 
 /* Beside the text when there is room for it (22rem at least), between the copy and the grid. The empty
-   card has no stage, so its copy keeps the whole space. */
+   card has no stage, so its copy keeps the whole space. Past that width the copy takes half of what the
+   card gains, up to 40rem, so a title at its largest does not break into three short lines. */
 @container continue-card (min-width: 95rem) {
   .continue-lead .continue-hero[data-glance]:not([data-empty]) .continue-hero-body {
-    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr) var(--glance-w);
+    grid-template-columns: auto minmax(0, clamp(27rem, 50cqi - 20.5rem, 40rem)) minmax(22rem, 1fr) var(--glance-w);
   }
   .continue-lead .continue-hero[data-glance]:not([data-empty]) .continue-hero-body > .home-glance {
     grid-column: 4;
@@ -1458,7 +1431,7 @@ button.run-c {
 }
 @container continue-card (min-width: 71rem) {
   .continue-lead .continue-hero:not([data-glance]):not([data-empty]) .continue-hero-body {
-    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr);
+    grid-template-columns: auto minmax(0, clamp(27rem, 50cqi - 8.5rem, 40rem)) minmax(22rem, 1fr);
   }
   .continue-lead .continue-hero:not([data-glance]) .hstage {
     grid-column: 3;
@@ -1665,3 +1638,8 @@ button.run-c {
   transition: none;
 }
 
+/* One focus ring for every control in them. After their own rules: `all: unset` takes an outline away as well. */
+:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg, .lpe-btn, .lpe-nav, .lpe-page-open, .lpe-win, .lpe-track):focus-visible {
+  outline: 2px solid var(--brand-fg);
+  outline-offset: 2px;
+}

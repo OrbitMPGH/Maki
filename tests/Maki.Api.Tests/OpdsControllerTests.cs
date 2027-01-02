@@ -148,6 +148,7 @@ public sealed class OpdsControllerTests : IDisposable
 
             // A reading app drawing its chapter grid fetches every entry's image at once.
             Assert.IsType<PhysicalFileResult>(await controller.Thumbnail(token, chapterId, default));
+            Assert.IsAssignableFrom<FileResult>(await controller.ChapterCover(token, chapterId, default));
             await writer.FlushAsync(default);
             Assert.Null(Progress(chapterId));
 
@@ -238,6 +239,30 @@ public sealed class OpdsControllerTests : IDisposable
             Assert.Equal("image/webp", page.ContentType);
             Assert.Equal(new ImageHeader(80, 120, ImageFormat.Webp), ImageCodec.Identify(page.FileContents));
             Assert.EndsWith("-webp\"", page.EntityTag!.Tag.ToString());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AnAvifPageAlwaysGoesOutAsJpeg()
+    {
+        var user = _db.SeedUser("avif", MakiPermission.UseOpds, allRootFolders: true);
+        EnableCatalogue(user);
+        var token = _db.SeedApiKey(user, UserApiKeyScope.Opds);
+        var root = Path.Combine(Path.GetTempPath(), "maki-opds-avif-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var avif = NetVips.Image.Black(80, 120, bands: 3).HeifsaveBuffer(compression: NetVips.Enums.ForeignHeifCompression.Av1);
+            var chapterId = SeedCbzChapter(root, pages: 1, page: avif, extension: "avif");
+
+            var page = Assert.IsType<FileContentResult>(await Controller(withReader: true).Page(token, chapterId, 0, default));
+
+            Assert.Equal("image/jpeg", page.ContentType);
+            Assert.Equal(new ImageHeader(80, 120, ImageFormat.Jpeg), ImageCodec.Identify(page.FileContents));
         }
         finally
         {

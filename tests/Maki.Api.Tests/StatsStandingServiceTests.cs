@@ -5,12 +5,13 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data.Identity;
 using Maki.Metadata.MangaBaka;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
-/// <summary>Where a reader stands overall: backlog, series in progress, creators, ratings.</summary>
+/// <summary>Where a reader stands overall: backlog, what is nearest its end, creators, ratings.</summary>
 public sealed class StatsStandingServiceTests : IDisposable
 {
     private const int Owner = 1;
@@ -42,8 +43,7 @@ public sealed class StatsStandingServiceTests : IDisposable
             new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""),
                 NullLogger<MangaBakaLocalStore>.Instance),
             new TestCurrentUser(caller),
-            cache,
-            clock);
+            cache);
     }
 
     private Task<StatsStandingDto> StandingAsync(int userId = Owner, int caller = Owner) =>
@@ -103,9 +103,6 @@ public sealed class StatsStandingServiceTests : IDisposable
 
         Assert.Equal(6, backlog.UnreadChapters);
         Assert.Equal(1, backlog.SeriesWithUnread);
-        var top = Assert.Single(backlog.Top);
-        Assert.Equal(4, top.Read);
-        Assert.Equal(6, top.Unread);
         Assert.Null(backlog.HoursAtPace); // four timed chapters is no pace yet
     }
 
@@ -119,7 +116,7 @@ public sealed class StatsStandingServiceTests : IDisposable
 
         // The unopened series' six chapters are part of what is left.
         Assert.Equal(18 * 300 / 3600.0, standing.Backlog.HoursAtPace!.Value, 5);
-        Assert.Equal(12 * 300, Assert.Single(standing.Midway).EtaSeconds);
+        Assert.Equal(12 * 300, Assert.Single(standing.FinishNext).EtaSeconds);
     }
 
     [Fact]
@@ -132,68 +129,189 @@ public sealed class StatsStandingServiceTests : IDisposable
 
         Assert.Equal(0, standing.Backlog.UnreadChapters);
         Assert.Equal(0, standing.Backlog.SeriesWithUnread);
-        Assert.Empty(standing.Midway);
+        Assert.Empty(standing.FinishNext);
+        Assert.Null(standing.LastRead);
     }
 
     [Fact]
-    public async Task Unstarted_series_count_toward_totals_but_not_the_top_list()
+    public async Task Unstarted_series_count_toward_totals_but_are_not_next_to_finish()
     {
         Seed(SeedSeries("Untouched"), downloaded: 10, read: 0);
         Seed(SeedSeries("Done"), downloaded: 5, read: 5);
         Seed(SeedSeries("Started"), downloaded: 6, read: 2);
 
-        var backlog = (await StandingAsync()).Backlog;
-
-        Assert.Equal(14, backlog.UnreadChapters);
-        Assert.Equal(2, backlog.SeriesWithUnread);
-        Assert.Equal("Started", Assert.Single(backlog.Top).Title);
-    }
-
-    // ---- midway ----
-
-    [Fact]
-    public async Task Midway_stops_once_a_series_counts_as_dropped()
-    {
-        Seed(SeedSeries("Recent"), downloaded: 10, read: 3, at: Now - StatsStandingService.MidwayRecent + TimeSpan.FromDays(1));
-        Seed(SeedSeries("Stale"), downloaded: 10, read: 3, at: Now - StatsStandingService.MidwayRecent - TimeSpan.FromDays(1));
-
         var standing = await StandingAsync();
 
-        var midway = Assert.Single(standing.Midway);
-        Assert.Equal("Recent", midway.Title);
-        Assert.Equal(3, midway.Read);
-        Assert.Equal(10, midway.Held);
-        Assert.Equal(2, standing.Backlog.SeriesWithUnread); // the stale one is still backlog
+        Assert.Equal(14, standing.Backlog.UnreadChapters);
+        Assert.Equal(2, standing.Backlog.SeriesWithUnread);
+        Assert.Equal("Started", Assert.Single(standing.FinishNext).Title);
+    }
+
+    // ---- finish next ----
+
+    private void SetStatus(int seriesId, ReadingStatus status, int userId = Owner)
+    {
+        using var db = _db.NewContext();
+        // Reading a chapter already made the row.
+        var state = db.UserSeriesStates.IgnoreQueryFilters()
+            .SingleOrDefault(s => s.UserId == userId && s.SeriesId == seriesId);
+        if (state is null)
+        {
+            state = new UserSeriesState { UserId = userId, SeriesId = seriesId };
+            db.UserSeriesStates.Add(state);
+        }
+
+        state.Status = status;
+        db.SaveChanges();
     }
 
     [Fact]
-    public async Task Midway_needs_a_real_read_and_ignores_watched_and_imported_touches()
+    public async Task Finish_next_starts_with_the_shortest_way_to_the_end_however_long_ago_it_was_read()
     {
-        // Only ticked off, recently: nothing was read.
-        Seed(SeedSeries("Watched only"), downloaded: 10, read: 3, watched: 3, at: Now.AddDays(-1));
+        Seed(SeedSeries("Far"), downloaded: 40, read: 12);
+        Seed(SeedSeries("Near"), downloaded: 10, read: 8, at: Now.AddYears(-1));
+        Seed(SeedSeries("Done"), downloaded: 5, read: 5);
 
-        // Read long ago, then a watched tick and an import yesterday: not being read now.
-        var stale = SeedSeries("Stale read");
-        Seed(stale, downloaded: 10, read: 2, at: Now - StatsStandingService.MidwayRecent * 1.5);
+        var next = (await StandingAsync()).FinishNext;
+
+        Assert.Equal(["Near", "Far"], next.Select(s => s.Title));
+        Assert.Equal((8, 2, 600), (next[0].Read, next[0].Left, next[0].EtaSeconds));
+    }
+
+    [Fact]
+    public async Task Finish_next_leaves_out_shelved_archived_and_watched_series()
+    {
+        var held = SeedSeries("On hold");
+        var dropped = SeedSeries("Dropped");
+        var planned = SeedSeries("Planned");
+        foreach (var id in new[] { held, dropped, planned, SeedSeries("Archived", s => s.ArchivedAt = Now) })
+        {
+            Seed(id, downloaded: 10, read: 3);
+        }
+
+        Seed(SeedSeries("Watched only"), downloaded: 10, read: 3, watched: 3);
+        SetStatus(held, ReadingStatus.OnHold);
+        SetStatus(dropped, ReadingStatus.Dropped);
+        SetStatus(planned, ReadingStatus.PlanToRead);
+
+        Assert.Equal("Planned", Assert.Single((await StandingAsync()).FinishNext).Title);
+    }
+
+    [Fact]
+    public async Task Finish_next_is_kept_to_the_nearest()
+    {
+        for (var i = 1; i <= StatsStandingService.FinishNextTop + 1; i++)
+        {
+            Seed(SeedSeries($"S{i:00}"), downloaded: 1 + i, read: 1);
+        }
+
+        var next = (await StandingAsync()).FinishNext;
+
+        Assert.Equal(StatsStandingService.FinishNextTop, next.Count);
+        Assert.DoesNotContain(next, s => s.Title == $"S{StatsStandingService.FinishNextTop + 1:00}");
+    }
+
+    [Fact]
+    public async Task What_is_left_is_counted_as_the_reader_counts_it()
+    {
+        var id = SeedSeries("Two languages");
+        Seed(id, downloaded: 4, read: 2);
         using (var db = _db.NewContext())
         {
-            var chapters = db.Chapters.Where(c => c.SeriesId == stale).OrderBy(c => c.Number).Skip(2).Take(2).ToList();
-            db.ChapterProgress.Add(new ChapterProgress
-            {
-                UserId = Owner, SeriesId = stale, ChapterId = chapters[0].Id, Completed = true, Watched = true,
-                StartedAt = Now.AddDays(-1), UpdatedAt = Now.AddDays(-1)
-            });
-            db.ChapterProgress.Add(new ChapterProgress
-            {
-                UserId = Owner, SeriesId = stale, ChapterId = chapters[1].Id, Completed = true, PageCount = 0,
-                StartedAt = Now.AddDays(-1), UpdatedAt = Now.AddDays(-1)
-            });
+            var file = db.ChapterFiles.First(f => f.SeriesId == id).Id;
+            // Read in English already, switched off, and a whole volume, which always has the switch off.
+            db.Chapters.Add(new Chapter { SeriesId = id, Number = 1, Language = "fr", ChapterFileId = file });
+            db.Chapters.Add(new Chapter { SeriesId = id, Number = 3.5m, Wanted = false, ChapterFileId = file });
+            db.Chapters.Add(new Chapter { SeriesId = id, Volume = 9, Wanted = false, ChapterFileId = file });
+            db.Chapters.Add(new Chapter { SeriesId = id, Number = 5 });
             db.SaveChanges();
         }
 
         var standing = await StandingAsync();
 
-        Assert.Empty(standing.Midway);
+        Assert.Equal(3, Assert.Single(standing.FinishNext).Left);
+        var reader = await new ContinueReadingService(_db.NewContext(Owner)).NextForAsync(id, CancellationToken.None);
+        Assert.Equal(3, reader!.UnreadChapters);
+    }
+
+    [Fact]
+    public async Task Only_a_complete_series_wholly_on_disk_is_finished_by_its_last_chapter()
+    {
+        Seed(SeedSeries("Whole", s => s.Status = SeriesStatus.Completed), downloaded: 5, read: 4);
+        Seed(SeedSeries("Longer", s => { s.Status = SeriesStatus.Completed; s.TotalChapters = 90; }), downloaded: 5, read: 4);
+        Seed(SeedSeries("Running", s => s.Status = SeriesStatus.Ongoing), downloaded: 5, read: 4);
+        var gap = SeedSeries("Gap", s => s.Status = SeriesStatus.Completed);
+        Seed(gap, downloaded: 5, read: 4);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = gap, Number = 6 });
+            db.SaveChanges();
+        }
+
+        // Five entries of a series of five, and no chapter 3 among them.
+        var hole = SeedSeries("Hole", s => { s.Status = SeriesStatus.Completed; s.TotalChapters = 5; });
+        Seed(hole, downloaded: 5, read: 4);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.SeriesId == hole && c.Number == 3).Number = 4.5m;
+            db.SaveChanges();
+        }
+
+        var next = (await StandingAsync()).FinishNext;
+
+        Assert.Equal(5, next.Count);
+        Assert.Equal("Whole", Assert.Single(next, s => s.Finishes).Title);
+    }
+
+    [Fact]
+    public async Task The_last_series_read_is_dated_by_reading_not_by_ticks_or_imports()
+    {
+        var read = SeedSeries("Really read");
+        Seed(read, downloaded: 10, read: 3, at: Now.AddDays(-40));
+        Seed(SeedSeries("Watched"), downloaded: 10, read: 3, watched: 3, at: Now);
+        var ticked = SeedSeries("Ticked");
+        Seed(ticked, downloaded: 10, read: 3, at: Now);
+        var dropped = SeedSeries("Dropped");
+        Seed(dropped, downloaded: 10, read: 3, at: Now);
+        SetStatus(dropped, ReadingStatus.Dropped);
+        using (var db = _db.NewContext())
+        {
+            foreach (var row in db.ChapterProgress.Where(p => p.SeriesId == ticked))
+            {
+                row.BulkMarked = true;
+            }
+
+            db.SaveChanges();
+        }
+
+        var last = (await StandingAsync()).LastRead!;
+
+        Assert.Equal("Really read", last.Title);
+        Assert.Equal(7, last.Left);
+        Assert.Equal(Now.AddDays(-40), last.LastReadAt);
+    }
+
+    [Fact]
+    public async Task A_typical_sitting_needs_three_timed_ones()
+    {
+        var id = SeedSeries("Read");
+        void Sit(int day, int seconds)
+        {
+            using var db = _db.NewContext();
+            db.ReadingSessions.Add(new ReadingSession
+            {
+                UserId = Owner, SeriesId = id, StartedAt = Now.AddDays(-day), EndedAt = Now.AddDays(-day).AddSeconds(seconds),
+                ActiveSeconds = seconds
+            });
+            db.SaveChanges();
+        }
+
+        Sit(1, 600);
+        Sit(2, 1800);
+        Assert.Null((await StandingAsync()).MedianSittingSeconds);
+
+        Sit(3, 1200);
+        Assert.Equal(1200, (await StandingAsync()).MedianSittingSeconds);
     }
 
     // ---- creators ----
@@ -263,8 +381,8 @@ public sealed class StatsStandingServiceTests : IDisposable
 
         var standing = await StandingAsync(userId: other, caller: Owner);
 
-        var top = Assert.Single(standing.Backlog.Top);
-        Assert.Equal("Theirs", top.Title);
+        Assert.Equal("Theirs", Assert.Single(standing.FinishNext).Title);
+        Assert.Equal("Theirs", standing.LastRead!.Title);
         Assert.Equal(4, standing.Behaviour.ChaptersRead);
     }
 
@@ -296,12 +414,12 @@ public sealed class StatsStandingServiceTests : IDisposable
             new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""),
                 NullLogger<MangaBakaLocalStore>.Instance),
             new RestrictedUser(reader),
-            cache,
-            clock);
+            cache);
 
         var standing = await service.GetAsync(reader, CancellationToken.None);
 
-        Assert.Equal("Granted", Assert.Single(standing.Backlog.Top).Title);
+        Assert.Equal("Granted", Assert.Single(standing.FinishNext).Title);
+        Assert.Equal("Granted", standing.LastRead!.Title);
         Assert.Equal(8, standing.Backlog.UnreadChapters);
         Assert.Equal(2, standing.Behaviour.ChaptersRead);
     }
@@ -322,8 +440,11 @@ public sealed class StatsStandingServiceTests : IDisposable
             db.SaveChanges();
         }
 
-        Seed(hidden, downloaded: 10, read: 4, userId: target);
+        Seed(hidden, downloaded: 10, read: 4, userId: target, readSeconds: 900);
         Seed(granted, downloaded: 10, read: 4, userId: target);
+        var gone = SeedSeries("Hidden and dropped");
+        Seed(gone, downloaded: 10, read: 4, userId: target, readSeconds: 900, at: Now.AddDays(1));
+        SetStatus(gone, ReadingStatus.Dropped, target);
 
         var settings = new NoSettings();
         var clock = new StoppedClock(new DateTimeOffset(Now));
@@ -335,13 +456,16 @@ public sealed class StatsStandingServiceTests : IDisposable
             new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""),
                 NullLogger<MangaBakaLocalStore>.Instance),
             new RestrictedUser(admin),
-            cache,
-            clock);
+            cache);
 
-        var behaviour = (await service.GetAsync(target, CancellationToken.None)).Behaviour;
+        var standing = await service.GetAsync(target, CancellationToken.None);
+        var behaviour = standing.Behaviour;
 
         // The aggregates are the target's own; the named series are only the caller's.
-        Assert.Equal(8, behaviour.ChaptersRead);
+        Assert.Equal(12, behaviour.ChaptersRead);
+        Assert.Empty(behaviour.Dropped!);
+        Assert.Equal("Granted", Assert.Single(standing.FinishNext).Title);
+        Assert.Equal("Granted", standing.LastRead!.Title);
         Assert.Equal("Granted", Assert.Single(behaviour.Abandoned).Title);
         // A series is named as slow or as fast, never both, so the one the caller may see is in one.
         var paced = behaviour.Savoured.Concat(behaviour.Devoured).ToList();
@@ -383,8 +507,7 @@ public sealed class StatsStandingServiceTests : IDisposable
             new MangaBakaLocalStore(new MangaBakaDumpOptions("", ""),
                 NullLogger<MangaBakaLocalStore>.Instance),
             new RestrictedUser(admin),
-            cache,
-            clock);
+            cache);
 
         var behaviour = (await service.GetAsync(target, CancellationToken.None)).Behaviour;
 

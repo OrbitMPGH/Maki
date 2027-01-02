@@ -246,6 +246,11 @@ public class PageDownloader(
                     {
                         request.Headers.TryAddWithoutValidation(key, value);
                     }
+
+                    if (request.Headers.Contains("Cookie"))
+                    {
+                        ProxyRoute.SendOnlyOwnCookies(request);
+                    }
                 }
 
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);

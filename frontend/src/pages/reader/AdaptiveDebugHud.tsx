@@ -62,12 +62,12 @@ export default function AdaptiveDebugHud() {
         gap: 4,
         maxWidth: 360,
         padding: '6px 8px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-surface)',
         background: 'rgba(12, 12, 16, 0.94)',
         border: hasAlert ? '1px solid rgba(255, 130, 80, 0.8)' : '1px solid rgba(255, 255, 255, 0.18)',
         color: '#f2f2f5',
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-        fontSize: 11,
+        fontSize: 'var(--type-badge)',
         lineHeight: 1.35,
       }}
     >
@@ -145,9 +145,9 @@ const btnStyle: React.CSSProperties = {
   background: 'rgba(255, 255, 255, 0.1)',
   color: '#f2f2f5',
   border: '1px solid rgba(255, 255, 255, 0.18)',
-  borderRadius: 4,
+  borderRadius: 'var(--radius-control)',
   padding: '2px 6px',
-  fontSize: 11,
+  fontSize: 'var(--type-badge)',
   cursor: 'pointer',
 }
 

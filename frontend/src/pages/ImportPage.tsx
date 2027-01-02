@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Group, Modal, Progress, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconBan,
   IconEye,
@@ -11,14 +11,14 @@ import {
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { FilterMenuButton } from '../components/ListControls'
-import { useTabFade } from '../lib/useTabSwitch'
+import { useTabPress } from '../lib/tabStage'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api/apiHelpers'
-import { api } from '../api/client'
+import { apiSlow } from '../api/apiHelpers'
 import { useAuth } from '../auth/AuthProvider'
 import { useLibrarySettings, useMetadataSettings, useRootFolders } from '../api/hooks'
 import {
@@ -33,6 +33,7 @@ import { useHubEvent } from '../api/signalr'
 import { useLabel } from '../i18n-context'
 import { randomUUID } from '../lib/uuid'
 import type { MetadataSearchResult } from '../api/types'
+import { LazyWindow } from '../components/LazyOverlay'
 import { IgnoredFoldersModal } from '../components/import/IgnoredFoldersModal'
 import { ImportMatchFinder } from '../components/import/ImportMatchFinder'
 import { ImportPlanModal } from '../components/import/ImportPlanModal'
@@ -40,19 +41,23 @@ import { ManualImport } from '../components/import/ManualImport'
 import { MihonImport } from '../components/import/MihonImport'
 import { RecentImports, UndoBatchButton } from '../components/import/RecentImports'
 import { StepStrip, type Step } from '../components/ui/StepStrip'
+import { Modal } from '../components/ui/Modal'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { ListError } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
+import { NeedsYouGroup } from '../components/needsYou/NeedsYouGroup'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { Panel } from '../components/ui/Panel'
 import { Thumb } from '../components/ui/Thumb'
 import { LightBadge } from '../components/series/lightMantine'
 import { okButtonVars } from '../components/ui/status'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { TabStage } from '../components/ui/TabStage'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 /**
  * Words the import stage keys the server sends (`Maki.Api.Services.ImportStage`). The broadcast
@@ -179,7 +184,7 @@ export default function ImportPage() {
   const mihonMode = mihonAvailable && searchParams.get('mode') === MIHON_MODE
   const manualMode = searchParams.get('mode') === MANUAL_MODE
   const tab = mihonMode ? MIHON_MODE : manualMode ? MANUAL_MODE : 'folders'
-  const tabFade = useTabFade(tab)
+  const [marked, press] = useTabPress(tab)
 
   return (
     <SurfaceFrame className="import-surface" pageStyle="operational">
@@ -188,7 +193,7 @@ export default function ImportPage() {
         title={t`Import`}
       />
       <Tabs
-        value={tab}
+        value={marked}
         variant="unstyled"
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         onChange={(v) => {
@@ -196,7 +201,7 @@ export default function ImportPage() {
           if (v === MIHON_MODE || v === MANUAL_MODE) next.set('mode', v)
           else next.delete('mode')
           next.delete('path')
-          setSearchParams(next, { replace: true })
+          press(v ?? 'folders', () => setSearchParams(next, { replace: true }))
         }}
       >
         <Tabs.List>
@@ -213,7 +218,8 @@ export default function ImportPage() {
           )}
         </Tabs.List>
       </Tabs>
-      <div className="tab-panel-stage" {...tabFade}>
+      <NeedsYouGroup area="import" />
+      <TabStage value={tab}>
         {mihonMode ? (
           <MihonImport />
         ) : manualMode ? (
@@ -221,7 +227,7 @@ export default function ImportPage() {
         ) : (
           <FolderImport />
         )}
-      </div>
+      </TabStage>
     </SurfaceFrame>
   )
 }
@@ -231,7 +237,9 @@ function FolderImport() {
   const label = useLabel()
   const { data: rootFolders } = useRootFolders()
   const { data: librarySettings } = useLibrarySettings()
-  const [rootFolderId, setRootFolderId] = useState<string | null>(null)
+  const [pickedRootId, setRootFolderId] = useState<string | null>(null)
+  // The only root folder needs no picking.
+  const rootFolderId = pickedRootId ?? (rootFolders?.length === 1 ? String(rootFolders[0].id) : null)
   const [candidates, setCandidates] = useState<ScanCandidate[] | null>(null)
   // The root folder `candidates` was scanned from, so switching the Select above can't send the
   // new root paired with folder names that were only ever scanned from the old one.
@@ -318,7 +326,7 @@ function FolderImport() {
   const latestScanRef = useRef(0)
   const scan = useMutation({
     mutationFn: (folderId: number) =>
-      api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
+      apiSlow<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
     // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
     meta: candidates ? undefined : { silent: true },
     onMutate: () => ++latestScanRef.current,
@@ -448,11 +456,11 @@ function FolderImport() {
     selectedItems.every((i) => candidates?.find((c) => c.folderName === i.folderName)?.kind === 'restore')
 
   const importing = Object.keys(progress).length > 0 || doImport.isPending
-  const scannedPath = rootFolders?.find((f) => String(f.id) === scannedRootFolderId)?.path
+  const rootPath = rootFolders?.find((f) => String(f.id) === rootFolderId)?.path
   const steps: Step[] = [
     {
       label: t`Scan`,
-      hint: scannedPath ?? t`Pick a root folder and scan it`,
+      hint: rootPath ?? t`Pick a root folder and scan it`,
       state: candidates === null ? 'current' : 'done',
     },
     {
@@ -717,7 +725,7 @@ function FolderImport() {
             compact
             framed
             mood="asking"
-            title={t`Choose a root folder`}
+            title={rootFolderId ? t`Scan the root folder` : t`Choose a root folder`}
           />
         )
       )}
@@ -784,7 +792,7 @@ function FolderImport() {
                   <Table.Th>
                     <Trans>Folder</Trans>
                   </Table.Th>
-                  <Table.Th>
+                  <Table.Th w={150}>
                     <Trans>Files</Trans>
                   </Table.Th>
                   <Table.Th w={420}>
@@ -908,44 +916,22 @@ function FolderImport() {
                       <Table.Td>
                         <Group wrap="nowrap" gap="xs">
                           {match?.coverUrl && (
-                            <Thumb src={match.coverUrl} width={32} />
+                            <Thumb src={match.coverUrl} />
                           )}
                           {rowProgress ? (() => {
                             const hasCount = rowProgress.total != null && rowProgress.total > 0
                             const indeterminate = !rowProgress.done && rowProgress.stage !== 'Queued' && !hasCount
-                            const progressValue = rowProgress.done
-                              ? 100
-                              : hasCount
-                                ? (100 * (rowProgress.current ?? 0)) / rowProgress.total!
-                                : indeterminate
-                                  ? 100
-                                  : 0
                             return (
                             <Stack gap={4} style={{ flex: 1 }}>
-                              {indeterminate ? (
-                                <Progress.Root
-                                  size="sm"
-                                  radius="xl"
-                                  data-indeterminate=""
-                                  role="progressbar"
-                                  aria-label={t`Import progress`}
-                                >
-                                  <Progress.Section value={0} color="var(--info)" withAria={false} />
-                                </Progress.Root>
-                              ) : (
-                                <Progress
-                                  value={progressValue}
-                                  animated={!rowProgress.done && hasCount}
-                                  color={
-                                    rowProgress.done
-                                      ? rowProgress.success
-                                        ? 'var(--ok)'
-                                        : 'var(--danger)'
-                                      : undefined
-                                  }
-                                  aria-label={t`Import progress`}
-                                />
-                              )}
+                              <ProgressBar
+                                // Done, its files are on disk.
+                                kind={rowProgress.done && rowProgress.success ? 'disk' : 'working'}
+                                value={rowProgress.done ? 1 : indeterminate ? null : (rowProgress.current ?? 0)}
+                                max={rowProgress.done ? 1 : rowProgress.total || 1}
+                                moving={!rowProgress.done && hasCount}
+                                tone={rowProgress.done && !rowProgress.success ? 'danger' : undefined}
+                                label={hasCount ? undefined : t`Import progress`}
+                              />
                               <Text
                                 size="xs"
                                 c={rowProgress.done && !rowProgress.success ? 'var(--danger)' : 'var(--ink-3)'}
@@ -995,7 +981,7 @@ function FolderImport() {
                                 <Select
                                   aria-label={t`Metadata match for ${folderName}`}
                                   data={[
-                                    { value: '', label: t`- skip -` },
+                                    { value: '', label: t`Leave out` },
                                     ...matches.map((m) => ({
                                       value: m.providerId,
                                       label: `${m.title}${m.year ? ` (${m.year})` : ''}`,
@@ -1055,20 +1041,26 @@ function FolderImport() {
       {!doImport.isPending && (
         <RecentImports rootFolderId={rootFolderId === null ? null : Number(rootFolderId)} onUndone={afterUndo} />
       )}
-      {previewItems && scannedRoot !== null && (
-        <ImportPlanModal rootFolderId={scannedRoot} items={previewItems} onClose={() => setPreviewItems(null)} />
-      )}
-      {ignoredOpen && scannedRoot !== null && (
-        <IgnoredFoldersModal rootFolderId={scannedRoot} onClose={() => setIgnoredOpen(false)} />
-      )}
-      {finderFor && (
-        <ImportMatchFinder
-          name={finderFor.folderName}
-          initialQuery={finderFor.cleanedTitle}
-          onPick={(m) => pickMatch(finderFor.folderName, m)}
-          onClose={() => setFinderFor(null)}
-        />
-      )}
+      <LazyWindow>
+        {previewItems && scannedRoot !== null && (
+          <ImportPlanModal rootFolderId={scannedRoot} items={previewItems} onClose={() => setPreviewItems(null)} />
+        )}
+      </LazyWindow>
+      <LazyWindow>
+        {ignoredOpen && scannedRoot !== null && (
+          <IgnoredFoldersModal rootFolderId={scannedRoot} onClose={() => setIgnoredOpen(false)} />
+        )}
+      </LazyWindow>
+      <LazyWindow>
+        {finderFor && (
+          <ImportMatchFinder
+            name={finderFor.folderName}
+            initialQuery={finderFor.cleanedTitle}
+            onPick={(m) => pickMatch(finderFor.folderName, m)}
+            onClose={() => setFinderFor(null)}
+          />
+        )}
+      </LazyWindow>
     </Stack>
   )
 }

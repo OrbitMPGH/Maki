@@ -42,7 +42,7 @@ npm run storybook          # UI on http://localhost:6006
 npm run test-storybook     # every story as a browser test
 ```
 
-`test-storybook` runs each story as a Vitest browser test in headless Chromium (Playwright). A story fails if it throws, its `play` function fails, or it makes an API request no mock answers. The first run needs `npx playwright install chromium`, as in CI.
+`test-storybook` bundles the stories and runs each one in headless Chromium (Playwright). Pass part of a file name to run only those files. A story fails if it throws, its `play` function fails, or it makes an API request no mock answers. The first run needs `npx playwright install chromium`, as in CI.
 
 The rules that catch most people:
 

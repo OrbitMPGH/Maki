@@ -23,7 +23,7 @@ connection comes back. Reads show up in Stats and Rewind as they happen.
 ## OPDS apps
 
 Each page an app loads saves your position, if **Track reading progress from OPDS** is on under
-**Settings → Reading → OPDS catalogue**, and a chapter counts as read on its last page. Many apps
+**Settings → Reading → Reading apps (OPDS)**, and a chapter counts as read on its last page. Many apps
 load the last page early to size their page bar, so Maki does not count that alone as a read. Turn the switch off if an app reports progress you did not make.
 
 See [Reading over OPDS](/Maki/guides/reading/opds-apps/) for setup.
@@ -42,7 +42,7 @@ Reads in Kavita reach Maki in two ways:
 - **Take read marks from Kavita as they happen**, which is optional and works live.
 
 Maki's reads reach Kavita only with **Send read marks to Kavita** on. Both switches are under
-**Settings → Reading → Kavita read sync**. See [Kavita alongside Maki](/Maki/guides/reading/kavita/).
+**Settings → Reading → Kavita read status**. See [Kavita alongside Maki](/Maki/guides/reading/kavita/).
 
 ## Komga-compatible apps
 
@@ -53,7 +53,7 @@ read in one go. See [Komga-compatible apps](/Maki/guides/reading/komga-apps/).
 ## Trackers
 
 Maki sends progress to AniList, MyAnimeList, Kitsu, MangaBaka and MangaUpdates. Connect your accounts
-on the Scrobble page. Each tracker's card under **Settings → Integrations** has a **Scrobble reading**
+on the Scrobble page. Each tracker's row under **Settings → Integrations** has a **Scrobble reading**
 switch, so you can turn one tracker off without disconnecting it.
 
 Maki sends progress every 30 minutes by default. **Sync now** on the Scrobble page sends it straight

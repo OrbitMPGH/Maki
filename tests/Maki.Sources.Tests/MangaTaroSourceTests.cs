@@ -230,4 +230,36 @@ public class MangaTaroSourceTests
             source.GetPagesAsync(new SourceChapter("mangataro", "1", "../x", "1", 1m, null, null, "en", null)));
         Assert.Empty(factory.Requests);
     }
+
+    [Fact]
+    public async Task ListChapters_leaves_out_deleted_chapters_and_other_types()
+    {
+        var source = SourceFor(new()
+        {
+            ["auth/manga-chapters"] = """
+                {"success":true,"has_more":false,"chapters":[
+                  {"id":"1","chapter":"1","language":"en","chapter_type":"media","url":"https://mangataro.org/read/x/ch1-1"},
+                  {"id":"2","chapter":"2","language":"en","chapter_type":"media","url":false},
+                  {"id":"3","chapter":"3","language":"en","chapter_type":"text","url":"https://mangataro.org/read/x/ch3-3"}]}
+                """
+        });
+
+        Assert.Equal(["1"], (await source.ListChaptersAsync("5076")).Select(c => c.SourceChapterId));
+    }
+
+    [Fact]
+    public async Task Search_asks_for_fifty_results()
+    {
+        string? body = null;
+        var factory = new ScriptedHttpClientFactory((request, _) =>
+        {
+            using var reader = new StreamReader(request.Content!.ReadAsStream());
+            body = reader.ReadToEnd();
+            return Json("""{"results":[]}""");
+        });
+
+        await new MangaTaroSource(factory).SearchAsync("love");
+
+        Assert.Contains("\"limit\":50", body);
+    }
 }

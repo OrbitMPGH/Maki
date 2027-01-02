@@ -1,5 +1,6 @@
 using Maki.Api.Localization;
 using Maki.Core.Entities;
+using Maki.Core.Images;
 using Maki.Core.Naming;
 using Maki.Core.Opds;
 using Maki.Core.Reading;
@@ -36,6 +37,9 @@ public record OpdsContext(string PathBase, string Token)
     /// response can be immutable instead of revalidating on every grid draw.
     /// </summary>
     public string ChapterThumbnail(int chapterId, string version) => $"{Base}/chapter/{chapterId}/thumbnail?v={version}";
+
+    /// <summary>The same page at full size.</summary>
+    public string ChapterCover(int chapterId, string version) => $"{Base}/chapter/{chapterId}/cover?v={version}";
 
     public static string ThumbnailVersion(int chapterFileId, string archiveVersion, int startPage) =>
         $"{chapterFileId}-{archiveVersion}-{startPage}";
@@ -289,16 +293,35 @@ public class OpdsCatalogService(
             .Select(c => new ChapterRow(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                 c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
-                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
+                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
+                    EF.Functions.Greatest(
+                        c.ChapterFile.DateAdded,
+                        c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                        c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                            ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                            : c.ChapterFile.DateAdded)))
             .ToListAsync(ct);
 
         // Ordered in memory, not in SQL: Chapter.Number is a decimal stored as REAL, and one-shots
         // carry no number and must sort last rather than first on a null.
-        var ordered = ChapterOrder.Sort(all, c => c.Number, c => c.Volume, c => c.Id);
+        // One language after the other, the one read last first: Meguru takes the feed for the reading
+        // order and went from a chapter to its copy in the other language.
+        var lastRead = all.Select(c => c.Language).Distinct().Count() > 1
+            ? await db.ChapterProgress.AsNoTracking()
+                .Where(p => p.SeriesId == seriesId && (p.Completed || p.UnreadAt == null))
+                .OrderByDescending(p => p.UpdatedAt)
+                .Join(db.Chapters, p => p.ChapterId, c => c.Id, (_, c) => c.Language)
+                .FirstOrDefaultAsync(ct)
+            : null;
+        var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, seriesId, ct);
+        var ordered = all.GroupBy(c => c.Language)
+            .OrderByDescending(g => g.Key == lastRead).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .SelectMany(g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, byVolume))
+            .ToList();
 
         var slice = ordered.Skip(page * ChapterPageSize).Take(ChapterPageSize).ToList();
         var entries = await ChapterEntriesAsync(
-            ctx, slice, new Dictionary<int, Series> { [series.Id] = series }, includeSeriesTitle: false, ct);
+            ctx, slice, new Dictionary<int, Series> { [series.Id] = series }, ct, AmbiguousWithoutLanguage(ordered));
 
         var links = PagingLinks(
             ctx, $"{ctx.Base}/series/{seriesId}", OpdsXml.AcquisitionType, page, ChapterPageSize, ordered.Count);
@@ -340,7 +363,13 @@ public class OpdsCatalogService(
             .Select(c => new ChapterRow(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                 c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
-                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
+                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
+                    EF.Functions.Greatest(
+                        c.ChapterFile.DateAdded,
+                        c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                        c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                            ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                            : c.ChapterFile.DateAdded)))
             .ToListAsync(ct);
 
         var ordered = rows
@@ -362,6 +391,7 @@ public class OpdsCatalogService(
         var recent = await db.ChapterProgress
             .AsNoTracking()
             .OwnedByScopeUser(db)
+            .WhereReading()
             .Where(p => db.Series.Active().Any(s => s.Id == p.SeriesId))
             .Where(p => !db.UserSeriesStates.Any(s => s.SeriesId == p.SeriesId &&
                 (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)))
@@ -377,7 +407,7 @@ public class OpdsCatalogService(
             .Take(ShelfSize)
             .ToList();
 
-        var next = await continueReading.NextForAsync(seriesOrder.Select(x => x.SeriesId).ToList(), ct);
+        var next = await continueReading.NextForAsync(seriesOrder.Select(x => x.SeriesId).ToList(), ct, followPass: true);
         var chapterIds = seriesOrder
             .Select(x => next.GetValueOrDefault(x.SeriesId)?.ChapterId)
             .OfType<int>()
@@ -389,7 +419,13 @@ public class OpdsCatalogService(
                 .Select(c => new ChapterRow(
                     c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
                     c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
-                    c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
+                    c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath,
+                    EF.Functions.Greatest(
+                        c.ChapterFile.DateAdded,
+                        c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                        c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                            ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                            : c.ChapterFile.DateAdded)))
                 .ToListAsync(ct))
             .ToDictionary(c => c.Id);
 
@@ -423,7 +459,7 @@ public class OpdsCatalogService(
             .ToDictionaryAsync(s => s.Id, ct);
         rows = [.. rows.Where(r => seriesById.ContainsKey(r.SeriesId))];
 
-        var entries = await ChapterEntriesAsync(ctx, rows, seriesById, includeSeriesTitle: true, ct);
+        var entries = await ChapterEntriesAsync(ctx, rows, seriesById, ct);
 
         return new OpdsFeed(
             $"urn:maki:opds:{slug}",
@@ -450,8 +486,8 @@ public class OpdsCatalogService(
         OpdsContext ctx,
         IReadOnlyList<ChapterRow> rows,
         IReadOnlyDictionary<int, Series> seriesById,
-        bool includeSeriesTitle,
-        CancellationToken ct)
+        CancellationToken ct,
+        HashSet<(int, decimal?, int?, bool)>? ambiguous = null)
     {
         if (rows.Count == 0)
         {
@@ -465,10 +501,14 @@ public class OpdsCatalogService(
         var progress = await db.ChapterProgress
             .AsNoTracking()
             .Where(p => ids.Contains(p.ChapterId))
-            .Select(p => new { p.ChapterId, p.PageIndex, p.Completed, p.UpdatedAt })
+            .Select(p => new
+            {
+                p.ChapterId, p.PageIndex, p.UpdatedAt,
+                AtTheEnd = p.Completed && !(p.PageIndex < p.PageCount - 1 && p.CompletedAt != null && p.UpdatedAt > p.CompletedAt),
+            })
             .ToDictionaryAsync(p => p.ChapterId, ct);
 
-        var ambiguous = AmbiguousWithoutLanguage(rows);
+        ambiguous ??= AmbiguousWithoutLanguage(rows);
 
         var entries = new List<OpdsEntry>(rows.Count);
         foreach (var row in rows)
@@ -501,7 +541,9 @@ public class OpdsCatalogService(
                 label = $"{label} [{row.Language}]";
             }
 
-            var name = includeSeriesTitle && series is not null && formatted is not { IncludesSeriesTitle: true }
+            // In a series' own feed too: KOReader names the file it saves after this and nothing else, so
+            // the first chapters of two series would overwrite each other.
+            var name = series is not null && formatted is not { IncludesSeriesTitle: true }
                 ? $"{series.Title} - {label}"
                 : label;
 
@@ -509,32 +551,28 @@ public class OpdsCatalogService(
             DateTime? lastReadDate = null;
             if (progress.TryGetValue(row.Id, out var saved))
             {
-                lastRead = saved.Completed
+                lastRead = saved.AtTheEnd
                     ? slice.PageCount
                     : Math.Min(saved.PageIndex + 1, slice.PageCount);
                 lastReadDate = saved.UpdatedAt;
             }
 
             var mimeType = OpdsXml.MimeType(slice.ArchivePath);
-            var thumbnail = ctx.ChapterThumbnail(row.Id,
-                OpdsContext.ThumbnailVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage));
+            var version = OpdsContext.ThumbnailVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage);
             var links = new List<OpdsLink>
             {
-                // open-access as well as plain acquisition: readers that only look for the
-                // open-access relation (there is no purchase model here) otherwise show no
-                // download button at all.
+                // Once, as Komga and Kavita do. With an open-access link beside it KOReader showed two
+                // download buttons and Lagrange counted two files.
                 new(OpdsXml.AcquisitionRel, $"{ctx.Base}/chapter/{row.Id}/file",
                     mimeType, Length: slice.ArchiveSize),
-                new(OpdsXml.OpenAccessRel, $"{ctx.Base}/chapter/{row.Id}/file",
-                    mimeType, Length: slice.ArchiveSize),
-                new(OpdsXml.ImageRel, thumbnail, "image/jpeg"),
-                new(OpdsXml.ThumbnailRel, thumbnail, "image/jpeg"),
+                new(OpdsXml.ImageRel, ctx.ChapterCover(row.Id, version), "image/jpeg"),
+                new(OpdsXml.ThumbnailRel, ctx.ChapterThumbnail(row.Id, version), "image/jpeg"),
             };
 
             entries.Add(new OpdsEntry(
                 $"urn:maki:chapter:{row.Id}",
                 name,
-                row.Updated,
+                row.Modified,
                 Links: links,
                 Stream: new OpdsPseStream(
                     // {pageNumber} is substituted by the client and must survive verbatim.
@@ -548,14 +586,14 @@ public class OpdsCatalogService(
     }
 
     /// <summary>
-    /// Chapter identities that appear more than once in this feed page under more than one
+    /// Chapter identities that appear more than once in <paramref name="rows"/> under more than one
     /// language, and so need the language spelled out.
     /// <para>
     /// A multi-language library holds one <c>Chapter</c> row per language — identity is
     /// <c>(Number, Language)</c> — and <see cref="ChapterLabel"/> renders only the number. Left
     /// alone, a feed shows two entries both called "Ch.1" with no way to tell which is which.
-    /// Decided per feed page rather than per series so it costs no extra query, and so a
-    /// single-language library never sees a language tag it doesn't need.
+    /// A series' feed decides over the whole series, which it has loaded anyway, or the two copies
+    /// would both go untagged where a page ends between them. The shelves decide per page.
     /// </para>
     /// </summary>
     private static HashSet<(int, decimal?, int?, bool)> AmbiguousWithoutLanguage(
@@ -599,5 +637,5 @@ public class OpdsCatalogService(
     private record ChapterRow(
         int Id, int SeriesId, decimal? Number, int? Volume, string? Title, bool IsOneShot,
         string Language, DateTime Updated, DateTime? ReleaseDate, DateTime? EditedAt,
-        string? Group, string? ReleaseName, string? RelativePath);
+        string? Group, string? ReleaseName, string? RelativePath, DateTime Modified);
 }

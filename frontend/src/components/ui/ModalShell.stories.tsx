@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Button, Modal, Stack, Text } from '@mantine/core'
+import { Button, Stack, Text } from '@mantine/core'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { ModalFooter, ModalHeading, ModalNote } from './ModalShell'
+import { Modal } from './Modal'
 
 function ShellDemo({ onClose, rows = 4, note = false }: { onClose: () => void; rows?: number; note?: boolean }) {
   return (

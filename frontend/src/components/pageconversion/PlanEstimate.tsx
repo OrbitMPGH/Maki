@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Progress, Stack, Text } from '@mantine/core'
+import { Button, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Callout } from '../ui/Callout'
 import { ModalFooter } from '../ui/ModalShell'
@@ -22,6 +22,7 @@ import {
 import { formatBytes, formatReadingTime } from '../../format'
 import { useCheckedWithLabel } from './labels'
 import { toRuleDtos } from './ruleTemplates'
+import { ProgressBar } from '../ui/ProgressBar'
 
 /** How long the plan has to stay unchanged before a new estimate starts. */
 const ESTIMATE_DEBOUNCE_MS = 1500
@@ -185,7 +186,12 @@ export function Sampling({ estimate, starting }: { estimate: PageConversionEstim
           <Trans>Counting the files to sample</Trans>
         )}
       </Text>
-      <Progress value={total > 0 ? (done / total) * 100 : 0} aria-label={t`Estimate progress`} animated={total === 0} />
+      <ProgressBar
+        kind="working"
+        value={total > 0 ? done : null}
+        max={total}
+        label={total > 0 ? undefined : t`Estimate progress`}
+      />
     </Stack>
   )
 }

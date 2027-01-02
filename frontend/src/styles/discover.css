@@ -13,6 +13,23 @@
 .discover-tab-tools {
   display: contents;
 }
+/* On a phone the four tools of Recommended have a row of their own under the tabs. */
+.discover-phone-tools,
+.discover-phone-tools > .discover-tab-tools {
+  display: flex;
+  gap: 10px;
+}
+.discover-phone-tools {
+  margin-bottom: var(--mantine-spacing-md);
+}
+.discover-phone-tools > *,
+.discover-phone-tools > .discover-tab-tools > * {
+  flex: none;
+}
+.discover-phone-tools > .discover-tab-tools {
+  flex: 1;
+  min-width: 0;
+}
 /* The tab row already spaces the page from what follows, so the rail-scale margin above a first
    section header would double it. */
 .discover-tab-body > .section-header:not(.section-header ~ .section-header),
@@ -33,7 +50,7 @@
 }
 .recommended-tab-count {
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .series-tab[data-active] .recommended-tab-count {
   color: var(--ink-3);
@@ -49,7 +66,7 @@
 .recommended-related-count {
   margin-inline-start: 4px;
   color: var(--ink-4);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-regular);
 }
 .filter-chip[data-on] .recommended-related-count {
   color: var(--ink-2);
@@ -99,7 +116,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
 }
 /* A PanelTitle, block so a long theme name can end in an ellipsis. */
 .discover-theme .discover-theme-title {
@@ -129,8 +145,9 @@
   grid-template-columns: repeat(var(--theme-posters), minmax(0, 1fr));
   gap: 12px;
 }
+/* A poster on its way out stands last for its fade (`inert`, ui/Reflow) and still has to be seen. */
 @container (width < 1040px) {
-  .discover-theme-grid > :nth-child(n + 5) {
+  .discover-theme-grid > :nth-child(n + 5):not([inert]) {
     display: none;
   }
 }
@@ -138,7 +155,7 @@
   .discover-theme-grid {
     --theme-posters: 5;
   }
-  .discover-theme-grid > :nth-child(n + 6) {
+  .discover-theme-grid > :nth-child(n + 6):not([inert]) {
     display: none;
   }
 }
@@ -146,7 +163,7 @@
   .discover-theme-grid {
     --theme-posters: 6;
   }
-  .discover-theme-grid > :nth-child(n + 7) {
+  .discover-theme-grid > :nth-child(n + 7):not([inert]) {
     display: none;
   }
 }
@@ -166,7 +183,7 @@
   .discover-theme-grid {
     --theme-posters: 2;
   }
-  .discover-theme-grid > :nth-child(n + 3) {
+  .discover-theme-grid > :nth-child(n + 3):not([inert]) {
     display: none;
   }
 }
@@ -229,7 +246,7 @@
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-section);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.15;
 }
 .discover-cohort-sub {
@@ -304,21 +321,8 @@
 .discover-cohort-percent {
   color: var(--ink-hi);
   font-size: var(--type-body);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1;
-}
-.discover-cohort-bar {
-  display: block;
-  height: 5px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.discover-cohort-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ok);
 }
 .discover-cohort-more {
   display: flex;
@@ -346,15 +350,10 @@
 /* --- Show more: a rail as a page in place of the sections ---------------------------------------- */
 /* The tab stage fades it in; it also rises a little, as a page opened from the row would. */
 .rail-expand {
-  animation: rail-expand-in var(--dur-medium) var(--ease) backwards;
+  animation: mv-rise var(--dur-medium) var(--ease) backwards;
 }
 .rail-expand:focus {
   outline: none;
-}
-@keyframes rail-expand-in {
-  from {
-    transform: translateY(12px);
-  }
 }
 :root[data-reduce-motion] .rail-expand {
   animation: none;
@@ -369,21 +368,34 @@ button.page-back-link {
    reach however far the list runs. */
 .rail-expand-bar {
   position: sticky;
-  top: var(--app-shell-header-offset, 58px);
+  top: var(--page-top-edge);
   z-index: var(--z-sticky);
   margin: 0 calc(-1 * var(--mantine-spacing-md)) var(--mantine-spacing-md);
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
   background: var(--app-bg);
   border-bottom: 1px solid transparent;
   transition:
-    border-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease);
+    border-color var(--dur-base) var(--ease-move),
+    box-shadow var(--dur-base) var(--ease-move);
 }
 .rail-expand-bar > .filter-bar {
   margin-bottom: 0;
 }
 .rail-expand-bar > .discover-cohort-tabs {
   margin-bottom: var(--mantine-spacing-xs);
+}
+/* One line on a phone too: the filters fold into their menu sooner instead of pushing the view
+   buttons to a line of their own, which would cover twice as much of the page. */
+@media (max-width: 47.9375em) {
+  .rail-expand-bar > .filter-bar[data-end] {
+    flex-wrap: nowrap;
+  }
+  .rail-expand-bar > .filter-bar[data-end] .filter-bar-row {
+    flex-basis: 0;
+  }
+  .rail-expand-bar > .filter-bar[data-end] .filter-bar-end {
+    flex-wrap: nowrap;
+  }
 }
 .rail-expand-bar[data-stuck] {
   border-bottom-color: var(--hairline);
@@ -416,7 +428,7 @@ button.page-back-link {
 .discover-chart-rank {
   color: var(--ink-hi);
   font-family: var(--font-display);
-  font-size: 2.75rem;
+  font-size: var(--type-page-title);
   font-weight: var(--fw-heavy);
   line-height: 0.9;
   text-align: right;
@@ -475,6 +487,16 @@ button.page-back-link {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+}
+/* A long translation takes a second line instead of widening the page past a phone. */
+.discover-chart-actions > .mantine-Button-root {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+}
+.discover-chart-actions .mantine-Button-label {
+  white-space: normal;
 }
 .discover-chart-facts {
   color: var(--ink-3);
@@ -571,7 +593,7 @@ button.page-back-link {
 .discover-chart-row-rank {
   color: var(--ink-4);
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: var(--type-figure);
   font-weight: var(--fw-heavy);
   line-height: 1;
   text-align: right;
@@ -660,7 +682,7 @@ button.page-back-link {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .discover-way:hover {
   border-color: var(--border-strong);
@@ -786,8 +808,8 @@ button.page-back-link {
   font-weight: var(--fw-semibold);
   color: var(--ink-3);
 }
-/* Fills the line. Shrink-to-fit sized it from the pills alone, short of the gaps and the strip's
-   chevron cue, so the last pill always wrapped even with room to spare. */
+/* Fills the line. Shrink-to-fit sized it from the pills alone, short of the gaps, so the last pill
+   always wrapped even with room to spare. */
 .discover-seeds-row {
   flex: 1 1 0%;
   display: flex;
@@ -795,12 +817,27 @@ button.page-back-link {
   gap: 8px;
   min-width: 0;
 }
+/* More than a line of them in the full view scrolls sideways at any width, so its bar stays near the top. */
+.rail-expand .discover-seeds-row[data-many] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
 @media (max-width: 47.9375em) {
   .discover-seeds-row {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
+}
+/* The whole rail, before the series it was made from. */
+.discover-seed.discover-seed-all[data-selectable] {
+  display: flex;
+  min-height: 36px;
+  padding-inline: 14px;
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
 }
 .discover-seed {
   display: grid;
@@ -815,7 +852,7 @@ button.page-back-link {
   background: var(--surface);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
 }
 .discover-seed:hover {
   border-color: var(--border-strong);
@@ -824,7 +861,7 @@ button.page-back-link {
 /* On Discover's recent-activity rail a seed is a toggle that narrows the rail to it. */
 .discover-seed[data-selectable] {
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .discover-seed[data-selectable][aria-pressed='true'] {
@@ -877,7 +914,6 @@ button.page-back-link {
   font-size: var(--type-micro);
   line-height: 1.1;
   color: var(--ink-4);
-  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -910,7 +946,7 @@ button.page-back-link {
   background: var(--surface);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease), background var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
+  transition: border-color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), transform var(--dur-base) var(--ease-move);
 }
 .discover-genre-tile:hover {
   border-color: var(--brand);
@@ -934,7 +970,7 @@ button.page-back-link {
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid rgba(0, 0, 0, 0.4);
-  transition: transform var(--dur-medium) var(--ease);
+  transition: transform var(--dur-medium) var(--ease-move);
 }
 .discover-genre-peek img {
   width: 100%;
@@ -949,7 +985,7 @@ button.page-back-link {
 }
 .discover-genre-name {
   font-size: var(--type-subhead);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-semibold);
   line-height: 1.2;
   color: var(--ink-hi);
 }
@@ -995,13 +1031,9 @@ button.page-back-link {
     scrollbar-width: none;
   }
 }
-/* The sideways strip's chevron (see lib/scrollFades.ts) only belongs to the phone row. */
-@media (min-width: 48em) {
-  .discover-taste-strip .discover-taste-chips::after {
-    display: none;
-  }
-}
 .discover-taste-chip {
+  /* Holds its hidden label, which otherwise stood past the scrolling row and widened a phone's page. */
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1016,21 +1048,8 @@ button.page-back-link {
   font-weight: var(--fw-semibold);
   color: var(--ink-2);
 }
-.discover-taste-chip i {
-  position: relative;
-  display: block;
+.discover-taste-bar {
   width: 34px;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-}
-.discover-taste-chip i::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--w);
-  border-radius: var(--radius-pill);
-  background: var(--brand);
 }
 .discover-taste-chip em {
   font-style: normal;

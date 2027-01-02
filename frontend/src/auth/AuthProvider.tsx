@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable, setUnauthorizedHandler } from '../api/client'
+import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable, checkSession, setAccountHandler, setUnauthorizedHandler } from '../api/client'
 import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '../api/auth'
+import { ACCOUNT_KEYS, noteSignedInUser } from '../lib/pageState'
 import { clearQueueUser } from '../pwa/progressQueue'
+import { clearBootRecords } from '../lib/pwa/serviceWorker'
 
 interface AuthState {
   me: Me | null
@@ -71,10 +73,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const prev = prevHealthScope.current
     prevHealthScope.current = { id: me?.id, isAdmin }
-    // Only drop cached health data when the signed-in user or admin role actually changes,
-    // not on initial mount where AppShellRoutes already has fresh health data.
-    if (prev !== null && (prev.id !== me?.id || prev.isAdmin !== isAdmin)) {
-      qc.removeQueries({ queryKey: ['health'] })
+    // Not when the account first becomes known: nothing of anybody else is cached then, and what asks at once
+    // is already waiting for its answer.
+    if (prev?.id !== undefined && (prev.id !== me?.id || prev.isAdmin !== isAdmin)) {
+      // Reset, not removed: the top bar asks all the time, and would never hear again of a removed query.
+      void qc.resetQueries({ queryKey: ['needs-you'] })
       qc.removeQueries({ queryKey: ['health-workspace'] })
     }
   }, [qc, me?.id, isAdmin])
@@ -85,11 +88,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // An expired session takes the rest of the cache with it, or the next account to sign in on
     // this tab would see the previous one's data until each query refetched.
     setUnauthorizedHandler(() => {
+      clearBootRecords()
       clearQueueUser()
       dropAccountData(qc)
       qc.setQueryData(ME_QUERY_KEY, null)
     })
     return () => setUnauthorizedHandler(null)
+  }, [qc])
+
+  // Signed out, or in as somebody else, in another tab: this one would go on showing the old account and act as
+  // the new one.
+  useEffect(() => {
+    const known = () => qc.getQueryData<Me | null>(ME_QUERY_KEY)
+    setAccountHandler((me) => {
+      if (!known() || known()!.id === me.id) return
+      clearBootRecords()
+      noteSignedInUser(me.id)
+      dropAccountData(qc)
+      qc.setQueryData(ME_QUERY_KEY, me)
+    })
+    const onStorage = (event: StorageEvent) => {
+      if (ACCOUNT_KEYS.includes(event.key) && known()) checkSession()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      setAccountHandler(null)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [qc])
 
   useEffect(() => {

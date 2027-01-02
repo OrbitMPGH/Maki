@@ -42,6 +42,39 @@ public class ArchiveHealthAnalyzerTests : IDisposable
         Assert.Contains(empty.Problems,p=>p.Kind=="empty"); Assert.NotNull(empty.Hash);
         File.Delete(path); Assert.Contains((await ArchiveHealthAnalyzer.AnalyzeAsync(path)).Problems,p=>p.Kind=="missing");
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_password_is_named_as_the_reason_in_a_zip_and_in_a_pdf(bool verify)
+    {
+        var zip = Archive(("1.png", Png()));
+        ComicSourceScannerTests.Lock(zip);
+        Assert.Equal("health.finding.encrypted", Assert.Single((await ArchiveHealthAnalyzer.AnalyzeAsync(zip, verify: verify)).Problems).MessageKey);
+
+        // Owner and user hashes no password was made from, so the empty one is refused.
+        var pdf = Path.Combine(root, "locked.pdf");
+        var hash = string.Concat(Enumerable.Repeat("5A", 32));
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>",
+            $"<< /Filter /Standard /V 1 /R 2 /P -4 /O <{hash}> /U <{hash}> >>"
+        ];
+        var text = "%PDF-1.4\n";
+        var xref = $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n";
+        for (var i = 0; i < objects.Length; i++)
+        {
+            xref += $"{text.Length:D10} 00000 n \n";
+            text += $"{i + 1} 0 obj\n{objects[i]}\nendobj\n";
+        }
+        await File.WriteAllTextAsync(pdf, text + xref +
+            $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R /Encrypt 4 0 R /ID [<0123456789ABCDEF0123456789ABCDEF> <0123456789ABCDEF0123456789ABCDEF>] >>\nstartxref\n{text.Length}\n%%EOF\n");
+        Assert.Equal("health.finding.encrypted", Assert.Single((await ArchiveHealthAnalyzer.AnalyzeAsync(pdf, verify: verify)).Problems).MessageKey);
+
+        var broken = Path.Combine(root, "broken.pdf");
+        await File.WriteAllTextAsync(broken, "broken");
+        Assert.Equal("health.finding.pdfCorrupt", Assert.Single((await ArchiveHealthAnalyzer.AnalyzeAsync(broken, verify: verify)).Problems).MessageKey);
+    }
     [Fact] public async Task Detects_invalid_zip_and_empty_page_catalog()
     {
         var path = Path.Combine(root,"bad.cbz"); await File.WriteAllTextAsync(path,"broken");

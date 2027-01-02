@@ -122,7 +122,7 @@ function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) 
   return (
     <Group align="flex-end" gap="sm" className="cover-pick-row">
       {/* Always mounted, so the chapter field keeps its width when a page arrives. */}
-      <Thumb size="lg" src={thumb} className="cover-pick-thumb" />
+      <Thumb size="lg" width={56} src={thumb} className="cover-pick-thumb" />
       <Select
         className="cover-pick-main"
         size="xs"

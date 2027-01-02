@@ -40,6 +40,13 @@ public static class HardLinks
                     _ => null,
                 };
             }
+
+            // Darwin's struct stat is the same on both: a 16-bit st_nlink after st_dev and st_mode.
+            if (OperatingSystem.IsMacOS())
+            {
+                var buffer = new byte[256];
+                return Darwin.Stat(path, buffer) == 0 ? BitConverter.ToUInt16(buffer, 6) : null;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or DllNotFoundException
                                       or EntryPointNotFoundException)

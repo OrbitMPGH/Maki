@@ -18,6 +18,7 @@ import type { MetadataSearchResult, RootFolder, SeriesDto } from '../../src/api/
 import { DEFAULT_PREFS } from '../../src/pages/reader/prefs'
 import { api, cover, failWith, hoursAgo } from './api'
 import { librarySeries } from './home/fixtures'
+import { bareRequest } from './operations/requests'
 import {
   animeSignals,
   catalogueItem,
@@ -176,6 +177,10 @@ export const discoverHandlers: HttpHandler[] = [
       name: body.name,
       roles: body.role ? [body.role] : ['author', 'artist'],
       workCount: works.length,
+      inLibrary: 2,
+      activeSince: 2009,
+      averageScore: 81,
+      sort: body.sort ?? (body.role === 'studio' ? 'newest' : 'popular'),
       items: works.slice(body.offset ?? 0, (body.offset ?? 0) + (body.limit ?? 60)),
     } satisfies CreatorProfile)
   }),
@@ -287,6 +292,7 @@ const librarySettings: LibrarySettings = {
 }
 
 const pendingRequest = (body: CreateSeriesRequestBody): SeriesRequest => ({
+  ...bareRequest,
   id: 700,
   kind: body.kind,
   status: 'Pending',
@@ -329,6 +335,7 @@ export const discoverPageHandlers: HttpHandler[] = [
   http.get(api('/rootfolder'), () => HttpResponse.json(rootFolders)),
   http.get(api('/settings/library'), () => HttpResponse.json(librarySettings)),
   http.get(api('/upgrade-profiles'), () => HttpResponse.json([])),
+  http.get(api('/requests/asked'), () => HttpResponse.json([])),
   http.get(api('/requests'), () => HttpResponse.json([])),
   http.post(api('/requests'), async ({ request }) =>
     HttpResponse.json(pendingRequest((await request.json()) as CreateSeriesRequestBody)),

@@ -50,6 +50,14 @@ public class RecommendationPoolPagingTests : IDisposable
 
         public Func<int, int?>? FranchiseForIndex { get; set; }
 
+        /// <summary>What the index knows of the filters: an id it does not hold is absent.</summary>
+        public Dictionary<long, bool> Matches { get; } = [];
+
+        public override Task<IReadOnlyDictionary<long, bool>> MatchesAsync(
+            IReadOnlyCollection<long> ids, RecommendationFilters filters, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<long, bool>>(
+                ids.Where(Matches.ContainsKey).ToDictionary(id => id, id => Matches[id]));
+
         public override Task<RankedRecommendationPool> GetSimilarPoolAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
             int limit, int depth, RecommendationFilters? filters = null, double obscurity = 0,
@@ -118,7 +126,18 @@ public class RecommendationPoolPagingTests : IDisposable
         public override Task<IReadOnlyList<MangaBakaRecommendation>> GetRelatedAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
             IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>([]);
+            Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>(Related
+                .Select(id => new MangaBakaRecommendation(
+                    id.ToString(System.Globalization.CultureInfo.InvariantCulture), "Sequel", null, null, null,
+                    SeriesStatus.Completed, 80, null, [], [], false, "Sequel", null))
+                .ToList());
+
+        public List<long> Related { get; } = [];
+        public HashSet<long> PassingInDump { get; } = [];
+
+        public override Task<IReadOnlySet<long>> FilterIdsAsync(
+            IReadOnlyCollection<long> ids, RecommendationFilters filters, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlySet<long>>(ids.Where(PassingInDump.Contains).ToHashSet());
 
         public override Task<IReadOnlySet<long>> GetOwnedEditionIdsAsync(
             IReadOnlyCollection<long> owned, IReadOnlyCollection<long> candidates, CancellationToken ct = default)
@@ -223,6 +242,24 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.Equal("1961", page24.Similar[0].ProviderId);
         Assert.Equal("2000", page24.Similar[^1].ProviderId);
         Assert.Equal([40, 40], store.HydratedBatchSizes);
+    }
+
+    [Fact]
+    public async Task Filters_apply_to_related_titles_too()
+    {
+        var (service, recommender, store) = Create(10);
+        store.Related.AddRange([501, 502, 503, 504]);
+        recommender.Matches[501] = true;
+        recommender.Matches[502] = false;
+        store.PassingInDump.Add(503);
+        var user = new TestCurrentUser(1);
+
+        var all = await service.GetAsync(new RecommendationRequest(SeedIds: [1]), user);
+        var some = await service.GetAsync(
+            new RecommendationRequest(SeedIds: [1], Filters: new RecommendationFilters(Types: ["manhwa"])), user);
+
+        Assert.Equal(["501", "502", "503", "504"], all.Related.Select(r => r.ProviderId).Order());
+        Assert.Equal(["501", "503"], some.Related.Select(r => r.ProviderId).Order());
     }
 
     [Fact]

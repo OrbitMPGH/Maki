@@ -1,6 +1,7 @@
 import '../../styles/discover-weekly.css'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
-import { Button, Menu } from '@mantine/core'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { Button } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -23,23 +24,25 @@ import {
   useDiscoverWeeklyHistory,
   type WeeklyIssue,
   type WeeklyPick,
-  type WeeklyReason,
 } from '../../api/discoverWeekly'
 import type { RecommendationItem } from '../../api/hooks'
 import { useShortlistIds, type ShortlistSource } from '../../api/shortlist'
 import { useAuth } from '../../auth/AuthProvider'
-import { useCoverColour } from '../../lib/coverTint'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { heroCoverUrl, smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { formatDay, formatFixedDecimal, formatWeekRange, parseDay, weekdayName } from '../../format'
 import { useLabel } from '../../i18n-context'
-import { TYPE_LABELS } from '../CatalogueFilters'
+import { TYPE_LABELS } from '../catalogueLabels'
 import { HeroChips } from '../series/HeroChips'
 import { ListError } from '../ui/ListState'
+import { Menu } from '../ui/Menu'
 import { TagChip } from '../ui/TagChip'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
+import { WeeklySwipe } from './WeeklySwipe'
+import { weeklyReasonText } from './weeklyReason'
 
 // ---------------------------------------------------------------- shared week
 
@@ -97,29 +100,6 @@ function useSelectedIssue(enabled: boolean) {
 
 const weeklySource = (week: string): ShortlistSource => ({ savedFrom: 'rail:weekly', savedFromDetail: week })
 
-// ---------------------------------------------------------------- reasons
-
-/** One line saying why, in the reader's language. Never names ranking or seeds. */
-export function useWeeklyReasonText() {
-  const { t } = useLingui()
-  return (reason: WeeklyReason | null): string => {
-    if (!reason) return t`Close to what you read`
-    const { title, term } = reason
-    switch (reason.key) {
-      case 'feel':
-        return title ? t`Feels like ${title}` : t`Close to what you read`
-      case 'coread':
-        return title ? t`Readers who finished ${title} finished this too` : t`Close to what you read`
-      case 'theme':
-        return term && title ? t`${term}, like ${title}` : term ? t`More ${term}` : t`Close to what you read`
-      case 'readers':
-        return title ? t`Readers of ${title} also read this` : t`Read by people with a shelf like yours`
-      default:
-        return t`Close to what you read`
-    }
-  }
-}
-
 // ---------------------------------------------------------------- heading and week menu
 
 function WeeklyHeading({
@@ -143,7 +123,7 @@ function WeeklyHeading({
           <Trans>Discover Weekly</Trans>
         </h2>
         {issue && (
-          <span className="section-header-count tnum" title={formatWeekRange(issue.week, true)}>
+          <span className="section-header-count" title={formatWeekRange(issue.week, true)}>
             {formatWeekRange(issue.week)}
           </span>
         )}
@@ -233,7 +213,7 @@ function WeekMenu({
               onClick={() => onWeek(current ? null : w.week)}
             >
               <span className="weekly-menu-text">
-                <b className="tnum">{formatWeekRange(w.week, true)}</b>
+                <b>{formatWeekRange(w.week, true)}</b>
                 <span>
                   {current ? <Trans>This week</Trans> : <Plural value={w.count} one="# pick" other="# picks" />}
                   {saved > 0 && (
@@ -377,8 +357,8 @@ function PickInfo({
   const label = useLabel()
   const navigate = useNavigate()
   const { can } = useAuth()
-  const reasonText = useWeeklyReasonText()
   const { item } = pick
+  const { title } = item
   const typeLabel = pick.type ? (TYPE_LABELS[pick.type] ? label(TYPE_LABELS[pick.type]) : pick.type) : null
   const synopsis = cleanSynopsis(item.description)
   const author = pick.authors[0]
@@ -387,9 +367,13 @@ function PickInfo({
     <div className="weekly-info">
       <div className="weekly-why">
         <IconIntersect size={16} aria-hidden />
-        <span>{reasonText(pick.reason)}</span>
+        <span>{weeklyReasonText(pick.reason)}</span>
       </div>
-      <h3 className="weekly-title">{item.title}</h3>
+      <h3 className="weekly-title">
+        <button type="button" onClick={onDetails}>
+          {item.title}
+        </button>
+      </h3>
       <div className="weekly-pills">
         {ownedId != null && (
           <span className="series-hero-status" style={{ color: 'var(--ok)', background: 'var(--ok-soft)' }}>
@@ -408,7 +392,7 @@ function PickInfo({
             </span>
           )}
           {chapters ? (
-            <span className="tnum">
+            <span>
               <Plural value={chapters} one="# chapter" other="# chapters" />
             </span>
           ) : null}
@@ -440,15 +424,18 @@ function PickInfo({
             className="weekly-primary"
             leftSection={<IconPlus size={16} />}
             onClick={onDetails}
-            aria-label={can('AddSeries') ? t`Add to library: ${item.title}` : t`Request: ${item.title}`}
+            aria-label={can('AddSeries') ? t`View and add ${title}` : t`Request: ${item.title}`}
           >
-            {can('AddSeries') ? <Trans>Add to library</Trans> : <Trans>Request</Trans>}
+            {can('AddSeries') ? <Trans>View and add</Trans> : <Trans>Request</Trans>}
           </Button>
         )}
-        {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} source={source} inline />}
-        <Button variant="subtle" color="var(--ink-2)" onClick={onDetails}>
-          <Trans>Details</Trans>
-        </Button>
+        {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} cover={item.thumbUrl ?? item.coverUrl} source={source} inline />}
+        {/* For a pick that isn't owned the main button opens them. */}
+        {ownedId != null && (
+          <Button variant="subtle" color="var(--ink-2)" onClick={onDetails}>
+            <Trans>Details</Trans>
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -492,7 +479,11 @@ function Spine({
       onKeyDown={(e) => onKeyDown(e, index)}
       style={thumbHashStyle(item.thumbHash)}
     >
-      {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="weekly-spine-blank">{item.title}</span>}
+      {cover ? (
+        <img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="weekly-spine-blank">{item.title}</span>
+      )}
       {owned ? (
         <span className="weekly-spine-flag" data-owned aria-hidden>
           <IconCheck size={12} />
@@ -510,6 +501,27 @@ function Spine({
   )
 }
 
+/** Up to this width of the section, the picks are covers to swipe. */
+const SWIPE_BELOW = 560
+
+/** Whether the stage is as narrow as a phone. By its own width: the layout editor shrinks the section. */
+function useSwipes(stage: RefObject<HTMLElement | null>): boolean {
+  // The page leaves 20 px on either side of the section, so this is right before anything is measured.
+  const [narrow, setNarrow] = useState(() => window.innerWidth <= SWIPE_BELOW + 40)
+  useLayoutEffect(() => {
+    const el = stage.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      const width = el.offsetWidth
+      // No width: a kept page that is out of sight. At once, or a wrong first guess is on screen for a frame.
+      if (width > 0) flushSync(() => setNarrow(width <= SWIPE_BELOW))
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [stage])
+  return narrow
+}
+
 function WeeklyStage({
   issue,
   seriesIdFor,
@@ -522,13 +534,13 @@ function WeeklyStage({
   onOpen: OpenItem
 }) {
   const { t } = useLingui()
-  const reasonText = useWeeklyReasonText()
   const picks = issue.picks
   const [selection, setSelection] = useState<Record<string, number>>({})
   const sel = Math.min(selection[issue.week] ?? 0, picks.length - 1)
   const pick = picks[sel]
+  const stage = useRef<HTMLDivElement>(null)
+  const swipes = useSwipes(stage)
   const spines = useRef<(HTMLButtonElement | null)[]>([])
-  const tint = useCoverColour(pick ? smallCoverUrl(pick.item.thumbUrl ?? pick.item.coverUrl) ?? pick.item.coverUrl : null)
   const source = useMemo(() => weeklySource(issue.week), [issue.week])
   const select = (i: number) => setSelection((prev) => ({ ...prev, [issue.week]: i }))
   const open = (i: number) => onOpen(picks[i].item, source)
@@ -545,7 +557,23 @@ function WeeklyStage({
   const pickedOn = formatDay(issue.week)
   const picksText = plural(picks.length, { one: '# pick', other: '# picks' })
   return (
-    <div className="weekly-stage" style={tint ? ({ '--weekly-tint': tint } as CSSProperties) : undefined}>
+    <div
+      className="weekly-stage"
+      ref={stage}
+      data-swipe={swipes || undefined}
+    >
+      {swipes ? (
+        <WeeklySwipe
+          key={issue.week}
+          issue={issue}
+          selected={sel}
+          onSelect={select}
+          seriesIdFor={seriesIdFor}
+          shortlisted={shortlisted}
+          source={source}
+          onOpen={open}
+        />
+      ) : (
       <div className="weekly-stage-grid">
         <div className="weekly-shelf-wrap" style={{ '--n': picks.length } as CSSProperties}>
           <div className="weekly-shelf" role="group" aria-label={t`Picks for ${formatWeekRange(issue.week, true)}`}>
@@ -557,7 +585,7 @@ function WeeklyStage({
                 selected={i === sel}
                 owned={seriesIdFor(p.item) != null}
                 saved={shortlisted?.has(Number(p.item.providerId)) ?? false}
-                reason={reasonText(p.reason)}
+                reason={weeklyReasonText(p.reason)}
                 onSelect={select}
                 onOpen={open}
                 onKeyDown={onKeyDown}
@@ -570,10 +598,11 @@ function WeeklyStage({
           <PickInfo key={pick.item.providerId} pick={pick} ownedId={seriesIdFor(pick.item)} source={source} onDetails={() => open(sel)} />
         )}
       </div>
+      )}
       <div className="weekly-foot">
         {issue.isCurrent ? (
           <>
-            <WeekTicks monday={issue.week} />
+            {!swipes && <WeekTicks monday={issue.week} />}
             <span>
               <Trans>New picks every Monday</Trans>
             </span>
@@ -584,7 +613,7 @@ function WeeklyStage({
             <Trans>Picked for you on {pickedOn}</Trans>
           </span>
         )}
-        <span className="weekly-foot-count tnum">
+        <span className="weekly-foot-count">
           {savedCount > 0 ? t`${picksText}, ${savedCount} shortlisted` : picksText}
         </span>
       </div>
@@ -605,7 +634,7 @@ function useWeekFromUrl(setWeek: (week: string | null) => void) {
   }, [linked, params, setParams, setWeek])
 }
 
-/** Discover's Discover Weekly: covers on the left, the chosen pick on the right, the week underneath. */
+/** Discover's Discover Weekly: covers on the left, the chosen pick on the right, the week underneath. A phone swipes. */
 export function DiscoverWeeklySection({
   enabled,
   seriesIdFor,
@@ -645,16 +674,56 @@ function WeeklyFailed({ error, onRetry, retrying }: { error: unknown; onRetry: (
   )
 }
 
+/** An issue of ordinary length, so the empty stage wraps, and so stands, like the one that replaces it. */
+const FILLER_ISSUE: WeeklyIssue = {
+  week: '2024-01-01',
+  currentWeek: '2024-01-01',
+  isCurrent: true,
+  nextRefreshUtc: '2024-01-08T00:00:00Z',
+  state: 'Ready',
+  generatedAtUtc: null,
+  earlierWeek: null,
+  laterWeek: null,
+  picks: Array.from({ length: 5 }, (_, i) => ({
+    position: i,
+    item: {
+      providerId: `filler-${i}`,
+      title: 'nnnnnn nnnnn nnnn nnnnn nnnnnn',
+      coverUrl: null,
+      thumbUrl: null,
+      thumbUrlHiDpi: null,
+      year: 2024,
+      description: 'nnnnnn '.repeat(60),
+      status: 'Ongoing',
+      rating: 80,
+      totalChapters: 100,
+      matchedGenres: [],
+      matchedTags: [],
+      authorMatch: false,
+      relationKind: null,
+      relatedToTitle: null,
+      becauseOfTitle: null,
+    },
+    type: 'manga',
+    authors: ['nnnnnn nnnnnn'],
+    genres: ['nnnnnn', 'nnnnnnn', 'nnnnnnnnnn', 'nnnnnnnn'],
+    reason: { key: 'feel', term: null, title: 'nnnnnn nnnnn nnnnnn', titleId: null },
+  })),
+}
+
+/** The stage itself with its content hidden, so the box has the height of the stage at every width. */
 function WeeklyStageSkeleton() {
   return (
     <section className="weekly" aria-busy>
-      <WeeklyPlainHeading />
-      <div className="weekly-stage weekly-stage-skeleton" aria-hidden />
+      <WeeklyPlainHeading loading />
+      <div className="weekly-stage-skeleton" aria-hidden inert>
+        <WeeklyStage issue={FILLER_ISSUE} seriesIdFor={() => null} shortlisted={null} onOpen={() => {}} />
+      </div>
     </section>
   )
 }
 
-function WeeklyPlainHeading() {
+function WeeklyPlainHeading({ loading }: { loading?: boolean }) {
   return (
     <div className="section-header weekly-heading">
       <span className="section-header-lead">
@@ -664,8 +733,16 @@ function WeeklyPlainHeading() {
         <h2 className="section-header-title">
           <Trans>Discover Weekly</Trans>
         </h2>
+        {/* The date's line on a phone. */}
+        {loading && (
+          <span className="section-header-count" aria-hidden>
+            {'\u00a0'}
+          </span>
+        )}
       </span>
       <span className="section-header-rule" aria-hidden />
+      {/* The week controls' slot, which on a phone is a row of its own. */}
+      {loading && <div className="section-header-end weekly-heading-end weekly-heading-wait" aria-hidden />}
     </div>
   )
 }

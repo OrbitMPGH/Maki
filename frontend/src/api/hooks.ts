@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -7,11 +7,12 @@ import {
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type UseMutationResult,
 } from '@tanstack/react-query'
-import { msg, t } from '@lingui/core/macro'
+import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
-import { ApiError, api, getInitialize, xsrfHeader } from './client'
+import { apiDelete, apiPost, apiPut, apiPutKeepalive, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
+import { ApiError, api, apiUpload, getInitialize } from './client'
 import { STATUS_STALE_MS } from './health'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { useAuth } from '../auth/AuthProvider'
@@ -22,16 +23,18 @@ import type { RequestSummaryDto, SourceReliabilityDto } from './stats'
 import type { IncognitoMode } from '../components/ui/incognito'
 import type { ReadingStatus } from '../components/ui/status'
 import type { ReleaseParsedDto } from './upgrades'
-import type { SeriesQueueChapterDto } from './queuePatch'
+import { QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY, type SeriesQueueChapterDto } from './queuePatch'
+import type { QueueSeriesPageDto } from './queueSeries'
 import { obtainedCount } from '../lib/chapterCounts'
+import { followedAddsNews } from '../lib/followedAdds'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
-import { activeSeries } from '../lib/series'
 import { isProvisional, ratesProvisionally } from '../lib/rating'
 import { askSoFarSync } from '../lib/soFarSyncAsk'
 import type {
   AddSeriesRequest,
   ArchivePreview,
+  SeriesRemovalPreview,
   ArchiveSeriesRequest,
   ArchiveSeriesResponse,
   BulkArchiveSeriesRequest,
@@ -99,46 +102,6 @@ export function useSeries(enabled = true) {
  */
 export function missingCount(s: SeriesDto): number {
   return (s.wantedChapterCount || s.knownChapterCount || 0) - obtainedCount(s)
-}
-
-export interface LibraryStats {
-  total: number
-  monitored: number
-  downloaded: number
-  missing: number
-  inQueue: number
-  /** Null when nothing has ever reported read progress, so the tile can be hidden. */
-  read: number | null
-}
-
-/**
- * Library-wide tallies, derived client-side from the series list every page already holds.
- * Shared by the Library page and the Home dashboard so the two can't quote different numbers:
- * a server-side copy would be a second implementation free to drift.
- */
-export function useLibraryStats(enabled = true): LibraryStats {
-  const { data: series } = useSeries(enabled)
-  return useMemo(() => {
-    const list = activeSeries(series ?? [])
-    let downloaded = 0
-    let missing = 0
-    let monitored = 0
-    let inQueue = 0
-    let read = 0
-    let tracked = false
-    for (const s of list) {
-      downloaded += s.chapterFileCount
-      missing += Math.max(0, missingCount(s))
-      if (s.monitored) monitored++
-      inQueue += s.queuedCount + s.downloadingCount
-      // null means "never tracked" and must not read as zero, see SeriesDto.readChapterCount.
-      if (s.readChapterCount != null) {
-        tracked = true
-        read += s.readChapterCount
-      }
-    }
-    return { total: list.length, monitored, downloaded, missing, inQueue, read: tracked ? read : null }
-  }, [series])
 }
 
 export { useHasLibrary, useLibraryCoverLookup, useSeriesIdLookup } from './seriesLookup'
@@ -218,6 +181,8 @@ export interface RecommendationItem {
   status: string
   rating: number | null
   totalChapters: number | null
+  /** manga, manhwa and so on. Only on the answers of a title search and of a pasted link. */
+  type?: string | null
   matchedGenres: string[]
   matchedTags: string[]
   authorMatch: boolean
@@ -484,6 +449,10 @@ export interface BehaviourSeries {
   value: string
   /** The number behind `value`, for pages that format it themselves. */
   measure: number
+  /** When it was last read. Only `abandoned` and `dropped` carry it. */
+  lastReadAt?: string | null
+  /** Unread chapters on disk, in the same two lists. */
+  chaptersLeft?: number
 }
 
 /**
@@ -493,6 +462,11 @@ export interface BehaviourSeries {
 export interface ReadingBehaviour {
   seriesStarted: number
   seriesFinished: number
+  /** Unfinished and read in the last 30 days. */
+  seriesReading: number
+  /** Unfinished, not read for 30 days, and not marked as dropped: the length of `abandoned`. */
+  seriesQuiet: number
+  /** Finished against finished and stopped. Null under ten of those. */
   finishRate: number | null
   medianStopPoint: number | null
   medianSecondsPerChapter: number | null
@@ -505,7 +479,10 @@ export interface ReadingBehaviour {
   biggestDay: string | null
   savoured: BehaviourSeries[]
   devoured: BehaviourSeries[]
+  /** Every series gone quiet, the most read first. */
   abandoned: BehaviourSeries[]
+  /** Marked as dropped at least a tenth in. `medianStopPoint` is over these and `abandoned`. */
+  dropped?: BehaviourSeries[] | null
   /** Ten buckets of where stalled series stopped, 0-10% through 90-100%. */
   stopPointHistogram: number[]
   generatedAt: string
@@ -793,6 +770,8 @@ export interface DiscoverRail {
    * those rails are not part of.
    */
   seedIds?: number[] | null
+  /** One of `seedIds` that was pressed on the rail, for "Show more" to open on its titles. */
+  openSeed?: number | null
   /** Filters that must remain attached when a personalised rail is expanded. */
   filters?: RecommendationFilters | null
   /**
@@ -863,8 +842,7 @@ export const BROWSE_SORTS: { value: BrowseSort; label: MessageDescriptor }[] = [
   { value: 'oldest', label: msg`Oldest` },
 ]
 
-export const discoverRailsKey = (refreshNonce: number, rail?: string) =>
-  rail ? ['discover-rails', refreshNonce, rail] : ['discover-rails', refreshNonce]
+export const discoverRailsKey = (refreshNonce: number) => ['discover-rails', refreshNonce]
 
 /**
  * Catalogue-browse rails for the Discover tab (independent of the library). Bump `refreshNonce`
@@ -873,13 +851,12 @@ export const discoverRailsKey = (refreshNonce: number, rail?: string) =>
  * Pass `enabled: false` where the local MangaBaka database may be absent, see
  * {@link useRecommendations} for why that matters.
  */
-export function useDiscover(refreshNonce = 0, enabled = true, rail?: string) {
+export function useDiscover(refreshNonce = 0, enabled = true) {
   return useQuery({
-    queryKey: discoverRailsKey(refreshNonce, rail),
+    queryKey: discoverRailsKey(refreshNonce),
     queryFn: () => {
       const params = new URLSearchParams()
       if (refreshNonce > 0) params.set('refresh', 'true')
-      if (rail) params.set('rail', rail)
       const q = params.toString()
       return api<DiscoverRail[]>(`/recommendations/discover${q ? `?${q}` : ''}`)
     },
@@ -888,6 +865,9 @@ export function useDiscover(refreshNonce = 0, enabled = true, rail?: string) {
     retry: false,
   })
 }
+
+/** Under this key `useHomePopular` (api/home.ts) keeps its answer. */
+export const HOME_POPULAR_KEY = ['discover-rails', 0, 'popular', 'unowned']
 
 export const discoverRecentActivityKey = (refreshNonce: number) => ['discover-recent-activity', refreshNonce]
 
@@ -1021,6 +1001,13 @@ export function useDiscoverFeed(request: DiscoverFeedRequest | null, keepPreviou
  */
 export type SearchEngine = 'auto' | 'semantic' | 'title'
 
+/** A specific trope or theme tag inferred from a clause of a description. */
+export interface InferredTrope {
+  tagId: number
+  name: string
+  seriesCount: number
+}
+
 /** A creator the query named, or was recognised as naming. */
 export interface ResolvedCredit {
   name: string
@@ -1035,6 +1022,8 @@ export interface DiscoverSearchRequest {
   filters?: RecommendationFilters
   limit?: number
   engine?: SearchEngine
+  /** Re-read the best matches of a description, which takes seconds. Ask once a quick answer says `canRefine`. */
+  refine?: boolean
 }
 
 /**
@@ -1044,14 +1033,30 @@ export interface DiscoverSearchRequest {
  */
 export type SearchFallback = 'warming' | 'preparing' | 'off' | 'unavailable'
 
+/** What a pasted link turned out to be. `found` and `suggested` come with items, the rest say why there are none. */
+export interface CatalogueLink {
+  status: 'found' | 'suggested' | 'none' | 'restricted' | 'unknownSite' | 'notSeries' | 'sourceOff' | 'failed'
+  /** The source's or tracker's name, or the host of a site no source reads. */
+  site: string
+  title?: string | null
+  names?: string[] | null
+}
+
 export interface DiscoverSearchResponse {
-  /** `semantic` = matched on meaning; `title` = answered by the title index. */
-  mode: 'semantic' | 'title'
+  /**
+   * `semantic` = the query named a title or creator; `describe` = it was read as a description; `title` = title
+   * index; `link` = it was a link, answered without the filters.
+   */
+  mode: 'semantic' | 'title' | 'describe' | 'link'
   items: RecommendationItem[]
   /** The spelling that actually found something, when what was typed found next to nothing. */
   correctedQuery?: string | null
   credits?: ResolvedCredit[] | null
   fallback?: SearchFallback | null
+  tropes?: InferredTrope[] | null
+  excludedTerms?: string[] | null
+  canRefine?: boolean
+  link?: CatalogueLink | null
 }
 
 /**
@@ -1097,14 +1102,18 @@ export function useDiscoverSearch(
       }),
     enabled,
     // Paging raises `limit`; keep the shorter page on screen while the wider one loads, but never
-    // carry results over to a different query.
+    // carry results over to a different query. A refined search keeps the quick answer up, and the last
+    // one across a filter change, since it takes a second or two and a blank grid reads as no matches. A
+    // new rating limit clears it, so nothing the reader just ruled out stays up.
     placeholderData: (previous, previousQuery) => {
       const before = previousQuery?.queryKey[1] as DiscoverSearchRequest | null | undefined
       return before &&
         request &&
         before.query === request.query &&
         before.engine === request.engine &&
-        JSON.stringify(before.filters) === JSON.stringify(request.filters)
+        (request.refine
+          ? JSON.stringify(before.filters?.contentRatings) === JSON.stringify(request.filters?.contentRatings)
+          : JSON.stringify(before.filters) === JSON.stringify(request.filters))
         ? previous
         : undefined
     },
@@ -1116,12 +1125,13 @@ export function useDiscoverSearch(
   })
 }
 
-/** One creator, artist or studio and the works credited to them. */
+/** One creator, artist or publisher and the works credited to them. */
 export interface CreatorRequest {
   name: string
   /** `author`, `artist`, `studio`, or omitted for any. */
   role?: string | null
   filters?: RecommendationFilters
+  /** Left out, the server picks: newest first for a publisher, most popular for a person. */
   sort?: BrowseSort
   offset?: number
   limit?: number
@@ -1130,8 +1140,14 @@ export interface CreatorRequest {
 export interface CreatorProfile {
   name: string
   roles: string[]
-  /** Everything credited to them, before filters and paging. */
+  /** Everything credited to them, before filters and paging. The three figures cover the same works. */
   workCount: number
+  inLibrary: number
+  activeSince: number | null
+  /** Out of 100. */
+  averageScore: number | null
+  /** The order `items` came in. */
+  sort: BrowseSort
   items: RecommendationItem[]
 }
 
@@ -1189,11 +1205,26 @@ export interface HomeReadingItem {
   coverAccent: string | null
   /** The series' content rating, so the card can hide mature pages. */
   contentRating?: string | null
+  /** When the chapter first came into the library; null when unknown (relinked or downloaded again). */
+  arrivedAt?: string | null
+  /** The read chapter before this one, while its file is still there to reread. */
+  previousChapterId?: number | null
+  previousChapterLabel?: string | null
 }
 
 export interface HomeReadingResponse {
   /** Most recently read first, whether part-way through a chapter (`page` > 0) or between two. */
   continueReading: HomeReadingItem[]
+  /** What "Catch up" could play. Null when there is nothing. */
+  catchUp?: HomeCatchUp | null
+}
+
+export interface HomeCatchUp {
+  series: number
+  /** Chapters that came since the reader was up to date. */
+  newChapters: number
+  /** How long those take at the reader's pace. */
+  newSeconds: number | null
 }
 
 /** A series that recently gained chapter files it still has unread. */
@@ -1222,8 +1253,10 @@ export const homeReadingKey = (limit: number) => ['home', 'reading', limit]
  * `refetchOnMount: 'always'` because reader position writes are fire-and-forget and invalidate
  * nothing; without it, coming back from `/read/:id` shows the resume page the list was built with
  * rather than where you actually stopped.
+ *
+ * `aside` is for a reader that is not the page itself: no message when it fails, and no page waits for it.
  */
-export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
+export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true, aside = false) {
   return useQuery({
     queryKey: homeReadingKey(limit),
     queryFn: () => api<HomeReadingResponse>(`/home/reading?limit=${limit}`),
@@ -1231,7 +1264,7 @@ export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
     staleTime: 30_000,
     // Refetch on return from the reader without duplicating a bundle fetch that just landed.
     refetchOnMount: (query) => Date.now() - query.state.dataUpdatedAt > 2000,
-    meta: { transitionCritical: true },
+    meta: aside ? { silent: true } : { transitionCritical: true },
   })
 }
 
@@ -1249,7 +1282,7 @@ export function useHideHomeReading() {
       if (!hidden) return
       await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
       queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
-        data && { continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
+        data && { ...data, continueReading: data.continueReading.filter((i) => i.seriesId !== seriesId) },
       )
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['home', 'reading'] }),
@@ -1291,7 +1324,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionKey, MessageDescriptor> = {
   fromanime: msg`Continue from the anime`,
   following: msg`New from creators you follow`,
   recommended: msg`You might like`,
-  popular: msg`Currently popular`,
+  popular: msg`Popular and not on your shelf`,
 }
 
 /** Sections that can lead with a hero, and whether they do by default. Mirrors the server. */
@@ -1380,6 +1413,15 @@ export interface SeriesSections {
   similar: boolean
 }
 
+/** How this person likes the chapter list of every series drawn. */
+export interface ChapterView {
+  /** Volumes with every chapter read or watched start as one line. */
+  foldFinished: boolean
+  /** Leaves out chapters with Wanted off that have no file. */
+  hideUnwanted: boolean
+  showAs: 'list' | 'shelf'
+}
+
 export interface UiSettings {
   startPage: 'home' | 'library' | 'discover'
   homeLayout: HomeLayout
@@ -1403,6 +1445,8 @@ export interface UiSettings {
   cardProgress?: 'auto' | 'downloads' | 'reading' | null
   /** Read-only: what "auto" resolves to for this user, from their use of Maki's own reader. */
   cardProgressAuto?: 'downloads' | 'reading' | null
+  /** Leaving it out of a save keeps the stored one. */
+  chapterView?: ChapterView | null
 }
 
 export const UI_SETTINGS_KEY = ['settings', 'ui']
@@ -1412,44 +1456,70 @@ export function useUiSettings() {
   return useApiQuery<UiSettings>(UI_SETTINGS_KEY, '/settings/ui', { staleTime: 5 * 60 * 1000 })
 }
 
-/**
- * Optimistic so consecutive patches compose: two saves fired before the first response lands must
- * not have the second one revert the first. `settings` is merged over whatever is in the cache at
- * mutate time (not a render-captured snapshot), and rolled back on error.
- */
-export function useSaveUiSettings() {
-  const queryClient = useQueryClient()
-  const key = ['settings', 'ui']
-  return useMutation({
-    mutationFn: (settings: UiSettings) => apiPut<UiSettings>('/settings/ui', settings),
-    onMutate: async (settings) => {
-      await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<UiSettings>(key)
-      queryClient.setQueryData<UiSettings>(key, (old) => (old ? { ...old, ...settings } : settings))
-      return { previous }
-    },
-    onError: (_err, _settings, context) => {
-      if (context) queryClient.setQueryData(key, context.previous)
-    },
-    onSuccess: (saved, _settings, context) => {
-      queryClient.setQueryData(key, saved)
-      // Titles are resolved server-side, so a language change only shows up on the next fetch.
-      // Only then: reloading the whole library on every layout save is a lot of work for nothing.
-      if (saved.titleLanguage !== context?.previous?.titleLanguage) {
-        void queryClient.invalidateQueries({ queryKey: ['series'] })
-      }
-    },
+/** A change to the UI settings. The nested records take only the fields that changed. */
+export type UiSettingsPatch = Partial<Omit<UiSettings, 'homeLayout' | 'seriesSections' | 'chapterView'>> & {
+  homeLayout?: Partial<HomeLayout>
+  seriesSections?: Partial<SeriesSections>
+  chapterView?: Partial<ChapterView> | null
+}
+
+const UI_SETTINGS_PATH = '/settings/ui'
+
+const CHAPTER_VIEW: ChapterView = { foldFinished: false, hideUnwanted: false, showAs: 'list' }
+
+const mergeUiSettings = (current: UiSettings, patch: UiSettingsPatch): UiSettings => ({
+  ...current,
+  ...patch,
+  homeLayout: { ...current.homeLayout, ...patch.homeLayout },
+  seriesSections: { ...current.seriesSections, ...patch.seriesSections },
+  chapterView: { ...CHAPTER_VIEW, ...current.chapterView, ...patch.chapterView },
+})
+
+/** For a record some of whose fields save at once while others wait for the card's Save. */
+export interface RecordSaveOptions {
+  /** The change shows before the server has answered. Leave it off for a form, whose fields would read as saved too early. */
+  atOnce?: boolean
+  /** The caller says itself why it was not saved, so there is no toast. */
+  silent?: boolean
+}
+
+/** Callers pass only what they change. `silent` is for a row that says itself why it was not saved. */
+export function useSaveUiSettings({ silent = false }: { silent?: boolean } = {}) {
+  const save = useSaveSettingsRecord<UiSettings>(UI_SETTINGS_KEY, UI_SETTINGS_PATH, undefined, {
+    optimistic: true,
+    merge: mergeUiSettings,
+    meta: { silent },
   })
+  return save as UseMutationResult<UiSettings, Error, UiSettingsPatch, unknown>
+}
+
+/** The chapter list's own part of the UI settings, and how to change it. `known` once the server has answered. */
+export function useChapterView() {
+  const { data } = useUiSettings()
+  const { mutate } = useSaveUiSettings()
+  const setView = useCallback((chapterView: Partial<ChapterView>) => mutate({ chapterView }), [mutate])
+  return { view: data?.chapterView ?? CHAPTER_VIEW, known: data !== undefined, setView }
+}
+
+/** Titles are resolved server-side, so a new title language only shows up on the next fetch of the library. */
+export function useSaveTitleLanguage() {
+  const queryClient = useQueryClient()
+  const { mutateAsync } = useSaveUiSettings({ silent: true })
+  return async (titleLanguage: string) => {
+    await mutateAsync({ titleLanguage })
+    void queryClient.invalidateQueries({ queryKey: ['series'] })
+  }
 }
 
 /** Saves one page's section layout, and nothing else, in a single request. */
 export function useSavePageLayout() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ page, sections }: { page: 'home' | 'discover'; sections: PageSection[] }) => {
-      const ui = queryClient.getQueryData<UiSettings>(['settings', 'ui'])
-      if (!ui) throw new Error(t`Settings not loaded`)
-      // `cardProgress: null` keeps the stored choice, so a tab with an older copy cannot undo it.
+    // In line with the settings cards, which save the same record.
+    scope: { id: UI_SETTINGS_PATH },
+    mutationFn: async ({ page, sections }: { page: 'home' | 'discover'; sections: PageSection[] }) => {
+      const ui = await api<UiSettings>(UI_SETTINGS_PATH)
+      // Null keeps the stored choice, so a tab with an older copy cannot undo it.
       const next: UiSettings =
         page === 'home'
           ? {
@@ -1457,11 +1527,27 @@ export function useSavePageLayout() {
               homeLayout: { ...ui.homeLayout, sections: sections as HomeSection[] },
               discoverLayout: null,
               cardProgress: null,
+              chapterView: null,
             }
-          : { ...ui, discoverLayout: { sections: sections as PageSection<DiscoverSectionKey>[] }, cardProgress: null }
-      return apiPut<UiSettings>('/settings/ui', next)
+          : {
+              ...ui,
+              discoverLayout: { sections: sections as PageSection<DiscoverSectionKey>[] },
+              cardProgress: null,
+              chapterView: null,
+            }
+      return apiPut<UiSettings>(UI_SETTINGS_PATH, next)
     },
-    onSuccess: (saved) => queryClient.setQueryData(['settings', 'ui'], saved),
+    // Only the layouts: a card's save waiting behind this one already shows its value in the cache.
+    onSuccess: (saved) =>
+      queryClient.setQueryData<UiSettings>(UI_SETTINGS_KEY, (old) =>
+        old
+          ? {
+              ...old,
+              homeLayout: { ...old.homeLayout, sections: saved.homeLayout.sections },
+              discoverLayout: saved.discoverLayout,
+            }
+          : saved,
+      ),
   })
 }
 
@@ -1864,11 +1950,10 @@ export function useRecommendationDetail(id: string | null, inlineError = false, 
   })
 }
 
-/** Reviews for a series, fetched lazily when the card or drawer opens. */
-export function useSeriesReviews(ids: ReviewIds, enabled = true) {
+function seriesReviewsQueryOptions(ids: ReviewIds) {
   const { malId, aniListId, kitsuId } = ids
-  return useQuery({
-    queryKey: ['series-reviews', malId, aniListId, kitsuId],
+  return {
+    queryKey: ['series-reviews', malId, aniListId, kitsuId] as const,
     queryFn: () => {
       const query = new URLSearchParams()
       if (malId != null) query.set('malId', String(malId))
@@ -1876,8 +1961,21 @@ export function useSeriesReviews(ids: ReviewIds, enabled = true) {
       if (kitsuId != null) query.set('kitsuId', String(kitsuId))
       return api<SeriesReviews>(`/recommendations/reviews?${query}`)
     },
-    enabled: enabled && hasReviewIds(ids),
     staleTime: 30 * 60 * 1000,
+  }
+}
+
+/** Warms the reviews query in parallel with loading the lazy modal chunk. */
+export function prefetchSeriesReviews(queryClient: ReturnType<typeof useQueryClient>, ids: ReviewIds) {
+  if (!hasReviewIds(ids)) return
+  void queryClient.prefetchQuery(seriesReviewsQueryOptions(ids))
+}
+
+/** Reviews for a series, fetched lazily when the card or drawer opens. */
+export function useSeriesReviews(ids: ReviewIds, enabled = true) {
+  return useQuery({
+    ...seriesReviewsQueryOptions(ids),
+    enabled: enabled && hasReviewIds(ids),
     retry: false,
   })
 }
@@ -1976,18 +2074,35 @@ export function useAddSeries() {
   })
 }
 
+/** Removes a series. Resolves to how many of its files could not be deleted. */
+export async function deleteSeriesRequest(
+  id: number,
+  deleteFiles: boolean,
+  permanent = false,
+  /** Has the server refuse once a chapter file has landed. */
+  onlyWithoutFiles = false,
+): Promise<number> {
+  const answer = await apiDelete<{ failedFiles: number } | undefined>(
+    `/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}${onlyWithoutFiles ? '&onlyWithoutFiles=true' : ''}`,
+  )
+  followedAddsNews.removed(id)
+  return answer?.failedFiles ?? 0
+}
+
+/** Drops a removed series from what is on screen, and refetches the rest. */
+export function seriesRemoved(queryClient: QueryClient, id: number): void {
+  // The series page navigates to the Library right after this, before the refetch lands. A stale
+  // card there would still be on screen and the poster would fly back into it.
+  queryClient.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id))
+  invalidateKeys(queryClient, ['series', 'recycle-bin', ...affectedKeys])
+}
+
 export function useDeleteSeries() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, deleteFiles, permanent = false }: { id: number; deleteFiles: boolean; permanent?: boolean }) =>
-      apiDelete<void>(`/series/${id}?deleteFiles=${deleteFiles}&permanent=${permanent}`),
-    onSuccess: (_, { id }) => {
-      // The series page navigates to the Library right after this, before the refetch lands. A stale
-      // card there would still be on screen and the poster would fly back into it.
-      queryClient.setQueryData<SeriesDto[]>(['series'], (list) => list?.filter((s) => s.id !== id))
-      invalidateKeys(queryClient, ['series', 'recycle-bin'])
-      for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
-    },
+      deleteSeriesRequest(id, deleteFiles, permanent),
+    onSuccess: (_, { id }) => seriesRemoved(queryClient, id),
   })
 }
 
@@ -2000,11 +2115,27 @@ function invalidateArchiveQueries(queryClient: ReturnType<typeof useQueryClient>
   for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
 }
 
+/**
+ * What removing these series takes, added up over all of them, for the dialog that asks first. A failure
+ * stays quiet, since the dialog reads without the numbers. Null asks nothing.
+ */
+export function useSeriesRemovalPreview(seriesIds: number[] | null) {
+  return useQuery({
+    queryKey: ['series-removal-preview', seriesIds],
+    queryFn: () => apiPost<SeriesRemovalPreview>('/series/removal-preview', { seriesIds }),
+    enabled: seriesIds !== null,
+    staleTime: 0,
+    gcTime: 0,
+    meta: { silent: true },
+  })
+}
+
 /** The archive and restore dialogs' figures. Fetched only while a dialog is open: the size stats every file. */
 export function useArchivePreview(id: number | null, enabled = true) {
   return useApiQuery<ArchivePreview>(['archive-preview', id], `/series/${id}/archive-preview`, {
     enabled: enabled && id !== null,
     staleTime: 0,
+    meta: { silent: true },
   })
 }
 
@@ -2026,9 +2157,11 @@ export function useBulkArchiveSeries() {
   })
 }
 
-export function useRestoreSeries() {
+/** `silent` for a caller that shows the failure itself. */
+export function useRestoreSeries({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: ({ id, redownloadRemoved = false }: { id: number } & Partial<RestoreSeriesRequest>) =>
       apiPost<RestoreSeriesResponse>(`/series/${id}/restore`, { redownloadRemoved }),
     onSuccess: (_, { id }) => invalidateArchiveQueries(queryClient, [id]),
@@ -2106,19 +2239,6 @@ export function useSeriesScrobble(seriesId: number) {
   return useApiQuery<SeriesScrobbleDto>(seriesScrobbleKey(seriesId), `/series/${seriesId}/scrobble`)
 }
 
-export const seriesRelatedKey = (seriesId: number) => ['series-related', seriesId]
-
-/**
- * MangaBaka relations of this series (sequels/prequels/spin-offs/side stories/main story) not
- * already in the library. Empty (never an error) when the series has no MangaBaka id or the
- * local dump isn't available; a supplementary "Related" rail, not a core feature.
- */
-export function useSeriesRelated(seriesId: number, enabled = true) {
-  return useApiQuery<RecommendationItem[]>(seriesRelatedKey(seriesId), `/series/${seriesId}/related`, {
-    enabled,
-  })
-}
-
 export const seriesSimilarKey = (seriesId: number) => ['series-similar', seriesId]
 
 /**
@@ -2135,10 +2255,11 @@ export function useSeriesSimilar(seriesId: number, enabled = true) {
   })
 }
 
-export function useRefreshSeries() {
+export function useRefreshSeries({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (seriesId: number) => apiPost<{ newChapters: number }>(`/series/${seriesId}/refresh`),
     {
+      meta: { silent },
       invalidates: (_data, seriesId) => [
         ['chapters', seriesId],
         ['sourcemappings', seriesId],
@@ -2235,6 +2356,18 @@ export interface RelinkPlan {
   supersededCount: number
   supersededBytes: number
   unrecognized: number
+  /** Why there is no plan. Everything else is empty then, and nothing can be applied. */
+  problem?: RelinkProblem | null
+  /** Folders the series has files in on record, where none is left while other folders answered. */
+  emptyFolders?: string[]
+}
+
+export type RelinkProblemReason = 'libraryOffline' | 'folderGone' | 'outsideLibrary' | 'unreadable' | 'noComics'
+
+export interface RelinkProblem {
+  reason: RelinkProblemReason
+  /** Null when only an admin may know the path. */
+  folder: string | null
 }
 
 export interface RelinkResult {
@@ -2268,6 +2401,8 @@ export function useApplyRelink(seriesId: number) {
       invalidateKeys(queryClient, [['chapters', seriesId], ['series-files', seriesId], 'series'])
       void queryClient.removeQueries({ queryKey: ['relink-plan', seriesId] })
     },
+    // The folder changed under the plan, so the window shows how it stands now.
+    onError: () => invalidateKeys(queryClient, [['relink-plan', seriesId]]),
   })
 }
 
@@ -2426,11 +2561,11 @@ export function useClearDelisted() {
 }
 
 /** Queues a hand-picked set of chapters, ignoring their wanted flag, see ChapterController. */
-export function useDownloadChapters() {
+export function useDownloadChapters({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (chapterIds: number[]) =>
       apiPost<{ queued: number; error: string | null }>('/chapter/download', { chapterIds }),
-    { invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
+    { meta: { silent }, invalidates: ['chapters', 'queue', 'queue-summary', 'series'] },
   )
 }
 
@@ -2576,7 +2711,7 @@ function isQueueIdle(summary: QueueSummaryDto): boolean {
  * poll and a busy one polls slowly for what sends no event (bulk removes); everyone else polls at
  * 10 s while busy and 60 s while idle.
  */
-function useQueuePollInterval(enabled: boolean): number | false {
+export function useQueuePollInterval(enabled: boolean): number | false {
   const { live } = useQueuePushed()
   // Only the answer, not the counts: those change with every download anywhere, and each change would
   // render the whole page that asks.
@@ -2696,7 +2831,7 @@ export function useGroupedQueueHistory(
 export function useRetryQueueItem() {
   return useApiMutation(
     (id: number) => apiPost<void>(`/queue/${id}/retry`),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -2730,6 +2865,7 @@ export function useSettleImport() {
         'queue',
         'queue-summary',
         'queue-history',
+        'needs-you',
         'series',
         'chapters',
         'series-files',
@@ -2770,6 +2906,30 @@ export function useRemoveQueueItem() {
         predicate: isQueueList,
       })
       let removedItem: QueueItemDto | undefined
+      const putBack: (() => void)[] = []
+      const insert = (rows: QueueItemDto[], row: QueueItemDto, index: number) =>
+        rows.some((q) => q.id === row.id) ? rows : [...rows.slice(0, index), row, ...rows.slice(index)]
+      for (const [key, rows] of queryClient.getQueriesData<QueueItemDto[]>({ queryKey: QUEUE_WAITING_KEY })) {
+        const index = rows?.findIndex((q) => q.id === id) ?? -1
+        if (index === -1) continue
+        const row = rows![index]
+        removedItem = row
+        putBack.push(() => queryClient.setQueryData<QueueItemDto[]>(key, (now) => now && insert(now, row, index)))
+        queryClient.setQueryData(key, rows!.filter((q) => q.id !== id))
+      }
+      queryClient.setQueryData<QueueSeriesPageDto>(QUEUE_BY_SERIES_KEY, (old) => {
+        const index = old?.running.findIndex((q) => q.id === id) ?? -1
+        if (!old || index === -1) return old
+        const row = old.running[index]
+        removedItem = row
+        putBack.push(() =>
+          queryClient.setQueryData<QueueSeriesPageDto>(
+            QUEUE_BY_SERIES_KEY,
+            (now) => now && { ...now, running: insert(now.running, row, index) },
+          ),
+        )
+        return { ...old, running: old.running.filter((q) => q.id !== id) }
+      })
       const removedFrom: Array<{ key: readonly unknown[]; index: number; item: QueueItemDto }> = []
       for (const [key, data] of queueSnapshots) {
         if (!data || !Array.isArray(data.items)) continue
@@ -2800,12 +2960,13 @@ export function useRemoveQueueItem() {
           return { ...curr, [summaryField]: Math.max(0, curr[summaryField] - 1) }
         })
       }
-      return { removedFrom, summaryField }
+      return { removedFrom, putBack, summaryField }
     },
     onError: (_err, { id }, context) => {
       pendingQueueRemovals.delete(id)
       if (!context) return
       // Targeted rollback: restore only this item without clobbering concurrent SignalR updates to other rows.
+      for (const restore of context.putBack) restore()
       for (const { key, index, item } of context.removedFrom) {
         queryClient.setQueryData<QueueHistoryDto>(key, (curr) => {
           if (!curr || !Array.isArray(curr.items)) return curr
@@ -2830,7 +2991,7 @@ export function useRemoveQueueItem() {
       pendingQueueRemovals.delete(id)
       activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
       if (activeQueueRemovals > 0) return
-      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed', 'needs-you'])
     },
   })
 }
@@ -2846,7 +3007,7 @@ export function useRestoreQueueItem() {
     // The Undo shows its own failure.
     meta: { silent: true },
     onSettled: () => {
-      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed'])
+      invalidateKeys(queryClient, ['queue', 'queue-summary', 'queue-failed', 'needs-you'])
     },
   })
 }
@@ -2859,17 +3020,18 @@ export function useFailedQueueGroups(enabled = true) {
   })
 }
 
-export function useRetryFailedQueue() {
+export function useRetryFailedQueue({ silent = false }: { silent?: boolean } = {}) {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/retry-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { meta: { silent }, invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
-export function useRemoveFailedQueue() {
+/** `onError` words every failure itself. It belongs to the hook, so it still runs when the page that asked has gone. */
+export function useRemoveFailedQueue(onError: (error: Error) => void) {
   return useApiMutation(
     (filter: QueueFailedAction) => apiPost<{ affected: number }>('/queue/remove-failed', filter),
-    { invalidates: ['queue', 'queue-summary', 'queue-failed'] },
+    { meta: { silent: true }, onError, invalidates: ['queue', 'queue-summary', 'queue-failed', 'needs-you'] },
   )
 }
 
@@ -2889,21 +3051,29 @@ export function useQueuePause() {
   })
 }
 
-export function usePauseQueue() {
+/** Activity's rows say what holds them, and how long the rest takes. */
+function pauseChanged(queryClient: QueryClient, pause: QueuePauseDto) {
+  queryClient.setQueryData(QUEUE_PAUSE_KEY, pause)
+  invalidateKeys(queryClient, [QUEUE_BY_SERIES_KEY, 'queue-eta'])
+}
+
+export function usePauseQueue({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (request: QueuePauseRequest) => apiPut<QueuePauseDto>('/queue/pause', request),
-    onSuccess: (pause) => queryClient.setQueryData(['queue-pause'], pause),
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
 /** Lifts the pause on one source, or the global one when no source is given. */
-export function useResumeQueue() {
+export function useResumeQueue({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (source?: string) =>
       apiDelete<QueuePauseDto>(`/queue/pause${source ? `?source=${encodeURIComponent(source)}` : ''}`),
-    onSuccess: (pause) => queryClient.setQueryData(['queue-pause'], pause),
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
@@ -2913,10 +3083,7 @@ export function usePauseSeriesQueue() {
   return useMutation({
     mutationFn: ({ seriesId, resumeAt }: { seriesId: number; resumeAt?: string }) =>
       apiPut<QueuePauseDto>('/queue/pause/series', { seriesId, resumeAt }),
-    onSuccess: (pause) => {
-      queryClient.setQueryData(['queue-pause'], pause)
-      void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
-    },
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
@@ -2924,10 +3091,7 @@ export function useResumeSeriesQueue() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (seriesId: number) => apiDelete<QueuePauseDto>(`/queue/pause/series/${seriesId}`),
-    onSuccess: (pause) => {
-      queryClient.setQueryData(['queue-pause'], pause)
-      void queryClient.invalidateQueries({ queryKey: ['queue-eta'] })
-    },
+    onSuccess: (pause) => pauseChanged(queryClient, pause),
   })
 }
 
@@ -2948,39 +3112,8 @@ export function useQueueEta(enabled = true) {
 export function useClearQueue() {
   return useApiMutation(
     () => apiDelete<{ cleared: number }>('/queue'),
-    { invalidates: ['queue', 'queue-summary', 'queue-history'] },
+    { invalidates: ['queue', 'queue-summary', 'queue-history', 'needs-you'] },
   )
-}
-
-/** Sets the active queue's dispatch order, applied optimistically against every cached queue page. */
-export function useReorderQueue() {
-  const queryClient = useQueryClient()
-  // Queue list pages are keyed ['queue', page, pageSize]; this predicate keeps the reorder off
-  // the per-series ['queue', 'series', id] lists. The import plan, ['import-plan', id], sits outside
-  // the ['queue'] prefix and has no `items`.
-  const isQueuePage = (q: { queryKey: readonly unknown[] }) => typeof q.queryKey[1] === 'number'
-  return useMutation({
-    // `movedId` is the row the person moved; it takes the claim class of its new neighbour.
-    mutationFn: ({ orderedIds, movedId }: { orderedIds: number[]; movedId?: number }) =>
-      apiPut<void>('/queue/reorder', { orderedIds, movedId }),
-    onMutate: async ({ orderedIds }) => {
-      await queryClient.cancelQueries({ queryKey: ['queue'] })
-      const previous = queryClient.getQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: isQueuePage })
-      const rank = new Map(orderedIds.map((id, index) => [id, index]))
-      queryClient.setQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: isQueuePage }, (data) => {
-        if (!data || !Array.isArray(data.items)) return data
-        const items = [...data.items].sort(
-          (a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0),
-        )
-        return { ...data, items }
-      })
-      return { previous }
-    },
-    onError: (_err, _orderedIds, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['queue'] }),
-  })
 }
 
 export const sourceMappingsKey = (seriesId: number) => ['sourcemappings', seriesId]
@@ -3067,16 +3200,14 @@ export function useReadFileCleanupSettings() {
   return useApiQuery<ReadFileCleanupSettings>(['settings', 'readcleanup'], '/settings/readcleanup')
 }
 
-export function useSaveReadFileCleanupSettings() {
+export function useSaveReadFileCleanupSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: ReadFileCleanupSettings) =>
-      apiPut<ReadFileCleanupSettings>('/settings/readcleanup', body),
-    ...optimisticMerge(queryClient, ['settings', 'readcleanup'], (body: ReadFileCleanupSettings) => body),
-    onSuccess: () => {
-      invalidateKeys(queryClient, [['settings', 'readcleanup'], 'series', 'chapters'])
-    },
-  })
+  return useSaveSettingsRecord<ReadFileCleanupSettings>(
+    ['settings', 'readcleanup'],
+    '/settings/readcleanup',
+    () => invalidateKeys(queryClient, ['series', 'chapters']),
+    { optimistic: atOnce, meta: { silent } },
+  )
 }
 
 export function useSetUpgradeProfile() {
@@ -3162,6 +3293,10 @@ export function readingStatusVersion(seriesId: number): number {
   return readingStatusVersions.get(seriesId) ?? 0
 }
 
+export function bumpReadingStatusVersion(seriesId: number): void {
+  readingStatusVersions.set(seriesId, readingStatusVersion(seriesId) + 1)
+}
+
 export function useSetReadingStatus() {
   const queryClient = useQueryClient()
   const series = optimisticSeries<{ seriesId: number; status: ReadingStatus }, SeriesDto>(queryClient, ({ status }) => ({
@@ -3184,6 +3319,7 @@ export function useSetReadingStatus() {
           if (index < 0) continue
           removedHomeReading.push({ key, item: data.continueReading[index], index })
           queryClient.setQueryData<HomeReadingResponse>(key, {
+            ...data,
             continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId),
           })
         }
@@ -3198,7 +3334,7 @@ export function useSetReadingStatus() {
             if (!cur || cur.continueReading.some((i) => i.seriesId === item.seriesId)) return cur
             const next = [...cur.continueReading]
             next.splice(Math.min(index, next.length), 0, item)
-            return { continueReading: next }
+            return { ...cur, continueReading: next }
           })
         }
       }
@@ -3271,7 +3407,7 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
   return useMutation({
     meta: { silent },
     mutationFn: ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
-      apiPut<SetRatingResult>(`/series/${seriesId}/rating`, { rating }),
+      apiPutKeepalive<SetRatingResult>(`/series/${seriesId}/rating`, { rating }),
     ...optimisticSeries<{ seriesId: number; rating: number | null }, SeriesDto>(queryClient, ({ rating }) => ({
       rating,
       ...(rating !== null ? { provisionalRating: null } : {}),
@@ -3288,9 +3424,11 @@ function useRatingMutation<V extends { seriesId: number }>(
   mutationFn: (vars: V) => Promise<SetRatingResult>,
   after?: (data: SetRatingResult, vars: V) => void,
   toPatch?: (vars: V) => Partial<SeriesDto>,
+  silent = false,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn,
     ...(toPatch ? optimisticSeries<V, SeriesDto>(queryClient, toPatch) : {}),
     onSuccess: (data, vars) => {
@@ -3364,12 +3502,9 @@ export function useRatingPromptsSettings() {
 }
 
 export function useSaveRatingPromptsSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (settings: RatingPromptsSettings) =>
-      apiPut<RatingPromptsSettings>('/settings/rating-prompts', settings),
-    ...optimisticMerge(queryClient, ['settings', 'rating-prompts'], (settings: RatingPromptsSettings) => settings, { seededBySave: true }),
-    onSuccess: (saved) => queryClient.setQueryData(['settings', 'rating-prompts'], saved),
+  return useSaveSettingsRecord<RatingPromptsSettings>(['settings', 'rating-prompts'], '/settings/rating-prompts', undefined, {
+    optimistic: true,
+    meta: { silent: true },
   })
 }
 
@@ -3384,25 +3519,23 @@ export function useReadingStatusSettings() {
   return useApiQuery<ReadingStatusSettings>(['settings', 'reading-status'], '/settings/reading-status')
 }
 
-export function useSaveReadingStatusSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (settings: ReadingStatusSettings) =>
-      apiPut<ReadingStatusSettings>('/settings/reading-status', settings),
-    ...optimisticMerge(queryClient, ['settings', 'reading-status'], (settings: ReadingStatusSettings) => settings, { seededBySave: true }),
-    onSuccess: (saved) => queryClient.setQueryData(['settings', 'reading-status'], saved),
+export function useSaveReadingStatusSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
+  return useSaveSettingsRecord<ReadingStatusSettings>(['settings', 'reading-status'], '/settings/reading-status', undefined, {
+    optimistic: atOnce,
+    meta: { silent },
   })
 }
 
 /** A "so far" score: never pushed to a tracker, and ignored by the server while a final rating exists. */
-export function useSetProvisionalRating() {
+export function useSetProvisionalRating({ silent = false }: { silent?: boolean } = {}) {
   return useRatingMutation(
     ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
-      apiPut<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
+      apiPutKeepalive<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
     (data, { seriesId }) => {
       if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId })
     },
     ({ rating }) => ({ provisionalRating: rating }),
+    silent,
   )
 }
 
@@ -3427,9 +3560,12 @@ export function useFinalizeRating() {
  * The one way a star control rates a series. Part-read with no final rating sets a "so far" score;
  * anything else sets the rating. Clearing clears whichever score is showing.
  */
-export function useRateSeries() {
-  const final = useSetRating()
-  const provisional = useSetProvisionalRating()
+export function useRateSeries({ silent = false }: { silent?: boolean } = {}) {
+  const final = useSetRating({ silent })
+  const provisional = useSetProvisionalRating({ silent })
+  // Undo says itself what went wrong, on its own message.
+  const finalBack = useSetRating({ silent: true })
+  const provisionalBack = useSetProvisionalRating({ silent: true })
   // What each endpoint last saved per series, so Undo after two quick picks goes back one step
   // rather than to the score the page loaded with.
   const saved = useRef(new Map<string, number | null>())
@@ -3441,28 +3577,33 @@ export function useRateSeries() {
       /**
        * `undo` puts back the score this replaced, through the same endpoint. It is null when that
        * score cannot come back: a final rating clears the "so far" one, and a finished series
-       * refuses a new "so far" score.
+       * refuses a new "so far" score. It rejects when the server did not take it.
        */
-      onSuccess?: (soFar: boolean, undo: (() => void) | null) => void,
+      onSuccess?: (soFar: boolean, undo: (() => Promise<void>) | null) => void,
+      onError?: (error: unknown) => void,
     ) => {
       const soFar = rating === null ? isProvisional(series) : ratesProvisionally(series)
       const mutation = soFar ? provisional : final
+      const back = soFar ? provisionalBack : finalBack
       const key = `${series.id}:${soFar ? 'so-far' : 'final'}`
       const before = saved.current.has(key)
         ? (saved.current.get(key) ?? null)
         : ((soFar ? series.provisionalRating : series.rating) ?? null)
       const replacesSoFar = !soFar && rating !== null && before === null && series.provisionalRating != null
-      const send = (value: number | null, after?: () => void) =>
-        mutation.mutate(
-          { seriesId: series.id, rating: value },
-          {
-            onSuccess: () => {
-              saved.current.set(key, value)
-              after?.()
-            },
+      const undo = async () => {
+        await back.mutateAsync({ seriesId: series.id, rating: before })
+        saved.current.set(key, before)
+      }
+      mutation.mutate(
+        { seriesId: series.id, rating },
+        {
+          onSuccess: () => {
+            saved.current.set(key, rating)
+            onSuccess?.(soFar, replacesSoFar ? null : undo)
           },
-        )
-      send(rating, () => onSuccess?.(soFar, replacesSoFar ? null : () => send(before)))
+          onError,
+        },
+      )
     },
   }
 }
@@ -3568,7 +3709,7 @@ export function useReorderSavedFilters() {
 export function useRestoreSavedFilter() {
   return useApiMutation(
     (filter: SavedFilterDto) => apiPost<SavedFilterDto>('/library/filters/restore', filter),
-    { invalidates: ['library-filters', 'custom-rail-items'] },
+    { invalidates: ['library-filters', 'custom-rail-items'], meta: { silent: true } },
   )
 }
 
@@ -3584,22 +3725,6 @@ export function useSearchMissing() {
     (seriesId: number) => apiPost<QueuedDownloads>(`/series/${seriesId}/searchmissing`),
     { invalidates: ['queue', 'queue-summary', 'series'] },
   )
-}
-
-export interface HealthIssue {
-  type: string
-  severity: string
-  message: string
-}
-
-export const HEALTH_KEY = ['health']
-
-export function useHealth(enabled = true) {
-  return useApiQuery<HealthIssue[]>(HEALTH_KEY, '/system/health', {
-    staleTime: STATUS_STALE_MS,
-    refetchInterval: 180_000,
-    enabled,
-  })
 }
 
 export const UPDATE_STATUS_KEY = ['system', 'update']
@@ -3633,22 +3758,22 @@ export function useOpdsSettings() {
   return useApiQuery<OpdsSettings>(['settings', 'opds'], '/settings/opds')
 }
 
-export function useSaveOpdsSettings() {
+/** `password` is only needed when the save mints the token (first enable); the server decides. */
+type OpdsPatch = Partial<Pick<OpdsSettings, 'enabled' | 'trackProgress' | 'komga'>> & { password?: string }
+
+/** Callers pass only what they change; the rest is read fresh when the save runs. */
+export function useSaveOpdsSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
-  const merge = optimisticMerge(
-    queryClient,
-    ['settings', 'opds'],
-    ({ enabled, trackProgress, komga }: { enabled: boolean; trackProgress: boolean; komga?: boolean }) => ({
-      enabled,
-      trackProgress,
-      ...(komga !== undefined && { komga }),
-    }),
-    { seededBySave: true },
-  )
+  const merge = optimisticMerge(queryClient, ['settings', 'opds'], ({ password: _, ...patch }: OpdsPatch) => patch, {
+    seededBySave: true,
+  })
   return useMutation({
-    // `password` is only needed when the save mints the token (first enable); the server decides.
-    mutationFn: (settings: { enabled: boolean; trackProgress: boolean; komga?: boolean; password?: string }) =>
-      apiPut<OpdsSettings>('/settings/opds', settings),
+    scope: { id: '/settings/opds' },
+    meta: { silent },
+    mutationFn: async (patch: OpdsPatch) => {
+      const { enabled, trackProgress, komga } = await api<OpdsSettings>('/settings/opds')
+      return apiPut<OpdsSettings>('/settings/opds', { enabled, trackProgress, komga, ...patch })
+    },
     ...merge,
     onError: (error, vars, snapshot) => {
       merge.onError(error, vars, snapshot)
@@ -3656,8 +3781,14 @@ export function useSaveOpdsSettings() {
     },
     onSuccess: (data) => {
       // The PUT mints the token on first enable, so seed the cache from the response rather
-      // than refetching, otherwise the URL box stays empty until the round-trip lands.
-      queryClient.setQueryData(['settings', 'opds'], data)
+      // than refetching, otherwise the URL box stays empty until the round-trip lands. The switches
+      // stay as they are while a later one is still on its way.
+      const othersPending = queryClient.isMutating({ predicate: (m) => m.options.scope?.id === '/settings/opds' }) > 1
+      queryClient.setQueryData<OpdsSettings>(['settings', 'opds'], (old) =>
+        old && othersPending
+          ? { ...data, enabled: old.enabled, trackProgress: old.trackProgress, komga: old.komga }
+          : data,
+      )
     },
   })
 }
@@ -3683,6 +3814,7 @@ export function useSaveUpdateSettings() {
   return useMutation({
     mutationFn: (checkForUpdates: boolean) =>
       apiPut<UpdateSettingsDto>('/settings/updates', { checkForUpdates }),
+    meta: { silent: true },
     ...optimisticMerge(queryClient, ['settings', 'updates'], (checkForUpdates: boolean) => ({ checkForUpdates })),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['settings', 'updates'] })
@@ -3698,6 +3830,7 @@ export function useSetNetworkAccess() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (allowNetwork: boolean) => apiPut<HostInfoDto>('/system/host/network', { allowNetwork }),
+    meta: { silent: true },
     onSuccess: (data) => queryClient.setQueryData(['system', 'host'], data),
   })
 }
@@ -3770,6 +3903,10 @@ export interface SourceInfo {
   defaultRank?: number
   /** How this source's copies measure in general; null when nothing has measured it. */
   quality?: SourceQualitySummary | null
+  /** Series with this source linked and switched on, without archived ones. Admins only. */
+  seriesCount?: number | null
+  /** Its series have not listed for a day, whether or not the problem is hidden on Health. Admins only. */
+  notAnswering?: boolean | null
 }
 
 export interface CustomSourceState {
@@ -3830,8 +3967,9 @@ export type SourceRating = 'general' | 'mature' | 'adult'
 
 export const SOURCES_KEY = ['sources']
 
-export function useSources(enabled = true) {
-  return useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: Infinity, enabled })
+/** `fresh` asks again when what is cached is older than a moment, for the counts and failures Settings shows. */
+export function useSources(enabled = true, fresh = false) {
+  return useApiQuery<SourceInfo[]>(SOURCES_KEY, '/search/sources', { staleTime: fresh ? STATUS_STALE_MS : Infinity, enabled })
 }
 
 /**
@@ -4043,11 +4181,32 @@ export interface SourceMappingRemovalResult {
   failedFileDeletionPaths: string[]
 }
 
+export interface SourceMappingRemovalPreview {
+  removedChapters: number
+  /** Of those, how many the signed-in reader has progress or a bookmark on. */
+  removedWithProgress: number
+  retainedChapters: number
+  detachedFiles: number
+}
+
+/**
+ * What `useRemoveMapping` would do, for the dialog that asks first. Counted anew each time it opens. A
+ * failure stays quiet, since the dialog reads without the numbers; a 409 is the removal's own "refresh
+ * first". The key sits under the series' mappings, so refreshing the snapshots counts again.
+ */
+export function useSourceMappingRemoval(mapping: { id: number; seriesId: number } | null) {
+  return useApiQuery<SourceMappingRemovalPreview>(
+    [...sourceMappingsKey(mapping?.seriesId ?? 0), 'removal', mapping?.id],
+    `/sourcemapping/${mapping?.id}/removal`,
+    { enabled: mapping !== null, staleTime: 0, gcTime: 0, meta: { silent: true } },
+  )
+}
+
 /** Removes one mapping and reconciles the series from stored chapter snapshots. */
 export function useRemoveMapping() {
   return useApiMutation(
-    ({ id, deleteFiles }: { id: number; seriesId: number; deleteFiles: boolean }) =>
-      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles }),
+    ({ id, deleteFiles, permanent = false }: { id: number; seriesId: number; deleteFiles: boolean; permanent?: boolean }) =>
+      apiPost<SourceMappingRemovalResult>(`/sourcemapping/${id}/remove`, { deleteFiles, permanent }),
     {
       invalidates: (_data, value) => [
         ['sourcemappings', value.seriesId],
@@ -4060,6 +4219,7 @@ export function useRemoveMapping() {
         'queue',
         'queue-summary',
         'queue-history',
+        'recycle-bin',
       ],
     },
   )
@@ -4404,16 +4564,16 @@ export function useMonitoringSettings() {
   return useApiQuery<MonitoringSettings>(['settings', 'monitoring'], '/settings/monitoring')
 }
 
-export function useSaveMonitoringSettings() {
+/** `silent` for a caller that shows a failed save itself. */
+export function useSaveMonitoringSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: { id: '/settings/monitoring' },
+    meta: { silent },
     // Partial on purpose: the server leaves a field it isn't sent as it is.
     mutationFn: (patch: Partial<MonitoringSettings>) =>
       apiPut<MonitoringSettings>('/settings/monitoring', patch),
     ...optimisticMerge(queryClient, ['settings', 'monitoring'], (patch: Partial<MonitoringSettings>) => patch),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['settings', 'monitoring'] })
-    },
   })
 }
 
@@ -4447,9 +4607,10 @@ export function useDiscoverSettings() {
   return useApiQuery<DiscoverSettings>(['settings', 'discover'], '/settings/discover')
 }
 
-export function useSaveDiscoverSettings() {
+export function useSaveDiscoverSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: (maxContentRating: ContentRating) =>
       apiPut<DiscoverSettings>('/settings/discover', { maxContentRating }),
     ...optimisticMerge(queryClient, ['settings', 'discover'], (maxContentRating: ContentRating) => ({
@@ -4496,39 +4657,34 @@ export interface LibrarySettings {
   newSeriesMonitorMode?: string
 }
 
-export function useLibrarySettings() {
-  return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library')
+export function useLibrarySettings(enabled = true) {
+  return useApiQuery<LibrarySettings>(['settings', 'library'], '/settings/library', { enabled })
 }
 
+/** The server replaces the incognito rules as a whole, so one rating's change is put into the rest. */
+const mergeLibrarySettings = (current: LibrarySettings, patch: Partial<LibrarySettings>): LibrarySettings => ({
+  ...current,
+  ...patch,
+  incognitoByRating: patch.incognitoByRating
+    ? { ...current.incognitoByRating, ...patch.incognitoByRating }
+    : current.incognitoByRating,
+})
+
 /**
- * Optimistic for the same reason as useSaveUiSettings: several optional fields are left out of a
- * write to keep their stored value, so the cache is merged rather than replaced, and consecutive
- * patches see each other's changes without waiting for a round trip.
+ * Takes only what changed. `silent` for a caller that shows a failed save itself; a card's Save
+ * turns `optimistic` off, so its fields read as unsaved until the server has answered.
  */
-export function useSaveLibrarySettings() {
-  const queryClient = useQueryClient()
-  const key = ['settings', 'library']
-  return useMutation({
-    mutationFn: (settings: LibrarySettings) => apiPut<LibrarySettings>('/settings/library', settings),
-    onMutate: async (settings) => {
-      await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<LibrarySettings>(key)
-      queryClient.setQueryData<LibrarySettings>(key, (old) => (old ? { ...old, ...settings } : settings))
-      return { previous }
-    },
-    onError: (_err, _settings, context) => {
-      if (context) queryClient.setQueryData(key, context.previous)
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: key })
-    },
+export function useSaveLibrarySettings({ silent = false, optimistic = true }: { silent?: boolean; optimistic?: boolean } = {}) {
+  return useSaveSettingsRecord<LibrarySettings>(['settings', 'library'], '/settings/library', undefined, {
+    optimistic,
+    merge: mergeLibrarySettings,
+    meta: { silent },
   })
 }
 
-/** What the watermark scan has in hand: a series it is learning the stamp of, or searching file `file` of `files`. */
+/** The series the watermark scan is searching, at file `file` of `files` (both 0 while it opens them). */
 export interface WatermarkWorking {
   series: string
-  phase: 'learning' | 'searching'
   file: number
   files: number
   /** Waiting for readers or the upscaler to go quiet. */
@@ -4566,6 +4722,7 @@ export function useSaveWatermarkSettings() {
   return useMutation({
     mutationFn: (settings: { enabled: boolean }) =>
       apiPut<{ enabled: boolean }>('/settings/watermarks', settings),
+    meta: { silent: true },
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<WatermarkSettings>(key)
@@ -4596,6 +4753,7 @@ export function useSaveCreditScanSettings() {
   return useMutation({
     mutationFn: (settings: CreditScanSettings) =>
       apiPut<CreditScanSettings>('/settings/creditscan', settings),
+    meta: { silent: true },
     onMutate: async (settings) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<CreditScanSettings>(key)
@@ -4635,6 +4793,7 @@ export function useSaveNameParsingSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (languages: string[]) => apiPut<NameParsingSettings>('/settings/nameparsing', { languages }),
+    meta: { silent: true },
     ...optimisticMerge(queryClient, ['settings', 'nameparsing'], (languages: string[]) => ({ languages }), { seededBySave: true }),
     onSuccess: (saved) => queryClient.setQueryData(['settings', 'nameparsing'], saved),
   })
@@ -4814,8 +4973,7 @@ export function useDownloadSettings() {
   return useApiQuery<DownloadSettings>(['settings', 'download'], '/settings/download')
 }
 
-/** `silentCodes`: error codes the calling form shows under their field, so they don't toast as well. */
-export function useSaveDownloadSettings(silentCodes?: string[]) {
+export function useSaveDownloadSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
   return useSaveSettingsRecord<DownloadSettings>(
     ['settings', 'download'],
@@ -4823,7 +4981,7 @@ export function useSaveDownloadSettings(silentCodes?: string[]) {
     () => {
       void queryClient.invalidateQueries({ queryKey: ['source-order'] })
     },
-    { meta: silentCodes && { silentCodes } },
+    { optimistic: atOnce, meta: { silent } },
   )
 }
 
@@ -4878,10 +5036,13 @@ export function useSourceLanguages(enabled = true) {
   })
 }
 
-export function useSaveSourceLanguages() {
-  return useApiMutation(
-    (value: SourceLanguageSettings) => apiPut<SourceLanguageSettings>('/settings/sources/languages', value),
-    { invalidates: [['settings', 'sources', 'languages'], 'sources'] },
+export function useSaveSourceLanguages({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
+  const queryClient = useQueryClient()
+  return useSaveSettingsRecord<SourceLanguageSettings>(
+    ['settings', 'sources', 'languages'],
+    '/settings/sources/languages',
+    () => void queryClient.invalidateQueries({ queryKey: ['sources'] }),
+    { optimistic: atOnce, meta: { silent } },
   )
 }
 
@@ -4894,10 +5055,11 @@ export function useRefreshMetadataDump() {
 export const ROOT_FOLDERS_KEY = ['rootfolders']
 
 /**
- * Root folders the caller may add a series into: every folder for an admin, the granted ones for
- * anyone else with AddSeries, nothing at all without it.
+ * Root folders the caller may add, import or move a series into: every folder for an admin, the
+ * granted ones for anyone else with one of those permissions, nothing at all without. Having the
+ * list does not mean they may add; ask `can('AddSeries')` for that.
  *
- * `GET /rootfolder` needs AddSeries. Without the gate every reader landing on the library, Home,
+ * `GET /rootfolder` needs one of the three. Without the gate every reader landing on the library, Home,
  * Discover, a series page or the request form fires a request that 403s, and the global
  * query-error handler turns each one into a red toast on page load. Every call site already treats
  * the list as optional.
@@ -4905,7 +5067,7 @@ export const ROOT_FOLDERS_KEY = ['rootfolders']
 export function useRootFolders() {
   const { can } = useAuth()
   return useApiQuery<RootFolder[]>(ROOT_FOLDERS_KEY, '/rootfolder', {
-    enabled: can('AddSeries'),
+    enabled: can('AddSeries') || can('ImportLibrary') || can('EditMetadata'),
     // Mounted by some twenty components, often several per page. Edits invalidate it; only the
     // free space and the reachable flag move on their own, and a couple of minutes is fine for those.
     staleTime: 2 * 60 * 1000,
@@ -5011,7 +5173,7 @@ export interface ScrobbleConnection {
   mangaList?: boolean
   /** Per-tracker: each sync marks chapters read up to this service's number. Absent on older responses. */
   importProgress?: boolean
-  /** Whether this reader has saved sign-in details, for trackers each reader signs in to themselves; null for the rest. */
+  /** Whether this reader has saved details or a sign-in, for trackers each reader signs in to themselves; null for the rest. */
   savedDetails?: boolean | null
   /** When a tracker that is refusing calls will be tried again; null or past when it is not backing off. */
   backOffUntil?: string | null
@@ -5067,11 +5229,41 @@ export interface ScrobbleStatus {
   log: ScrobbleLogRow[]
 }
 
+/**
+ * How many of the series the next sync would look at have what Maki last sent. `total` is the four others added
+ * up, and 0 while reading isn't sent to this tracker.
+ */
+export interface TrackerStanding {
+  service: string
+  total: number
+  inStep: number
+  toSend: number
+  failed: number
+  notFound: number
+  lastSentAt: string | null
+}
+
+export interface ScrobbleSync {
+  at: string
+  /** Series it sent something for, over every tracker. */
+  series: number
+}
+
+export interface ScrobbleStanding {
+  trackers: TrackerStanding[]
+  /** Oldest first, at most 24. */
+  syncs: ScrobbleSync[]
+  /** Null when Kavita's reading isn't the caller's. */
+  kavitaSeries: number | null
+}
+
 export interface SystemStatus {
   version: string
   isDevBuild?: boolean
   /** The version run before the latest upgrade; null on a fresh install. */
   upgradedFrom?: string | null
+  /** When the server process started. Missing on an older server. */
+  startTime?: string
 }
 
 export const SYSTEM_STATUS_KEY = ['system-status']
@@ -5092,6 +5284,14 @@ export function useAppVersion() {
 
 export function useScrobbleStatus(refetchInterval = 5000) {
   return useApiQuery<ScrobbleStatus>(['scrobble', 'status'], '/scrobble/status', { refetchInterval })
+}
+
+/** Apart from the status, which is polled: this one goes over every series, so it is asked again only after a sync. */
+export function useScrobbleStanding(lastSyncAt: string | null | undefined) {
+  return useApiQuery<ScrobbleStanding>(['scrobble', 'standing', lastSyncAt ?? null], '/scrobble/standing', {
+    enabled: lastSyncAt !== undefined,
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function useScrobbleSyncNow() {
@@ -5131,7 +5331,7 @@ export function useScrobbleAuthStart() {
 export function useScrobbleDisconnect() {
   return useApiMutation(
     (service: string) => apiPost<{ message: string }>(`/scrobble/auth/${service}/disconnect`),
-    { invalidates: ['scrobble'] },
+    { invalidates: ['scrobble', 'needs-you'] },
   )
 }
 
@@ -5243,6 +5443,8 @@ export interface ScrobbleSettings {
   intervalMinutes: number
   planToRead: boolean
   libraryIds: string | null
+  /** Kavita's library names by id, as of its last answer. Read only, and null for a non-admin. */
+  libraryNames?: Record<string, string> | null
   /** The app registrations, interval and library filter are instance-wide; the server drops them for anyone else. */
   isAdmin: boolean
   /** Write-only: stored secrets to remove on this save. An empty or null secret keeps the stored one. */
@@ -5255,11 +5457,16 @@ export function useScrobbleSettings() {
   return useApiQuery<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble')
 }
 
-export function useSaveScrobbleSettings() {
+export function useSaveScrobbleSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
-  return useSaveSettingsRecord<ScrobbleSettings>(['settings', 'scrobble'], '/settings/scrobble', () => {
-    void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
-  })
+  return useSaveSettingsRecord<ScrobbleSettings>(
+    ['settings', 'scrobble'],
+    '/settings/scrobble',
+    () => {
+      void queryClient.invalidateQueries({ queryKey: ['scrobble'] })
+    },
+    { optimistic: atOnce, meta: { silent } },
+  )
 }
 
 // ---- Import lists ------------------------------------------------------------
@@ -5273,15 +5480,14 @@ export function useImportListSettings() {
   return useApiQuery<ImportListSettings>(['settings', 'importlists'], '/settings/importlists')
 }
 
-export function useSaveImportListSettings() {
+export function useSaveImportListSettings({ atOnce = false, silent = atOnce }: RecordSaveOptions = {}) {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: ImportListSettings) => apiPut<ImportListSettings>('/settings/importlists', value),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(['settings', 'importlists'], saved)
-      void queryClient.invalidateQueries({ queryKey: ['importlists'] })
-    },
-  })
+  return useSaveSettingsRecord<ImportListSettings>(
+    ['settings', 'importlists'],
+    '/settings/importlists',
+    () => void queryClient.invalidateQueries({ queryKey: ['importlists'] }),
+    { optimistic: atOnce, meta: { silent } },
+  )
 }
 
 export function useImportLists() {
@@ -5289,21 +5495,20 @@ export function useImportLists() {
 }
 
 /**
- * Each save sends the whole record, so two quick edits built from the same fetched prefs would
- * undo each other. The patch goes into the cache straight away, saves run one at a time, and each
- * one sends the cached record, which by then holds every edit made so far.
+ * `useSaveSettingsRecord` for one tracker's prefs, which are read inside a bigger answer: the change
+ * shows straight away, saves run one at a time, and each puts its change over a fresh read.
  */
-export function useSaveImportListPrefs() {
+export function useSaveImportListPrefs({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   const key = ['importlists']
   const mutationKey = ['importlists', 'prefs']
   return useMutation({
     mutationKey,
+    meta: { silent },
     scope: { id: 'importlists-prefs' },
-    mutationFn: ({ service, patch }: { service: string; patch: Partial<ImportListTrackerPrefs> }) => {
-      const current = queryClient
-        .getQueryData<ImportListsStatusDto>(key)
-        ?.trackers.find((t) => t.service === service)?.prefs
+    mutationFn: async ({ service, patch }: { service: string; patch: Partial<ImportListTrackerPrefs> }) => {
+      const { trackers } = await api<ImportListsStatusDto>('/importlists')
+      const current = trackers.find((t) => t.service === service)?.prefs
       return apiPut<void>('/importlists/prefs', { service, ...current, ...patch })
     },
     onMutate: async ({ service, patch }) => {
@@ -5364,9 +5569,10 @@ export function useBackups() {
   return useApiQuery<BackupInfo[]>(['backups'], '/system/backups')
 }
 
-export function useCreateBackup() {
+export function useCreateBackup({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { silent },
     mutationFn: () => apiPost<BackupInfo>('/system/backups'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['backups'] }),
   })
@@ -5388,46 +5594,23 @@ export function useRestoreBackup() {
   })
 }
 
-// Download and upload bypass the shared api() helper: it forces Content-Type: application/json
-// and JSON-parses the body, both wrong for a zip blob / multipart form. The session cookie still
-// authenticates them, and the upload still needs the antiforgery header.
+/** A plain link, like `downloadLogs`: the browser streams the zip to disk and the session cookie authenticates it. */
 export async function downloadBackup(name: string): Promise<void> {
   const init = await getInitialize()
-  const res = await fetch(`${init.apiRoot}/system/backups/${encodeURIComponent(name)}`, {
-    credentials: 'same-origin',
-  })
-  if (!res.ok) throw new Error(`Download failed: ${res.status}`)
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
-  a.href = url
+  a.href = `${init.apiRoot}/system/backups/${encodeURIComponent(name)}`
   a.download = name
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
 }
 
 export function useUploadRestore() {
   return useMutation({
-    mutationFn: async (file: File) => {
-      const init = await getInitialize()
+    mutationFn: (file: File) => {
       const form = new FormData()
       form.append('file', file)
-      const res = await fetch(`${init.apiRoot}/system/backups/restore-upload`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        // Not authHeaders(): that sets a JSON Content-Type, which would stop the browser writing the
-        // multipart boundary. Only the antiforgery token is wanted here.
-        headers: xsrfHeader(),
-        body: form,
-      })
-      if (!res.ok) {
-        const body = await res.text()
-        const status = res.status
-        throw new Error(body || t`Upload failed: ${status}`)
-      }
-      return (await res.json()) as { message: string }
+      return apiUpload<{ message: string }>('/system/backups/restore-upload', form)
     },
     meta: { silent: true },
   })
@@ -5442,13 +5625,11 @@ export function useBackupSettings() {
   return useApiQuery<BackupRetentionSettings>(['settings', 'backup'], '/settings/backup')
 }
 
-export function useSaveBackupSettings() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (value: BackupRetentionSettings) =>
-      apiPut<BackupRetentionSettings>('/settings/backup', value),
-    ...optimisticMerge(queryClient, ['settings', 'backup'], (value: BackupRetentionSettings) => value),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings', 'backup'] }),
+/** `optimistic` for the row that saves at once, not for the card's Save. */
+export function useSaveBackupSettings({ optimistic = false }: { optimistic?: boolean } = {}) {
+  return useSaveSettingsRecord<BackupRetentionSettings>(['settings', 'backup'], '/settings/backup', undefined, {
+    optimistic,
+    meta: { silent: true },
   })
 }
 
@@ -5509,8 +5690,7 @@ export function useRebuildImageCache() {
 }
 
 // ---- Reading activity ------------------------------------------------------
-// One window of a reader's activity. Feeds the Stats page's Overview tab, and the Rewind
-// slideshow off the same payload, "Rewind" is a consumer of this, not a shape of its own.
+// One window of a reader's activity, for the Stats page. Rewind has its own payload (`rewind.ts`).
 
 /** userId targets another account; admin-only server-side, and ignored for anyone else. */
 const forUser = (userId?: number) => (userId ? `?userId=${userId}` : '')
@@ -5550,6 +5730,8 @@ export interface ActivitySeriesStat {
   title: string
   count: number
   coverUrl: string | null
+  /** Time read in the same window. 0 when none was recorded. */
+  seconds: number
 }
 
 export interface ActivitySeriesTime {
@@ -5557,6 +5739,8 @@ export interface ActivitySeriesTime {
   title: string
   seconds: number
   coverUrl: string | null
+  /** Chapters and volumes finished in the same window. */
+  count: number
 }
 
 export interface ActivityWeightedName {
@@ -5631,8 +5815,7 @@ export function useActivityStats(from: string, to: string, userId?: number, enab
 }
 
 // ---- Library composition ---------------------------------------------------
-// Distinct from `useLibraryStats` above, which tallies the series list the client already holds.
-// This is the server-side view: sizes, sources, growth, things no page has in memory.
+// The server-side view: sizes, sources, growth, things no page has in memory.
 
 export interface LibraryCompositionTotals {
   seriesCount: number
@@ -5729,6 +5912,10 @@ export interface Achievement {
   unlockedAt: string | null
   /** Set only on stored rows; posted back to stamp the unlock as seen. */
   unlockId: number | null
+  /** When each of `tiers` was reached, null for one that is not held. */
+  reachedAt?: (string | null)[] | null
+  /** What each of `tiers` is called, null for a badge without tiers. */
+  tierNames?: string[] | null
 }
 
 export interface LevelInfo {
@@ -5840,12 +6027,12 @@ export function useProgressSettings() {
   })
 }
 
-export function useSaveProgressSettings() {
+export function useSaveProgressSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useSaveSettingsRecord<ProgressSettings>(['progress', 'settings'], '/progress/settings', () => {
     // Every surface depends on the switches and on which calendar days are bucketed into.
     void queryClient.invalidateQueries({ queryKey: ['progress'] })
-  }, { optimistic: true })
+  }, { optimistic: true, meta: { silent } })
 }
 
 export function useSaveReadingGoal() {
@@ -5921,4 +6108,59 @@ export function useTestNotification() {
     },
     meta: { silent: true },
   })
+}
+
+/** One series to read after a finished one, and the one reason it is there. */
+export interface SeriesAfterPick {
+  /** The next of its story, another by the same author, or the closest in feel. */
+  kind: 'story' | 'author' | 'feel'
+  item: RecommendationItem
+  /** Your own copy, or null for one to add. */
+  seriesId: number | null
+  /** The chapter to read next in that copy, when one is on disk. */
+  chapterId: number | null
+}
+
+export interface SeriesAfter {
+  picks: SeriesAfterPick[]
+  /** Archiving the finished series is offered: you may, and everyone who read it has finished it. */
+  canArchive: boolean
+}
+
+export const seriesAfterKey = (seriesId: number) => ['series', seriesId, 'after']
+
+/** What to read after a finished series. It comes with the series page; null means there is nothing to say. */
+export function useSeriesAfter(seriesId: number, finishedAt: string | null, enabled: boolean) {
+  const query = finishedAt ? `?finishedAt=${encodeURIComponent(finishedAt)}` : ''
+  return useQuery({
+    queryKey: seriesAfterKey(seriesId),
+    queryFn: async () => (await api<SeriesAfter | undefined>(`/series/${seriesId}/after${query}`)) ?? null,
+    enabled,
+    meta: { silent: true },
+  })
+}
+
+const rereadKeys = (seriesId: number) => [
+  ['series', seriesId],
+  ['reader-continue', seriesId],
+  ['reader-progress', seriesId],
+  ['chapters', seriesId, 'summary'],
+  ['home', 'reading'],
+]
+
+/** Starts reading a finished series again, or with `startedAt` takes up the reading that was just stopped. */
+export function useStartReread() {
+  return useApiMutation(
+    ({ seriesId, startedAt = null }: { seriesId: number; startedAt?: string | null }) =>
+      apiPost<{ startedAt: string; chapterId: number }>(`/series/${seriesId}/reread`, { startedAt }),
+    { invalidates: (_, { seriesId }) => rereadKeys(seriesId) },
+  )
+}
+
+/** Stops it before the end and answers with when it began, for undo. */
+export function useStopReread() {
+  return useApiMutation(
+    (seriesId: number) => apiDelete<{ startedAt: string | null }>(`/series/${seriesId}/reread`),
+    { invalidates: (_, seriesId) => rereadKeys(seriesId) },
+  )
 }

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Maki.Api.Configuration;
 using Maki.Api.Controllers;
 using Maki.Api.Services;
+using Maki.Api.Services.Watermarks;
 using Maki.Core.Entities;
 using Maki.Core.Images;
 using Microsoft.AspNetCore.Http;
@@ -80,13 +81,13 @@ public sealed class ReaderPageFormatTests : IDisposable
         new(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), null!, null!,
             new ReadingSessionService(db), NullLogger<ReaderService>.Instance);
 
-    private ReaderController Controller(Maki.Data.MakiDbContext db, Action<HttpRequest>? request = null)
+    private ReaderController Controller(Maki.Data.MakiDbContext db, Action<HttpRequest>? request = null, WatermarkPages? watermarks = null)
     {
         var http = new DefaultHttpContext();
         request?.Invoke(http.Request);
         return new ReaderController(new TestLocalizer(), db, Reader(db),
             new ReaderThumbnailCache(_paths, Reader(db), NullLogger<ReaderThumbnailCache>.Instance),
-            null!, null!, null!, null!, _paths, null!, null!, null!)
+            null!, null!, null!, null!, _paths, null!, null!, null!, watermarks)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -130,6 +131,31 @@ public sealed class ReaderPageFormatTests : IDisposable
     }
 
     [Fact]
+    public async Task A_marked_page_that_could_not_be_cleaned_still_goes_out_as_webp_and_is_not_kept()
+    {
+        if (Skipped) return;
+        var chapterId = SeedChapter(("001.jxl", JxlPage()));
+        using var db = _db.NewContext();
+        var file = db.ChapterFiles.Single();
+        db.WatermarkScans.Add(new WatermarkScan
+        {
+            ChapterFileId = file.Id, SeriesId = file.SeriesId, FileSize = file.Size, Version = WatermarkScanWorker.Version,
+            Hits = "0:10:10:40:10", ScannedAtUtc = DateTime.UtcNow,
+        });
+        db.SaveChanges();
+        var pages = new WatermarkPages(_db.ScopeFactory(), new FakeAppSettings().Set(Maki.Core.Configuration.SettingKeys.WatermarkRemoval, "true"),
+            new FakeWatermarkNet { CannotRestore = true }, NullLogger<WatermarkPages>.Instance);
+        await pages.StartAsync(default);
+
+        var controller = Controller(db, r => r.Headers.Accept = "image/webp,*/*;q=0.8", pages);
+        var sent = Assert.IsType<FileContentResult>(await controller.Page(chapterId, 0, default));
+
+        Assert.Equal("image/webp", sent.ContentType);
+        Assert.EndsWith("-0-webp\"", sent.EntityTag!.Tag.ToString());
+        Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
     public async Task Other_pages_keep_their_type_their_etag_and_no_vary()
     {
         var jpeg = new Raster(64, 48, bands: 3).EncodeJpeg(80);
@@ -142,6 +168,29 @@ public sealed class ReaderPageFormatTests : IDisposable
         Assert.Equal("image/jpeg", page.ContentType);
         Assert.EndsWith("-0\"", page.EntityTag!.Tag.ToString());
         Assert.Equal("", controller.Response.Headers.Vary.ToString());
+    }
+
+    /// <summary>For finding where chapters start: the whole file's pages, wherever its chapters are cut.</summary>
+    [Fact]
+    public async Task A_page_is_served_by_its_position_in_the_file()
+    {
+        var pages = Enumerable.Range(1, 3).Select(i => new Raster(60 + i, 48, bands: 3).EncodeJpeg(80)).ToArray();
+        SeedChapter(("001.jpg", pages[0]), ("002.jpg", pages[1]), ("003.jpg", pages[2]));
+        using var db = _db.NewContext();
+        var file = db.ChapterFiles.Single();
+        file.ChapterMarks = "3|1:0,2:1";
+        db.SaveChanges();
+        var files = new ChapterMarksService(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), null!, null!,
+            NullLogger<ChapterMarksService>.Instance);
+
+        var controller = Controller(db);
+        var sent = Assert.IsType<FileStreamResult>(await controller.FilePage(file.Id, 2, files, default));
+        using var bytes = new MemoryStream();
+        await sent.FileStream.CopyToAsync(bytes);
+
+        Assert.Equal(pages[2], bytes.ToArray());
+        Assert.IsType<NotFoundResult>(await controller.FilePage(file.Id, 3, files, default));
+        Assert.IsType<NotFoundResult>(await controller.FilePage(file.Id + 1, 0, files, default));
     }
 
     [Fact]

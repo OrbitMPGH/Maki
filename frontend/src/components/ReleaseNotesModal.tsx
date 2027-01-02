@@ -1,10 +1,10 @@
 import '../styles/settings-modals.css'
 import type { ReactNode } from 'react'
-import { Anchor, Box, Button, Code, Modal, Stack, Text, Title } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { Anchor, Box, Button, Code, Stack, Text, Title } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconExternalLink } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { nestListItems, parseReleaseNotes, type ListNode } from '../lib/releaseNotes'
 
@@ -109,14 +109,12 @@ export function ReleaseNotesModal({
   releaseUrl?: string | null
 }) {
   const { t } = useLingui()
-  const phone = useMediaQuery('(max-width: 48em)') ?? false
 
   return (
     <Modal
       opened={opened}
       onClose={onClose}
       size={MODAL_SIZE.wide}
-      fullScreen={phone}
       title={<ModalHeading title={t`What's new in Maki ${version}`} />}
     >
       <Stack gap="lg">

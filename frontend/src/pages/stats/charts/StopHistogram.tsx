@@ -23,14 +23,16 @@ export function StopHistogram({
         const isMedian = i === medianIndex
         return (
           <div className="stats-hist-col" key={i}>
-            <span className="stats-hist-value">{formatNumber(count)}</span>
-            <div
-              className="stats-hist-bar"
-              style={{
-                height: `${(count / max) * 100}%`,
-                background: isMedian ? 'var(--neutral)' : undefined,
-              }}
-            />
+            <div className="stats-hist-room">
+              <span className="stats-hist-value">{formatNumber(count)}</span>
+              <div
+                className="stats-hist-bar"
+                style={{
+                  height: `${(count / max) * 100}%`,
+                  background: isMedian ? 'var(--neutral)' : undefined,
+                }}
+              />
+            </div>
             <span className="stats-hist-label">{formatPercent(i / buckets.length)}</span>
             {/* Every column keeps the line, so the axis labels stay level and the word, wider than
                 one column on a phone, spills into the empty space under its neighbours. */}

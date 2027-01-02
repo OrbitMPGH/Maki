@@ -13,8 +13,8 @@ namespace Maki.Sources.SenManga;
 /// (the SSR shell ships an empty &lt;div id="root"&gt;), so nothing here parses HTML: every call
 /// goes through the same JSON API the SPA itself calls (found by reading its bundled JS, since
 /// none of it is documented). Search/series id is the slug from <c>/manga/{slug}</c>; a chapter
-/// id is its "url" field ("1193.407873"), not the bare chapter number "slug" field — the pages
-/// endpoint needs the former.
+/// id is its "slug" ("1202"), which the pages endpoint takes. Until 2026-12 that was a "url" field
+/// ("1193.407873"); those ids are refused now, and a sync replaces them because chapters match by number.
 /// </summary>
 public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
 {
@@ -29,7 +29,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
     public IReadOnlyList<string> SupportedLanguages => ["ja"];
 
     /// <summary>The API's own covers and page images are served off a different site's CDN.</summary>
-    public IReadOnlyList<string> CoverHosts => ["rawkuma.net", "kuma.kyut.dev"];
+    public IReadOnlyList<string> CoverHosts => ["rawkuma.com", "rawkuma.net", "kuma.kyut.dev"];
 
     private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
 
@@ -65,7 +65,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
             string.IsNullOrEmpty(detail.Title) ? sourceSeriesId : detail.Title,
             $"{BaseUrl}/manga/{sourceSeriesId}",
             detail.Cover,
-            detail.Description,
+            detail.Synopsis ?? detail.Description,
             detail.Status);
     }
 
@@ -83,31 +83,32 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
         var chapters = new List<SourceChapter>();
         foreach (var entry in detail.ChapterList)
         {
-            if (string.IsNullOrEmpty(entry.Url))
+            var chapterId = string.IsNullOrEmpty(entry.Url) ? JsonRead.Text(entry.Slug) : entry.Url;
+            if (string.IsNullOrEmpty(chapterId))
             {
                 continue;
             }
 
             // "number" is the authoritative field ("37.3" for a .3 chapter); the title
-            // ("Chapter 1193") is only a fallback for the rare entry missing it.
-            decimal? number = decimal.TryParse(entry.Number, NumberStyles.AllowDecimalPoint,
+            // ("Chap 1193") is only a fallback for the rare entry missing it.
+            decimal? number = decimal.TryParse(JsonRead.Text(entry.Number), NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture, out var direct)
                 ? direct
                 : ChapterNumberParser.Parse(entry.Title).Number;
 
-            DateTime? releaseDate = UtcDate.Parse(entry.Datetime);
+            DateTime? releaseDate = UtcDate.Parse(entry.CreatedAt ?? entry.Datetime);
 
             chapters.Add(new SourceChapter(
                 Name,
                 sourceSeriesId,
-                entry.Url,
+                chapterId,
                 entry.Title,
                 number,
                 Volume: null,
                 Title: null,
                 Language: "ja",
                 releaseDate,
-                Url: $"{BaseUrl}{entry.FullUrl}"));
+                Url: $"{BaseUrl}/{sourceSeriesId}/{chapterId}"));
         }
 
         return SourceChapterList.Normalize(chapters);
@@ -144,6 +145,7 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
     {
         public string Title { get; set; } = "";
         public string? Cover { get; set; }
+        public string? Synopsis { get; set; }
         public string? Description { get; set; }
         public string? Status { get; set; }
 
@@ -154,11 +156,12 @@ public class SenMangaSource(IHttpClientFactory httpClientFactory) : ISource
     private sealed class ChapterEntry
     {
         public string Title { get; set; } = "";
-        public string? Number { get; set; }
-        public string Url { get; set; } = "";
+        public JsonElement Number { get; set; }
+        public JsonElement Slug { get; set; }
+        public string? Url { get; set; }
 
-        [JsonPropertyName("full_url")]
-        public string FullUrl { get; set; } = "";
+        [JsonPropertyName("created_at")]
+        public string? CreatedAt { get; set; }
 
         public string? Datetime { get; set; }
     }

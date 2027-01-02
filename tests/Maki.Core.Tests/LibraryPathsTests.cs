@@ -5,6 +5,48 @@ namespace Maki.Core.Tests;
 public class LibraryPathsTests
 {
     [Fact]
+    public void A_walk_told_of_unreadable_folders_goes_on_past_them()
+    {
+        var root = Directory.CreateTempSubdirectory("maki-locked-").FullName;
+        var locked = Path.Combine(root, "locked");
+        Directory.CreateDirectory(locked);
+        Directory.CreateDirectory(Path.Combine(root, "open"));
+        File.WriteAllText(Path.Combine(locked, "a.cbz"), "a");
+        File.WriteAllText(Path.Combine(root, "open", "b.cbz"), "b");
+        using var denied = DeniedFolder.TryCreate(locked);
+        try
+        {
+            if (denied is null)
+            {
+                return;
+            }
+
+            var skipped = new List<string>();
+            var files = LibraryPaths.EnumerateFilesNoLinks(root, null, (folder, _) => skipped.Add(folder)).ToList();
+
+            Assert.Equal([Path.Combine(root, "open", "b.cbz")], files);
+            Assert.Equal([locked], skipped);
+            Assert.Throws<UnauthorizedAccessException>(() => LibraryPaths.EnumerateFilesNoLinks(root).ToList());
+        }
+        finally
+        {
+            denied?.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("@eaDir", true)]
+    [InlineData("#recycle", true)]
+    [InlineData("SYNO@.fileindexdb", true)]
+    [InlineData("$Recycle.Bin", true)]
+    [InlineData("Recycle", false)]
+    [InlineData("#Killstagram", false)]
+    [InlineData(".hack", false)]
+    public void Folders_a_nas_keeps_for_itself_are_told_from_series(string name, bool system) =>
+        Assert.Equal(system, LibraryPaths.IsSystemFolder(Path.Combine("library", name)));
+
+    [Fact]
     public void IsSameDirectory_tells_a_case_only_spelling_from_a_second_folder()
     {
         var root = Directory.CreateTempSubdirectory("maki-same-dir-").FullName;
@@ -278,6 +320,25 @@ public class LibraryPathsTests
             TestLinks.UnlinkDirectory(link);
             Directory.Delete(root, recursive: true);
             Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Makis_own_folders_do_not_make_an_empty_mount_point_the_library()
+    {
+        var root = Directory.CreateTempSubdirectory("maki-listable-").FullName;
+        try
+        {
+            Assert.False(LibraryPaths.RootListable(root));
+            Directory.CreateDirectory(Path.Combine(root, ".maki", "tmp"));
+            Directory.CreateDirectory(Path.Combine(root, ".maki-trash", "bin"));
+            Assert.False(LibraryPaths.RootListable(root));
+            Directory.CreateDirectory(Path.Combine(root, "Berserk"));
+            Assert.True(LibraryPaths.RootListable(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 }

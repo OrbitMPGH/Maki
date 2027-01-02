@@ -147,7 +147,7 @@ export function PreviewChapterButton({
     const shortLabel = failure ? (
       <Trans>Try again</Trans>
     ) : status === 'ready' ? (
-      <Trans>Read</Trans>
+      <Trans context="open to read">Read</Trans>
     ) : status === 'fetching' && pageCount > 0 ? (
       `${donePages}/${pageCount}`
     ) : working ? (
@@ -170,7 +170,7 @@ export function PreviewChapterButton({
             style={progressStyle}
             onClick={onClick}
           >
-            <span className="tnum">{shortLabel}</span>
+            <span>{shortLabel}</span>
           </Button>
         </Tooltip>
         <Text
@@ -198,7 +198,7 @@ export function PreviewChapterButton({
         style={progressStyle}
         onClick={onClick}
       >
-        <span className="tnum">{label}</span>
+        <span>{label}</span>
       </Button>
       <Text
         size="xs"

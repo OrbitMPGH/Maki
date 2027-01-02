@@ -22,7 +22,7 @@ is read once at startup.
 | Create accounts on first sign-in | Off by default. When on, anyone the provider authenticates gets an account. Fine for a household realm; leave it off for a shared company realm. |
 | Admin claim / Permission claim | Optional, see below. |
 
-- **New accounts start with no library access.** Grant a root folder under **Settings → Users**.
+- **New accounts start with no library access.** Grant a root folder under **Settings → Users & security → Users**.
 - **API keys and the OPDS token need a recent sign-in.** An account that signs in only through the
   provider has no password to confirm, so creating an API key, or turning on OPDS or Komga, needs a
   sign-in from the last ten minutes instead. The form says so up front and has a **Sign in again**

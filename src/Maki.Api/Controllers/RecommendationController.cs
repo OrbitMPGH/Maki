@@ -37,7 +37,9 @@ public class RecommendationController(
     SeriesReviewService seriesReviews,
     AnimeResumeService animeResume,
     ScoreStandings scoreStandings,
-    VectorIndexCache vectorIndex) : ControllerBase
+    CatalogueLinkService links,
+    VectorIndexCache vectorIndex,
+    MakiDbContext db) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Get([FromBody] RecommendationRequest? request, CancellationToken ct)
@@ -149,13 +151,26 @@ public class RecommendationController(
     /// Cached per ceiling and shared by every reader at it, so <paramref name="refresh"/> rebuilds
     /// only for an admin.
     /// </summary>
+    /// <param name="unowned">
+    /// Leaves out what the caller already has, for Home. Goes by the series they can see, so a copy in a
+    /// folder closed to them does not go missing without a reason.
+    /// </param>
     [HttpGet("discover")]
     public async Task<IActionResult> Discover(
-        [FromQuery] bool refresh, [FromQuery] string? rail = null, CancellationToken ct = default)
+        [FromQuery] bool refresh, [FromQuery] string? rail = null, [FromQuery] bool unowned = false,
+        CancellationToken ct = default)
     {
         try
         {
             var suppressed = await feedback.SuppressedAsync(currentUser.UserId, ct);
+            if (unowned)
+            {
+                suppressed = [.. suppressed, .. await db.Series.AsNoTracking()
+                    .Where(s => s.MangaBakaId != null)
+                    .Select(s => (long)s.MangaBakaId!.Value)
+                    .ToListAsync(ct)];
+            }
+
             var rails = await discover.GetFeedsAsync(
                 SharedRefresh(refresh), currentUser.MaxContentRating, ct,
                 RailDepth(suppressed, await hidden.HasTermsAsync(ct)));
@@ -294,7 +309,7 @@ public class RecommendationController(
             : Task.FromResult<object?>(null);
         var railsTask = needDiscover
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(refresh, null, ct), ct)
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(refresh, ct: ct), ct)
             : Task.FromResult<object?>(null);
         var genresTask = needGenres
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
@@ -393,12 +408,23 @@ public class RecommendationController(
     /// Free-text Discover search: a plot description, a mood, or a title. Answered by the
     /// embedding index when it's built, by the FTS5 title index otherwise (the response's
     /// <c>mode</c> says which). Not cached — it's a per-keystroke user query.
+    /// <para>
+    /// A pasted link is looked up instead, and takes only the caller's content rating: it names one
+    /// series, which a year or genre left in the filter panel should not hide.
+    /// </para>
     /// </summary>
     [HttpPost("discover/search")]
     public async Task<IActionResult> DiscoverSearch([FromBody] DiscoverSearchRequest request, CancellationToken ct)
     {
         try
         {
+            if (links.Parse(request.Query) is { } link)
+            {
+                var linked = await links.SearchAsync(
+                    link, currentUser.MaxContentRating, currentUser.Has(MakiPermission.ManageSources), ct);
+                return Ok(linked with { Items = linked.Items.Select(item => item.SlimForWire()).ToList() });
+            }
+
             var clamped = await ScopeAsync(request.Filters, ct);
             var response = await discover.SearchAsync(request with { Filters = clamped }, ct);
             response = response with { Items = response.Items.Select(item => item.SlimForWire()).ToList() };
@@ -429,7 +455,14 @@ public class RecommendationController(
         {
             var clamped = await ScopeAsync(request.Filters, ct);
 
-            var profile = await discover.GetCreatorAsync(request with { Filters = clamped }, ct, currentUser.MaxContentRating);
+            // Through the scoped query filter, so a series in a folder this caller cannot see is not counted.
+            var owned = await db.Series
+                .Where(s => s.MangaBakaId != null)
+                .Select(s => (long)s.MangaBakaId!.Value)
+                .ToHashSetAsync(ct);
+
+            var profile = await discover.GetCreatorAsync(
+                request with { Filters = clamped }, ct, currentUser.MaxContentRating, owned);
             return profile is null
                 ? this.NotFoundMessage(localizer, "error.recommendation.creatorNotFound")
                 : Ok(profile with { Items = profile.Items.Select(item => item.SlimForWire()).ToList() });

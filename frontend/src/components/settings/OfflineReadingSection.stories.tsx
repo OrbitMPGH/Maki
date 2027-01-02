@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, daysAgo } from '../../../.storybook/mocks/api'
 import type { ChapterDto } from '../../api/types'
-import { deleteUserRecords, getOfflineChapter, putOfflineChapter } from '../../pwa/db'
+import { deleteUserRecords, getOfflineChapter, mergeProgress, putOfflineChapter } from '../../pwa/db'
 import { notifications } from '../../lib/toast'
 import type { OfflineChapter } from '../../pwa/contract'
 import { loadOfflineChapters, saveChaptersOffline } from '../../pwa/offlineChapters'
@@ -102,6 +102,39 @@ export const NothingSaved: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Nothing is saved on this device yet/)).toBeVisible()
     await expect(await canvas.findByText('Storage on this device')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Clear' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Remove everything from this device' })).toBeNull()
+  },
+}
+
+/** Read offline without saving anything: the positions still to send go only with everything else. */
+export const NothingSavedButUnsentProgress: Story = {
+  beforeEach: async () => {
+    const reset = await seed([])()
+    await mergeProgress({
+      userId: ME, chapterId: 1301, seriesId: 1, pageIndex: 4, completed: false, seconds: 30, clientTime: daysAgo(0),
+    })
+    return reset
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: 'Remove everything from this device' })).toBeVisible()
+    await expect(canvas.queryByText(/Signing out keeps saved chapters/)).toBeNull()
+  },
+}
+
+/** Kept on this device, and said beside the control like every other choice. */
+export const KeepUpcomingChapters: Story = {
+  beforeEach: seed([]),
+  play: async ({ canvas, userEvent }) => {
+    const keep = await canvas.findByRole('combobox', { name: 'Keep upcoming chapters' })
+    await waitFor(() => expect(keep).toBeEnabled())
+    await expect(keep).toHaveValue('Off')
+    await userEvent.click(keep)
+    await userEvent.click(await within(document.body).findByRole('option', { name: 'The next 3 unread chapters' }))
+    await expect(await canvas.findByText('Saved')).toBeVisible()
+    await waitFor(() => expect(keep).toHaveValue('The next 3 unread chapters'))
+    await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(keep).toHaveValue('Off'))
   },
 }
 
@@ -124,8 +157,28 @@ export const RemoveEverythingConfirm: Story = {
     await waitFor(() => expect(dialogElement).toBeVisible())
     const dialog = within(dialogElement)
     await expect(await dialog.findByText('Remove everything from this device?')).toBeVisible()
+    await expect(dialog.getByText('Everything on the server')).toBeVisible()
+    await expect(dialog.queryByText(/not sent yet/)).toBeNull()
     await userEvent.click(await dialog.findByRole('button', { name: 'Remove everything' }))
     await expect(await canvas.findByText(/Nothing is saved on this device yet/)).toBeVisible()
+  },
+}
+
+/** Reading that has not reached the server yet is lost with the rest, so it comes first. */
+export const RemoveEverythingUnsent: Story = {
+  beforeEach: async () => {
+    const reset = await seed(records)()
+    await mergeProgress({
+      userId: ME, chapterId: 1301, seriesId: 1, pageIndex: 4, completed: false, seconds: 30, clientTime: daysAgo(0),
+    })
+    return reset
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole('link', { name: 'Lanterns Over Kasumi' })
+    await userEvent.click(await canvas.findByRole('button', { name: 'Remove everything from this device' }))
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'))
+    await expect(await dialog.findByText('1 reading position not sent yet')).toBeVisible()
+    await expect(dialog.getByText('It is lost for good.')).toBeVisible()
   },
 }
 
@@ -162,7 +215,7 @@ export const RemoveOneChapterUndo: Story = {
     await waitFor(() => expect(canvas.queryByRole('button', { name: removeCh131 })).toBeNull())
     await expect(body.queryByRole('dialog')).toBeNull()
     await expect(await getOfflineChapter(ME, 1311)).toMatchObject({ state: 'saved', reason: 'auto' })
-    await expect(await body.findByText(/^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/)).toBeVisible()
+    await expect(await body.findByText(/^Ch\.? ?131 removed from this device$/)).toBeVisible()
     await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
     const back = await canvas.findByRole('button', { name: removeCh131 })
     const row = back.parentElement!.parentElement!
@@ -179,7 +232,7 @@ export const RemoveOneChapterKeep: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await canvas.findByRole('button', { name: removeCh131 }))
-    await body.findByText(/^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/)
+    await body.findByText(/^Ch\.? ?131 removed from this device$/)
     notifications.clean()
     await waitFor(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
     await expect(canvas.queryByRole('button', { name: removeCh131 })).toBeNull()
@@ -192,7 +245,7 @@ export const SaveAgainDuringUndo: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await canvas.findByRole('button', { name: removeCh131 }))
-    const toast = /^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/
+    const toast = /^Ch\.? ?131 removed from this device$/
     await body.findByText(toast)
     await saveChaptersOffline([{ chapterId: 1311, seriesId: 1 }])
     await expect(await canvas.findByRole('button', { name: removeCh131 })).toBeVisible()
@@ -209,7 +262,7 @@ export const PageHideCommitsRemoval: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await canvas.findByRole('button', { name: removeCh131 }))
-    const toast = /^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/
+    const toast = /^Ch\.? ?131 removed from this device$/
     await body.findByText(toast)
     window.dispatchEvent(new PageTransitionEvent('pagehide'))
     await waitFor(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())

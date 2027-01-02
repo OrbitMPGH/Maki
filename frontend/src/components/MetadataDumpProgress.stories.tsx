@@ -66,9 +66,10 @@ export const QuietWhenIdle: Story = {
 
 export const BarDownloading: StoryObj<typeof DumpProgressBar> = {
   render: () => <DumpProgressBar progress={downloadingDump} />,
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Downloading metadata database')).toBeVisible()
-    await expect(await canvas.findByRole('progressbar', { name: 'Downloading metadata database' })).toBeVisible()
+    // The percentage is printed over the bar, so the bar itself is decoration.
+    await expect(canvasElement.querySelector('.progress-bar')).toHaveAttribute('aria-hidden', 'true')
   },
 }
 

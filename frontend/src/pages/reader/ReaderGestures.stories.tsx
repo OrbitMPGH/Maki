@@ -105,7 +105,7 @@ export const SwipeTurnsThePage: Story = {
   },
 }
 
-/** A horizontal swipe drags the stage live under the finger and snaps back if released short of threshold, and stays still under reduced motion. */
+/** A horizontal swipe drags the stage live under the finger and snaps back if released short of threshold. */
 export const SwipeFollowThroughAndSnapBack: Story = {
   play: async ({ canvas, canvasElement }) => {
     const { surface, centre } = await readySurface(canvas, canvasElement, 6)
@@ -132,6 +132,168 @@ export const SwipeFollowThroughAndSnapBack: Story = {
     } finally {
       window.matchMedia = realMatchMedia
     }
+  },
+}
+
+/** Runs `play` with the movement a reader without Reduce motion gets. */
+async function moving(play: () => Promise<void>) {
+  const realMatchMedia = window.matchMedia.bind(window)
+  window.matchMedia = (query: string) =>
+    query === '(prefers-reduced-motion: reduce)'
+      ? ({ ...realMatchMedia(query), matches: false, addEventListener: () => {}, removeEventListener: () => {} } as MediaQueryList)
+      : realMatchMedia(query)
+  try {
+    await play()
+  } finally {
+    window.matchMedia = realMatchMedia
+  }
+}
+
+/** A finger down in the middle that has moved `by` pixels sideways, and is still down. */
+function pull(surface: HTMLElement, centre: Point, by: number) {
+  fire(surface, 'pointerdown', 1, centre)
+  for (let step = 1; step <= 10; step++) fire(surface, 'pointermove', 1, { x: centre.x + (by * step) / 10, y: centre.y })
+}
+
+const beside = (root: HTMLElement) => root.querySelector<HTMLElement>('.reader-leaf[data-beside]')
+const pagesOf = (leaf: HTMLElement | null) => [...(leaf?.querySelectorAll('img') ?? [])].map((img) => img.alt.replace(/.* page /, ''))
+
+/**
+ * The next page stands beside this one and both follow the finger. Let go past the limit, the same
+ * page goes on into place: nothing in it is loaded or drawn again.
+ */
+export const NextPageBesideTheFinger: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre, box } = await readySurface(canvas, canvasElement, 6)
+    await moving(async () => {
+      pull(surface, centre, 160)
+      await waitFor(() => expect(pagesOf(beside(canvasElement))).toEqual(['7']))
+      const next = beside(canvasElement)!
+      const image = next.querySelector('img')!
+      // It waited just outside the screen, whatever empty space the page has at its sides.
+      await waitFor(() => expect(image.getBoundingClientRect().right).toBeCloseTo(box.left + 150 - 12, 0))
+      await expect(next.getBoundingClientRect().width).toBeCloseTo(surface.clientWidth, 0)
+      await waitFor(() => expect(image).toHaveProperty('complete', true))
+      fire(surface, 'pointerup', 1, { x: centre.x + 160, y: centre.y })
+      // Still page 6 for the reader until the pages are there.
+      await expect(canvas.getByText('Page 6 of 18')).toBeInTheDocument()
+      await waitFor(() => expect(canvas.getByText('Page 7 of 18')).toBeInTheDocument())
+      await expect(beside(canvasElement)).toBeNull()
+      await expect(canvas.getByRole('img', { name: 'Chapter 132 - page 7' })).toBe(image)
+      await expect(canvasElement.querySelector<HTMLElement>('.reader-paged')!.style.translate).toBe('')
+    })
+  },
+}
+
+/** Caught again on their way, the pages go on from where they are, and back if the finger takes them there. */
+export const CaughtWhileItSettles: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre } = await readySurface(canvas, canvasElement, 6)
+    const paged = canvasElement.querySelector<HTMLElement>('.reader-paged')!
+    await moving(async () => {
+      pull(surface, centre, 160)
+      fire(surface, 'pointerup', 1, { x: centre.x + 160, y: centre.y })
+      await pause(40)
+      const six = canvasElement.querySelector('.reader-leaf:not([data-beside]) img')!
+      const before = six.getBoundingClientRect().left
+      fire(surface, 'pointerdown', 1, centre)
+      // Page 7 is the page now, and page 6 stands where it was.
+      await expect(canvas.getByText('Page 7 of 18')).toBeInTheDocument()
+      await expect(pagesOf(beside(canvasElement))).toEqual(['6'])
+      await expect(Math.abs(six.getBoundingClientRect().left - before)).toBeLessThan(60)
+      for (let step = 1; step <= 10; step++) fire(surface, 'pointermove', 1, { x: centre.x - 16 * step, y: centre.y })
+      fire(surface, 'pointerup', 1, { x: centre.x - 160, y: centre.y })
+      await waitFor(() => expect(canvas.getByText('Page 6 of 18')).toBeInTheDocument())
+      await waitFor(() => expect(paged.style.translate).toBe(''))
+      await expect(canvasElement.querySelector('.reader-leaf img')).toBe(six)
+    })
+  },
+}
+
+/** A short fast flick turns the page. */
+export const FlickTurnsThePage: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre } = await readySurface(canvas, canvasElement, 6)
+    drag(surface, centre, { x: centre.x + 40, y: centre.y })
+    await waitFor(() => expect(canvas.getByRole('img', { name: 'Chapter 132 - page 7' })).toBeVisible())
+  },
+}
+
+/** Zoomed in, a finger first moves the page to its own edge. Only a new drag from there takes the next one. */
+export const ZoomedPageTurnsFromItsEdge: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre } = await readySurface(canvas, canvasElement, 6)
+    pinch(surface, centre, 40, 80)
+    await waitFor(() => expect(surface).toHaveAttribute('data-zoomed', 'true'))
+    for (let i = 0; i < 6 && surface.scrollLeft > 0; i++) {
+      drag(surface, { x: centre.x - 150, y: centre.y }, { x: centre.x + 150, y: centre.y })
+      await expect(beside(canvasElement)).toBeNull()
+      await pause(100)
+    }
+    await expect(surface.scrollLeft).toBe(0)
+    await expect(canvas.getByText('Page 6 of 18')).toBeInTheDocument()
+    drag(surface, { x: centre.x - 80, y: centre.y }, { x: centre.x + 80, y: centre.y })
+    await waitFor(() => expect(canvas.getByText('Page 7 of 18')).toBeInTheDocument())
+    // It comes in with the edge that was next to this one.
+    await waitFor(() => expect(surface.scrollLeft).toBeGreaterThan(surface.clientWidth * 0.8))
+  },
+}
+
+/** The last page of a chapter has none beside it: it only gives a little. */
+export const EndOfTheChapterGivesALittle: Story = {
+  parameters: { msw: [withManifest({ ...chapters[1132], resumePage: 17 })] },
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre } = await readySurface(canvas, canvasElement, 18)
+    const paged = canvasElement.querySelector<HTMLElement>('.reader-paged')!
+    await moving(async () => {
+      pull(surface, centre, 40)
+      await expect(beside(canvasElement)).toBeNull()
+      await expect(parseFloat(paged.style.translate)).toBeGreaterThan(5)
+      await expect(parseFloat(paged.style.translate)).toBeLessThan(30)
+      await pause(150)
+      fire(surface, 'pointermove', 1, { x: centre.x + 41, y: centre.y })
+      await pause(150)
+      fire(surface, 'pointerup', 1, { x: centre.x + 41, y: centre.y })
+      await waitFor(() => expect(paged.style.translate).toBe(''))
+      await expect(canvas.getByText('Page 18 of 18')).toBeInTheDocument()
+    })
+  },
+}
+
+/** Two pages at a time: the pair beside the pair. */
+export const PairBesidePair: Story = {
+  parameters: {
+    msw: [withManifest({ ...chapters[1132], prefs: { ...chapters[1132].prefs, mode: 'double' } })],
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre } = await readySurface(canvas, canvasElement, 6)
+    pull(surface, centre, 160)
+    await waitFor(() => expect(pagesOf(beside(canvasElement))).toEqual(['9', '8']))
+    fire(surface, 'pointerup', 1, { x: centre.x + 160, y: centre.y })
+    await waitFor(() => expect(canvas.getByRole('img', { name: 'Chapter 132 - page 8' })).toBeVisible())
+    await expect(canvas.getByRole('img', { name: 'Chapter 132 - page 9' })).toBeVisible()
+  },
+}
+
+/** A wide page shown in halves: its other half is what stands beside it. */
+export const OtherHalfBesideTheFirst: Story = {
+  parameters: {
+    router: { path: '/read/:chapterId', initialEntries: ['/read/7703'] },
+    msw: [
+      withManifest({ ...chapters[1132], chapterId: 7703, prefs: { ...chapters[1132].prefs, splitWide: 'split' } }),
+      http.get(api('/reader/chapter/7703/page/:n'), ({ params }) =>
+        HttpResponse.redirect(`/mock/spread/7703/${Number(params.n) + 1}.svg`),
+      ),
+    ],
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre } = await readySurface(canvas, canvasElement, 6)
+    await waitFor(() => expect(canvas.getByRole('img', { name: 'Chapter 132 - page 6' }).style.left).toBe('-100%'))
+    pull(surface, centre, 160)
+    await waitFor(() => expect(beside(canvasElement)?.querySelector<HTMLElement>('.reader-region-image')?.style.left).toBe('0%'))
+    fire(surface, 'pointerup', 1, { x: centre.x + 160, y: centre.y })
+    await waitFor(() => expect(canvas.getByRole('img', { name: 'Chapter 132 - page 6' }).style.left).toBe('0%'))
+    await expect(canvas.getByText('Page 6 of 18')).toBeInTheDocument()
   },
 }
 
@@ -278,10 +440,11 @@ export const KindleTapZones: Story = {
     await userEvent.pointer({ keys: '[MouseLeft]', target: surface, coords: at(0.1, 0.6) })
     await waitFor(() => expect(canvas.getByRole('img', { name: 'Chapter 132 - page 6' })).toBeVisible())
 
-    // A mouse drag that ends in a forward zone is not a click there.
+    // A mouse drag that ends in a forward zone is not a click there: it turns back, as a finger would.
     drag(surface, { x: box.left + box.width * 0.4, y: box.top + box.height * 0.6 }, { x: box.left + box.width * 0.7, y: box.top + box.height * 0.6 }, 'mouse')
+    await waitFor(() => expect(canvas.getByRole('img', { name: 'Chapter 132 - page 5' })).toBeVisible())
     await pause(300)
-    await expect(canvas.queryByRole('img', { name: 'Chapter 132 - page 7' })).toBeNull()
+    await expect(canvas.queryByRole('img', { name: 'Chapter 132 - page 6' })).toBeNull()
 
     await userEvent.pointer({ keys: '[MouseLeft]', target: surface, coords: at(0.5, 0.1) })
     await waitFor(() => expect(canvasElement.querySelector('.reader-bar-bottom')).toHaveAttribute('data-visible', 'true'))

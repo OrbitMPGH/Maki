@@ -700,7 +700,7 @@ export const WATERMARKS = [
       files: 412,
       searched: 1286,
       total: 2140,
-      working: { series: 'Kaguya-sama: Love is War', phase: 'searching', file: 37, files: 112, holding: false },
+      working: { series: 'Kaguya-sama: Love is War', file: 37, files: 112, holding: false },
       idle: false,
     }),
   },
@@ -717,6 +717,19 @@ export const WATERMARKS = [
   },
 ]
 
+// Two system checks that fail, since the showcase has nothing wrong with it.
+const FAILING_CHECKS = {
+  FlareSolverr: { status: 'error', message: 'FlareSolverr: connection failed' },
+  'disk:/config': { status: 'warning', message: '/config: 9.2 GiB free (4%)' },
+}
+const failChecks = (v) =>
+  Array.isArray(v)
+    ? v.map(failChecks)
+    : v && typeof v === 'object'
+      ? { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, failChecks(x)])), ...(v.category && FAILING_CHECKS[v.id] && { ...FAILING_CHECKS[v.id], checkedAt: ago(3) }) }
+      : v
+export const CHECKS_FAILING = [{ match: /^\/api\/v1\/health(\/(checks|overview))?$/, apply: failChecks }]
+
 // The log viewer: a quiet morning on a home server.
 function logLines(version) {
   const lines = [
@@ -730,7 +743,6 @@ function logLines(version) {
     [240, 'INF', 'UpscaleCalibration', 'Maki 2x on the GPU: 0.31 s a page on Intel Arc A310 LP'],
     [180, 'WRN', 'SourceClient', 'weebcentral answered 429 Too Many Requests, retrying in 30 s'],
     [179, 'INF', 'SourceClient', 'weebcentral answered after a retry'],
-    [150, 'INF', 'WatermarkScanWorker', 'Learned the stamp on Kaguya-sama: Love is War from 24 pages'],
     [120, 'INF', 'Http', 'GET /api/v1/series responded 200 in 38 ms'],
     [110, 'INF', 'ImportListJob', 'AniList list synced: 3 new series to review'],
     [100, 'INF', 'RefreshSeriesJob', 'Refreshed 42 series in 16.9s: 2 new chapters'],

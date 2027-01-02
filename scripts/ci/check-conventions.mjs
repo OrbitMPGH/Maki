@@ -81,6 +81,7 @@ for (const e of entries) {
   if (!e.within || e.nested || !e.since) continue
   if (byId.get(e.within)?.since === e.since) continue // the whole card is new; SettingsSection carries the pill
   const id = escape(e.id)
+  if (new RegExp(`\\bsettingId="${id}"`).test(frontendCode)) continue // SettingRow draws the anchor, the mark and the pill
   if (!new RegExp(`${quote}setting-${id}${quote}`).test(frontendCode)) fail('settings-registry', `'${e.id}' needs an element with id="setting-${e.id}"`)
   if (!new RegExp(`useNewControlMark\\([^)]*'${id}'`).test(frontendCode)) fail('settings-registry', `'${e.id}' needs useNewControlMark('${e.id}') on the element that holds it`)
   if (!new RegExp(`<NewSettingPill\\s+id="${id}"`).test(frontendCode)) fail('settings-registry', `'${e.id}' needs <NewSettingPill id="${e.id}" /> beside its label`)
@@ -184,7 +185,7 @@ if (base) {
       before = registryEntries(git('show', `${base}:${registryPath}`)).map((e) => e.id)
     } catch { /* registry is new */ }
     for (const e of entries) {
-      if (!before.includes(e.id) && e.since !== 'next') fail('settings-registry', `new setting '${e.id}' needs since: 'next'`)
+      if (!before.includes(e.id) && !e.since) fail('settings-registry', `new setting '${e.id}' needs since: 'next' (or, when only the entry is new, the release the control first shipped in)`)
     }
   }
 }

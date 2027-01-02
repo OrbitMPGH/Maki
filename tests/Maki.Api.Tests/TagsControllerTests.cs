@@ -32,6 +32,56 @@ public class TagsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tag_can_be_renamed_to_other_capitals_but_not_onto_another_tag()
+    {
+        var tag = await CreateTag("action");
+        await CreateTag("Drama");
+
+        var renamed = await Controller().Update(tag.Id, new UpdateTagRequest("Action", null), CancellationToken.None);
+        Assert.Equal("Action", Body<TagDto>(renamed).Label);
+
+        Assert.IsType<BadRequestObjectResult>(
+            await Controller().Update(tag.Id, new UpdateTagRequest("drama", null), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_link_another_save_added_first_is_kept_instead_of_failing()
+    {
+        var tag = await CreateTag("Action");
+        int seriesId;
+        using (var db = _db.NewContext())
+        {
+            var series = new Series { Title = "Frieren", SortTitle = "frieren", RootFolder = new RootFolder { Path = "/library" } };
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+            seriesId = series.Id;
+        }
+
+        using var saving = _db.NewContext();
+        var attempts = 0;
+        var linked = await TagService.SaveLinksAsync(saving, async () =>
+        {
+            attempts++;
+            var series = await saving.Series.Include(s => s.UserTags).SingleAsync(s => s.Id == seriesId);
+            series.UserTags.Clear();
+            series.UserTags.Add(await saving.Tags.SingleAsync(t => t.Id == tag.Id));
+            if (attempts == 1)
+            {
+                using var other = _db.NewContext();
+                other.SeriesTags.Add(new SeriesTag { SeriesId = seriesId, TagId = tag.Id });
+                await other.SaveChangesAsync();
+            }
+
+            await saving.SaveChangesAsync();
+            return series.UserTags.Count;
+        });
+
+        Assert.Equal((2, 1), (attempts, linked));
+        using var check = _db.NewContext();
+        Assert.Equal(1, await check.SeriesTags.CountAsync());
+    }
+
+    [Fact]
     public async Task Create_rejects_a_blank_label()
     {
         var result = await Controller().Create(new CreateTagRequest("  "), CancellationToken.None);
@@ -174,5 +224,67 @@ public class TagsControllerTests : IDisposable
         Assert.Empty(await db.Tags.ToListAsync());
         Assert.Empty(await db.SeriesTags.ToListAsync());
         Assert.NotNull(await db.Series.FindAsync(seriesId));
+    }
+
+    // A connection without tags covers every series, so losing its only one would widen it.
+    [Fact]
+    public async Task The_only_tag_of_a_notification_connection_cannot_be_deleted()
+    {
+        var only = await CreateTag("Kids");
+        var other = await CreateTag("Action");
+        using (var db = _db.NewContext())
+        {
+            db.Notifications.Add(new Notification { Name = "Family chat", Tags = [new NotificationTag { TagId = only.Id }] });
+            db.Notifications.Add(new Notification
+            {
+                Name = "Both", Tags = [new NotificationTag { TagId = only.Id }, new NotificationTag { TagId = other.Id }],
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.IsType<BadRequestObjectResult>(await Controller().Delete(only.Id, CancellationToken.None));
+        Assert.IsType<NoContentResult>(await Controller().Delete(other.Id, CancellationToken.None));
+
+        using var check = _db.NewContext();
+        Assert.Equal([1, 1], check.Notifications.Include(n => n.Tags).OrderBy(n => n.Name).Select(n => n.Tags.Count).ToList());
+    }
+
+    [Theory]
+    [InlineData("\u00c9cole", "\u00e9cole")]
+    [InlineData("\u00c9cole", "E\u0301cole")]
+    [InlineData("\u0415\u0434\u0430", "\u0435\u0434\u0430")]
+    public async Task Capitals_and_split_accents_outside_ascii_are_the_same_tag(string first, string second)
+    {
+        var tag = await CreateTag(first);
+        var other = await CreateTag("Drama");
+
+        Assert.Equal(tag.Id, (await CreateTag(second)).Id);
+        Assert.IsType<BadRequestObjectResult>(
+            await Controller().Update(other.Id, new UpdateTagRequest(second, null), CancellationToken.None));
+    }
+
+    // SQLite's NOCASE leaves É and é apart, so an older version could store both. The search for one tag
+    // with the new label found the tag being renamed and never saw the twin.
+    [Fact]
+    public async Task A_tag_cannot_be_renamed_onto_a_twin_that_differs_only_in_capitals()
+    {
+        int lower, upper;
+        using (var db = _db.NewContext())
+        {
+            var first = new Tag { Label = "École", Color = "blue" };
+            var second = new Tag { Label = "école", Color = "red" };
+            db.Tags.AddRange(first, second);
+            await db.SaveChangesAsync();
+            (lower, upper) = (first.Id, second.Id);
+        }
+
+        foreach (var id in new[] { lower, upper })
+        {
+            Assert.IsType<BadRequestObjectResult>(
+                await Controller().Update(id, new UpdateTagRequest("ÉCOLE", null), CancellationToken.None));
+        }
+
+        using var read = _db.NewContext();
+        Assert.Equal(["École", "école"], (await read.Tags.Select(t => t.Label).ToListAsync()).Order(StringComparer.Ordinal));
     }
 }

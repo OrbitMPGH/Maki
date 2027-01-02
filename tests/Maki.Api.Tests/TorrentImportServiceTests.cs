@@ -1,4 +1,5 @@
 ﻿using System.IO.Compression;
+using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -10,6 +11,7 @@ using Maki.Core.Storage;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Core.Tests;
+using Maki.Data;
 using SharpCompress.Common;
 using SharpCompress.Writers;
 using Microsoft.EntityFrameworkCore;
@@ -45,9 +47,11 @@ public class TorrentImportServiceTests : IDisposable
         }
     }
 
-    private TorrentImportService Service()
+    private AppPaths Paths => new(Path.Combine(_root, ".config"));
+
+    private TorrentImportService Service(CancellationToken stopping = default, MakiDbContext? context = null)
     {
-        var db = _db.NewContext();
+        var db = context ?? _db.NewContext();
         var scans = new KavitaScanService(
             new KavitaClient(new StubHttpClientFactory("{}")),
             _settings,
@@ -64,14 +68,15 @@ public class TorrentImportServiceTests : IDisposable
             new SourceAvailability(_settings, registry),
             TestQuality.Create(registry),
             _settings,
-            NullLogger<CbzLinkService>.Instance);
+            NullLogger<CbzLinkService>.Instance,
+            lifetime: new StoppingLifetime(stopping));
         var rename = new SeriesRenameService(
             db, new NamingService(_settings), scans, new TestLocalizer(), NullLogger<SeriesRenameService>.Instance);
 
         return new TorrentImportService(
             db, null!, null!, linker, rename, archives, _settings,
             new UpgradeEvaluationService(db, TestQuality.Create(registry)), _inbox,
-            NullLogger<TorrentImportService>.Instance);
+            NullLogger<TorrentImportService>.Instance, paths: Paths);
     }
 
     private readonly RecordingInbox _inbox = new();
@@ -160,6 +165,43 @@ public class TorrentImportServiceTests : IDisposable
             using var writer = new StreamWriter(archive.CreateEntry(name).Open());
             writer.Write("page");
         }
+    }
+
+    [Fact]
+    public async Task A_different_comic_under_a_name_the_library_has_is_imported_beside_it()
+    {
+        var (series, item) = SeedLibrary(withFiles: false);
+        var taken = Path.Combine(_root, "Berserk", "001.cbz");
+        WriteCbz(taken, ["a.png", "b.png"]);
+        var before = File.ReadAllBytes(taken);
+        WriteCbz(Path.Combine(_downloads, "001.cbz"), ["a.png", "b.png", "c.png"]);
+
+        var result = await Service().ImportAsync(
+            item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None);
+
+        Assert.True(result.Applied);
+        Assert.Equal(before, File.ReadAllBytes(taken));
+        using var db = _db.NewContext();
+        var file = Assert.Single(db.ChapterFiles);
+        using var zip = ZipFile.OpenRead(Path.Combine(_root, file.RelativePath));
+        Assert.Equal(3, zip.Entries.Count(e => e.Name.EndsWith(".png")));
+    }
+
+    [Fact]
+    public async Task A_replace_import_stopped_before_its_rewrites_has_already_put_the_replaced_files_aside()
+    {
+        var (series, item) = SeedLibrary();
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6);
+        await _settings.SetAsync(SettingKeys.DownloadUseHardlinks, "false");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(new CancellationToken(true)).ImportAsync(
+            item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None));
+
+        using var db = _db.NewContext();
+        var file = Assert.Single(db.ChapterFiles);
+        Assert.All(db.Chapters.ToList(), c => Assert.Equal(file.Id, c.ChapterFileId));
+        Assert.Equal(6, db.UpgradeHistory.Count());
+        Assert.Single(Directory.GetFiles(Path.Combine(_root, "Berserk"), "*.cbz"));
     }
 
     [Fact]
@@ -455,6 +497,28 @@ public class TorrentImportServiceTests : IDisposable
         Assert.Equal(3, outcome.Deleted);
         Assert.True(File.Exists(Path.Combine(_root, "Berserk", "Berserk Vol.1 Ch.4.cbz")));
         Assert.False(File.Exists(Path.Combine(_root, "Berserk", "Berserk Vol.1 Ch.3.cbz")));
+    }
+
+    [Fact]
+    public async Task Plan_lists_a_files_chapters_in_number_order_when_only_some_have_a_file()
+    {
+        var (series, item) = SeedLibrary();
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = 7, Volume = 1, Language = "en" });
+            db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = 8, Volume = 1, Language = "en" });
+            db.SaveChanges();
+            // A migrated database reads a series through its file index, which puts chapters without a file
+            // first. The test database prefers the number index, which would hide a missing sort.
+            db.Database.ExecuteSqlRaw("DROP INDEX \"IX_Chapters_SeriesId_Number_Volume_Language\"");
+        }
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6, 7, 8);
+
+        var plan = await Service().PlanAsync(item, series, _downloads, CancellationToken.None);
+
+        var file = Assert.Single(plan.Files);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8"], file.Chapters);
+        Assert.Equal(["7", "8"], file.NewChapters);
     }
 
     [Fact]
@@ -1697,5 +1761,109 @@ public class TorrentImportServiceTests : IDisposable
         {
             writer.Write(name, new MemoryStream("page"u8.ToArray()), DateTime.UtcNow);
         }
+    }
+
+    [Fact]
+    public async Task A_moved_import_that_is_not_saved_gives_the_files_back()
+    {
+        var (series, item) = SeedLibrary(withFiles: false);
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6);
+        using var cut = new CutOff(Paths, db => db.ChangeTracker.Entries<ChapterFile>().Any(e => e.State == EntityState.Added), _root, _downloads);
+
+        await cut.AssertUndoneAsync(_db, db => Service(context: db).ImportAsync(
+            item, series, _downloads, TorrentImportMode.SkipExisting, CancellationToken.None, placement: ImportPlacement.Move));
+    }
+
+    [Fact]
+    public async Task A_second_try_trashes_what_the_first_replaced_before_it_was_cut_off()
+    {
+        var (series, item) = SeedLibrary();
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6);
+        using var cut = new CutOff(Paths, db => db.ChangeTracker.Entries<UpgradeHistory>().Any(e => e.State == EntityState.Added), _root);
+        await using (var db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(cut).Options))
+        {
+            await Assert.ThrowsAsync<DbUpdateException>(() => Service(context: db).ImportAsync(
+                item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None));
+        }
+
+        var outcome = await Service().ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None);
+
+        Assert.Equal(6, outcome.Deleted);
+        using var check = _db.NewContext();
+        Assert.Equal(6, check.UpgradeHistory.Count());
+        Assert.Single(check.ChapterFiles.ToList());
+        Assert.Single(Directory.GetFiles(Path.Combine(_root, "Berserk")));
+        Assert.Empty(Directory.GetFiles(MoveJournal.Folder(Paths), "*.replaced"));
+        await cut.RecoverAsync(_db);
+        Assert.Empty(cut.Notes);
+        Assert.All(check.UpgradeHistory.ToList(), h => Assert.True(File.Exists(Path.Combine(_root, h.TrashPath!))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_revert_undoes_an_import_that_took_several_tries(bool revertedBetween)
+    {
+        var (series, item) = SeedLibrary();
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6);
+        UpgradeRevertService Reverts(MakiDbContext db) => new(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
+            NullLogger<UpgradeRevertService>.Instance, Paths);
+        async Task CutOffAtTheThirdFileAsync()
+        {
+            var added = 0;
+            using var cut = new CutOff(Paths, db => db.ChangeTracker.Entries<UpgradeHistory>().Any(e => e.State == EntityState.Added) && ++added == 3, _root);
+            await using var db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(cut).Options);
+            await Assert.ThrowsAsync<DbUpdateException>(() => Service(context: db).ImportAsync(
+                item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None));
+        }
+
+        await CutOffAtTheThirdFileAsync();
+        if (revertedBetween)
+        {
+            await using (var db = _db.NewContext())
+            {
+                var first = db.UpgradeHistory.Select(h => h.GroupId!.Value).Distinct().Single();
+                Assert.Equal(UpgradeRevertError.None, (await Reverts(db).RevertGroupAsync(first, null, CancellationToken.None)).Error);
+            }
+
+            await CutOffAtTheThirdFileAsync();
+        }
+
+        var outcome = await Service().ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None);
+
+        Assert.Equal(4, outcome.Deleted);
+        using var context = _db.NewContext();
+        Assert.Equal(6, context.UpgradeHistory.Count(h => h.GroupId == outcome.HistoryGroupId));
+        Assert.Equal(UpgradeRevertError.None, (await Reverts(context).RevertGroupAsync(outcome.HistoryGroupId!.Value, null, CancellationToken.None)).Error);
+        using var check = _db.NewContext();
+        Assert.Equal(6, check.ChapterFiles.Count());
+        Assert.All(check.Chapters.ToList(), c => Assert.NotNull(c.ChapterFileId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_volume_revert_that_is_not_saved_puts_every_file_back(bool firstSave)
+    {
+        var (series, item) = SeedLibrary();
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6);
+        var group = (await Service().ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None)).HistoryGroupId!.Value;
+        UpgradeRevertService Reverts(MakiDbContext db) => new(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
+            NullLogger<UpgradeRevertService>.Instance, Paths);
+        using var cut = new CutOff(Paths, db => firstSave
+            ? db.ChangeTracker.Entries<ChapterFile>().Any(e => e.State == EntityState.Added)
+            : db.ChangeTracker.Entries<UpgradeHistory>().Any(e => e.State == EntityState.Modified), _root);
+
+        await cut.AssertUndoneAsync(_db, db => Reverts(db).RevertGroupAsync(group, null, CancellationToken.None));
+
+        using (var check = _db.NewContext())
+        {
+            Assert.Single(check.ChapterFiles.ToList());
+        }
+
+        using var again = _db.NewContext();
+        Assert.Equal(UpgradeRevertError.None, (await Reverts(again).RevertGroupAsync(group, null, CancellationToken.None)).Error);
+        using var after = _db.NewContext();
+        Assert.Equal(6, after.ChapterFiles.Count());
     }
 }

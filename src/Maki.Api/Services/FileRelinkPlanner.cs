@@ -61,6 +61,9 @@ public record RelinkPlanFile(
 /// <param name="ToLabel">Parsed label of the file it ends up on, when that changes.</param>
 public record RelinkPlanChapter(int Id, string Label, decimal? Number, string State, string? ToLabel);
 
+/// <summary>
+/// A plan with a <see cref="Problem"/> holds nothing else: what could not be read is never planned as missing.
+/// </summary>
 public record RelinkPlan(
     int SeriesId,
     List<RelinkPlanFile> Files,
@@ -68,10 +71,38 @@ public record RelinkPlan(
     int Moved,
     int SupersededCount,
     long SupersededBytes,
-    int Unrecognized);
+    int Unrecognized)
+{
+    /// <summary>Why there is no plan, or null when there is one.</summary>
+    public RelinkProblem? Problem { get; init; }
+
+    /// <summary>
+    /// Folders the series has records in where no comic file is left. The library folder answered and the
+    /// series' other folders were read, so their chapters do count as missing.
+    /// </summary>
+    public IReadOnlyList<string> EmptyFolders { get; init; } = [];
+}
+
+/// <param name="Reason">One of the constants here; the client words it.</param>
+/// <param name="Folder">
+/// The folder it is about, relative to the library folder, except for <see cref="LibraryOffline"/>: that
+/// is the library folder's own path, which only an admin may see.
+/// </param>
+public record RelinkProblem(string Reason, string? Folder)
+{
+    public const string LibraryOffline = "libraryOffline";
+    public const string FolderGone = "folderGone";
+    public const string OutsideLibrary = "outsideLibrary";
+    public const string Unreadable = "unreadable";
+    public const string NoComics = "noComics";
+}
 
 /// <param name="Kept">Superseded files left on disk because another series' record still points at them.</param>
-public record RelinkResult(int Moved, int Superseded, int Deleted, int Kept, int Failed, long FreedBytes);
+public record RelinkResult(int Moved, int Superseded, int Deleted, int Kept, int Failed, long FreedBytes)
+{
+    /// <summary>Set when the folders could not be read, and then nothing was changed.</summary>
+    public RelinkProblem? Problem { get; init; }
+}
 
 /// <summary>
 /// Rebuilds a series' chapter-to-file map from what is on disk, volumes first. The incremental
@@ -101,6 +132,10 @@ public class FileRelinkPlanner(
         public bool HasMarkers { get; set; }
         /// <summary>The markers list everything the volume holds; see <see cref="VolumeChapterScanner.ListsContents"/>.</summary>
         public bool ListsContents { get; set; }
+        /// <summary>Chapters somebody marked a start for in this file.</summary>
+        public IReadOnlyCollection<decimal> Marked => _marked ??=
+            ChapterMarks.Parse(Record?.ChapterMarks)?.Starts.Select(s => s.Chapter).ToHashSet() ?? [];
+        private HashSet<decimal>? _marked;
         /// <summary>Languages a single-chapter file may back; null for any.</summary>
         public HashSet<string>? Languages { get; set; }
         public int Span => Parsed.IsVolume ? (Parsed.VolumeEnd ?? Parsed.Volume!.Value) - Parsed.Volume!.Value : Parsed.NamedChapters.Count;
@@ -113,12 +148,15 @@ public class FileRelinkPlanner(
         List<Candidate> Candidates,
         Dictionary<int, Candidate?> Assignment,
         Dictionary<int, Candidate> CandidateByRecordId,
-        HashSet<int> Pinned);
+        HashSet<int> Pinned,
+        IReadOnlyList<string> EmptyFolders);
 
     public async Task<RelinkPlan> PlanAsync(Series series, RelinkOptions options, CancellationToken ct = default)
     {
-        var built = await BuildAsync(series, options, ct);
-        return ToPlan(built);
+        var (built, problem) = await BuildAsync(series, options, ct);
+        return built is null
+            ? new RelinkPlan(series.Id, [], [], 0, 0, 0, 0) { Problem = problem }
+            : ToPlan(built);
     }
 
     /// <param name="confirmedSuperseded">
@@ -129,7 +167,12 @@ public class FileRelinkPlanner(
         Series series, RelinkOptions options, bool deleteSuperseded, IReadOnlyCollection<string> confirmedSuperseded,
         CancellationToken ct = default)
     {
-        var built = await BuildAsync(series, options, ct);
+        var (built, problem) = await BuildAsync(series, options, ct);
+        if (built is null)
+        {
+            return new RelinkResult(0, 0, 0, 0, 0, 0) { Problem = problem };
+        }
+
         var plan = ToPlan(built);
         var rootPath = series.RootFolder!.Path;
 
@@ -204,6 +247,15 @@ public class FileRelinkPlanner(
         var supersededPaths = plan.Files
             .Where(f => f.Superseded && confirmed.Contains(LibraryPaths.ComparisonKey(f.RelativePath)))
             .Select(f => f.RelativePath).ToHashSet(StringComparer.Ordinal);
+        void LetGo(ChapterFile? record)
+        {
+            if (record is not null)
+            {
+                archives.Invalidate(record.Id);
+                db.ChapterFiles.Remove(record);
+            }
+        }
+
         var toDelete = new List<(string AbsolutePath, long Size, ChapterFile? Record, string RelativePath)>();
         if (deleteSuperseded)
         {
@@ -228,19 +280,14 @@ public class FileRelinkPlanner(
                 {
                     logger.LogInformation("Kept superseded {File} on disk: another record still points at it", target.AbsolutePath);
                     kept++;
-                }
-
-                if (candidate.Record is not null)
-                {
-                    archives.Invalidate(candidate.Record.Id);
-                    db.ChapterFiles.Remove(candidate.Record);
+                    LetGo(candidate.Record);
                 }
             }
         }
 
         // To the recycle bin, like every other delete a user confirms: a superseded file can be the only
-        // copy of a chapter the volume was wrongly taken to hold. Entries are saved with the rows they
-        // replace, before any file moves; a file the bin cannot take stays where it is.
+        // copy of a chapter the volume was wrongly taken to hold. Entries are saved before any file moves,
+        // and a row goes only once its file is in the bin; a file the bin cannot take stays with its row.
         var refusal = toDelete.Count > 0 ? deletion.Bin.Refusal(rootPath, toDelete.Select(d => d.AbsolutePath)) : null;
         if (refusal is not null)
         {
@@ -251,17 +298,18 @@ public class FileRelinkPlanner(
         }
 
         var binned = toDelete
-            .Select(d => (d.Size, Entry: deletion.Bin.Record(series, rootPath, d.RelativePath, d.AbsolutePath, d.Record, [],
+            .Select(d => (d.Size, d.Record, Entry: deletion.Bin.Record(series, rootPath, d.RelativePath, d.AbsolutePath, d.Record, [],
                 RecycleReason.DeleteFile)))
             .ToList();
         await db.SaveChangesAsync(ct);
         var stuck = new List<RecycleBinEntry>();
-        foreach (var (size, entry) in binned)
+        foreach (var (size, record, entry) in binned)
         {
             if (await deletion.Bin.MoveInAsync(entry, CancellationToken.None))
             {
                 freed += size;
                 deleted++;
+                LetGo(record);
             }
             else
             {
@@ -271,6 +319,7 @@ public class FileRelinkPlanner(
         }
 
         await deletion.Bin.ForgetAsync(stuck);
+        await db.SaveChangesAsync(CancellationToken.None);
 
         foreach (var id in touched)
         {
@@ -288,7 +337,8 @@ public class FileRelinkPlanner(
         return new RelinkResult(moved, plan.SupersededCount, deleted, kept, failed, freed);
     }
 
-    private async Task<Built> BuildAsync(Series series, RelinkOptions options, CancellationToken ct)
+    private async Task<(Built? Built, RelinkProblem? Problem)> BuildAsync(
+        Series series, RelinkOptions options, CancellationToken ct)
     {
         var excluded = options.ExcludedPaths.Select(LibraryPaths.ComparisonKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var pinned = options.PinnedChapterIds.ToHashSet();
@@ -301,42 +351,108 @@ public class FileRelinkPlanner(
             recordByKey.TryAdd(LibraryPaths.ComparisonKey(record.RelativePath), record);
         }
 
+        // First, and with a limit of its own: a dropped share holds every call below instead of failing it.
+        if (!await RootAvailability.IsOnlineAsync(rootFolder.Path, holdsFiles: records.Count > 0, ct))
+        {
+            return (null, new RelinkProblem(RelinkProblem.LibraryOffline, rootFolder.Path));
+        }
+
         var candidates = new List<Candidate>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var recordFolders = records.Select(r => LibraryPaths.TopFolder(r.RelativePath)).OfType<string>()
+            .ToHashSet(LibraryPaths.FolderComparer);
+        var emptyFolders = new List<string>();
+        RelinkProblem? nothingFound = null;
         foreach (var folder in await SeriesFolders.ForAsync(db, series, ct))
+        {
+            var before = candidates.Count;
+            var problem = Collect(folder);
+            if (problem is not null)
+            {
+                logger.LogWarning("Relink of '{Title}': folder {Folder} is not usable ({Reason})", series.Title, problem.Folder, problem.Reason);
+            }
+
+            if (problem is { Reason: RelinkProblem.Unreadable } ||
+                problem is { Reason: RelinkProblem.OutsideLibrary } && recordFolders.Contains(folder))
+            {
+                return (null, problem);
+            }
+
+            if (candidates.Count == before)
+            {
+                problem ??= new RelinkProblem(RelinkProblem.NoComics, folder);
+                // A folder that should hold files says more than one that was never used.
+                if (nothingFound is null || emptyFolders.Count == 0 && recordFolders.Contains(folder))
+                {
+                    nothingFound = problem;
+                }
+
+                if (recordFolders.Contains(folder))
+                {
+                    emptyFolders.Add(folder);
+                }
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            return (null, nothingFound);
+        }
+
+        RelinkProblem? Collect(string folder)
         {
             if (LibraryPaths.ResolveNoLinks(rootFolder.Path, folder) is not { } seriesDir)
             {
-                logger.LogWarning("Skipping series folder {Folder}: resolves outside the root or through a linked folder", folder);
-                continue;
+                return new RelinkProblem(RelinkProblem.OutsideLibrary, folder);
             }
 
-            if (!Directory.Exists(seriesDir))
+            string? unreadable = null;
+            var listing = false;
+            try
             {
-                continue;
-            }
-
-            foreach (var file in LibraryPaths.EnumerateFilesNoLinks(seriesDir)
-                         .Where(ComicFile.IsComic).OrderBy(f => f, StringComparer.Ordinal))
-            {
-                var relativePath = Path.Combine(folder, Path.GetRelativePath(seriesDir, file));
-                var key = LibraryPaths.ComparisonKey(relativePath);
-                if (!seen.Add(key))
+                // Directory.Exists calls a folder it may not look at gone.
+                if (!File.GetAttributes(seriesDir).HasFlag(FileAttributes.Directory))
                 {
-                    continue;
+                    return new RelinkProblem(RelinkProblem.FolderGone, folder);
                 }
 
-                var record = recordByKey.GetValueOrDefault(key);
-                candidates.Add(new Candidate
+                // From here a file that goes missing leaves the folder half read.
+                listing = true;
+                foreach (var file in LibraryPaths.EnumerateFilesNoLinks(
+                                 seriesDir, child => !LibraryPaths.IsSystemFolder(child), (child, _) => unreadable ??= child)
+                             .Where(ComicFile.IsComic).OrderBy(f => f, StringComparer.Ordinal))
                 {
-                    RelativePath = record?.RelativePath ?? relativePath,
-                    AbsolutePath = file,
-                    Size = new FileInfo(file).Length,
-                    Parsed = ReleaseNameParser.ParseFileName(file),
-                    Record = record,
-                    Excluded = excluded.Contains(key),
-                });
+                    var relativePath = Path.Combine(folder, Path.GetRelativePath(seriesDir, file));
+                    var key = LibraryPaths.ComparisonKey(relativePath);
+                    if (!seen.Add(key))
+                    {
+                        continue;
+                    }
+
+                    var record = recordByKey.GetValueOrDefault(key);
+                    candidates.Add(new Candidate
+                    {
+                        RelativePath = record?.RelativePath ?? relativePath,
+                        AbsolutePath = file,
+                        Size = new FileInfo(file).Length,
+                        Parsed = ReleaseNameParser.ParseFileName(file),
+                        Record = record,
+                        Excluded = excluded.Contains(key),
+                    });
+                }
             }
+            catch (Exception ex) when (!listing && ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return new RelinkProblem(RelinkProblem.FolderGone, folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return new RelinkProblem(RelinkProblem.Unreadable, folder);
+            }
+
+            return unreadable is null
+                ? null
+                : new RelinkProblem(RelinkProblem.Unreadable, Path.Combine(folder, Path.GetRelativePath(seriesDir, unreadable)));
         }
 
         var estimator = CompletedSeriesEstimator(series, candidates);
@@ -352,12 +468,14 @@ public class FileRelinkPlanner(
 
         // What a file backs today is evidence too, on top of what its name and pages say, except on a
         // volume whose markers list its contents and leave the chapter out: older builds linked a
-        // source's splits and specials there by range. A hand-made link still counts.
+        // source's splits and specials there by range. A hand-made link still counts, as does a chapter
+        // whose start somebody marked in the file.
         foreach (var chapter in chapters)
         {
             if (chapter.ChapterFileId is { } fileId && candidateByRecordId.TryGetValue(fileId, out var holder)
                 && ChapterFileLanguage.Allows(holder.Languages, chapter)
-                && (!holder.ListsContents || holder.Record is { SourceName: "Manual" }))
+                && (!holder.ListsContents || holder.Record is { SourceName: "Manual" } ||
+                    (chapter.Number is { } number && holder.Marked.Contains(number))))
             {
                 holder.Covers.TryAdd(chapter.Id, RelinkConfidence.Existing);
             }
@@ -392,7 +510,7 @@ public class FileRelinkPlanner(
             }
         }
 
-        return new Built(series, chapters, records, candidates, assignment, candidateByRecordId, pinned);
+        return (new Built(series, chapters, records, candidates, assignment, candidateByRecordId, pinned, emptyFolders), null);
     }
 
     private static int Rank(Candidate candidate, RelinkConfidence confidence) => confidence switch
@@ -475,7 +593,8 @@ public class FileRelinkPlanner(
         // An English volume does not cover the Spanish row of the same chapter.
         var allowed = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
         candidate.ListsContents = VolumeChapterScanner.ListsContents(markers,
-            allowed.Where(c => c.Volume >= start && c.Volume <= end).Select(c => c.Number));
+            allowed.Where(c => c.Volume >= start && c.Volume <= end).Select(c => c.Number),
+            allowed.Select(c => c.Number));
         foreach (var chapter in allowed)
         {
             if (chapter.Number is { } number && markers.Contains(number))
@@ -641,7 +760,10 @@ public class FileRelinkPlanner(
             moved,
             supersededFiles.Count,
             supersededFiles.Sum(f => f.Size),
-            files.Count(f => !f.Recognized));
+            files.Count(f => !f.Recognized))
+        {
+            EmptyFolders = built.EmptyFolders,
+        };
     }
 
     /// <summary>Safe to drop: its known contents all end up on files that provably hold them.</summary>

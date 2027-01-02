@@ -427,6 +427,13 @@ public class AuthController(
             logger.LogError(ex, "OIDC challenge failed");
             return SsoFailure("error.auth.ssoChallengeRejected");
         }
+        catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            // Building the redirect reads the provider's discovery document: a provider that is down, or whose
+            // name or certificate does not check out, throws an InvalidOperationException.
+            logger.LogError(ex, "The identity provider could not be reached for a sign-in");
+            return SsoFailure("error.auth.ssoProviderUnreachable");
+        }
 
         return new EmptyResult();
     }
@@ -560,6 +567,11 @@ public class AuthController(
         {
             logger.LogError(ex, "OIDC link challenge failed");
             return LinkFailure("error.auth.ssoChallengeRejected");
+        }
+        catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            logger.LogError(ex, "The identity provider could not be reached to link an account");
+            return LinkFailure("error.auth.ssoProviderUnreachable");
         }
 
         return new EmptyResult();

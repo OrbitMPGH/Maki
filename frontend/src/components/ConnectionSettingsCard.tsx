@@ -1,10 +1,12 @@
 import { useReducer, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Group, PasswordInput, Select, TextInput } from '@mantine/core'
+import type { Icon } from '../lib/icons'
+import { Button, PasswordInput, Select, TextInput } from '@mantine/core'
 import { SettingsSection } from '../pages/settings/SettingsSection'
 import { SaveButton } from './settings/SaveButton'
 import { FieldAction } from './settings/FieldAction'
-import { ConnectionStatus, ConnectionTestDetail } from './ConnectionSettingsCardStatus'
+import { useInFold } from './settings/serviceRows'
+import { ConnectionStatus, ConnectionTestDetail, ConnectionTestFoot } from './ConnectionSettingsCardStatus'
 import { notifications } from '../lib/toast'
 import { Trans } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -32,6 +34,8 @@ export type ConnectionFields = ConnectionField[] | ((values: FieldValues) => Con
 
 export interface SaveGroup {
   dirty: boolean
+  /** Labels of the changed fields, for the heading. */
+  unsaved: string[]
   saving: boolean
   /** Saves without a toast of its own; rejects on failure (the global mutation handler reports it). */
   commit: () => Promise<unknown>
@@ -45,6 +49,9 @@ export function ConnectionSettingsCard({
   name,
   title,
   description,
+  icon,
+  hint,
+  unneeded,
   fields,
   extra,
   children,
@@ -52,6 +59,11 @@ export function ConnectionSettingsCard({
   name: ConnectionName
   title: string
   description?: string
+  /** For the row it is in a section of its tab, with one line on what it is for. */
+  icon?: Icon
+  hint?: ReactNode
+  /** Nothing here would use it: the row then says "Not needed" while it is not set up. */
+  unneeded?: boolean
   fields: ConnectionFields
   /** A second set of fields in the same card that saves through its own endpoint. */
   extra?: SaveGroup
@@ -60,14 +72,18 @@ export function ConnectionSettingsCard({
   const form = useConnectionForm(name, title, fields)
   const extraDirty = extra?.dirty ?? false
   const testKey = name === 'indexer' ? undefined : name
+  const inFold = useInFold()
 
   return (
     <SettingsSection
       id={name}
       title={title}
       description={description}
-      status={form.loaded && <ConnectionStatus testKey={testKey} configured={form.configured} />}
+      icon={icon}
+      hint={hint}
+      status={form.loaded && <ConnectionStatus testKey={testKey} configured={form.configured} unneeded={unneeded} />}
       dirty={form.dirty || extraDirty}
+      unsaved={[...form.unsaved, ...(extra?.unsaved ?? [])]}
       saving={form.saving || (extra?.saving ?? false)}
       onSave={() => {
         const jobs = [form.dirty && form.commit(), extraDirty && extra?.commit()].filter((j) => j instanceof Promise)
@@ -78,9 +94,16 @@ export function ConnectionSettingsCard({
         extra?.reset()
       }}
     >
-      <ConnectionFieldRow form={form} />
-      <ConnectionTestDetail testKey={testKey} />
+      <ConnectionFieldRow form={form} test={!inFold} />
+      {!inFold && <ConnectionTestDetail testKey={testKey} />}
       {children}
+      {inFold && (
+        <ConnectionTestFoot testKey={testKey}>
+          <Button variant="default" loading={form.testing} onClick={form.test}>
+            <Trans>Test</Trans>
+          </Button>
+        </ConnectionTestFoot>
+      )}
     </SettingsSection>
   )
 }
@@ -121,7 +144,8 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
   }
   const fields = resolve(values)
 
-  const dirty = saved !== undefined && fields.some((f) => (values[f.key] ?? '') !== (saved[f.key] ?? ''))
+  const unsaved = saved ? fields.filter((f) => (values[f.key] ?? '') !== (saved[f.key] ?? '')).map((f) => f.label) : []
+  const dirty = unsaved.length > 0
 
   const payload = () =>
     Object.fromEntries(fields.map((f) => [f.key, values[f.key] || null]))
@@ -134,6 +158,7 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
     configured: Boolean(saved?.url ?? (saved?.username && saved?.password)),
     setValue: (key: string, value: string) => setValues((v) => ({ ...v, [key]: value })),
     dirty,
+    unsaved,
     saving: save.isPending,
     save: () => save.mutate(payload(), { onSuccess: savedToast }),
     commit: () => save.mutateAsync(payload()),
@@ -148,13 +173,16 @@ function useConnectionForm(name: ConnectionName, title: string, allFields: Conne
 
 function ConnectionFieldRow({
   form,
+  test = true,
   children,
 }: {
   form: ReturnType<typeof useConnectionForm>
+  /** False where Test stands apart from the fields. */
+  test?: boolean
   children?: ReactNode
 }) {
   return (
-    <Group align="flex-end" wrap="wrap" className="settings-field-row">
+    <div className="settings-field-grid" data-pairs>
       {form.fields.map((f) =>
         f.options ? (
           <Select
@@ -166,7 +194,6 @@ function ConnectionFieldRow({
             value={form.values[f.key] || null}
             allowDeselect={false}
             onChange={(v) => form.setValue(f.key, v ?? '')}
-            style={{ flex: 1, minWidth: 180 }}
           />
         ) : f.secret ? (
           <PasswordInput
@@ -177,7 +204,6 @@ function ConnectionFieldRow({
             placeholder={f.placeholder}
             value={form.values[f.key] ?? ''}
             onChange={(e) => form.setValue(f.key, e.currentTarget.value)}
-            style={{ flex: 1, minWidth: 180 }}
           />
         ) : (
           <TextInput
@@ -188,16 +214,17 @@ function ConnectionFieldRow({
             placeholder={f.placeholder}
             value={form.values[f.key] ?? ''}
             onChange={(e) => form.setValue(f.key, e.currentTarget.value)}
-            style={{ flex: 1, minWidth: 180 }}
           />
         ),
       )}
-      <FieldAction>
-        <Button variant="default" loading={form.testing} onClick={form.test}>
-          <Trans>Test</Trans>
-        </Button>
-        {children}
-      </FieldAction>
-    </Group>
+      {test && (
+        <FieldAction>
+          <Button variant="default" loading={form.testing} onClick={form.test}>
+            <Trans>Test</Trans>
+          </Button>
+          {children}
+        </FieldAction>
+      )}
+    </div>
   )
 }

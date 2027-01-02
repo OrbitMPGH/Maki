@@ -17,22 +17,92 @@ public class MangaLivreSourceTests
         """;
 
     [Fact]
-    public async Task Search_maps_the_ajax_payload_and_dedupes_by_slug()
+    public async Task Search_reads_the_cards_with_their_covers_and_dedupes_by_slug()
     {
+        static string Card(string title, string href) => $"""
+            <div class="row c-tabs-item__content">
+              <div class="tab-thumb c-image-hover"><a href="{href}"><img src=" https://mangalivre.to/wp-content/uploads/cover-193x278.webp "></a></div>
+              <div class="tab-summary"><div class="post-title"><h3 class="h4"><a href="{href}">{title}</a></h3></div>
+                <div class="post-content"><a href="https://mangalivre.to/manga-author/someone/">Someone</a></div></div>
+            </div>
+            """;
         var source = SourceFor(new()
         {
-            ["admin-ajax.php"] = """
-                {"data":[
-                    {"title":"Frieren","url":"https://mangalivre.to/manga/frieren/"},
-                    {"title":"Frieren again","url":"https://mangalivre.to/manga/frieren/"},
-                    {"title":"","url":"https://mangalivre.to/manga/blank/"}
-                ]}
-                """
+            ["admin-ajax.php"] = Card("Frieren", "https://mangalivre.to/manga/frieren/") +
+                                 Card("Frieren again", "https://mangalivre.to/manga/frieren/") +
+                                 Card("", "https://mangalivre.to/manga/blank/") +
+                                 Card("Elsewhere", "https://other.example/manga/elsewhere/")
         });
 
         var result = Assert.Single(await source.SearchAsync("frieren"));
 
-        Assert.Equal("frieren", result.SourceSeriesId);
+        Assert.Equal(("frieren", "Frieren"), (result.SourceSeriesId, result.Title));
+        Assert.Equal("https://mangalivre.to/wp-content/uploads/cover-193x278.webp", result.CoverUrl);
+    }
+
+    [Fact]
+    public async Task Search_without_a_match_is_empty()
+    {
+        var source = SourceFor(new() { ["admin-ajax.php"] = "\n\n\t\n" });
+
+        Assert.Empty(await source.SearchAsync("nothing"));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("<html><body><h1>Just a moment...</h1></body></html>")]
+    public async Task Search_answered_with_something_else_is_an_error(string body)
+    {
+        var source = SourceFor(new() { ["admin-ajax.php"] = body });
+
+        await Assert.ThrowsAnyAsync<Exception>(() => source.SearchAsync("frieren"));
+    }
+
+    [Fact]
+    public async Task ListChapters_takes_a_suffix_the_label_does_not_name_for_a_second_upload()
+    {
+        static string Box(string slug) =>
+            $"<div class=\"chapter-box\"><a href=\"https://mangalivre.to/manga/s/{slug}/\">Capitulo 12</a></div>";
+        var source = SourceFor(new() { ["manga/s/"] = Box("capitulo-12") + Box("capitulo-12-v2") });
+
+        Assert.Equal("capitulo-12", Assert.Single(await source.ListChaptersAsync("s")).SourceChapterId);
+    }
+
+    [Fact]
+    public async Task Series_and_chapters_are_read_past_the_sites_stale_cache()
+    {
+        var factory = new FakeHttpClientFactory(new() { ["manga/frieren/?nocache=1"] = SeriesPage });
+        var source = new MangaLivreSource(factory);
+
+        Assert.NotEmpty(await source.ListChaptersAsync("frieren"));
+        await source.GetSeriesAsync("frieren");
+
+        Assert.All(factory.Requests, url => Assert.EndsWith("/manga/frieren/?nocache=1", url));
+    }
+
+    [Fact]
+    public async Task ListChapters_keeps_the_label_of_a_suffixed_chapter_number()
+    {
+        static string Box(string slug, string label) =>
+            $"""<div class="chapter-box"><a href="https://mangalivre.to/manga/s/{slug}/"> {label} </a></div>""";
+        var source = SourceFor(new()
+        {
+            ["manga/s/"] = Box("capitulo-220", "Capitulo 220") + Box("capitulo-218-extra", "Capítulo 218 - EXTRA") +
+                           Box("capitulo-12-2", "Capitulo 12") + Box("capitulo-12-extra", "Capitulo 12 - Extra") +
+                           Box("capitulo-12", "Capitulo 12")
+        });
+
+        var chapters = await source.ListChaptersAsync("s");
+
+        // The only 218 keeps its number, and says what it is.
+        var only = chapters.Single(c => c.SourceChapterId == "capitulo-218-extra");
+        Assert.Equal((218m, "EXTRA"), (only.Number, only.Title));
+        // Beside a plain 12 it is its own chapter, while a second upload of 12 stays a copy.
+        var beside = chapters.Single(c => c.SourceChapterId == "capitulo-12-extra");
+        Assert.Equal((null, "Capitulo 12 - Extra"), (beside.Number, beside.Title));
+        Assert.Single(chapters, c => c.Number == 12m);
+        Assert.Null(chapters.Single(c => c.Number == 220m).Title);
+        Assert.Equal(4, chapters.Count);
     }
 
     [Fact]

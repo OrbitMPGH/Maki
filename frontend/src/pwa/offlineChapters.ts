@@ -7,7 +7,7 @@ import { pageUrl, type ChapterProgressDto, type ReaderManifest } from '../api/re
 import type { ChapterDto } from '../api/types'
 import { formatBytes } from '../format'
 import { getConnectivity } from '../lib/connectivity'
-import { cacheDeleteWhere, cacheMatch, cachePut, deleteCache } from '../lib/pwa/cache'
+import { cacheBytes, cacheDeleteWhere, cacheMatch, cachePut, deleteCache } from '../lib/pwa/cache'
 import { pwaSupported, workerControlsPage } from '../lib/pwa/serviceWorker'
 import { estimate, requestPersistence } from '../lib/pwa/storage'
 import { cacheNames, OFFLINE_CODE, OFFLINE_HEADER, type OfflineChapter } from './contract'
@@ -502,7 +502,10 @@ export async function removeChaptersOffline(chapterIds: number[]): Promise<void>
 export interface HeldRemoval {
   /** Removes the chapters for good. */
   commit: () => Promise<void>
-  /** Shows them again as they were, an Automatic one still Automatic; a save that was running resumes. */
+  /**
+   * Shows them again as they were, an Automatic one still Automatic; a save that was running resumes.
+   * When it rejects, the hold is as it was: `undo` can be tried again, or `commit` called.
+   */
   undo: () => Promise<void>
 }
 
@@ -536,14 +539,20 @@ export function holdChaptersOffline(chapterIds: number[], onLetGo?: () => void):
   return {
     commit,
     undo: async () => {
-      const mine = take()
-      if (userId === null || userId !== snapshot.userId) return
-      for (const id of mine) {
+      if (userId === null || userId !== snapshot.userId) {
+        take()
+        return
+      }
+      // Read before anything is let go, so a read that fails leaves the hold for another try.
+      const records = await Promise.all([...hold.ids].map((id) => getOfflineChapter(userId, id)))
+      const mine = new Set(take())
+      for (const record of records) {
         // Gone already when maintenance pruned or revalidated it away during the hold.
-        const record = await getOfflineChapter(userId, id)
-        if (!record) continue
+        if (!record || !mine.has(record.chapterId)) continue
         showRecord(record)
-        if (record.state !== 'saved') enqueue({ userId, chapterId: id, seriesId: record.seriesId, reason: record.reason })
+        if (record.state !== 'saved') {
+          enqueue({ userId, chapterId: record.chapterId, seriesId: record.seriesId, reason: record.reason })
+        }
       }
     },
   }
@@ -573,6 +582,20 @@ export async function saveUnreadOffline(seriesId: number): Promise<number> {
   const wanted = chapters.filter((c) => c.hasFile && !read.has(c.id) && !snapshot.records.has(c.id))
   await saveFor(userId, wanted.map((c) => ({ chapterId: c.id, seriesId })), 'manual')
   return wanted.length
+}
+
+const browsingCaches = (userId: number) => [cacheNames.data(userId), cacheNames.covers(userId)]
+
+/** The size of the page and cover copies that make browsing work offline, saved chapters aside. */
+export async function browsingCopiesBytes(userId: number): Promise<number> {
+  const sizes = await Promise.all(browsingCaches(userId).map(cacheBytes))
+  return sizes.reduce((sum, size) => sum + size, 0)
+}
+
+/** Drops those copies. Saved chapters, queued progress and settings stay, and browsing makes new ones. */
+export async function clearBrowsingCopies(userId: number): Promise<void> {
+  await Promise.all(browsingCaches(userId).map(deleteCache))
+  warmedSeries.clear()
 }
 
 /**

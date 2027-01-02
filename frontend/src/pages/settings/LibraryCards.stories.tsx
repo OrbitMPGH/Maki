@@ -9,6 +9,8 @@ import {
   recommendationIndex,
   recycleBin,
 } from '../../../.storybook/mocks/settings/data'
+import { expectSaveAndUndo, storedRecord } from '../../../.storybook/mocks/settings/record'
+import type { LibrarySettings, MonitoringSettings } from '../../api/hooks'
 import {
   LibraryFilesSection,
   CreditScanSection,
@@ -38,6 +40,31 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+// Every value differs from its default, so a field lost on the way shows in the request.
+const library = storedRecord('/settings/library', {
+  writeComicInfo: false,
+  folderNamingMode: 'keep-original',
+  incognitoByRating: { safe: 'ScrobbleOnly', suggestive: 'Full', erotica: 'Off', pornographic: 'ScrobbleOnly' },
+  writeCoverToFolder: true,
+  seriesFolderFormat: '{Series Title}',
+  chapterFormat: '{Series Title} {Chapter:000}',
+  chapterTitleFormat: '{Chapter Title}',
+  renameImportedFiles: false,
+  newSeriesMonitorMode: 'MainOnly',
+} satisfies LibrarySettings)
+const monitoring = storedRecord('/settings/monitoring', {
+  unmonitorSpecials: true,
+  defaultMode: 'MainOnly',
+  skipChapterZero: true,
+} satisfies MonitoringSettings)
+const withLibrary = {
+  parameters: { msw: settingsMsw(...library.handlers, ...monitoring.handlers) },
+  beforeEach: () => {
+    library.reset()
+    monitoring.reset()
+  },
+}
+
 async function dialogOf(body: HTMLElement) {
   const dialog = await within(body).findByRole('dialog')
   await waitFor(() => expect(dialog).toBeVisible())
@@ -48,7 +75,7 @@ export const RootFolders: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('/library/manga')).toBeVisible()
     await expect(await canvas.findByText('Inaccessible')).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Remove root folder' })).toHaveLength(3))
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Edit root folder' })).toHaveLength(3))
   },
 }
 
@@ -66,10 +93,10 @@ export const RootFoldersLongPathOnPhone: Story = {
   },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   play: async ({ canvas, canvasElement }) => {
-    const remove = await canvas.findByRole('button', { name: 'Remove root folder' })
+    const edit = await canvas.findByRole('button', { name: 'Edit root folder' })
     const edge = canvasElement.querySelector('.settings-row')!.getBoundingClientRect().right
     await waitFor(() => expect(canvasElement.querySelector('.mono-value')!.getBoundingClientRect().right).toBeLessThanOrEqual(edge))
-    await expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    await expect(edit.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     const copy = canvas.getByRole('button', { name: /^Copy C:\\Users/ })
     await expect(copy.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     // The head gives way and the tail stays whole: the middle is what goes.
@@ -136,9 +163,13 @@ export const RootFolderAddRejected: Story = {
 
 export const RootFolderRemoveConfirm: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const [first] = await canvas.findAllByRole('button', { name: 'Remove root folder' })
+    const [first] = await canvas.findAllByRole('button', { name: 'Edit root folder' })
     await userEvent.click(first)
-    const dialog = await dialogOf(canvasElement.ownerDocument.body)
+    const editor = await dialogOf(canvasElement.ownerDocument.body)
+    await userEvent.click(await editor.findByRole('button', { name: 'Remove folder' }))
+    const question = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Remove this root folder?' })
+    await waitFor(() => expect(question).toBeVisible())
+    const dialog = within(question)
     await expect(await dialog.findByRole('button', { name: 'Copy /library/manga' })).toBeInTheDocument()
     await expect(await dialog.findByRole('button', { name: 'Remove folder' })).toBeVisible()
   },
@@ -256,12 +287,42 @@ export const NewSeriesDefaultsSkipSpecials: Story = {
   },
 }
 
+/** The server takes a patch here, so only the changed field is sent. */
+export const NewSeriesDefaultsSaveAtOnce: Story = {
+  render: () => <NewSeriesDefaultsSection />,
+  ...withLibrary,
+  play: async ({ canvas, userEvent }) => {
+    const modes = within(await canvas.findByRole('radiogroup', { name: 'Monitoring' }))
+    await waitFor(() => expect(modes.getByRole('radio', { name: 'Main only' })).toBeChecked())
+    await userEvent.click(canvas.getByRole('switch', { name: 'Skip chapter 0' }))
+    await waitFor(() => expect(monitoring.sent).toEqual([{ skipChapterZero: false }]))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(monitoring.sent[1]).toEqual({ skipChapterZero: true }))
+    await expect(library.sent).toHaveLength(0)
+  },
+}
+
+/** The rules travel as one block: changing one rating keeps the other three. */
+export const IncognitoRuleKeepsTheOthers: Story = {
+  render: () => <NewSeriesDefaultsSection />,
+  ...withLibrary,
+  play: async ({ canvas, userEvent }) => {
+    const erotica = within(await canvas.findByRole('radiogroup', { name: 'Incognito for Erotica' }))
+    await waitFor(() => expect(erotica.getByRole('radio', { name: 'Off' })).toBeEnabled())
+    await userEvent.click(erotica.getByRole('radio', { name: 'Full' }))
+    const incognitoByRating = { ...library.seed.incognitoByRating, erotica: 'Full' }
+    await expectSaveAndUndo(library, { incognitoByRating }, canvas, userEvent)
+  },
+}
+
 export const LibraryFiles: Story = {
   render: () => <LibraryFilesSection />,
+  ...withLibrary,
   play: async ({ canvas, userEvent }) => {
     const cover = await canvas.findByRole('switch', { name: /^Save a cover.jpg/ })
-    await waitFor(() => expect(cover).not.toBeChecked())
+    await waitFor(() => expect(cover).toBeChecked())
     await userEvent.click(cover)
+    await expectSaveAndUndo(library, { writeCoverToFolder: false }, canvas, userEvent)
     await waitFor(() => expect(cover).toBeChecked())
   },
 }
@@ -274,6 +335,9 @@ export const CreditScan: Story = {
     await waitFor(() => expect(scan).not.toBeChecked())
     await userEvent.click(scan)
     await waitFor(() => expect(scan).toBeChecked())
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(scan).not.toBeChecked())
+    await expect(canvas.getByRole('button', { name: 'Release groups Review groups' })).toBeVisible()
   },
 }
 
@@ -283,7 +347,7 @@ export const Naming: Story = {
     await expect(await canvas.findByText('Example: Lanterns Over Kasumi (2021)')).toBeVisible()
     const titleInput = await canvas.findByRole('textbox', { name: /Chapter title format/ })
     await userEvent.type(titleInput, 'Chapter {{Chapter Number}')
-    await expect(await canvas.findByText('Titled: Chapter 24', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText('Example: Chapter 24', {}, { timeout: 4000 })).toBeVisible()
     await expect(await canvas.findByText('Untitled: Chapter 24')).toBeVisible()
     await expect(await canvas.findByText('One-shot: The One-Shot')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Chapter title format tokens' }))
@@ -304,6 +368,50 @@ export const Naming: Story = {
   },
 }
 
+/** Nothing is sent while a format is typed or left, and Save sends the change with the rest of the record. */
+export const NamingWaitsForSave: Story = {
+  render: () => <NamingSection />,
+  ...withLibrary,
+  play: async ({ canvas, userEvent }) => {
+    const folder = await canvas.findByRole('textbox', { name: 'Series folder format' })
+    await waitFor(() => expect(folder).toHaveValue('{Series Title}'))
+    await userEvent.type(folder, ' x')
+    await userEvent.tab()
+    await expect(await canvas.findByText('Series folder format is not saved')).toBeVisible()
+    await expect(library.sent).toHaveLength(0)
+    await expect(canvas.getByRole('button', { name: 'Rename every series to current format' })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(library.sent).toEqual([{ ...library.seed, seriesFolderFormat: '{Series Title} x' }]))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull())
+  },
+}
+
+/** The rows under the formats save at once, without the format still being typed. */
+export const NamingRowsLeaveTheDraftAlone: Story = {
+  render: () => <NamingSection />,
+  ...withLibrary,
+  play: async ({ canvas, userEvent }) => {
+    const chapter = await canvas.findByRole('textbox', { name: 'Chapter file format' })
+    await waitFor(() => expect(chapter).toHaveValue('{Series Title} {Chapter:000}'))
+    await userEvent.type(chapter, ' x')
+    await userEvent.click(canvas.getByRole('switch', { name: 'Rename imported files to the chapter file format' }))
+    await expectSaveAndUndo(library, { renameImportedFiles: true }, canvas, userEvent)
+    await expect(chapter).toHaveValue('{Series Title} {Chapter:000} x')
+    await userEvent.click(canvas.getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(chapter).toHaveValue('{Series Title} {Chapter:000}'))
+  },
+}
+
+export const NamingFolders: Story = {
+  render: () => <NamingSection />,
+  ...withLibrary,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Folders on import.*Keep the name for everything/ }))
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Rename the folder/ }))
+    await expectSaveAndUndo(library, { folderNamingMode: 'rename' }, canvas, userEvent)
+  },
+}
+
 export const NamingInvalidFormat: Story = {
   render: () => <NamingSection />,
   play: async ({ canvas, userEvent }) => {
@@ -312,6 +420,7 @@ export const NamingInvalidFormat: Story = {
     await userEvent.clear(folder)
     await userEvent.type(folder, '{{Series Title')
     await expect(await canvas.findByText('The token is not closed.', {}, { timeout: 4000 })).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled())
   },
 }
 
@@ -330,7 +439,7 @@ export const NameParsing: Story = {
   render: () => <NameParsingSection />,
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText(/^Fran/)).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Choose languages' }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Also read/ }))
     const modal = within(await within(document.body).findByRole('dialog', { name: 'File name parsing' }))
     await expect(await modal.findByText('Chapitre, Ch')).toBeVisible()
     await waitFor(() => expect(modal.getByRole('checkbox', { name: /^Fran/ })).toBeChecked())
@@ -338,18 +447,35 @@ export const NameParsing: Story = {
   },
 }
 
+const nameParsingSent: string[][] = []
+
 export const NameParsingToggle: Story = {
   render: () => <NameParsingSection />,
+  beforeEach: () => {
+    nameParsingSent.length = 0
+  },
   parameters: {
-    msw: settingsMsw(http.get(api('/settings/nameparsing'), () => HttpResponse.json({ ...nameParsing, languages: [] }))),
+    msw: settingsMsw(
+      http.get(api('/settings/nameparsing'), () => HttpResponse.json({ ...nameParsing, languages: [] })),
+      http.put(api('/settings/nameparsing'), async ({ request }) => {
+        const { languages } = (await request.json()) as { languages: string[] }
+        nameParsingSent.push(languages)
+        return HttpResponse.json({ ...nameParsing, languages })
+      }),
+    ),
   },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('No other languages')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Choose languages' }))
+    const alsoRead = await canvas.findByRole('button', { name: /^Also read/ })
+    await waitFor(() => expect(alsoRead).toBeEnabled())
+    await userEvent.click(alsoRead)
     const modal = within(await within(document.body).findByRole('dialog', { name: 'File name parsing' }))
     const spanish = await modal.findByRole('checkbox', { name: /^Espa/ })
     await userEvent.click(spanish)
-    await expect(spanish).toBeInTheDocument()
+    await waitFor(() => expect(nameParsingSent).toEqual([['es']]))
+    await userEvent.click(await modal.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(nameParsingSent[1]).toEqual([]))
+    await waitFor(() => expect(modal.getByRole('button', { name: 'Done' })).toHaveFocus())
   },
 }
 
@@ -358,7 +484,7 @@ export const RecycleBinWithFiles: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('3 files, 312 MB')).toBeVisible()
     await expect(canvas.queryByText('Lanterns Over Kasumi - c131.cbz')).toBeNull()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Open recycle bin' }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Deleted files/ }))
     const dialog = await dialogOf(canvasElement.ownerDocument.body)
     await expect(await dialog.findByText('Lanterns Over Kasumi - c131.cbz')).toBeVisible()
   },
@@ -389,7 +515,7 @@ export const RecycleBinRetentionEdit: Story = {
     const days = await canvas.findByRole('textbox', { name: /Keep deleted files/ })
     await userEvent.clear(days)
     await userEvent.type(days, '30')
-    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await expect(await canvas.findByText('Keep deleted files (days) is not saved')).toBeVisible()
   },
 }
 
@@ -400,6 +526,17 @@ const watermarks = (over: Record<string, unknown>) =>
     ),
   )
 
+export const WatermarksSaveAtOnce: Story = {
+  render: () => <WatermarkSection />,
+  play: async ({ canvas, userEvent }) => {
+    const remove = await canvas.findByRole('switch', { name: 'Remove aggregator watermarks' })
+    await waitFor(() => expect(remove).toBeEnabled())
+    await userEvent.click(remove)
+    await expect(await canvas.findByRole('button', { name: 'Undo' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull()
+  },
+}
+
 export const WatermarksSearching: Story = {
   render: () => <WatermarkSection />,
   parameters: {
@@ -408,7 +545,7 @@ export const WatermarksSearching: Story = {
       files: 142,
       searched: 1204,
       total: 5318,
-      working: { series: 'Tower of the Pale Moon', phase: 'searching', file: 7, files: 31, holding: false },
+      working: { series: 'Tower of the Pale Moon', file: 7, files: 31, holding: false },
     }),
   },
   play: async ({ canvas }) => {
@@ -417,17 +554,17 @@ export const WatermarksSearching: Story = {
   },
 }
 
-export const WatermarksLearning: Story = {
+export const WatermarksOpening: Story = {
   render: () => <WatermarkSection />,
   parameters: {
     msw: watermarks({
       searched: 212,
       total: 5318,
-      working: { series: 'Tower of the Pale Moon', phase: 'learning', file: 0, files: 0, holding: false },
+      working: { series: 'Tower of the Pale Moon', file: 0, files: 0, holding: false },
     }),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Learning the stamp of Tower of the Pale Moon')).toBeVisible()
+    await expect(await canvas.findByText('Searching Tower of the Pale Moon')).toBeVisible()
     await expect(canvas.getByText('No watermark found yet.')).toBeVisible()
   },
 }
@@ -438,7 +575,7 @@ export const WatermarksHolding: Story = {
     msw: watermarks({
       searched: 212,
       total: 5318,
-      working: { series: 'Tower of the Pale Moon', phase: 'searching', file: 2, files: 31, holding: true },
+      working: { series: 'Tower of the Pale Moon', file: 2, files: 31, holding: true },
     }),
   },
   play: async ({ canvas }) => {

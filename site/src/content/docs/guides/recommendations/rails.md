@@ -7,7 +7,7 @@ The rails on the Discover Browse tab, in the order they ship. For how the engine
 [How recommendations work](/Maki/guides/recommendations/how-it-works/), and for the page itself,
 [Discover](/Maki/features/discover/).
 
-Reorder or switch off rails with **Edit layout**. Most rails have a **Show more** button that opens
+Reorder or switch off rails with **Edit layout**. Most rails have a **Show all** button that opens
 the full list as a page inside Discover, with filters. On catalogue and genre rails it opens the Add
 series page instead, with the matching sort and filters. When every card in a rail shares one reason, the rail states it once above the cards.
 Elsewhere a card names its reason, and no title is named as the reason more than twice in any run of
@@ -15,7 +15,8 @@ Elsewhere a card names its reason, and no title is named as the reason more than
 
 ## Discover Weekly
 
-Up to five new series every Monday, chosen once for the week and kept in the same order. Each pick
+Up to five new series every Monday, chosen once for the week and kept in the same order. On a phone
+you swipe through them. Each pick
 says why it was chosen. A title is never offered twice, and nothing from your library, your
 shortlist, your usual first page of recommendations or titles you hid turns up. **Previous weeks**
 lists every earlier week with its picks.
@@ -23,19 +24,19 @@ lists every earlier week with its picks.
 ![Discover Weekly with five covers and the selected pick, Hellsing, open with the reason it was chosen](../../../../assets/ui/discover/weekly.webp)
 
 To be told when a new week arrives, turn on **Discover Weekly is ready** in the Discover group under
-**Settings → Preferences → Notifications**. It is off by default and never names the titles.
+**Settings → Preferences → Events**. It is off by default and never names the titles.
 
 ## Based on your recent activity
 
-Under **Because you read**, it shows covers of up to six series you read most recently, each
-linking to its series page. Series in full incognito are skipped, and titles you thumbed down,
-rated low or ignored as a seed are left out.
+Under **Because you read**, it shows covers of up to six series you read most recently. Press
+one to see only its picks, here and under **Show all**. Series in full incognito are skipped, and titles
+you thumbed down, rated low or ignored as a seed are left out.
 
 ![The Based on your recent activity rail with Because you read chips for recent series above cards that name each pick's link, such as Spin-off of or Sequel to](../../../../assets/ui/discover/rail.webp)
 
 ## New from creators you follow
 
-Titles from the last 12 months by creators and studios you follow, newest first. Empty until you
+Titles from the last 12 months by creators and publishers you follow, newest first. Empty until you
 follow someone. See [Follow creators](/Maki/guides/recommendations/follow-creators/).
 
 ## Side interests

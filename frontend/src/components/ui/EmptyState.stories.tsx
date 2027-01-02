@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
-import { IconArrowLeft, IconPlus } from '../../lib/icons'
+import { IconArrowLeft, IconDotsVertical, IconPlus } from '../../lib/icons'
 import { EmptyState } from './EmptyState'
 
 const meta = {
@@ -53,6 +53,26 @@ export const EmptyLibrary: Story = {
     await expect(await canvas.findByRole('heading', { level: 1, name: /library is empty/i })).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('link', { name: /add series/i })).toHaveAttribute('href', '/add'))
     await waitFor(() => expect(canvas.getByRole('link', { name: /import a folder/i })).toHaveAttribute('href', '/import'))
+  },
+}
+
+export const EmptyArchive: Story = {
+  args: {
+    art: 'archive',
+    title: 'Nothing archived',
+    description: 'For series you are done with.',
+    hint: (
+      <>
+        <IconDotsVertical size={19} aria-label="More actions" /> on a series page <strong>Archive</strong>
+      </>
+    ),
+    actionLabel: 'Back to the library',
+    actionTo: '/library',
+    quietAction: true,
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Archive')).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('link', { name: 'Back to the library' })).toHaveAttribute('href', '/library'))
   },
 }
 

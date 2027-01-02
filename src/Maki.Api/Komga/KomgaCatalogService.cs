@@ -1,9 +1,11 @@
 using System.Globalization;
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Core.Images;
 using Maki.Core.Komga;
 using Maki.Core.Naming;
 using Maki.Core.Opds;
+using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +17,7 @@ namespace Maki.Api.Komga;
 /// genres, tags and authors come in groups that every one of has to match.
 /// </summary>
 public record KomgaSeriesQuery(
-    string? Search = null,
+    IReadOnlyList<KomgaText>? Search = null,
     IReadOnlyCollection<int>? LibraryIds = null,
     IReadOnlyCollection<string>? ReadStatus = null,
     IReadOnlyCollection<string>? Status = null,
@@ -23,15 +25,24 @@ public record KomgaSeriesQuery(
     IReadOnlyList<IReadOnlyCollection<string>>? Tags = null,
     IReadOnlyCollection<string>? Publishers = null,
     IReadOnlyList<IReadOnlyCollection<string>>? Authors = null,
-    string? Sort = null);
+    string? Sort = null,
+    IReadOnlyList<KomgaCondition>? Rest = null,
+    IReadOnlyCollection<int>? SeriesIds = null);
 
-/// <summary>Book list filters, as Komga's <c>GET books</c> takes them.</summary>
+/// <summary>
+/// Book list filters, as Komga's <c>GET books</c> takes them. <paramref name="Numbers"/> come in groups
+/// like a series' genres, and count only when one series is named: <c>numberSort</c> is a place in a series.
+/// </summary>
 public record KomgaBookQuery(
-    string? Search = null,
+    IReadOnlyList<KomgaText>? Search = null,
     IReadOnlyCollection<int>? LibraryIds = null,
     IReadOnlyCollection<string>? ReadStatus = null,
     string? Sort = null,
-    IReadOnlyCollection<int>? SeriesIds = null);
+    IReadOnlyCollection<int>? SeriesIds = null,
+    IReadOnlyList<IReadOnlyCollection<KomgaNumberTest>>? Numbers = null,
+    IReadOnlyList<IReadOnlyCollection<string>>? Tags = null,
+    IReadOnlyList<IReadOnlyCollection<string>>? Authors = null,
+    IReadOnlyList<KomgaCondition>? Rest = null);
 
 /// <summary>
 /// Maps Maki's library onto Komga's model: a root folder is a library, a series with at least one
@@ -39,7 +50,7 @@ public record KomgaBookQuery(
 /// request's <see cref="DataScope"/>, which <see cref="KomgaAuthFilter"/> narrows to the token's
 /// owner, so root-folder grants apply exactly as they do in the app and over OPDS.
 /// </summary>
-public class KomgaCatalogService(
+public partial class KomgaCatalogService(
     MakiDbContext db, ReaderService reader, ContinueReadingService continueReading,
     NamingService? naming = null)
 {
@@ -70,7 +81,7 @@ public class KomgaCatalogService(
         int? TotalChapters,
         string FolderName,
         DateTime Added,
-        DateTime? LastFileAdded,
+        DateTime? LastFileModified,
         int BooksCount,
         int? Year);
 
@@ -87,8 +98,9 @@ public class KomgaCatalogService(
         string RelativePath,
         long Size,
         DateTime DateAdded,
+        DateTime Modified,
         int? MeasuredPages,
-        bool SharesFile,
+        bool IsSlice,
         DateTime? EditedAt,
         string? Group,
         string? ReleaseName);
@@ -96,7 +108,9 @@ public class KomgaCatalogService(
     /// <summary>A chapter placed in its series: Komga's 1-based <c>number</c> and its <c>numberSort</c>.</summary>
     private sealed record Placed(ChapterRow Row, int Index, double NumberSort, bool Ambiguous);
 
-    private sealed record ProgressRow(int ChapterId, int PageIndex, bool Completed, DateTime StartedAt, DateTime UpdatedAt);
+    private sealed record ProgressRow(
+        int ChapterId, int PageIndex, bool Completed, DateTime StartedAt, DateTime UpdatedAt, bool Started, bool Rereading,
+        bool MarkedUnread);
 
     public async Task<List<KomgaLibrary>> LibrariesAsync(CancellationToken ct)
     {
@@ -118,8 +132,9 @@ public class KomgaCatalogService(
         // The folder's own name, never the path: a reading app has no business with the server's layout.
         var name = Path.GetFileName(path.TrimEnd('/', '\\'));
         return new KomgaLibrary(Id(id), string.IsNullOrEmpty(name) ? path : name, string.Empty,
-            false, false, false, false, false, false, false, false, false, false, false, false, false,
-            "FIRST", false);
+            false, false, false, false, false, false, false, false, false, false, false,
+            "DISABLED", false, false, false, false, [],
+            false, false, false, "FIRST", false, false, false, false, null, false);
     }
 
     public async Task<KomgaPage<KomgaSeries>> SeriesAsync(KomgaSeriesQuery query, int page, int? size, CancellationToken ct)
@@ -158,9 +173,9 @@ public class KomgaCatalogService(
     /// filter is matched in SQL but its rows are still sorted here, with the title comparison the other filters use.
     /// </summary>
     private static bool NeedsMemoryFilter(KomgaSeriesQuery query) =>
-        query.Search is { Length: > 0 } || query.ReadStatus is { Count: > 0 } || query.Status is { Count: > 0 } ||
+        query.Search is { Count: > 0 } || query.Rest is { Count: > 0 } || query.ReadStatus is { Count: > 0 } || query.Status is { Count: > 0 } ||
         query.Genres is { Count: > 0 } || query.Tags is { Count: > 0 } || query.Publishers is { Count: > 0 } ||
-        query.Authors is { Count: > 0 } || ParseSort(query.Sort).Field == "random";
+        query.Authors is { Count: > 0 } || query.SeriesIds is not null || ParseSort(query.Sort).Field == "random";
 
     /// <param name="statuses">Komga status names; matched in SQL through the statuses that read as them.</param>
     private IQueryable<Series> VisibleSeries(IReadOnlyCollection<int>? libraryIds, IReadOnlyCollection<string>? statuses = null)
@@ -182,6 +197,22 @@ public class KomgaCatalogService(
         return source;
     }
 
+    private static readonly System.Linq.Expressions.Expression<Func<Series, DateTime?>> LastFileModified = s =>
+        s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)EF.Functions.Greatest(
+            c.ChapterFile!.DateAdded,
+            c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded,
+            c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null || c.ChapterFile!.CheckedWith == PlanAction.UndoneName
+                ? c.ChapterFile!.ConversionCheckedAtUtc ?? c.ChapterFile!.DateAdded
+                : c.ChapterFile!.DateAdded));
+
+    private static readonly System.Linq.Expressions.Expression<Func<Chapter, DateTime>> FileModified = c =>
+        EF.Functions.Greatest(
+            c.ChapterFile!.DateAdded,
+            c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded,
+            c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null || c.ChapterFile!.CheckedWith == PlanAction.UndoneName
+                ? c.ChapterFile!.ConversionCheckedAtUtc ?? c.ChapterFile!.DateAdded
+                : c.ChapterFile!.DateAdded);
+
     /// <summary>The plain browse, library filter and sort only, paged in SQL.</summary>
     private Task<List<int>> SortedSeriesIdsAsync(KomgaSeriesQuery query, int skip, int take, CancellationToken ct)
     {
@@ -193,10 +224,14 @@ public class KomgaCatalogService(
                 ? source.OrderByDescending(s => s.Added)
                 : source.OrderBy(s => s.Added),
             "lastModifiedDate" or "lastModified" or "fileLastModified" => descending
-                ? source.OrderByDescending(s =>
-                    s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded))
-                : source.OrderBy(s =>
-                    s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded)),
+                ? source.OrderByDescending(LastFileModified)
+                : source.OrderBy(LastFileModified),
+            "readDate" or "lastReadDate" => descending
+                ? source.OrderByDescending(ReadDateOfSeries())
+                : source.OrderBy(s => !db.ChapterProgress.Any(p => p.SeriesId == s.Id && (p.Completed || p.PageIndex > 0 || p.UnreadAt == null))).ThenBy(ReadDateOfSeries()),
+            "booksMetadata.releaseDate" or "releaseDate" => descending
+                ? source.OrderByDescending(s => s.Year)
+                : source.OrderBy(s => s.Year == null).ThenBy(s => s.Year),
             "booksCount" => descending
                 ? source.OrderByDescending(s => s.Chapters.Count(c => c.ChapterFileId != null))
                 : source.OrderBy(s => s.Chapters.Count(c => c.ChapterFileId != null)),
@@ -211,7 +246,7 @@ public class KomgaCatalogService(
     /// <summary>The filtered rows in order, without their summaries. Library and status are matched in SQL.</summary>
     private async Task<List<SeriesRow>> FilteredSeriesAsync(KomgaSeriesQuery query, CancellationToken ct)
     {
-        var rows = await SeriesRowsAsync(ct, overview: false, source: VisibleSeries(query.LibraryIds, query.Status));
+        var rows = await SeriesRowsAsync(ct, query.SeriesIds, overview: false, source: VisibleSeries(query.LibraryIds, query.Status));
         var counts = query.ReadStatus is { Count: > 0 } ? await ProgressCountsAsync(ct) : [];
         IEnumerable<SeriesRow> filtered = rows;
 
@@ -220,30 +255,25 @@ public class KomgaCatalogService(
             filtered = filtered.Where(s => s.Genres.Any(g => genres.Contains(g, StringComparer.OrdinalIgnoreCase)));
         }
 
-        foreach (var tags in query.Tags ?? [])
-        {
-            filtered = filtered.Where(s => s.Tags.Any(t => tags.Contains(t, StringComparer.OrdinalIgnoreCase)));
-        }
+        filtered = TaggedAndBy(filtered, query.Tags, query.Authors);
 
         if (query.Publishers is { Count: > 0 } publishers)
         {
             filtered = filtered.Where(s => s.Publisher is { } p && publishers.Contains(p, StringComparer.OrdinalIgnoreCase));
         }
 
-        foreach (var authors in query.Authors ?? [])
+        if (query.Search is { Count: > 0 } search)
         {
-            // Komga sends "name,role"; only the name is matched, since Maki keeps two credit strings.
-            var names = authors.Select(a => a.Split(',')[0].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            filtered = filtered.Where(s => AuthorsOf(s).Any(a => names.Contains(a.Name)));
+            filtered = filtered.Where(s => search.Any(text => Matches(s, text)));
         }
 
-        if (query.Search is { Length: > 0 } search)
+        if (query.Rest is { Count: > 0 } rest)
         {
-            var needle = search.Trim();
-            filtered = filtered.Where(s =>
-                Contains(s.Title, needle) || Contains(s.SortTitle, needle) || Contains(s.OriginalTitle, needle) ||
-                Contains(s.AuthorStory, needle) || Contains(s.AuthorArt, needle) ||
-                s.AltTitles.Any(a => Contains(a.Title, needle)));
+            var facts = await SeriesFactsAsync(rest, ct);
+            foreach (var test in rest.Select(c => SeriesTest(c, facts)).OfType<Func<SeriesRow, bool>>())
+            {
+                filtered = filtered.Where(test);
+            }
         }
 
         if (query.ReadStatus is { Count: > 0 } readStatus)
@@ -251,8 +281,34 @@ public class KomgaCatalogService(
             filtered = filtered.Where(s => readStatus.Contains(ReadStatusOf(s, counts), StringComparer.OrdinalIgnoreCase));
         }
 
-        return SortSeries(filtered, query.Sort).ToList();
+        var readDates = ParseSort(query.Sort).Field is "readDate" or "lastReadDate"
+            ? await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
+                .Where(p => p.Completed || p.PageIndex > 0 || p.UnreadAt == null).GroupBy(p => p.SeriesId)
+                .Select(g => new { g.Key, At = g.Max(p => p.UpdatedAt) }).ToDictionaryAsync(g => g.Key, g => g.At, ct)
+            : [];
+        return SortSeries(filtered, query.Sort, readDates).ToList();
     }
+
+    private static IEnumerable<SeriesRow> TaggedAndBy(IEnumerable<SeriesRow> rows,
+        IReadOnlyList<IReadOnlyCollection<string>>? allTags, IReadOnlyList<IReadOnlyCollection<string>>? allAuthors)
+    {
+        foreach (var tags in allTags ?? [])
+        {
+            rows = rows.Where(s => s.Tags.Any(t => tags.Contains(t, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        foreach (var authors in allAuthors ?? [])
+        {
+            // Komga sends "name,role"; only the name is matched, since Maki keeps two credit strings.
+            var names = authors.Select(a => a.Split(',')[0].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            rows = rows.Where(s => AuthorsOf(s).Any(a => names.Contains(a.Name)));
+        }
+
+        return rows;
+    }
+
+    private System.Linq.Expressions.Expression<Func<Series, DateTime?>> ReadDateOfSeries() =>
+        s => db.ChapterProgress.Where(p => p.SeriesId == s.Id && (p.Completed || p.PageIndex > 0 || p.UnreadAt == null)).Max(p => (DateTime?)p.UpdatedAt);
 
     public async Task<KomgaSeries?> OneSeriesAsync(int id, CancellationToken ct)
     {
@@ -268,7 +324,7 @@ public class KomgaCatalogService(
         source ??= VisibleSeries(null);
         if (onlyIds is not null)
         {
-            source = source.Where(s => onlyIds.Contains(s.Id));
+            source = source.Where(s => EF.Parameter(onlyIds).Contains(s.Id));
         }
 
         return source
@@ -276,7 +332,12 @@ public class KomgaCatalogService(
                 s.Id, s.RootFolderId, s.Title, s.SortTitle, s.OriginalTitle, s.AltTitles, s.Status, s.Type,
                 overview ? s.Overview : null, s.Genres, s.Tags, s.Publisher, s.AuthorStory, s.AuthorArt, s.TotalChapters,
                 s.FolderName, s.Added,
-                s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)c.ChapterFile!.DateAdded),
+                s.Chapters.Where(c => c.ChapterFileId != null).Max(c => (DateTime?)EF.Functions.Greatest(
+                    c.ChapterFile!.DateAdded,
+                    c.ChapterFile!.ReplacedAtUtc ?? c.ChapterFile!.DateAdded,
+                    c.ChapterFile!.OriginalImageFormat != null || c.ChapterFile!.SplitPageCount != null || c.ChapterFile!.CheckedWith == PlanAction.UndoneName
+                        ? c.ChapterFile!.ConversionCheckedAtUtc ?? c.ChapterFile!.DateAdded
+                        : c.ChapterFile!.DateAdded)),
                 s.Chapters.Count(c => c.ChapterFileId != null),
                 s.Year))
             .ToListAsync(ct);
@@ -290,7 +351,7 @@ public class KomgaCatalogService(
             .Where(p => db.Chapters.Any(c => c.Id == p.ChapterId && c.ChapterFileId != null));
         if (onlySeries is not null)
         {
-            progress = progress.Where(p => onlySeries.Contains(p.SeriesId));
+            progress = progress.Where(p => EF.Parameter(onlySeries).Contains(p.SeriesId));
         }
 
         return await progress
@@ -299,7 +360,7 @@ public class KomgaCatalogService(
             {
                 g.Key,
                 Read = g.Count(p => p.Completed),
-                InProgress = g.Count(p => !p.Completed && p.PageIndex > 0),
+                InProgress = g.Count(p => !p.Completed && (p.PageIndex > 0 || p.UnreadAt == null)),
             })
             .ToDictionaryAsync(x => x.Key, x => (x.Read, x.InProgress), ct);
     }
@@ -310,7 +371,8 @@ public class KomgaCatalogService(
         return read >= s.BooksCount ? Read : read + inProgress == 0 ? Unread : InProgress;
     }
 
-    private static IEnumerable<SeriesRow> SortSeries(IEnumerable<SeriesRow> rows, string? sort)
+    private static IEnumerable<SeriesRow> SortSeries(
+        IEnumerable<SeriesRow> rows, string? sort, Dictionary<int, DateTime> readDates)
     {
         var (field, descending) = ParseSort(sort);
         if (field == "random")
@@ -324,8 +386,14 @@ public class KomgaCatalogService(
                 ? rows.OrderByDescending(s => s.Added)
                 : rows.OrderBy(s => s.Added),
             "lastModifiedDate" or "lastModified" or "fileLastModified" => descending
-                ? rows.OrderByDescending(s => s.LastFileAdded)
-                : rows.OrderBy(s => s.LastFileAdded),
+                ? rows.OrderByDescending(s => s.LastFileModified)
+                : rows.OrderBy(s => s.LastFileModified),
+            "readDate" or "lastReadDate" => descending
+                ? rows.OrderByDescending(s => readDates.GetValueOrDefault(s.Id))
+                : rows.OrderBy(s => !readDates.ContainsKey(s.Id)).ThenBy(s => readDates.GetValueOrDefault(s.Id)),
+            "booksMetadata.releaseDate" or "releaseDate" => descending
+                ? rows.OrderByDescending(s => s.Year ?? 0)
+                : rows.OrderBy(s => s.Year is null).ThenBy(s => s.Year),
             "booksCount" => descending
                 ? rows.OrderByDescending(s => s.BooksCount)
                 : rows.OrderBy(s => s.BooksCount),
@@ -357,7 +425,7 @@ public class KomgaCatalogService(
         var (read, inProgress) = counts.GetValueOrDefault(s.Id);
         read = Math.Min(read, s.BooksCount);
         inProgress = Math.Min(inProgress, s.BooksCount - read);
-        var modified = s.LastFileAdded ?? s.Added;
+        var modified = s.LastFileModified ?? s.Added;
         var authors = AuthorsOf(s);
 
         var metadata = new KomgaSeriesMetadata(
@@ -443,12 +511,24 @@ public class KomgaCatalogService(
             .Select(s => s.Publisher!)
             .ToListAsync(ct));
 
-    public async Task<List<KomgaAuthor>> AuthorsAsync(CancellationToken ct) =>
-        (await VisibleSeries(null).Select(s => new { s.AuthorStory, s.AuthorArt }).ToListAsync(ct))
+    public async Task<List<KomgaAuthor>> AuthorsAsync(CancellationToken ct, IReadOnlyCollection<int>? libraryIds = null,
+        int? seriesId = null) =>
+        (await VisibleSeries(libraryIds).Where(s => seriesId == null || s.Id == seriesId)
+            .Select(s => new { s.AuthorStory, s.AuthorArt }).ToListAsync(ct))
             .SelectMany(s => AuthorsOf(s.AuthorStory, s.AuthorArt))
             .DistinctBy(a => (a.Name.ToLowerInvariant(), a.Role))
             .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+    /// <summary>The languages chapters are downloaded in.</summary>
+    public async Task<List<string>> LanguagesAsync(IReadOnlyCollection<int>? libraryIds, CancellationToken ct) =>
+        Distinct(await VisibleSeries(libraryIds).SelectMany(s => s.Chapters)
+            .Where(c => c.ChapterFileId != null && c.Language != "").Select(c => c.Language).Distinct().ToListAsync(ct));
+
+    /// <summary>The years series started in, newest first: Maki's only release date for one.</summary>
+    public async Task<List<string>> ReleaseYearsAsync(IReadOnlyCollection<int>? libraryIds, CancellationToken ct) =>
+        (await VisibleSeries(libraryIds).Where(s => s.Year > 0).Select(s => s.Year!.Value).Distinct().ToListAsync(ct))
+            .OrderDescending().Select(Id).ToList();
 
     private static int[]? InLibrary(int? libraryId) => libraryId is { } id ? [id] : null;
 
@@ -489,6 +569,12 @@ public class KomgaCatalogService(
     public Task<bool> ServesChapterAsync(int chapterId, CancellationToken ct) =>
         db.Chapters.Active().AnyAsync(c => c.Id == chapterId && c.ChapterFileId != null, ct);
 
+    /// <summary>Whether the folder the chapter's file belongs in cannot be read now, so the file may still be there.</summary>
+    public async Task<bool> LibraryOfflineAsync(int chapterId, CancellationToken ct) =>
+        await db.Chapters.Active().Where(c => c.Id == chapterId && c.ChapterFileId != null)
+            .Select(c => c.Series!.RootFolder!.Path).FirstOrDefaultAsync(ct) is { Length: > 0 } root &&
+        !await RootAvailability.IsOnlineAsync(root, holdsFiles: true, ct);
+
     public async Task<KomgaBook?> BookAsync(int chapterId, CancellationToken ct) =>
         (await BooksByIdAsync([chapterId], ct)).FirstOrDefault();
 
@@ -501,7 +587,7 @@ public class KomgaCatalogService(
         }
 
         var seriesIds = await db.Chapters.AsNoTracking().Active()
-            .Where(c => chapterIds.Contains(c.Id) && c.ChapterFileId != null)
+            .Where(c => EF.Parameter(chapterIds).Contains(c.Id) && c.ChapterFileId != null)
             .Select(c => c.SeriesId)
             .Distinct()
             .ToListAsync(ct);
@@ -532,32 +618,86 @@ public class KomgaCatalogService(
             source = source.Where(c => seriesIds.Contains(c.SeriesId));
         }
 
-        if (query.Search is { Length: > 0 } search)
+        if (query.Tags is { Count: > 0 } || query.Authors is { Count: > 0 })
         {
-            var pattern = "%" + search.Trim().Replace("%", @"\%").Replace("_", @"\_") + "%";
-            source = source.Where(c =>
-                EF.Functions.Like(c.Series!.Title, pattern, @"\") || EF.Functions.Like(c.Title, pattern, @"\"));
+            source = source.Where(InSeries(TaggedAndBy(await SeriesRowsAsync(ct, overview: false), query.Tags, query.Authors)
+                .Select(s => s.Id).ToList()));
+        }
+
+        if (query.Search is { Count: > 0 } search)
+        {
+            var rows = search.Any(t => t.Field is not (null or "title")) ? await SeriesRowsAsync(ct, overview: false) : [];
+            System.Linq.Expressions.Expression<Func<Chapter, bool>>? any = null;
+            foreach (var text in search)
+            {
+                var found = text.Field is null or "title"
+                    ? await TitledAsync(text.Text, source, ct)
+                    : InSeries(rows.Where(s => Matches(s, text)).Select(s => s.Id).ToList());
+                any = any is null ? found : Join(any, found, System.Linq.Expressions.Expression.OrElse);
+            }
+
+            source = source.Where(any!);
         }
 
         if (query.ReadStatus is { Count: > 0 } readStatus)
         {
-            var read = readStatus.Contains(Read, StringComparer.OrdinalIgnoreCase);
-            var inProgress = readStatus.Contains(InProgress, StringComparer.OrdinalIgnoreCase);
-            var unread = readStatus.Contains(Unread, StringComparer.OrdinalIgnoreCase);
-            source = source.Where(c =>
-                (read && db.ChapterProgress.Any(p => p.ChapterId == c.Id && p.Completed)) ||
-                (inProgress && db.ChapterProgress.Any(p => p.ChapterId == c.Id && !p.Completed && p.PageIndex > 0)) ||
-                (unread && !db.ChapterProgress.Any(p => p.ChapterId == c.Id && (p.Completed || p.PageIndex > 0))));
+            source = source.Where(HasStatus(readStatus));
+        }
+
+        foreach (var test in await BookTestsAsync(query.Rest ?? [], query.SeriesIds, ct))
+        {
+            source = source.Where(test);
         }
 
         var (field, descending) = ParseSort(query.Sort);
+        var byNumber = field is "name" or "title" or "series" or "numberSort" or "number";
+        if (query.SeriesIds is { Count: 1 } && (byNumber || query.Numbers is { Count: > 0 }))
+        {
+            // SQL knows only a chapter's own number, which places neither volumes nor specials.
+            var matching = (await source.Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+            var inOrder = (await PlaceAsync(query.SeriesIds, ct)).Values.SelectMany(p => p)
+                .Where(p => matching.Contains(p.Row.Id) &&
+                            (query.Numbers ?? []).All(any => any.Any(test => test.Accepts(p.NumberSort))))
+                .Select(p => p.Row.Id)
+                .ToList();
+            if (byNumber)
+            {
+                if (descending)
+                {
+                    inOrder.Reverse();
+                }
+
+                var cut = KomgaPage<int>.Of(inOrder, page, size);
+                return KomgaPage<KomgaBook>.Slice(await BooksByIdAsync(cut.Content, ct), cut.TotalElements, cut.Number,
+                    cut.Size, cut.Pageable.Unpaged);
+            }
+
+            source = source.Where(c => EF.Parameter(inOrder).Contains(c.Id));
+        }
+
         var ordered = field switch
         {
-            "name" or "title" or "series" or "numberSort" or "number" => descending
+            _ when byNumber => descending
                 ? source.OrderByDescending(c => c.Series!.SortTitle).ThenByDescending(c => c.Number)
                 : source.OrderBy(c => c.Series!.SortTitle).ThenBy(c => c.Number),
-            "createdDate" or "created" or "lastModifiedDate" or "lastModified" or "fileLastModified" when !descending =>
-                source.OrderBy(c => c.ChapterFile!.DateAdded),
+            "createdDate" or "created" when !descending => source.OrderBy(c => c.ChapterFile!.DateAdded),
+            "lastModifiedDate" or "lastModified" or "fileLastModified" => descending
+                ? source.OrderByDescending(FileModified)
+                : source.OrderBy(FileModified),
+            "readProgress.readDate" or "readProgress.lastModified" or "readDate" => descending
+                ? source.OrderByDescending(ReadDate())
+                : source.OrderBy(c => !db.ChapterProgress.Any(p =>
+                    p.ChapterId == c.Id && (p.Completed || p.PageIndex > 0 || p.UnreadAt == null))).ThenBy(ReadDate()),
+            "releaseDate" => descending
+                ? source.OrderByDescending(c => c.ReleaseDate)
+                : source.OrderBy(c => c.ReleaseDate == null).ThenBy(c => c.ReleaseDate),
+            "fileSize" or "size" => descending
+                ? source.OrderByDescending(c => c.ChapterFile!.Size)
+                : source.OrderBy(c => c.ChapterFile!.Size),
+            "media.pagesCount" => descending
+                ? source.OrderByDescending(c => c.ChapterFile!.SplitPageCount ?? c.ChapterFile!.PageCount)
+                : source.OrderBy(c => c.ChapterFile!.SplitPageCount ?? c.ChapterFile!.PageCount),
+            "random" => source.OrderBy(_ => EF.Functions.Random()),
             _ => source.OrderByDescending(c => c.ChapterFile!.DateAdded),
         };
 
@@ -572,29 +712,25 @@ public class KomgaCatalogService(
     /// The next unread book of each series read recently, through <see cref="ContinueReadingService"/>
     /// like the OPDS on-deck shelf, so it never disagrees with the app's own Continue button.
     /// </summary>
-    public async Task<KomgaPage<KomgaBook>> OnDeckAsync(int page, int? size, CancellationToken ct)
+    public async Task<KomgaPage<KomgaBook>> OnDeckAsync(
+        IReadOnlyCollection<int>? libraryIds, int page, int? size, CancellationToken ct)
     {
-        var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
+        var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db).WhereReading()
             .Where(p => !db.UserSeriesStates.Any(s => s.SeriesId == p.SeriesId &&
                 (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)))
+            .Where(p => db.Series.Active().Any(s => s.Id == p.SeriesId &&
+                (libraryIds == null || libraryIds.Contains(s.RootFolderId))))
             .OrderByDescending(p => p.UpdatedAt)
             .Take(RecentProgressScan)
             .Select(p => new { p.SeriesId, p.UpdatedAt })
             .ToListAsync(ct);
 
-        var recentIds = recent.Select(p => p.SeriesId).Distinct().ToList();
-        var active = (await db.Series.AsNoTracking().Active()
-                .Where(s => recentIds.Contains(s.Id))
-                .Select(s => s.Id)
-                .ToListAsync(ct))
-            .ToHashSet();
         var seriesOrder = recent
-            .Where(p => active.Contains(p.SeriesId))
             .GroupBy(p => p.SeriesId)
             .OrderByDescending(g => g.Max(p => p.UpdatedAt))
             .Select(g => g.Key)
             .ToList();
-        var next = await continueReading.NextForAsync(seriesOrder, ct);
+        var next = await continueReading.NextForAsync(seriesOrder, ct, followPass: true);
         var chapterIds = seriesOrder.Select(id => next.GetValueOrDefault(id)?.ChapterId).OfType<int>().ToList();
 
         var cut = KomgaPage<int>.Of(chapterIds, page, size);
@@ -602,29 +738,17 @@ public class KomgaCatalogService(
             cut.Size, cut.Pageable.Unpaged);
     }
 
+    /// <summary>The chapter Maki's own reader would go to: the same language, and not the same file again.</summary>
     public async Task<KomgaBook?> NeighbourAsync(int chapterId, bool next, CancellationToken ct)
     {
-        var seriesId = await db.Chapters.AsNoTracking().Active()
-            .Where(c => c.Id == chapterId && c.ChapterFileId != null)
-            .Select(c => (int?)c.SeriesId)
-            .FirstOrDefaultAsync(ct);
-        if (seriesId is null)
+        if (await db.Chapters.AsNoTracking().Active()
+                .FirstOrDefaultAsync(c => c.Id == chapterId && c.ChapterFileId != null, ct) is not { } chapter)
         {
             return null;
         }
 
-        var placed = (await PlaceAsync([seriesId.Value], ct)).GetValueOrDefault(seriesId.Value) ?? [];
-        var index = placed.FindIndex(p => p.Row.Id == chapterId);
-        var neighbour = index < 0 ? -1 : next ? index + 1 : index - 1;
-        if (neighbour < 0 || neighbour >= placed.Count)
-        {
-            return null;
-        }
-
-        var target = placed[neighbour];
-        var series = (await SeriesRowsAsync(ct, [seriesId.Value])).ToDictionary(s => s.Id);
-        var progress = await ProgressAsync([target.Row.Id], ct);
-        return (await ToBooksAsync([target], series, progress, ct)).FirstOrDefault();
+        var neighbours = await reader.NeighboursAsync(chapter, ct);
+        return (next ? neighbours.Next : neighbours.Previous) is { } id ? await BookAsync(id, ct) : null;
     }
 
     public async Task<List<KomgaPageInfo>?> PagesAsync(int chapterId, CancellationToken ct)
@@ -638,8 +762,8 @@ public class KomgaCatalogService(
             .Select(i =>
             {
                 var entry = slice.Pages[slice.StartPage + i];
-                return new KomgaPageInfo(i + 1, Path.GetFileName(entry),
-                    JpegXlPages.Representation(entry, false).ContentType, null, null, null);
+                return new KomgaPageInfo(i + 1, entry,
+                    JpegXlPages.Representation(entry, false).ContentType, null, null, null, string.Empty);
             })
             .ToList();
     }
@@ -716,7 +840,8 @@ public class KomgaCatalogService(
 
     /// <summary>
     /// The chapters a tracker update to <paramref name="upTo"/> newly marks read, grouped by
-    /// <c>numberSort</c> (one group per chapter number, however many languages it is downloaded in).
+    /// <c>numberSort</c> (one group per chapter number, however many languages it is downloaded in). An
+    /// earlier chapter the user marked unread stays unread: the app reports how far it got, not that one.
     /// </summary>
     public async Task<List<List<int>>?> NewlyReadAsync(int seriesId, double upTo, CancellationToken ct)
     {
@@ -726,7 +851,11 @@ public class KomgaCatalogService(
         }
 
         var groups = KomgaNumbering.NewlyRead(books.Select(b => (b.Placed.NumberSort, b.Status == Read)).ToList(), upTo);
+        var keptUnread = books.Where(b => b.MarkedUnread && (float)b.Placed.NumberSort < (float)upTo)
+            .Select(b => b.Placed.NumberSort)
+            .ToHashSet();
         return groups
+            .Where(n => !keptUnread.Contains(n))
             .Select(n => books.Where(b => b.Placed.NumberSort == n).Select(b => b.Placed.Row.Id).ToList())
             .ToList();
     }
@@ -741,7 +870,7 @@ public class KomgaCatalogService(
         return ids.Count == 0 ? null : ids;
     }
 
-    private async Task<List<(Placed Placed, string Status)>?> SeriesBookStatesAsync(int seriesId, CancellationToken ct)
+    private async Task<List<(Placed Placed, string Status, bool MarkedUnread)>?> SeriesBookStatesAsync(int seriesId, CancellationToken ct)
     {
         var placed = (await PlaceAsync([seriesId], ct)).GetValueOrDefault(seriesId);
         if (placed is null)
@@ -750,11 +879,15 @@ public class KomgaCatalogService(
         }
 
         var progress = await ProgressAsync(placed.Select(p => p.Row.Id).ToList(), ct);
-        return placed.Select(p => (p, BookStatus(progress.GetValueOrDefault(p.Row.Id)))).ToList();
+        return placed.Select(p =>
+        {
+            var row = progress.GetValueOrDefault(p.Row.Id);
+            return (p, BookStatus(row), row?.MarkedUnread == true);
+        }).ToList();
     }
 
     private static string BookStatus(ProgressRow? progress) =>
-        progress is null ? Unread : progress.Completed ? Read : progress.PageIndex > 0 ? InProgress : Unread;
+        progress is null ? Unread : progress.Completed ? Read : progress.Started ? InProgress : Unread;
 
     /// <summary>What reading order and <c>numberSort</c> are worked out from.</summary>
     private sealed record PlaceKey(int Id, int SeriesId, decimal? Number, int? Volume, bool IsOneShot, string Language);
@@ -769,31 +902,51 @@ public class KomgaCatalogService(
         IReadOnlyCollection<int>? only = null)
     {
         var chapters = db.Chapters.AsNoTracking().Active()
-            .Where(c => seriesIds.Contains(c.SeriesId) && c.ChapterFileId != null);
+            .Where(c => EF.Parameter(seriesIds).Contains(c.SeriesId) && c.ChapterFileId != null);
+        var volumes = await VolumesOfRestartingAsync(seriesIds, ct);
         if (only is null)
         {
-            return Place(await ChapterRows(chapters).ToListAsync(ct), r => r.SeriesId, r => r.Id, r => r.Number,
+            return Place(volumes, await ChapterRows(chapters).ToListAsync(ct), r => r.SeriesId, r => r.Id, r => r.Number,
                 r => r.Volume, r => r.IsOneShot, r => r.Language, r => r);
         }
 
         var keys = await chapters
             .Select(c => new PlaceKey(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.Language))
             .ToListAsync(ct);
-        var rows = await ChapterRows(chapters.Where(c => only.Contains(c.Id))).ToDictionaryAsync(r => r.Id, ct);
-        return Place(keys, k => k.SeriesId, k => k.Id, k => k.Number, k => k.Volume, k => k.IsOneShot, k => k.Language,
+        var rows = await ChapterRows(chapters.Where(c => EF.Parameter(only).Contains(c.Id))).ToDictionaryAsync(r => r.Id, ct);
+        return Place(volumes, keys, k => k.SeriesId, k => k.Id, k => k.Number, k => k.Volume, k => k.IsOneShot, k => k.Language,
             k => rows.GetValueOrDefault(k.Id));
     }
 
+    /// <summary>The highest chapter number of each volume, for the series whose numbers start over in each.</summary>
+    private async Task<Dictionary<int, Dictionary<int, decimal>>> VolumesOfRestartingAsync(
+        IReadOnlyCollection<int> seriesIds, CancellationToken ct)
+    {
+        var restarting = await SeriesFinishRule.RestartingAsync(db, seriesIds, ct);
+        return restarting.Count == 0
+            ? []
+            : (await db.Chapters.AsNoTracking()
+                .Where(c => EF.Parameter(restarting).Contains(c.SeriesId) && c.Number != null && c.Volume != null)
+                .Select(c => new { c.SeriesId, Volume = c.Volume!.Value, Number = c.Number!.Value })
+                .ToListAsync(ct))
+            .GroupBy(c => c.SeriesId)
+            .ToDictionary(g => g.Key, g => g.GroupBy(c => c.Volume).ToDictionary(v => v.Key, v => v.Max(c => c.Number)));
+    }
+
     /// <summary>Orders each series' chapters and numbers them, keeping those <paramref name="row"/> answers for.</summary>
-    private static Dictionary<int, List<Placed>> Place<T>(List<T> chapters, Func<T, int> seriesId, Func<T, int> id,
+    private static Dictionary<int, List<Placed>> Place<T>(
+        Dictionary<int, Dictionary<int, decimal>> volumes, List<T> chapters, Func<T, int> seriesId, Func<T, int> id,
         Func<T, decimal?> number, Func<T, int?> volume, Func<T, bool> oneShot, Func<T, string> language,
         Func<T, ChapterRow?> row)
     {
         var result = new Dictionary<int, List<Placed>>();
         foreach (var group in chapters.GroupBy(seriesId))
         {
-            var ordered = ChapterOrder.Sort(group, number, volume, id);
-            var sorts = KomgaNumbering.NumberSorts(ordered.Select(number).ToList());
+            var lastOf = volumes.GetValueOrDefault(group.Key);
+            var ordered = ChapterOrder.Sort(group, number, volume, oneShot, id, lastOf is not null);
+            var sorts = KomgaNumbering.NumberSorts(lastOf is null
+                ? ordered.Select(number).ToList()
+                : KomgaNumbering.Continued(ordered.Select(c => (number(c), volume(c))), lastOf));
             var ambiguous = ordered
                 .GroupBy(c => (number(c), volume(c), oneShot(c)))
                 .Where(g => g.Select(language).Distinct().Count() > 1)
@@ -819,14 +972,23 @@ public class KomgaCatalogService(
         chapters.Select(c => new ChapterRow(
             c.Id, c.SeriesId, c.Number, c.NumberRaw, c.Volume, c.Title, c.IsOneShot, c.Language, c.ReleaseDate,
             c.ChapterFile!.RelativePath, c.ChapterFile.Size, c.ChapterFile.DateAdded,
+            EF.Functions.Greatest(
+                c.ChapterFile.DateAdded,
+                c.ChapterFile.ReplacedAtUtc ?? c.ChapterFile.DateAdded,
+                c.ChapterFile.OriginalImageFormat != null || c.ChapterFile.SplitPageCount != null || c.ChapterFile.CheckedWith == PlanAction.UndoneName
+                    ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
+                    : c.ChapterFile.DateAdded),
             c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
-            db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+            c.ChapterFile.ChapterMarks != null || db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName));
 
     private async Task<Dictionary<int, ProgressRow>> ProgressAsync(IReadOnlyCollection<int> chapterIds, CancellationToken ct) =>
         await db.ChapterProgress.AsNoTracking()
-            .Where(p => chapterIds.Contains(p.ChapterId))
-            .Select(p => new ProgressRow(p.ChapterId, p.PageIndex, p.Completed, p.StartedAt, p.UpdatedAt))
+            .Where(p => EF.Parameter(chapterIds).Contains(p.ChapterId))
+            .Select(p => new ProgressRow(p.ChapterId, p.PageIndex, p.Completed, p.StartedAt, p.UpdatedAt,
+                p.PageIndex > 0 || p.UnreadAt == null,
+                p.Completed && p.PageIndex < p.PageCount - 1 && p.UpdatedAt > p.CompletedAt,
+                p.UnreadAt != null))
             .ToDictionaryAsync(p => p.ChapterId, ct);
 
     private async Task<List<KomgaBook>> ToBooksAsync(
@@ -838,7 +1000,7 @@ public class KomgaCatalogService(
         // The measured page count when the file backs only this chapter, else the archive slice, the
         // same rule ReaderService.MarkReadAsync uses; a list of a long series then costs no archive reads.
         var needSlices = placed
-            .Where(p => p.Row.SharesFile || p.Row.MeasuredPages is not > 0)
+            .Where(p => p.Row.IsSlice || p.Row.MeasuredPages is not > 0)
             .Select(p => p.Row.Id)
             .ToList();
         var slices = await reader.SlicesAsync(needSlices, ct);
@@ -867,7 +1029,7 @@ public class KomgaCatalogService(
                 continue;
             }
 
-            var pages = !p.Row.SharesFile && p.Row.MeasuredPages is > 0 and var measured
+            var pages = !p.Row.IsSlice && p.Row.MeasuredPages is > 0 and var measured
                 ? measured
                 : slices.GetValueOrDefault(p.Row.Id)?.PageCount;
             if (pages is not > 0)
@@ -919,10 +1081,10 @@ public class KomgaCatalogService(
         var release = c.ReleaseDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         KomgaReadProgress? read = null;
-        if (progress is not null && (progress.Completed || progress.PageIndex > 0))
+        if (progress is not null && (progress.Completed || progress.Started))
         {
             read = new KomgaReadProgress(
-                progress.Completed ? pages : Math.Clamp(progress.PageIndex + 1, 1, pages),
+                progress is { Completed: true, Rereading: false } ? pages : Math.Clamp(progress.PageIndex + 1, 1, pages),
                 progress.Completed,
                 progress.UpdatedAt,
                 progress.StartedAt,
@@ -940,11 +1102,11 @@ public class KomgaCatalogService(
             c.RelativePath,
             p.Index,
             c.DateAdded,
-            c.DateAdded,
-            c.DateAdded,
+            c.Modified,
+            c.Modified,
             c.Size,
             HumanSize(c.Size),
-            new KomgaMedia("READY", OpdsXml.MimeType(c.RelativePath), pages, string.Empty, "DIVINA", false, false),
+            new KomgaMedia("READY", MediaType(c.RelativePath), pages, string.Empty, "DIVINA", false, false),
             new KomgaBookMetadata(
                 title, false,
                 string.Empty, false,
@@ -956,12 +1118,16 @@ public class KomgaCatalogService(
                 string.Empty, false,
                 [], false,
                 c.DateAdded,
-                c.DateAdded),
+                c.Modified),
             read,
             false,
             string.Empty,
             c.IsOneShot);
     }
+
+    /// <summary>Komga's own word for a CBZ, not the one <c>/file</c> is served as: Komelia and Lagrange know no other.</summary>
+    private static string MediaType(string path) =>
+        OpdsXml.MimeType(path) is var type && type == OpdsXml.ComicBookType ? "application/zip" : type;
 
     private static string HumanSize(long bytes)
     {

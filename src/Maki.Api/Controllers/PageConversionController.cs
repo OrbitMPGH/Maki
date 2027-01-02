@@ -158,6 +158,7 @@ public partial class PageConversionController(
 
         if (changed)
         {
+            worker.PlanSaved();
             await plans.RecheckAsync(await PageConversionOptions.LoadPlanAsync(db, ct), null, ct);
             // Turning conversion on leaves files queued while it was off waiting on the worker's idle wake.
             PageConversionWorker.Signal();
@@ -202,6 +203,7 @@ public partial class PageConversionController(
 
         if (changed)
         {
+            worker.PlanSaved();
             await plans.RecheckAsync(await PageConversionOptions.LoadPlanAsync(db, ct), null, ct);
             // Turning conversion on leaves files queued while it was off waiting on the worker's idle wake.
             PageConversionWorker.Signal();
@@ -273,6 +275,7 @@ public partial class PageConversionController(
         (settings as SettingsService)?.Invalidate();
         if (changed)
         {
+            worker.PlanSaved();
             await plans.RecheckAsync(await PageConversionOptions.LoadPlanAsync(db, ct), null, ct);
             // Turning conversion on leaves files queued while it was off waiting on the worker's idle wake.
             PageConversionWorker.Signal();

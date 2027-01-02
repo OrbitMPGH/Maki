@@ -15,8 +15,6 @@ when the site challenges it.
 These built-in sources are tagged **FlareSolverr** in Manage sources:
 
 - MangaFire
-- Weeb Central
-- Flame Comics
 - TopManhua
 - Olympus Scanlation
 - MangaKakalot
@@ -26,9 +24,9 @@ These built-in sources are tagged **FlareSolverr** in Manage sources:
 - Anime-Sama
 - Rawkuma
 
-Cứu Truyện uses FlareSolverr only when its site serves a challenge. The other built-in sources don't need it.
+Weeb Central, Flame Comics, Baozi Manhua and Cứu Truyện use FlareSolverr only when their site serves a challenge. The other built-in sources don't need it.
 
-![Manage sources searched for Flame, showing the Flame Comics row with a FlareSolverr tag beside its type, genre and language tags](../../../../assets/ui/settings/manage-sources-flaresolverr.webp)
+![Manage sources searched for MangaFire, showing the MangaFire row with a FlareSolverr tag beside its type, genre and language tags](../../../../assets/ui/settings/manage-sources-flaresolverr.webp)
 
 Custom sources whose definition turns on **Needs FlareSolverr** in the wizard are tagged
 **FlareSolverr** in Manage sources. See [Custom sources](/Maki/guides/sources/custom-sources/).
@@ -47,11 +45,12 @@ compose file, use the service name, for example `http://flaresolverr:8191`.
 
 ## Set the URL in Maki
 
-1. In **Settings → Downloads**, find the **FlareSolverr** card.
+1. In **Settings → Downloads → Connections**, open the **FlareSolverr** row.
 2. Enter the URL, such as `http://flaresolverr:8191` (the placeholder shows `http://localhost:8191`).
-3. Select **Test** to check that Maki can reach it, then save. The card keeps the last result:
-   **Connected** or **Failed** with the reason and when it ran, or **Not tested**. Changing the
-   address puts it back to Not tested.
+3. Select **Test** to check that Maki can reach it, then save. The row keeps the last result:
+   **Connected** or **Failing** with the reason and when it ran, or **Not tested**. Changing the
+   address puts it back to Not tested. **Test all** at the top of Connections asks every service that
+   is set up.
 
 ![The FlareSolverr card with a URL field, a Test button and the status Not tested](../../../../assets/ui/settings/flaresolverr.webp)
 

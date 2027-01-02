@@ -145,6 +145,7 @@ export function DiscoverCatalogueWays({
   const results = useDiscoverFeed(request, true, true)
   const shown = useWholeRows(results.data ?? [], cols, CATALOGUE_PAGE)
   const seed: CatalogueSeed = { sort, filters: applied }
+  const showAll = () => navigate('/add', { state: { catalogueSeed: seed } })
 
   return (
     <div ref={ref}>
@@ -197,7 +198,7 @@ export function DiscoverCatalogueWays({
               variant="subtle"
               size="xs"
               rightSection={<IconChevronRight size={16} />}
-              onClick={() => navigate('/add', { state: { catalogueSeed: seed } })}
+              onClick={showAll}
             >
               <Trans>Show all</Trans>
             </Button>
@@ -224,6 +225,13 @@ export function DiscoverCatalogueWays({
                 />
               ))}
             </SimpleGrid>
+          )}
+          {(results.data?.length ?? 0) >= CATALOGUE_PAGE && (
+            <Group justify="center" mt="lg">
+              <Button variant="default" rightSection={<IconChevronRight size={16} />} onClick={showAll}>
+                <Trans>Show all</Trans>
+              </Button>
+            </Group>
           )}
         </>
       )}
@@ -253,7 +261,7 @@ function WayDoor({ way, load, active, onClick }: { way: Way; load: boolean; acti
         <span className="discover-way-title">{renderLabel(way.title)}</span>
         <span className="discover-way-detail">{renderLabel(way.detail)}</span>
         {count?.count != null && (
-          <span className="discover-way-count tnum">
+          <span className="discover-way-count">
             <Plural value={count.count} one="# title" other="# titles" />
           </span>
         )}

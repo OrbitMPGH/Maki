@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Button, Modal, Skeleton, Text } from '@mantine/core'
+import { Button, Skeleton, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { formatDate } from '../../format'
 import { useIgnoredImportFolders, useUnignoreImportFolder } from '../../api/libraryImport'
 import { EmptyState } from '../ui/EmptyState'
+import { Modal } from '../ui/Modal'
 import { ListState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -59,7 +60,7 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
                   <Text size="sm" fw={600} c="var(--ink-hi)" style={{ overflowWrap: 'anywhere' }}>
                     {folderName}
                   </Text>
-                  <Text size="xs" c="var(--ink-4)" className="tnum">
+                  <Text size="xs" c="var(--ink-4)">
                     <Trans>Ignored on {since}</Trans>
                   </Text>
                 </div>

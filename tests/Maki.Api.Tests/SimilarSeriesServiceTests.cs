@@ -149,6 +149,28 @@ public class SimilarSeriesServiceTests
     }
 
     [Fact]
+    public async Task A_search_for_something_like_it_uses_the_rails_ranking_and_switches()
+    {
+        var recommender = new CountingRecommender();
+        var settings = new FakeAppSettings();
+        await settings.SetAsync(SettingKeys.RecommendationsCoGraph, "false");
+        await settings.SetAsync(SettingKeys.RecommendationsFeelVectors, "false");
+
+        var items = await Service(recommender, settings).LikeAsync([1, 2], RecommendationFilters.None, 20);
+
+        Assert.False(recommender.LastCoGraph);
+        Assert.False(recommender.LastCoRead);
+        Assert.False(recommender.LastEase);
+        Assert.Equal(false, recommender.LastFeel);
+        Assert.True(recommender.LastTaste);
+        Assert.False(Assert.Single(items).TasteMatch);
+    }
+
+    [Fact]
+    public async Task A_search_for_something_like_it_answers_nothing_before_the_index_is_built() =>
+        Assert.Empty(await Service(new CountingRecommender(ready: false)).LikeAsync([1], RecommendationFilters.None, 20));
+
+    [Fact]
     public async Task The_co_read_setting_does_not_reach_this_rail()
     {
         var recommender = new CountingRecommender();

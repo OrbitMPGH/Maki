@@ -1,9 +1,9 @@
+import '../../styles/reader'
 import { ActionIcon, Anchor, FocusTrap } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { IconX } from '../../lib/icons'
 import { useEffect, useMemo } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, pacedMs } from '../../lib/motion'
 import {
   SHORTCUT_ACTIONS,
@@ -57,7 +57,7 @@ function ShortcutSheetContent({
       if (group === 'other')
         items.push({
           id: 'escape',
-          label: t`Leave the reader`,
+          label: t`Close what is open, then leave the reader`,
           keys: [formatCombo('Escape')],
         })
       return { title: i18n._(SHORTCUT_GROUP_LABELS[group]), items }
@@ -141,7 +141,7 @@ export default function ShortcutSheet({
   rtl: boolean
   onClose: () => void
 }) {
-  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.medium))
+  const mounted = useLinger(opened, pacedMs(DUR.fast))
   if (!mounted) return null
   return <ShortcutSheetContent opened={opened} rtl={rtl} onClose={onClose} />
 }

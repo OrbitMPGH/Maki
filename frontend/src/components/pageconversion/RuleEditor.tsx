@@ -4,7 +4,6 @@ import {
   Button,
   Group,
   Input,
-  Menu,
   MultiSelect,
   NumberInput,
   SegmentedControl,
@@ -26,6 +25,7 @@ import { formatBytes } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { PAGE_FORMAT_LABELS, RULE_PAGE_FORMATS } from './labels'
 import { BYTES_PER_MB, hasConditions, type RuleDraft } from './ruleTemplates'
+import { Menu } from '../ui/Menu'
 
 type ConditionKind = 'tiers' | 'sources' | 'formats' | 'seriesTypes' | 'tags' | 'bpp' | 'size'
 
@@ -364,7 +364,7 @@ export function RuleEditor({
       </Group>
 
       <Group gap="sm" align="center">
-        <Text size="sm" fw={500}>
+        <Text size="sm" fw={600}>
           <Trans>Matching files are</Trans>
         </Text>
         <SegmentedControl

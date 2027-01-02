@@ -14,7 +14,8 @@ import { formatDecimal, formatHour, formatNumber, formatPercent, formatTimeSpent
 import { ReadTrackingEmpty } from '../ReadTrackingEmpty'
 import { ChartSkeleton } from '../ChartSkeleton'
 import { HourMatrix } from '../charts/HourMatrix'
-import { ReadingHeatmap } from '../ReadingHeatmap'
+import { Diary } from '../diary/Diary'
+import { isQuiet } from '../reading/quietWindow'
 import { StatsInsight } from '../StatsSection'
 import { MIN_SITTINGS, MIN_TIMED_SECONDS } from '../sampleSize'
 import type { StatsSectionProps } from './types'
@@ -31,17 +32,18 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   const activityQuery = useActivityStats(range.from, range.to, userId)
   const { data: activity } = activityQuery
+  const readTrackingAllowed = activity?.readTrackingAvailable !== false
   const insightsQuery = useStatsInsights(
     range.from,
     range.to,
     userId,
-    !!activity?.readTrackingAvailable,
+    readTrackingAllowed,
   )
   const { data: insights } = insightsQuery
-  const { data: standing } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const { data: standing } = useStatsStanding(userId, readTrackingAllowed)
   const { data: summary } = useProgressSummary(userId)
   const progressOn = summary?.enabled === true
-  const { data: heatmap } = useReadingHeatmap(userId, progressOn)
+  const { data: heatmap } = useReadingHeatmap(userId, summary?.enabled !== false)
 
   const insight = useMemo(() => {
     const rhythm = insights?.rhythm
@@ -105,9 +107,16 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   const { rhythm, sittings, bookmarksAdded } = insights
 
-  // The heatmap counts chapters, not time, so it shows even when nothing was timed, and an empty
+  // The diary counts chapters, not time, so it shows even when nothing was timed, and an empty
   // year says so in its own caption.
-  const heatmapPanel = progressOn && heatmap ? <ReadingHeatmap days={heatmap} /> : null
+  const quiet = activity !== undefined && isQuiet(activity.totals)
+  const diary =
+    progressOn && heatmap ? (
+      <Diary days={heatmap} biggestDay={standing?.behaviour.biggestDay} userId={userId} alone={quiet} />
+    ) : null
+
+  // Hours and habits of one or two days say nothing about a habit.
+  if (diary && quiet) return diary
 
   if (rhythm.totalSeconds === 0) {
     return (
@@ -119,7 +128,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
           title={t`No timed reading yet`}
           description={t`Only Maki's reader records when you read. Chapters marked read from Kavita or OPDS apps do not carry a time.`}
         />
-        {heatmapPanel}
+        {diary}
       </>
     )
   }
@@ -187,6 +196,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
                 label: t`Weekend share`,
                 value: rhythm.weekendShare !== null ? formatPercent(rhythm.weekendShare) : '-',
                 hint: t`of reading time`,
+                share: { value: Math.round((rhythm.weekendShare ?? 0) * 100), total: 100 },
               },
               {
                 label: t`Sittings per week`,
@@ -200,14 +210,14 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
           />
           <div className="stats-habits-footer">
             <span className="stats-habits-footer-label">{t`Bookmarks added`}</span>
-            <span className="figure tnum" data-zero={bookmarksAdded === 0 || undefined}>
+            <span className="figure" data-zero={bookmarksAdded === 0 || undefined}>
               {formatNumber(bookmarksAdded)}
             </span>
           </div>
         </Panel>
       </div>
 
-      {heatmapPanel}
+      {diary}
     </>
   )
 }

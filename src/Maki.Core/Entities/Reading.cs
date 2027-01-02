@@ -57,9 +57,9 @@ public class ChapterProgress : IUserOwned
 
     /// <summary>
     /// The read came from outside Maki's own reader (Kavita, a Mihon backup, a tracker), so no page position is
-    /// known (<see cref="PageCount"/> stays 0 until the chapter is opened here). Display-only: it
-    /// separates "you read this here" from "something else says you read this", and nothing branches on it
-    /// beyond that.
+    /// known (<see cref="PageCount"/> stays 0 until the chapter is opened here). It separates "you read
+    /// this here" from "something else says you read this" on screen, and lets the quiet-series rule
+    /// trust the date of a recurring sync. Nothing else branches on it.
     /// </summary>
     public bool External { get; set; }
 
@@ -118,8 +118,9 @@ public class ChapterProgress : IUserOwned
 
     /// <summary>
     /// When <see cref="Completed"/> last went from false to true. Stamped and cleared by
-    /// <c>MakiDbContext</c> on save, so no writer has to remember it. A re-read leaves it alone,
-    /// unlike <see cref="UpdatedAt"/>. Rows completed before the column existed carry their
+    /// <c>MakiDbContext</c> on save, so no writer has to remember it. Opening a finished chapter again
+    /// leaves it alone, unlike <see cref="UpdatedAt"/>. Finishing it again moves it only while the
+    /// reader is reading the series again (<c>UserSeriesState.RereadStartedAt</c>). Rows completed before the column existed carry their
     /// <see cref="UpdatedAt"/>, which can only be later than the real completion.
     /// </summary>
     public DateTime? CompletedAt { get; set; }
@@ -136,8 +137,8 @@ public class ChapterProgress : IUserOwned
     /// <summary>
     /// When this row's read was first counted as a one-shot <c>ChaptersRead</c> event, else null.
     /// Never cleared, unlike <see cref="Completed"/>, so reading a one-shot again after marking it
-    /// unread cannot count it twice. Numbered chapters do not need it: the forward-only mark
-    /// absorbs a second completion. Rows from before the column are null, so the next genuine
+    /// unread cannot count it twice. Numbered chapters do not need it, since the forward-only mark
+    /// absorbs a second completion, unless the numbers start over in each volume. Rows from before the column are null, so the next genuine
     /// completion counts once.
     /// </summary>
     public DateTime? CountedAt { get; set; }

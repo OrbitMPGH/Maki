@@ -4,9 +4,15 @@ import type {
   Analysis,
   DuplicateCopy,
   FileDetail,
+  FileGroup,
+  FileOperation,
+  HealthArea,
+  HealthAreas,
   HealthCheck,
+  HideRequest,
   HealthFile,
   HealthFilesPage,
+  HealthFixed,
   MissingSummary,
   UnlinkedSummary,
   HealthFinding,
@@ -18,9 +24,16 @@ import type {
   OperationGroup,
   RunningWork,
   ScheduledJob,
+  SeriesFilesPage,
+  SeriesFilesRow,
+  SeriesMap,
+  SeriesMapFile,
   SourceFailures,
 } from '../../../src/api/health'
-import { api, cover, daysAgo, hoursAgo, minutesAgo, NOW } from '../api'
+import type { NeedsYouEntry } from '../../../src/api/needsYou'
+import { areaOf } from '../../../src/lib/healthAreas'
+import { isOpenIssue } from '../../../src/lib/healthHide'
+import { api, cover, daysAgo, daysAhead, hoursAgo, minutesAgo, NOW } from '../api'
 
 const check = (id: string, category: string, status: string, message: string, over: Partial<HealthCheck> = {}): HealthCheck => ({
   id,
@@ -47,7 +60,7 @@ export const passingChecks: HealthCheck[] = [
 export const warningChecks: HealthCheck[] = [
   check('storage:root:2', 'storage', 'warning', '/library/manhwa has 38 GB free (9%), below the 10% warning level'),
   check('storage:backup', 'storage', 'warning', 'The last backup was 11 days ago', { url: '/settings?tab=system' }),
-  check('job:metadata', 'job', 'warning', 'The metadata refresh job has not finished in 3 days', { acknowledged: true }),
+  check('job:metadata', 'job', 'warning', 'The metadata refresh job has not finished in 3 days', { acknowledged: true, hiddenFor: 'worse' }),
   check('connections:flaresolverr', 'connections', 'unavailable', 'FlareSolverr is not configured, 1 source needs it', {
     url: '/settings?tab=downloads',
   }),
@@ -65,11 +78,77 @@ export const groupedChecks: HealthCheck[] = [
   ...['Bluefin Boys', 'Snowfield Letters', 'The Ninth Kitchen', 'Clockwork Tea House'].map((name, i) =>
     check(`legacy:series:${i + 1}`, 'library', 'warning', `${name} is monitored but has no enabled sources`),
   ),
-  check('legacy:mapping:1', 'library', 'warning', 'Lanterns Over Kasumi is failing to refresh from Comick', { acknowledged: true }),
+  check('legacy:mapping:1', 'library', 'warning', 'Lanterns Over Kasumi is failing to refresh from Comick'),
   check('legacy:mapping:2', 'library', 'warning', 'Neon Shrine Maiden is failing to refresh from Comick'),
   check('legacy:mapping:3', 'library', 'warning', 'Under the Willow Gate is failing to refresh from Comick'),
   check('storage:root:1', 'storage', 'healthy', '/library/manga has 842 GB free (71%)'),
 ]
+
+/** A row of Needs you with the checks behind it, as the server sends them. */
+const needsEntry = (id: string, kind: string, checkIds: string[], over: Record<string, unknown> = {}) => {
+  const { facts, ...rest } = over
+  const open = { code: 'open', permission: 'Admin', args: { path: '/settings?tab=library&s=root-folders' } }
+  return {
+    id,
+    kind,
+    area: 'health',
+    severity: 'attention',
+    count: 1,
+    since: hoursAgo(30),
+    examples: [],
+    detail: null,
+    action: open,
+    actions: [open],
+    ...rest,
+    facts: { checkIds, ...(facts as object | undefined) },
+  } as unknown as NeedsYouEntry
+}
+
+/** Three drives behind one row, a failing source, a file problem, and one check nobody can settle. */
+export const needsChecks: HealthCheck[] = [
+  check('root:1', 'storage', 'error', '/library/manga is missing or not writable'),
+  check('legacy:root:1', 'library', 'error', 'Root folder is not reachable: /library/manga'),
+  check('staging:1', 'storage', 'unavailable', 'The download folder could not be measured'),
+  check('legacy:source:comick', 'library', 'warning', 'Comick is failing to refresh 3 series'),
+  check('job:metadata', 'job', 'warning', 'The metadata refresh job failed'),
+  check('system:database', 'system', 'healthy', 'The database passed its integrity check'),
+]
+
+export const needsEntries: NeedsYouEntry[] = [
+  needsEntry('folder-offline:1', 'folder-offline', ['root:1', 'legacy:root:1', 'staging:1'], { severity: 'blocked', count: 58 }),
+  needsEntry('source-failing:comick', 'source-failing', ['legacy:source:comick'], { count: 3, facts: { source: 'comick' } }),
+  { ...needsEntry('file-problem:missing', 'file-problem', []), facts: { problem: 'missing' } },
+]
+
+/**
+ * Checks that can be hidden: the page, the Needs you group and the hide call answer from the same list.
+ * `sent` collects what the page asked for.
+ */
+export function hidingHandlers(checks: HealthCheck[], entries: NeedsYouEntry[], sent: HideRequest[]) {
+  let live = checks.map((c) => ({ ...c }))
+  const idsOf = (entry: NeedsYouEntry) => (entry.facts.checkIds as string[] | undefined) ?? []
+  const listed = () => entries.filter((e) => idsOf(e).length === 0 || idsOf(e).some((id) => live.some((c) => c.id === id && !c.acknowledged)))
+  return [
+    http.get(api('/health'), () => HttpResponse.json(overview({ checks: live }))),
+    http.get(api('/needs-you'), () => HttpResponse.json(listed())),
+    http.get(api('/health/areas'), () => HttpResponse.json(areasFrom(live, listed()))),
+    http.post(api('/health/checks/hide'), async ({ request }) => {
+      const body = (await request.json()) as HideRequest
+      sent.push(body)
+      live = live.map((c) =>
+        body.ids.includes(c.id)
+          ? {
+              ...c,
+              acknowledged: body.for !== null,
+              hiddenFor: body.for,
+              hiddenUntil: body.for === 'week' ? (body.until ?? daysAhead(7)) : null,
+            }
+          : c,
+      )
+      return HttpResponse.json({ updated: body.ids.length })
+    }),
+  ]
+}
 
 export const runningScan: HealthScan = { id: 7, status: 'running', completed: 1840, total: 6200, verify: false }
 export const verifyScan: HealthScan = { id: 8, status: 'pending', completed: 0, total: 6200, verify: true }
@@ -77,14 +156,49 @@ export const verifyScan: HealthScan = { id: 8, status: 'pending', completed: 0, 
 export const overview = (over: Partial<HealthOverview> = {}): HealthOverview => ({
   checks: passingChecks,
   openFindings: 0,
+  openFiles: 0,
   files: 6200,
   scans: [{ id: 6, status: 'completed', completed: 6200, total: 6200, verify: false }],
+  scanNotes: [],
+  lastFullScan: { finishedAt: hoursAgo(3), status: 'completed' },
   roots: [
-    { id: 1, path: '/library/manga' },
-    { id: 2, path: '/library/manhwa' },
+    { id: 1, path: '/library/manga', offline: false, onHold: 0 },
+    { id: 2, path: '/library/manhwa', offline: false, onHold: 0 },
   ],
   ...over,
 })
+
+/** The six areas as the server works them out from the same checks and entries. */
+export const areasFrom = (checks: HealthCheck[], entries: NeedsYouEntry[] = [], over: Partial<HealthAreas> = {}): HealthAreas => {
+  const open = checks.filter(isOpenIssue)
+  const figures: Omit<HealthArea, 'state'>[] = [
+    { id: 'library', figure: 'series', value: 214 },
+    { id: 'files', figure: 'files', value: 6200 },
+    { id: 'storage', figure: 'free', value: 311 * 1024 ** 3, name: '/library/manhwa' },
+    { id: 'connections', figure: 'answered', value: 3, total: 3 },
+    { id: 'downloads', figure: 'finished', value: 486 },
+    { id: 'jobs', figure: 'ranJobs', value: 47 },
+  ]
+  return {
+    checkedAt: minutesAgo(5),
+    nextCheckAt: new Date(NOW.getTime() + 10 * 60_000).toISOString(),
+    checking: false,
+    areas: figures.map((figure): HealthArea => {
+      const here = open.filter((c) => areaOf(c) === figure.id)
+      const problem = figure.id === 'files' && entries.some((e) => e.kind === 'file-problem')
+      if (problem) return { id: 'files', state: 'look', figure: 'openFiles', value: 12 }
+      return { ...figure, state: here.some((c) => c.status === 'error') ? 'broken' : here.length > 0 ? 'look' : 'fine' }
+    }),
+    needs: entries.map((e) => e.id),
+    openChecks: open.map((c) => c.id),
+    ...over,
+  }
+}
+
+export const fixedLately: HealthFixed[] = [
+  { id: 41, message: 'C:\\ has room again', at: daysAgo(2) },
+  { id: 38, message: 'Kitsu answers again', at: daysAgo(9) },
+]
 
 const finding = (id: number, fileId: number, kind: string, severity: string, message: string, state = 'open'): HealthFinding => ({
   id,
@@ -154,6 +268,7 @@ const analysis = (status: string, verified: boolean, pages = 18, over: Partial<A
 export const fileDetails: Record<number, FileDetail> = {
   1: {
     file: healthFiles[0],
+    rootOffline: false,
     analysis: analysis('corrupt', true, 22, {
       problems: [{ kind: 'corrupt', severity: 'error', message: 'Page 12 failed its CRC check' }],
     }),
@@ -172,6 +287,7 @@ export const fileDetails: Record<number, FileDetail> = {
   },
   2: {
     file: healthFiles[1],
+    rootOffline: false,
     analysis: analysis('partial', false, 20, {
       problems: [{ kind: 'incomplete', severity: 'info', message: 'Indexed only: page contents were not read.' }],
     }),
@@ -195,6 +311,7 @@ export const fileDetails: Record<number, FileDetail> = {
   },
   3: {
     file: healthFiles[2],
+    rootOffline: false,
     analysis: analysis('complete', true, 30),
     findings: healthFiles[2].findings,
     chapters: [],
@@ -230,6 +347,7 @@ export const fileDetails: Record<number, FileDetail> = {
   },
   4: {
     file: healthFiles[3],
+    rootOffline: false,
     analysis: analysis('failed', false, 0),
     findings: healthFiles[3].findings,
     chapters: [
@@ -273,6 +391,7 @@ const volumeCopies: DuplicateCopy[] = [
 
 /** The copy that backs the chapters: delete the spare, or hand the chapters to it and delete this one. */
 export const keptDuplicateDetail: FileDetail = {
+  rootOffline: false,
   file: keptVolume,
   analysis: analysis('complete', true, 184),
   findings: keptVolume.findings,
@@ -288,6 +407,7 @@ export const keptDuplicateDetail: FileDetail = {
 
 /** The spare itself, opened from its own row: unlinked too, but its only rival is its own twin. */
 export const spareDuplicateDetail: FileDetail = {
+  rootOffline: false,
   file: spareVolume,
   analysis: analysis('complete', true, 184),
   findings: spareVolume.findings,
@@ -365,6 +485,7 @@ const resizedFile = file(10, 'Snowfield Letters/Snowfield Letters - Ch.9.cbz', {
 
 /** A tagger rewrote ComicInfo.xml, so the record's size is a few hundred bytes off. */
 export const sizeMismatchDetail: FileDetail = {
+  rootOffline: false,
   file: resizedFile,
   analysis: analysis('complete', true, 24),
   findings: resizedFile.findings,
@@ -385,6 +506,7 @@ const unreadableFile = file(11, 'Iron Petal Academy/Iron Petal Academy - Ch.3.cb
 })
 
 export const unreadableDetail: FileDetail = {
+  rootOffline: false,
   file: unreadableFile,
   analysis: analysis('partial', false, 0),
   findings: unreadableFile.findings,
@@ -434,8 +556,26 @@ const missingMoves: MissingSummary = {
       items: missingRows.slice(1).map(({ id, version, relativePath }) => ({ id, version, relativePath })),
     },
   ],
+  onHold: [],
 }
 export const missingFilesPage: HealthFilesPage = { items: missingRows, total: missingRows.length, moves: missingMoves }
+
+/** The same filter with a folder of more files than one press takes, and folders of an offline root. */
+export const heldFilesPage: HealthFilesPage = {
+  items: missingRows,
+  total: missingRows.length,
+  moves: {
+    ...missingMoves,
+    total: 0,
+    items: [],
+    rows: {},
+    gone: [{ ...missingMoves.gone[0], count: 187 }],
+    onHold: [
+      { folder: 'Clockwork Tea House', count: 146 },
+      { folder: 'Neon Shrine Maiden', count: 1 },
+    ],
+  },
+}
 
 /** What the Unlinked filter serves: every file sorted into what it needs. */
 const unlinkedRows: HealthFile[] = [
@@ -693,6 +833,104 @@ export const scheduledJobs: ScheduledJob[] = [
 /** Page images are served per archive; the shared generated page stands in for them. */
 const pageRedirect = (seed: string, n: string) => HttpResponse.redirect(`/mock/page/${encodeURIComponent(seed)}/${n}.svg`)
 
+const KIND_OF: Partial<Record<FileGroup, string>> = { damaged: 'corrupt' }
+/** One series' map: every chapter fine but the ones named. Ids are `first` plus the place. */
+const seriesMap = (id: number, title: string, first: number, chapters: number, trouble: Record<number, FileGroup>, offline = false): SeriesMap => ({
+  id,
+  title,
+  coverUrl: cover(title),
+  offline,
+  files: Array.from({ length: chapters }, (_, i): SeriesMapFile => {
+    const number = i + 1
+    const group = trouble[number] ?? 'fine'
+    return {
+      id: first + number,
+      version: `fv${first + number}`,
+      relativePath: `${title}/${title} - Ch.${number}.cbz`,
+      number,
+      numberEnd: number,
+      volume: null,
+      volumeEnd: null,
+      group,
+      listed: group !== 'fine',
+      linked: group !== 'unlinked',
+      spare: false,
+      importable: group === 'unlinked',
+      kinds: group === 'fine' ? [] : [KIND_OF[group] ?? group],
+      reviewed: false,
+    }
+  }),
+})
+const from = (first: number, last: number, group: FileGroup) =>
+  Object.fromEntries(Array.from({ length: last - first + 1 }, (_, i) => [first + i, group]))
+
+export const seriesMaps: SeriesMap[] = [
+  seriesMap(1, 'Lanterns Over Kasumi', 1000, 98, { ...from(41, 48, 'missing'), 12: 'damaged', 55: 'damaged', 77: 'damaged' }),
+  seriesMap(2, 'The Ninth Kitchen', 2000, 5, { 5: 'missing' }),
+  seriesMap(9, 'Ashen Crown Regression', 9000, 654, { ...from(120, 126, 'duplicate'), 301: 'duplicate', 302: 'sizeMismatch', 303: 'unreadable' }),
+  seriesMap(7, 'Clockwork Tea House', 7000, 64, from(36, 64, 'unlinked')),
+  seriesMap(13, 'Starlit Ferry', 13000, 6, from(2, 6, 'missing'), true),
+]
+
+const ORDER: FileGroup[] = ['missing', 'damaged', 'duplicate', 'unlinked', 'unreadable', 'sizeMismatch', 'other']
+export const seriesRow = ({ id, title, coverUrl, offline, files }: SeriesMap): SeriesFilesRow => {
+  const count = (...groups: FileGroup[]) => files.filter((f) => groups.includes(f.group)).length
+  const runs: SeriesFilesRow['runs'] = []
+  for (const { group, number } of files) {
+    const label = group === 'fine' ? null : String(number)
+    const last = runs.at(-1)
+    if (last?.group === group) Object.assign(last, { count: last.count + 1, last: label })
+    else runs.push({ group, count: 1, first: label, last: label })
+  }
+  const actions: SeriesFilesRow['actions'] = [
+    { kind: 'download' as const, count: count('missing', 'damaged') },
+    { kind: 'compare' as const, count: count('duplicate'), fileId: files.find((f) => f.group === 'duplicate')?.id },
+    { kind: 'import' as const, count: count('unlinked') },
+    { kind: 'records' as const, count: count('sizeMismatch') },
+    { kind: 'look' as const, count: count('unreadable'), fileId: files.find((f) => f.group === 'unreadable')?.id },
+  ].filter((action) => action.count > 0)
+  return {
+    id,
+    title,
+    coverUrl,
+    files: files.filter((f) => f.listed).length,
+    total: files.length,
+    groups: ORDER.map((group) => ({ group, count: count(group) })).filter((g) => g.count > 0),
+    runs,
+    offline,
+    actions: offline ? [] : actions,
+  }
+}
+
+export const seriesFilesPage = (maps: SeriesMap[], over: Partial<SeriesFilesPage> = {}): SeriesFilesPage => {
+  const items = maps.map(seriesRow)
+  const files = items.reduce((sum, row) => sum + row.files, 0) + (over.loose?.files ?? 0)
+  return { total: items.length, files, before: 0, items, loose: null, kinds: [], ...over }
+}
+
+export const looseFiles: SeriesFilesPage['loose'] = {
+  files: 28,
+  folders: 6,
+  names: ['Copper Moth', 'Sugar Days', 'Overgrown'],
+  groups: [{ group: 'unlinked', count: 28 }],
+}
+
+const mappedDetail = (id: number): FileDetail | undefined => {
+  const map = seriesMaps.find((m) => m.files.some((f) => f.id === id))
+  const mapped = map?.files.find((f) => f.id === id)
+  if (!map || !mapped) return undefined
+  const like = mapped.group === 'missing' ? fileDetails[4] : mapped.group === 'duplicate' ? keptDuplicateDetail : fileDetails[1]
+  const { relativePath, version, group } = mapped
+  const number = mapped.number ?? undefined
+  return {
+    ...like,
+    file: { ...like.file, id, seriesId: map.id, relativePath, version },
+    chapters: [{ id, number, wanted: true }],
+    findings: group === 'fine' ? [] : like.findings,
+    rootOffline: map.offline,
+  }
+}
+
 export const healthHandlers = [
   http.get(api('/health/running'), () => HttpResponse.json(idleWork)),
   http.post(api('/health/running/jobs/:id/stop'), () => new HttpResponse(null, { status: 204 })),
@@ -700,6 +938,8 @@ export const healthHandlers = [
   http.get(api('/health/scheduled'), () => HttpResponse.json(scheduledJobs)),
   http.post(api('/health/scheduled/:group/:name/run'), () => new HttpResponse(null, { status: 204 })),
   http.get(api('/health'), () => HttpResponse.json(overview())),
+  http.get(api('/health/areas'), () => HttpResponse.json(areasFrom(passingChecks))),
+  http.get(api('/health/fixed'), () => HttpResponse.json(fixedLately)),
   http.get(api('/health/files'), ({ request }) => {
     const params = new URL(request.url).searchParams
     const search = (params.get('search') ?? '').toLowerCase()
@@ -716,8 +956,42 @@ export const healthHandlers = [
     )
     return HttpResponse.json({ items, total: items.length })
   }),
+  http.get(api('/health/files/series'), ({ request }) => {
+    const params = new URL(request.url).searchParams
+    const search = (params.get('search') ?? '').toLowerCase()
+    const kind = params.get('kind')
+    const maps = seriesMaps.filter((m) => m.title.toLowerCase().includes(search) && (!kind || m.files.some((f) => f.kinds.includes(kind))))
+    const loose = !search && (!kind || kind === 'unlinked') ? looseFiles : null
+    return HttpResponse.json(
+      seriesFilesPage(maps, {
+        loose,
+        kinds: [
+          { kind: 'missing', count: 14 },
+          { kind: 'unlinked', count: 57 },
+        ],
+      }),
+    )
+  }),
+  http.get(api('/health/files/series/:id'), ({ params }) => HttpResponse.json(seriesMaps.find((m) => m.id === Number(params.id)) ?? seriesMaps[0])),
+  http.post(api('/health/files/series/:id/repairs'), ({ params }) =>
+    HttpResponse.json({
+      requested: seriesMaps.find((m) => m.id === Number(params.id))?.files.filter((f) => f.group === 'missing' || f.group === 'damaged').length ?? 0,
+      verifying: 0,
+      failures: [],
+    }),
+  ),
+  http.get(api('/health/files/:id/operation'), ({ params }) => {
+    const id = Number(params.id)
+    const series =
+      seriesMaps.find((m) => m.files.some((f) => f.id === id)) ??
+      seriesMaps.find((m) => healthFiles.find((f) => f.id === id)?.relativePath.startsWith(`${m.title}/`))
+    return HttpResponse.json({
+      operation: null,
+      series: series && { id: series.id, title: series.title, coverUrl: series.coverUrl },
+    } satisfies FileOperation)
+  }),
   http.get(api('/health/files/:id'), ({ params }) =>
-    HttpResponse.json(fileDetails[Number(params.id)] ?? fileDetails[1]),
+    HttpResponse.json(fileDetails[Number(params.id)] ?? mappedDetail(Number(params.id)) ?? fileDetails[1]),
   ),
   http.get(api('/health/files/:id/pages/:n'), ({ params }) => pageRedirect(`file-${params.id}`, String(params.n))),
   http.get(api('/health/operations'), () => HttpResponse.json(groupOperations(operations))),
@@ -739,8 +1013,7 @@ export const healthHandlers = [
   http.post(api('/health/refresh'), () => HttpResponse.json(operations[0])),
   http.post(api('/health/scans'), () => HttpResponse.json(operations[0])),
   http.post(api('/health/scans/:id/cancel'), () => HttpResponse.json(operations[0])),
-  http.post(api('/health/checks/acknowledge'), () => HttpResponse.json(operations[0])),
-  http.post(api('/health/checks/acknowledge/bulk'), () => HttpResponse.json(operations[0])),
+  http.post(api('/health/checks/hide'), () => HttpResponse.json({ updated: 1 })),
   http.post(api('/health/findings/review'), () => HttpResponse.json(operations[0])),
   http.put(api('/health/findings/:id'), () => HttpResponse.json(operations[0])),
   http.post(api('/health/repairs'), () => HttpResponse.json(operations[0])),

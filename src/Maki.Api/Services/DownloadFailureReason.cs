@@ -53,6 +53,9 @@ public static class DownloadFailureReason
                 return (ChallengeNotSolved, challenge.Host);
             case SourceErrorException:
                 return (SourceError, Trim(ex.Message));
+            // A block page where the site's API answers with data.
+            case System.Text.Json.JsonException:
+                return (SourceError, Trim(ex.Message));
             case ChapterUnavailableException unavailable:
                 return (unavailable.Key, unavailable.Key == ChapterUnavailableException.NotListed ? Trim(ex.Message) : null);
             case HttpRequestException or HttpIOException or SocketException or AuthenticationException:

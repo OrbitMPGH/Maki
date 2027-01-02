@@ -4,7 +4,8 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
 import { apiPut, useApiQuery } from './apiHelpers'
-import { optimistic, optimisticMerge } from './optimistic'
+import { optimistic } from './optimistic'
+import { useSaveSettingsRecord } from './settingsRecord'
 import type { SeriesDto } from './types'
 import { formatRating, type RatingCategory, type RatingPrecision } from '../lib/rating'
 import { ratingWordFor } from '../lib/ratingWords'
@@ -47,16 +48,14 @@ export function useRatingSettings(enabled = true) {
   return { ...query, settings: query.data ?? DEFAULT_SETTINGS }
 }
 
-export function useSaveRatingSettings() {
+export function useSaveRatingSettings({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (settings: RatingSettings) => apiPut<RatingSettings>('/settings/ratings', settings),
-    ...optimisticMerge(queryClient, RATING_SETTINGS_KEY, (settings: RatingSettings) => settings, { seededBySave: true }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(RATING_SETTINGS_KEY, saved)
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
-    },
-  })
+  return useSaveSettingsRecord<RatingSettings>(
+    RATING_SETTINGS_KEY,
+    '/settings/ratings',
+    () => void queryClient.invalidateQueries({ queryKey: ['series'] }),
+    { optimistic: true, meta: { silent } },
+  )
 }
 
 /** The reader's rating precision and a formatter for it. Whole until the setting loads. */

@@ -18,6 +18,7 @@ const SSO_ERRORS: Record<string, MessageDescriptor> = {
   linkNewAccountFailed: msg`Could not link that login to a new account`,
   noAccountLinked: msg`No Maki account is linked to that login`,
   noSubject: msg`The identity provider returned no subject`,
+  providerUnreachable: msg`The identity provider could not be reached. Try again later, or sign in with your password.`,
   usernameExists: msg`An account with that username already exists`,
 }
 
@@ -28,6 +29,9 @@ export function ssoErrorLabel(code: string, fallback: MessageDescriptor = GENERI
   return Object.hasOwn(SSO_ERRORS, code) ? SSO_ERRORS[code] : fallback
 }
 
+// Whoever links an account is signed in already, so the password is no way out here.
+const UNREACHABLE_LINK = msg`The identity provider could not be reached. Try again later.`
+
 export function ssoLinkErrorLabel(code: string): MessageDescriptor {
-  return ssoErrorLabel(code, GENERIC_LINK)
+  return code === 'providerUnreachable' ? UNREACHABLE_LINK : ssoErrorLabel(code, GENERIC_LINK)
 }

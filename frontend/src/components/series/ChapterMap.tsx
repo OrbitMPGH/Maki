@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconX } from '../../lib/icons'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_LOOP_CSS, pacedMs } from '../../lib/motion'
 
 /**
  * One cell per chapter. `current` is the chapter you are part-way through, `next` the one Read opens
@@ -78,7 +79,7 @@ export function mapGeometry(width: number, count: number, surface: MapSurface, p
   } else {
     p = { mode: 'dense', target: 12, min: 8, maxGroups: phone ? 2 : 5, labels: true, gi: 2.5, gg: 8, numbered: false }
   }
-  const lab = p.labels ? 38 : 0
+  const lab = p.labels ? 42 : 0
   let groups = p.maxGroups
   let cell = 0
   for (; groups >= 1; groups--) {
@@ -153,9 +154,10 @@ export function ChapterMapGrid({
     const here = cells.find((c) => isHere(c.kind))
     const el = here ? refs.current.get(here.key) : undefined
     const anim = el?.animate?.([{ opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }], {
-      duration: 600,
-      delay: 380,
-      easing: 'ease-in-out',
+      duration: pacedMs(DUR.slow),
+      // Once the map has opened around it.
+      delay: pacedMs(DUR.slow),
+      easing: EASE_LOOP_CSS,
     })
     return () => anim?.cancel()
     // Only on a new pulse, not on every cell list.
@@ -226,6 +228,7 @@ export function ChapterMapGrid({
                       type="button"
                       className="run-c tnum"
                       data-k={cell.kind}
+                      data-read={(geometry.mode === 'big' && cell.opens) || undefined}
                       tabIndex={index === active ? 0 : -1}
                       aria-label={cell.label}
                       data-tip={cell.tip}
@@ -335,7 +338,7 @@ export function CellPopover({
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}
     >
       <div className="cpop-t">
-        <span className="tnum">{cell.title}</span>
+        <span>{cell.title}</span>
         <button type="button" className="cpop-x" aria-label={t`Close`} onClick={() => onClose(true)}>
           <IconX size={13} aria-hidden />
         </button>
@@ -348,6 +351,7 @@ export function CellPopover({
         type="button"
         className="cpop-b"
         data-variant={primary ? 'brand' : 'default'}
+        data-read={(primary && cell.opens) || undefined}
         onClick={() => {
           onClose(false)
           action()

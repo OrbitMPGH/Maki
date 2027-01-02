@@ -13,6 +13,9 @@ import {
   standingHandler,
   yearsHandler,
 } from '../../.storybook/mocks/insights'
+import { fullYear } from '../../.storybook/mocks/rewind'
+import { seriesById } from '../../.storybook/mocks/shared'
+import { clearTabState } from '../lib/pageState'
 import StatsPage from './StatsPage'
 
 const meta = {
@@ -20,6 +23,7 @@ const meta = {
   component: StatsPage,
   tags: ['ai-generated'],
   parameters: { layout: 'fullscreen', router: { initialEntries: ['/stats'] }, msw: statsPageBase() },
+  beforeEach: () => clearTabState(),
 } satisfies Meta<typeof StatsPage>
 
 export default meta
@@ -37,6 +41,53 @@ export const RewindOpens: Story = {
   },
 }
 
+/** 2 January, with series added last year and nothing read in it: Rewind plays this year instead. */
+export const RewindPassesOverAnEmptyYear: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/rewind'), ({ request }) => {
+        const year = Number(new URL(request.url).searchParams.get('year'))
+        return HttpResponse.json({ ...fullYear(year), ...(year === 2026 ? { reads: [] } : {}) })
+      }),
+      yearsHandler([2026, 2027]),
+      ...statsPageBase(),
+    ],
+  },
+  beforeEach: () => {
+    clearTabState()
+    const Shifted = globalThis.Date
+    const offset = new Shifted(2027, 0, 2, 12).getTime() - Shifted.now()
+    globalThis.Date = class extends Shifted {
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(Shifted.now() + offset)
+        else super(...(args as [number]))
+      }
+      static now() {
+        return Shifted.now() + offset
+      }
+    } as DateConstructor
+    return () => {
+      globalThis.Date = Shifted
+    }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // Looked at as a whole first, the empty year is known to be empty.
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Year' }))
+    const picker = await canvas.findByRole('combobox', { name: 'Year' })
+    await userEvent.click(picker)
+    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('option', { name: '2026' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toHaveAttribute('data-tip', 'You read nothing in 2026'))
+    await userEvent.click(canvas.getByRole('radio', { name: '30 days' }))
+    const play = await canvas.findByRole('button', { name: 'Play Rewind' })
+    await waitFor(() => expect(play).toBeEnabled())
+    await userEvent.click(play)
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('dialog', { name: '2027 Rewind' })).toBeVisible()
+    await expect(body.queryByText('You read nothing in 2026')).toBeNull()
+    await userEvent.click(await body.findByRole('button', { name: 'Close Rewind' }))
+  },
+}
+
 /** A reader who only has Kavita-reported reads, or nothing yet, gets guidance in place of charts. */
 export const ReadTrackingOff: Story = {
   parameters: {
@@ -47,7 +98,10 @@ export const ReadTrackingOff: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect((canvas.getAllByText('No reading tracked yet')).length).toBeGreaterThan(0))
+    await expect(await canvas.findByText('No reading tracked yet')).toBeVisible()
+    await waitFor(() => expect(canvas.queryByRole('region', { name: 'Habits' })).toBeNull())
+    await expect(canvas.getAllByText('No reading tracked yet')).toHaveLength(1)
+    await expect(within(canvas.getByRole('navigation', { name: 'Stats sections' })).queryByRole('button', { name: 'Habits' })).toBeNull()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toBeDisabled())
   },
 }
@@ -66,8 +120,8 @@ export const NewReader: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
-    await expect(await canvas.findByText('No timed reading yet')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: seriesById(5).title })).toBeVisible()
+    await expect(canvas.queryByText('Day by day')).toBeNull()
   },
 }
 

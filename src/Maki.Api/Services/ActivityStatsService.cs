@@ -12,7 +12,7 @@ namespace Maki.Api.Services;
 
 /// <summary>
 /// Aggregates the append-only StatsEvents log into one window of reading activity. Feeds the
-/// Stats page's Overview tab, and the Rewind slideshow off the same payload.
+/// Stats page's Overview tab. Rewind counts the same events one by one, in <see cref="RewindService"/>.
 /// <para>
 /// On-demand and in-memory by design: a heavy year is low tens of thousands of tiny rows (one
 /// indexed range query), SQLite's date functions don't translate timezone shifts, and the
@@ -182,7 +182,7 @@ public class ActivityStatsService(
         return dto;
     }
 
-    /// <summary>The Overview and Rewind each ask for one window at a time, plus a comparison.</summary>
+    /// <summary>The Overview asks for one window at a time, plus a comparison.</summary>
     private const int WindowsPerReader = 4;
 
     /// <summary>The last few answers, newest first; anything older is dropped.</summary>
@@ -410,10 +410,15 @@ public class ActivityStatsService(
         var readEvents = events
             .Where(e => e.Type is StatsEventType.ChaptersRead or StatsEventType.VolumesRead)
             .ToList();
+        var secondsOf = events
+            .Where(e => e.Type == StatsEventType.ReadingTime)
+            .GroupBy(GroupKey)
+            .ToDictionary(g => g.Key, g => g.Sum(e => e.Value));
+        var countOf = readEvents.GroupBy(GroupKey).ToDictionary(g => g.Key, g => g.Sum(e => e.Value));
         var perSeries = readEvents
             .GroupBy(GroupKey)
             .Select(g => Identify(g, (id, title, cover) =>
-                new ActivitySeriesStatDto(id, title, g.Sum(e => e.Value), cover)))
+                new ActivitySeriesStatDto(id, title, countOf[g.Key], cover, secondsOf.GetValueOrDefault(g.Key))))
             .ToList();
         var topRead = perSeries.OrderByDescending(s => s.Count).ThenBy(s => s.Title).Take(10).ToList();
 
@@ -424,7 +429,7 @@ public class ActivityStatsService(
             .Where(e => e.Type == StatsEventType.ReadingTime)
             .GroupBy(GroupKey)
             .Select(g => Identify(g, (id, title, cover) =>
-                new ActivitySeriesTimeDto(id, title, g.Sum(e => e.Value), cover)))
+                new ActivitySeriesTimeDto(id, title, secondsOf[g.Key], cover, countOf.GetValueOrDefault(g.Key))))
             .OrderByDescending(s => s.Seconds).ThenBy(s => s.Title)
             .Take(10)
             .ToList();
@@ -620,7 +625,7 @@ public class ActivityStatsService(
         return (pages, started);
     }
 
-    private static RemovedSeriesSnapshot? ParseSnapshot(string? payloadJson)
+    internal static RemovedSeriesSnapshot? ParseSnapshot(string? payloadJson)
     {
         if (payloadJson is null)
         {
@@ -636,6 +641,9 @@ public class ActivityStatsService(
             return null;
         }
     }
+
+    /// <summary>The genres a removed series left behind in its snapshot, for <see cref="RewindService"/>.</summary>
+    internal static IReadOnlyList<string> SnapshotGenres(string? payloadJson) => ParseSnapshot(payloadJson)?.Genres ?? [];
 
     private interface IFolderFilterableEvent
     {
@@ -726,7 +734,7 @@ public class ActivityStatsService(
         }).ToList();
     }
 
-    private sealed record RemovedSeriesSnapshot(
+    internal sealed record RemovedSeriesSnapshot(
         [property: System.Text.Json.Serialization.JsonPropertyName("genres")] List<string>? Genres,
         [property: System.Text.Json.Serialization.JsonPropertyName("tags")] List<string>? Tags,
         [property: System.Text.Json.Serialization.JsonPropertyName("providerId")] string? ProviderId,

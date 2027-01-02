@@ -69,7 +69,15 @@ import type { SuwayomiConnection } from '../../../src/api/suwayomi'
 import type {
   CustomRepository, CustomSourceEntry, CustomSourceTestReport, CustomSourceUpdatePreview, ProbeSearchResult, ProbeSiteResult,
 } from '../../../src/api/customSources'
-import type { FormatScoreDto, QualityFormatDto, UpgradeProfileDto, UpgradeSettings } from '../../../src/api/upgrades'
+import type {
+  FormatScoreDto,
+  ProfileTierDto,
+  QualityFormatDto,
+  UpgradePreviewDto,
+  UpgradeProfileDto,
+  UpgradeProfileInput,
+  UpgradeSettings,
+} from '../../../src/api/upgrades'
 import type { ReaderPrefs } from '../../../src/pages/reader/prefs'
 import { adminMe, daysAgo, hoursAgo, minutesAgo, readerMe, daysAhead } from '../api'
 import { catalogue } from '../shared'
@@ -137,9 +145,9 @@ export const readingProfiles: ReadingProfile[] = [
 ]
 
 export const rootFolders: RootFolder[] = [
-  { id: 1, path: '/library/manga', freeSpace: 842 * GB, accessible: true },
-  { id: 2, path: '/library/webtoons', freeSpace: 118 * GB, accessible: true },
-  { id: 3, path: 'Z:\\old-archive', freeSpace: null, accessible: false },
+  { id: 1, path: '/library/manga', freeSpace: 842 * GB, totalSpace: 3_726 * GB, accessible: true },
+  { id: 2, path: '/library/webtoons', freeSpace: 118 * GB, totalSpace: 931 * GB, accessible: true },
+  { id: 3, path: 'Z:\\old-archive', freeSpace: null, totalSpace: null, accessible: false },
 ]
 
 export const tags = [
@@ -193,6 +201,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'mangadex',
+    seriesCount: 41,
     displayName: 'MangaDex',
     baseUrl: 'https://mangadex.example',
     supportsLanguageFilter: true,
@@ -208,6 +217,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'comick',
+    seriesCount: 22,
     displayName: 'Comick',
     baseUrl: 'https://comick.example',
     supportsLanguageFilter: true,
@@ -222,6 +232,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'asurascans',
+    seriesCount: 4,
     displayName: 'Asura Scans',
     baseUrl: 'https://asura.example',
     needsFlareSolverr: true,
@@ -236,6 +247,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'weebcentral',
+    seriesCount: 0,
     displayName: 'Weeb Central',
     baseUrl: 'https://weebcentral.example',
     enabled: false,
@@ -249,6 +261,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'mangaplus',
+    seriesCount: 9,
     displayName: 'Shonen Plaza',
     baseUrl: 'https://plaza.example',
     supportedLanguages: ['en', 'es', 'pt-br', 'fr', 'de'],
@@ -262,6 +275,7 @@ export const sources: SourceInfo[] = [
   {
     ...sourceBase,
     name: 'suwayomi-1001',
+    seriesCount: 6,
     displayName: 'Lantern Reader (EN)',
     baseUrl: 'http://suwayomi:4567',
     provider: 'suwayomi',
@@ -647,6 +661,38 @@ export const upgradeProfiles: UpgradeProfileDto[] = [
   },
 ]
 
+const previewFiles = { volume: 118, official: 1204, scanlator: 861, aggregator: 790, unknown: 112 }
+
+/** Counts by kind alone: what is over the line of the profile that was asked about is good enough. */
+export function upgradePreviewOf(profile: UpgradeProfileInput, id: string | null): UpgradePreviewDto {
+  let line = profile.tiers.findIndex((row) => row.tier === profile.cutoff)
+  while (profile.tiers[line + 1]?.grouped) line++
+  const good = profile.tiers.slice(0, line + 1)
+  const target = good.filter((row) => row.allowed).at(-1)!.tier
+  const short = profile.tiers.slice(line + 1).filter((row) => row.tier !== 'unknown' || profile.allowReplacingUnknown)
+  const sum = (rows: ProfileTierDto[]) => rows.reduce((total, row) => total + previewFiles[row.tier], 0)
+  const all = sum(profile.tiers)
+  return {
+    seriesCount: upgradeProfiles.find((p) => String(p.id) === id)?.seriesCount ?? 0,
+    tiers: profile.tiers.map(({ tier }) => ({ tier, files: previewFiles[tier] })),
+    goodEnough: sum(good),
+    toGo: sum(short),
+    keptUnknown: all - sum(good) - sum(short),
+    trusted: 0,
+    unmeasured: 0,
+    examples: short.map(({ tier }, i) => ({
+      seriesId: i + 1,
+      seriesTitle: ['The Lantern Road', 'Paper Moons', 'A Quiet Harbour', 'Nine Lives', 'Saltwater'][i],
+      coverUrl: null,
+      chapterNumber: 4 + i * 9,
+      chapterTitle: null,
+      tier,
+      target,
+      score: 0,
+    })),
+  }
+}
+
 export const libraryDefaults: LibrarySettings = {
   writeComicInfo: true,
   folderNamingMode: 'rename',
@@ -891,6 +937,7 @@ export const scrobbleSettings: ScrobbleSettings = {
   intervalMinutes: 30,
   planToRead: false,
   libraryIds: '1',
+  libraryNames: { 1: 'Manga' },
   isAdmin: true,
 }
 

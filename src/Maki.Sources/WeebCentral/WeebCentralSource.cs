@@ -19,7 +19,8 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
     public string Name => "weebcentral";
     public string DisplayName => "Weeb Central";
     public string BaseUrl => "https://weebcentral.com";
-    public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
+    // Cloudflare is passive here (checked 2026-12-28); the fetcher still falls back to FlareSolverr.
+    public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa;
     public IReadOnlyList<string> CoverHosts => ["temp.compsci88.com"];
 
@@ -32,10 +33,19 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
     [GeneratedRegex(@"\s(\d+(?:\.\d+)?)\s*$")]
     private static partial Regex TrailingNumberRegex();
 
+    [GeneratedRegex(@"^\s*(?:s(?:eason\s*)?[0-9]{1,2}\s*-\s*)?(?:prologue|epilogue|extra|special|bonus|side\s*story|omake|afterword|notice|hiatus)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SideLabelRegex();
+
     internal static ParsedChapter ParseLabel(string label)
     {
         var parsed = ChapterNumberParser.Parse(label);
         if (parsed.Number is not null || parsed.Volume is not null)
+        {
+            return parsed;
+        }
+
+        // "Prologue 1" is not chapter 1. It stays unnumbered, under its label.
+        if (SideLabelRegex().IsMatch(label))
         {
             return parsed;
         }
@@ -46,10 +56,17 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
             : parsed;
     }
 
+    // The site's search finds nothing for a title written with these ("Re:Zero", "One-Piece").
+    [GeneratedRegex(@"[\s!#:(),-]+")]
+    private static partial Regex SearchSeparatorRegex();
+
+    internal static string SearchText(string title) =>
+        SearchSeparatorRegex().Replace(title, " ").Trim() is { Length: > 0 } text ? text : title;
+
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
         var doc = await GetDocumentAsync(
-            $"search/data?limit=32&offset=0&text={Uri.EscapeDataString(title)}" +
+            $"search/data?limit=32&offset=0&text={Uri.EscapeDataString(SearchText(title))}" +
             "&sort=Best%20Match&order=Ascending&official=Any&display_mode=Full%20Display",
             ct);
 
@@ -103,7 +120,11 @@ public partial class WeebCentralSource(IHtmlFetcher htmlFetcher) : ISource
 
         var title = doc.TextOf("h1") ?? sourceSeriesId;
         var description = doc.TextOf("li p.whitespace-pre-wrap, p.whitespace-pre-wrap");
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/series/{sourceSeriesId}", null, description);
+        // Recommended series further down show covers too, so only one named after this series counts.
+        var cover = doc.QuerySelectorAll("picture img[src]")
+            .Select(img => img.GetAttribute("src"))
+            .FirstOrDefault(src => src!.Contains(CanonicalSeriesId(sourceSeriesId), StringComparison.OrdinalIgnoreCase));
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/series/{sourceSeriesId}", cover, description);
     }
 
     /// <summary>

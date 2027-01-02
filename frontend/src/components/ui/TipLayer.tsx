@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { tipTakesEscape } from './confirmEscape'
 import { TIP_KEY_ATTR, TIP_TARGET, labelOf, tipStore, type TipEntry, type TipSide } from './tipStore'
 
 /** Gap between the target and the bubble. */
@@ -182,6 +183,23 @@ export function TipLayer() {
       window.clearTimeout(leaveTimer)
       leaveTimer = undefined
     }
+    let releaseClosedTimer: number | undefined
+    const cancelReleaseClosed = () => {
+      window.clearTimeout(releaseClosedTimer)
+      releaseClosedTimer = undefined
+    }
+    const scheduleReleaseClosed = () => {
+      cancelReleaseClosed()
+      // Release DOM target references after the fade-out and warm-morph window so a hidden tip
+      // never retains detached subtrees across tab or route unmounts.
+      releaseClosedTimer = window.setTimeout(() => {
+        releaseClosedTimer = undefined
+        if (current.current) return
+        last = null
+        setShown(null)
+        setOutgoing(null)
+      }, WARM_MS)
+    }
     let waiting: Element | null = null
     // Set while a pointer press on a control is down; see onPointerDown.
     let pressingControl = false
@@ -196,10 +214,12 @@ export function TipLayer() {
       return !!b && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom
     }
     // What the bubble last displayed, open or fading: reopening the same thing does not crossfade.
+    // Cleared once WARM_MS elapses after hiding so unmounted pages are never retained via last.el.
     let last: Shown | null = null
 
     const show = (t: Target, by: By, about: Element = t.el) => {
       cancelLeave()
+      cancelReleaseClosed()
       const cur = current.current
       // A controlled tip ("Copied") holds the bubble until its owner lets go.
       if (cur?.by === 'forced' && by !== 'forced') return
@@ -231,6 +251,7 @@ export function TipLayer() {
       current.current = null
       hiddenAt = performance.now()
       setOpen(false)
+      scheduleReleaseClosed()
     }
     // Only a tip the pointer opened closes when the pointer leaves; one opened by keyboard focus
     // stays until focus moves.
@@ -313,11 +334,8 @@ export function TipLayer() {
       pressingControl = false
       if (e.key !== 'Escape') return
       cancelShow()
-      if (!current.current) return
-      // A tip on the focused control takes the Escape, so the modal or drawer it sits in stays.
-      // One under the pointer closes and lets it through, as Mantine's tips did.
-      if (current.current.by === 'focus') e.stopPropagation()
-      hide()
+      // One under the pointer closes and lets the Escape through, as Mantine's tips did.
+      if (current.current) hide()
     }
     // Pressing a control focuses it; its tip stays shut, or it would come straight back over
     // whatever the press opens. A tap on a badge or a disabled control shows its tip, and a second
@@ -338,10 +356,11 @@ export function TipLayer() {
       dismiss()
     }
     // Copying over plain HTTP goes through a hidden textarea and hands focus back to the button,
-    // which would reopen the tip the click just closed.
-    let actedOn: Element | null = null
+    // which would reopen the tip the click just closed. Held weakly so clicked controls that unmount
+    // on navigation are never retained.
+    let actedOn: WeakRef<Element> | null = null
     let actedAt = 0
-    const justActed = (el: Element) => el === actedOn && performance.now() - actedAt < ACTED_QUIET_MS
+    const justActed = (el: Element) => actedOn?.deref() === el && performance.now() - actedAt < ACTED_QUIET_MS
     const onFocus = (e: Event) => {
       const t = findTarget(e.target, 'focus')
       const cur = current.current
@@ -363,7 +382,7 @@ export function TipLayer() {
     const onClick = (e: MouseEvent) => {
       const control = (e.target as HTMLElement | null)?.closest?.(ACTS_ON_CLICK)
       if (!control || control.matches(DISABLED)) return
-      actedOn = control.closest(TIP_TARGET) ?? control
+      actedOn = new WeakRef(control.closest(TIP_TARGET) ?? control)
       actedAt = performance.now()
       dismiss()
     }
@@ -384,11 +403,24 @@ export function TipLayer() {
       drop(key) {
         const cur = current.current
         if (cur && 'key' in cur.src && cur.src.key === key) hide()
+        if (last && 'key' in last.src && last.src.key === key) {
+          last = null
+          if (!current.current && releaseClosedTimer === undefined) scheduleReleaseClosed()
+        }
       },
     })
     // Another TipLayer already drives the bubble (a story rendering one inside the app's providers).
     if (!release) return
     setActive(true)
+
+    // A tip on the focused control takes the Escape, so the modal or drawer it sits in stays. Asked ahead of
+    // those, which listen on the window.
+    const stopEscape = tipTakesEscape(() => {
+      if (current.current?.by !== 'focus') return false
+      cancelShow()
+      hide()
+      return true
+    })
 
     document.addEventListener('pointerover', onOver)
     document.addEventListener('pointerout', onOut)
@@ -409,10 +441,16 @@ export function TipLayer() {
 
     return () => {
       release()
+      stopEscape()
       setActive(false)
       setOpen(false)
+      setShown(null)
+      setOutgoing(null)
       cancelLeave()
+      cancelReleaseClosed()
       cancelShow()
+      last = null
+      actedOn = null
       if (current.current) describe(current.current.about, false)
       current.current = null
       document.removeEventListener('pointerover', onOver)
@@ -452,19 +490,26 @@ export function TipLayer() {
   })
   // Content that changes size while it shows (a label that updates, a lazy part that arrives) keeps
   // the bubble fitted. Watching the target too catches it leaving the page (a row re-rendered under
-  // a tapped tip, which no pointer event would close).
+  // a tapped tip, which no pointer event would close). Disconnect immediately once closed so
+  // detached targets are not kept alive by ResizeObserver.
   useEffect(() => {
     const b = bubble.current
     const c = body.current
-    if (!b || !c || !shown || typeof ResizeObserver === 'undefined') return
+    if (!open || !b || !c || !shown || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
       if (shown.el.isConnected) layoutTip(b, c, shown)
       else if (current.current === shown) closeTip.current?.()
     })
     ro.observe(c)
     ro.observe(shown.el)
+    // Focus handed on by `Reflow` lands on an item that is still sliding to its place.
+    for (const slide of shown.el.closest('[data-reflow]')?.getAnimations() ?? []) {
+      slide.finished.then(() => {
+        if (current.current === shown) layoutTip(b, c, shown)
+      }, () => {})
+    }
     return () => ro.disconnect()
-  }, [shown])
+  }, [open, shown])
 
   if (!active) return null
   const src = shown?.src

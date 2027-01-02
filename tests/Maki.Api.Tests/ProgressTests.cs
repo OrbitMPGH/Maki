@@ -1,4 +1,5 @@
 ﻿using Maki.Api.Dtos;
+using Maki.Data.Identity;
 using Maki.Api.Services;
 using Maki.Api.Controllers;
 using Maki.Core.Configuration;
@@ -785,6 +786,24 @@ public sealed class ProgressTests : IDisposable
     }
 
     [Fact]
+    public void EveryTierSaysWhenItWasReached()
+    {
+        var librarian = AchievementCatalog.Find("librarian")!;
+        var held = new List<UserAchievement>
+        {
+            new() { UserId = UserId, Key = "librarian", Tier = 2, UnlockedAt = Now },
+            new() { UserId = UserId, Key = "librarian", Tier = 1, UnlockedAt = Now.AddDays(-9) },
+            new() { UserId = UserId, Key = "archivist", Tier = 3, UnlockedAt = Now.AddDays(-1) },
+        };
+
+        var days = ProgressController.ReachedAt(librarian, held);
+
+        Assert.Equal(librarian.Tiers.Count, days.Count);
+        Assert.Equal([Now.AddDays(-9), Now], days.Take(2));
+        Assert.All(days.Skip(2), Assert.Null);
+    }
+
+    [Fact]
     public void TheGridShowsTheCurrentTierWhenItIsAheadOfWhatWasHeld()
     {
         var librarian = AchievementCatalog.Find("librarian")!;
@@ -821,5 +840,36 @@ public sealed class ProgressTests : IDisposable
         var progress = await metrics.GoalProgressAsync(UserId, GoalPeriod.Day, GoalMetric.SeriesFinished);
 
         Assert.Equal(0, progress);
+    }
+
+    [Fact]
+    public async Task Library_counters_leave_out_folders_the_user_cannot_open()
+    {
+        var restricted = _db.SeedUser("restricted", allRootFolders: false);
+        var seen = _db.SeedSeries("Seen");
+        var hidden = _db.SeedSeries("Hidden");
+        using (var db = _db.NewContext())
+        {
+            var folderOf = db.Series.ToDictionary(s => s.Id, s => s.RootFolderId);
+            db.UserRootFolders.Add(new UserRootFolder { UserId = restricted, RootFolderId = folderOf[seen] });
+            StatsEvent Event(StatsEventType type, int value, int? series = null, string? key = null, string? payload = null) => new()
+            {
+                Type = type, SeriesId = series, SeriesKey = key, SeriesTitle = "t", Timestamp = Now, Value = value, PayloadJson = payload,
+            };
+            db.StatsEvents.AddRange(
+                Event(StatsEventType.ChapterDownloaded, 5, seen),
+                Event(StatsEventType.ChapterDownloaded, 70, hidden),
+                Event(StatsEventType.ChapterDownloaded, 3, key: "gone-seen"),
+                Event(StatsEventType.ChapterDownloaded, 90, key: "gone-hidden"),
+                Event(StatsEventType.SeriesRemoved, 1, key: "gone-seen", payload: $$"""{"rootFolderId":{{folderOf[seen]}}}"""),
+                Event(StatsEventType.SeriesRemoved, 1, key: "gone-hidden", payload: $$"""{"rootFolderId":{{folderOf[hidden]}}}"""));
+            db.SaveChanges();
+        }
+
+        var limited = await Metrics().GetAsync(restricted);
+        var full = await Metrics().GetAsync(UserId);
+
+        Assert.Equal((1, 8), (limited.LibrarySeries, limited.ChaptersDownloaded));
+        Assert.Equal((2, 168), (full.LibrarySeries, full.ChaptersDownloaded));
     }
 }

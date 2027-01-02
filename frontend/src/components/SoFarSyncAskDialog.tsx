@@ -1,8 +1,9 @@
-import { Button, Modal, Stack } from '@mantine/core'
+import { Button, Stack } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSetSoFarSync } from '../api/hooks'
 import { closeSoFarSyncAsk, useSoFarSyncAsk } from '../lib/soFarSyncAsk'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { MODAL_SIZE } from './ui/modalSizes'
 
 /**

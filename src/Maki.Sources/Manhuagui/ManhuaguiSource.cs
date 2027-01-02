@@ -115,7 +115,8 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var status = ParseStatus(FirstStatusRedText(doc));
 
         return new SourceSeriesDetail(
-            sourceSeriesId, title, $"{BaseUrl}/comic/{sourceSeriesId}/", NormalizeCoverUrl(cover), description, status);
+            sourceSeriesId, title, $"{BaseUrl}/comic/{sourceSeriesId}/", NormalizeCoverUrl(cover), description, status,
+            SourceCredits.Of(SourceCredits.TextsOf(doc, ".detail-list a[href^='/author/']")));
     }
 
     // ── Chapters ──────────────────────────────────────────────────────
@@ -131,10 +132,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var latestDate = reds is { Count: > 1 } ? UtcDate.ParseExact(reds[1].TextContent.Trim(), "yyyy-MM-dd") : null;
 
         var chapters = new List<SourceChapter>();
-        var chapterDiv = doc.QuerySelector("div.chapter");
-        var headings = chapterDiv?.Children.Where(c => c.TagName.Equals("h4", StringComparison.OrdinalIgnoreCase))
-            ?? Enumerable.Empty<IElement>();
-        foreach (var heading in headings)
+        foreach (var heading in doc.QuerySelectorAll("div.chapter h4"))
         {
             var sectionName = heading.TextOf("span") ?? "";
             var listContainer = FindChapterListContainer(heading);
@@ -204,9 +202,9 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
     /// <summary>
     /// Fetches and parses <c>/comic/{id}/</c>. When the series is behind an audit/R18 gate, the
     /// real chapter markup ships lz-string-compressed in <c>input#__VIEWSTATE</c> instead of the
-    /// visible (empty) <c>#erroraudit_show</c> placeholder; this decompresses it and treats that
-    /// placeholder as the chapter-list container so the rest of the parsing is unaffected. Not
-    /// observed live (One Piece isn't gated) — see the source plan.
+    /// visible (empty) <c>#erroraudit_show</c> placeholder; this decompresses it and puts it in the
+    /// placeholder's place, section headings included, so the rest of the parsing is unaffected. Not
+    /// observed live (One Piece isn't gated).
     /// </summary>
     private async Task<IHtmlDocument> GetSeriesDocumentAsync(string sourceSeriesId, CancellationToken ct)
     {
@@ -222,8 +220,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
         var target = doc.QuerySelector("#erroraudit_show");
         if (!string.IsNullOrEmpty(decompressed) && target is not null)
         {
-            var hiddenDoc = await HtmlRead.ParseAsync(decompressed, ct);
-            target.InnerHtml = hiddenDoc.Body?.InnerHtml ?? decompressed;
+            target.OuterHtml = decompressed;
         }
 
         return doc;
@@ -233,9 +230,6 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
     /// Walks forward from an <c>h4</c> section heading past the optional <c>chapter-page</c> range
     /// tabs to find its chapter list. Never pairs by id: One Piece renders <c>id="chapter-list-2"</c>
     /// on both its "单行本" and "番外篇" sections, so an id lookup would silently drop one of them.
-    /// The decompressed audit-gate fragment (see <see cref="GetSeriesDocumentAsync"/>) lands inside
-    /// <c>#erroraudit_show</c> rather than growing a <c>chapter-list</c> class of its own, so that id
-    /// is accepted as a container too.
     /// </summary>
     private static IElement? FindChapterListContainer(IElement heading)
     {
@@ -246,7 +240,7 @@ public partial class ManhuaguiSource(IHttpClientFactory httpClientFactory) : ISo
                 return null;
             }
 
-            if (sibling.ClassList.Contains("chapter-list") || sibling.Id == "erroraudit_show")
+            if (sibling.ClassList.Contains("chapter-list"))
             {
                 return sibling;
             }

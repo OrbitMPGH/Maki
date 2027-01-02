@@ -96,7 +96,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
       <span className="taste-cover">
         {seed.coverUrl && <img {...fadeInImage} src={smallCoverUrl(seed.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
-      <span className="taste-steer-weight tnum">{weightText(seed.weight)}</span>
+      <span className="taste-steer-weight">{weightText(seed.weight)}</span>
       <span className="taste-steer-source">{sourceText(seed)}</span>
       <VisuallyHidden>{seed.title}</VisuallyHidden>
     </UnstyledButton>
@@ -125,7 +125,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
   const selectedTitle = selected.title
   return (
     <Panel className="taste-steer">
-      <div className="taste-steer-head">
+      <div className="panel-title-row taste-steer-head">
         <PanelTitle icon={IconAdjustmentsHorizontal}>
           <Trans>What steers your picks most</Trans>
         </PanelTitle>
@@ -136,7 +136,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
       <div ref={rowRef} className="taste-steer-row">
         {heavy.map(tile)}
         {light.length > 0 && (
-          <span className="taste-steer-mark tnum" aria-hidden>
+          <span className="taste-steer-mark" aria-hidden>
             1.0x
           </span>
         )}
@@ -208,8 +208,8 @@ function TookUp({ adds }: { adds: NonNullable<FeedbackLabData['recommendationAdd
       <div className="taste-tookup-steps">
         {steps.map((step) => (
           <div key={step.key} className="taste-tookup-step" data-step={step.key}>
-            <span className="taste-tookup-bar" style={{ width: `${Math.max(4, (step.value / adds.added) * 100)}%` }} />
-            <span className="taste-tookup-value tnum">{formatNumber(step.value)}</span>
+            <span className="taste-tookup-bar" style={{ width: `${(step.value / adds.added) * 100}%` }} />
+            <span className="taste-tookup-value">{formatNumber(step.value)}</span>
             <span className="taste-tookup-label">{step.label}</span>
           </div>
         ))}

@@ -19,6 +19,9 @@ const DRIFT_PX = 3
 // The last screen gets this share of a screen's reading time before the strip counts as finished.
 const END_DWELL_SHARE = 0.8
 
+/** Sent to the scroller when the strip above the screen got shorter and its scroll position followed by `detail` pixels. */
+export const STRIP_SHIFT = 'maki:strip-shift'
+
 const clampLevel = (level: number) => Math.min(AUTO_SCROLL_MAX, Math.max(AUTO_SCROLL_MIN, Math.round(level)))
 
 function storedLevel(): number {
@@ -49,10 +52,15 @@ export function useAutoScrollLevel(): [number, (level: number) => void] {
  * Scrolls the continuous strip down at a steady pace while `running`. A finger on the screen holds
  * it, and any scroll it did not make itself holds it until that settles. At the bottom it waits most
  * of a screen's reading time, then calls `onEnd`, again every so often until the strip changes.
+ * It goes no further than `waitAt` while that gives a place: a last page still on its way, which nobody asked to skip.
  */
-export function useAutoScroll(scroller: HTMLElement | null, running: boolean, level: number, onEnd: () => void) {
+export function useAutoScroll(
+  scroller: HTMLElement | null, running: boolean, level: number, onEnd: () => void, waitAt: () => number | null = () => null,
+) {
   const onEndRef = useRef(onEnd)
   onEndRef.current = onEnd
+  const waitAtRef = useRef(waitAt)
+  waitAtRef.current = waitAt
   const levelRef = useRef(level)
   levelRef.current = level
 
@@ -80,8 +88,19 @@ export function useAutoScroll(scroller: HTMLElement | null, running: boolean, le
       }
       const speed = screensPerSecond(levelRef.current)
       const max = scroller.scrollHeight - scroller.clientHeight
+      const wait = waitAtRef.current()
+      if (wait !== null && pos >= wait - 1) {
+        endSince = 0
+        return
+      }
       if (pos >= max - 1) {
-        if (endSince === 0) endSince = now
+        if (endSince === 0) {
+          endSince = now
+          // The last pixel too: a chapter too short for the middle of the screen is entered only at the very end.
+          markProgrammaticScroll()
+          scroller.scrollTop = scroller.scrollHeight
+          pos = scroller.scrollTop
+        }
         if (now - endSince >= (END_DWELL_SHARE / speed) * 1000) {
           endSince = now
           onEndRef.current()
@@ -89,7 +108,7 @@ export function useAutoScroll(scroller: HTMLElement | null, running: boolean, le
         return
       }
       endSince = 0
-      pos = Math.min(max, pos + scroller.clientHeight * speed * dt)
+      pos = Math.min(max, wait ?? max, pos + scroller.clientHeight * speed * dt)
       markProgrammaticScroll()
       scroller.scrollTop = pos
     }
@@ -103,12 +122,19 @@ export function useAutoScroll(scroller: HTMLElement | null, running: boolean, le
       heldUntil = performance.now() + EXTERNAL_HOLD_MS
     }
 
+    // The page under the middle has not moved, so this is no reason to hold.
+    const onShift = (event: Event) => {
+      pos -= (event as CustomEvent<number>).detail
+    }
+
     frame = requestAnimationFrame(tick)
+    scroller.addEventListener(STRIP_SHIFT, onShift)
     scroller.addEventListener('touchstart', onTouchStart, { passive: true })
     scroller.addEventListener('touchend', onTouchEnd, { passive: true })
     scroller.addEventListener('touchcancel', onTouchEnd, { passive: true })
     return () => {
       cancelAnimationFrame(frame)
+      scroller.removeEventListener(STRIP_SHIFT, onShift)
       scroller.removeEventListener('touchstart', onTouchStart)
       scroller.removeEventListener('touchend', onTouchEnd)
       scroller.removeEventListener('touchcancel', onTouchEnd)

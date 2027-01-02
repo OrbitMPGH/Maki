@@ -1,19 +1,17 @@
-import { memo, useMemo } from 'react'
-import { ActionIcon, Group, Menu, Text } from '@mantine/core'
+import { memo } from 'react'
+import { ActionIcon, Group, Text } from '@mantine/core'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { RatingPill } from './RatingPill'
 import { IconArchiveOff, IconArrowRight, IconTrash, IconTrashX, IconX } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { useChapters } from '../../api/hooks'
-import { useSeriesReadProgress } from '../../api/reader'
 import type { SeriesDto } from '../../api/types'
 import { formatDate } from '../../format'
 import { isProvisional, shownRating } from '../../lib/rating'
 import { CoverCard, type OfflineAvailability } from '../ui/CoverCard'
-import { countSkipped } from './chapterTable'
 import { LightBadge } from './lightMantine'
+import { Menu } from '../ui/Menu'
 
 export type ArchivedCardAction = 'restore' | 'removeFiles' | 'delete'
 
@@ -52,21 +50,12 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
 }) {
   const { t } = useLingui()
   const { displayTitle } = series
-  const read = series.readChapterCount ?? 0
   const date = series.archivedAt ? formatDate(series.archivedAt) : ''
   const filesRemoved = series.chapterFileCount === 0 && series.removedChapterCount > 0
-
-  // Skipped chapters need a finished one to be skipped past, so a series with nothing read asks for neither list.
-  const wantsSkipped = readTracking && read > 0
-  const { data: chapters } = useChapters(series.id, wantsSkipped)
-  const { data: progressRows } = useSeriesReadProgress(series.id, wantsSkipped)
-  const skipped = useMemo(() => {
-    if (!chapters || !progressRows) return 0
-    return countSkipped(chapters, new Map(progressRows.map((p) => [p.chapterId, p])), null)
-  }, [chapters, progressRows])
+  const skipped = readTracking ? (series.skippedChapterCount ?? 0) : 0
 
   const menu = !selectMode && (
-    <Menu withinPortal position="bottom-end" shadow="md">
+    <Menu withinPortal sheetTitle={displayTitle} position="bottom-end" shadow="md">
       <Menu.Target>
         <OverflowButton size="sm" aria-label={t`Actions for ${displayTitle}`} />
       </Menu.Target>
@@ -159,7 +148,7 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   )
 
   return (
-    <div className="archived-card">
+    <div className="archived-card" data-reflow={`archived:${series.id}`}>
       <CoverCard
         series={series}
         selectMode={selectMode}

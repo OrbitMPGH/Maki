@@ -223,9 +223,71 @@ public class TapasSourceTests
             earlier = listed;
         }
 
-        Assert.Null(earlier!.Single(c => c.SourceChapterId == "1").Number);
+        Assert.Equal(0m, earlier!.Single(c => c.SourceChapterId == "1").Number);
         Assert.Equal(1m, earlier!.Single(c => c.SourceChapterId == "2").Number);
         Assert.Equal(2m, earlier!.Single(c => c.SourceChapterId == "3").Number);
+    }
+
+    [Fact]
+    public async Task Dotted_titles_give_the_numbers_and_everything_else_is_an_extra()
+    {
+        // From The Beginning After the End, where scene 17 is a wallpaper post and scene 18 is chapter 17.
+        string[] titles =
+        [
+            "1. The End of the Tunnel", "2. My Life Now", "Extra (BTS + free wallpapers!)", "3. My Life Now (2)", "Season 2 Teaser",
+            "4. Ups and Downs", "9/23: Live Q&A", "TBATE Vol. 2 Available Now!", "Side Story - Jasmine: Wind-Borne Ep. 1",
+            "4. Ups and Downs", "Episode 5", "6.5. In Between", "7."
+        ];
+        var chapters = await SourceFor(new() { ["episodes"] = Episodes([.. titles.Select((t, i) => (i + 1, t))]) })
+            .ListChaptersAsync("1");
+
+        // Episodes 5 and 7, the teaser and the Q&A, are notices and not listed.
+        decimal?[] expected = [1, 2, null, 3, 4, null, null, null, 5, 6.5m, 7];
+        Assert.Equal(expected, chapters.OrderBy(c => int.Parse(c.SourceChapterId)).Select(c => c.Number));
+        Assert.All(chapters, c => Assert.Null(c.Volume));
+        Assert.DoesNotContain(chapters, c => c.SourceChapterId is "5" or "7");
+    }
+
+    [Fact]
+    public void A_dotted_run_that_starts_over_counts_on_as_a_new_season()
+    {
+        var first = Enumerable.Range(1, 12).Select(i => $"{i}. X").ToList();
+
+        Assert.Equal([12m, null, 13m, 14m], TapasSource.DottedNumbers([.. first, "Season 2 Teaser", "1. Y", "2. Y"])!.Skip(11));
+        Assert.Equal([1m, 2m, 3m, 4m], TapasSource.DottedNumbers(["1. X", "2. X", "[S2] 1. Y", "S2 Episode 2"])!);
+        // Too early for a season, so a repeat.
+        Assert.Equal([1m, 2m, null, 3m], TapasSource.DottedNumbers(["1. X", "2. X", "1. X", "3. X"])!);
+    }
+
+    /// <summary>Only a season starts the count over: after "0. Hiatus" or a numbered notice every later episode would get another number.</summary>
+    [Fact]
+    public void A_notice_in_the_middle_of_a_dotted_run_does_not_start_a_season()
+    {
+        var first = Enumerable.Range(1, 10).Select(i => $"{i}. X").ToList();
+
+        Assert.Equal([10m, null, 11m], TapasSource.DottedNumbers([.. first, "0. Hiatus", "11. K"])!.Skip(9));
+        Assert.Equal([10m, null, 11m], TapasSource.DottedNumbers([.. first, "1. Hiatus Notice", "11. K"])!.Skip(9));
+        Assert.Equal([10m, null, 11m, 12m], TapasSource.DottedNumbers([.. first, "0. Prologue", "1. Y", "2. Y"])!.Skip(9));
+        Assert.Equal([10m, 11m, 12m], TapasSource.DottedNumbers([.. first, "1. Prologue", "2. Y"])!.Skip(9));
+    }
+
+    [Fact]
+    public void A_dotted_prologue_does_not_take_the_first_episodes_number()
+    {
+        Assert.Equal([null, 1m, 2m], TapasSource.DottedNumbers(["1. Prologue", "1. A", "2. B"])!);
+        Assert.Equal([1m, 2m, 3m], TapasSource.DottedNumbers(["1. Prologue", "2. A", "3. B"])!);
+    }
+
+    [Theory]
+    [InlineData("1... and Nothing", "2... and Something")]
+    [InlineData("2024.12.25 Something", "The Storm")]
+    [InlineData("10.000 Years Ago", "The Storm")]
+    [InlineData("The Beginning", "2. A Storm")]
+    public async Task Titles_that_do_not_start_a_dotted_run_still_use_the_sequence(string first, string second)
+    {
+        var chapters = await SourceFor(new() { ["episodes"] = Episodes([(1, first), (2, second)]) }).ListChaptersAsync("1");
+
+        Assert.Equal([1m, 2m], chapters.Select(c => c.Number!.Value));
     }
 
     [Fact]
@@ -257,6 +319,65 @@ public class TapasSourceTests
 
         Assert.Equal(10, chapters.Count);
         Assert.Equal(["Special", "Special (2)"], chapters.Where(c => c.Number is null).Select(c => c.Title).Order());
+    }
+
+    private static string Paid(params (string Title, bool Free)[] episodes) =>
+        "{\"data\":{\"pagination\":{\"has_next\":false},\"episodes\":[" +
+        string.Join(",", episodes.Select((e, i) =>
+            $"{{\"id\":{i + 1},\"title\":\"{e.Title}\",\"scene\":{i + 1},\"free\":{(e.Free ? "true" : "false")}}}")) +
+        "]}}";
+
+    [Fact]
+    public async Task A_licensed_series_leaves_out_its_notices_and_opens_with_the_prologue()
+    {
+        // From SSS-Class Revival Hunter and other licensed series, December 2026.
+        var source = SourceFor(new()
+        {
+            ["episodes"] = Paid(
+                ("Prologue", true), ("1. A Loser's Envy", true), ("2. The Real Flame Emperor", false),
+                ("Crossover Contest with I Married the Male Lead's Dad", true), ("Special Announcement: End of Season 1", true),
+                ("Seven seas collaboration", true), ("3. Talent", false), ("SE 1. Day One", true), ("The Contest", false),
+                ("Side Story: The Announcement", true), ("Final Chapter", true), ("Halloween Special", true))
+        });
+
+        var listing = await source.ListWithNoticesAsync("1");
+
+        Assert.Equal(["4", "5", "6"], listing.Notices!.Select(n => n.SourceChapterId));
+        Assert.Equal(["1", "2", "3", "7", "8", "9", "10", "11", "12"],
+            listing.Chapters.Select(c => c.SourceChapterId).OrderBy(int.Parse));
+        Assert.Equal("Prologue", listing.Chapters.Single(c => c.Number == 0m).Title);
+        Assert.Equal(3m, listing.Chapters.Single(c => c.SourceChapterId == "7").Number);
+    }
+
+    [Fact]
+    public async Task A_community_comic_leaves_out_only_what_its_title_calls_a_notice()
+    {
+        var source = SourceFor(new()
+        {
+            ["episodes"] = Episodes([(1, "Episode 1"), (2, "Hiatus notice"), (3, "Snow Splash"), (4, "Episode 2"), (5, "Capitulo Final")])
+        });
+
+        Assert.Equal(["1", "3", "4", "5"], (await source.ListChaptersAsync("1")).Select(c => c.SourceChapterId).Order());
+    }
+
+    /// <summary>An episode numbered by its place keeps that number, so the ones after it keep theirs.</summary>
+    [Fact]
+    public async Task A_notice_in_a_series_without_numbers_stays_listed()
+    {
+        var source = SourceFor(new() { ["episodes"] = Episodes([(1, "The Beginning"), (2, "Hiatus notice"), (3, "A Storm")]) });
+
+        Assert.Equal([1m, 2m, 3m], (await source.ListChaptersAsync("1")).Select(c => c.Number!.Value));
+    }
+
+    [Fact]
+    public async Task A_prologue_beside_an_episode_zero_stays_unnumbered()
+    {
+        var source = SourceFor(new() { ["episodes"] = Episodes([(1, "Prologue"), (2, "Episode 0"), (3, "Episode 1")]) });
+
+        var chapters = await source.ListChaptersAsync("1");
+
+        Assert.Equal("2", chapters.Single(c => c.Number == 0m).SourceChapterId);
+        Assert.Null(chapters.Single(c => c.SourceChapterId == "1").Number);
     }
 
     [Fact]

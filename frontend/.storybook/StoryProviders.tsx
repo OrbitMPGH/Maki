@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
@@ -14,6 +14,7 @@ import { AuthProvider } from '../src/auth/AuthProvider'
 import { NavHistoryProvider } from '../src/lib/navHistory'
 import { DocumentTitleProvider } from '../src/lib/documentTitle'
 import { TipLayer } from '../src/components/ui/TipLayer'
+import { CardMenuHost } from '../src/components/discover/CardMenuHost'
 
 let persistedStyleKey: string | undefined
 
@@ -66,6 +67,14 @@ export function StoryProviders({
   router?: { path?: string; initialEntries?: MemoryRouterProps['initialEntries'] }
   realMotion?: boolean
 }) {
+  // The report waits a moment for a component to claim the error; by then the next story may be the one on screen.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [client] = useState(
     () =>
       new QueryClient({
@@ -73,10 +82,10 @@ export function StoryProviders({
         // The same failure toasts main.tsx raises, minus its dedupe, so error stories look like the app.
         queryCache: new QueryCache({
           onError: (error, query) => {
-            if (query.state.data === undefined) reportUnlessShownInline(error, () => reportError(error, query.meta))
+            if (query.state.data === undefined) reportUnlessShownInline(error, () => mounted.current && reportError(error, query.meta))
           },
         }),
-        mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => reportError(error, mutation.meta) }),
+        mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => mounted.current && reportError(error, mutation.meta) }),
       }),
   )
   const content = router?.path ? (
@@ -88,7 +97,7 @@ export function StoryProviders({
   )
   // Mantine's Transition waits two animation frames plus its duration before a modal, drawer or menu
   // counts as entered, and under a loaded test run `toBeVisible` lands in between. With reduced motion
-  // respected it goes straight to entered. Only under the runner (vitest.config emulates
+  // respected it goes straight to entered. Only under the test runner (which emulates
   // `reducedMotion: 'reduce'`); the interactive Storybook animates like the app.
   const respectReducedMotion = !realMotion && navigator.webdriver
   // Same order as main.tsx and App.tsx, so hooks find every context they would in the app.
@@ -102,6 +111,7 @@ export function StoryProviders({
               <NavHistoryProvider>
                 <DocumentTitleProvider>{content}</DocumentTitleProvider>
                 <TipLayer />
+                <CardMenuHost />
               </NavHistoryProvider>
             </AuthProvider>
           </MemoryRouter>

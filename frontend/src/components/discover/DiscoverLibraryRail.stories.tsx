@@ -10,12 +10,33 @@ import {
   resetTabState,
 } from '../../../.storybook/mocks/discover'
 import { librarySeries } from '../../../.storybook/mocks/home/fixtures'
+import type { MangaBakaDetail, RecommendationItem } from '../../api/hooks'
+import type { RootFolder } from '../../api/types'
 import { DiscoverLibraryRail } from './DiscoverLibraryRail'
+import { followedAdds } from './followAdds'
+import { useAddToLibrary } from './useAddToLibrary'
 
 const item = catalogueItem(0)
 
+/** The panel with the add flow the window gives it. */
+function PanelInWindow({
+  item,
+  detail,
+  onClose,
+  ...options
+}: {
+  item: RecommendationItem
+  detail: MangaBakaDetail | undefined
+  inLibrarySeriesId: number | null
+  rootFolders: RootFolder[]
+  addedFrom: 'recommendation' | 'library'
+  onClose: () => void
+}) {
+  return <DiscoverLibraryRail item={item} detail={detail} add={useAddToLibrary(item, detail, options)} onClose={onClose} />
+}
+
 const meta = {
-  component: DiscoverLibraryRail,
+  component: PanelInWindow,
   tags: ['ai-generated'],
   beforeEach: resetTabState,
   args: {
@@ -37,7 +58,7 @@ const meta = {
     ),
   ],
   parameters: { layout: 'padded', msw: discoverPage() },
-} satisfies Meta<typeof DiscoverLibraryRail>
+} satisfies Meta<typeof PanelInWindow>
 
 export default meta
 type Story = StoryObj<typeof meta>
@@ -46,6 +67,19 @@ export const AdminAdd: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Add to library' }))
     await expect(await within(canvasElement.ownerDocument.body).findByText(/Added The Salt Cartographer/)).toBeVisible()
+  },
+}
+
+/** The chapter that came in while the window was open: the way to it stands above the way to the series. */
+export const FirstChapterReady: Story = {
+  beforeEach: () => followedAdds.clear(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add to library' }))
+    await canvas.findByRole('button', { name: 'Go to series' })
+    const [added] = followedAdds.all()
+    followedAdds.landed(added.seriesId, { id: 101, number: '1', title: null })
+    await expect(await canvas.findByRole('button', { name: 'Read Ch. 1' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Go to series' })).toBeVisible()
   },
 }
 
@@ -234,5 +268,24 @@ export const RequestRejected: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Your last request was rejected/)).toBeVisible()
+  },
+}
+
+export const SomeoneAskedForThis: Story = {
+  parameters: {
+    auth: 'reader',
+    msw: discoverPage(
+      http.get(api('/requests/asked'), () =>
+        HttpResponse.json([{ providerId: item.providerId, asked: '2026-10-17T09:00:00Z' }]),
+      ),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('Someone here asked for this')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Request series' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Ask for some chapters only' }))
+    await expect(await canvas.findByRole('button', { name: 'Request series' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Back' }))
+    await expect(await canvas.findByRole('button', { name: 'Me too' })).toBeVisible()
   },
 }

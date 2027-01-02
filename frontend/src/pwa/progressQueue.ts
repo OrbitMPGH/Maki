@@ -19,7 +19,8 @@ import {
  */
 
 const LOCK_NAME = 'maki-progress-replay'
-const PAGE_OUT_OF_RANGE = 'error.reader.pageOutOfRange'
+/** The position means nothing in the chapter as it is now, and never will. */
+const PLACE_GONE = ['error.reader.pageOutOfRange', 'error.reader.startsMoved']
 /** How long the reader waits for a chapter's queued rows to go out before it opens. */
 const READER_WAIT_MS = 3000
 const RETRY_BASE_MS = 5000
@@ -72,6 +73,7 @@ export async function queueOfflineWrite(
   seconds: number,
   pageCount: number,
   pageOffset?: number,
+  marks?: string,
 ): Promise<boolean> {
   const user = userId
   if (user === null || !pwaSupported()) return false
@@ -81,6 +83,7 @@ export async function queueOfflineWrite(
     seriesId,
     pageIndex,
     pageOffset,
+    marks,
     // A later merge moves the position, so the completion the server would derive from it is kept
     // here, unless the write said false outright (a held-back last half).
     completed: completed === true || (completed === undefined && pageCount > 0 && pageIndex >= pageCount - 1),
@@ -107,6 +110,7 @@ async function sendRow(row: QueuedProgress): Promise<Outcome> {
   const body = {
     pageIndex: current.pageIndex,
     pageOffset: current.pageOffset,
+    marks: current.marks,
     // Absent lets the server derive completion from the position; an explicit false holds it back.
     completed: current.completed ? true : current.held ? false : undefined,
     seconds: current.seconds,
@@ -131,11 +135,11 @@ async function sendRow(row: QueuedProgress): Promise<Outcome> {
       await setProgressState(current.id, 'pending')
       return 'stop'
     }
-    // The chapter or its file is gone, out of this account's reach, or the page count changed under
-    // the queued position.
+    // The chapter or its file is gone, out of this account's reach, or the page count or the chapter
+    // starts changed under the queued position.
     if (
       err instanceof ApiError &&
-      (err.status === 404 || err.status === 403 || err.status === 410 || (err.status === 400 && err.code === PAGE_OUT_OF_RANGE))
+      (err.status === 404 || err.status === 403 || err.status === 410 || (err.status === 400 && PLACE_GONE.includes(err.code ?? '')))
     ) {
       await deleteProgress(current.id)
       return 'dropped'

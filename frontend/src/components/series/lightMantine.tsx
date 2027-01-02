@@ -2,6 +2,8 @@ import type { ChangeEvent, CSSProperties, HTMLAttributes, ReactNode, Ref, TdHTML
 import {
   ActionIcon,
   Badge,
+  CheckIcon,
+  Checkbox,
   FOCUS_CLASS_NAMES,
   Group,
   Loader,
@@ -273,12 +275,60 @@ export function LightSwitch({
   )
 }
 
+/** `<Checkbox size="sm">` with no label. `indeterminate` is the half state of a box that stands for several rows. */
+export function LightCheckbox({
+  checked,
+  indeterminate = false,
+  onChange,
+  'aria-label': ariaLabel,
+  tabIndex,
+}: {
+  checked: boolean
+  indeterminate?: boolean
+  onChange: () => void
+  'aria-label': string
+  tabIndex?: number
+}) {
+  const focus = focusClass(useMantineTheme())
+  const style: Vars = {
+    '--checkbox-size': 'var(--checkbox-size-sm, 20px)',
+    '--checkbox-radius': 'var(--mantine-radius-sm)',
+    '--checkbox-color': 'var(--mantine-primary-color-filled)',
+    '--checkbox-icon-color': 'var(--mantine-primary-color-contrast)',
+  }
+  return (
+      <div className="mantine-Checkbox-root" style={style}>
+        <div className={cx(Checkbox.classes.inner, 'mantine-Checkbox-inner')}>
+          <input
+              type="checkbox"
+              className={cx(focus, Checkbox.classes.input, 'mantine-Checkbox-input')}
+              checked={checked}
+              data-indeterminate={indeterminate || undefined}
+              ref={(el) => {
+                if (el) el.indeterminate = indeterminate
+              }}
+              aria-label={ariaLabel}
+              tabIndex={tabIndex}
+              onChange={onChange}
+          />
+          {indeterminate ? (
+              <svg viewBox="0 0 32 6" fill="none" aria-hidden className={cx(Checkbox.classes.icon, 'mantine-Checkbox-icon')}>
+                <rect width="32" height="6" fill="currentColor" rx="3" />
+              </svg>
+          ) : (
+              <CheckIcon className={cx(Checkbox.classes.icon, 'mantine-Checkbox-icon')} aria-hidden />
+          )}
+        </div>
+      </div>
+  )
+}
+
 /** `<Table.Tr>` inside a `highlightOnHover` table without per-row Mantine Box/context overhead. */
 export function LightTr({
   className,
   hover = true,
   ...rest
-}: HTMLAttributes<HTMLTableRowElement> & { hover?: boolean }) {
+}: HTMLAttributes<HTMLTableRowElement> & { hover?: boolean; ref?: Ref<HTMLTableRowElement> }) {
   return (
       <tr
           {...rest}

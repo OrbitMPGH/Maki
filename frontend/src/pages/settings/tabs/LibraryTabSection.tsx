@@ -16,6 +16,8 @@ import {
 import { PageConversionSection } from '../PageConversionSection'
 import { UpscalingSection } from '../UpscalingSection'
 
+export { Layout } from './LibraryTabLayout'
+
 export default function LibraryTabSection({ id }: { id: string }) {
   switch (id) {
     case 'root-folders':

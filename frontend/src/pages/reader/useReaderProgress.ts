@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { ApiError } from '../../api/client'
 import { flushProgress, saveProgress } from '../../api/reader'
+import { noteReaderExit } from '../../lib/readerExit'
+import { notifications } from '../../lib/toast'
 import type { ReadingClock } from './useReadingClock'
 
 const DEBOUNCE_MS = 1500
@@ -38,6 +40,15 @@ export function worthResending(error: unknown) {
   return !(error instanceof ApiError && error.status < 500)
 }
 
+/**
+ * Somebody marked the chapters of this file again while it was open, so no position from this page list
+ * is taken any more. The one failure that is told: reading on would lose everything after it.
+ */
+export function tellStartsMoved(error: unknown) {
+  if (!(error instanceof ApiError) || error.code !== 'error.reader.startsMoved') return
+  notifications.show({ id: 'reader-starts-moved', color: 'var(--warn)', message: error.message, autoClose: false })
+}
+
 /** Offsets closer than this are the same place: a resumed strip lands within a pixel or two of the saved one. */
 const OFFSET_EPSILON = 0.005
 
@@ -50,9 +61,9 @@ const OFFSET_EPSILON = 0.005
  *
  * `complete` rides along on every write once set, so a completion never depends on the server
  * deriving it from the page index. `false` is sent too, to stop the server deriving one; leave it
- * undefined to let it. The returned `settle` hands off to a caller about to write
- * the same chapter itself: it drops the pending write and waits out the one in flight, so two
- * completing writes never race each other into a double completion.
+ * undefined to let it. The returned `handOver` is for a caller that writes a chapter being left itself: it
+ * drops the pending write and puts the caller's after the ones on their way and before any later one. So
+ * two completing writes never race, and a slow write cannot land after a newer one of a chapter gone back to.
  *
  * `offset` is how far down `page` the continuous strip is (0 to 1), sent with the position. Leave it
  * undefined where it has no meaning (the paged layouts), which the server stores as the page's top.
@@ -62,6 +73,8 @@ const OFFSET_EPSILON = 0.005
  * pages tile): the opening position is never written, not even by the heartbeat or the final flush
  * carrying banked time, so looking at an earlier page never moves Continue reading back. The first
  * move away writes as usual. `holding()` tells a caller writing on its own whether that is now.
+ *
+ * `marks` is the manifest's, sent with every position.
  */
 export function useReaderProgress(
   chapterId: number | undefined,
@@ -75,8 +88,9 @@ export function useReaderProgress(
   offset?: number,
   liveOffset?: () => number | undefined,
   holdOpening = false,
+  marks?: string,
 ) {
-  const latest = useRef({ chapterId, seriesId, page, pageCount, complete, offset })
+  const latest = useRef({ chapterId, seriesId, page, pageCount, complete, offset, marks })
   const pending = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inflight = useRef<Promise<void>>(Promise.resolve())
@@ -94,7 +108,7 @@ export function useReaderProgress(
   const liveOffsetRef = useRef(liveOffset)
   liveOffsetRef.current = liveOffset
 
-  latest.current = { chapterId, seriesId, page, pageCount, complete, offset }
+  latest.current = { chapterId, seriesId, page, pageCount, complete, offset, marks }
   const holdRef = useRef(holdOpening)
   holdRef.current = holdOpening
 
@@ -108,7 +122,7 @@ export function useReaderProgress(
   // Chained onto the previous send rather than tracked standalone: heartbeat and debounce saves
   // overlap, and tracking only the last one let an older, slower request land after a newer save
   // or after the final flush and regress the persisted position. Chaining serializes them, so
-  // `settle()` draining `inflight.current` waits for every send still queued, in order.
+  // whatever `handOver` puts behind `inflight.current` waits for every send still queued, in order.
   /** The reader is still where it was sent to and nothing has been written: the opening is held. */
   const holding = useCallback(() => {
     const start = opened.current
@@ -129,13 +143,14 @@ export function useReaderProgress(
       // turn in the chain comes up: waiting would let time banked while queued behind an earlier
       // request bleed into this send instead of a later one.
       const seconds = clock.take()
-      const count = latest.current.pageCount
+      const { pageCount: count, marks: cut } = latest.current
       if (opened.current?.chapterId === id) opened.current.written = true
       const record = { chapterId: id, page: at, complete: done }
       recorded.current = record
       inflight.current = inflight.current
-        .then(() => saveProgress(id, series, at, done, seconds, count, within))
+        .then(() => saveProgress(id, series, at, done, seconds, count, within, cut))
         .catch((error: unknown) => {
+          tellStartsMoved(error)
           // The next write or flush sends the position again; the seconds taken stay lost.
           if (worthResending(error) && recorded.current === record) pending.current = true
         })
@@ -184,7 +199,7 @@ export function useReaderProgress(
     if (!enabled) return
 
     const flush = (direct: boolean) => {
-      const { chapterId: id, seriesId: series, page: at, pageCount: count, complete: done, offset: settled } = latest.current
+      const { chapterId: id, seriesId: series, page: at, pageCount: count, complete: done, offset: settled, marks: cut } = latest.current
       const within = liveOffsetRef.current?.() ?? settled
       // Banked seconds are worth a write on their own: this is the last chance to report the
       // stretch since the previous one, and a hidden tab may never come back.
@@ -193,18 +208,23 @@ export function useReaderProgress(
       clearTimeout(timer.current)
       const run = () => {
         // Checked when it runs: on unmount that is after the save in flight, which may have failed.
-        if (!pending.current && clock.pending() === 0) return
+        if (!pending.current && clock.pending() === 0) {
+          // A save before this one wrote it all, but only this flush says that the pages may ask again.
+          if (!direct && opened.current?.written) flushedHandler.current?.()
+          return
+        }
         pending.current = false
         const seconds = clock.take()
         if (opened.current?.chapterId === id) opened.current.written = true
         const record = { chapterId: id, page: at, complete: done }
         recorded.current = record
-        return flushProgress(id, series, at, done, seconds, count, within)
+        return flushProgress(id, series, at, done, seconds, count, within, cut)
           .then(() => {
             // Only now has the write committed, so a refetch started any earlier could read the old state.
             flushedHandler.current?.()
           })
           .catch((error: unknown) => {
+            tellStartsMoved(error)
             if (worthResending(error) && recorded.current === record) pending.current = true
           })
       }
@@ -232,13 +252,16 @@ export function useReaderProgress(
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onPageHide)
       flush(false)
+      noteReaderExit(inflight.current)
     }
   }, [enabled, clock, holding])
 
-  const settle = useCallback(() => {
+  const handOver = useCallback((write: () => Promise<void>): Promise<void> => {
     clearTimeout(timer.current)
     pending.current = false
-    return inflight.current
+    const written = inflight.current.then(write)
+    inflight.current = written.catch(() => {})
+    return written
   }, [])
 
   /** Takes the next position as where the chapter opened: the reader moved there itself, before anything was written. */
@@ -249,5 +272,5 @@ export function useReaderProgress(
     }
   }, [])
 
-  return { settle, rebase, holding }
+  return { handOver, rebase, holding }
 }

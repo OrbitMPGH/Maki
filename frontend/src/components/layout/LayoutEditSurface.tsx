@@ -1,6 +1,5 @@
 import {
   Fragment,
-  startTransition,
   useEffect,
   useId,
   useLayoutEffect,
@@ -11,13 +10,14 @@ import {
   type ReactNode,
 } from 'react'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
 import { DelayedLoader } from '../ui/DelayedLoader'
-import { LazyOverlay } from '../LazyOverlay'
+import { LazyOverlay, LazyWindow } from '../LazyOverlay'
+import { SharedRow, useRailPairs, type HeldBySection, type PairRole } from '../ui/railPairs'
 import { useKeptValue } from '../../lib/useKeptValue'
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../../lib/toast'
@@ -46,13 +46,24 @@ import { useLabel } from '../../i18n-context'
 import { pendingScrollRestore } from '../../lib/navHistory'
 import { onPageScroll, pageScrollTop, pageScroller, pageViewportHeight, scrollPageTo } from '../../lib/pageScroll'
 import { SectionErrorBoundary } from '../SectionErrorBoundary'
-import { CustomRailEditor, type CustomRailDraft } from '../rails/CustomRailEditor'
-import { DeleteRailDialog } from '../rails/DeleteRailDialog'
+import type { CustomRailDraft } from '../rails/CustomRailEditor'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { ensureCatalogGroup } from '../../i18n'
 import { ModalHeading } from '../ui/ModalShell'
 import { sectionVisible, type SectionRegistry } from './pageLayout'
 import { SectionSettings } from './SectionSettings'
 import type { LayoutDraft } from './useLayoutDraft'
 import { Tooltip } from '../ui/Tooltip'
+import { Drawer } from '../ui/Drawer'
+
+const LazyCustomRailEditor = retryableLazy(() =>
+  Promise.all([import('../rails/CustomRailEditor'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => ({
+    default: m.CustomRailEditor,
+  })),
+)
+const LazyDeleteRailDialog = retryableLazy(() =>
+  import('../rails/DeleteRailDialog').then((m) => ({ default: m.DeleteRailDialog })),
+)
 
 const RAIL_ICONS = {
   library: IconLibrary,
@@ -148,6 +159,11 @@ export interface LayoutEditSurfaceProps {
   render: (key: string) => ReactNode
   /** One line beside a section's name, from data the page already holds. Must not fetch. */
   summary?: (key: string) => ReactNode
+  /**
+   * How many titles each rail holds, once the page knows; a section that is no rail has no entry. Two
+   * short rails next to each other then share a row outside edit mode. Leave it out and none do.
+   */
+  held?: HeldBySection
   /** Cover URLs for a hidden section's strip, from cached data only. */
   preview?: (key: string) => (string | null)[]
   /** Why a section cannot show anything right now, e.g. the local database is off. */
@@ -201,6 +217,7 @@ export function LayoutEditSurface({
   railLimit,
   render,
   summary,
+  held: titlesHeld,
   preview,
   unavailable,
   panelHint,
@@ -217,6 +234,9 @@ export function LayoutEditSurface({
   const editActive = editing && maybeDraft != null
   const draft = maybeDraft ?? IDLE_DRAFT
   const sections = editActive ? draft.sections : viewSections
+
+  // From the saved order: edit mode gives every section its own row.
+  const pairOf = useRailPairs(viewSections.filter(sectionVisible).map((s) => s.key), titlesHeld)
 
   const [selected, setSelected] = useState<Selection | null>(null)
   const [adding, setAdding] = useState<{ at: number | null } | null>(null)
@@ -287,9 +307,9 @@ export function LayoutEditSurface({
   const [mountAll, setMountAll] = useState(() => editActive || pendingScrollRestore() != null)
   useEffect(() => {
     if (mountAll) return
-    const id = requestAnimationFrame(() => {
-      startTransition(() => setMountAll(true))
-    })
+    // At normal priority: as a transition it started over each time an answer or a measured rail
+    // re-rendered the page meanwhile, and the lower sections came later.
+    const id = requestAnimationFrame(() => setMountAll(true))
     return () => cancelAnimationFrame(id)
   }, [mountAll])
 
@@ -748,12 +768,18 @@ export function LayoutEditSurface({
     leave()
   })
 
-  // Covers and rails arrive after the frame does; keep each cut height in step with its content.
+  // Covers and rails arrive after the frame does; keep each cut height in step with its content
+  // only while edit mode is active so idle pages do not hold ResizeObservers on every section.
   const observer = useRef<ResizeObserver | null>(null)
   useLayoutEffect(() => {
+    if (!editActive) {
+      observer.current?.disconnect()
+      return
+    }
     observer.current ??= new ResizeObserver(() => {
       if (editRef.current && !anim.current && !dragRef.current) restHeights()
     })
+    observer.current.disconnect()
     for (const el of frameEls()) {
       const { inner } = partsOf(el)
       if (inner) observer.current.observe(inner)
@@ -858,7 +884,7 @@ export function LayoutEditSurface({
         nextAnims.push(
           el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
             duration,
-            easing: EASE_CSS,
+            easing: EASE_MOVE_CSS,
           }),
         )
     }
@@ -869,7 +895,7 @@ export function LayoutEditSurface({
         nextAnims.push(
           addBtn.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
             duration,
-            easing: EASE_CSS,
+            easing: EASE_MOVE_CSS,
           }),
         )
     }
@@ -879,7 +905,7 @@ export function LayoutEditSurface({
         nextAnims.push(
           body.animate([{ opacity: 0 }, { opacity: 1 }], {
             duration: pacedMs(DUR.medium),
-            easing: EASE_CSS,
+            easing: EASE_MOVE_CSS,
           }),
         )
       }
@@ -1261,7 +1287,7 @@ export function LayoutEditSurface({
           </Group>
           <Group gap="xs" wrap="nowrap">
             {dirty && (
-              <Text size="xs" c="var(--ink-3)" className="tnum" visibleFrom="sm">
+              <Text size="xs" c="var(--ink-3)" visibleFrom="sm">
                 <Plural value={draft.changes} one="# change" other="# changes" />
               </Text>
             )}
@@ -1308,6 +1334,7 @@ export function LayoutEditSurface({
                   icon={iconOf(section.key)}
                   summary={summaryOf(section.key)}
                   rail={rail}
+                  pair={pairOf(section.key)}
                   railLimit={railLimit}
                   preview={preview}
                   keepHeadings={registry[section.key]?.keepHeadings ?? false}
@@ -1351,6 +1378,10 @@ export function LayoutEditSurface({
         onClose={() => setSelected(null)}
         position="bottom"
         size="auto"
+        // The page behind it is what is being set.
+        phone="own"
+        withOverlay={false}
+        lockScroll={false}
         title={selectedSection ? <ModalHeading title={labelOf(selectedSection.key)} /> : null}
         classNames={{ content: 'layout-settings-sheet' }}
         closeButtonProps={{ 'aria-label': t`Close` }}
@@ -1361,19 +1392,23 @@ export function LayoutEditSurface({
         {sheet && selectedSection && settingsFor(selectedSection, selectedIndex, true)}
       </Drawer>
 
-      {adding && <CustomRailEditor draft={addDraft} onSaved={onRailCreated} onClose={() => setAdding(null)} />}
-      {editingRail && <CustomRailEditor rail={editingRail} onClose={() => setEditingRail(null)} />}
-      <DeleteRailDialog
-        opened={deletingRail != null}
-        onClose={() => setDeletingRail(null)}
-        railId={deletingRail?.id}
-        railName={deletingRail?.name ?? ''}
-        onDeleted={() => {
-          const id = deletingRail?.id
-          if (id != null) setCreated((prev) => new Set([...prev].filter((c) => c !== id)))
-          setSelected(null)
-        }}
-      />
+      <LazyWindow>{adding && <LazyCustomRailEditor draft={addDraft} onSaved={onRailCreated} onClose={() => setAdding(null)} />}</LazyWindow>
+      <LazyWindow>{editingRail && <LazyCustomRailEditor rail={editingRail} onClose={() => setEditingRail(null)} />}</LazyWindow>
+      <LazyWindow>
+        {deletingRail != null && (
+          <LazyDeleteRailDialog
+            opened
+            onClose={() => setDeletingRail(null)}
+            railId={deletingRail.id}
+            railName={deletingRail.name}
+            onDeleted={() => {
+              const id = deletingRail.id
+              setCreated((prev) => new Set([...prev].filter((c) => c !== id)))
+              setSelected(null)
+            }}
+          />
+        )}
+      </LazyWindow>
     </>
   )
 }
@@ -1456,6 +1491,7 @@ function LayoutFrame({
   icon: SectionIcon,
   summary,
   rail,
+  pair,
   railLimit,
   preview,
   keepHeadings,
@@ -1478,6 +1514,7 @@ function LayoutFrame({
   icon: Icon | undefined
   summary: ReactNode
   rail: CustomRail | undefined
+  pair: PairRole | undefined
   railLimit: number
   preview: ((key: string) => (string | null)[]) | undefined
   keepHeadings: boolean
@@ -1546,6 +1583,7 @@ function LayoutFrame({
       ref={ref}
       className="layout-frame"
       data-layout-key={section.key}
+      data-pair={pair}
       data-hidden={!visible || undefined}
       data-selected={anchor != null || undefined}
       data-own-heading={!keepHeadings || undefined}
@@ -1630,7 +1668,9 @@ function LayoutFrame({
       {visible && (
         <div className="layout-frame-body" inert={editing}>
           <div className="layout-frame-inner" data-empty={t`Nothing to show right now`}>
-            <SectionErrorBoundary label={label}>{children}</SectionErrorBoundary>
+            <SectionErrorBoundary label={label}>
+              <SharedRow value={pair === 'first' && !editing}>{children}</SharedRow>
+            </SectionErrorBoundary>
           </div>
         </div>
       )}

@@ -128,10 +128,8 @@ public class HealthMatchService(MakiDbContext db)
         var rootIds = files.Select(f => f.RootFolderId).Distinct().ToList();
         var series = await db.Series.AsNoTracking().Where(s => rootIds.Contains(s.RootFolderId))
             .Select(s => new { s.Id, s.RootFolderId, s.FolderName }).ToListAsync(ct);
-        int? OwnerOf(int rootId, string path) => series
-            .Where(s => s.RootFolderId == rootId && Contains(s.FolderName, path))
-            .OrderByDescending(s => s.FolderName.Length).Select(s => (int?)s.Id).FirstOrDefault();
-        var owners = files.ToDictionary(f => f.Id, f => OwnerOf(f.RootFolderId, f.RelativePath));
+        var folders = new SeriesFolders(series.Select(s => (s.Id, s.RootFolderId, s.FolderName)));
+        var owners = files.ToDictionary(f => f.Id, f => folders.OwnerOf(f.RootFolderId, f.RelativePath));
         var ownerIds = owners.Values.Where(o => o != null).Select(o => o!.Value).Distinct().ToList();
         var chapters = (await db.Chapters.AsNoTracking().Where(c => ownerIds.Contains(c.SeriesId))
                 .Select(c => new { c.SeriesId, c.Number, c.Volume, c.ChapterFileId }).ToListAsync(ct))
@@ -161,6 +159,59 @@ public class HealthMatchService(MakiDbContext db)
             }
             return new Classified(f.Id, f.Version, f.RelativePath, kind, kind == Cases.Outside ? LibraryPaths.TopFolder(f.RelativePath) : null);
         }).ToList();
+    }
+
+    /// <summary><see cref="OwnerAsync"/>'s answer for many paths: only series sharing the first folder are compared.</summary>
+    internal sealed class SeriesFolders
+    {
+        private static readonly StringComparer TopComparer =
+            Compare == StringComparison.Ordinal ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+        private readonly Dictionary<int, Dictionary<string, List<(int Id, string FolderName)>>> byRoot = [];
+
+        public SeriesFolders(IEnumerable<(int Id, int RootFolderId, string FolderName)> series)
+        {
+            foreach (var s in series)
+            {
+                if (!byRoot.TryGetValue(s.RootFolderId, out var byTop))
+                {
+                    byTop = new Dictionary<string, List<(int Id, string FolderName)>>(TopComparer);
+                    byRoot[s.RootFolderId] = byTop;
+                }
+                var top = TopSpan(s.FolderName).ToString();
+                if (!byTop.TryGetValue(top, out var list))
+                {
+                    list = [];
+                    byTop[top] = list;
+                }
+                list.Add((s.Id, s.FolderName));
+            }
+        }
+
+        public int? OwnerOf(int rootId, string path)
+        {
+            if (!byRoot.TryGetValue(rootId, out var byTop)) return null;
+            var lookup = byTop.GetAlternateLookup<ReadOnlySpan<char>>();
+            if (!lookup.TryGetValue(TopSpan(path), out var candidates)) return null;
+            int? bestId = null;
+            var bestLen = -1;
+            foreach (var (id, folderName) in candidates)
+            {
+                if (folderName.Length > bestLen && Contains(folderName, path))
+                {
+                    bestLen = folderName.Length;
+                    bestId = id;
+                }
+            }
+            return bestId;
+        }
+
+        private static ReadOnlySpan<char> TopSpan(string path)
+        {
+            var span = path.AsSpan();
+            var separator = span.IndexOfAny('/', '\\');
+            return separator < 0 ? span : span[..separator];
+        }
     }
 
     internal static bool Contains(string folderName, string relativePath) =>

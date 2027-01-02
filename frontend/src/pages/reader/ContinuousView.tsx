@@ -1,20 +1,28 @@
-import '../../styles/reader.css'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import '../../styles/reader'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Button, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { getConnectivity, onConnectivityChange } from '../../lib/connectivity'
 import { enhanceBudget } from '../../lib/enhance/budget'
 import type { EnhanceFallback, EnhanceMethod, ReaderEnhance, ReaderFit } from './prefs'
 import EnhancedPage from './EnhancedPage'
 import NextChapterHint from './NextChapterHint'
 import { useLinger } from './useLinger'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useCompareKey } from './compareHold'
 import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type StretchedReport } from './enhanceRuntime'
 import { FULL_REGION } from './pageShape'
 import { heldPageUrl } from './pageBlobs'
 import type { ServerEnhance } from './useServerEnhance'
-import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip } from './stripMeasure'
-import type { StripTracker } from './stripPosition'
+import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip, shownBox, stripAnchorTop } from './stripMeasure'
+import {
+  clampToChapter, currentStripPage, endOfPart, flattenStrip, sameStrip, type FlatPart, type FlatStrip, type StripEnd, type StripPart,
+} from './stripParts'
+import type { StripAnchor, StripTracker } from './stripPosition'
+import { STRIP_SHIFT } from './useAutoScroll'
+import { isProgrammaticScroll, markProgrammaticScroll } from './useReadingClock'
 import { useStripGutters } from './useStripGutters'
 import { cutHeight } from './creditWindow'
 import { median } from './pageWidth'
@@ -68,6 +76,7 @@ const ENHANCE_MAX_PAGES = 32
 /** Share of the engine's budget spent on the pages ahead; the rest keeps the pages just read. */
 const ENHANCE_AHEAD_SHARE = 0.75
 const NO_RANGE: number[] = []
+const NO_SRCS: string[] = []
 
 /**
  * The pages to enhance: the current one, the pages ahead in order, then the pages behind. Sized in
@@ -158,9 +167,36 @@ const WHEEL_LINE_PX = 40
 const WINDOW_MIN_PAGES = 40
 const WINDOW_RADIUS = 24
 const WINDOW_STEP = 8
+/** The chapter above is let go once the reader is this many screens into the next. */
+const DROP_SCREENS = 3
+/** Nothing has moved the strip for this long: only then can its scroll position be written without a finger or momentum noticing. */
+const REST_MS = 250
+/** A press that has gone this long without a move is taken as lost, as a scrollbar's release is never reported. */
+const PRESS_STALE_MS = 3000
 const EMPTY_IMG = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
 
+/** A page that could not be loaded keeps its placeholder, and so the strip its length, until it is tried again. */
+const hasFailed = (element: HTMLImageElement | null | undefined) => element?.dataset.failed === 'true'
+
+/** Whether the page itself was drawn: not a placeholder, nor one that could not be loaded. */
+const wasDrawn = (element: HTMLImageElement | null | undefined) => element?.dataset.loaded === 'true'
+
+/** A page comes in over its outline. Under the picture of the last chapter it is up in full when that goes. */
+function fadeIn(element: HTMLImageElement) {
+  if (element.closest('.reader-surface')?.parentElement?.querySelector(':scope > .reader-held')) return
+  element.animate?.([{ opacity: 0.01 }, { opacity: 1 }], { duration: pacedMs(DUR.medium), easing: EASE_MOVE_CSS })
+}
+
+/**
+ * Whether a page may still change height. A remounted page the browser has cached is `complete` at once,
+ * but keeps its placeholder height until its load event sets `data-loaded`.
+ */
+function unsettled(element: HTMLImageElement | null | undefined): boolean {
+  return !hasFailed(element) && (!element?.complete || !wasDrawn(element))
+}
+
 interface StripPageProps {
+  /** The page's place among its chapter's pages in the strip. */
   index: number
   /** The page's index in the chapter, which names its server upscale. */
   chapterPage: number
@@ -180,12 +216,16 @@ interface StripPageProps {
   server: ServerEnhance | null
   /** Distance from the current page in reading order; pages after it come first. */
   priority: number
-  register: (index: number, element: HTMLImageElement | null) => void
-  onSettled: (index: number, element: HTMLImageElement) => void
+  register: (src: string, element: HTMLImageElement | null) => void
+  onSettled: (src: string, element: HTMLImageElement) => void
   /** Reuse blobs preloaded by `useWarmChapter` when opening at the start of a chapter. */
   useHeld: boolean
   /** The share of this page, from its bottom, left out: set on the strip's last page only, else 0. */
   cut: number
+  /** The share left out from its top: set on a joined chapter's first page only, else 0. */
+  topCut: number
+  /** The strip's zoom, for the height a cut leaves; 1 on a page that is not cut. */
+  zoom: number
   /** The page's [width, height] from the manifest, which holds its box before the image arrives. */
   size: PageSize | null
 }
@@ -212,6 +252,8 @@ const StripPage = memo(function StripPage({
   onSettled,
   useHeld,
   cut,
+  topCut,
+  zoom,
   size,
 }: StripPageProps) {
   const { t } = useLingui()
@@ -227,7 +269,7 @@ const StripPage = memo(function StripPage({
   const [held, setHeld] = useState(() => (useHeld ? heldPageUrl(src) : undefined))
   const pageNumber = chapterPage + 1
   const url = attempt === 0 ? (held ?? src) : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
-  const parked = parkable && shaped && measured !== null && !failed && !enhance && cut <= 0
+  const parked = parkable && shaped && measured !== null && !failed && !enhance && cut <= 0 && topCut <= 0
   // Clear `loaded` while parked so unparking keeps the measured `aspectRatio` until the real
   // page image finishes reloading, preventing any frame where the empty SVG placeholder collapses.
   // Also drop any held blob URL when parking so a later unpark never points at a revoked blob.
@@ -241,59 +283,67 @@ const StripPage = memo(function StripPage({
   const setRef = useCallback(
     (element: HTMLImageElement | null) => {
       image.current = element
-      register(index, element)
+      register(src, element)
     },
-    [index, register],
+    [src, register],
   )
 
-  const retry = () => {
-    image.current?.removeAttribute('data-loaded')
+  const retry = useCallback(() => {
+    image.current?.removeAttribute('data-failed')
     setLoaded(null)
     setFailed(false)
     setAttempt((n) => n + 1)
-  }
+  }, [])
+  useEffect(() => {
+    if (!failed) return
+    return onConnectivityChange(() => {
+      if (getConnectivity() === 'online') retry()
+    })
+  }, [failed, retry])
 
   // A cut page's box is shorter than its image, so the strip, its end and the next-chapter meter end
   // at the cut. The image keeps its full size and URL, so positions stay shares of the real page.
   const [cutTo, setCutTo] = useState<number | null>(null)
+  const [above, setAbove] = useState(0)
   useLayoutEffect(() => {
     const element = image.current
-    if (!element || cut <= 0) {
+    if (!element || failed || (cut <= 0 && topCut <= 0)) {
       setCutTo(null)
+      setAbove(0)
       return
     }
     const measure = () => {
-      const full = element.getBoundingClientRect().height
-      // A page that failed to load has no height; its retry button is left alone.
-      setCutTo(full > 0 ? cutHeight(full, cut) : null)
+      const full = element.getBoundingClientRect().height / zoom
+      setCutTo(full > 0 ? cutHeight(full, cut + topCut) : null)
+      setAbove(Math.round(full * topCut))
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [cut])
+  }, [cut, topCut, zoom, failed])
 
   const alt = t`${label} - page ${pageNumber}`
   // Every page renders this same box, so a page that becomes or stops being the last one is never
-  // remounted. It lays nothing out (display: contents) unless the page is cut.
+  // remounted. It lays nothing out (display: contents) unless the page is cut or could not be loaded.
   return (
-    <div className="reader-strip-page" data-cut={cutTo != null ? true : undefined} style={cutTo != null ? { height: cutTo } : undefined}>
+    <div className="reader-strip-page" data-cut={cutTo != null ? true : undefined} data-failed={failed || undefined} style={cutTo != null ? { height: cutTo } : undefined}>
       <img
         ref={setRef}
         data-page={index}
         // `data-page` counts from the first page shown; this one is the chapter's own index.
         data-chapter-page={chapterPage}
         data-no-cover-fallback
-        src={parked ? EMPTY_IMG : url}
+        src={parked || failed ? EMPTY_IMG : url}
         alt={alt}
         // Stays painted under the enhanced page: Firefox snaps a canvas's edges on its own, worst
         // while scrolling, and a seam that opens between two pages then shows this page, not the background.
-        aria-hidden={enhance && covered ? true : undefined}
+        aria-hidden={(enhance && covered) || failed ? true : undefined}
         className={`reader-page ${FIT_CLASS[fit]}`}
         style={{
           ...(fit === 'original' && scale !== 100 && !shaped ? { zoom: scale / 100 } : undefined),
           ...(tone ? { filter: tone } : undefined),
-          ...(failed ? { display: 'none' } : undefined),
+          ...(above > 0 ? { marginTop: -above } : undefined),
           ...((parked || !loaded) && (measured ?? size)
             ? { aspectRatio: measured ? `${measured.w} / ${measured.h}` : `${size![0]} / ${size![1]}` }
             : undefined),
@@ -306,7 +356,7 @@ const StripPage = memo(function StripPage({
         decoding="async"
         draggable={false}
         onLoad={(event) => {
-          if (parked) return
+          if (parked || failed) return
           const el = event.currentTarget
           if (el.naturalWidth > 0 && el.naturalHeight > 0) {
             setMeasured((prev) =>
@@ -316,17 +366,22 @@ const StripPage = memo(function StripPage({
             )
           }
           setLoaded(el)
-          onSettled(index, el)
+          if (!wasDrawn(el)) fadeIn(el)
+          el.dataset.loaded = 'true'
+          onSettled(src, el)
         }}
         onError={(event) => {
-          if (parked) return
+          if (parked || failed) return
           // If an LRU-evicted held blob URL failed, fall back to the real page URL before failing.
           if (attempt === 0 && held) {
             setHeld(undefined)
             return
           }
           setFailed(true)
-          onSettled(index, event.currentTarget)
+          event.currentTarget.dataset.failed = 'true'
+          // It may have been drawn before it was let go far off the screen.
+          delete event.currentTarget.dataset.loaded
+          onSettled(src, event.currentTarget)
         }}
       />
       {enhance && loaded && !failed && (
@@ -347,14 +402,16 @@ const StripPage = memo(function StripPage({
         />
       )}
       {failed && (
-        <Stack align="center" gap="xs" py="xl">
-          <Text c="var(--ink-3)" size="sm">
-            <Trans>This page failed to load.</Trans>
-          </Text>
-          <Button variant="light" size="xs" onClick={retry}>
-            <Trans>Try again</Trans>
-          </Button>
-        </Stack>
+        <div className="reader-strip-failed">
+          <Stack align="center" gap="xs" py="xl">
+            <Text c="var(--ink-3)" size="sm">
+              <Trans>This page failed to load.</Trans>
+            </Text>
+            <Button variant="light" size="xs" onClick={retry}>
+              <Trans>Try again</Trans>
+            </Button>
+          </Stack>
+        </div>
       )}
     </div>
   )
@@ -366,6 +423,7 @@ const StripPage = memo(function StripPage({
  * handler so long chapters don't run layout maths on every frame.
  */
 export default memo(function ContinuousView({
+  chapterId = 0,
   urls,
   first = 0,
   page: chapterPage,
@@ -397,7 +455,20 @@ export default memo(function ContinuousView({
   lastCut = 0,
   zoom = 1,
   sizes = null,
+  firstCut = 0,
+  skipped = 0,
+  above = null,
+  below = null,
+  divider = null,
+  onEnter,
+  onEndShown,
+  onSeekOutside,
+  onDropAbove,
+  makeRoom = false,
+  onNoRoom,
 }: {
+  /** The present chapter. The strip can hold the one before or after it as well (`above`, `below`). */
+  chapterId?: number
   /** The pages shown: the chapter's from `first` on, past any credit pages left out. */
   urls: string[]
   /** The chapter index of `urls[0]`. Every page index this view takes or reports is the chapter's. */
@@ -447,9 +518,10 @@ export default memo(function ContinuousView({
   /**
    * The pages being enhanced, current first, then ahead, then behind. `beyond` is how many of the
    * next chapter's pages the window would reach past the last one. `server` is what the server is
-   * asked for: the same pages minus those behind that are off screen.
+   * asked for: the same pages minus those behind that are off screen. `joined` is the part of it in the
+   * chapter below.
    */
-  onEnhanceRange?: (pages: number[], beyond: number, server: number[]) => void
+  onEnhanceRange?: (pages: number[], beyond: number, server: number[], joined?: number[]) => void
   /** Receives where the strip is scrolled to, and lends it a way to scroll there. */
   tracker?: StripTracker
   adaptiveScroll?: boolean
@@ -460,13 +532,79 @@ export default memo(function ContinuousView({
   zoom?: number
   /** Each chapter page's [width, height] from the manifest, null where unknown; absent on an older manifest. */
   sizes?: readonly (PageSize | null)[] | null
+  /** The share of `urls[0]`, from its top, that is left out: the end of a recap or a banner fused into it. */
+  firstCut?: number
+  /** Pages the chapter shows ahead of `urls[0]` that the strip leaves out, which the progress still counts. */
+  skipped?: number
+  above?: StripPart | null
+  below?: StripPart | null
+  /** What stands below the present chapter's last page. With one, the strip runs on and never asks for a pull. */
+  divider?: ReactNode
+  /** The middle of the screen has come to a page of the other chapter. */
+  onEnter?: (chapterId: number, page: number, offset: number) => void
+  /** The end of the present chapter has been drawn, wherever the reader is, and its last page then. May be told again. */
+  onEndShown?: (chapterId: number, last: number) => void
+  /** A jump on the rail to a page of the present chapter that the strip leaves out. */
+  onSeekOutside?: (page: number) => void
+  /** Lets the chapter above go. Called inside `flushSync`, with the strip at rest. */
+  onDropAbove?: () => void
+  /** Another chapter waits for the room of the one above, so it goes as soon as it is off the screen. */
+  makeRoom?: boolean
+  /** The strip is at its end with the chapter above still on the screen, so there will be no room. */
+  onNoRoom?: () => void
 }) {
-  // Inside, pages count from the first one shown.
-  const page = chapterPage - first
-  const onPageChange = useCallback((index: number) => onChapterPageChange(first + index), [onChapterPageChange, first])
+  const present = useMemo<StripPart>(
+    () => ({ chapterId, label, urls, first, sizes, firstCut, lastCut, enhance, server, divider }),
+    [chapterId, label, urls, first, sizes, firstCut, lastCut, enhance, server, divider],
+  )
+  const parts = useMemo(() => [above, present, below].filter((part) => part !== null), [above, present, below])
+  // The same list until its pages change: another chapter becoming the present one is no change to it.
+  const flatRef = useRef<FlatStrip | null>(null)
+  const flat = useMemo(() => {
+    const next = flattenStrip(parts)
+    return flatRef.current && sameStrip(flatRef.current, next) ? flatRef.current : next
+  }, [parts])
+  flatRef.current = flat
+  const { srcs } = flat
+  const own = flat.parts[above ? 1 : 0]
+  const ownRef = useRef(own)
+  ownRef.current = own
+  const filled = srcs.length > 0
+  // Inside, pages count from the strip's first one.
+  const page = own.start + Math.max(0, Math.min(own.count - 1, chapterPage - first))
+  const chapterRef = useRef(chapterId)
+  chapterRef.current = chapterId
+  const onPageChangeRef = useRef(onChapterPageChange)
+  onPageChangeRef.current = onChapterPageChange
+  const onEnterRef = useRef(onEnter)
+  onEnterRef.current = onEnter
+  const onEndShownRef = useRef(onEndShown)
+  onEndShownRef.current = onEndShown
   const container = useRef<HTMLDivElement>(null)
+  const elements = useRef(new Map<string, HTMLImageElement>())
   const pages = useRef<(HTMLImageElement | null)[]>([])
-  const sentinel = useRef<HTMLDivElement>(null)
+  /** The line below each chapter's last page. */
+  const ends = useRef<HTMLElement[]>([])
+  useLayoutEffect(() => {
+    pages.current = flat.srcs.map((src) => elements.current.get(src) ?? null)
+    ends.current = [...(container.current?.querySelectorAll<HTMLElement>('.reader-strip-end') ?? [])]
+  }, [flat])
+  const runsOn = below !== null || (divider !== null && divider !== undefined)
+  const runsOnRef = useRef(runsOn)
+  runsOnRef.current = runsOn
+  /** A scroll position for a jump inside the present chapter, held to it while the strip holds more. */
+  const inChapter = useCallback((top: number) => {
+    const scroller = container.current?.parentElement
+    const { start, count } = ownRef.current
+    const at = flatRef.current?.parts.indexOf(ownRef.current) ?? -1
+    const element = pages.current[start]
+    const end = ends.current[at]
+    if (!scroller || !element || !end || count === 0 || (at === 0 && !runsOnRef.current)) return Math.max(0, top)
+    const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop
+    const from = at === 0 ? 0 : shownBox(element).top - origin
+    const to = runsOnRef.current ? end.getBoundingClientRect().bottom - origin : scroller.scrollHeight
+    return clampToChapter(top, from, to, scroller.clientHeight)
+  }, [])
   // Mirrors `pastEndProgress` state (0 to 1) without the render lag, so consecutive wheel/touch
   // events in the same frame accumulate correctly instead of each reading a stale 0.
   const progress = useRef(0)
@@ -498,49 +636,94 @@ export default memo(function ContinuousView({
   // one of those would re-scroll to wherever the user just scrolled from.
   const pageRef = useRef(page)
   pageRef.current = page
-  useStripGutters(adaptiveScroll, tracker, container, pages, pageRef, urls)
+  useStripGutters(adaptiveScroll, tracker, container, pages, pageRef, srcs)
 
   // Only the enhance range around the current page is enhanced; a page leaving it drops its canvas
   // and its cached result.
-  const enhanceOn = enhance !== 'off'
+  const enhanceOn = parts.some((part) => part.enhance !== 'off')
   const preset = presetFor(enhanceMethod, enhanceFallback)
   const engineState = useEnhanceEngine(enhanceOn && preset !== null)
   const engine = engineState.status === 'ready' ? engineState.engine : null
   useCompareKey(enhanceOn)
   const stretchedRef = useRef(onStretched)
   stretchedRef.current = onStretched
-  const [scope] = useState(() => new EnhanceScope(undefined, (wanted, plain) => stretchedRef.current?.(wanted, plain)))
-  useEffect(() => {
-    scope.attach(engine)
-    return () => scope.release()
-  }, [scope, engine, urls])
-  useEffect(() => () => scope.forgetPages(), [scope, urls])
-  const layout = `${fit}|${scale}|${zoom}|${pageWidth}`
-  const serverOn = server !== null
-  const pageEnhance = useMemo<PageEnhance | null>(
-    () =>
-      (engine || serverOn) && enhance !== 'off'
-        ? { mode: enhance, preset, engine, scope, layout }
-        : null,
-    [engine, serverOn, enhance, preset, scope, layout],
+  // One scope per chapter: what a page measured as is kept by its number. Only the present one reports.
+  const [scopes] = useState(() => new Map<number, EnhanceScope>())
+  const scopeOf = useCallback(
+    (id: number) => {
+      let scope = scopes.get(id)
+      if (!scope) {
+        scope = new EnhanceScope(undefined, (wanted, plain) => {
+          if (chapterRef.current === id) stretchedRef.current?.(wanted, plain)
+        })
+        scopes.set(id, scope)
+      }
+      return scope
+    },
+    [scopes],
   )
-  const [range, setRange] = useState<number[]>(NO_RANGE)
-  const [beyond, setBeyond] = useState(0)
-  const [serverRange, setServerRange] = useState<number[]>(NO_RANGE)
-  const inRange = useMemo(() => new Set(range), [range])
-  const isEager = (index: number) => index < 3 || Math.abs(index - page) <= 2 || inRange.has(index)
   useEffect(() => {
-    scope.retain(new Set(range.map((index) => urls[index])))
-  }, [scope, urls, range])
+    for (const [id, scope] of scopes) {
+      if (flat.parts.some((part) => part.chapterId === id)) {
+        scope.attach(engine)
+        continue
+      }
+      scope.forgetPages()
+      scope.release()
+      scopes.delete(id)
+    }
+  }, [scopes, engine, flat])
+  useEffect(
+    () => () => {
+      for (const scope of scopes.values()) scope.release()
+    },
+    [scopes, engine],
+  )
+  useEffect(
+    () => () => {
+      for (const scope of scopes.values()) scope.forgetPages()
+    },
+    [scopes],
+  )
+  const reported = useRef(chapterId)
+  useEffect(() => {
+    if (reported.current === chapterId) return
+    reported.current = chapterId
+    scopes.get(chapterId)?.report()
+  }, [scopes, chapterId])
+  const layout = `${fit}|${scale}|${zoom}|${pageWidth}`
+  // The same object for a chapter until something in it changes, whichever chapter is the present one.
+  const enhances = useRef(new Map<number, PageEnhance>())
+  const enhanceOf = (part: StripPart): PageEnhance | null => {
+    if (part.enhance === 'off' || !(engine || part.server)) return null
+    const known = enhances.current.get(part.chapterId)
+    if (known && known.mode === part.enhance && known.preset === preset && known.engine === engine && known.layout === layout) return known
+    const next: PageEnhance = { mode: part.enhance, preset, engine, scope: scopeOf(part.chapterId), layout }
+    enhances.current.set(part.chapterId, next)
+    return next
+  }
+  // By URL, so the pages in it stay the same ones when the chapter above goes.
+  const [range, setRange] = useState<string[]>(NO_SRCS)
+  const [beyond, setBeyond] = useState(0)
+  const [serverRange, setServerRange] = useState<string[]>(NO_SRCS)
+  const inRange = useMemo(() => new Set(range), [range])
+  useEffect(() => {
+    for (const scope of scopes.values()) scope.retain(inRange)
+  }, [scopes, inRange])
   const rangeRef = useRef(onEnhanceRange)
   rangeRef.current = onEnhanceRange
+  const nextId = below?.chapterId ?? null
   useEffect(() => {
-    const toChapter = (list: number[]) => (first === 0 ? list : list.map((index) => first + index))
-    rangeRef.current?.(toChapter(range), beyond, toChapter(serverRange))
-  }, [range, beyond, serverRange, first])
-
-  // Set by the sentinel effect below; image load handlers re-run it once a page settles.
-  const reportEnd = useRef<() => void>(() => {})
+    const of = (list: string[], id: number | null) =>
+      list.flatMap((src) => {
+        const at = flat.index.get(src)
+        const owner = at === undefined ? null : flat.owners[at]
+        return owner && owner.chapterId === id ? [owner.page] : []
+      })
+    const own = [of(range, chapterId), beyond, of(serverRange, chapterId)] as const
+    if (nextId === null) rangeRef.current?.(...own)
+    else rangeRef.current?.(...own, of(serverRange, nextId))
+  }, [flat, range, beyond, serverRange, chapterId, nextId])
 
   // Unloaded pages take the median shape of the pages loaded so far, so the strip is close to its
   // real length long before most pages arrive: the scrollbar says where you are and dragging it
@@ -548,33 +731,33 @@ export default memo(function ContinuousView({
   // the first page the estimate is usually exact. Until then the CSS placeholder holds the room.
   // Fit height and 1:1 also draw every page at the median width, so a chapter whose slices come in
   // several widths still reads as one column; a chapter of one page size looks as it did.
-  const samples = useRef<{ widths: number[]; aspects: number[]; seen: Set<number> }>({
-    widths: [],
-    aspects: [],
-    seen: new Set(),
-  })
-  const [measuredShape, setShape] = useState<PageShape | null>(null)
+  const samples = useRef(new Map<number, { widths: number[]; aspects: number[]; seen: Set<string> }>())
+  const [measuredShapes, setShapes] = useState<ReadonlyMap<number, PageShape>>(() => new Map())
   // With the manifest's sizes every page's box is exact before anything loads, so loads never move it.
-  const knownShape = useMemo(() => shapeOfSizes(sizes, first, urls.length), [sizes, first, urls.length])
-  const shape = knownShape ?? measuredShape
+  const shapes = useMemo(
+    () => parts.map((part) => shapeOfSizes(part.sizes, part.first, part.urls.length) ?? measuredShapes.get(part.chapterId) ?? null),
+    [parts, measuredShapes],
+  )
+  const shape = shapes[parts.indexOf(present)]
   const pageWidthRef = useRef(onPageWidth)
   pageWidthRef.current = onPageWidth
   // 1:1 and Fit height draw at the series' page width, so a chapter at another resolution matches the rest.
-  const drawnWidth = shape ? (pageWidth ?? shape.width) : 0
+  const widthOf = (of: PageShape | null) => (of ? (pageWidth ?? of.width) : 0)
+  const drawnWidth = widthOf(shape)
 
   // Measured again whenever a page or the layout moves the strip; pages not loaded yet are counted
   // at their placeholder size, which borrows the loaded pages' shape.
   useEffect(() => {
     if (!enhanceOn) {
-      setRange(NO_RANGE)
+      setRange(NO_SRCS)
       setBeyond(0)
-      setServerRange(NO_RANGE)
+      setServerRange(NO_SRCS)
       return
     }
     const update = () => {
-      const next = enhanceRange(pages.current, Math.min(page, urls.length - 1), urls.length)
-      const same = (previous: number[], pages: number[]) =>
-        previous.length === pages.length && previous.every((index, at) => index === pages[at]) ? previous : pages
+      const next = enhanceRange(pages.current, page, srcs.length)
+      const same = (previous: string[], pages: number[]) =>
+        previous.length === pages.length && previous.every((src, at) => src === srcs[pages[at]]) ? previous : pages.map((index) => srcs[index])
       setRange((previous) => same(previous, next.range))
       setServerRange((previous) => same(previous, next.server))
       setBeyond(next.beyond)
@@ -582,16 +765,24 @@ export default memo(function ContinuousView({
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [enhanceOn, urls, page, shape, fit, scale, gap, zoom, pageWidth])
+  }, [enhanceOn, srcs, page, shape, fit, scale, gap, zoom, pageWidth])
 
   useEffect(() => {
     leaving.current = false
     setOpening(false)
     setPulling(false)
     setMeter(0)
-    samples.current = { widths: [], aspects: [], seen: new Set() }
-    setShape(null)
+    // Other pages under the same chapter are measured anew; fewer or more of the same ones are not.
+    const known = samples.current.get(chapterRef.current)
+    if (known && known.seen.size > 0 && !urls.some((src) => known.seen.has(src))) {
+      samples.current.delete(chapterRef.current)
+      setShapes((previous) => new Map([...previous].filter(([id]) => id !== chapterRef.current)))
+    }
   }, [urls, setMeter])
+  useEffect(() => {
+    const known = samples.current.get(chapterId)
+    if (known && known.widths.length > 0) pageWidthRef.current?.(median(known.widths), known.widths.length)
+  }, [chapterId])
 
   useEffect(() => {
     if (!opening) return
@@ -608,11 +799,11 @@ export default memo(function ContinuousView({
   // seek target changes). Without this, a resume straight after a hard refresh (no browser image
   // cache, nothing pre-loaded from the same-session scroll-through) lands on the target element's
   // pre-layout offset, then the page silently drifts as still-lazy images above it finish loading.
-  const settling = useRef<Set<number>>(new Set())
+  const settling = useRef<Set<string>>(new Set())
   // The page the last seek asked for. Held separately from `pageRef`, which the band tracker
   // rewrites as the strip reflows: re-scrolling to *that* would chase the drift instead of
   // correcting it, landing on (and then saving) whatever page the shift happened to expose.
-  const seekTarget = useRef(0)
+  const seekTarget = useRef('')
   const seekShare = useRef(0)
   const seekAnimated = useRef(false)
   const seekShareRef = useRef(seekOffset)
@@ -620,43 +811,73 @@ export default memo(function ContinuousView({
   const seekSmoothRef = useRef(seekSmooth)
   seekSmoothRef.current = seekSmooth
 
+  // What the last scroll left at the top of the screen. A new fit, width or gap, a turned phone and full
+  // screen all resize the pages above it, and the browser keeps the pixel offset, not the place.
+  const held = useRef<{ anchor: StripAnchor; top: number } | null>(null)
+  const heldSize = useRef('')
+  /** The anchor at a scroll position, and where its page is now: by URL, as the chapter above can go. */
+  const anchorAt = useCallback((scroller: HTMLElement, y: number): StripAnchor | null => {
+    const anchor = anchorStripAt(scroller, pages.current, pageRef.current, pages.current.length, y)
+    return anchor && { ...anchor, src: flatRef.current?.srcs[anchor.page] }
+  }, [])
+  const placed = useCallback((anchor: StripAnchor): StripAnchor | null => {
+    const page = anchor.src === undefined ? undefined : flatRef.current?.index.get(anchor.src)
+    return page === undefined ? null : { ...anchor, page }
+  }, [])
+  const holdHere = useCallback((scroller: HTMLElement) => {
+    const { scrollTop } = scroller
+    const anchor = anchorAt(scroller, scrollTop)
+    held.current = anchor ? { anchor, top: scrollTop } : null
+  }, [anchorAt])
+
   const scrollToSeek = useCallback((smooth: boolean) => {
-    const element = pages.current[seekTarget.current]
+    const element = elements.current.get(seekTarget.current)
     if (!element) return
     const scroller = container.current?.parentElement
     if (isAdaptiveDebugEnabled()) {
       adaptiveDebug.recordEvent('scrollToSeek', {
-        targetPage: seekTarget.current,
+        targetPage: flatRef.current?.index.get(seekTarget.current) ?? -1,
         share: seekShare.current,
         smooth,
         settlingCount: settling.current.size,
         scrollTopBefore: scroller ? Math.round(scroller.scrollTop * 10) / 10 : null,
       })
     }
-    if (seekShare.current <= 0 || !scroller) {
+    const alone = flatRef.current?.parts.length === 1 && !runsOnRef.current && !element.parentElement?.dataset.cut
+    if (!scroller || (seekShare.current <= 0 && alone)) {
       element.scrollIntoView(smooth ? { block: 'start', behavior: scrollBehavior() } : { block: 'start' })
+      if (!smooth && scroller) holdHere(scroller)
       return
     }
     const box = element.getBoundingClientRect()
-    const top = box.top - scroller.getBoundingClientRect().top + scroller.scrollTop + box.height * seekShare.current
+    const line = Math.max(box.top + box.height * seekShare.current, shownBox(element).top)
+    const top = inChapter(line - scroller.getBoundingClientRect().top + scroller.scrollTop)
     scroller.scrollTo(smooth ? { top, behavior: scrollBehavior() } : { top })
-  }, [])
+    // The scroll event comes a frame later, and a resize before it would put back the place before the seek.
+    if (!smooth) holdHere(scroller)
+  }, [holdHere, inChapter])
 
   // Scrolls to the target page on every explicit seek, the initial resume included, since that's
-  // just the first seek the parent issues once the manifest's saved position lands.
+  // just the first seek the parent issues once the manifest's saved position lands. Another chapter
+  // becoming the present one is no seek, and pages that come or go move nothing once a seek has settled.
+  const sought = useRef(0)
   useEffect(() => {
     if (seekVersion === 0 || urls.length === 0) return
+    const again = sought.current === seekVersion
+    sought.current = seekVersion
+    if (again) {
+      if (settling.current.size > 0) scrollToSeek(false)
+      return
+    }
     const target = pageRef.current
-    seekTarget.current = target
+    seekTarget.current = flatRef.current?.srcs[target] ?? ''
     seekShare.current = seekShareRef.current
     seekAnimated.current = seekSmoothRef.current
     scrollToSeek(seekAnimated.current)
     // A landing partway down the target also moves with the target's own height.
     const last = seekShare.current > 0 ? target + 1 : target
     settling.current = new Set(
-      Array.from({ length: last }, (_, index) => index).filter(
-        (index) => !pages.current[index]?.complete,
-      ),
+      (flatRef.current?.srcs ?? []).slice(0, last).filter((src) => unsettled(elements.current.get(src))),
     )
   }, [seekVersion, urls, scrollToSeek])
 
@@ -666,55 +887,149 @@ export default memo(function ContinuousView({
     if (settling.current.size > 0) scrollToSeek(seekAnimated.current)
   }, [shape, scrollToSeek])
 
-  const onPageSettled = useCallback((index: number, element: HTMLImageElement) => {
-    element.dataset.loaded = 'true'
-    if (element.naturalWidth > 0 && element.naturalHeight > 0 && !samples.current.seen.has(index)) {
-      samples.current.seen.add(index)
-      const { widths, aspects } = samples.current
+  const endOf = useCallback(
+    (part: FlatPart) =>
+      endOfPart(part, (index) => wasDrawn(pages.current[index]), (index) => hasFailed(pages.current[index]), getConnectivity() === 'offline'),
+    [],
+  )
+  /** Tells the reader which page is current. With `endOnly`, only once a chapter's end is on the screen. */
+  const inBand = useRef(new Set<Element>())
+  /** The chapter entered at the strip's bottom, and where its end was then, from the bottom of the screen. */
+  const enteredAtEnd = useRef<{ chapterId: number; end: number } | null>(null)
+  const report = useCallback((endOnly = false) => {
+    const scroller = container.current?.parentElement
+    const strip = flatRef.current
+    if (!scroller || !strip || strip.srcs.length === 0) return
+    const own = ownRef.current
+    if (endOf(own) === 'shown') onEndShownRef.current?.(chapterRef.current, strip.owners[own.start + own.count - 1].page)
+    const view = scroller.getBoundingClientRect()
+    // Until the images around the viewport have settled the strip is collapsed and an end sits in view
+    // at the top, so it only counts once nothing that could still move it is waiting for its size. Lazy
+    // pages that were skipped over stay unrequested, so only images at or below the viewport top count.
+    const endSeen = (at: number, as: StripEnd = 'shown') => {
+      const line = ends.current[at]?.getBoundingClientRect()
+      if (!line || line.bottom <= view.top || line.top >= view.bottom + BOTTOM_EPSILON) return false
+      const { start, count } = strip.parts[at]
+      if (endOf(strip.parts[at]) !== as) return false
+      return !pages.current
+        .slice(0, start + count)
+        .some((element) => element && unsettled(element) && element.getBoundingClientRect().bottom >= view.top)
+    }
+    let top: number | null = null
+    // The topmost of the whole set, rather than whichever the observer named last. While images are
+    // still loading they have no height yet, so several stack inside the band at once. A page that never
+    // showed is not the one being read, however far down the strip it is.
+    let lost: number | null = null
+    for (const element of inBand.current) {
+      const index = pages.current.indexOf(element as HTMLImageElement)
+      if (index < 0) continue
+      if (wasDrawn(element as HTMLImageElement)) {
+        if (top === null || index < top) top = index
+      } else if (hasFailed(element as HTMLImageElement) && strip.owners[index].chapterId !== chapterRef.current) {
+        if (lost === null || index < lost) lost = index
+      }
+    }
+    // Entered at the bottom, a chapter stays the present one while the one above it still fills the middle, also
+    // once the strip has grown below it. Scrolling up is how to get back.
+    const endBelow = (id: number) =>
+      (ends.current[strip.parts.findIndex((part) => part.chapterId === id)]?.getBoundingClientRect().bottom ?? Infinity) - view.bottom
+    const stay = enteredAtEnd.current
+    if (stay && endBelow(stay.chapterId) > stay.end + BOTTOM_EPSILON) enteredAtEnd.current = null
+    else if (stay?.chapterId === chapterRef.current && (top ?? lost ?? own.start) < own.start) return
+    const atBottom =
+      strip.parts.length > 1 &&
+      scroller.scrollTop > 0 &&
+      scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < BOTTOM_EPSILON
+    // Another chapter is entered by a page that could not be loaded too, at its start: with none that can, the
+    // reader would stand in a chapter that is not the present one, and no way on would work. One too short for
+    // the middle of the screen is entered at the strip's bottom.
+    const lowest = strip.parts.length - 1
+    const stranded =
+      atBottom && settling.current.size === 0 && strip.parts[lowest].chapterId !== chapterRef.current && endSeen(lowest, 'lost')
+    if (stranded) lost = strip.parts[lowest].start
+    const blind = lost !== null && (stranded || top === null)
+    if (blind) top = strip.parts.find((part) => part.chapterId === strip.owners[lost!].chapterId)!.start
+    const now = currentStripPage(strip.parts, top, chapterRef.current, endSeen, atBottom)
+    if (!now || (endOnly && !now.end && !stranded)) return
+    const owner = strip.owners[now.index]
+    if (owner.chapterId === chapterRef.current) {
+      onPageChangeRef.current(owner.page)
+      return
+    }
+    // At the strip's bottom nothing more will scroll, so a last page that comes late has to open its chapter itself.
+    if (endOnly && !(atBottom && settling.current.size === 0)) return
+    const element = pages.current[now.index]
+    const box = element?.getBoundingClientRect()
+    const line = element ? Math.max(view.top, shownBox(element).top) : 0
+    enteredAtEnd.current = atBottom ? { chapterId: owner.chapterId, end: endBelow(owner.chapterId) } : null
+    onEnterRef.current?.(
+      owner.chapterId,
+      owner.page,
+      !blind && box && box.height > view.height ? Math.min(1, Math.max(0, (line - box.top) / box.height)) : 0,
+    )
+  }, [endOf])
+
+  const onPageSettled = useCallback((src: string, element: HTMLImageElement) => {
+    const at = flatRef.current?.index.get(src)
+    const owner = at === undefined ? undefined : flatRef.current?.owners[at].chapterId
+    let known = owner === undefined ? undefined : samples.current.get(owner)
+    if (owner !== undefined && !known) samples.current.set(owner, (known = { widths: [], aspects: [], seen: new Set() }))
+    if (owner !== undefined && known && element.naturalWidth > 0 && element.naturalHeight > 0 && !known.seen.has(src)) {
+      known.seen.add(src)
+      const { widths, aspects } = known
       widths.push(element.naturalWidth)
       aspects.push(element.naturalHeight / element.naturalWidth)
       const next = { width: median(widths), aspect: median(aspects) }
       // Only a real change re-renders: each load of a same-sized page leaves the medians alone.
-      setShape((prev) => {
-        if (prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005) return prev
+      setShapes((all) => {
+        const prev = all.get(owner)
+        if (prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005) return all
         if (isAdaptiveDebugEnabled()) {
           adaptiveDebug.recordEvent('shape-changed', {
-            page: index,
+            page: at,
             samples: widths.length,
             prev: prev ? { width: prev.width, aspect: Math.round(prev.aspect * 1000) / 1000 } : null,
             next: { width: next.width, aspect: Math.round(next.aspect * 1000) / 1000 },
           })
         }
-        return next
+        return new Map(all).set(owner, next)
       })
-      pageWidthRef.current?.(next.width, widths.length)
+      if (owner === chapterRef.current) pageWidthRef.current?.(next.width, widths.length)
     }
-    reportEnd.current()
-    if (!settling.current.delete(index)) return
-    scrollToSeek(seekAnimated.current)
-  }, [scrollToSeek])
+    const sought = settling.current.delete(src)
+    // Scrolled to before it was there, it becomes the current page now. Not while a jump still looks for its place.
+    report(!(inBand.current.has(element) && settling.current.size === 0))
+    if (sought) scrollToSeek(seekAnimated.current)
+  }, [scrollToSeek, report])
 
-  const registerPage = useCallback((index: number, element: HTMLImageElement | null) => {
-    pages.current[index] = element
+  const registerPage = useCallback((src: string, element: HTMLImageElement | null) => {
+    if (element) elements.current.set(src, element)
+    else elements.current.delete(src)
   }, [])
 
+  // Pages that have gone from the strip are waited for no longer, and what was measured of them goes too.
   useEffect(() => {
-    if (urls.length === 0) return
+    for (const src of settling.current) if (!flat.index.has(src)) settling.current.delete(src)
+    const gone = [...samples.current.keys()].filter((id) => !flat.parts.some((part) => part.chapterId === id))
+    if (gone.length === 0) return
+    for (const id of gone) {
+      samples.current.delete(id)
+      enhances.current.delete(id)
+    }
+    setShapes((previous) => new Map([...previous].filter(([id]) => !gone.includes(id))))
+  }, [flat])
 
-    // Track the whole intersecting set and take the topmost, rather than whichever entry the
-    // callback happened to see last. While images are still loading they have no height yet, so
-    // several stack inside the band at once and "last wins" reports a page further down than the
-    // one actually on screen.
-    const intersecting = new Set<number>()
+  useEffect(() => {
+    if (!filled) return
+    const band = inBand.current
+    band.clear()
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const index = Number((entry.target as HTMLElement).dataset.page)
-          if (!Number.isFinite(index)) continue
-          if (entry.isIntersecting) intersecting.add(index)
-          else intersecting.delete(index)
+          if (entry.isIntersecting) band.add(entry.target)
+          else band.delete(entry.target)
         }
-        if (intersecting.size > 0) onPageChange(Math.min(...intersecting))
+        if (band.size > 0 || flatRef.current!.parts.length > 1) report()
       },
       // A thin band across the middle of the VIEWPORT. Not the content element: that isn't the
       // scroller (`.reader-surface` is), so a percentage rootMargin against it would carve a band
@@ -726,66 +1041,105 @@ export default memo(function ContinuousView({
       if (element) observer.observe(element)
     }
     return () => observer.disconnect()
-  }, [urls, onPageChange])
+  }, [flat, filled, report])
 
   // The band tracker above answers "what's in the middle of the screen", which a short last page
   // (e.g. a small end-of-chapter credit image) can fail to ever reach: it never crosses the
   // center band, so the count sticks on the previous, taller page even once the strip is fully
-  // scrolled. A 1px sentinel right after the last page catches that: it enters the viewport only
-  // once the strip is scrolled essentially to its end, at which point the last page is current
-  // regardless of the band. Until the images around the viewport have settled the strip is
-  // collapsed and the sentinel sits in view at the top, so it only counts once nothing that could
-  // still move it is waiting for its size. Lazy pages that were skipped over stay unrequested, so
-  // only images at or below the viewport top are waited on.
-  // Tracks whether the bottom sentinel is within 600px of the scroller viewport so wheel and touch
+  // scrolled. A 1px line right after each chapter's last page catches that (`currentStripPage`).
+  // Tracks whether the bottom one is within 600px of the scroller viewport so wheel and touch
   // listeners mid-chapter never force a synchronous `scrollHeight` layout read.
   const nearEndRef = useRef(false)
   const nearEndObservedRef = useRef(false)
   useEffect(() => {
-    if (urls.length === 0 || !sentinel.current) return
-    const target = sentinel.current
+    const target = ends.current.at(-1)
+    if (!filled || !target) return
     const scroller = container.current?.parentElement ?? null
-    reportEnd.current = () => {
-      const host = container.current?.parentElement
-      if (!host) return
-      const view = host.getBoundingClientRect()
-      const end = target.getBoundingClientRect()
-      if (end.bottom <= view.top || end.top >= view.bottom) return
-      const pending = pages.current
-        .slice(0, urls.length)
-        .some((element) => element && !element.complete && element.getBoundingClientRect().bottom >= view.top)
-      if (!pending) onPageChange(urls.length - 1)
-    }
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.target === target) {
-            nearEndObservedRef.current = true
-            nearEndRef.current = entry.isIntersecting
-          }
+          nearEndObservedRef.current = true
+          nearEndRef.current = entry.isIntersecting
         }
-        reportEnd.current()
+        report(true)
       },
       { root: scroller, rootMargin: '0px 0px 600px 0px', threshold: 0 },
     )
     observer.observe(target)
+    // The margin above makes the first observer fire while the end is still below the screen, and
+    // then not again when it scrolls into view, so an end coming into view has its own.
+    const endObserver = new IntersectionObserver(() => report(), { root: scroller, threshold: 0 })
+    for (const end of ends.current) endObserver.observe(end)
     return () => {
       observer.disconnect()
+      endObserver.disconnect()
       nearEndObservedRef.current = false
       nearEndRef.current = false
-      reportEnd.current = () => {}
     }
-  }, [urls, onPageChange])
+  }, [flat, filled, report])
+  // The change of chapter takes a draw, and the reader may have scrolled on in the meantime.
+  useEffect(() => report(), [report, chapterId])
 
+  const keepPlace = useCallback(() => {
+    const scroller = container.current?.parentElement
+    if (!scroller) return
+    heldSize.current = `${scroller.clientWidth}x${scroller.clientHeight}`
+    if (settling.current.size > 0) {
+      scrollToSeek(false)
+      return
+    }
+    const anchor = held.current && placed(held.current.anchor)
+    if (!held.current || !anchor) return
+    const top = stripAnchorTop(scroller, pages.current, anchor)
+    if (top === null || Math.abs(top - scroller.scrollTop) <= 1) return
+    held.current.top = top
+    scroller.scrollTo({ top, behavior: 'instant' })
+  }, [placed, scrollToSeek])
+  useEffect(() => {
+    const scroller = container.current?.parentElement
+    if (!scroller || !filled) return
+    const hold = () => {
+      // A shorter strip pulls the offset back to its new end. That is not the reader scrolling: the resize
+      // that did it is about to put the held place back.
+      if (held.current && heldSize.current !== `${scroller.clientWidth}x${scroller.clientHeight}`) return
+      holdHere(scroller)
+    }
+    scroller.addEventListener('scroll', hold, { passive: true })
+    const resized = new ResizeObserver(keepPlace)
+    resized.observe(scroller)
+    return () => {
+      scroller.removeEventListener('scroll', hold)
+      resized.disconnect()
+    }
+  }, [filled, keepPlace, holdHere])
+  useLayoutEffect(keepPlace, [keepPlace, fit, scale, maxWidth, gap, drawnWidth])
+
+  const countedFrom = useRef({ first, skipped })
+  countedFrom.current = { first, skipped }
+  const seekOutside = useRef(onSeekOutside)
+  seekOutside.current = onSeekOutside
+  const measureNow = useCallback(() => {
+    const scroller = container.current?.parentElement
+    const { start, count } = ownRef.current
+    if (!tracker || !scroller || count === 0) return
+    const { first, skipped } = countedFrom.current
+    const place = measureStrip(scroller, pages.current.slice(start, start + count), pageRef.current - start, count, !runsOnRef.current)
+    tracker.set(
+      place && {
+        ...place,
+        page: first + place.page,
+        progress: skipped > 0 ? (skipped + place.progress * count) / (skipped + count) : place.progress,
+      },
+    )
+  }, [tracker])
   const remeasure = useRef<() => void>(() => {})
   useEffect(() => {
     const scroller = container.current?.parentElement
-    if (!tracker || !scroller || urls.length === 0) return
+    if (!tracker || !scroller || !filled) return
     let frame = 0
     const measure = () => {
       frame = 0
-      const place = measureStrip(scroller, pages.current, Math.min(pageRef.current, urls.length - 1), urls.length)
-      tracker.set(place && first > 0 ? { ...place, page: first + place.page } : place)
+      measureNow()
     }
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(measure)
@@ -794,11 +1148,26 @@ export default memo(function ContinuousView({
       onRailSeek?.()
       // A drag on the rail is the reader scrolling by hand: the resume landing is history.
       settling.current.clear()
-      seekStrip(scroller, pages.current, urls.length, progress)
+      const { start, count } = ownRef.current
+      const { first, skipped } = countedFrom.current
+      const at = progress * (skipped + count) - skipped
+      if (at < 0) seekOutside.current?.(first + Math.floor(at))
+      else seekStrip(scroller, pages.current.slice(start, start + count), count, at / count, inChapter)
     }
     tracker.abandonSeek = () => settling.current.clear()
-    tracker.anchorAt = (y) => anchorStripAt(scroller, pages.current, pageRef.current, urls.length, y)
-    tracker.resolveAnchor = (anchor) => resolveStripAnchor(scroller, pages.current, anchor)
+    tracker.anchorAt = (y) => anchorAt(scroller, y)
+    tracker.resolveAnchor = (anchor) => {
+      const now = placed(anchor)
+      return now && resolveStripAnchor(scroller, pages.current, now)
+    }
+    tracker.end = () => endOf(ownRef.current)
+    tracker.pendingEnd = () => {
+      const at = flatRef.current?.parts.findIndex((part) => part.chapterId === chapterRef.current) ?? -1
+      const line = ends.current[at]
+      return line && endOf(ownRef.current) === 'loading'
+        ? scroller.scrollTop + line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom
+        : null
+    }
     remeasure.current = schedule
     schedule()
     scroller.addEventListener('scroll', schedule, { passive: true })
@@ -812,21 +1181,33 @@ export default memo(function ContinuousView({
       tracker.abandonSeek = null
       tracker.anchorAt = null
       tracker.resolveAnchor = null
+      tracker.end = null
+      tracker.pendingEnd = null
       tracker.set(null)
     }
-  }, [tracker, urls, first, onRailSeek])
+  }, [tracker, filled, onRailSeek, measureNow, inChapter, anchorAt, placed, endOf])
+  // At once for another chapter: a write that asks where the strip is must not be told a place in the last one.
+  const measuredFor = useRef(chapterId)
+  useLayoutEffect(() => {
+    if (measuredFor.current === chapterId) return
+    measuredFor.current = chapterId
+    measureNow()
+  }, [chapterId, measureNow])
   // The band tracker moves the page a moment after the scroll that moved it.
-  useEffect(() => remeasure.current(), [page])
+  useEffect(() => remeasure.current(), [page, flat, skipped])
 
   // The bottom-of-strip "scroll for next chapter" meter. `.reader-surface` clamps scrollTop at
   // the true max (there's no native overscroll to detect), so instead this reads wheel deltas and
   // finger positions directly and only counts them while already at the bottom, the same way
   // Kavita's reader does it.
   useEffect(() => {
-    if (urls.length === 0) return
+    if (!filled) return
     const scroller = container.current?.parentElement
     if (!scroller) return
 
+    // Another chapter, or word of one, stands below, so there is no end to pull past. Two chapters that
+    // fit on one screen have nothing to scroll, which leaves the pull.
+    const goesOn = () => runsOnRef.current && scroller.scrollHeight - scroller.clientHeight > BOTTOM_EPSILON
     const fromBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
     let lastCheckedScrollTop = scroller.scrollTop
     const atBottom = () => {
@@ -846,11 +1227,11 @@ export default memo(function ContinuousView({
     // Pages skipped above the viewport do not count: scroll anchoring keeps them from moving it.
     const settled = () => {
       const top = scroller.getBoundingClientRect().top
-      for (let index = urls.length - 1; index >= 0; index--) {
+      for (let index = pages.current.length - 1; index >= 0; index--) {
         const element = pages.current[index]
         if (!element) continue
         if (element.getBoundingClientRect().bottom < top) return true
-        if (!element.complete) return false
+        if (unsettled(element)) return false
       }
       return true
     }
@@ -878,6 +1259,10 @@ export default memo(function ContinuousView({
     // `delta` is in pixels, `distance` how many of them this input needs for a full meter.
     const advance = (delta: number, distance: number) => {
       clearTimeout(idle)
+      if (goesOn()) {
+        if (progress.current !== 0) decay()
+        return
+      }
       if (delta > 0 && (!atBottom() ? grewUnder() : !settled())) {
         idle = setTimeout(decay, PAST_END_IDLE_MS)
         return
@@ -910,7 +1295,7 @@ export default memo(function ContinuousView({
     // chapter unasked. Here the meter follows how far the finger is from where the strip hit the
     // bottom, so a late event still shows the true pull, and only letting go with it full moves on.
     let touching = false
-    let touchEndedAt = 0
+    let touchEndedAt = -Infinity
     let touchSeenAt = 0
     // A second finger turns the gesture into a pinch, which must never fill the meter.
     let multiTouch = false
@@ -945,7 +1330,7 @@ export default memo(function ContinuousView({
       clearTimeout(idle)
       multiTouch = event.touches.length > 1
       const y = event.touches[0]?.clientY
-      pullFrom = y != null && !multiTouch && atBottom() && settled() ? y : null
+      pullFrom = y != null && !multiTouch && !goesOn() && atBottom() && settled() ? y : null
       if (multiTouch && progress.current !== 0) decay()
       if (pullFrom !== null && !isPulling) {
         isPulling = true
@@ -963,9 +1348,9 @@ export default memo(function ContinuousView({
       }
       const y = event.touches[0]?.clientY
       if (y == null) return
-      if (!atBottom() || !settled()) {
+      if (goesOn() || !atBottom() || !settled()) {
         pullFrom = null
-        if (progress.current !== 0 && !(atBottom() || grewUnder())) decay()
+        if (progress.current !== 0 && (goesOn() || !(atBottom() || grewUnder()))) decay()
         return
       }
       // Picks up a fill held while the strip grew from where it was.
@@ -1031,16 +1416,131 @@ export default memo(function ContinuousView({
       window.removeEventListener('blur', onLostFocus)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [urls, setMeter])
+  }, [filled, setMeter])
+
+  // The chapter above goes while nothing moves the strip: Safari undoes a scroll position written under
+  // a finger or into momentum. Its height comes off the scroll position in the same frame, so the page
+  // on the screen does not move.
+  const dropRef = useRef(onDropAbove)
+  dropRef.current = onDropAbove
+  const noRoomRef = useRef(onNoRoom)
+  noRoomRef.current = onNoRoom
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const hasAbove = above !== null
+  useEffect(() => {
+    const strip = container.current
+    const scroller = strip?.parentElement
+    if (!hasAbove || !strip || !scroller) return
+    let movedAt = performance.now()
+    let pressedAt = -Infinity
+    let touching = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const top = () => {
+      const element = pages.current[ownRef.current.start]
+      return element ? shownBox(element).top : null
+    }
+
+    const drop = () => {
+      const from = top()
+      if (from === null) return
+      const above = from - strip.getBoundingClientRect().top
+      // Whole device pixels are all a browser scrolls by; what is left stays as room above the strip.
+      const ratio = window.devicePixelRatio || 1
+      const shift = (Math.floor(above * ratio + 0.001) - 1) / ratio
+      const at = scroller.scrollTop
+      // The browser's own scroll anchoring would make the same correction a second time.
+      scroller.style.overflowAnchor = 'none'
+      flushSync(() => dropRef.current?.())
+      if (flatRef.current?.parts[0].chapterId === chapterRef.current) {
+        const room = (px: number) => (strip.style.paddingTop = `${Math.max(0, px) / zoomRef.current}px`)
+        room(above - shift)
+        markProgrammaticScroll()
+        scroller.scrollTop = at - shift
+        // The browser rounds the position it is given to its own grid, which the room makes up for.
+        room(above - shift - ((top() ?? from) - from))
+        scroller.dispatchEvent(new CustomEvent(STRIP_SHIFT, { detail: shift }))
+        holdHere(scroller)
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => scroller.style.removeProperty('overflow-anchor')))
+    }
+
+    const check = () => {
+      timer = undefined
+      const from = top()
+      if (from === null) return
+      const into = scroller.getBoundingClientRect().top - from
+      const wanted = into >= scroller.clientHeight * DROP_SCREENS || (makeRoom && into >= 0)
+      if (!wanted && !makeRoom) return
+      const now = performance.now()
+      if (touching || settling.current.size > 0 || now - movedAt < REST_MS || now - pressedAt < PRESS_STALE_MS) {
+        timer = setTimeout(check, REST_MS)
+        return
+      }
+      if (wanted) drop()
+      else if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < BOTTOM_EPSILON) noRoomRef.current?.()
+    }
+    const schedule = () => {
+      timer ??= setTimeout(check, REST_MS)
+    }
+    const onScroll = (event: Event) => {
+      if (!isProgrammaticScroll(event)) movedAt = performance.now()
+      schedule()
+    }
+    const onWheel = (event: WheelEvent) => {
+      // At the strip's end a wheel moves nothing, and the reader who keeps turning it waits for what comes below.
+      if (event.deltaY <= 0 || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >= BOTTOM_EPSILON) movedAt = performance.now()
+    }
+    const onTouch = (event: TouchEvent) => {
+      touching = event.touches.length > 0
+      movedAt = performance.now()
+    }
+    const onPress = (event: PointerEvent) => {
+      if (event.type === 'pointerdown' || event.buttons > 0) pressedAt = performance.now()
+    }
+    const onRelease = () => {
+      pressedAt = -Infinity
+    }
+    // The end of a touch or a press never arrives when the page loses focus in the middle of it.
+    const onLostFocus = () => {
+      onRelease()
+      touching = false
+    }
+    schedule()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    scroller.addEventListener('wheel', onWheel, { passive: true })
+    scroller.addEventListener('touchstart', onTouch, { passive: true })
+    scroller.addEventListener('touchend', onTouch, { passive: true })
+    scroller.addEventListener('touchcancel', onTouch, { passive: true })
+    window.addEventListener('pointerdown', onPress, { passive: true })
+    window.addEventListener('pointermove', onPress, { passive: true })
+    window.addEventListener('pointerup', onRelease, { passive: true })
+    window.addEventListener('pointercancel', onRelease, { passive: true })
+    window.addEventListener('blur', onLostFocus)
+    return () => {
+      clearTimeout(timer)
+      scroller.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('wheel', onWheel)
+      scroller.removeEventListener('touchstart', onTouch)
+      scroller.removeEventListener('touchend', onTouch)
+      scroller.removeEventListener('touchcancel', onTouch)
+      window.removeEventListener('pointerdown', onPress)
+      window.removeEventListener('pointermove', onPress)
+      window.removeEventListener('pointerup', onRelease)
+      window.removeEventListener('pointercancel', onRelease)
+      window.removeEventListener('blur', onLostFocus)
+    }
+  }, [hasAbove, makeRoom, chapterId, holdHere])
 
   const startState = useRef<{ urls: string[]; atStart: boolean } | null>(null)
   if (startState.current?.urls !== urls) {
-    startState.current = { urls, atStart: page === first }
+    startState.current = { urls, atStart: page === own.start }
   }
   const openedAtStart = startState.current.atStart
   // Quantize the parking window center so scrolling across single page boundaries does not
-  // thrash park/unpark and image re-decode on adjacent pages.
-  const windowCenter = Math.floor(page / WINDOW_STEP) * WINDOW_STEP
+  // thrash park/unpark and image re-decode on adjacent pages. Counted inside the chapter, so it stays
+  // put when the one above goes.
+  const windowCenter = own.start + Math.floor((page - own.start) / WINDOW_STEP) * WINDOW_STEP
 
   return (
     <>
@@ -1054,37 +1554,63 @@ export default memo(function ContinuousView({
         style={{
           gap: `${gap}px`,
           ...(zoom !== 1 && { transform: `scale(${zoom})`, transformOrigin: 'left top' }),
-          ...(shape && {
-            '--page-aspect': String(shape.aspect),
-            '--page-width': `${fit === 'original' ? (drawnWidth * scale) / 100 : drawnWidth}px`,
-          }),
           ...(maxWidth > 0 && { '--reader-page-max': `${maxWidth}px` }),
         } as React.CSSProperties}
       >
-        {urls.map((src, index) => (
-          <StripPage
-            key={src}
-            index={index}
-            chapterPage={first + index}
-            src={src}
-            label={label}
-            fit={fit}
-            scale={scale}
-            shaped={shape !== null}
-            tone={tone}
-            eager={isEager(index)}
-            parkable={urls.length > WINDOW_MIN_PAGES && index !== urls.length - 1 && Math.abs(index - windowCenter) > WINDOW_RADIUS}
-            enhance={pageEnhance && inRange.has(index) ? pageEnhance : null}
-            server={pageEnhance && inRange.has(index) ? server : null}
-            priority={pageEnhance && inRange.has(index) ? (index >= page ? (index - page) * 2 : (page - index) * 2 + 1) : 0}
-            register={registerPage}
-            onSettled={onPageSettled}
-            useHeld={openedAtStart}
-            cut={index === urls.length - 1 ? lastCut : 0}
-            size={sizes?.[first + index] ?? null}
-          />
-        ))}
-        <div ref={sentinel} style={{ height: 1 }} />
+        {parts.map((part, at) => {
+          const { start, count } = flat.parts[at]
+          const partShape = shapes[at]
+          const partEnhance = enhanceOf(part)
+          const width = widthOf(partShape)
+          return (
+            <div
+              key={part.chapterId}
+              className="reader-strip-part"
+              data-chapter={part.chapterId}
+              data-shaped={partShape ? true : undefined}
+              style={(partShape
+                ? {
+                    '--page-aspect': String(partShape.aspect),
+                    '--page-width': `${fit === 'original' ? (width * scale) / 100 : width}px`,
+                  }
+                : undefined) as React.CSSProperties | undefined}
+            >
+              {part.urls.map((src, place) => {
+                const index = start + place
+                const ranged = inRange.has(src)
+                const cut = place === count - 1 ? part.lastCut : 0
+                const topCut = place === 0 ? part.firstCut : 0
+                return (
+                  <StripPage
+                    key={src}
+                    index={place}
+                    chapterPage={part.first + place}
+                    src={src}
+                    label={part.label}
+                    fit={fit}
+                    scale={scale}
+                    shaped={partShape !== null}
+                    tone={tone}
+                    eager={index < 3 || Math.abs(index - page) <= 2 || ranged}
+                    parkable={srcs.length > WINDOW_MIN_PAGES && place !== count - 1 && Math.abs(index - windowCenter) > WINDOW_RADIUS}
+                    enhance={ranged ? partEnhance : null}
+                    server={partEnhance && ranged ? part.server : null}
+                    priority={partEnhance && ranged ? (index >= page ? (index - page) * 2 : (page - index) * 2 + 1) : 0}
+                    register={registerPage}
+                    onSettled={onPageSettled}
+                    useHeld={part === present && openedAtStart}
+                    cut={cut}
+                    topCut={topCut}
+                    zoom={cut > 0 || topCut > 0 ? zoom : 1}
+                    size={part.sizes?.[part.first + place] ?? null}
+                  />
+                )
+              })}
+              <div className="reader-strip-end" />
+              {part.divider}
+            </div>
+          )
+        })}
       </div>
       {hintMounted && (
         <NextChapterHint

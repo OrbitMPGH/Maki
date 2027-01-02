@@ -137,6 +137,10 @@ public record MangaBakaRecommendation(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Climb { get; init; }
 
+    /// <summary>One of <see cref="SeriesTypes"/>. Set by the title search and by a pasted link, which the search window's rows show it for.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Type { get; init; }
+
     /// <summary>
     /// Strips fields a rail/grid card never renders: descriptions (except on hero/lead cards),
     /// redundant <see cref="CoverUrl"/> when <see cref="ThumbUrl"/> is present, and

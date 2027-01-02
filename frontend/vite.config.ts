@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { brotliCompress, constants, gzip } from 'node:zlib'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
@@ -18,6 +19,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // compressing every response; PrecompressedFileProvider on the API side picks them by Accept-Encoding.
 const COMPRESSIBLE = /\.(?:js|css|html|svg|json|webmanifest|txt|xml)$/
 const MIN_BYTES = 1024
+const brotliAsync = promisify(brotliCompress)
+const gzipAsync = promisify(gzip)
 
 function precompress(): Plugin {
   let outDir = ''
@@ -32,21 +35,27 @@ function precompress(): Plugin {
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir)
     },
-    closeBundle() {
-      for (const file of walk(outDir)) {
-        if (!COMPRESSIBLE.test(file)) continue
-        const source = readFileSync(file)
-        if (source.length < MIN_BYTES) continue
-        const br = brotliCompressSync(source, {
-          params: {
-            [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
-            [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
-          },
-        })
-        const gz = gzipSync(source, { level: constants.Z_BEST_COMPRESSION })
-        if (br.length < source.length) writeFileSync(`${file}.br`, br)
-        if (gz.length < source.length) writeFileSync(`${file}.gz`, gz)
-      }
+    // Side by side on zlib's own threads: at brotli's top quality this is most of the build.
+    async closeBundle() {
+      await Promise.all(
+        walk(outDir)
+          .filter((file) => COMPRESSIBLE.test(file))
+          .map(async (file) => {
+            const source = readFileSync(file)
+            if (source.length < MIN_BYTES) return
+            const [br, gz] = await Promise.all([
+              brotliAsync(source, {
+                params: {
+                  [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+                  [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+                },
+              }),
+              gzipAsync(source, { level: constants.Z_BEST_COMPRESSION }),
+            ])
+            if (br.length < source.length) writeFileSync(`${file}.br`, br)
+            if (gz.length < source.length) writeFileSync(`${file}.gz`, gz)
+          }),
+      )
     },
   }
 }
@@ -120,7 +129,7 @@ function preloadFonts(): Plugin {
         for (const file of Object.keys(ctx.bundle ?? {})) {
           if (
             /^assets\/onest-latin-wght-normal-[\w-]+\.woff2$/.test(file) ||
-            /^assets\/bricolage-grotesque-latin-wght-normal-[\w-]+\.woff2$/.test(file)
+            /^assets\/bricolage-grotesque-latin-title-normal-[\w-]+\.woff2$/.test(file)
           ) {
             tags.push({
               tag: 'link',
@@ -267,8 +276,8 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             minSize: 30_000,
             groups: [
-              // Coalesce icons shared across multiple chunks into one cached chunk while letting
-              // single-route icons stay inlined in their own lazy route chunk.
+              // Keep boot icons in one tiny initial chunk; lazy-only shared icons stay out of boot.
+              { name: 'icons-boot', test: /^\0maki-icon:/, tags: ['$initial'], minSize: 0, priority: 16 },
               { name: 'icons-shared', test: /^\0maki-icon:/, minShareCount: 2, minSize: 0, priority: 15 },
               {
                 name: 'vendor-react',
@@ -285,13 +294,23 @@ export default defineConfig(({ mode }) => {
                 test: /[\\/]node_modules[\\/]@microsoft[\\/]signalr[\\/]/,
                 priority: 25,
               },
-              // Keep boot-shared app modules in one cached chunk without dragging heavy
-              // lazy-page-only code (Settings, Stats, Activity, Series, Discover, Reader) into boot.
+              // Keep boot-shared app modules in one cached chunk. Tagging with `$initial` guarantees
+              // modules reachable only from lazy routes can never leak into the eager boot graph.
               {
                 name: 'app-core',
-                test: /[\\/]src[\\/](?!pages[\\/](?:stats|settings|reader|ActivityPage|SeriesDetailPage|DiscoverPage|HealthPage|ImportPage|ScrobblePage)|components[\\/](?:settings|upgrades|ImportReviewModal|discover|series|notes|NotificationsSection|ImportListsSection|ConnectionSettingsCard|SeriesFilesSection|ManageSourcesModal|SourceMappingsSection|SourceCompareModal|RelinkFilesModal|SetupWizard|pageconversion)|api[\\/](?:stats|upgrades|sources|pageConversion|recommendations|importLists|requests|inbox|push|scrobble|health|backup|logs|reader|following|shortlist|customRails|releases|animeResume|ratings|seriesReadingStats)|lib[\\/](?:enhance|glossary)|styles[\\/])/,
+                test: /[\\/]src[\\/]/,
+                tags: ['$initial'],
+                minShareCount: 2,
+                priority: 12,
+              },
+              // Coalesce lightweight UI/lib primitives shared across shell pages so they compress
+              // together without fragmenting route preloads or riding into the reader chunk.
+              {
+                name: 'pages-shared',
+                test: /[\\/]src[\\/](?:components[\\/](?:ui[\\/](?:SelectionBar|Rail|PageBar|TabStage|CoverCard|FigureStrip|ListToolbar|PageHeader|viewPrefs|TagChip|SearchInput|SectionHeader|SkeletonSwap|TableSkeleton|RailSkeleton|ScoreInline|OverflowButton|Panel|PanelTitle|SurfaceFrame|StatusDot|hiddenPicks|seriesNotifications)|ListControls|SectionErrorBoundary|BinNote|PermanentDeleteFallback|PosterSkeletons|SelectCards|MetadataSiteIcon|LuckyButton|catalogueLabels)|lib[\\/](?:selection|rovingFocus|reorder|listFormat|useWindowedRows|lucky|readingMetrics|synopsis|leadTags|fuzzySearch|series)|api[\\/](?:titles|recycleBin|seriesMetadata)|sourceIcons)\.tsx?$/,
                 minShareCount: 3,
-                priority: 10,
+                minSize: 10_000,
+                priority: 8,
               },
             ],
           },

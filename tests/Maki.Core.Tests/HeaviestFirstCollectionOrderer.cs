@@ -11,8 +11,12 @@ public sealed class HeaviestFirstCollectionOrderer : ITestCollectionOrderer
     [
         "TallPageSplitter",
         "ArchivePageConverter",
-        "Watermark",
         "AvifGrid",
+        "CreditRowCompare",
+        "ChapterStripMatch",
+        "UpscaleDetectorParity",
+        "ZeroLohImagePipeline",
+        "JpegXl",
         "SplitLoad",
         "ImageCodec",
         "SourceProxy",

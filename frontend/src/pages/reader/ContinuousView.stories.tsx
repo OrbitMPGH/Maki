@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, type Mock } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api } from '../../../.storybook/mocks/api'
+import { setConnectivity } from '../../lib/connectivity'
 import { pageUrlsFor } from '../../../.storybook/mocks/entry/fixtures'
 import { toneFilter } from './prefs'
 import ContinuousView from './ContinuousView'
+import { createStripTracker } from './stripPosition'
 
 const meta = {
   component: ContinuousView,
@@ -229,6 +231,32 @@ export const MeterHoldsWhenTheEndGrows: Story = {
   },
 }
 
+const shortPage = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="100"><rect width="1200" height="100" fill="#ccc"/></svg>')}`
+
+/**
+ * A last page too short to reach the middle of the screen still becomes the current one at the end of
+ * the strip, however slowly the reader gets there.
+ */
+export const ShortLastPageIsReached: Story = {
+  args: { urls: [...pageUrlsFor(3040, 5), shortPage], onPageChange: fn(), hasNext: false },
+  play: async ({ canvasElement, args }) => {
+    const scroller = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const pages = [...canvasElement.querySelectorAll<HTMLImageElement>('img.reader-page')]
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight * 2))
+    const left = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+    // Stop with the end near the screen but below it, once everything there has loaded.
+    await waitFor(() => {
+      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - 300
+      expect(Math.abs(left() - 300)).toBeLessThan(2)
+      expect(pages.slice(-2).every((page) => page.complete && page.naturalWidth > 0)).toBe(true)
+    })
+    await waitFor(() => expect(args.onPageChange).toHaveBeenLastCalledWith(4))
+
+    scroller.scrollTop = scroller.scrollHeight
+    await waitFor(() => expect(args.onPageChange).toHaveBeenLastCalledWith(5))
+  },
+}
+
 export const LastChapter: Story = {
   args: { hasNext: false, page: 11, seekVersion: 1 },
 }
@@ -278,6 +306,53 @@ export const PageFailsToLoad: Story = {
   },
   play: async ({ canvas }) => {
     await waitFor(() => expect((canvas.getAllByText('This page failed to load.')).length).toBeGreaterThan(0))
+  },
+}
+
+/**
+ * Pages lost with the connection keep their place, and scrolling to the end over them is not reading it.
+ * They are asked for again once the connection is back.
+ */
+export const LostConnectionDoesNotFinish: Story = {
+  args: { urls: [...pageUrlsFor(3040, 2), ...pageUrlsFor(4404, 8)], label: 'Chapter 62', onPageChange: fn(), onPastEnd: fn(() => true), tracker: createStripTracker() },
+  parameters: PageFailsToLoad.parameters,
+  beforeEach: () => () => setConnectivity('online'),
+  play: async ({ canvas, canvasElement, args }) => {
+    const scroller = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const last = canvasElement.querySelector<HTMLImageElement>('img[data-page="9"]')!
+    await waitFor(() => expect(canvasElement.querySelector('img[data-loaded]')).not.toBeNull())
+    setConnectivity('offline')
+    await waitFor(() => {
+      scroller.scrollTop = scroller.scrollHeight
+      expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThan(2)
+      expect(last).toHaveAttribute('data-failed')
+    })
+    await expect(canvas.getAllByText('This page failed to load.').length).toBeGreaterThan(0)
+    await expect(last.getBoundingClientRect().height).toBeGreaterThan(300)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(args.onPageChange).not.toHaveBeenCalledWith(9)
+    await expect(args.tracker!.end!()).toBe('lost')
+    // The reader can still go on to the next chapter, which then leaves this one unfinished.
+    for (let i = 0; i < 12; i++) scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true }))
+    await waitFor(() => expect(args.onPastEnd).toHaveBeenCalledTimes(1))
+
+    const asked: string[] = []
+    const observer = new MutationObserver(() => asked.push(last.src))
+    observer.observe(last, { attributeFilter: ['src'] })
+    setConnectivity('online')
+    await waitFor(() => expect(asked.some((src) => src.endsWith('retry=1'))).toBe(true))
+    observer.disconnect()
+  },
+}
+
+/** One page at the very end that cannot be loaded does not keep a chapter from ever being finished. */
+export const OnlyTheLastPageFails: Story = {
+  args: { urls: [...pageUrlsFor(3040, 3), ...pageUrlsFor(4404, 1)], label: 'Chapter 63', onPageChange: fn(), tracker: createStripTracker() },
+  parameters: PageFailsToLoad.parameters,
+  play: async ({ canvasElement, args }) => {
+    await scrollToEnd(canvasElement)
+    await waitFor(() => expect(args.onPageChange).toHaveBeenLastCalledWith(3))
+    await expect(args.tracker!.end!()).toBe('shown')
   },
 }
 

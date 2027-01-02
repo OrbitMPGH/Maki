@@ -26,6 +26,7 @@ public class AniListTracker(
     public double ScoreStep => 0.1;
     public string Label => "AniList";
     public bool UsesOAuth => true;
+    public bool RenewsSignIn => false;
 
     private static readonly Dictionary<string, ScrobbleStatus> StatusToInternal = new()
     {
@@ -116,9 +117,8 @@ public class AniListTracker(
             RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null,
             ExpiresAt = DateTime.UtcNow.AddSeconds(expiresIn),
         };
-        await tokens.SaveAsync(token, ct);
-
-        var viewer = await QueryAsync(userId, "query { Viewer { id name } }", new { }, auth: true, ct);
+        // Asked with the new token before it is stored, so a profile lookup that fails leaves what was connected.
+        var viewer = await QueryAsync(userId, "query { Viewer { id name } }", new { }, auth: true, ct, accessToken);
         token.Username = viewer.GetProperty("Viewer").TryGetProperty("name", out var name) ? name.GetString() : null;
         await tokens.SaveAsync(token, ct);
     }
@@ -127,12 +127,13 @@ public class AniListTracker(
 
     private readonly TrackerCircuit _circuit = new("AniList");
 
+    /// <param name="newToken">A token not stored yet, to use in place of the stored one.</param>
     private Task<JsonElement> QueryAsync(
-        int userId, string query, object variables, bool auth, CancellationToken ct) =>
-        _circuit.RunAsync(() => QueryCoreAsync(userId, query, variables, auth, ct));
+        int userId, string query, object variables, bool auth, CancellationToken ct, string? newToken = null) =>
+        _circuit.RunAsync(() => QueryCoreAsync(userId, query, variables, auth, newToken, ct));
 
     private async Task<JsonElement> QueryCoreAsync(
-        int userId, string query, object variables, bool auth, CancellationToken ct)
+        int userId, string query, object variables, bool auth, string? newToken, CancellationToken ct)
     {
         var client = httpClientFactory.CreateClient(HttpClientName);
         var request = () =>
@@ -144,8 +145,8 @@ public class AniListTracker(
             return message;
         };
 
-        string? bearer = null;
-        if (auth)
+        var bearer = newToken;
+        if (auth && bearer is null)
         {
             var token = await tokens.GetAsync(userId, Name, ct);
             if (token is null || token.AccessToken.Length == 0)
@@ -216,7 +217,25 @@ public class AniListTracker(
                 }
 
                 var body = await response.Content.ReadAsStringAsync(ct);
-                using var json = JsonDocument.Parse(body);
+                using var json = ParseOrNull(body);
+                // An outage or a Cloudflare challenge answers with a page, or with a 403 that says the API is
+                // off. Neither is about this request, so it counts as not reached and the tracker backs off.
+                if (json is null || (int)response.StatusCode == 403)
+                {
+                    throw new TrackerUnreachableException($"AniList returned {(int)response.StatusCode}: {Truncate(body)}");
+                }
+
+                if (bearer is not null && IsRefusedToken((int)response.StatusCode, json.RootElement))
+                {
+                    if (newToken is null)
+                    {
+                        await DropTokenAsync(userId, bearer, ct);
+                    }
+
+                    throw new TrackerSignInRefusedException(
+                        $"AniList refused the sign-in ({(int)response.StatusCode}), reconnect the account");
+                }
+
                 if (!response.IsSuccessStatusCode ||
                     (json.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind != JsonValueKind.Null))
                 {
@@ -243,9 +262,45 @@ public class AniListTracker(
         throw new TrackerUnreachableException("AniList API rate limit persisted after retry");
     }
 
+    private static JsonDocument? ParseOrNull(string body)
+    {
+        try
+        {
+            return JsonDocument.Parse(body);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>AniList answers a revoked token with a 400 "Invalid token", and a 401 for other sign-in trouble.</summary>
+    private static bool IsRefusedToken(int status, JsonElement root) =>
+        status == 401 ||
+        (status == 400 && root.ValueKind == JsonValueKind.Object && root.TryGetProperty("errors", out var errors) &&
+         errors.GetRawText().Contains("invalid token", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Empties the stored token, unless another was stored since. The row stays, so the reader is asked to sign
+    /// in again instead of looking as if they never had.
+    /// </summary>
+    private async Task DropTokenAsync(int userId, string refused, CancellationToken ct)
+    {
+        if (await tokens.GetAsync(userId, Name, ct) is { } stored && stored.AccessToken == refused)
+        {
+            await tokens.SaveAsync(
+                new ScrobbleToken { UserId = userId, Service = Name, AccessToken = "", Username = stored.Username }, ct);
+        }
+    }
+
     /// <summary>Exponential backoff with jitter, so a fleet of scrobbles doesn't retry in lockstep.</summary>
     private static TimeSpan BackoffFor(int attempt) =>
         TimeSpan.FromSeconds(2 * Math.Pow(2, attempt - 1) * (Random.Shared.NextDouble() * 0.3 + 0.85));
+
+    private static int MediaId(string remoteId) =>
+        int.TryParse(remoteId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            ? id
+            : throw new TrackerEntryNotFoundException($"'{remoteId}' is not an AniList media id");
 
     public async Task<RemoteEntry> GetEntryAsync(
         int userId, string remoteId, CancellationToken ct = default)
@@ -257,7 +312,7 @@ public class AniListTracker(
               chapters volumes status title{ romaji english }
               mediaListEntry{ status progress progressVolumes score(format: POINT_100) } } }
             """,
-            new { id = int.Parse(remoteId) }, auth: true, ct);
+            new { id = MediaId(remoteId) }, auth: true, ct);
         if (data.TryGetProperty("Media", out var media) is false || media.ValueKind == JsonValueKind.Null)
         {
             throw new TrackerEntryNotFoundException($"AniList media {remoteId} not found");
@@ -291,7 +346,7 @@ public class AniListTracker(
         int userId, string remoteId, int chapter, int volume, ScrobbleStatus status,
         CancellationToken ct = default, bool keepStatus = false)
     {
-        var variables = new Dictionary<string, object> { ["mediaId"] = int.Parse(remoteId), ["progress"] = chapter };
+        var variables = new Dictionary<string, object> { ["mediaId"] = MediaId(remoteId), ["progress"] = chapter };
         if (volume > 0)
         {
             variables["progressVolumes"] = volume;
@@ -327,7 +382,7 @@ public class AniListTracker(
         await QueryAsync(
             userId,
             "mutation($mediaId:Int,$scoreRaw:Int){ SaveMediaListEntry(mediaId:$mediaId,scoreRaw:$scoreRaw){ id } }",
-            new { mediaId = int.Parse(remoteId), scoreRaw = raw }, auth: true, ct);
+            new { mediaId = MediaId(remoteId), scoreRaw = raw }, auth: true, ct);
     }
 
     public async Task<IReadOnlyList<ScrobbleCandidate>> SearchAsync(
@@ -491,11 +546,16 @@ public class AniListTracker(
     /// <summary>AniList knows the MAL id for most entries — free cross-mapping.</summary>
     public async Task<string?> GetMalIdAsync(string anilistId, CancellationToken ct = default)
     {
+        if (!int.TryParse(anilistId, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            return null;
+        }
+
         try
         {
             // Unauthenticated, so it needs no user: any token would do and none is required.
             var data = await QueryAsync(userId: 0, "query($id:Int){ Media(id:$id, type:MANGA){ idMal } }",
-                new { id = int.Parse(anilistId) }, auth: false, ct);
+                new { id }, auth: false, ct);
             return data.TryGetProperty("Media", out var media) && media.ValueKind == JsonValueKind.Object
                 ? GetInt(media, "idMal")?.ToString(CultureInfo.InvariantCulture)
                 : null;

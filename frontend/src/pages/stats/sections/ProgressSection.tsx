@@ -9,31 +9,31 @@ import {
   Text,
 } from '@mantine/core'
 import {
+  IconCheck,
   IconCircleArrowUp,
   IconInfoCircle,
   IconRanking,
   IconTarget,
-  IconTrophy,
 } from '../../../lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useAchievements, useProgressSummary, useLeaderboard } from '../../../api/hooks'
 import { useAuth } from '../../../auth/AuthProvider'
 import type { ReadingGoal } from '../../../api/hooks'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatNumber } from '../../../format'
 import { useLabel } from '../../../i18n-context'
-import {
-  AchievementGrid,
-  closestToNextTier,
-  formatAchievementValue,
-} from '../AchievementGrid'
+import { badgeAmount, closestBadges } from '../badges'
+import { BadgesPanel } from '../BadgesPanel'
 import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
 import { Callout } from '../../../components/ui/Callout'
 
 import { GOAL_LABELS, metricProgress } from '../../../lib/readingMetrics'
+import { ProgressBar } from '../../../components/ui/ProgressBar'
 export { GOAL_LABELS, metricProgress }
 
 function GoalRow({ goal }: { goal: ReadingGoal }) {
@@ -45,13 +45,12 @@ function GoalRow({ goal }: { goal: ReadingGoal }) {
         size={30}
         thickness={4}
         roundCaps
-        sections={[{ value: done * 100, color: done >= 1 ? 'var(--ok)' : 'var(--brand)' }]}
+        sections={[{ value: done * 100, color: 'var(--brand)' }]}
+        label={done >= 1 ? <IconCheck size={13} className="stats-goal-done" aria-hidden /> : undefined}
       />
       <div style={{ minWidth: 0 }}>
         <div className="stats-row-title">{renderLabel(GOAL_LABELS[goal.period])}</div>
-        <div className="stats-row-meter">
-          <span style={{ width: `${done * 100}%`, background: done >= 1 ? 'var(--ok)' : undefined }} />
-        </div>
+        <ProgressBar kind="read" value={goal.progress} max={goal.target} size={4} className="stats-row-meter" />
       </div>
       <div className="stats-row-value tnum">
         {formatNumber(goal.progress)}
@@ -72,21 +71,26 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   // Only meaningful for your own view: the endpoint answers about who opted in, not about whoever
   // an admin is currently looking at.
   const { singleUser } = useAuth()
-  const showLeaderboard = !userId && !singleUser
-  const { data: leaderboard } = useLeaderboard(showLeaderboard)
+  const mayCompare = !userId && !singleUser
+  const leaderboardQuery = useLeaderboard(mayCompare)
+  const leaderboard = leaderboardQuery.data ?? []
+  const leaderboardPhase = listState(leaderboardQuery)
+  const leaderboardFailed = leaderboardPhase === 'error' || leaderboardPhase === 'offline'
+  // It takes two: until a second reader opts in there is nobody to compare with.
+  const showLeaderboard = mayCompare && (leaderboardFailed || leaderboard.length >= 2)
   const topCols = { base: 1, md: showLeaderboard ? 3 : 2 }
 
   const insight = useMemo(() => {
     if (!summary || !summary.enabled) return null
     const level = summary.level.level
     const xpToNext = Math.max(0, summary.level.levelSpan - summary.level.intoLevel)
-    const closest = achievements ? closestToNextTier(achievements) : null
+    const closest = achievements && closestBadges(achievements, 1)[0]
     const badge = closest?.name ?? ''
     const remaining = closest?.nextThreshold != null ? closest.nextThreshold - closest.value : 0
     // Marathoner grades on seconds: a raw count of seconds "to go" is not a plural quantity the way
     // a badge that grades on chapters or days is, so it gets the formatted duration instead.
     const remainingIsTimed = closest?.key === 'marathoner'
-    const remainingDuration = remainingIsTimed && closest ? formatAchievementValue(closest, remaining) : ''
+    const remainingDuration = remainingIsTimed ? badgeAmount(closest, remaining) : ''
 
     return (
       <>
@@ -116,7 +120,8 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summary, achievements, i18n.locale])
 
-  if (isLoading && !summary) {
+  // The row waits for the leaderboard too, so its columns never change under the reader.
+  if ((isLoading && !summary) || (mayCompare && leaderboardPhase === 'pending')) {
     return (
       <>
         <StatsInsight>
@@ -145,11 +150,16 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
         </SimpleGrid>
         <Panel p="md" aria-hidden>
           <Skeleton h={12} w={72} mb="md" />
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm">
-            {Array.from({ length: 8 }, (_, i) => (
-              <Skeleton key={i} h={104} radius="lg" />
+          <div className="badge-near">
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} h={82} radius="md" />
             ))}
-          </SimpleGrid>
+          </div>
+          <div className="badge-grid">
+            {Array.from({ length: 10 }, (_, i) => (
+              <Skeleton key={i} h={186} radius="md" />
+            ))}
+          </div>
         </Panel>
       </>
     )
@@ -187,7 +197,6 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   const levelSpan = formatNumber(level.levelSpan)
   const streak = summary.currentStreak
   const best = summary.longestStreak
-  const total = formatNumber(summary.total)
 
   return (
     <>
@@ -211,7 +220,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
               <PanelTitle icon={IconCircleArrowUp}>
                 <Trans>Level {currentLevel}</Trans>
               </PanelTitle>
-              <Text size="sm" c="var(--ink-3)">
+              <Text size="sm" c="var(--ink-3)" className="panel-title-note">
                 <Trans>
                   {intoLevel} / {levelSpan} XP to level {nextLevel}
                 </Trans>
@@ -261,7 +270,9 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
             <PanelTitle icon={IconRanking}>
               <Trans>Leaderboard</Trans>
             </PanelTitle>
-            {leaderboard && leaderboard.length >= 2 ? (
+            {leaderboardFailed ? (
+              <StatsFailed inCard title={t`Couldn't load the leaderboard`} query={leaderboardQuery} />
+            ) : (
               <Table.ScrollContainer minWidth={320}>
                 <Table className="panel-table ops-table" highlightOnHover>
                 <Table.Thead>
@@ -302,26 +313,12 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
                 </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>
-            ) : (
-              <EmptyState compact mood="asleep" title={t`No one else on this instance has opted in yet.`} />
             )}
           </Panel>
         )}
       </SimpleGrid>
 
-      {achievements && achievements.length > 0 && (
-        <Panel p="md">
-          <Group justify="space-between" align="baseline" mb="xs">
-            <PanelTitle icon={IconTrophy}>
-              <Trans>Badges</Trans>
-            </PanelTitle>
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>All {total}</Trans>
-            </Text>
-          </Group>
-          <AchievementGrid achievements={achievements} />
-        </Panel>
-      )}
+      {achievements && achievements.length > 0 && <BadgesPanel achievements={achievements} />}
     </>
   )
 }

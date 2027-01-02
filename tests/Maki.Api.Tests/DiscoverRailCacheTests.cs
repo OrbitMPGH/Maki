@@ -292,4 +292,12 @@ public class DiscoverRailCacheTests
         Assert.Same(filteredTrending[0], filteredTrending[0].SlimForWire(keepDescription: true));
         Assert.Same(feeds[1].Items[0], feeds[1].Items[0].SlimForWire(keepDescription: false));
     }
+
+    [Fact]
+    public void ComputeRailsIdentity_matches_recorded_value()
+    {
+        var identity = DiscoverService.ComputeRailsIdentity();
+        Assert.Equal(64, identity.Length);
+        Assert.Equal(("rails-1", "38951617afc88ad58fa0d4cdee77d5b266388495e6b3c62483351f8605ec35ba"), (Maki.Metadata.SnapshotFormats.Rails, identity));
+    }
 }

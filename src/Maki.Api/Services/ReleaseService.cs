@@ -70,6 +70,8 @@ public record ReleaseSearchResponse(
 /// torrent claimed by name), so it is the user's and Maki never removes it; null until the poll first sees it.
 /// <see cref="RequestedChapterIds"/> is set on a volume taken in place of chapters (<see cref="VolumeSubstitution"/>):
 /// those chapters, until it settles. Set at all, even empty, it means the import may not take a chapter off any file.
+/// <see cref="ContentFiles"/> names the torrent's own files under <see cref="ContentPath"/> when that is a folder
+/// other downloads share (<see cref="Core.Download.ClientTorrent.SharesFolder"/>); null otherwise.
 /// </summary>
 public record ReleaseInfo(
     string Guid,
@@ -79,7 +81,8 @@ public record ReleaseInfo(
     string? ContentPath = null,
     bool? AddedBeforeGrab = null,
     DirectRelease? Direct = null,
-    IReadOnlyList<int>? RequestedChapterIds = null)
+    IReadOnlyList<int>? RequestedChapterIds = null,
+    IReadOnlyList<string>? ContentFiles = null)
 {
     /// <summary>The <c>ChapterFile.SourceName</c> of the files imported from it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

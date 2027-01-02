@@ -38,7 +38,7 @@ export function TagChip({
       {dot && <span className="tag-dot" style={{ '--bucket': dot } as CSSProperties} />}
       <span className="tag-chip-body">
         {children}
-        {count != null && <span className="tag-chip-count tnum">{formatNumber(count)}</span>}
+        {count != null && <span className="tag-chip-count">{formatNumber(count)}</span>}
       </span>
     </>
   )

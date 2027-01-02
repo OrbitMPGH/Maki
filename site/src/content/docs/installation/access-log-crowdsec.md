@@ -17,7 +17,7 @@ every reader.
 
 ## Turn on the access log
 
-1. Turn on **Access log** under **Settings → System → Logs**.
+1. Turn on **Access log** under **Settings → System → Logs → What is written**.
 2. Restart Maki. The setting is read at startup.
 
 You can also set it in `config.json` in the config folder (`/config` in Docker,
@@ -31,7 +31,7 @@ You can also set it in `config.json` in the config folder (`/config` in Docker,
 
 Lines go to `logs/access-YYYYMMDD.log` in the same `logs` folder as the normal log. In Docker that
 is `/config/logs`. A new file starts each day and when a file reaches `LogFileSizeMb` (20 by
-default). `RetainedLogFiles` (7 by default) sets how many files are kept. Both are on the same card,
+default). `RetainedLogFiles` (7 by default) sets how many files are kept. Both are in the same place,
 as **Size per file (MB)** and **Files to keep**. The access log picks up a change to them after a
 restart.
 

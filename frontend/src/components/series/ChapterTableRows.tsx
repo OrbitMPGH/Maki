@@ -1,9 +1,9 @@
-import { memo, startTransition, Suspense, useEffect, useId, useMemo, useState } from 'react'
+import { memo, startTransition, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { Box, Button, Group, Loader, Menu, Popover, Progress, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Loader, Popover, Skeleton, Table, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconBook,
   IconChevronDown,
@@ -37,25 +37,30 @@ import {
 import { OverflowButton } from '../ui/OverflowButton'
 import type { NoteCountDto } from '../../api/notes'
 import { retryableLazy } from '../../lib/retryableLazy'
-import { usePhoneSheet } from '../notes/phone'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { NoteDialogLayerContext } from '../notes/noteDialogLayer'
 import { queueErrorMessage, queueProgressText } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
 import type { ChapterDto, QueueItemDto } from '../../api/types'
-import { chapterLabel as houseChapterLabel, chapterRangeLabel, formatCalendarDate } from '../../format'
+import { chapterLabel as houseChapterLabel, chapterRangeLabel, formatCalendarDate, formatDate } from '../../format'
 import type { OfflineChapter } from '../../pwa/contract'
 import type { SaveProgress } from '../../pwa/offlineChapters'
 import type { AnimeMarker, AnimeRange, AnimeSpan } from '../../lib/animeCoverage'
+import { DUR, pacedMs } from '../../lib/motion'
 import { onPressKey, pressable } from '../../lib/pressable'
+import { useLinger } from '../../pages/reader/useLinger'
 import type { PickChapter } from '../SourceCompareModal'
 import { MetaList } from '../ui/MetaList'
+import { Menu } from '../ui/Menu'
 import { queueStatusVisual } from '../ui/status'
 import { FileQualityBadge } from './FileQualityBadge'
 import { HoverTooltip } from './HoverTooltip'
-import { LightActionIcon, LightBadge, LightGroup, LightSwitch, LightTd, LightText, LightTr } from './lightMantine'
-import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
+import { LightActionIcon, LightBadge, LightCheckbox, LightGroup, LightSwitch, LightTd, LightText, LightTr } from './lightMantine'
+import { pressEye, rowMarked } from './markMovement'
+import { chapterLabel, finishedChapterCount, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
 import { Tooltip } from '../ui/Tooltip'
+import { ProgressBar } from '../ui/ProgressBar'
 
 const LazyChapterNotesDropdown = retryableLazy(() =>
   import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
@@ -65,11 +70,14 @@ const LazyChapterNotesDropdown = retryableLazy(() =>
  * Defers mounting Mantine Menu (Floating UI + Popover + Portal + items) until the overflow button
  * is first clicked. A 600-chapter table otherwise mounts 500+ hidden Menus and OverflowButtons at rest.
  */
-function LazyRowMenu({
+export function LazyRowMenu({
   ariaLabel,
+  sheetTitle,
   renderDropdown,
 }: {
   ariaLabel: string
+  /** The row itself, for the title of the sheet on a phone. */
+  sheetTitle?: string
   renderDropdown: () => ReactNode
 }) {
   const [mounted, setMounted] = useState(false)
@@ -95,7 +103,7 @@ function LazyRowMenu({
   }
 
   return (
-    <Menu shadow="md" position="bottom-end" withinPortal opened={opened} onChange={setOpened}>
+    <Menu shadow="md" position="bottom-end" withinPortal sheetTitle={sheetTitle} opened={opened} onChange={setOpened}>
       <Menu.Target>
         <OverflowButton data-row-action="" aria-label={ariaLabel} />
       </Menu.Target>
@@ -118,6 +126,9 @@ export type ChapterRowActions = {
   saveOffline: (id: number) => void
   removeOffline: (id: number) => void
   openNotes: (id: number) => void
+  /** The chapters "Mark read up to here" would change: up to this one, with a file, not read. */
+  unreadUpTo: (id: number) => number[]
+  markRead: (ids: number[]) => void
   toggleSpanFold: (key: string) => void
   setMarkerRef: (key: string, el: HTMLElement | null) => void
 }
@@ -126,6 +137,8 @@ export type ChapterSpanRowActions = {
   applyWanted: (chapterIds: number[], wanted: boolean) => void
   applyReadState: (chapterIds: number[], state: ChapterReadState) => void
   selectChapters: (chapterIds: number[]) => void
+  /** Picks all of them, or takes all of them away when they are all picked. */
+  togglePicks: (chapterIds: number[]) => void
   toggleSpanFold: (key: string) => void
 }
 
@@ -134,11 +147,80 @@ export type ChapterVolumeRowActions = {
   applyReadState: (chapterIds: number[], state: ChapterReadState) => void
   download: (chapterIds: number[]) => void
   selectChapters: (chapterIds: number[]) => void
+  /** Picks all of them, or takes all of them away when they are all picked. */
+  togglePicks: (chapterIds: number[]) => void
   toggleVolume: (key: string) => void
+}
+
+/** How many of the chapters a folded season or a volume heading stands for are picked. */
+export type PickedState = 'none' | 'some' | 'all'
+
+const noChange = () => {}
+
+/** Reads the chapters as the menu opens, and marks exactly the ones it counted. */
+function ReadUpToHereItem({ chapterId, actions }: { chapterId: number; actions: ChapterRowActions }) {
+  const [ids] = useState(() => actions.unreadUpTo(chapterId))
+  if (ids.length === 0) return null
+  return (
+      <Menu.Item
+          leftSection={<IconEyeCheck size={16} />}
+          rightSection={
+            <Text size="xs" c="var(--ink-3)" className="tnum">
+              {plural(ids.length, { one: '# chapter', other: '# chapters' })}
+            </Text>
+          }
+          onClick={() => actions.markRead(ids)}
+      >
+        <Trans>Mark read up to here</Trans>
+      </Menu.Item>
+  )
+}
+
+/** Stays for its fade when the next chapter is another one. */
+function NextTag({ next }: { next: boolean }) {
+  const drawn = useLinger(next, pacedMs(DUR.fast))
+  if (!drawn) return null
+  return (
+      <LightBadge
+          color="var(--brand)"
+          className={next ? 'chapter-label chapter-next-tag' : 'chapter-label chapter-next-tag mv-fade-out'}
+          data-gone={next ? undefined : ''}
+          aria-hidden={!next || undefined}
+      >
+        <Trans context="chapter">Next</Trans>
+      </LightBadge>
+  )
+}
+
+/** What the Chapter column says before its anime pills. */
+export function ChapterName({ chapter: c, next }: { chapter: ChapterDto; next: boolean }) {
+  const { t } = useLingui()
+  const { fileVolume } = c
+  return (
+      <LightGroup gap={6} wrap="nowrap">
+        {c.fileVolume !== null && !c.isOneShot && c.number !== null && (
+            <span className="chapter-lead-slot">
+              <LightBadge color="var(--volume)" className="chapter-label" data-tip={t`Contained in a volume/compilation file`}>
+                <Trans>Vol. {fileVolume}</Trans>
+              </LightBadge>
+            </span>
+        )}
+        <LightText fw={600} className="chapter-label chapter-number">
+          {c.isOneShot || c.number === null
+              ? chapterLabel(c)
+              : c.fileVolume !== null
+                  ? houseChapterLabel(c.number)
+                  : chapterLabel(c)}
+        </LightText>
+        <NextTag next={next} />
+      </LightGroup>
+  )
 }
 
 type ChapterRowProps = {
   chapter: ChapterDto
+  /** The chapter Read opens. */
+  next?: boolean
   progress: ChapterProgressDto | undefined
   /** Notes on this chapter; absent when it has none or the counts are unavailable. */
   noteCounts?: NoteCountDto
@@ -178,6 +260,7 @@ type ChapterRowProps = {
 
 export const ChapterRow = memo(function ChapterRow({
   chapter: c,
+  next = false,
   progress: rowProgress,
   noteCounts,
   queueItem,
@@ -208,13 +291,19 @@ export const ChapterRow = memo(function ChapterRow({
 }: ChapterRowProps) {
   const { t } = useLingui()
   const chapterLbl = chapterLabel(c)
-  const fileVolume = c.fileVolume
   const { read, inProgress, external, watched } = readStateOf(rowProgress)
   const pageIndex = rowProgress ? rowProgress.pageIndex + 1 : null
   const pageCount = rowProgress ? rowProgress.pageCount : null
   const removing = c.hasFile && c.fileDeleteDueAt !== null
+  const row = useRef<HTMLTableRowElement>(null)
+  const wasRead = useRef(read)
+  useLayoutEffect(() => {
+    if (read && !wasRead.current && row.current) rowMarked(row.current)
+    wasRead.current = read
+  }, [read])
   return (
       <LightTr
+          ref={row}
           data-row-idx={rowIndex}
           data-muted={c.wanted || c.hasFile || c.fileAutoRemoved ? undefined : ''}
           className={[
@@ -238,36 +327,25 @@ export const ChapterRow = memo(function ChapterRow({
           }
           aria-selected={selectMode ? isSelected : undefined}
       >
-        {/* The controls in this cell stay live in select mode, so its clicks mustn't
-            bubble up and toggle the row as well. Same for the actions cell. */}
-        <LightTd onClick={(e) => e.stopPropagation()}>
-          <LightSwitch
-              checked={c.wanted}
-              disabled={!canEditMetadata || wantedPending}
-              aria-label={t`Want ${chapterLbl}`}
-              onChange={(e) => actions.toggleWanted(c.id, e.currentTarget.checked)}
-          />
+        {/* While selecting, a tick box stands in the switch's place and leaves its click to the row, which
+            knows about Shift. The actions cell stays live, so its clicks mustn't reach the row. */}
+        <LightTd onClick={selectMode ? undefined : (e) => e.stopPropagation()}>
+          {selectMode ? (
+              <LightCheckbox checked={isSelected} tabIndex={-1} aria-label={t`Select ${chapterLbl}`} onChange={noChange} />
+          ) : (
+              <LightSwitch
+                  checked={c.wanted}
+                  disabled={!canEditMetadata || wantedPending}
+                  aria-label={t`Want ${chapterLbl}`}
+                  onChange={(e) => actions.toggleWanted(c.id, e.currentTarget.checked)}
+              />
+          )}
         </LightTd>
         {/* The marker slot is reserved on every row, not just the ones carrying a badge:
             the season lines run down that slot, and a label free to grow into it on the
             other 200 rows would have the line drawn straight through it. */}
         <LightTd className={hasAnimeMarkers ? 'chapter-cell' : undefined} data-chapter-number={c.number ?? undefined}>
-          <LightGroup gap={6} wrap="nowrap">
-            {c.fileVolume !== null && !c.isOneShot && c.number !== null && (
-                <span className="chapter-lead-slot">
-                  <LightBadge color="var(--volume)" className="tnum chapter-label" data-tip={t`Contained in a volume/compilation file`}>
-                    <Trans>Vol. {fileVolume}</Trans>
-                  </LightBadge>
-                </span>
-            )}
-            <LightText fw={600} className="tnum chapter-label chapter-number">
-              {c.isOneShot || c.number === null
-                  ? chapterLabel(c)
-                  : c.fileVolume !== null
-                      ? houseChapterLabel(c.number)
-                      : chapterLabel(c)}
-            </LightText>
-          </LightGroup>
+          <ChapterName chapter={c} next={next} />
           {hasAnimeMarkers && c.number !== null && markers && markers.length > 0 && (
               <div className="chapter-span-markers">
                 {markers.map((marker, i) => {
@@ -331,7 +409,7 @@ export const ChapterRow = memo(function ChapterRow({
           )}
         </LightTd>
         <LightTd className="chapter-released">
-          <LightText c="var(--ink-3)" className="tnum chapter-label">
+          <LightText c="var(--ink-3)" className="chapter-label">
             {c.releaseDate ? formatCalendarDate(c.releaseDate) : '-'}
           </LightText>
         </LightTd>
@@ -343,11 +421,7 @@ export const ChapterRow = memo(function ChapterRow({
         <LightTd>
           {/* Where the file on disk actually came from, which is what makes a source
               comparison actionable: the winner is often not what you already have. */}
-          {!c.hasFile || !c.fileSourceName ? (
-              <LightText c="var(--ink-3)" className="chapter-source-empty">
-                -
-              </LightText>
-          ) : (
+          {c.hasFile && c.fileSourceName && (
               (() => {
                 const origin = fileOrigin(c.fileSourceName, c.fileReleaseName)
                 // Side by side, wrapping only when the column is too narrow: stacked, the two
@@ -385,12 +459,13 @@ export const ChapterRow = memo(function ChapterRow({
                         <Group gap={6} wrap="nowrap">
                           {/* A volume's bar is in the banner above, not once per chapter. */}
                           {release === null && queueItem.pagesTotal > 0 && (
-                              <Progress
-                                  value={(queueItem.pagesDone / queueItem.pagesTotal) * 100}
-                                  w={72}
-                                  animated={queueItem.status === 'Downloading'}
-                                  color={queueTone}
-                                  aria-label={t`Download progress`}
+                              <ProgressBar
+                                  kind="working"
+                                  value={queueItem.pagesDone}
+                                  max={queueItem.pagesTotal}
+                                  moving={queueItem.status === 'Downloading'}
+                                  tone={queueItem.status === 'Failed' ? 'danger' : queueItem.status === 'RateLimited' ? 'warn' : undefined}
+                                  style={{ width: 72 }}
                               />
                           )}
                           <LightBadge
@@ -423,7 +498,7 @@ export const ChapterRow = memo(function ChapterRow({
                         0,
                         Math.ceil((Date.parse(c.fileDeleteDueAt) - Date.now()) / 86_400_000),
                     )
-                    const dueOn = formatCalendarDate(c.fileDeleteDueAt)
+                    const dueOn = formatDate(c.fileDeleteDueAt)
                     return (
                         <HoverTooltip
                             label={t`Everyone has read this chapter, so read file cleanup deletes the file around ${dueOn}. It gets no upgrades until then.`}
@@ -443,7 +518,7 @@ export const ChapterRow = memo(function ChapterRow({
                 </>
             ) : c.fileRemovedAt && c.fileAutoRemoved ? (
                 (() => {
-                  const removedOn = formatCalendarDate(c.fileRemovedAt)
+                  const removedOn = formatDate(c.fileRemovedAt)
                   return (
                       <HoverTooltip
                           label={t`Read file cleanup deleted the file on ${removedOn} after everyone read it. Turn Wanted back on to download it again.`}
@@ -467,7 +542,7 @@ export const ChapterRow = memo(function ChapterRow({
                 </LightBadge>
             )}
             {c.delistedAt && (() => {
-              const delistedOn = formatCalendarDate(c.delistedAt)
+              const delistedOn = formatDate(c.delistedAt)
               return (
                   <HoverTooltip
                       label={t`No source has listed this chapter since ${delistedOn}. A source may have filed it here by mistake, so check the file. Sources also drop chapters after a licence takedown, and then the file is fine.`}
@@ -494,6 +569,7 @@ export const ChapterRow = memo(function ChapterRow({
                     }
                 >
                   <LightBadge
+                      className="chapter-read-tag"
                       color={watched ? 'var(--anime)' : 'var(--brand)'}
                       leftSection={
                         watched ? <IconDeviceTv size={12} /> : <IconEyeCheck size={12} />
@@ -505,7 +581,7 @@ export const ChapterRow = memo(function ChapterRow({
             )}
             {/* Shown alongside Read when a finished chapter is being re-read. */}
             {inProgress && (
-                <LightBadge color="var(--brand)" className="tnum">
+                <LightBadge color="var(--brand)">
                   {/* pageCount is 0 on rows imported from Kavita: the reader fills it
                       in on first open, so show a plain label until then. */}
                   {rowProgress && rowProgress.pageCount > 0 ? (
@@ -536,6 +612,7 @@ export const ChapterRow = memo(function ChapterRow({
                     data-row-action={read ? undefined : ''}
                     data-tip={read ? t`Mark unread` : t`Mark read`}
                     loading={readPending}
+                    onClickCapture={(e) => pressEye(e.currentTarget)}
                     onClick={() => actions.setRead(c.id, !read)}
                     aria-label={t`Toggle read state of ${chapterLbl}`}
                 >
@@ -558,7 +635,7 @@ export const ChapterRow = memo(function ChapterRow({
                     to={`/read/${c.id}`}
                     variant="subtle"
                     color="brand"
-                    data-tip={t`Read`}
+                    data-tip={t({ message: 'Read', context: 'open to read' })}
                     aria-label={t`Read ${chapterLbl}`}
                 >
                   <IconBook size={19} />
@@ -592,11 +669,20 @@ export const ChapterRow = memo(function ChapterRow({
                   <IconDownload size={19} />
                 </LightActionIcon>
             )}
-            {(canDownload || canDelete || canSaveOffline) && c.hasFile && (
+            {c.hasFile && (
                 <LazyRowMenu
                     ariaLabel={t`More actions for ${chapterLbl}`}
+                    sheetTitle={chapterLbl}
                     renderDropdown={() => (
                         <>
+                          {c.number !== null && <ReadUpToHereItem chapterId={c.id} actions={actions} />}
+                          <Menu.Item
+                              leftSection={read ? <IconEyeOff size={16} /> : <IconEyeCheck size={16} />}
+                              onClick={() => actions.setRead(c.id, !read)}
+                          >
+                            {read ? <Trans>Mark unread</Trans> : <Trans>Mark read</Trans>}
+                          </Menu.Item>
+                          {(canDownload || canDelete || canSaveOffline) && <Menu.Divider />}
                           {canSaveOffline && (!offline || offline.state === 'error') && (
                               <Menu.Item
                                   leftSection={<IconDeviceMobileDown size={16} />}
@@ -727,6 +813,8 @@ type ChapterSpanRowProps = {
   readTracking: boolean
   canEditMetadata: boolean
   wantedPending: boolean
+  /** Set in select mode: the heading's switch becomes a tick box for all of its chapters. */
+  picked?: PickedState
   actions: ChapterSpanRowActions
   rowIndex?: number
 }
@@ -740,6 +828,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
   readTracking,
   canEditMetadata,
   wantedPending,
+  picked,
   actions,
   rowIndex,
 }: ChapterSpanRowProps) {
@@ -765,30 +854,39 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
   return (
       <LightTr data-row-idx={rowIndex} className="chapter-span-row">
         <LightTd onClick={(e) => e.stopPropagation()}>
-          <HoverTooltip
-              label={
-                mixed
-                    ? plural(total, {
-                        one: `${wantedCount} of # chapter wanted. Click to want all.`,
-                        other: `${wantedCount} of # chapters wanted. Click to want all.`,
-                      })
-                    : allWanted
-                        ? plural(total, { one: 'All # chapter wanted', other: 'All # chapters wanted' })
-                        : plural(total, { one: 'None of the # chapter wanted', other: 'None of the # chapters wanted' })
-              }
-          >
-            <LightSwitch
-                checked={allWanted}
-                trackClassName={mixed ? 'chapter-span-wanted-mixed' : undefined}
-                thumbIcon={mixed ? <IconMinus size={10} /> : undefined}
-                aria-label={plural(total, {
-                  one: `Wanted for ${spanLabel}: ${wantedCount} of # chapter`,
-                  other: `Wanted for ${spanLabel}: ${wantedCount} of # chapters`,
-                })}
-                disabled={!canEditMetadata || wantedPending}
-                onChange={(e) => actions.applyWanted(ids, e.currentTarget.checked)}
-            />
-          </HoverTooltip>
+          {picked ? (
+              <LightCheckbox
+                  checked={picked === 'all'}
+                  indeterminate={picked === 'some'}
+                  aria-label={t`Select ${spanLabel}`}
+                  onChange={() => actions.togglePicks(ids)}
+              />
+          ) : (
+              <HoverTooltip
+                  label={
+                    mixed
+                        ? plural(total, {
+                            one: `${wantedCount} of # chapter wanted. Click to want all.`,
+                            other: `${wantedCount} of # chapters wanted. Click to want all.`,
+                          })
+                        : allWanted
+                            ? plural(total, { one: 'All # chapter wanted', other: 'All # chapters wanted' })
+                            : plural(total, { one: 'None of the # chapter wanted', other: 'None of the # chapters wanted' })
+                  }
+              >
+                <LightSwitch
+                    checked={allWanted}
+                    trackClassName={mixed ? 'chapter-span-wanted-mixed' : undefined}
+                    thumbIcon={mixed ? <IconMinus size={10} /> : undefined}
+                    aria-label={plural(total, {
+                      one: `Wanted for ${spanLabel}: ${wantedCount} of # chapter`,
+                      other: `Wanted for ${spanLabel}: ${wantedCount} of # chapters`,
+                    })}
+                    disabled={!canEditMetadata || wantedPending}
+                    onChange={(e) => actions.applyWanted(ids, e.currentTarget.checked)}
+                />
+              </HoverTooltip>
+          )}
         </LightTd>
         <LightTd className={hasAnimeMarkers ? 'chapter-cell' : undefined}>
           <LightGroup gap={6} wrap="nowrap">
@@ -803,7 +901,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                 {span.label}
               </LightBadge>
             </span>
-            <LightText fw={600} className="tnum chapter-label chapter-number">
+            <LightText fw={600} className="chapter-label chapter-number">
               {spanRangeLabel(span)}
             </LightText>
           </LightGroup>
@@ -813,7 +911,6 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
           {/* Wanted is spelled out only when the range disagrees with itself: the switch alone can
             show that state but not its size, and hovering for a tooltip is a poor way to find out. */}
           <MetaList
-              className="tnum"
               style={{ color: 'var(--ink-3)', fontSize: 'var(--mantine-font-size-sm)' }}
               items={[
                 plural(total, { one: '# chapter', other: '# chapters' }),
@@ -835,10 +932,12 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                           ? <Trans>Read</Trans>
                           : <Trans>Read or watched</Trans>}
                 </Text>
-                <Progress
-                    value={(done / downloaded.length) * 100}
-                    color={watchedCount > readCount ? 'var(--anime)' : 'var(--brand)'}
-                    aria-label={t`Reading progress`}
+                <ProgressBar
+                    kind="read"
+                    value={done}
+                    max={downloaded.length}
+                    tone={watchedCount > readCount ? 'anime' : undefined}
+                    label={t`Reading progress`}
                 />
               </div>
           )}
@@ -860,6 +959,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
             {readTracking ? (
                 <LazyRowMenu
                     ariaLabel={t`Actions for ${spanLabel}`}
+                    sheetTitle={spanLabel}
                     renderDropdown={() => (
                         <>
                           <Menu.Item
@@ -899,7 +999,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
   )
 })
 
-type VolumeStripKind = 'read' | 'watched' | 'downloaded' | 'active' | 'missing' | 'failed' | 'none' | 'removed' | 'unwanted'
+export type VolumeStripKind = 'read' | 'watched' | 'downloaded' | 'active' | 'missing' | 'failed' | 'none' | 'removed' | 'unwanted'
 const VOLUME_STRIP_ORDER: VolumeStripKind[] = [
   'read', 'watched', 'downloaded', 'active', 'missing', 'failed', 'none', 'removed', 'unwanted',
 ]
@@ -907,7 +1007,7 @@ const VOLUME_STRIP_ORDER: VolumeStripKind[] = [
 const VOLUME_STRIP_SEGMENT_LIMIT = 30
 
 /** One mark per chapter, coloured like its status pill. The counts beside it carry the same facts as text. */
-function VolumeStrip({ kinds }: { kinds: VolumeStripKind[] }) {
+export function VolumeStrip({ kinds }: { kinds: VolumeStripKind[] }) {
   if (kinds.length <= VOLUME_STRIP_SEGMENT_LIMIT) {
     return (
         <span className="volume-strip" aria-hidden>
@@ -929,6 +1029,10 @@ function VolumeStrip({ kinds }: { kinds: VolumeStripKind[] }) {
 type ChapterVolumeRowProps = {
   group: VolumeGroup
   collapsed: boolean
+  /** Folded because all of it is read or watched: one line that says so. */
+  done?: boolean
+  /** Rows stand as a phone's list, so that line is a short one. */
+  asList?: boolean
   readProgress: ReadonlyMap<number, ChapterProgressDto>
   /** Where each of the volume's chapters stands in the download queue, for the strip and the counts. */
   queueStates: ReadonlyMap<number, VolumeQueueState>
@@ -948,6 +1052,8 @@ type ChapterVolumeRowProps = {
   downloadDisabled: boolean
   wantedPending: boolean
   downloadPending: boolean
+  /** Set in select mode: the heading's switch becomes a tick box for all of its chapters. */
+  picked?: PickedState
   actions: ChapterVolumeRowActions
   rowIndex?: number
   pinned?: boolean
@@ -962,6 +1068,8 @@ type ChapterVolumeRowProps = {
 export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   group,
   collapsed,
+  done = false,
+  asList = false,
   readProgress,
   queueStates,
   seasons,
@@ -975,6 +1083,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   downloadDisabled,
   wantedPending,
   downloadPending,
+  picked,
   actions,
   rowIndex,
   pinned = false,
@@ -1041,12 +1150,25 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   const mixed = wantedCount > 0 && !allWanted
   const toggle = () => actions.toggleVolume(key)
   const rangeId = useId()
+  const finishedCount = done ? finishedChapterCount(chapters, readProgress) : 0
 
-  const progress = (
+  const progress = done ? (
+      <span className="chapter-volume-done">
+        {asList
+            ? watchedCount === finishedCount
+                ? t`${watchedCount} watched`
+                : watchedCount === 0 ? t`${finishedCount} read` : t`${finishedCount} read or watched`
+            : watchedCount === finishedCount
+            ? plural(finishedCount, { one: '# chapter, watched', other: '# chapters, all watched' })
+            : watchedCount === 0
+                ? plural(finishedCount, { one: '# chapter, read', other: '# chapters, all read' })
+                : plural(finishedCount, { one: '# chapter, read or watched', other: '# chapters, all read or watched' })}
+      </span>
+  ) : (
       <div className="chapter-volume-progress-inner">
         <VolumeStrip kinds={kinds} />
         <MetaList
-            className="tnum chapter-volume-counts"
+            className="chapter-volume-counts"
             items={[
               // A span, so the space after the bold count survives the list item's flex layout.
               <span key="downloaded"><Trans><strong>{downloadedCount}/{total}</strong> downloaded</Trans></span>,
@@ -1080,33 +1202,43 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
       <LightTr
           data-row-idx={rowIndex}
           data-pinned-volume={pinned ? 'true' : undefined}
+          data-done={done || undefined}
           className="chapter-volume-row"
       >
         <LightTd onClick={(e) => e.stopPropagation()}>
-          <HoverTooltip
-              label={
-                mixed
-                    ? plural(total, {
-                        one: `${wantedCount} of # chapter wanted. Click to want all.`,
-                        other: `${wantedCount} of # chapters wanted. Click to want all.`,
-                      })
-                    : allWanted
-                        ? plural(total, { one: 'All # chapter wanted', other: 'All # chapters wanted' })
-                        : plural(total, { one: 'None of the # chapter wanted', other: 'None of the # chapters wanted' })
-              }
-          >
-            <LightSwitch
-                checked={allWanted}
-                trackClassName={mixed ? 'chapter-span-wanted-mixed' : undefined}
-                thumbIcon={mixed ? <IconMinus size={10} /> : undefined}
-                aria-label={plural(total, {
-                  one: `Wanted for ${name}: ${wantedCount} of # chapter`,
-                  other: `Wanted for ${name}: ${wantedCount} of # chapters`,
-                })}
-                disabled={!canEditMetadata || wantedPending}
-                onChange={(e) => actions.applyWanted(ids, e.currentTarget.checked)}
-            />
-          </HoverTooltip>
+          {picked ? (
+              <LightCheckbox
+                  checked={picked === 'all'}
+                  indeterminate={picked === 'some'}
+                  aria-label={t`Select ${name}`}
+                  onChange={() => actions.togglePicks(ids)}
+              />
+          ) : (
+              <HoverTooltip
+                  label={
+                    mixed
+                        ? plural(total, {
+                            one: `${wantedCount} of # chapter wanted. Click to want all.`,
+                            other: `${wantedCount} of # chapters wanted. Click to want all.`,
+                          })
+                        : allWanted
+                            ? plural(total, { one: 'All # chapter wanted', other: 'All # chapters wanted' })
+                            : plural(total, { one: 'None of the # chapter wanted', other: 'None of the # chapters wanted' })
+                  }
+              >
+                <LightSwitch
+                    checked={allWanted}
+                    trackClassName={mixed ? 'chapter-span-wanted-mixed' : undefined}
+                    thumbIcon={mixed ? <IconMinus size={10} /> : undefined}
+                    aria-label={plural(total, {
+                      one: `Wanted for ${name}: ${wantedCount} of # chapter`,
+                      other: `Wanted for ${name}: ${wantedCount} of # chapters`,
+                    })}
+                    disabled={!canEditMetadata || wantedPending}
+                    onChange={(e) => actions.applyWanted(ids, e.currentTarget.checked)}
+                />
+              </HoverTooltip>
+          )}
         </LightTd>
         <LightTd colSpan={nameSpan} className="chapter-volume-name">
           <div className="chapter-volume-name-row">
@@ -1120,7 +1252,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
               <IconChevronRight size={16} className="chapter-volume-chevron" />
               <span className="chapter-volume-title">{name}</span>
               {hasNumbers && (
-                  <span id={rangeId} className="chapter-volume-range tnum">
+                  <span id={rangeId} className="chapter-volume-range">
                     {chapterRangeLabel(minNum, maxNum)}
                   </span>
               )}
@@ -1151,7 +1283,6 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
                       <Button
                           variant="default"
                           size="compact-sm"
-                          className="tnum chapter-volume-download"
                           leftSection={<IconDownload size={16} />}
                           aria-label={plural(missingCount, {
                             one: `Download # missing chapter in ${name}`,
@@ -1180,6 +1311,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
             )}
             <LazyRowMenu
                 ariaLabel={t`Actions for ${name}`}
+                sheetTitle={name}
                 renderDropdown={() => (
                     <>
                       {readTracking && (
@@ -1264,7 +1396,7 @@ function ChapterNotesCount({
   onOpenSheet: (id: number) => void
 }) {
   const { t } = useLingui()
-  const phone = usePhoneSheet()
+  const phone = usePhoneWidth()
   const [opened, setOpened] = useState(false)
   // A note's delete confirmation sits outside the dropdown, so the popover holds still under it.
   const [dialogOpen, setDialogOpen] = useState(false)

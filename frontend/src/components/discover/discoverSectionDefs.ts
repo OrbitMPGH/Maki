@@ -35,7 +35,7 @@ export const DISCOVER_SECTION_DEFS: SectionRegistry = {
   following: {
     icon: IconBell,
     label: DISCOVER_SECTION_LABELS.following,
-    description: msg`The newest titles from the creators and studios you follow. Empty until you follow someone.`,
+    description: msg`The newest titles from the creators and publishers you follow. Empty until you follow someone.`,
   },
   sideinterests: {
     icon: IconIntersect,

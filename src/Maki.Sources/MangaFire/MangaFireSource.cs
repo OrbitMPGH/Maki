@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using Maki.Core;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Maki.Core.Parsing;
@@ -303,9 +304,9 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
             var name = item.GetString("name");
             var released = (item.TryGetProperty("created_at", out var created) ||
                             item.TryGetProperty("createdAt", out created)) &&
-                           created.ValueKind == JsonValueKind.Number
-                ? DateTimeOffset.FromUnixTimeSeconds(created.GetInt64()).UtcDateTime
-                : (DateTime?)null;
+                           created.ValueKind == JsonValueKind.Number && created.TryGetInt64(out var createdAt)
+                ? UnixTime.FromSeconds(createdAt)?.UtcDateTime
+                : null;
             var official = item.TryGetProperty("type", out var type) && type.GetString() == "official";
 
             // Whole-volume uploads are listed as chapter 0 titled "Volume 9". Carrying the volume

@@ -49,6 +49,34 @@ public class InboxAudienceResolverTests : IDisposable
     }
 
     [Fact]
+    public async Task A_request_resolves_to_everybody_on_it_and_so_do_the_news_of_its_series()
+    {
+        var seriesId = _db.SeedSeries();
+        var first = _db.SeedUser("first", MakiPermission.None);
+        var second = _db.SeedUser("second", MakiPermission.None);
+        var gone = _db.SeedUser("gone", MakiPermission.None, configure: u => u.Disabled = true);
+        _db.SeedUser("stranger", MakiPermission.None);
+        int id;
+        using (var db = _db.NewContext())
+        {
+            var request = new SeriesRequest
+            {
+                UserId = first, Kind = SeriesRequestKind.Chapters, SeriesId = seriesId, Title = "S",
+                People = [.. new[] { first, second, gone }.Select(u => new SeriesRequestPerson { UserId = u })],
+            };
+            db.SeriesRequests.Add(request);
+            db.SaveChanges();
+            id = request.Id;
+        }
+
+        Assert.Equal([first, second], (await _resolver.ResolveAsync(InboxAudience.Request(id))).Order());
+        Assert.Equal(
+            [first, second],
+            (await _resolver.ResolveAsync(InboxAudience.SeriesTrackers(seriesId, RootFolderOf(seriesId)))).Order());
+        Assert.Empty(await _resolver.ResolveAsync(InboxAudience.Request(id + 1)));
+    }
+
+    [Fact]
     public async Task Admins_resolves_to_the_admins_and_nobody_else()
     {
         var admin = _db.SeedUser("admin", MakiPermission.Admin);

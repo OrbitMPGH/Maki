@@ -6,18 +6,18 @@ should work.
 
 Register Maki with your provider as a confidential or public client using the authorization code
 flow with PKCE. The redirect URI is `https://<your-host>/api/v1/auth/oidc/callback`. Then fill in
-**Settings → Single sign-on** and **restart Maki**; the provider configuration is read once at
+**Settings → Users & security → Single sign-on** and **restart Maki**; the provider configuration is read once at
 startup.
 
 | Field | Notes |
 |---|---|
 | Issuer URL | For example `https://auth.example.com`. Maki appends `/.well-known/openid-configuration`. |
-| Client ID / secret | Leave the secret empty for a public client; PKCE protects the exchange either way. |
+| Client ID / secret | Leave the secret empty for a public client; PKCE protects the exchange either way. The secret is sent in the request body, and as HTTP Basic when the provider refuses that. |
 | Scopes | `openid` is always requested. Add `groups` (or your provider's equivalent) for claim mapping. |
 | Create accounts on first sign-in | Off by default. When on, anyone the provider authenticates gets an account. Fine for a household realm; leave it off for a shared company realm. |
 | Admin claim / Permission claim | Optional, see below. |
 
-- **New accounts start with no library access.** Grant a root folder under **Settings → Users**.
+- **New accounts start with no library access.** Grant a root folder under **Settings → Users & security → Users**.
 - **Linking.** An account is identified by the provider's `sub` claim, so upstream renames do not
   strand anyone. The first time an unknown subject signs in, Maki links it to a local account with
   the same email only when the provider marks the address as verified, exactly one account holds

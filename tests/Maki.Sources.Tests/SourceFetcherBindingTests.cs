@@ -2,6 +2,7 @@ using Maki.Core.Http;
 using Maki.Core.Sources;
 using Maki.Sources.Custom;
 using Maki.Sources.AnimeSama;
+using Maki.Sources.BaoziManhua;
 using Maki.Sources.CuuTruyen;
 using Maki.Sources.FlameComics;
 using Maki.Sources.Mangakakalot;
@@ -34,7 +35,7 @@ public class SourceFetcherBindingTests
 
     private static readonly string[] Names =
     [
-        "animesama", "cuutruyen", "flamecomics", "mangakakalot", "mangaworld", "manhwa18net", "olympus",
+        "animesama", "baozimanhua", "cuutruyen", "flamecomics", "mangakakalot", "mangaworld", "manhwa18net", "olympus",
         "rawkuma", "teamx", "toonily", "weebcentral",
     ];
 
@@ -43,6 +44,7 @@ public class SourceFetcherBindingTests
     private static ISource Create(string name, IHtmlFetcher fetcher) => name switch
     {
         "animesama" => new AnimeSamaSource(fetcher),
+        "baozimanhua" => new BaoziManhuaSource(new FakeHttpClientFactory([]), fetcher),
         "cuutruyen" => new CuuTruyenSource(fetcher, new FakeHttpClientFactory([])),
         "flamecomics" => new FlameComicsSource(fetcher),
         "mangakakalot" => new MangakakalotSource(fetcher),

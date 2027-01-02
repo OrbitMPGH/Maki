@@ -126,20 +126,32 @@ public record DiscoverFeedRequest(
     int? ReleasedWithinMonths = null);
 
 /// <summary>One creator or publisher, and the works credited to them.</summary>
+/// <param name="Sort">A <see cref="BrowseSort"/>, or null for the order that suits who it is.</param>
 public record CreatorRequest(
     string Name,
     string? Role = null,
     RecommendationFilters? Filters = null,
-    string Sort = BrowseSort.Popular,
+    string? Sort = null,
     int Offset = 0,
     int Limit = 60);
 
 /// <param name="WorkCount">Everything credited to them, before filters and paging.</param>
+/// <param name="InLibrary">How many of those works the caller's library holds.</param>
+/// <param name="ActiveSince">The earliest year among them, or null when none is known.</param>
+/// <param name="AverageScore">Mean rating out of 100, or null when none is rated.</param>
+/// <param name="Sort">The order the works came in, which the request may have left open.</param>
 public record CreatorProfile(
     string Name,
     IReadOnlyList<string> Roles,
     int WorkCount,
+    int InLibrary,
+    int? ActiveSince,
+    double? AverageScore,
+    string Sort,
     IReadOnlyList<MangaBakaRecommendation> Items);
+
+/// <summary>The header figures of a creator page, over every work inside the caller's ceiling.</summary>
+internal readonly record struct CreatorFigures(int InLibrary, int? ActiveSince, double? AverageScore);
 
 /// <summary>Free-text Discover search — a plot description, a mood, or just a title.</summary>
 /// <param name="Engine">
@@ -148,15 +160,26 @@ public record CreatorProfile(
 /// <c>Mode</c>: <see cref="DiscoverSearchResponse.Mode"/> reports which engine <em>answered</em>,
 /// while this says which one was <em>asked for</em>, and conflating the two hides the fallback.
 /// </param>
+/// <param name="Refine">
+/// Spend a second or more re-reading the best matches of a description. Ask after a quick answer that
+/// said <see cref="DiscoverSearchResponse.CanRefine"/>; a title or creator search ignores it.
+/// </param>
 public record DiscoverSearchRequest(
     string Query,
     RecommendationFilters? Filters = null,
     int Limit = 60,
-    string Engine = DiscoverSearchRequest.AutoEngine)
+    string Engine = DiscoverSearchRequest.AutoEngine,
+    bool Refine = false)
 {
     public const string AutoEngine = "auto";
     public const string SemanticEngine = "semantic";
     public const string TitleEngine = "title";
+
+    /// <summary>Only ever a response mode: the query was answered as a description.</summary>
+    public const string DescribeMode = "describe";
+
+    /// <summary>Only ever a response mode: the query was a link (<see cref="CatalogueLinkService"/>).</summary>
+    public const string LinkMode = "link";
 
     /// <summary>True when the caller explicitly asked for plain title matching.</summary>
     public bool WantsTitleOnly =>
@@ -165,6 +188,7 @@ public record DiscoverSearchRequest(
 
 /// <summary>
 /// Search results plus which engine answered: <c>semantic</c> when the embedding index served it,
+/// <c>describe</c> when it read the query as a description rather than a name, and
 /// <c>title</c> when it fell back to the FTS5 title index (index not built yet). The UI says so,
 /// because the two behave very differently on a descriptive query.
 /// </summary>
@@ -177,12 +201,17 @@ public record DiscoverSearchRequest(
 /// Why the title index answered a query that asked for meaning, one of the
 /// <see cref="SemanticSearchState"/> reasons. Null when nothing fell back.
 /// </param>
+/// <param name="Link">What the pasted link was, when the query was one.</param>
 public record DiscoverSearchResponse(
     string Mode,
     IReadOnlyList<MangaBakaRecommendation> Items,
     string? CorrectedQuery = null,
     IReadOnlyList<ResolvedCredit>? Credits = null,
-    string? Fallback = null);
+    string? Fallback = null,
+    IReadOnlyList<InferredTrope>? Tropes = null,
+    IReadOnlyList<string>? ExcludedTerms = null,
+    bool CanRefine = false,
+    CatalogueLink? Link = null);
 
 /// <summary>
 /// Builds the Discover page's catalogue-browse rails from the local MangaBaka dump: the main
@@ -201,7 +230,8 @@ public class DiscoverService(
     VectorIndexCache vectorIndex,
     CatalogueIndexCache catalogueIndex,
     ILogger<DiscoverService> logger,
-    BrowseRailFile? savedRails = null)
+    BrowseRailFile? savedRails = null,
+    DescriptiveSearcher? descriptiveSearcher = null)
 {
     public const int RailSize = 40;
 
@@ -300,8 +330,20 @@ public class DiscoverService(
         Rebuild,
     }
 
-    private static readonly string BuildIdentity =
-        typeof(DiscoverService).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+    private static readonly string BuildIdentity = ComputeRailsIdentity();
+
+    /// <summary>
+    /// Stable hash of the rail layout and depth specification. Changes to browse query ordering,
+    /// rating filters, or wire trimming in <see cref="SlimForCache"/> require bumping
+    /// <see cref="SnapshotFormats.Rails"/> as well.
+    /// </summary>
+    internal static string ComputeRailsIdentity()
+    {
+        var spec = string.Create(
+            CultureInfo.InvariantCulture,
+            $"v1|refill={RefillRailSize}|lead={GenreLeadRails}|rails={string.Join(',', Rails.Select(r => $"{r.Feed}:{r.Key}:{r.Title}"))}|genres={string.Join(',', Genres)}");
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(spec)));
+    }
 
     private sealed class RailSet(string name)
     {
@@ -705,8 +747,10 @@ public class DiscoverService(
     }
 
     /// <summary>One creator or publisher and their works, for the creator page.</summary>
+    /// <param name="owned">The MangaBaka ids in the caller's library.</param>
     public async Task<CreatorProfile?> GetCreatorAsync(
-        CreatorRequest request, CancellationToken ct = default, string? maxContentRating = null)
+        CreatorRequest request, CancellationToken ct = default, string? maxContentRating = null,
+        IReadOnlySet<long>? owned = null)
     {
         await EnsureAvailableAsync(ct);
 
@@ -734,11 +778,24 @@ public class DiscoverService(
             }
         }
 
+        // The figures and the count leave out what the caller never wants shown, as the list below does.
+        if (request.Filters?.Hidden is { Count: > 0 } hidden &&
+            await HiddenWorksAsync(vector, works, hidden, owned, ct) is { Count: > 0 } hiddenWorks)
+        {
+            works = works.Where(id => !hiddenWorks.Contains(id)).ToArray();
+            visibleWorks = allowed.Count < ContentRating.All.Length
+                ? await VisibleWorkCountAsync(vector, works, allowed, ct)
+                : works.Length;
+        }
+
         // 600 rather than 300: the in-memory path already scans and sorts the whole index whatever
         // the page size is, so the only cost of a deeper page is the hydration query, and browsing a
         // filtered catalogue is exactly the case where people keep pressing Load more.
         var limit = Math.Clamp(request.Limit, 1, 600);
         var offset = Math.Max(0, request.Offset);
+
+        var roles = catalogue.Credits.RoleLabelsAt(nameId);
+        var sort = vector is null ? BrowseSort.Popular : request.Sort ?? DefaultCreatorSort(role, roles);
 
         // Ordering and the structured filters both need the index; without it the works still list,
         // in the popularity order CreditIndex stores them in. The content-rating ceiling is the one
@@ -748,18 +805,124 @@ public class DiscoverService(
         if (vector is { } index)
         {
             var plan = index.Plan(request.Filters).RestrictTo(index.BuildRowMask(works));
-            page = OrderRows(index, plan, request.Sort, offset, limit);
+            page = OrderRows(index, plan, sort, offset, limit);
         }
         else
         {
             page = works.Skip(offset).Take(limit).ToList();
         }
 
+        var figures = await CreatorFiguresAsync(vector, works, allowed, owned, ct);
         return new CreatorProfile(
             catalogue.Credits.NameAt(nameId),
-            catalogue.Credits.RoleLabelsAt(nameId),
+            roles,
             visibleWorks,
+            figures.InLibrary,
+            figures.ActiveSince,
+            figures.AverageScore,
+            sort,
             await store.GetByIdsAsync(page, request.Filters?.ContentRatings, ct));
+    }
+
+    /// <summary>
+    /// Newest first for a publisher: what it has out now says more than its all-time hits. Popular for
+    /// a person, and for a name that is both unless the publisher side was asked for.
+    /// </summary>
+    internal static string DefaultCreatorSort(CreditRole asked, IReadOnlyList<string> held) =>
+        asked == CreditRole.Publisher || held is ["studio"] ? BrowseSort.Newest : BrowseSort.Popular;
+
+    /// <summary>Works read from the dump when the index holds none of a creator's.</summary>
+    private const int MaxFigureReads = 600;
+
+    /// <summary>
+    /// Which of a creator's works carry a never-show term. Works the index lacks are read from the dump
+    /// under the limit the figures have; above it only the owned ones, which are counted on their own.
+    /// </summary>
+    internal async Task<HashSet<long>> HiddenWorksAsync(
+        VectorIndex? index, IReadOnlyList<long> works, IReadOnlyList<CatalogueTerm> terms, IReadOnlySet<long>? owned,
+        CancellationToken ct)
+    {
+        var hidden = new HashSet<long>();
+        var missing = new List<long>();
+        var plan = index?.Plan(new RecommendationFilters(Hidden: terms));
+        foreach (var id in works)
+        {
+            if (index is null || !index.TryGetRow(id, out var row))
+            {
+                missing.Add(id);
+            }
+            else if (!index.Matches(row, plan!))
+            {
+                hidden.Add(id);
+            }
+        }
+
+        if (missing.Count > MaxFigureReads)
+        {
+            missing = missing.Where(id => owned?.Contains(id) == true).ToList();
+        }
+
+        hidden.UnionWith(await store.GetHiddenIdsAsync(missing, terms, ct));
+        return hidden;
+    }
+
+    /// <summary>
+    /// The figures over a creator's works. Year and score come from the vector index, which holds the
+    /// titles the page can list. Works it lacks are only read from the dump when it holds none of
+    /// them: a large publisher has thousands, and each one is a random read on a slow disk.
+    /// </summary>
+    internal async Task<CreatorFigures> CreatorFiguresAsync(
+        VectorIndex? index, IReadOnlyList<long> works, IReadOnlyList<string> ratings, IReadOnlySet<long>? owned,
+        CancellationToken ct)
+    {
+        var inLibrary = 0;
+        var indexed = 0;
+        var ownedElsewhere = new List<long>();
+        var years = new List<int>();
+        var scores = new List<double>();
+        var plan = index?.Plan(new RecommendationFilters(ContentRatings: ratings));
+        foreach (var id in works)
+        {
+            if (index is null || !index.TryGetRow(id, out var row))
+            {
+                if (owned?.Contains(id) == true)
+                {
+                    ownedElsewhere.Add(id);
+                }
+
+                continue;
+            }
+
+            indexed++;
+            if (plan!.Impossible || !index.Matches(row, plan))
+            {
+                continue;
+            }
+
+            if (owned?.Contains(id) == true)
+            {
+                inLibrary++;
+            }
+
+            years.Add(index.YearAt(row));
+            scores.Add(index.RatingAt(row));
+        }
+
+        if (indexed == 0 && works.Count <= MaxFigureReads)
+        {
+            foreach (var work in await store.GetByIdsAsync(works, ratings, ct))
+            {
+                years.Add(work.Year ?? 0);
+                scores.Add(work.Rating ?? 0);
+            }
+        }
+
+        var known = years.Where(y => y > 0).ToList();
+        var rated = scores.Where(s => s > 0).ToList();
+        return new CreatorFigures(
+            inLibrary + await store.CountWithinRatingsAsync(ownedElsewhere, ratings, ct),
+            known.Count > 0 ? known.Min() : null,
+            rated.Count > 0 ? rated.Average() : null);
     }
 
     /// <summary>
@@ -1128,7 +1291,27 @@ public class DiscoverService(
             ((narrowed && searcher.IsAvailable() && searcher.CanEmbed())
                 || await searcher.IsReadyWithinAsync(QuickReloadWait, ct)))
         {
-            var outcome = await searcher.SearchAsync(query, request.Filters, limit, ct);
+            SemanticSearchOutcome outcome;
+            if (descriptiveSearcher is not null)
+            {
+                var found = await descriptiveSearcher.SearchAnyAsync(query, request.Filters, limit, request.Refine, ct);
+                if (found is { Named: false, Items.Count: > 0 })
+                {
+                    return new DiscoverSearchResponse(
+                        DiscoverSearchRequest.DescribeMode,
+                        found.Items,
+                        Tropes: found.Tropes,
+                        ExcludedTerms: found.ExcludedTerms,
+                        CanRefine: found.CanRefine);
+                }
+
+                outcome = new SemanticSearchOutcome(found.Items, found.CorrectedQuery, found.Credits) { Unavailable = found.Unavailable };
+            }
+            else
+            {
+                outcome = await searcher.SearchAsync(query, request.Filters, limit, ct);
+            }
+
             if (outcome.Items.Count > 0)
             {
                 return new DiscoverSearchResponse(
@@ -1199,12 +1382,20 @@ public class DiscoverService(
         var index = await vectorIndex.GetAsync(ct);
         var plan = index?.Plan(filters);
         var unindexed = ids.Where(id => id > 0 && (index is null || !index.TryGetRow(id, out _))).ToList();
-        var passing = await store.FilterIdsAsync(unindexed, filters, ct);
-        var rows = await store.GetProfileRowsAsync(passing.ToList(), ct);
+        IReadOnlyDictionary<long, MangaBakaProfileRow>? rows = null;
+        if (unindexed.Count > 0)
+        {
+            var passing = await store.FilterIdsAsync(unindexed, filters, ct);
+            if (passing.Count > 0)
+            {
+                rows = await store.GetProfileRowsAsync(passing.ToList(), ct);
+            }
+        }
+
         return hits
             .Where((_, i) => index is not null && index.TryGetRow(ids[i], out var row)
                 ? index.Matches(row, plan!)
-                : rows.TryGetValue(ids[i], out var profile) && MatchesByName(filters, profile))
+                : rows is not null && rows.TryGetValue(ids[i], out var profile) && MatchesByName(filters, profile))
             .ToList();
     }
 
@@ -1218,7 +1409,7 @@ public class DiscoverService(
     /// <summary>Shapes a title-index hit like a semantic one so the UI renders one card type.</summary>
     private static MangaBakaRecommendation ToRecommendation(MetadataSearchResult hit) =>
         new(hit.ProviderId, hit.Title, hit.CoverUrl, hit.Year, hit.Description,
-            hit.Status, null, hit.TotalChapters, [], [], false, null, null);
+            hit.Status, null, hit.TotalChapters, [], [], false, null, null) { Type = hit.Type };
 
     private async Task EnsureAvailableAsync(CancellationToken ct)
     {

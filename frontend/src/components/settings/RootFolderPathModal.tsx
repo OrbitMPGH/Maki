@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Group, Stack, Text, TextInput } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { IconPencil } from '../../lib/icons'
@@ -9,6 +9,7 @@ import { ApiError } from '../../api/client'
 import { useChangeRootFolderPath, useCheckRootFolderPath, type RootFolderPathCheck } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
 import { MonoValue } from '../ui/MonoValue'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { FolderBrowserModal } from './FolderBrowserModal'
 import { formatNumber } from '../../format'
@@ -47,7 +48,16 @@ function WarningNote({ code }: { code: RootFolderPathCheck['warnings'][number] }
  * moved: the dry run says how many series folders are already there, and Save is held until it has
  * run for exactly the path in the field.
  */
-export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | null; onClose: () => void }) {
+export function RootFolderPathModal({
+  folder,
+  onClose,
+  onRemove,
+}: {
+  folder: RootFolder | null
+  onClose: () => void
+  /** Leaves this window for the question before the folder is removed. */
+  onRemove: (folder: RootFolder) => void
+}) {
   const { t } = useLingui()
   const [path, setPath] = useState('')
   const [browsing, setBrowsing] = useState(false)
@@ -119,11 +129,12 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
       <Modal
         opened={folder !== null && !browsing}
         onClose={close}
+        dirty={folder !== null && input !== folder.path}
         size={MODAL_SIZE.default}
         title={
           <ModalHeading
-            title={<Trans>Change root folder path</Trans>}
-            description={<Trans>For a re-mounted share or a library moved to new storage. Files are not moved.</Trans>}
+            title={<Trans>Edit root folder</Trans>}
+            description={<Trans>A new path is for moved or re-mounted storage. Files are not moved.</Trans>}
           />
         }
       >
@@ -221,6 +232,17 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
               ) : null
             }
           >
+            <Button
+              variant="subtle"
+              color="var(--danger)"
+              onClick={() => {
+                if (!folder) return
+                setOpenedFor(null)
+                onRemove(folder)
+              }}
+            >
+              <Trans>Remove folder</Trans>
+            </Button>
             <Button variant="default" onClick={close}>
               <Trans>Cancel</Trans>
             </Button>

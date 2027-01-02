@@ -14,6 +14,7 @@
 }
 
 .notes-drawer {
+  --sheet-height: 80dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -123,7 +124,7 @@
 }
 .note-spoiler {
   border-radius: var(--radius-2xs);
-  transition: background-color var(--dur-medium) var(--ease);
+  transition: background-color var(--dur-medium) var(--ease-move);
 }
 .note-spoiler:not([data-revealed]) {
   cursor: pointer;
@@ -135,8 +136,8 @@
 }
 .note-spoiler-content {
   transition:
-    filter var(--dur-medium) var(--ease),
-    opacity var(--dur-medium) var(--ease);
+    filter var(--dur-medium) var(--ease-move),
+    opacity var(--dur-medium) var(--ease-move);
 }
 .note-spoiler:not([data-revealed]) .note-spoiler-content {
   filter: blur(5px);
@@ -223,25 +224,18 @@
   background: var(--surface-raised);
   box-shadow: var(--shadow-raised);
   transform-origin: top right;
-  animation: notes-dropdown-in var(--dur-medium) var(--ease);
+  animation:
+    mv-open var(--dur-base) var(--ease) backwards,
+    mv-fade var(--dur-base) var(--ease-move) backwards;
   transition:
-    opacity var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    opacity var(--dur-fast) var(--ease-move),
+    scale var(--dur-fast) var(--ease-move);
 }
 .notes-dropdown-fixed[data-leaving] {
   opacity: 0;
-  transform: translateY(-6px) scale(0.985);
+  scale: var(--scale-open);
   pointer-events: none;
   animation: none;
-}
-@keyframes notes-dropdown-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.985);
-  }
-}
-:root[data-reduce-motion] .notes-dropdown-fixed[data-leaving] {
-  transform: none;
 }
 .notes-dropdown-head {
   display: flex;
@@ -281,7 +275,7 @@
 /* A page that runs under the top bar puts the margin's first row there too; it steps down clear
    of the bar while the chrome is up. */
 .notes-margin {
-  transition: transform var(--dur-base) var(--ease);
+  transition: transform var(--dur-base) var(--ease-move);
 }
 .notes-margin:is([data-lift='bar'], [data-lift='strip']) {
   transform: translateY(max(0px, calc(56px + var(--safe-top, 0px) + 12px - var(--notes-top, 0px))));
@@ -307,13 +301,8 @@
   z-index: 2;
   display: grid;
   justify-items: start;
-  transition: transform var(--dur-base) var(--ease);
-  animation: notes-strip-add-in var(--dur-medium) var(--ease);
-}
-@keyframes notes-strip-add-in {
-  from {
-    opacity: 0;
-  }
+  transition: transform var(--dur-base) var(--ease-move);
+  animation: mv-fade var(--dur-medium) var(--ease-move);
 }
 /* Rises clear of the bottom bar (and the thumbnail rail above it) while the chrome is up. */
 .notes-strip-add[data-lift='bar'] {

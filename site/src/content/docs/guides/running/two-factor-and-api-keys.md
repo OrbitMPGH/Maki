@@ -25,7 +25,7 @@ skip the prompt in that browser. If you cannot reach your app, choose **Use a re
 - The Sign-in card shows how many recovery codes are left.
 - **New recovery codes** asks for your password and a current code, and replaces the old set.
 - **Disable** asks for your password and signs out your other sessions.
-- Admins can reset two-factor for another account from **Settings → Users**, for example after
+- Admins can reset two-factor for another account from **Settings → Users & security → Users**, for example after
   someone loses their phone.
 
 Sign-in and two-factor attempts are limited to 10 a minute per client address. Past that, Maki
@@ -71,8 +71,8 @@ X-Api-Key: <your key>
 Maki reads keys from that header only, never the query string, because URLs end up in browser history
 and proxy logs.
 
-OPDS feed tokens are a separate kind of key, created on the OPDS catalogue card under **Settings →
-Reading**, with the same password or recent sign-in check. They work only on the OPDS catalogue, and
+OPDS feed tokens are a separate kind of key, created under **Settings → Reading →
+Reading apps (OPDS)**, with the same password or recent sign-in check. They work only on the OPDS catalogue, and
 Maki rejects them on `/api/v1`, so a reading app holding a feed URL cannot manage your library. See
 [OPDS apps](/Maki/guides/reading/opds-apps/).
 

@@ -20,7 +20,7 @@ public class InboxAudienceResolver(IServiceScopeFactory scopeFactory)
 {
     /// <summary>
     /// Accounts that can be signed into. Kept as an expression so it composes into a query rather
-    /// than filtering in memory, and so the three branches below cannot drift apart on it.
+    /// than filtering in memory, and so the branches below cannot drift apart on it.
     /// </summary>
     private static Expression<Func<MakiUser, bool>> Usable => u => !u.Disabled && !u.PendingSetup;
 
@@ -35,6 +35,7 @@ public class InboxAudienceResolver(IServiceScopeFactory scopeFactory)
             InboxAudienceKind.Admins => await AdminsAsync(db, rootFolderId: null, ct),
             InboxAudienceKind.SeriesTrackers =>
                 await SeriesTrackersAsync(db, audience.SeriesId, audience.RootFolderId, ct),
+            InboxAudienceKind.Request => await RequestAsync(db, audience.RequestId, ct),
             _ => []
         };
     }
@@ -53,6 +54,14 @@ public class InboxAudienceResolver(IServiceScopeFactory scopeFactory)
             .Select(u => u.Id)
             .ToListAsync(ct);
     }
+
+    private static async Task<IReadOnlyList<int>> RequestAsync(MakiDbContext db, int requestId, CancellationToken ct) =>
+        await db.Users
+            .IgnoreQueryFilters()
+            .Where(Usable)
+            .Where(u => db.SeriesRequestPeople.Any(p => p.RequestId == requestId && p.UserId == u.Id))
+            .Select(u => u.Id)
+            .ToListAsync(ct);
 
     /// <summary>
     /// Every usable admin, optionally narrowed to those who can see a root folder. Tests the
@@ -104,7 +113,8 @@ public class InboxAudienceResolver(IServiceScopeFactory scopeFactory)
 
         var requesters = db.SeriesRequests.IgnoreQueryFilters()
             .Where(r => r.SeriesId == seriesId)
-            .Select(r => r.UserId);
+            .SelectMany(r => r.People)
+            .Select(p => p.UserId);
 
         var trackers = readers.Union(states).Union(requesters);
 

@@ -36,6 +36,18 @@ export function isoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** Days in a local-date range, both ends included. */
+export function daysInRange({ from, to }: DateRange): number {
+  const f = new Date(`${from}T00:00:00`)
+  const d = new Date(`${to}T00:00:00`)
+  return Math.round((d.getTime() - f.getTime()) / 86_400_000) + 1
+}
+
+/** The days of a range that have come: a year seen in March is not out of 365. */
+export function daysSoFar(range: DateRange, today = isoDate(new Date())): number {
+  return Math.max(1, daysInRange({ from: range.from, to: range.to < today ? range.to : today }))
+}
+
 function daysAgo(days: number): Date {
   const d = new Date()
   d.setDate(d.getDate() - days)

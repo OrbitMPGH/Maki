@@ -168,6 +168,7 @@ export const addSeriesHandlers: HttpHandler[] = [
   http.get(api('/rootfolder'), () => HttpResponse.json(rootFolders)),
   http.get(api('/settings/library'), () => HttpResponse.json(librarySettings)),
   http.get(api('/upgrade-profiles'), () => HttpResponse.json(upgradeProfiles)),
+  http.get(api('/requests/asked'), () => HttpResponse.json([])),
   http.get(api('/requests'), () => HttpResponse.json([])),
   http.post(api('/requests'), async ({ request }) => {
     const body = (await request.json()) as { metadataProviderId: string; chapterStart: number | null; chapterEnd: number | null; note: string | null }

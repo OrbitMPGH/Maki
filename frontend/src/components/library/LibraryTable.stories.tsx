@@ -78,10 +78,11 @@ export const ChipOverflow: Story = {
   },
 }
 
-/** A disabled source says so in words, for screen readers and on hover, beside the grey dot. */
+/** A disabled source says so in words, for screen readers and on hover: beside the grey dot, and by name behind the "+3". */
 export const DisabledSourceLabel: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getAllByText('Disabled', { exact: false })).toHaveLength(3))
+    await expect(await canvas.findByText('comick (disabled), weebcentral, mangapill (disabled)')).toBeInTheDocument()
+    await expect(canvas.getAllByText('Disabled')).toHaveLength(1)
   },
 }
 

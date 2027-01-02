@@ -3,9 +3,9 @@ title: Chapter upgrades and quality
 description: How Maki replaces a chapter with a better copy, how quality profiles and quality formats decide what counts as better, and where the replaced file goes.
 ---
 
-An upgrade swaps a chapter you already have for a better copy of the same chapter. Edit profiles in
-**Settings, Downloads, Quality profiles**, formats in **Settings, Downloads, Quality formats**, and
-the daily scan in **Settings, Downloads, Upgrade scan**.
+An upgrade swaps a chapter you already have for a better copy of the same chapter. The daily
+scan, the quality profiles and the quality formats are all in the **Quality and upgrades** section of
+**Settings, Downloads**. A profile or a format opens in its own row.
 
 ## Source tiers
 
@@ -28,8 +28,8 @@ menu.
 
 | Setting | What it does |
 | --- | --- |
-| **Tier order**, **Allowed** | Which tiers count, and in what order |
-| **Cutoff** | Upgrading stops once a file reaches this tier and, if **Upgrade until score** is set, that score |
+| The list | Which kinds of copy count, best on top. Drag one, or use its arrows, to move it. **Never download** switches a kind off, and **Same as above** makes two count the same |
+| **Good enough** line | The cutoff. Upgrading stops once a file reaches a kind above the line and, if **Upgrade until score** is set, that score |
 | **Upgrade until score** | A score a file must reach before upgrading stops. `0` ignores the score, so only the cutoff matters |
 | **Minimum score gain** | How much better a same-tier copy must score to replace the file |
 | **Maximum score loss for a higher tier** | How much worse a higher-tier copy may score and still replace the file. Empty means a higher tier always wins |
@@ -38,6 +38,8 @@ menu.
 | **Allow replacing unknown-tier files** | Lets unmeasured imports be replaced |
 | **Format scores** | Points for each quality format |
 | **Let the daily scan upgrade this profile's series** | Includes the profile in the daily scan |
+
+**With these choices** counts, before you save, how many files the profile's series would have replaced.
 
 ![Best copy from any source profile open for editing, with the tier order table, cutoff, score fields, resolution and compression weights, and format scores for Raw or machine translated and Trusted digital ripper](../../../../assets/ui/settings/quality-profile.webp)
 
@@ -97,7 +99,8 @@ change can be reverted.
 
 The scan runs once a day at **Daily scan hour**, in server local time, and queues upgrades for
 series whose profile allows it. The scan is off by default. Turn on **Run the daily scan** and pick
-a **Default profile** under **Upgrade scan** on the Downloads tab.
+a **Default profile** in the same section. The hour and the limits below are under **Schedule and
+limits**.
 
 ![Upgrade scan card with Run the daily scan switched off, Default profile set to Best copy from any source, Schedule and limits, Replaced files kept, and a Scan now button](../../../../assets/ui/settings/upgrades.webp)
 
@@ -108,7 +111,7 @@ a **Default profile** under **Upgrade scan** on the Downloads tab.
   covers the daily scan and the volume release search.
 - **Incognito series**: **Skipped** leaves out series set to No scrobble or Full incognito.
 
-Replaced files wait in `.maki-trash/<SeriesId>/` in the root folder for **Trash retention (days)**
+Replaced files wait in `.maki-trash/<SeriesId>/` in the root folder for the days set under **Replaced files**
 (default 14), then housekeeping deletes them. See
 [Retention and deleting files](/Maki/guides/library/retention/).
 

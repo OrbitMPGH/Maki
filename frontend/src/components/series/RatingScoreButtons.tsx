@@ -36,7 +36,7 @@ export function RatingScoreButtons({
             <button
               key={n}
               type="button"
-              className="rating-scores-button tnum"
+              className="rating-scores-button"
               style={{ '--fill': `${fill * 100}%` } as CSSProperties}
               data-on={on || undefined}
               data-full={(fill === 1 && !on) || undefined}
@@ -54,7 +54,7 @@ export function RatingScoreButtons({
           )
         })}
       </div>
-      <span className="rating-scores-caption tnum" aria-hidden>
+      <span className="rating-scores-caption" aria-hidden>
         {caption != null ? ratingText(caption) : ' '}
       </span>
     </div>

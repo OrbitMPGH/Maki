@@ -5,7 +5,7 @@ Run `npm run ds:build` from `frontend/` to refresh the export in `design-system/
 ## Voice and copy
 
 - Write plain, direct sentences, the way a developer explains something to a teammate. Say what happens: "Add series", "Refresh the catalogue", "Browse the catalogue", never "Submit" or "OK".
-- Sentence case everywhere: buttons, titles, menu items. Labels and badges are sentence case too. The sidebar group labels are the one uppercase line in the app.
+- Sentence case everywhere: buttons, titles, menu items. Labels and badges are sentence case too.
 - Address the reader as "you" and the product as "Maki": "Maki finds its chapters and keeps it complete." No "we".
 - State what is empty in the title. Add a line or action when it tells the user what would fill the space or how to proceed.
 - Descriptions are optional across page headers, modals and empty states. Keep one short sentence when it gives a consequence, requirement, limit or explanation absent from the title.
@@ -46,26 +46,26 @@ Borders are 1px `border`; hovered or emphasised edges take `border-strong`; row 
 
 Two families. **Bricolage Grotesque** (`display`) is for names and figures: page, section and modal titles, every series title (hero, cover cards, rows) and the headline numbers. **Onest** (`sans`) sets everything that is read or operated, and carries Cyrillic, so the Russian locale sets in the same face. Bricolage has no Cyrillic or CJK, so those titles fall through to Onest by the stack. Antialiasing is on.
 
-- Titles: `display` (series hero, Rewind, up to 4rem), `route` (up to 2.8rem), `page-title` (1.7rem, every `PageHeader`), `feature` (up to 1.625rem), `section-title` (1.375rem, every `SectionHeader`). All at 700 with -0.025em tracking (-0.02em for section titles). The brand wordmark in the navbar and on sign-in is its own class, not a tier.
+- Titles: `display` (series hero, Rewind, up to 4rem), `route` (up to 2.8rem), `page-title` (up to 2.75rem, every `PageHeader`), `feature` (up to 1.625rem), `section-title` (1.5rem, every `SectionHeader`). The series hero and the `PageHeader` title sit at 800 with -0.02em tracking, `section-title` at 700 with -0.02em, the rest at 700 with -0.025em. The brand wordmark in the navbar and on sign-in is its own class, not a tier.
 - Headings: `h1` to `h4`, Mantine's Title scale (1.9rem 800, 1.5rem 800, 1.2rem 700, 1rem 700).
 - Roles: pick the tier by what the text is, not how big you want it. `body` (0.9375rem, Mantine `sm`) is the default. `subhead` (1rem) and `section` (1.125rem) sit between body and the titles. `meta` (0.8125rem, Mantine `xs`) for labels, chips and status words, `micro` (0.8125rem, the same size as `meta`) is the floor for anything read (counts, table headers), `label` (0.8125rem) for sentence-case labels over figures, `badge` (0.78125rem) for badges only. `figure` (1.3125rem) for numbers.
-- Figures (strips, stat tiles, the hero figures and the level) set in the display face through the `.figure` class: 700, -0.02em, tabular. Sizes stay per call site. Their labels are sentence case at `meta` size in `ink-3`.
-- The same scale is exposed as CSS variables (`type-display` through `type-badge`); `display`, `route` and `feature` are fluid `clamp()` values, the rest fixed rem. If no tier fits, the scale gains a tier; call sites never get an off-scale size.
-- Weights come from six steps: `fw-regular` 400, `fw-medium` 500, `fw-semibold` 600, `fw-strong` 650, `fw-bold` 700, `fw-heavy` 800. A weight between two steps belongs on one of them.
-- Any count, ratio or date shown next to another uses tabular figures (the `.tnum` class).
+- Figures (strips, stat tiles, the hero figures and the level) set in the display face through the `.figure` class: 700, -0.02em. Sizes stay per call site. Their labels are sentence case at `meta` size in `ink-3`.
+- The same scale is exposed as CSS variables (`type-display` through `type-badge`); `display`, `route`, `page-title` and `feature` are fluid `clamp()` values, the rest fixed rem. If no tier fits, the scale gains a tier; call sites never get an off-scale size.
+- Weights come from four steps: `fw-regular` 400 for text, `fw-semibold` 600 for names, labels and buttons, `fw-bold` 700 for titles and figures, and `fw-heavy` 800 for large titles in the display face only. A weight between two steps belongs on one of them.
+- Fixed-width digits (the `.tnum` class) only where numbers stand under each other in a right-aligned column, or change while you look: progress, timers, selection counts. Sentences, badges, chips, dates and single figures use the normal digits.
 - `mono` for naming-format tokens, paths and logs.
 
 ## Space and layout
 
 - Spacing is Mantine's default scale: `spacing-xs` 10px, `spacing-sm` 12px, `spacing-md` 16px, `spacing-lg` 20px, `spacing-xl` 32px. Panels and modals pad at `spacing-lg`; operational pages at `spacing-md`; a `SectionHeader` sits `spacing-xl` below the previous section and `spacing-sm` above its content.
-- `SectionHeader`: the count is plain tabular text in `ink-4` (no pill), the rule is a flat 1px `border`, and the action is a `subtle` button in `ink-3` that can end in a chevron.
+- `SectionHeader`: the count is plain text in `ink-4` (no pill), the rule is a flat 1px `border`, and the action is a `subtle` button in `ink-3` that can end in a chevron.
 - Every row of figures is a `FigureStrip`: equal cells in one bordered strip, number over label, an optional delta chip beside the number and a hint line under the label. Library, Health, Activity, the import plan, Stats and Discover's Taste tab all use it; there are no separate stat tiles.
 - `EmptyState` takes a `mood` for the inline form: the mascot at 56px beside the text (asleep for an empty queue or list, pleased when nothing is left to deal with, asking when it needs something from you). Page-level `art` states are unchanged.
 - One rule for a section with nothing to list: `EmptyState compact` with a mood. When it stands in for a table or list that has no card of its own (Activity, Scrobble, Import, Health, Requests, Notifications), add `framed` so the dashed outline holds the table's place. Inside a card that stays (Stats panels, a settings section), leave the frame off; the card is the frame.
 - `CoverCard` puts the publication status disc at the top right and the title, count and progress bar in the scrimmed footer. The Series cards preference picks a reading ring or places reading progress beside downloads in the bar.
 - Discover and Library share the filter button and chip treatments. `CatalogueFilterBar` groups set filters at the front and folds extra unset filters into Add filter.
-- Settings titles sit above the panel in the display face. `SettingsDrill` opens an editor inside the panel. `SettingsSummaryRow` shows the current configuration and a button to open its modal.
-- Standard pages cap at `content-wide` (72rem); reading text at `content-prose` (42rem). Editorial sections breathe by `section-space`.
+- Settings titles sit above the panel in the display face. One setting is one `SettingRow`: its name at the start, its control at the end, a hint below. A choice saves at once and says Saved, with Undo, beside its control; typed values wait for the card's Save, and the heading names what isn't saved. A row that opens a page or a window shows its value and an arrow; `SettingsRowsDrill` slides that page in inside the panel.
+- Standard pages cap at `content-wide` (100rem), pages of settings at `content-narrow` (72rem), both centred; reading text at `content-prose` (42rem). Editorial sections breathe by `section-space`.
 - Three page styles: standard, editorial (more air), operational (denser: tables at 40px rows, panels at `spacing-md`).
 - The hero band (cover art bleeding behind the page title) is reserved for the series page, the Discover modal and Rewind. Panels over it are opaque `surface-2` with a `border` hairline, never glass. Never hang a panel or a band beside a `PageHeader`.
 
@@ -92,15 +92,19 @@ Small settings panels that open in place share one grammar: the reader settings,
 ## Motion
 
 {{MOTION}}
+- Every animation is one of twelve movements, and the same event takes the same one on every screen. Shared as `mv-*` keyframes and classes in `theme.css`: **Fade** (content over its skeleton, old text or old picture), **Rise** (something new joins the page), **Open** (a surface floats over the page), **Step** (next or back inside one frame), and **Mark** (Pop for a small icon switched on, Tint for a row pointed out). Transitions: **Expand** (opens in place, `grid-template-rows`), **Fill** (an amount changes, never from zero on load), **Press** (scale 0.97). Measured in script: **Grow** (the small thing becomes the big one), **Glide** (one marker moves between targets), **Reflow** (a list changes order or members), **Follow** (a finger holds it).
+- What comes in goes out the same way, one step shorter; a Rise leaves by fading alone. Old and new overlap, so no frame is empty. Only a first arrival is staggered: six items, 20ms apart.
+- Content that replaces its skeleton goes through `ui/SkeletonSwap`: it fades in over the skeleton, and what is left of the height change glides.
+- A list the user removes things from is wrapped in `ui/Reflow`: the item fades where it was, then its neighbours close the gap. Undo opens the gap again and points at what came back, a row with a soft fill, a card with a ring.
 - Cover cards lift 4px on hover and the art scales to 1.05. A `StatusDot` pulses for work in flight.
 - "Faster animations" (Settings > Appearance) sets `data-motion="fast"` on the root, which redefines every `--dur-*` at 0.55 of its length; script motion scales by the same factor.
-- Everything that moves stops under `prefers-reduced-motion`.
+- Under `prefers-reduced-motion` Rise, Open and Step keep their fade and lose their distance, a Tint stays for its time, and everything else that moves cuts.
 
 ## Focus and states
 
 - Focus uses a 2px `focus-ring` outline at 2px offset. It follows `brand` on dark grounds and `brand-fg` on Light and Paper.
 - Selection uses a flat `brand` border and ring on cards and series rows, or a 10% accent fill behind a table row.
-- Nav active: a flat fill of brand at 14% with a 2px `brand` bar at the left edge.
+- Nav active: a flat fill of brand at 13% with the icon in `brand-fg`. No bar at the edge, here or on any other chosen row.
 - Active chip: `brand` border, brand at 35% fill, `ink-hi` text.
 - Loading uses skeletons where the shape of the content is known. Figure strips keep the labels and blank the numbers. `DelayedLoader` waits before showing a spinner for a pending chunk or setting.
 - Every list checks its query in one order (`ListState`): pending shows a skeleton, a failure shows a danger `Callout` with Retry, and the empty state shows only for a list that resolved with no rows.

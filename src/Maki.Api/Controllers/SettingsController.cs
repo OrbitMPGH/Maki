@@ -4,6 +4,7 @@ using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using System.Text.Json;
 using Maki.Api.Configuration;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
@@ -11,6 +12,7 @@ using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Indexers;
+using Maki.Core.Kavita;
 using Maki.Core.Parsing;
 using Maki.Core.Ratings;
 using Maki.Core.Scrobbling;
@@ -90,6 +92,7 @@ public class SettingsController(
     IScrobbleTokenStore? scrobbleTokens = null,
     MangaUpdatesTracker? mangaUpdates = null,
     KitsuTracker? kitsu = null,
+    MangaBakaTracker? mangaBaka = null,
     ConnectionTestStore? connectionTests = null,
     Maki.Sources.Madokami.MadokamiSource? madokami = null) : ControllerBase
 {
@@ -292,10 +295,14 @@ public class SettingsController(
     /// Read-only. What "auto" resolves to for this user right now, so the cards draw the right bar
     /// on first load. Ignored on write.
     /// </param>
+    /// <param name="ChapterView">
+    /// How the chapter list is drawn. Null on write leaves the stored value, like
+    /// <paramref name="DiscoverLayout"/>.
+    /// </param>
     public record UiSettings(
         string StartPage, HomeLayoutSpec HomeLayout, SeriesSectionsSpec? SeriesSections = null,
         string? TitleLanguage = null, string? Language = null, DiscoverLayoutSpec? DiscoverLayout = null,
-        string? CardProgress = null, string? CardProgressAuto = null);
+        string? CardProgress = null, string? CardProgressAuto = null, ChapterViewSpec? ChapterView = null);
 
     /// <param name="Language">
     /// Whether this user still has the one-off "Maki speaks your language now" notice waiting.
@@ -362,6 +369,12 @@ public class SettingsController(
         string.IsNullOrWhiteSpace(url) ||
         (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
          (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps));
+
+    /// <summary>
+    /// A URL, key or token without the spaces and line breaks a copy often brings along. Never for a
+    /// password, where they may be meant.
+    /// </summary>
+    private static string? Pasted(string? value) => value?.Trim();
 
     /// <summary>
     /// The same complaint for every service whose URL is a plain setting. <paramref name="service"/>
@@ -653,7 +666,7 @@ public class SettingsController(
             [
                 SettingKeys.UiStartPage, SettingKeys.UiHomeSections, SettingKeys.UiSeriesSections,
                 SettingKeys.UiTitleLanguage, SettingKeys.UiLanguage, SettingKeys.UiDiscoverSections,
-                SettingKeys.UiCardProgress
+                SettingKeys.UiCardProgress, SettingKeys.UiChapterView
             ], ct);
         var stored = rows.GetValueOrDefault(SettingKeys.UiStartPage);
         var (homeRails, discoverRails) = await RailIdsAsync(ct);
@@ -669,7 +682,8 @@ public class SettingsController(
             SupportedLanguages.Match(rows.GetValueOrDefault(SettingKeys.UiLanguage)),
             discoverLayout,
             Maki.Api.Services.CardProgress.Normalize(rows.GetValueOrDefault(SettingKeys.UiCardProgress)),
-            await CardProgressAutoAsync(ct)));
+            await CardProgressAutoAsync(ct),
+            ChapterViewSpec.Parse(rows.GetValueOrDefault(SettingKeys.UiChapterView))));
     }
 
     /// <summary>What "auto" picks for the series cards right now, counted in the user's own days.</summary>
@@ -744,12 +758,22 @@ public class SettingsController(
                 SettingKeys.UiCardProgress, cardProgress == Maki.Api.Services.CardProgress.Auto ? "" : cardProgress, ct);
         }
 
+        var chapterView = request.ChapterView is null
+            ? ChapterViewSpec.Parse(await userSettings.GetAsync(SettingKeys.UiChapterView, ct))
+            : request.ChapterView.Normalize();
+        if (request.ChapterView is not null)
+        {
+            await userSettings.SetAsync(
+                SettingKeys.UiChapterView,
+                chapterView == ChapterViewSpec.Default ? "" : ChapterViewSpec.Serialize(chapterView), ct);
+        }
+
         // Anything rendered outside a request (a webhook, a pushed notification) reads this through a
         // short cache, so without this a language change would not reach it for up to five minutes.
         userLocales.Forget(currentUser.UserId);
         return Ok(new UiSettings(
             startPage, layout, seriesSections, titleLanguage, language, discoverLayout, cardProgress,
-            await CardProgressAutoAsync(ct)));
+            await CardProgressAutoAsync(ct), chapterView));
     }
 
     /// <summary>
@@ -856,6 +880,7 @@ public class SettingsController(
         await userSettings.SetAsync(SettingKeys.RatingPrecision, request.Precision == "decimal" ? "decimal" : "", ct);
         await userSettings.SetAsync(SettingKeys.RatingCategories,
             normalized.SequenceEqual(RatingCategoryDefaults.Defaults) ? "" : RatingCategoryDefaults.Serialize(normalized), ct);
+        SeriesPageSharedCache.InvalidateRatings();
         return Ok(new RatingsSettings(request.Precision, normalized));
     }
 
@@ -948,18 +973,15 @@ public class SettingsController(
 
     /// <summary>
     /// Aggregator watermark removal: off unless an admin turns it on. With it, how many series and
-    /// chapter files a stamp was found in, how far the scan has got (<c>Searched</c> of <c>Total</c>
+    /// chapter files a mark was found in, how far the scan has got (<c>Searched</c> of <c>Total</c>
     /// chapter files) and what it is doing now (<c>Working</c>, null when it has no series in hand).
     /// <c>Idle</c>: nothing can be picked now, so files left wait for a later try.
     /// </summary>
     public record WatermarkSettings(
         bool Enabled, int Series = 0, int Files = 0, int Searched = 0, int Total = 0, WatermarkWorking? Working = null, bool Idle = false);
 
-    /// <summary>
-    /// <c>Phase</c> is <c>learning</c> or <c>searching</c>; while searching, <c>File</c> of <c>Files</c> in the
-    /// series (both 0 while it opens them).
-    /// </summary>
-    public record WatermarkWorking(string Series, string Phase, int File, int Files, bool Holding);
+    /// <summary>The series being searched, at <c>File</c> of <c>Files</c> (both 0 while it opens them).</summary>
+    public record WatermarkWorking(string Series, int File, int Files, bool Holding);
 
     public record WatermarkSwitch(bool Enabled);
 
@@ -973,16 +995,12 @@ public class SettingsController(
             return Ok(new WatermarkSettings(false));
         }
 
-        var marked = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "");
-        var series = await marked.Select(r => r.SeriesId).Distinct().CountAsync(ct);
-        var files = await marked.CountAsync(ct);
+        var (series, files) = await worker.MarkedAsync(ct);
         var (searched, total) = await worker.ProgressAsync(ct);
         var current = worker.Current;
         var working = current.Series is null || current.Idle
             ? null
-            : new WatermarkWorking(current.Series,
-                current.Phase == WatermarkScanWorker.ScanPhase.Searching ? "searching" : "learning",
-                current.File, current.Files, current.Holding);
+            : new WatermarkWorking(current.Series, current.File, current.Files, current.Holding);
         return Ok(new WatermarkSettings(enabled, series, files, searched, total, working, current.Idle));
     }
 
@@ -1464,6 +1482,7 @@ public class SettingsController(
             // Plans made under the old mode could be a day out; the next tick replans every series.
             await db.Series.Where(s => s.NextCheckAt != null)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.NextCheckAt, (DateTime?)null), ct);
+            ReleaseOutlookService.Invalidate();
         }
 
         return Ok(request with
@@ -1751,6 +1770,8 @@ public class SettingsController(
             .Distinct(StringComparer.OrdinalIgnoreCase);
         await settings.SetAsync(SettingKeys.SourcePriorityOrder, string.Join(',', order), ct);
         await settings.SetAsync(SettingKeys.SourcesDisabled, string.Join(',', disabled), ct);
+        SeriesPageSharedCache.InvalidateSourcePriority();
+        SeriesPageSharedCache.InvalidateSources();
         return await GetSourcePriority(ct);
     }
 
@@ -1861,6 +1882,7 @@ public class SettingsController(
             return this.Fail(localizer, "error.settings.indexerBackendInvalid");
         }
 
+        request = request with { Url = Pasted(request.Url), ApiKey = Pasted(request.ApiKey) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError(backend.DisplayName());
@@ -1969,8 +1991,8 @@ public class SettingsController(
         var stored = await IndexerSettingsStore.LoadAsync(settings, ct, chosen);
         var candidate = stored with
         {
-            Url = request.Url ?? stored.Url,
-            ApiKey = request.ApiKey ?? stored.ApiKey,
+            Url = Pasted(request.Url) ?? stored.Url,
+            ApiKey = Pasted(request.ApiKey) ?? stored.ApiKey,
         };
         if (!candidate.IsConfigured)
         {
@@ -2015,6 +2037,7 @@ public class SettingsController(
             return this.Fail(localizer, "error.settings.downloadClientKindInvalid");
         }
 
+        request = request with { Url = Pasted(request.Url) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError(kind.DisplayName());
@@ -2167,7 +2190,7 @@ public class SettingsController(
             return this.Fail(localizer, "error.settings.downloadClientKindInvalid");
         }
 
-        var url = request.Url ?? stored.Url;
+        var url = Pasted(request.Url) ?? stored.Url;
         if (string.IsNullOrWhiteSpace(url))
         {
             return this.Fail(localizer, "error.settings.urlRequired");
@@ -2227,6 +2250,7 @@ public class SettingsController(
     [HttpPut("kavita")]
     public async Task<IActionResult> SetKavita([FromBody] KavitaSettings request, CancellationToken ct)
     {
+        request = request with { Url = Pasted(request.Url), ApiKey = Pasted(request.ApiKey) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError("Kavita");
@@ -2286,6 +2310,7 @@ public class SettingsController(
         try
         {
             var libraries = await kavita.GetLibrariesAsync(url, apiKey, ct);
+            await RememberKavitaLibrariesAsync(libraries, ct);
             return Ok(libraries.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Select(l => new { l.Id, l.Name }));
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException
@@ -2297,24 +2322,72 @@ public class SettingsController(
         }
     }
 
+    /// <summary>
+    /// Keeps the names for the scrobble filter to show while Kavita is away. A library Kavita no longer lists
+    /// keeps its name for as long as the filter still holds it.
+    /// </summary>
+    private async Task RememberKavitaLibrariesAsync(IEnumerable<KavitaClient.KavitaLibrary> libraries, CancellationToken ct)
+    {
+        var known = await KavitaLibraryNamesAsync(ct);
+        var picked = (await settings.GetAsync(SettingKeys.ScrobbleLibraryIds, ct) ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var id in picked)
+        {
+            if (known.TryGetValue(id, out var name))
+            {
+                names[id] = name;
+            }
+        }
+
+        foreach (var library in libraries)
+        {
+            if (!string.IsNullOrWhiteSpace(library.Name))
+            {
+                names[library.Id.ToString(CultureInfo.InvariantCulture)] = library.Name;
+            }
+        }
+
+        if (names.Count != known.Count || names.Any(n => known.GetValueOrDefault(n.Key) != n.Value))
+        {
+            await settings.SetAsync(SettingKeys.KavitaLibraryNames, JsonSerializer.Serialize(names), ct);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> KavitaLibraryNamesAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await settings.GetAsync(SettingKeys.KavitaLibraryNames, ct) is { Length: > 0 } json
+                ? JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? []
+                : new Dictionary<string, string>();
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>();
+        }
+    }
+
     [Authorize(Policy = Policies.Admin)]
     [HttpPost("kavita/test")]
     public async Task<IActionResult> TestKavita([FromBody] KavitaSettings request, CancellationToken ct)
     {
-        var url = request.Url ?? await settings.GetAsync(SettingKeys.KavitaUrl, ct);
-        var apiKey = request.ApiKey ?? await settings.GetAsync(SettingKeys.KavitaApiKey, ct);
+        var url = Pasted(request.Url) ?? await settings.GetAsync(SettingKeys.KavitaUrl, ct);
+        var apiKey = Pasted(request.ApiKey) ?? await settings.GetAsync(SettingKeys.KavitaApiKey, ct);
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(apiKey))
         {
             return this.Fail(localizer, "error.settings.urlAndApiKeyRequired");
         }
 
-        var reachable = await kavita.PingAsync(url, apiKey, ct);
+        var problem = !await kavita.PingAsync(url, apiKey, ct) ? "error.settings.kavitaNoResponse"
+            : !await kavita.IsAdminAsync(url, apiKey, ct) ? "error.settings.kavitaNotAdmin"
+            : null;
         await RecordTestAsync(ConnectionTestStore.Kavita, ConnectionTestStore.KavitaFingerprint(url, apiKey),
-            reachable, "error.settings.kavitaNoResponse", null, ct);
-        return reachable
+            problem is null, problem, null, ct);
+        return problem is null
             ? Ok(new { success = true })
             : StatusCode(StatusCodes.Status502BadGateway,
-                new { success = false, code = "error.settings.kavitaNoResponse", error = localizer.Get("error.settings.kavitaNoResponse") });
+                new { success = false, code = problem, error = localizer.Get(problem) });
     }
 
     [Authorize(Policy = Policies.Admin)]
@@ -2329,6 +2402,7 @@ public class SettingsController(
     [HttpPut("flaresolverr")]
     public async Task<IActionResult> SetFlareSolverr([FromBody] FlareSolverrSettings request, CancellationToken ct)
     {
+        request = request with { Url = Pasted(request.Url) };
         if (!IsValidServiceUrl(request.Url))
         {
             return UrlError("FlareSolverr");
@@ -2342,7 +2416,7 @@ public class SettingsController(
     [HttpPost("flaresolverr/test")]
     public async Task<IActionResult> TestFlareSolverr([FromBody] FlareSolverrSettings request, CancellationToken ct)
     {
-        var url = request.Url ?? await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct);
+        var url = Pasted(request.Url) ?? await settings.GetAsync(SettingKeys.FlareSolverrUrl, ct);
         if (string.IsNullOrWhiteSpace(url))
         {
             return this.Fail(localizer, "error.settings.flaresolverrNotConfigured");
@@ -2394,6 +2468,8 @@ public class SettingsController(
         }
 
         await settings.SetManyAsync(values, ct);
+        SeriesPageSharedCache.InvalidateSources();
+        SeriesPageSharedCache.InvalidateSourcePriority();
         return Ok(new MadokamiSettings(username, password));
     }
 
@@ -3123,7 +3199,11 @@ public class SettingsController(
         /// empty keeps the stored one, so a field typed in and erased again cannot wipe it; this is the only way
         /// to remove one.
         /// </summary>
-        IReadOnlyList<string>? ClearSecrets = null);
+        IReadOnlyList<string>? ClearSecrets = null,
+        /// <summary>
+        /// Read only: Kavita's library names by id, as of its last answer. Null for a non-admin, like the filter.
+        /// </summary>
+        IReadOnlyDictionary<string, string>? LibraryNames = null);
 
     /// <summary>
     /// What a save does with one secret: writes a new value, removes it when <see cref="ScrobbleSettings.ClearSecrets"/>
@@ -3186,7 +3266,8 @@ public class SettingsController(
             AniListClientSecretSet:
                 admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct)),
             MalClientSecretSet:
-                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct))));
+                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct)),
+            LibraryNames: admin ? await KavitaLibraryNamesAsync(ct) : null));
     }
 
     [Authorize(Policy = Policies.UseTrackers)]
@@ -3194,7 +3275,7 @@ public class SettingsController(
     public async Task<IActionResult> SetScrobble([FromBody] ScrobbleSettings request, CancellationToken ct)
     {
         // The caller's own remote accounts, always writable.
-        if (SecretWrite(request, "mangaBakaToken", request.MangaBakaToken) is (true, var mangaBakaToken))
+        if (SecretWrite(request, "mangaBakaToken", Pasted(request.MangaBakaToken)) is (true, var mangaBakaToken))
         {
             var before = await userSettings.GetAsync(SettingKeys.ScrobbleMangaBakaToken, ct);
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
@@ -3206,6 +3287,7 @@ public class SettingsController(
                     await TrackerProgressImportService.ForgetPushesAsync(db, currentUser.UserId, "mangabaka", ct);
                 }
 
+                mangaBaka?.Forget(currentUser.UserId);
                 await ForgetMangaListAsync("mangabaka", ct, mangaBakaToken);
             }
         }
@@ -3224,15 +3306,15 @@ public class SettingsController(
             return await GetScrobble(ct);
         }
 
-        await settings.SetAsync(SettingKeys.ScrobbleAniListClientId, request.AniListClientId, ct);
-        await settings.SetAsync(SettingKeys.ScrobbleMalClientId, request.MalClientId, ct);
+        await settings.SetAsync(SettingKeys.ScrobbleAniListClientId, Pasted(request.AniListClientId), ct);
+        await settings.SetAsync(SettingKeys.ScrobbleMalClientId, Pasted(request.MalClientId), ct);
         // GET never returns the secrets, so an empty one leaves the stored one as it is.
-        if (SecretWrite(request, "aniListClientSecret", request.AniListClientSecret) is (true, var aniListSecret))
+        if (SecretWrite(request, "aniListClientSecret", Pasted(request.AniListClientSecret)) is (true, var aniListSecret))
         {
             await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, aniListSecret, ct);
         }
 
-        if (SecretWrite(request, "malClientSecret", request.MalClientSecret) is (true, var malSecret))
+        if (SecretWrite(request, "malClientSecret", Pasted(request.MalClientSecret)) is (true, var malSecret))
         {
             await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, malSecret, ct);
         }
@@ -3494,8 +3576,10 @@ public class SettingsController(
         await settings.SetAsync(SettingKeys.AuthOidcEnabled, request.Enabled ? "true" : "false", ct);
         await settings.SetAsync(SettingKeys.AuthOidcAuthority, authority, ct);
         await settings.SetAsync(SettingKeys.AuthOidcClientId, (request.ClientId ?? string.Empty).Trim(), ct);
-        await settings.SetAsync(SettingKeys.AuthOidcClientSecret, request.ClientSecret, ct);
-        await settings.SetAsync(SettingKeys.AuthOidcScopes, request.Scopes, ct);
+        await settings.SetAsync(SettingKeys.AuthOidcClientSecret, Pasted(request.ClientSecret), ct);
+        // A blank row is deleted and reads back as the default scopes, so a cleared field is kept as the one
+        // scope every sign-in asks for anyway.
+        await settings.SetAsync(SettingKeys.AuthOidcScopes, request.Scopes?.Trim() is "" ? "openid" : request.Scopes, ct);
         await settings.SetAsync(SettingKeys.AuthOidcDisplayName, request.DisplayName, ct);
         await settings.SetAsync(SettingKeys.AuthOidcOnly, request.OidcOnly ? "true" : "false", ct);
         await settings.SetAsync(SettingKeys.AuthOidcAutoProvision, request.AutoProvision ? "true" : "false", ct);

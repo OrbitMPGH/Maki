@@ -12,6 +12,21 @@ public class ZeroLohImagePipelineTests
 {
     private static bool SkipJxl => !JpegXl.IsAvailable && Environment.GetEnvironmentVariable("MAKI_REQUIRE_LIBJXL") != "1";
 
+    [Fact]
+    public void A_page_that_moves_is_not_upscaled()
+    {
+        // Frames that look alike are written as one.
+        using var black = NetVips.Image.Black(16, 16, bands: 3);
+        using var strip = NetVips.Image.Arrayjoin([black, black + 90, black + 180], across: 1);
+        using var frames = strip.Cast(NetVips.Enums.BandFormat.Uchar).Mutate(m => m.Set(NetVips.GValue.GIntType, "page-height", 16));
+        var moving = frames.WebpsaveBuffer(lossless: true);
+        using var still = NetVips.Image.Black(16, 16, bands: 3);
+
+        Assert.Equal(Maki.Core.Images.Upscaling.UpscaleReasons.Animated, ImageCodec.DecodeForUpscaleNative(moving).SkipReason);
+        var (raster, reason) = ImageCodec.DecodeForUpscaleNative(still.WebpsaveBuffer());
+        using (raster) Assert.Null(reason);
+    }
+
     private static Raster Painted(int width, int height, int seed)
     {
         var image = new Raster(width, height, bands: 3);

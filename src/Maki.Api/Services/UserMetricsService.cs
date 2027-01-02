@@ -116,6 +116,8 @@ public class UserMetricsService(
         var seriesRead = events.Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).ToHashSet();
         var (genres, types) = await BreadthAsync(seriesRead, ct);
 
+        var (librarySeries, chaptersDownloaded) = await LibraryCountsAsync(userId, ct);
+
         var metrics = new UserMetrics
         {
             ChaptersRead = Sum(StatsEventType.ChaptersRead),
@@ -142,13 +144,58 @@ public class UserMetricsService(
             ResumedAbandonedSeries = ResumedAfterGap(events),
             ReadOnNewYearsDay = stored is not null && days.Any(d => d.Date is { Month: 1, Day: 1 }),
 
-            LibrarySeries = await db.Series.IgnoreQueryFilters().LongCountAsync(ct),
-            ChaptersDownloaded = await db.VisibleStatsEvents().IgnoreQueryFilters()
-                .Where(e => e.UserId == null && e.Type == StatsEventType.ChapterDownloaded)
-                .SumAsync(e => (long)e.Value, ct),
+            LibrarySeries = librarySeries,
+            ChaptersDownloaded = chaptersDownloaded,
         };
 
         return (metrics, stored is not null);
+    }
+
+    /// <summary>
+    /// Series in the library and chapters downloaded, over the root folders this user may open. A removed
+    /// series' downloads go by the folder on its removal snapshot, and count when none was recorded, as in
+    /// <see cref="ActivityStatsService"/>.
+    /// </summary>
+    private async Task<(long Series, long Downloaded)> LibraryCountsAsync(int userId, CancellationToken ct)
+    {
+        var downloads = db.VisibleStatsEvents().IgnoreQueryFilters()
+            .Where(e => e.UserId == null && e.Type == StatsEventType.ChapterDownloaded);
+        if (await db.Users.Where(u => u.Id == userId).Select(u => u.AllRootFolders).FirstOrDefaultAsync(ct))
+        {
+            return (await db.Series.IgnoreQueryFilters().LongCountAsync(ct), await downloads.SumAsync(e => (long)e.Value, ct));
+        }
+
+        var folders = await db.UserRootFolders.IgnoreQueryFilters()
+            .Where(g => g.UserId == userId).Select(g => g.RootFolderId).ToListAsync(ct);
+        var visible = db.Series.IgnoreQueryFilters().Where(s => folders.Contains(s.RootFolderId));
+        var live = await downloads
+            .Where(e => e.SeriesId != null && visible.Any(s => s.Id == e.SeriesId))
+            .SumAsync(e => (long)e.Value, ct);
+
+        var removed = await downloads.Where(e => e.SeriesId == null)
+            .GroupBy(e => e.SeriesKey)
+            .Select(g => new { Key = g.Key, Sum = g.Sum(e => (long)e.Value) })
+            .ToListAsync(ct);
+        var folderByKey = new Dictionary<string, int>();
+        if (removed.Any(r => r.Key != null))
+        {
+            var snapshots = await db.VisibleStatsEvents().IgnoreQueryFilters()
+                .Where(e => e.Type == StatsEventType.SeriesRemoved && e.SeriesKey != null && e.PayloadJson != null)
+                .OrderBy(e => e.Timestamp)
+                .Select(e => new { e.SeriesKey, e.PayloadJson })
+                .ToListAsync(ct);
+            foreach (var snapshot in snapshots)
+            {
+                if (ActivityStatsService.ParseSnapshot(snapshot.PayloadJson)?.RootFolderId is { } folder)
+                {
+                    folderByKey[snapshot.SeriesKey!] = folder;
+                }
+            }
+        }
+
+        return (await visible.LongCountAsync(ct), live + removed
+            .Where(r => r.Key is null || !folderByKey.TryGetValue(r.Key, out var folder) || folders.Contains(folder))
+            .Sum(r => r.Sum));
     }
 
     private record ReadEvent(StatsEventType Type, DateTime Timestamp, int Value, int? SeriesId);

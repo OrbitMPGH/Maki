@@ -103,6 +103,33 @@ public class ComicWalkerSourceTests
     }
 
     [Fact]
+    public async Task ListChapters_gives_a_sections_number_to_its_oldest_episode()
+    {
+        static string Episode(string id, string title, bool active = true) =>
+            $"{{\"id\":\"{id}\",\"code\":\"{id}\",\"title\":\"{title}\",\"type\":\"normal\",\"isActive\":{(active ? "true" : "false")}}}";
+        var episodes = string.Join(",",
+            Episode("h", "第5話"),
+            Episode("g", "第五章　空"),
+            Episode("f", "第四章　海"),
+            Episode("e", "第四章　山", active: false),
+            Episode("d", "第三章　川"),
+            Episode("c", "第三章　森"),
+            Episode("b", "第二十八章　ミリア⑩"),
+            Episode("a", "第二十八章　ミリア①"));
+        var source = SourceFor(new()
+        {
+            ["details/work"] =
+                $"{{\"work\":{{\"code\":\"KC_001278_S\",\"title\":\"t\",\"language\":\"ja\"}},\"latestEpisodes\":{{\"result\":[{episodes}]}}}}"
+        });
+
+        var chapters = await source.ListChaptersAsync("KC_001278_S");
+
+        Assert.Equal(
+            [("a", 28.1m), ("b", 28.91m), ("c", 3m), ("d", null), ("f", null), ("g", null), ("h", 5m)],
+            chapters.Select(c => (c.SourceChapterId, c.Number)).OrderBy(c => c.SourceChapterId, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task ListChapters_is_normalized()
     {
         var chapters = await WithWork().ListChaptersAsync("KC_002386_S");
@@ -121,7 +148,7 @@ public class ComicWalkerSourceTests
             ["details/work"] = "{\"work\":{\"code\":\"KC_002386_S\",\"title\":\"t\",\"language\":\"ja\"}}"
         });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("KC_002386_S"));
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync("KC_002386_S"));
         Assert.Contains("details/work", ex.Message);
     }
 
@@ -134,7 +161,7 @@ public class ComicWalkerSourceTests
                 "{\"work\":{\"code\":\"KC_002386_S\",\"title\":\"t\",\"language\":\"ja\"},\"latestEpisodes\":{\"result\":{}}}"
         });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("KC_002386_S"));
+        await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync("KC_002386_S"));
     }
 
     [Fact]
@@ -153,7 +180,7 @@ public class ComicWalkerSourceTests
                 """
         });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("KC_002386_S"));
+        await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync("KC_002386_S"));
     }
 
     [Fact]
@@ -303,17 +330,17 @@ public class ComicWalkerSourceTests
             ["contents/viewer"] = "{\"manuscripts\":[{\"drmMode\":\"xor\",\"page\":1}]}"
         });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(new SourceChapter(
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.GetPagesAsync(new SourceChapter(
             "comicwalker", "KC_002386_S", "some-id", "第1話", 1m, null, null, "ja", null)));
         Assert.Contains("contents/viewer", ex.Message);
     }
 
     [Fact]
-    public async Task Unexpected_search_shape_throws_InvalidOperationException_with_url_and_body()
+    public async Task Unexpected_search_shape_throws_with_url_and_body()
     {
         var source = SourceFor(new() { ["search/keywords"] = "{\"oops\":true}" });
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.SearchAsync("リゼロ"));
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.SearchAsync("リゼロ"));
         Assert.Contains("search/keywords", ex.Message);
         Assert.Contains("oops", ex.Message);
     }

@@ -52,7 +52,7 @@ export function MetadataLinks({
           onClick={(e) => open(e, link.url)}
         >
           <MetadataSiteIcon site={link.site} monogram={info.short} size={15} />
-          {score && <span className="tnum">{score}</span>}
+          {score && <span>{score}</span>}
         </button>
       </Tooltip>
     )

@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { ActionIcon, CloseButton, Popover, Text, UnstyledButton } from '@mantine/core'
 import type { MantineSize } from '@mantine/core'
 import { IconDice5 } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
+import { pacedMs } from '../lib/motion'
+import { useBottomEdgeReader } from '../lib/pageEdges'
+import { useKeptValue } from '../lib/useKeptValue'
 import { fadeInImage } from '../lib/useImageReveal'
+import { coverWaitStyle } from '../lib/thumbhash'
 import { Tooltip } from './ui/Tooltip'
 
 export interface LuckyCandidate {
@@ -38,6 +42,17 @@ function flipSequence(pool: LuckyCandidate[], winner: LuckyCandidate): LuckyCand
   return faces
 }
 
+/** The dice at the bottom of the page. */
+function Pill({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useBottomEdgeReader(ref)
+  return (
+    <div ref={ref} className="lucky-pill" role="group">
+      {children}
+    </div>
+  )
+}
+
 export function LuckyButton({
   candidates,
   onPick,
@@ -56,6 +71,8 @@ export function LuckyButton({
   const { scope, tumble } = useDiceTumble()
   const [face, setFace] = useState<LuckyCandidate | null>(null)
   const [revealed, setRevealed] = useState(false)
+  // The winner stays in the panel while that closes and its page is on the way.
+  const shown = useKeptValue(face)
   const rolling = useRef(false)
   const timers = useRef<number[]>([])
   const onPickRef = useRef(onPick)
@@ -84,14 +101,14 @@ export function LuckyButton({
     for (const f of faces) {
       if (f.coverUrl) new Image().src = f.coverUrl
     }
-    void tumble(700)
+    void tumble()
     // A pool of one has no faces to flip through, so its only face is the winner from the start.
     setRevealed(faces.length === 1)
     setFace(faces[0])
     let at = 0
     const steps = FLIP_STEPS.slice(FLIP_STEPS.length - (faces.length - 1))
     faces.slice(1).forEach((f, i) => {
-      at += steps[i]
+      at += pacedMs(steps[i] / 1000)
       const last = i === faces.length - 2
       timers.current.push(
         window.setTimeout(() => {
@@ -105,7 +122,6 @@ export function LuckyButton({
         rolling.current = false
         timers.current = []
         setFace(null)
-        setRevealed(false)
         onPickRef.current(winner.key)
       }, at + HOLD_MS),
     )
@@ -115,22 +131,22 @@ export function LuckyButton({
 
   const dropdown = (
     <Popover.Dropdown className="lucky-roll" p="xs">
-      <div className="lucky-roll-cover">
-        {face?.coverUrl ? (
-          <img {...fadeInImage} src={face.coverUrl} alt="" decoding="async" />
-        ) : face ? (
+      <div className="lucky-roll-cover" style={coverWaitStyle(shown?.coverUrl)}>
+        {shown?.coverUrl ? (
+          <img {...fadeInImage} src={shown.coverUrl} alt="" decoding="async" />
+        ) : shown ? (
           <div className="cover-placeholder" aria-hidden />
         ) : null}
       </div>
       <Text className="lucky-roll-title" size="xs" fw={600} lineClamp={2} data-shown={revealed || undefined}>
-        {revealed && face ? face.title : ' '}
+        {revealed && shown ? shown.title : ' '}
       </Text>
     </Popover.Dropdown>
   )
 
   if (variant === 'pill') {
     return (
-      <div className="lucky-pill" role="group">
+      <Pill>
         <Popover opened={face !== null} position="top" withArrow offset={12} trapFocus={false}>
           <Popover.Target>
             <UnstyledButton className="lucky-pill-roll" onClick={roll} disabled={empty} aria-label={t`Roll again`}>
@@ -143,7 +159,7 @@ export function LuckyButton({
           {dropdown}
         </Popover>
         <CloseButton size="sm" radius="xl" aria-label={t`Close`} onClick={onDismiss} />
-      </div>
+      </Pill>
     )
   }
 

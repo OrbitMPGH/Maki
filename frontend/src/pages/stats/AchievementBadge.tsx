@@ -1,4 +1,4 @@
-import { ThemeIcon } from '@mantine/core'
+import type { CSSProperties } from 'react'
 import {
   IconArmchair,
   IconBook,
@@ -45,30 +45,26 @@ const ICONS: Record<string, Icon> = {
   download: IconDownload,
 }
 
-function iconFor(key: string): Icon {
-  return ICONS[key] ?? IconHelpHexagon
+/** The icon of a badge, by the key the server names it with. */
+export function BadgeGlyph({ icon, size }: { icon: string; size: number }) {
+  const Glyph = ICONS[icon] ?? IconHelpHexagon
+  return <Glyph size={size} aria-hidden />
 }
+
+const FILLINGS = 6
+
+/** The filling of a tier and the ink on it. Tier 0, a badge without tiers, has the first one. */
+export function fillingStyle(tier: number): CSSProperties {
+  const n = Math.min(Math.max(tier, 1), FILLINGS)
+  return { '--filling': `var(--filling-${n})`, '--on-filling': n === FILLINGS ? 'var(--filling-6-on)' : 'var(--filling-on)' } as CSSProperties
+}
+
+const SIZES = { sm: { box: 22, glyph: 14 }, md: { box: 28, glyph: 18 } }
 
 /**
- * Tier colours run cool to warm so the ladder reads at a glance without needing the label. Locked
- * badges deliberately keep their shape and lose only their colour: a badge you have not earned should
- * still show you what it takes.
+ * A badge where there is no room for its slice (`BadgeSlice`): only the filling, with its icon. Stats, the
+ * bell and the reader's toast share it.
  */
-const TIER_COLORS = [
-  'var(--tier-1)',
-  'var(--tier-2)',
-  'var(--tier-3)',
-  'var(--tier-4)',
-  'var(--tier-5)',
-  'var(--tier-6)',
-]
-
-/** Tier 0 (an ungraded achievement) takes the first rung's colour. */
-export function tierColor(tier: number): string {
-  return TIER_COLORS[Math.min(Math.max(tier, 1), TIER_COLORS.length) - 1]
-}
-
-/** An achievement's badge: its glyph on a disc in its tier's colour. Stats and the notification feed share it. */
 export function AchievementBadge({
   icon,
   tier,
@@ -80,15 +76,10 @@ export function AchievementBadge({
   earned?: boolean
   size?: 'sm' | 'md'
 }) {
-  const Glyph = iconFor(icon)
+  const { box, glyph } = SIZES[size]
   return (
-    <ThemeIcon
-      size={size}
-      radius="xl"
-      variant={earned ? 'light' : 'default'}
-      color={earned ? tierColor(tier) : 'var(--neutral)'}
-    >
-      <Glyph size={16} />
-    </ThemeIcon>
+    <span className="badge-filling" data-plain={!earned || undefined} style={{ ...fillingStyle(tier), width: box, height: box }}>
+      <BadgeGlyph icon={icon} size={glyph} />
+    </span>
   )
 }

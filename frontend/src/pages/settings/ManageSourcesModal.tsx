@@ -1,9 +1,11 @@
+import { Menu } from '../../components/ui/Menu'
+import { Modal } from '../../components/ui/Modal'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListError, SkeletonRows } from '../../components/ui/ListState'
 import { SearchInput } from '../../components/ui/SearchInput'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ActionIcon, Button, Group, Kbd, Menu, Modal, MultiSelect, Popover, Select, Stack, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
-import { useHotkeys, useMediaQuery } from '@mantine/hooks'
+import { ActionIcon, Button, Group, Kbd, MultiSelect, Popover, Select, Stack, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
+import { useHotkeys } from '@mantine/hooks'
 import { notifications } from '../../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -27,6 +29,7 @@ import {
   IconPackages,
 } from '../../lib/icons'
 import { OverflowButton } from '../../components/ui/OverflowButton'
+import { TabStage } from '../../components/ui/TabStage'
 import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { FilterMenuButton, FilterMultiMenuButton } from '../../components/ListControls'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -43,7 +46,6 @@ import { DelayedLoader } from '../../components/ui/DelayedLoader'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { useAuth } from '../../auth/AuthProvider'
-import { useTabFade } from '../../lib/useTabSwitch'
 import { errorText } from '../../api/errorText'
 import { fetchCustomSourceExport, useCustomSources, useDeleteCustomSource, type CustomSourceDefinition } from '../../api/customSources'
 import { CustomSourceWizard, type WizardMode } from './CustomSourceWizard'
@@ -53,6 +55,7 @@ import { MetaList } from '../../components/ui/MetaList'
 import { GlobalScanlationGroupsModal } from '../../components/ScanlationGroupsModal'
 import { Callout } from '../../components/ui/Callout'
 import { announce } from '../../lib/announce'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { useReorderFocus } from '../../lib/reorder'
 import { Tooltip } from '../../components/ui/Tooltip'
 
@@ -563,12 +566,15 @@ const REFRESH_WAIT_MS = 4000
 export type WizardRequest = { setupUrl: string } | { editId: string }
 
 export function ManageSourcesModal({
-  opened, onClose, initialProvider = null, wizard: wizardRequest = null, closeWithWizard = false, onCustomSaved,
+  opened, onClose, initialProvider = null, initialSource = null, wizard: wizardRequest = null, closeWithWizard = false,
+  onCustomSaved,
 }: {
   opened: boolean
   onClose: () => void
   /** Opens with the provider filter already set, as the Suwayomi card does. */
   initialProvider?: ProviderFilter | null
+  /** Opens with this source's row in sight and its switch focused. */
+  initialSource?: string | null
   /** Opens the custom source wizard on top straight away: from a deep link, or the series page's paste-a-URL field. */
   wizard?: WizardRequest | null
   /** Closing that wizard closes Manage sources too, back to wherever it was opened from. */
@@ -577,7 +583,7 @@ export function ManageSourcesModal({
   onCustomSaved?: (sourceName: string) => void
 }) {
   const { t } = useLingui()
-  const narrow = useMediaQuery('(max-width: 760px)') ?? false
+  const narrow = usePhoneWidth()
   const { data: sources, isFetching: sourcesFetching } = useSources()
   const priorityQuery = useSourcePriority(opened)
   const { data: priority, isFetching: priorityFetching } = priorityQuery
@@ -595,7 +601,6 @@ export function ManageSourcesModal({
   const [refreshState, setRefreshState] = useState<'idle' | 'running' | 'done'>('idle')
   const [refreshGaveUp, setRefreshGaveUp] = useState(false)
   const [pane, setPane] = useState<Pane>('catalogue')
-  const paneFade = useTabFade(pane)
   const [search, setSearch] = useState('')
   const [stateFilter, setStateFilter] = useState<StateFilter>('all')
   const [contentFilter, setContentFilter] = useState<SourceContent[]>([])
@@ -671,6 +676,23 @@ export function ManageSourcesModal({
     setProviderFilter(initialProvider)
     setSetupFor(null)
   }, [opened, priority, priorityFetching, sourcesFetching, waitingForSuwayomi, initialProvider])
+
+  // Once per opening, when its row is there.
+  const listRef = useRef<HTMLDivElement>(null)
+  const shownSource = useRef(false)
+  useEffect(() => {
+    if (!opened) shownSource.current = false
+    if (!opened || !ready || !initialSource || shownSource.current) return
+    const frame = requestAnimationFrame(() => {
+      shownSource.current = true
+      const row = listRef.current?.querySelector<HTMLElement>(`[data-source~="${CSS.escape(initialSource)}"]`)
+      row?.scrollIntoView({ block: 'center' })
+      row?.classList.add('settings-flash')
+      const control = row?.querySelector<HTMLElement>('[role="switch"]') ?? row?.querySelector<HTMLElement>('button')
+      control?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [opened, ready, initialSource])
 
   useHotkeys(opened ? [['/', () => searchRef.current?.focus()]] : [])
 
@@ -885,7 +907,7 @@ export function ManageSourcesModal({
     onClose()
   }
 
-  // Escape and click-outside route through the Modal's own onClose, same as Cancel, so a dirty reorder can't slip out unconfirmed.
+  // Cancel's: the window's own ways out ask by themselves, from `dirty`.
   function requestClose() {
     if (dirty) {
       setConfirmDiscard(true)
@@ -933,7 +955,12 @@ export function ManageSourcesModal({
       quality: null,
     }
     return (
-      <div key={key} className="source-row" data-off={languagesOn === 0 || undefined}>
+      <div
+        key={key}
+        className="source-row"
+        data-off={languagesOn === 0 || undefined}
+        data-source={members.map((m) => m.name).join(' ')}
+      >
         <SourceIcon name={first.name} label={siteName} size={36} />
         <div style={{ minWidth: 0 }}>
           <div className="source-row-name">
@@ -964,7 +991,7 @@ export function ManageSourcesModal({
     const label = source.displayName
     const needsSetup = source.suwayomi?.needsSetup ?? false
     return (
-      <div key={source.name} className="source-row" data-off={!on || undefined}>
+      <div key={source.name} className="source-row" data-off={!on || undefined} data-source={source.name}>
         <SourceIcon name={source.name} label={label} size={36} />
         <div style={{ minWidth: 0 }}>
           <div className="source-row-name">
@@ -995,7 +1022,7 @@ export function ManageSourcesModal({
             </Tooltip>
           )}
           {source.custom && isAdmin && (
-            <Menu position="bottom-end" withinPortal>
+            <Menu position="bottom-end" withinPortal sheetTitle={label}>
               <Menu.Target>
                 <OverflowButton aria-label={t`More for ${label}`} />
               </Menu.Target>
@@ -1139,7 +1166,7 @@ export function ManageSourcesModal({
           )}
         </div>
       </div>
-      <div className="source-manager-list">
+      <div className="source-manager-list" ref={listRef}>
         {refresh.data && !refresh.data.reachable && (
           <Callout tone="warn" role="alert" mb="xs">
             {refresh.data.error}{' '}
@@ -1224,10 +1251,11 @@ export function ManageSourcesModal({
     <>
     <Modal
       opened={opened}
-      onClose={requestClose}
+      onClose={close}
       size={MODAL_SIZE.xwide}
       closeOnEscape={!filtersOpen && !setupFor && !groupsOpen}
-      fullScreen={narrow}
+      phone="full"
+      dirty={dirty}
       closeButtonProps={{ 'aria-label': t`Close` }}
       styles={{
         content: narrow ? undefined : { height: 'min(860px, 92dvh)' },
@@ -1244,10 +1272,11 @@ export function ManageSourcesModal({
             </Tabs.List>
           </Tabs>
         )}
-        <div className="source-manager-body tab-panel-stage" {...paneFade}>
+        {/* Side by side in a wide window, where there are no tabs. */}
+        <TabStage value={narrow ? pane : 'catalogue'} className="source-manager-stage" bodyClassName="source-manager-body">
           {(!narrow || pane === 'catalogue') && catalogue}
           {(!narrow || pane === 'priority') && priorityRail}
-        </div>
+        </TabStage>
         <ModalFooter status={<DirtySummary turnedOn={turnedOn} turnedOff={turnedOff} orderChanged={orderChanged} />}>
           <Button variant="subtle" color="var(--neutral)" onClick={resetToDefaults} disabled={!sources}>
             <Trans>Reset to defaults</Trans>

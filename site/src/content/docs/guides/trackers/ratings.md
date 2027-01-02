@@ -7,7 +7,7 @@ A series can carry one rating from 1 to 10. Partway through a series you can als
 
 ## Rating a series
 
-On the series page, press **Rate** (or your current score) to open the rating panel, then pick a word. Each word sets a whole score: **Bad** is 3, **Average** 5, **Decent** 6, **Good** 7, **Very good** 8, **Excellent** 9 and **Masterpiece** 10. **Fine-tune** moves the score up or down by 1, or by 0.1 when **Rating precision** is set to **One decimal** in **Settings → Reading → Ratings**. Press the number to type a score. The panel saves when you close it.
+On the series page, press **Rate** (or your current score) to open the rating panel, then pick a word. Each word sets a whole score: **Bad** is 3, **Average** 5, **Decent** 6, **Good** 7, **Very good** 8, **Excellent** 9 and **Masterpiece** 10. **Fine-tune** moves the score up or down by 1, or by 0.1 when **Rating precision** is set to **One decimal** in **Settings → Reading → Scores**. Press the number to type a score. The panel saves when you close it.
 
 A series you have not started, or have finished, takes a final rating. A series you are partway through takes a "so far" score, shown with the chapter it was set at, for example "so far, at ch. 34".
 
@@ -19,7 +19,7 @@ Once you finish a series, the series page asks "You've finished this. How was it
 
 To turn a "so far" score into your final rating, press **Make this my rating** beside it, or **Keep** on the finished-series line. A final rating replaces the "so far" score. **Clear rating** removes either one.
 
-**Break it down** scores the series category by category (Story, Art, Characters and so on) with the same words. Once two categories are scored, the panel suggests an overall score and **Use** takes it. **Ending** can only be scored once you have finished the series. Pick which categories show under **Breakdown categories** in **Settings → Reading → Ratings**.
+**Break it down** scores the series category by category (Story, Art, Characters and so on) with the same words. Once two categories are scored, the panel suggests an overall score and **Use** takes it. **Ending** can only be scored once you have finished the series. Pick which categories show under **Breakdown categories** in **Settings → Reading → Scores**.
 
 The library's **My rating** sort and filter use the score you see, so a "so far" score counts as rated there.
 
@@ -46,7 +46,7 @@ The limits:
 - After three dismissals on one series, Maki stops asking about it. Rating the series resets the count.
 - No prompts for finished series, series with a final rating, or series in full incognito.
 
-Both switches are in **Settings → Reading → Rating prompts**. **Ask how a series is going while I read it** is on by default. **Also ask at the end of each volume** is off by default and needs the first switch on.
+Choose how often under **Settings → Reading → Ask how a series is going**: **Never**, **Now and then** (the default) or **Also each volume**, which asks at the end of a volume too.
 
 ![The Rating prompts card with Ask how a series is going while I read it switched on and Also ask at the end of each volume switched off](../../../../assets/ui/settings/rating-prompts.webp)
 

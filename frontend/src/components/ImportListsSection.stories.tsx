@@ -38,9 +38,63 @@ export const Default: Story = {
 export const ConnectedTrackerControls: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Max per run' })).toHaveValue('25'))
+    await expect(within(canvas.getByRole('group', { name: 'Max per run' })).getByText('25')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Run now' })).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Sync everything' })).toBeVisible()
+  },
+}
+
+const sentPrefs: unknown[] = []
+let refusePrefs = false
+/** What the server holds for AniList: the last save it took. */
+let storedPrefs: object = importListsStatus.trackers[0].prefs
+const prefsMsw = settingsMsw(
+  http.get(api('/importlists'), () => {
+    const [anilist, ...others] = importListsStatus.trackers
+    return HttpResponse.json({ ...importListsStatus, trackers: [{ ...anilist, prefs: storedPrefs }, ...others] })
+  }),
+  http.put(api('/importlists/prefs'), async ({ request }) => {
+    const sent = (await request.json()) as object
+    sentPrefs.push(sent)
+    if (refusePrefs) return failWith(500, 'The disk is full')
+    storedPrefs = sent
+    return new HttpResponse(null, { status: 204 })
+  }),
+)
+const anilistPrefs = { service: 'anilist', ...importListsStatus.trackers[0].prefs }
+
+/** Each row sends the tracker's whole record with its own field changed. */
+export const TrackerRowsSaveAtOnce: Story = {
+  parameters: { msw: prefsMsw },
+  beforeEach: () => {
+    sentPrefs.length = 0
+    storedPrefs = importListsStatus.trackers[0].prefs
+    refusePrefs = false
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
+    const more = within(canvas.getByRole('group', { name: 'Max per run' })).getByRole('button', { name: 'Increase' })
+    await userEvent.click(more)
+    await userEvent.click(more)
+    await waitFor(() => expect(sentPrefs).toEqual([{ ...anilistPrefs, maxPerRun: 27 }]))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(sentPrefs[1]).toEqual(anilistPrefs))
+  },
+}
+
+export const TrackerRowNotSaved: Story = {
+  parameters: { msw: prefsMsw },
+  beforeEach: () => {
+    sentPrefs.length = 0
+    storedPrefs = importListsStatus.trackers[0].prefs
+    refusePrefs = true
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
+    const monitored = await canvas.findByRole('switch', { name: 'Monitor for new chapters' })
+    await userEvent.click(monitored)
+    await expect(await canvas.findByText('Not saved. The disk is full')).toBeVisible()
+    await waitFor(() => expect(monitored).toBeChecked())
   },
 }
 

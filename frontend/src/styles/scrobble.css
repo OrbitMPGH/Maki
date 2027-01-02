@@ -1,68 +1,256 @@
-/* Equal columns, the state under the name: six across on a wide screen, three or two below, so a
-   free wrap never leaves one tracker alone on a second line. */
-.scrobble-connections {
+/* One card a tracker, up to four in a row. */
+.tracker-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: var(--mantine-spacing-xs);
+  grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 36px) / 4)), 1fr));
+  gap: 12px;
 }
-@media (min-width: 80em) {
-  .scrobble-connections {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+/* Four stand two by two where four do not fit in a row, never three and one. */
+.tracker-cards:has(> :nth-child(4):last-child) {
+  --quarter: calc((100% - 36px) / 4);
+  --pairs: min(calc((15rem - var(--quarter)) * 1000), calc((100% - 12px) / 2));
+  grid-template-columns: repeat(auto-fill, minmax(max(15rem, var(--quarter), var(--pairs)), 1fr));
 }
-.scrobble-connection {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'icon name dot'
-    'state state state';
-  align-items: center;
-  justify-items: start;
-  gap: 2px 6px;
-  padding-block: 7px;
-  text-align: start;
-  white-space: normal;
-}
-.scrobble-connection > :first-child {
-  grid-area: icon;
-}
-.scrobble-connection > :nth-child(2) {
-  grid-area: name;
+.tracker-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  max-width: 100%;
+}
+.tracker-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.tracker-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+}
+.tracker-names {
+  flex: 1;
+  min-width: 0;
+}
+.tracker-name {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.tracker-account {
   overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.scrobble-connection > .scrobble-connection-dot {
-  grid-area: dot;
+.tracker-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 24px;
+  margin-bottom: 4px;
 }
-.scrobble-connection > .scrobble-connection-state {
-  grid-area: state;
-  font-size: var(--type-label);
-}
-.scrobble-connection-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-}
-.scrobble-connection-state {
+.tracker-state-words {
+  --tone: var(--ink-2);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+  color: var(--tone);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.tracker-state-words > svg {
+  flex: none;
+}
+.tracker-state-words[data-tone='ok'] {
+  --tone: var(--ok);
+}
+.tracker-state-words[data-tone='warn'] {
+  --tone: var(--warn);
+}
+.tracker-state-words[data-tone='danger'] {
+  --tone: var(--danger-fg);
+}
+.tracker-count {
+  flex: none;
   color: var(--ink-3);
+  font-size: var(--type-meta);
 }
-@media (pointer: coarse) {
-  .scrobble-connection {
-    min-height: 44px;
+/* The height of a bar, so cards with and without one keep their last lines level. */
+.tracker-no-bar {
+  height: 5px;
+}
+/* A phone: a line a tracker, and the rest of its card once it is pressed. */
+.tracker-line + .tracker-line {
+  border-top: 1px solid var(--hairline);
+}
+.tracker-line-head {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 2px;
+}
+.tracker-line-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding-block: 4px;
+  padding-inline-start: var(--mantine-spacing-md);
+}
+/* A long state goes under the name. */
+.tracker-line-what {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+}
+.tracker-line-what > .tracker-name {
+  flex: 1 0 auto;
+}
+.tracker-line-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: rotate var(--dur-fast) var(--ease-move);
+}
+.tracker-line-button[aria-expanded='true'] > .tracker-line-chevron {
+  rotate: 180deg;
+}
+.tracker-line-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 var(--mantine-spacing-md) 14px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.tracker-line-facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tracker-foot {
+  min-height: 1.5em;
+  margin-top: 10px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+
+/* What isn't connected, on one line under the cards. */
+.tracker-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  margin-top: 12px;
+  padding: 8px var(--mantine-spacing-md);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--mantine-radius-lg);
+}
+.tracker-others-lead,
+.tracker-admin-only {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.tracker-others-lead {
+  margin-inline-end: -16px;
+}
+.tracker-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The page before the first tracker. */
+.tracker-start {
+  margin-bottom: 12px;
+}
+.tracker-start > .empty-state-title {
+  margin: 0 0 var(--mantine-spacing-md);
+}
+.tracker-start-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 12px;
+}
+.tracker-start-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tracker-start-item > .tracker-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.tracker-sections {
+  margin-top: var(--mantine-spacing-xl);
+}
+
+/* The side column: when the next sync is, and a bar for each of the last ones. */
+.syncs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.syncs-head,
+.syncs-range {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.syncs-next {
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.syncs-every,
+.syncs-range {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.syncs-bars {
+  display: flex;
+  gap: 2px;
+  height: 56px;
+}
+.syncs-bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  max-width: 24px;
+}
+.syncs-bar > span {
+  width: 100%;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--info);
+}
+.syncs-bar > span[data-none] {
+  height: 4px;
+  background: color-mix(in srgb, var(--ink-3) 30%, transparent);
+}
+.syncs-range {
+  margin-top: -6px;
+}
+@media (max-width: 47.9375em) {
+  .tracker-other {
+    flex: 1 0 100%;
   }
-}
-/* Six trackers stacked one per row took two phone screens before the review list. */
-@media (max-width: 30em) {
-  .scrobble-connections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .tracker-other > .tracker-name {
+    flex: 1;
+  }
+  .tracker-others-lead {
+    margin: 0;
   }
 }
 .scrobble-log {
@@ -81,16 +269,13 @@
   gap: 2px 12px;
   padding: 5px var(--mantine-spacing-md);
   font-size: var(--type-meta);
-  box-shadow: inset 2px 0 transparent;
 }
 .scrobble-log-line + .scrobble-log-line {
   border-top: 1px solid var(--hairline);
 }
-.scrobble-log-line[data-level='warning'] {
-  box-shadow: inset 2px 0 var(--warn);
-}
-.scrobble-log-line[data-level='error'] {
-  box-shadow: inset 2px 0 var(--danger);
+.scrobble-log-level {
+  margin-inline-end: 6px;
+  vertical-align: -2px;
 }
 .scrobble-log-time {
   color: var(--ink-3);
@@ -117,7 +302,7 @@
     min-width: 0;
   }
   /* Two columns left the title a word wide ("Solo / Leveling"). Each sync becomes a block instead:
-     the series on its own line, the result under it. */
+     the cover, and beside it the series with the time on its line and the result under it. */
   .scrobble-recent-table,
   .scrobble-recent-table tbody {
     display: block;
@@ -133,29 +318,43 @@
   }
   .scrobble-recent-table tbody tr {
     display: grid;
-    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    /* The cover stands beside both lines; what it is taller goes to the second. */
+    grid-template-rows: auto 1fr;
+    gap: 2px 12px;
     padding: 12px var(--mantine-spacing-md);
     border-bottom: 1px solid var(--hairline);
   }
   .scrobble-recent-table tbody tr:last-child {
     border-bottom: 0;
   }
-  .panel-table.scrobble-recent-table tbody td:not([data-priority='low']) {
+  .panel-table.scrobble-recent-table.scrobble-recent-table tbody td {
     display: block;
+    grid-area: 2 / 2 / auto / -1;
     height: auto;
     padding: 0;
     border: 0;
   }
-  /* Service and timestamp are recoverable from the row itself; series, progress
-     and status are what the table is read for. The time moves under the result. */
-  .scrobble-recent-table [data-priority='low'] {
-    display: none;
+  .panel-table.scrobble-recent-table.scrobble-recent-table tbody td:first-child,
+  .panel-table.scrobble-recent-table td > .series-line {
+    display: grid;
+    grid-area: 1 / 1 / 3 / 3;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    gap: 2px 12px;
   }
-  .scrobble-recent-table .scrobble-recent-when {
-    display: block;
+  .scrobble-recent-table .series-line > :first-child {
+    grid-row: 1 / 3;
   }
-  /* The candidates and the input need the width more than the card needs its cover. */
-  .scrobble-review .cover-panel .thumb {
+  /* Its marks and Details, above the link that covers the line. */
+  .scrobble-recent-table tbody td:nth-child(2) {
+    position: relative;
+    z-index: 1;
+  }
+  .panel-table.scrobble-recent-table.scrobble-recent-table tbody td[data-priority='low'] {
+    grid-area: 1 / 3;
+  }
+  .scrobble-recent-table.scrobble-recent-table .scrobble-recent-when {
     display: none;
   }
   .scrobble-log-line {

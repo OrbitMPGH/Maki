@@ -1,21 +1,18 @@
-import { forwardRef, memo, useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Menu } from '@mantine/core'
+import { forwardRef, memo } from 'react'
+import { ActionIcon, Button } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconTrashX, IconX } from '../../lib/icons'
-import { useArchivePreview, useChapters } from '../../api/hooks'
-import { useSeriesReadProgress } from '../../api/reader'
 import type { SeriesDto } from '../../api/types'
 import { formatBytes, formatDate } from '../../format'
 import { isProvisional, shownRating } from '../../lib/rating'
 import { SignalStatus } from '../../pages/discover/SignalStatus'
-import { countSkipped } from '../series/chapterTable'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
 import { OverflowButton } from '../ui/OverflowButton'
+import { Menu } from '../ui/Menu'
 import { Panel } from '../ui/Panel'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 
 interface RowProps {
   selectMode: boolean
@@ -49,17 +46,8 @@ const ArchivedRow = memo(function ArchivedRow({
   const kept = series.chapterFileCount > 0
   const filesRemoved = !kept && series.removedChapterCount > 0
 
-  const wantsSkipped = readTracking && read > 0
-  const { data: chapters } = useChapters(series.id, wantsSkipped)
-  const { data: progressRows } = useSeriesReadProgress(series.id, wantsSkipped)
-  const skipped = useMemo(() => {
-    if (!chapters || !progressRows) return 0
-    return countSkipped(chapters, new Map(progressRows.map((p) => [p.chapterId, p])), null)
-  }, [chapters, progressRows])
-
-  // The size stats every file, so only rows that hold files ask, and only for those who may restore.
-  const { data: preview } = useArchivePreview(series.id, kept && canRestore)
-  const onDisk = preview ? formatBytes(preview.freeableBytes) : null
+  const skipped = readTracking ? (series.skippedChapterCount ?? 0) : 0
+  const onDisk = series.sizeOnDisk ? formatBytes(series.sizeOnDisk) : null
 
   const score = shownRating(series)
   const showRead = readTracking && total > 0
@@ -68,6 +56,7 @@ const ArchivedRow = memo(function ArchivedRow({
     <div
       className="archived-row"
       data-series-id={series.id}
+      data-reflow={`archived:${series.id}`}
       data-selected={selected || undefined}
       data-select-mode={selectMode || undefined}
       onClick={selectMode ? (e) => onToggle(series.id, e.shiftKey) : undefined}
@@ -87,27 +76,18 @@ const ArchivedRow = memo(function ArchivedRow({
           }}
         />
       )}
-      <Thumb src={series.coverUrl} size="md" aria-hidden data-series-cover={series.id} />
-      <div className="archived-row-main">
-        <div className="archived-row-title series-title" data-lines="1">
-          {selectMode ? (
-            displayTitle
-          ) : (
-            <Link to={`/series/${series.id}`} className="stats-series-link">
-              {displayTitle}
-            </Link>
-          )}
-        </div>
-        <div className="archived-row-meta tnum">
-          {showRead && t`Read ${read} of ${total}`}
-          {skipped > 0 && (
-            <>
-              {showRead && ' · '}
-              <Plural value={skipped} one="# skipped" other="# skipped" />
-            </>
-          )}
-        </div>
-      </div>
+      {/* One line of title: a long library windows these rows and counts on one height. */}
+      <SeriesLine
+        seriesId={series.id}
+        title={displayTitle}
+        titleLines={1}
+        coverUrl={series.coverUrl}
+        link={!selectMode}
+        meta={[
+          showRead && t`Read ${read} of ${total}`,
+          skipped > 0 && <Plural key="skipped" value={skipped} one="# skipped" other="# skipped" />,
+        ]}
+      />
       <div className="archived-row-rating">
         <RatingPanelOpener
           panel={{
@@ -142,14 +122,14 @@ const ArchivedRow = memo(function ArchivedRow({
           </ActionIcon>
         ) : null}
       </div>
-      <div className="archived-row-date tnum">{date && t({ message: `Archived ${date}`, context: 'series' })}</div>
+      <div className="archived-row-date">{date && t({ message: `Archived ${date}`, context: 'series' })}</div>
       <div className="archived-row-files">
         <SignalStatus
           icon={kept ? IconCheck : IconFileOff}
           label={kept ? t`Kept` : t`Removed`}
           color={kept ? 'var(--ok)' : 'var(--ink-3)'}
         />
-        <div className="archived-row-meta tnum">
+        <div className="archived-row-meta">
           {kept ? (
             onDisk ? (
               t`${onDisk} on disk`
@@ -176,7 +156,7 @@ const ArchivedRow = memo(function ArchivedRow({
         )}
         {/* The two permanent actions wait in a menu, as on the archived card, so the row shows no red. */}
         {((canRemoveFiles && kept) || canDelete) && (
-          <Menu withinPortal position="bottom-end" shadow="md">
+          <Menu withinPortal sheetTitle={displayTitle} position="bottom-end" shadow="md">
             <Menu.Target>
               <OverflowButton aria-label={t`Actions for ${displayTitle}`} />
             </Menu.Target>

@@ -1,5 +1,9 @@
 using System.Globalization;
+using System.Text.Json;
+using Maki.Api.Configuration;
 using Maki.Core.Configuration;
+using Maki.Core.Io;
+using Maki.Core.Naming;
 using Maki.Core.Paths;
 using Maki.Core.Storage;
 using Maki.Data;
@@ -59,10 +63,14 @@ public static class UpgradeTrash
             .Select(p => p.Normalize(System.Text.NormalizationForm.FormC))
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-        var candidate = $"{folder}/{prefix}-{name}";
+        // The name keeps its real length only when the prefix still fits beside it; the rows hold the real one.
+        string Named(string before) =>
+            $"{folder}/{before}-{FileNameSanitizer.Fit(name, FileNameSanitizer.LongestName - before.Length - 1)}";
+
+        var candidate = Named(prefix);
         for (var n = 2; Taken(candidate); n++)
         {
-            candidate = $"{folder}/{prefix}-{n.ToString(CultureInfo.InvariantCulture)}-{name}";
+            candidate = Named($"{prefix}-{n.ToString(CultureInfo.InvariantCulture)}");
         }
 
         return candidate;
@@ -205,6 +213,11 @@ public static class UpgradeTrash
         return new SwapHandle(key);
     }
 
+    /// <summary>Whether <paramref name="path"/> is <paramref name="relative"/> under some root, in either Unicode form.</summary>
+    public static bool EndsWithPath(string path, string relative) => SwapKey(path).EndsWith(
+        Path.DirectorySeparatorChar + relative.Normalize(System.Text.NormalizationForm.FormC).Replace('/', Path.DirectorySeparatorChar),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     /// <summary>Whether a swap registered this path. Ask before reading the file's write time.</summary>
     public static bool IsSwapping(string path) => !Swapping.IsEmpty && Swapping.ContainsKey(SwapKey(path));
 
@@ -221,17 +234,31 @@ public static class UpgradeTrash
     /// </summary>
     public static void ReplaceFile(string from, string to) => ReplaceFile(from, to, SameVolumeMove.Replace);
 
+    /// <summary>
+    /// <see cref="ReplaceFile(string, string)"/> for a path nothing should be at: a file that is there after all, which a
+    /// share that did not answer can hide from the check before, stays and the move throws.
+    /// </summary>
+    public static void PlaceFile(string from, string to) =>
+        ReplaceFile(from, to, (source, target) => SameVolumeMove.Move(source, target, allowLinkFallback: false));
+
+    /// <summary>Where a file from another volume is copied before it is renamed to <paramref name="to"/>.</summary>
+    internal static string StagedName(string to) =>
+        FileNameSanitizer.PartialPath(Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to)), ".maki-replace");
+
     internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
     {
         var outcome = replace(from, to);
         if (outcome.Result == MoveResult.CrossVolume)
         {
-            var staged = Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".maki-replace");
+            var staged = StagedName(to);
             try
             {
+                ForceDelete.File(staged);
                 File.Copy(from, staged, overwrite: true);
-                // As a rename would: the landed checks compare the file's write time with the source's.
-                File.SetLastWriteTimeUtc(staged, File.GetLastWriteTimeUtc(from));
+                FileModes.TryCarry(from, staged);
+                // As a rename would: the landed checks compare the file's write time with the source's. Without it
+                // a move that reports a failure is taken as one, and the original goes back.
+                FileTimes.TryStamp(staged, File.GetLastWriteTimeUtc(from));
                 outcome = replace(staged, to);
             }
             finally
@@ -240,7 +267,7 @@ public static class UpgradeTrash
                 {
                     try
                     {
-                        File.Delete(staged);
+                        ForceDelete.File(staged);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -252,7 +279,7 @@ public static class UpgradeTrash
             {
                 try
                 {
-                    File.Delete(from);
+                    ForceDelete.File(from);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -394,7 +421,7 @@ public static class UpgradeHistoryStates
 }
 
 /// <summary>Reports and purges what <see cref="UpgradeTrash"/> holds, the recycle bin included.</summary>
-public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogger<UpgradeTrashService> logger)
+public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogger<UpgradeTrashService> logger, AppPaths? paths = null)
 {
     public Task<(long Bytes, int Files)> SizeAsync(CancellationToken ct) => SizeAsync(db, ct);
 
@@ -438,6 +465,12 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         var cutoff = DateTime.UtcNow.AddDays(-options.TrashRetentionDays);
         var binCutoff = DateTime.UtcNow.AddDays(-await RecycleBin.RetentionDaysAsync(settings, ct));
         var purged = await PurgeBinAsync(binCutoff, ct);
+        if (paths is not null)
+        {
+            await MoveJournal.RecoverAsync(db, paths, logger, ct);
+        }
+
+        var interrupted = paths is null ? new HashSet<string>() : await SwapJournal.RecoverAsync(db, paths, logger, ct);
 
         var roots = await db.Series.IgnoreQueryFilters()
             .Select(s => new { s.Id, s.RootFolder!.Path })
@@ -458,6 +491,8 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             .Select(Path.GetFullPath)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         bool Held(string path) => live.Contains(Path.GetFullPath(path)) || UpgradeTrash.IsSwapping(path);
+        // An operation that has not finished may put the file back, and its row has to name it then.
+        bool Unfinished(string path) => paths is not null && (SwapJournal.Names(paths, path) || MoveJournal.Names(paths, path));
 
         var expired = await db.UpgradeHistory.IgnoreQueryFilters()
             .Where(h => h.TrashPath != null && (h.RevertedAtUtc ?? h.CreatedAtUtc) < cutoff)
@@ -469,9 +504,14 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             {
                 try
                 {
+                    if (Unfinished(path))
+                    {
+                        continue;
+                    }
+
                     if (File.Exists(path) && !Held(path))
                     {
-                        File.Delete(path);
+                        ForceDelete.File(path);
                         purged++;
                     }
                 }
@@ -496,9 +536,14 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             {
                 try
                 {
+                    if (Unfinished(path))
+                    {
+                        continue;
+                    }
+
                     if (File.Exists(path) && !Held(path))
                     {
-                        File.Delete(path);
+                        ForceDelete.File(path);
                         purged++;
                     }
                 }
@@ -534,11 +579,26 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             .Select(Path.GetFullPath)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
+        var unnamed = await UnnamedInBinAsync(ct);
+        var unnamedNow = new Dictionary<string, DateTime>(unnamed.Comparer);
+        // At least a week, however short files are kept: these are the ones nobody can see in Maki.
+        var unnamedCutoff = binCutoff < DateTime.UtcNow - UnnamedKept ? binCutoff : DateTime.UtcNow - UnnamedKept;
+
         foreach (var rootPath in await db.RootFolders.Select(r => r.Path).ToListAsync(ct))
         {
             var trash = Path.Combine(rootPath, UpgradeTrash.FolderName);
             if (!Directory.Exists(trash))
             {
+                // A share that is away: its files go on ageing from the day they were first seen.
+                if (!LibraryPaths.RootListable(rootPath))
+                {
+                    var under = Path.GetFullPath(trash) + Path.DirectorySeparatorChar;
+                    foreach (var (path, since) in unnamed.Where(u => u.Key.StartsWith(under, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        unnamedNow[path] = since;
+                    }
+                }
+
                 continue;
             }
 
@@ -554,8 +614,8 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                         : StringComparison.Ordinal);
                     // A swap registers its path before the file exists and stamps it before letting go, so
                     // asking first leaves no moment where an unstamped trash copy reads as old.
-                    if (keep.Contains(full) || UpgradeTrash.IsSwapping(full) ||
-                        File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
+                    if (keep.Contains(full) || interrupted.Contains(full) || UpgradeTrash.IsSwapping(full) ||
+                        !inBin && File.GetLastWriteTimeUtc(file) >= cutoff)
                     {
                         continue;
                     }
@@ -566,10 +626,23 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     // the whole path, which a filesystem may hand back in another Unicode form.
                     var named = inBin
                         ? await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct)
-                        : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full);
+                        : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full) ||
+                          Unfinished(full);
+                    if (!named && inBin)
+                    {
+                        // A binned file keeps the write time it had in the library, often years old, so it says nothing
+                        // about when it was deleted. A restored backup leaves every later delete here without an entry.
+                        var since = unnamed.TryGetValue(full, out var first) ? first : DateTime.UtcNow;
+                        if (since >= unnamedCutoff)
+                        {
+                            unnamedNow[full] = since;
+                            continue;
+                        }
+                    }
+
                     if (!named)
                     {
-                        File.Delete(file);
+                        ForceDelete.File(file);
                         purged++;
                     }
                 }
@@ -598,7 +671,31 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             }
         }
 
+        if (unnamed.Count > 0 || unnamedNow.Count > 0)
+        {
+            await settings.SetAsync(UnnamedInBinKey, JsonSerializer.Serialize(unnamedNow), ct);
+        }
+
         return purged;
+    }
+
+    /// <summary>When each bin file without an entry was first seen, as JSON by path. Internal, never shown.</summary>
+    internal const string UnnamedInBinKey = "library.recycleBinUnnamedSince";
+
+    internal static readonly TimeSpan UnnamedKept = TimeSpan.FromDays(7);
+
+    private async Task<Dictionary<string, DateTime>> UnnamedInBinAsync(CancellationToken ct)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        try
+        {
+            var stored = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(await settings.GetAsync(UnnamedInBinKey, ct) ?? "{}");
+            return new Dictionary<string, DateTime>(stored ?? [], comparer);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, DateTime>(comparer);
+        }
     }
 
     /// <summary>
@@ -637,7 +734,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                 {
                     if (SameVolumeMove.Occupied(path))
                     {
-                        File.Delete(path);
+                        ForceDelete.File(path);
                         purged++;
                     }
                 }

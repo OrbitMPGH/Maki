@@ -8,6 +8,41 @@ public class FileNameBuilderTests
     private static Series SeriesFor(string title) => new() { Title = title, FolderName = FileNameSanitizer.Sanitize(title) };
 
     [Fact]
+    public void Two_long_names_alike_up_to_the_cut_get_partial_files_of_their_own()
+    {
+        var stem = new string('a', 249);
+
+        Assert.NotEqual(
+            FileNameSanitizer.PartialPath(stem + "1.cbz"), FileNameSanitizer.PartialPath(stem + "2.cbz"));
+        Assert.True(FileNameSanitizer.WithMark(stem + "1.cbz", " (2)").Length <= 255);
+        Assert.EndsWith(" (2).cbz", FileNameSanitizer.WithMark(stem + "1.cbz", " (2)"));
+    }
+
+    [Fact]
+    public void Names_fit_a_folder_that_takes_only_143_bytes()
+    {
+        var title = string.Concat(Enumerable.Repeat("\u9032\u6483\u306E\u5DE8\u4EBA", 30));
+
+        var name = FileNameSanitizer.Sanitize(title + " Vol.12 Ch.105", FileNameSanitizer.ShortMaxBytes);
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(name) <= FileNameSanitizer.ShortMaxBytes);
+        Assert.EndsWith(" Vol.12 Ch.105", name);
+    }
+
+    [Fact]
+    public void A_partial_file_of_a_name_at_the_limit_still_fits()
+    {
+        var target = Path.Combine("library", new string('a', 251) + ".cbz");
+
+        var partial = FileNameSanitizer.PartialPath(target);
+
+        Assert.Equal("library", Path.GetDirectoryName(partial));
+        Assert.Equal(255, Path.GetFileName(partial).Length);
+        Assert.EndsWith(".cbz.partial", partial);
+        Assert.Equal(Path.Combine("library", "a.cbz.partial"), FileNameSanitizer.PartialPath(Path.Combine("library", "a.cbz")));
+    }
+
+    [Fact]
     public void Group_reaches_the_name_and_the_relative_path()
     {
         const string format = "{Series Title} {Chapter VolChap} [{Chapter Group}]";

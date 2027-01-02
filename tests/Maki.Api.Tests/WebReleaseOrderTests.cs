@@ -13,7 +13,6 @@ namespace Maki.Api.Tests;
 /// A mirror that carries the publisher's web copy of some chapters, behind an aggregator and an official
 /// source in the user's priority. Chapter 1's copy there is the web release, chapter 2's is a scan.
 /// </summary>
-[Collection(OneRunPerProcessCollection.Name)]
 public sealed class WebReleaseOrderTests : IDisposable
 {
     private const string Mirror = "mirror";

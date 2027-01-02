@@ -72,8 +72,8 @@ public class DiscoverCacheWarmJob(
             // was down).
             var stamp = SourceStamp();
             var installed = context.Trigger.Key.Name != ScheduledTriggerName;
-            var staleAfterRestart = !installed && context.PreviousFireTimeUtc is null
-                && stamp != await settings.GetAsync(SettingKeys.DiscoverWarmedStamp, context.CancellationToken);
+            var previousStamp = await settings.GetAsync(SettingKeys.DiscoverWarmedStamp, context.CancellationToken);
+            var staleAfterRestart = !installed && context.PreviousFireTimeUtc is null && stamp != previousStamp;
 
             var warmCatalogue = catalogueIndex.IsLoaded || staleAfterRestart || (installed && catalogueIndex.UsedWithin(RecentUse));
             var warmSearch = searchIndex.IsLoaded || staleAfterRestart || (installed && searchIndex.UsedWithin(RecentUse));
@@ -101,12 +101,14 @@ public class DiscoverCacheWarmJob(
                 await searchIndex.GetAsync(context.CancellationToken);
             }
 
-            // Saved after every successful run, not only a full one. The stamp exists to catch files that
-            // changed while the process was down; one replaced while it was up (the nightly vector and
-            // taste installs) is already in the process's hands, and any index built later reads it.
-            // Saving only after a full warm left the stamp behind every nightly install, so the first
-            // restart after each one rebuilt both indexes for nothing.
-            await settings.SetAsync(SettingKeys.DiscoverWarmedStamp, stamp, context.CancellationToken);
+            // Saved after every successful run when the stamp actually changed. The stamp exists to
+            // catch files that changed while the process was down; one replaced while it was up (the
+            // nightly vector and taste installs) is already in the process's hands, and any index
+            // built later reads it.
+            if (stamp != previousStamp)
+            {
+                await settings.SetAsync(SettingKeys.DiscoverWarmedStamp, stamp, context.CancellationToken);
+            }
         }
         catch (LocalCatalogueUnavailableException)
         {

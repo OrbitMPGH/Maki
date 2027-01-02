@@ -1,4 +1,5 @@
 import '../../styles/settings.css'
+import '../../styles/users-section.css'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import { LazyOverlay } from '../LazyOverlay'
 import { useKeptValue } from '../../lib/useKeptValue'
@@ -8,7 +9,6 @@ import {
   Checkbox,
   Group,
   Input,
-  Modal,
   MultiSelect,
   PasswordInput,
   SegmentedControl,
@@ -52,12 +52,16 @@ import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
 import { useLingui } from '@lingui/react'
 import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
-import { msg, t as now } from '@lingui/core/macro'
+import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Modal } from '../ui/Modal'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { contentRatingVisual } from '../ui/status'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { SettingRow } from './SettingRow'
+import { SettingsRows } from './SettingsRow'
+import { useInstantSave } from './useInstantSave'
 import { TimeAgo } from '../ui/TimeAgo'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { LightBadge } from '../series/lightMantine'
@@ -130,32 +134,38 @@ const BIT: Record<Permission, number> = {
  * list so whoever is about to add a second account sees that those exist, and that adding one turns
  * them back on.
  */
-function UserModeSwitch() {
+function UserModeRow({ users }: { users: UserSummary[] | undefined }) {
   const { t } = useLinguiMacro()
   const { data: mode } = useUserMode()
-  const save = useSetUserMode()
+  const { mutateAsync } = useSetUserMode()
+  const { value: checked, change, cue } = useInstantSave({
+    value: mode?.singleUser ?? false,
+    save: (singleUser) => mutateAsync(singleUser),
+  })
 
-  const checked = save.isPending && save.variables !== undefined ? save.variables : mode?.singleUser
+  const disabled = (users ?? []).filter((u) => u.disabled)
+  const disabledName = disabled[0]?.displayName?.trim() || disabled[0]?.userName
+  // The mode is on beside accounts in the list below only because those cannot sign in.
+  const disabledNote =
+    !checked || disabled.length === 0
+      ? null
+      : disabled.length === 1
+        ? t`${disabledName} is disabled.`
+        : plural(disabled.length, { one: '# account is disabled.', other: '# accounts are disabled.' })
 
-  // The wrapper is there before the mode loads and stays the same element after, so a palette deep
-  // link finds it on arrival and its flash class is not wiped when the switch fills in.
   return (
-    <div id="setting-user-mode" className="settings-inline-target users-switch-row">
-      {mode && (
-        <Switch
-          checked={checked}
-          disabled={!mode.available || save.isPending}
-          onChange={(e) => save.mutate(e.currentTarget.checked)}
-          labelPosition="left"
-          label={t`Single-user mode`}
-          description={
-            mode.available
-              ? t`Hides the controls for sharing the instance.`
-              : t`Multi-user mode is on because more than one account is enabled. Disable or delete the others to switch back.`
-          }
-        />
-      )}
-    </div>
+    <SettingRow
+      settingId="user-mode"
+      label={t`Single-user mode`}
+      hint={[t`Hides the controls for sharing the instance.`, disabledNote].filter(Boolean).join(' ')}
+      disabled={
+        mode?.available === false
+          ? t`Multi-user mode is on because more than one account is enabled. Disable or delete the others to switch back.`
+          : !mode
+      }
+      cue={cue}
+      control={<Switch checked={checked} onChange={(e) => change(e.currentTarget.checked)} />}
+    />
   )
 }
 
@@ -163,26 +173,24 @@ function UserModeSwitch() {
  * Login names are hidden from everyone but admins and their owner, since one is half of a password
  * login. A household that knows each other can show them instead of "Another reader".
  */
-function LoginNamesSwitch() {
+function LoginNamesRow() {
   const { t } = useLinguiMacro()
   const { data: setting } = useLoginNames()
-  const save = useSetLoginNames()
-
-  const checked = save.isPending && save.variables !== undefined ? save.variables : setting?.visible
+  const { mutateAsync } = useSetLoginNames()
+  const { value: checked, change, cue } = useInstantSave({
+    value: setting?.visible ?? false,
+    save: (visible) => mutateAsync(visible),
+  })
 
   return (
-    <div id="setting-login-names" className="settings-inline-target users-switch-row">
-      {setting && (
-        <Switch
-          checked={checked}
-          disabled={save.isPending}
-          onChange={(e) => save.mutate(e.currentTarget.checked)}
-          labelPosition="left"
-          label={t`Show login names to everyone`}
-          description={t`Readers without a display name appear under their login name on shared notes, the leaderboard and edit history, instead of "Another reader". Anyone who can sign in then sees every username.`}
-        />
-      )}
-    </div>
+    <SettingRow
+      settingId="login-names"
+      label={t`Show login names to everyone`}
+      hint={t`Readers without a display name appear under their login name on shared notes, the leaderboard and edit history, instead of "Another reader". Anyone who can sign in then sees every username.`}
+      disabled={!setting}
+      cue={cue}
+      control={<Switch checked={checked} onChange={(e) => change(e.currentTarget.checked)} />}
+    />
   )
 }
 
@@ -219,19 +227,21 @@ export function UsersSection() {
       }
       panelProps={{ p: 0 }}
     >
-      <UserModeSwitch />
-      {!singleUser && <LoginNamesSwitch />}
+      <SettingsRows>
+        <UserModeRow users={users} />
+        {!singleUser && <LoginNamesRow />}
+      </SettingsRows>
 
       {phase === 'offline' ? (
-        <div className="users-load-error">
+        <div className="users-accounts users-load-error">
           <EmptyState compact title={t`Not available offline`} />
         </div>
       ) : phase === 'error' ? (
-        <div className="users-load-error">
+        <div className="users-accounts users-load-error">
           <ListError title={t`Couldn't load the accounts`} error={usersQuery.error} onRetry={usersQuery.refetch} />
         </div>
       ) : (
-        <Table.ScrollContainer minWidth={576}>
+        <Table.ScrollContainer minWidth={576} className="users-accounts">
           <Table className="panel-table ops-table users-table table-stack">
             <Table.Thead>
               <Table.Tr>
@@ -371,9 +381,20 @@ export function UsersSection() {
             onSuccess: () => setDeleting(null),
           })
         }
-      >
-        <Trans>They will no longer be able to sign in. This can't be undone.</Trans>
-      </ConfirmDialog>
+        items={[
+          {
+            effect: 'goes',
+            label: <Trans>Their account, reading progress, bookmarks and ratings</Trans>,
+            note: <Trans>This can't be undone.</Trans>,
+          },
+          { effect: 'goes', label: <Trans>Their notes and replies</Trans> },
+          {
+            effect: 'stays',
+            label: <Trans>Shared notes others replied to</Trans>,
+            note: <Trans>The text is cleared, the replies stay.</Trans>,
+          },
+        ]}
+      />
     </SettingsSection>
   )
 }
@@ -417,6 +438,9 @@ function UserModal({
     existing?.rootFolderIds.map(String) ?? [],
   )
   const [disabled, setDisabled] = useState(existing?.disabled ?? false)
+
+  const work = JSON.stringify([username, displayName, password, isAdmin, [...granted].sort(), rating, allRootFolders, folderIds, disabled])
+  const [startedAs] = useState(work)
 
   const editingSelf = existing?.id === me?.id
   const busy = create.isPending || update.isPending
@@ -471,6 +495,7 @@ function UserModal({
       onClose={onClose}
       closeOnEscape={!confirming}
       closeOnClickOutside={!confirming}
+      dirty={work !== startedAs}
       title={
         <ModalHeading
           title={isNew ? t`Add user` : t`Edit ${editName}`}

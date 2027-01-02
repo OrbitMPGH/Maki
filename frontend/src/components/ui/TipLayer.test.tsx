@@ -1,7 +1,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TipLayer } from './TipLayer'
+import { tipStore } from './tipStore'
 
 let root: Root
 let host: HTMLElement
@@ -62,4 +63,63 @@ it('closes a tapped tip on a second tap, and when keyboard focus goes elsewhere'
   expect(tip()).toBe('Not focusable')
   await act(async () => field().focus())
   expect(tip()).toBeNull()
+})
+
+it('gives Escape to the tip on the focused control before a window hears of it', async () => {
+  const heard = vi.fn()
+  window.addEventListener('keydown', heard, { capture: true })
+  const escape = () => act(async () => badge('focusable').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+    badge('focusable').focus({ focusVisible: true } as FocusOptions)
+  })
+  await vi.waitFor(() => expect(tip()).toBe('Focusable'))
+  heard.mockClear()
+  await escape()
+  expect(tip()).toBeNull()
+  expect(heard).not.toHaveBeenCalled()
+  await escape()
+  expect(heard).toHaveBeenCalledTimes(1)
+  window.removeEventListener('keydown', heard, { capture: true })
+})
+
+it('clears hidden bubble content after the warm-morph window so closed targets are not retained', async () => {
+  await tap(badge('plain'))
+  expect(tip()).toBe('Not focusable')
+  await tap(badge('plain'))
+  expect(tip()).toBeNull()
+
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 350))
+  })
+  expect(document.querySelector('#tip-layer .tip-body')).toBeNull()
+})
+
+it('keeps bubble content mounted for fade-out when a tooltip target unmounts via drop()', async () => {
+  const key = 'test-drop-fade'
+  tipStore.set(key, {
+    label: 'Unmounting tip',
+    hover: true,
+    focus: true,
+    touch: true,
+    side: 'top',
+    openDelay: 0,
+    describedAtRest: false,
+  })
+  await act(async () => {
+    tipStore.force(key, badge('plain'))
+  })
+  expect(tip()).toBe('Unmounting tip')
+
+  await act(async () => {
+    tipStore.delete(key)
+  })
+  // Bubble is closed (data-open removed) but still holds its content during the 300 ms fade-out.
+  expect(tip()).toBeNull()
+  expect(document.querySelector('#tip-layer .tip-body')?.textContent).toBe('Unmounting tip')
+
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 350))
+  })
+  expect(document.querySelector('#tip-layer .tip-body')).toBeNull()
 })

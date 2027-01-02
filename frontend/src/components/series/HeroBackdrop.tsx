@@ -13,6 +13,7 @@
 import { useEffect, useState } from 'react'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { CINEMATIC, DUR, pacedMs } from '../../lib/motion'
 
 interface BackdropLayerState {
@@ -79,8 +80,12 @@ export function HeroBackdrop({
     return () => window.clearTimeout(timer)
   }, [layer.entering, layer.prev, layer.shown, fadeMs])
 
+  // Until the first art is there the band has the cover's blur, which this heavy a wash hardly tells apart.
+  const waiting = layer.prev === null && (layer.shown === null || layer.entering) ? coverWaitStyle(coverUrl) : undefined
+
   return (
     <>
+      {waiting && <div className="series-hero-art" style={waiting} aria-hidden />}
       {layer.prev && (
         <div
           className="series-hero-art"

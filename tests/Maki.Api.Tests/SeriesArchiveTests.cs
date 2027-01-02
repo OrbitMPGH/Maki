@@ -462,6 +462,43 @@ public sealed class SeriesArchiveTests : IDisposable
         Assert.NotNull(db.Chapters.Single(c => c.Id == chapterId).FileRemovedAt);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Archive_counts_a_file_it_could_not_remove_and_does_not_announce_it_as_gone(bool permanent)
+    {
+        var seriesId = SeedSeries();
+        var (_, path) = SeedChapter(seriesId, 1m);
+        // Its folder is not there, as on a share that is half back: the root lists, the series does not.
+        Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        File.WriteAllText(Path.Combine(_tmp, "other.txt"), "x");
+
+        var result = await ArchiveAsync(seriesId, removeFiles: true, permanent: permanent);
+
+        Assert.Equal((true, 0, 1), (result.Succeeded, result.FilesDeleted, result.FilesFailed));
+        Assert.Contains("files=kept", Assert.Single(_notifications.Sent).Message.Body);
+    }
+
+    [Fact]
+    public async Task Archive_for_good_is_refused_while_the_root_folder_lists_nothing()
+    {
+        var seriesId = SeedSeries();
+        SeedChapter(seriesId, 1m);
+        // An empty mount point, as a share that dropped off leaves it.
+        var mount = Directory.CreateDirectory(Path.Combine(_tmp, "mount")).FullName;
+        using (var db = _db.NewContext())
+        {
+            db.RootFolders.Single(r => r.Id == db.Series.Single(s => s.Id == seriesId).RootFolderId).Path = mount;
+            db.SaveChanges();
+        }
+
+        var result = await ArchiveAsync(seriesId, removeFiles: true, permanent: true);
+
+        Assert.Equal(SeriesArchiveStatus.BinRefused, result.Status);
+        Assert.Null(Load(seriesId).ArchivedAt);
+        Assert.Empty(_notifications.Sent);
+    }
+
     [Fact]
     public async Task RemoveFiles_clears_the_files_of_a_series_archived_with_them_kept()
     {
@@ -901,6 +938,37 @@ public sealed class SeriesArchiveTests : IDisposable
         Assert.True(preview.FreeableBytes > 0);
         Assert.Equal(0, preview.OtherActiveReaders);
         Assert.IsType<NotFoundResult>(await Controller(db, MakiPermission.ArchiveSeries).ArchivePreview(9999, default));
+    }
+
+    [Fact]
+    public async Task RemovalPreview_adds_up_chapters_files_and_the_callers_reading()
+    {
+        var first = SeedSeries("First");
+        var second = SeedSeries("Second");
+        var other = SeedSeries("Other");
+        var (read, _) = SeedChapter(first, 1m);
+        var (opened, _) = SeedChapter(first, 2m, withFile: false);
+        SeedChapter(second, 1m);
+        SeedChapter(other, 1m);
+        long bytes;
+        using (var seed = _db.NewContext())
+        {
+            // A second chapter in the first one's file: two chapters, one file.
+            var fileId = seed.Chapters.Single(c => c.Id == read).ChapterFileId;
+            seed.Chapters.Single(c => c.Id == opened).ChapterFileId = fileId;
+            seed.SaveChanges();
+            bytes = seed.ChapterFiles.Where(f => f.SeriesId != other).Sum(f => f.Size);
+        }
+
+        SeedProgress(first, read, 1, DateTime.UtcNow, completed: true);
+        SeedProgress(first, opened, 1, DateTime.UtcNow);
+        SeedProgress(first, opened, _db.SeedUser("someone"), DateTime.UtcNow, completed: true);
+
+        using var db = _db.NewContext(1);
+        var ok = Assert.IsType<OkObjectResult>(await Controller(db, MakiPermission.DeleteSeries)
+            .RemovalPreview(new SeriesController.RemovalPreviewRequest([first, second, 9999]), default));
+
+        Assert.Equal(new SeriesController.RemovalPreviewDto(3, 1, 2, bytes), ok.Value);
     }
 
     [Fact]

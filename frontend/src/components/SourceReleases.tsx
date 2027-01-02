@@ -30,7 +30,7 @@ export function SourceReleases({ seriesId, releases }: { seriesId: number; relea
           <Trans>Volumes</Trans>
         </Text>
         {summary.length > 0 && (
-          <Text size="xs" c="var(--ink-3)" className="tnum">
+          <Text size="xs" c="var(--ink-3)">
             {summary.join(' · ')}
           </Text>
         )}
@@ -51,7 +51,7 @@ export function SourceReleases({ seriesId, releases }: { seriesId: number; relea
               <li key={guid} data-blocked={blocked || undefined}>
                 <Stack gap={2} miw={0} style={{ flex: 1 }}>
                   <Group gap={6} style={{ rowGap: 4 }}>
-                    <Text size="sm" fw={600} className="tnum">
+                    <Text size="sm" fw={600}>
                       {coverage ?? title}
                     </Text>
                     {queued ? (

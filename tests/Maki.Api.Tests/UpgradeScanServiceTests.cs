@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Tests;
 
-[Collection(OneRunPerProcessCollection.Name)]
 public class UpgradeScanServiceTests : IDisposable
 {
     private readonly UpgradeWorld _world = new();
@@ -39,6 +38,20 @@ public class UpgradeScanServiceTests : IDisposable
     {
         using var db = _world.Db.NewContext();
         return db.UpgradeAttempts.AsNoTracking().ToList();
+    }
+
+    [Fact]
+    public async Task A_second_scan_is_turned_away_until_the_first_ends()
+    {
+        _world.Seed();
+        _world.Chapter(1);
+        Assert.True(_world.ScanGate.TryEnter(CancellationToken.None));
+
+        await Assert.ThrowsAsync<UpgradeScanBusyException>(ScanAsync);
+
+        _world.ScanGate.Exit();
+        Assert.Equal(1, (await ScanAsync()).Enqueued);
+        Assert.False(_world.ScanGate.IsRunning);
     }
 
     [Fact]

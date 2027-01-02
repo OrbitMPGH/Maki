@@ -4,12 +4,12 @@ import { plural } from '@lingui/core/macro'
 import { Button, Group, Input, PasswordInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
-import { FieldAction } from '../../components/settings/FieldAction'
 import { savedToast } from './sharedRecord'
 import { LazyOverlay } from '../../components/LazyOverlay'
 import { retryableLazy } from '../../lib/retryableLazy'
-import { ConnectionStatus, ConnectionTestDetail } from '../../components/ConnectionSettingsCardStatus'
-import { IconAdjustments } from '../../lib/icons'
+import { ConnectionStatus, ConnectionTestDetail, ConnectionTestFoot } from '../../components/ConnectionSettingsCardStatus'
+import { useInFold } from '../../components/settings/serviceRows'
+import { IconAdjustments, IconPuzzle } from '../../lib/icons'
 import { useSources } from '../../api/hooks'
 import {
   useSaveSuwayomiConnection, useSuwayomiConnection, useTestSuwayomiConnection,
@@ -67,12 +67,39 @@ export function SuwayomiCard() {
   const installed = suwayomiSources.length
   const inUse = suwayomiSources.filter((s) => s.enabled).length
   const connected = Boolean(saved?.url)
+  const inFold = useInFold()
+  const about = t`Uses the sources of the extensions installed in Suwayomi.`
+
+  const testButton = (
+    <Button
+      variant="default"
+      size={inFold ? undefined : 'xs'}
+      loading={test.isPending}
+      disabled={!url.trim()}
+      onClick={() =>
+        test.mutate(input(), {
+          onSuccess: ({ version, sourceCount }) =>
+            notifications.show({
+              color: 'var(--ok)',
+              message: plural(sourceCount, {
+                one: `Suwayomi ${version} answered with # source installed.`,
+                other: `Suwayomi ${version} answered with # sources installed.`,
+              }),
+            }),
+        })
+      }
+    >
+      <Trans>Test</Trans>
+    </Button>
+  )
 
   return (
     <SettingsSection
       id="suwayomi"
       title="Suwayomi"
-      description={t`Uses the sources of the extensions installed in Suwayomi.`}
+      description={inFold ? undefined : about}
+      icon={IconPuzzle}
+      hint={about}
       status={saved && <ConnectionStatus testKey="suwayomi" configured={connected} />}
       dirty={dirty}
       saving={save.isPending}
@@ -106,27 +133,6 @@ export function SuwayomiCard() {
               ]}
             />
           </Input.Wrapper>
-          <FieldAction>
-            <Button
-              variant="default"
-              loading={test.isPending}
-              disabled={!url.trim()}
-              onClick={() =>
-                test.mutate(input(), {
-                  onSuccess: ({ version, sourceCount }) =>
-                    notifications.show({
-                      color: 'var(--ok)',
-                      message: plural(sourceCount, {
-                        one: `Suwayomi ${version} answered with # source installed.`,
-                        other: `Suwayomi ${version} answered with # sources installed.`,
-                      }),
-                    }),
-                })
-              }
-            >
-              <Trans>Test</Trans>
-            </Button>
-          </FieldAction>
         </Group>
         {authMode !== 'none' && (
           <Group align="flex-end" wrap="wrap" className="settings-field-row">
@@ -150,29 +156,33 @@ export function SuwayomiCard() {
             />
           </Group>
         )}
-        {connected && <ConnectionTestDetail testKey="suwayomi" mt={0} />}
-        <Group justify="space-between" wrap="wrap" className="suwayomi-sources-row">
-          <Text size="sm" c="var(--ink-3)">
-            {connected && (
+        {connected && !inFold && <ConnectionTestDetail testKey="suwayomi" mt={0} />}
+        <Group justify={connected ? 'space-between' : 'flex-end'} wrap="wrap" className="suwayomi-sources-row">
+          {connected && (
+            <Text size="sm" c="var(--ink-3)">
               <Plural
                 value={installed}
                 _0="No Suwayomi sources yet."
                 one={`# Suwayomi source, ${inUse} switched on.`}
                 other={`# Suwayomi sources, ${inUse} switched on.`}
               />
-            )}
-          </Text>
-          <Button
-            variant="default"
-            size="xs"
-            leftSection={<IconAdjustments size={16} />}
-            disabled={!connected || dirty}
-            onClick={() => setManaging(true)}
-          >
-            <Trans>Manage sources</Trans>
-          </Button>
+            </Text>
+          )}
+          <Group gap="xs">
+            {!inFold && testButton}
+            <Button
+              variant="default"
+              size="xs"
+              leftSection={<IconAdjustments size={16} />}
+              disabled={!connected || dirty}
+              onClick={() => setManaging(true)}
+            >
+              <Trans>Manage sources</Trans>
+            </Button>
+          </Group>
         </Group>
       </Stack>
+      {inFold && <ConnectionTestFoot testKey={connected ? 'suwayomi' : undefined}>{testButton}</ConnectionTestFoot>}
       <LazyOverlay
         open={managing}
         onFailed={() => {

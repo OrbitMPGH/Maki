@@ -23,7 +23,12 @@ export const LockedAndGroups: Story = {
     report: {
       passed: true,
       steps: [
-        { name: 'series', status: 'ok', error: null, detail: { title: 'Lanterns Over Kessel Bay' } },
+        {
+          name: 'series',
+          status: 'ok',
+          error: null,
+          detail: { title: 'Lanterns Over Kessel Bay', authors: ['Ines Varga', 'Tomas Reyl'] },
+        },
         {
           name: 'chapters',
           status: 'ok',
@@ -35,6 +40,7 @@ export const LockedAndGroups: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('84 chapters')).toBeInTheDocument()
+    await expect(await canvas.findByText('Author and artist: Ines Varga, Tomas Reyl')).toBeInTheDocument()
     await expect(await canvas.findByText('3 chapters listed as locked')).toBeInTheDocument()
     await expect(await canvas.findByText('Groups credited: Tidewater Scans, Night Owl TL')).toBeInTheDocument()
   },

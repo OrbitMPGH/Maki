@@ -725,6 +725,27 @@ public class RecommendationService(
         }
     }
 
+    /// <summary>
+    /// The relations that pass the reader's filters, by the same tests the similar picks go through. The
+    /// dump tests what the vector index does not hold.
+    /// </summary>
+    private async Task<IReadOnlyList<MangaBakaRecommendation>> WithinFiltersAsync(
+        IReadOnlyList<MangaBakaRecommendation> related, RecommendationFilters filters)
+    {
+        if (related.Count == 0 || !filters.NarrowsBeyondContentRatings)
+        {
+            return related;
+        }
+
+        var verdicts = await semantic.MatchesAsync(related.Select(CatalogueId).ToList(), filters, CancellationToken.None);
+        var unindexed = related.Select(CatalogueId).Where(id => !verdicts.ContainsKey(id)).ToList();
+        var passing = await store.FilterIdsWithTagsAsync(unindexed, filters, CancellationToken.None);
+
+        return related
+            .Where(r => verdicts.TryGetValue(CatalogueId(r), out var passes) ? passes : passing.Contains(CatalogueId(r)))
+            .ToList();
+    }
+
     private async Task<CachedRecommendationPool> BuildPoolAsync(
         string key, PoolBuild self, PoolOrigin origin, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request,
@@ -773,6 +794,8 @@ public class RecommendationService(
                     {
                         exclude.Add(long.Parse(r.ProviderId));
                     }
+
+                    related = await WithinFiltersAsync(related, filters);
                 }
 
                 // After the relations, which keep known titles: a sequel of something on the shelf is

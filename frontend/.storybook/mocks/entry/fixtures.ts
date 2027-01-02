@@ -10,6 +10,7 @@ import type { SeriesDto } from '../../../src/api/types'
 import type { UpgradeProfileDto } from '../../../src/api/upgrades'
 import type { SeriesRequest } from '../../../src/api/requests'
 import { cover, daysAgo } from '../api'
+import { bareRequest } from '../operations/requests'
 import { catalogue, seriesById, type CatalogueEntry } from '../shared'
 
 /** The page URL the real manifest flow produces; the shared handler answers it with a generated page. */
@@ -88,6 +89,7 @@ export const chapters: Record<number, ReaderManifest> = {
     pageCount: 18,
     resumePage: 5,
     previousChapterId: 1131,
+    previousChapterNumber: 131,
     nextChapterId: 1133,
     nextChapterLabel: 'Chapter 133',
     nextChapterNumber: 133,
@@ -106,6 +108,7 @@ export const chapters: Record<number, ReaderManifest> = {
     pageCount: 12,
     resumePage: 11,
     previousChapterId: 1141,
+    previousChapterNumber: 141,
     seriesChapterCount: 142,
     seriesReadCount: 141,
     seriesWantedCount: 150,
@@ -115,10 +118,12 @@ export const chapters: Record<number, ReaderManifest> = {
     chapterId: 2096,
     seriesId: 2,
     label: 'Chapter 96: The ninth bowl',
+    title: 'The ninth bowl',
     number: 96,
     pageCount: 24,
     resumePage: 23,
     previousChapterId: 2095,
+    previousChapterNumber: 95,
     seriesChapterCount: 96,
     seriesReadCount: 95,
     seriesWantedCount: 96,
@@ -132,6 +137,7 @@ export const chapters: Record<number, ReaderManifest> = {
     pageCount: 30,
     resumePage: 0,
     previousChapterId: 3039,
+    previousChapterNumber: 39,
     nextChapterId: 3041,
     nextChapterLabel: 'Chapter 41',
     nextChapterNumber: 41,
@@ -148,6 +154,7 @@ export const chapters: Record<number, ReaderManifest> = {
     pageCount: 14,
     resumePage: 13,
     previousChapterId: 6018,
+    previousChapterNumber: 18,
     nextChapterId: 6022,
     nextChapterLabel: 'Chapter 22',
     nextChapterNumber: 22,
@@ -392,6 +399,7 @@ export const upgradeProfiles: UpgradeProfileDto[] = [
 
 export function seriesRequest(entry: CatalogueEntry, overrides: Partial<SeriesRequest> = {}): SeriesRequest {
   return {
+    ...bareRequest,
     id: 31,
     kind: 'NewSeries',
     status: 'Pending',

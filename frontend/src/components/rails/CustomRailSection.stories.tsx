@@ -43,7 +43,7 @@ export const Loading: Story = {
   parameters: { msw: homePage(http.get(api('/rails/:id/items'), () => neverResolve())) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Unread favourites' })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Show all' })).toBeNull()
   },
 }
 
@@ -57,7 +57,7 @@ export const NothingMatches: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Nothing matches this rail right now')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Show all' })).toBeNull()
   },
 }
 
@@ -86,7 +86,7 @@ export const SavedFilterDeleted: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/saved Library filter this rail showed was deleted/)).toBeVisible()
-    expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
+    expect(canvas.queryByRole('button', { name: 'Show all' })).toBeNull()
   },
 }
 
@@ -95,7 +95,7 @@ export const LoadFailed: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/couldn't load this rail/i)).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Show all' })).toBeNull()
   },
 }
 
@@ -139,7 +139,7 @@ export const DeleteAsksFirst: Story = {
 
 export const ShowMoreOpensLibraryGrid: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show more' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show all' }))
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Unread favourites' })
     await waitFor(() => expect(within(dialog).getAllByRole('link').length).toBeGreaterThan(0))

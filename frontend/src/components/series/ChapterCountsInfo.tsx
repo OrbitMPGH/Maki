@@ -41,7 +41,7 @@ export function ChapterCountsInfo({ counts }: { counts: ChapterCounts }) {
                 </ActionIcon>
             </Popover.Target>
             <Popover.Dropdown>
-                <Stack gap={8} className="tnum">
+                <Stack gap={8}>
                     {listed > 0 && (
                         <Text size="sm">
                             <Trans>

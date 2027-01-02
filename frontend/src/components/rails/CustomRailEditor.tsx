@@ -6,7 +6,6 @@ import {
   Button,
   Group,
   Input,
-  Modal,
   SegmentedControl,
   Select,
   SimpleGrid,
@@ -37,6 +36,8 @@ import { CatalogueFilterBar, SeedThumb, useCatalogueFilterSlots } from '../Catal
 import { useLibraryCoverLookup } from '../../api/seriesLookup'
 import { RecommenderDials } from '../discover/RecommenderDials'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
+import { useUnsaved } from '../ui/closeGuard'
 import { Note } from '../ui/Note'
 import { TagChip, TagChips } from '../ui/TagChip'
 import { IconPlus, IconX } from '../../lib/icons'
@@ -178,6 +179,9 @@ export function CustomRailForm({
     ...(savedFilters ?? []).map((f) => ({ value: String(f.id), label: f.name })),
   ]
   const specJson = JSON.stringify(spec)
+  const work = JSON.stringify([name, placement, spec.sort, source, seeds, obscurity, diversity, excludeOwned, libraryFilterId, spec.filters])
+  const [startedAs] = useState(work)
+  useUnsaved(work !== startedAs)
   const [debouncedJson] = useDebouncedValue(specJson, 400)
   const countSpec = useMemo(() => JSON.parse(debouncedJson) as CustomRailSpec, [debouncedJson])
   const { data: count } = useCustomRailCount(

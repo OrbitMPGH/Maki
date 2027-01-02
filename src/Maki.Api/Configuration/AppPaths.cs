@@ -42,12 +42,52 @@ public class AppPaths
         var configured = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(configured))
         {
-            return configured;
+            return FromSetting(configured.Trim(), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         }
 
         return Directory.Exists("/config")
             ? "/config"
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Maki");
+    }
+
+    /// <summary>
+    /// A leading "~/" is the home folder. A shell expands it, but a compose file or a service unit hands it over as
+    /// typed, which made a folder named "~".
+    /// </summary>
+    internal static string ExpandHome(string path) =>
+        ExpandHome(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    /// <summary>
+    /// The folder MAKI_CONFIG_DIR names. Up to 0.42 a "~" was taken as typed, so a library that is still in that
+    /// folder, with none in the home folder, stays in use instead of Maki starting empty.
+    /// </summary>
+    internal static string FromSetting(string path, string home, Func<string, bool>? hasDatabase = null)
+    {
+        hasDatabase ??= folder => File.Exists(Path.Combine(folder, "maki.db"));
+        var typed = path.StartsWith('~') && hasDatabase(path);
+        if (typed && string.IsNullOrEmpty(home))
+        {
+            return path;
+        }
+
+        var expanded = ExpandHome(path, home);
+        return typed && !hasDatabase(expanded) ? path : expanded;
+    }
+
+    internal static string ExpandHome(string path, string home)
+    {
+        if (path != "~" && !path.StartsWith("~/", StringComparison.Ordinal) && !path.StartsWith("~\\", StringComparison.Ordinal))
+        {
+            return path;
+        }
+
+        if (string.IsNullOrEmpty(home))
+        {
+            throw new InvalidOperationException(
+                $"MAKI_CONFIG_DIR is {path}, and the user Maki runs as has no home folder. Write the whole path instead");
+        }
+
+        return path.Length == 1 ? home : home.TrimEnd('/', '\\') + path[1..];
     }
 
     public string ConfigDir { get; }
@@ -89,6 +129,9 @@ public class AppPaths
     /// index. Absent is the normal state: the series-page rail falls back to Arctic text vectors.
     /// </summary>
     public string FeelVectorsDbPath => Path.Combine(ConfigDir, "feel-vectors.db");
+
+    /// <summary>Published descriptive-search profiles (<c>search-profiles.db</c>).</summary>
+    public string SearchProfilesDbPath => Path.Combine(ConfigDir, "search-profiles.db");
 
     /// <summary>
     /// The EASE "readers who finished X also finished Y" weight table. Absent is the normal state:
@@ -145,6 +188,18 @@ public class AppPaths
     /// and settings. Throwaway: HousekeepingJob drops anything written over a day ago.
     /// </summary>
     public string ConversionPreviewDir => Path.Combine(CacheDir, "conversion-preview");
+
+    /// <summary>
+    /// Volume covers for the series page's shelf, one folder per MangaDex title with its list and the
+    /// pictures somebody looked at. Regenerable; HousekeepingJob keeps it under a size.
+    /// </summary>
+    public string VolumeCoverDir => Path.Combine(CacheDir, "volume-covers");
+
+    /// <summary>
+    /// A chapter's pages while they are hashed, one folder per chapter. Not the system temp folder, which is
+    /// often memory in a container. HousekeepingJob drops what a killed run leaves.
+    /// </summary>
+    public string PageHashDir => Path.Combine(CacheDir, "page-hashes");
     public string MediaCoverDir => Path.Combine(ConfigDir, "MediaCover");
     public string BackupDir => Path.Combine(ConfigDir, "backups");
 

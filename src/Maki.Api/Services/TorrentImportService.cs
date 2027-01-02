@@ -6,9 +6,11 @@ using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Entities;
 using Maki.Core.Import;
+using Maki.Core.Naming;
 using Maki.Core.Inbox;
 using Maki.Core.Parsing;
 using Maki.Core.Paths;
+using Maki.Core.Reading;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
 using Maki.Core.Storage;
@@ -276,7 +278,8 @@ public class TorrentImportService(
     /// it lists the torrent; once it doesn't (removed there, or the client is down), the path recorded
     /// when the download finished, even if that is gone too, so the plan can name it. Null when the
     /// torrent was never seen finished and the client no longer has it. A direct release is wherever Maki
-    /// staged it.
+    /// staged it. Null too when the torrent shares its folder with other downloads and the client did not say which
+    /// files are its own; when it did, they are put on <paramref name="item"/> for the plan.
     /// </summary>
     public async Task<string?> ResolveContentPathAsync(DownloadQueueItem item, CancellationToken ct)
     {
@@ -292,22 +295,63 @@ public class TorrentImportService(
         }
 
         var pathMap = await releaseService.GetClientPathMapAsync(ct);
-        var reported = await ListedContentPathAsync(hash, ct) ?? info.ContentPath;
+        var reported = info.ContentPath;
+        if (await ListedTorrentAsync(hash, ct) is { } listed)
+        {
+            reported = listed.Torrent.ContentPath;
+            if (listed.Torrent.SharesFolder && listed.Files is null)
+            {
+                return null;
+            }
+
+            if (listed.Torrent.SharesFolder || info.ContentFiles is not null)
+            {
+                item.ReleaseInfoJson = JsonSerializer.Serialize(info with { ContentPath = reported, ContentFiles = listed.Files });
+            }
+        }
+
         return reported is null ? null : PathRemapper.Map(reported, pathMap.From, pathMap.To);
     }
 
-    private async Task<string?> ListedContentPathAsync(string hash, CancellationToken ct)
+    /// <summary>The torrent as the client lists it now, with its files when it <see cref="ClientTorrent.SharesFolder"/>.</summary>
+    private async Task<(ClientTorrent Torrent, IReadOnlyList<string>? Files)?> ListedTorrentAsync(string hash, CancellationToken ct)
     {
         try
         {
             var client = await releaseService.GetClientSettingsAsync(ct);
-            var torrents = await torrentClients.For(client.Kind).ListAsync(client, ct);
-            return torrents.FirstOrDefault(t => t.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase))?.ContentPath;
+            var driver = torrentClients.For(client.Kind);
+            var torrent = (await driver.ListAsync(client, ct))
+                .FirstOrDefault(t => t.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase));
+            if (torrent is null)
+            {
+                return null;
+            }
+
+            return (torrent, torrent.SharesFolder ? await FilesOfAsync(driver, client, torrent, logger, ct) : null);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException ||
                                    (ex is TaskCanceledException && !ct.IsCancellationRequested))
         {
             // Not configured or not answering. TorrentClientException is an InvalidOperationException.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The files of a torrent lying loose in a folder with other downloads. Null when the client did not say: nothing
+    /// may be imported then, since the folder alone would bring in every other download's comics.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>?> FilesOfAsync(
+        ITorrentClient driver, TorrentClientSettings client, ClientTorrent torrent, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            var files = await driver.ListFilesAsync(client, torrent.Hash, ct);
+            return files is { Count: > 0 } ? files : null;
+        }
+        catch (TorrentClientException ex)
+        {
+            logger.LogWarning(ex, "Could not list the files of '{Title}', which shares its folder with other downloads", torrent.Name);
             return null;
         }
     }
@@ -330,12 +374,13 @@ public class TorrentImportService(
             return Empty("error.torrentImport.pathNotAccessible", new { path = contentPath });
         }
 
-        var sources = ScanSplittingPacks(contentPath);
+        var listed = ReleaseInfoOf(item)?.ContentFiles;
+        var sources = ScanSplittingPacks(contentPath, releaseName, listed);
         if (sources.Count == 0)
         {
             // Naming what was actually there: "no comics found" on its own reads exactly like a
             // download that arrived empty, and the two want completely different things done.
-            var census = ComicSourceScanner.Census(contentPath);
+            var census = ComicSourceScanner.Census(contentPath, listed);
             return census.Count == 0
                 ? Empty("error.torrentImport.noComicsEmpty")
                 : Empty("error.torrentImport.noComicsOfType",
@@ -348,6 +393,7 @@ public class TorrentImportService(
             .Where(c => c.SeriesId == series.Id)
             .ToListAsync(ct))
             .Where(c => importLanguage is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), importLanguage))
+            .OrderBy(c => c.Number ?? decimal.MaxValue)
             .ToList();
         var existingFiles = await db.ChapterFiles
             .Where(f => f.SeriesId == series.Id)
@@ -558,7 +604,7 @@ public class TorrentImportService(
 
         // Safe to key on the name: the scan already returns one comic per name, which is the same
         // set PlanAsync named its rows after.
-        var byName = SourcesOf(plan, contentPath!).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
+        var byName = SourcesOf(plan, contentPath!, item).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
         var sourceFiles = wanted
             .Select(f => byName.GetValueOrDefault(f.FileName))
             .Where(s => s is not null)
@@ -613,6 +659,12 @@ public class TorrentImportService(
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], SeriesArchivedKey);
         }
 
+        if (!await RootFolders.IsOnlineAsync(db, rootFolder, ct))
+        {
+            logger.LogWarning("Not importing '{Title}': root folder {Path} is not available", item.Title, rootFolder.Path);
+            return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], ChapterDownloadProcessor.RootFolderUnavailableKey);
+        }
+
         Directory.CreateDirectory(seriesDir);
 
         // Which file each chapter reads from before anything is linked, so the files this import
@@ -621,7 +673,25 @@ public class TorrentImportService(
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
             .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value))
             .ToListAsync(ct);
+        var noteReplaced = paths is not null && mode == TorrentImportMode.Replace && item.Id > 0 && backedBefore.Count > 0;
+        var (historyGroup, replacedByTry) = noteReplaced ? KeepReplaced(fresh: false) : (Guid.NewGuid(), []);
+        if (noteReplaced && await db.UpgradeHistory.AnyAsync(h => h.GroupId == historyGroup && h.RevertedAtUtc != null, ct))
+        {
+            // The user undid what an earlier try replaced, and a group is reverted only once.
+            (historyGroup, replacedByTry) = KeepReplaced(fresh: true);
+        }
+
+        (Guid, Dictionary<int, int>) KeepReplaced(bool fresh) => ReplacedFilesNote.Keep(
+            paths!, item.Id, series.Id, item.QueuedAt, backedBefore.ToDictionary(b => b.ChapterId, b => b.FileId), fresh);
+
+        using var journal = MoveJournal.Begin(paths, MoveCommit.FileRecorded, series.Id, [rootFolder], logger);
         var earlier = direct is null ? null : await EarlierTryAsync(item, series, ct);
+        var converted = (await db.ChapterFiles.AsNoTracking()
+                .Where(f => f.SeriesId == series.Id && f.OriginalImageFormat != null)
+                .Select(f => f.RelativePath)
+                .ToListAsync(ct))
+            .Select(p => Path.GetFileName(LibraryPaths.ComparisonKey(p)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var placed = new List<string>();
         var imported = new List<string>();
         var hardlinked = 0;
@@ -629,10 +699,16 @@ public class TorrentImportService(
         bool? linkFallback = null;
         foreach (var source in sourceFiles)
         {
-            var target = Path.Combine(seriesDir, source.Name);
+            var target = Path.Combine(seriesDir, FileNameSanitizer.Fit(source.Name, FileNameSanitizer.LongestName));
             if (direct is not null)
             {
                 target = FreeName(target, source, earlier!);
+            }
+            else
+            {
+                // Another comic under the same name ("001.cbz"): keeping the one there and reporting this one
+                // as imported lost it.
+                target = FreeName(target, source, NoNames, converted);
             }
 
             if (!File.Exists(target))
@@ -645,7 +721,9 @@ public class TorrentImportService(
                     // which is a fresh copy however the setting reads.
                     if (placement == ImportPlacement.Move && source is { IsReadyToPlace: true, Entry: null })
                     {
+                        ComicSourceConverter.RefuseLocked(source);
                         linkFallback ??= UpgradeTrash.HardlinksHoldUpCached(rootFolder.Path, logger);
+                        journal.Moving(source.Path, target);
                         MoveInto(source.Path, target, linkFallback.Value);
                         freshCopies++;
                     }
@@ -659,9 +737,14 @@ public class TorrentImportService(
                         freshCopies++;
                     }
                 }
-                catch (OperationCanceledException) when (direct is not null)
+                catch (OperationCanceledException)
                 {
-                    await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+                    await journal.PutBackAsync();
+                    if (direct is not null)
+                    {
+                        await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+                    }
+
                     throw;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -670,6 +753,7 @@ public class TorrentImportService(
                     // an import most likely to throw something unforeseen, and a named file in the
                     // outcome beats an unhandled failure inside the completed-download job.
                     if (ex is IOException or UnauthorizedAccessException) HealthWriteProbe.Shared.Expire();
+                    await journal.PutBackAsync();
                     if (direct is not null)
                     {
                         await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
@@ -698,6 +782,43 @@ public class TorrentImportService(
         // imported it already decided about its ComicInfo.
         var writeComicInfo = writeComicInfoSetting && freshCopies == imported.Count;
         int linked, unrecognized;
+        var deleted = 0;
+        Guid? groupId = null;
+
+        // Before any archive is rewritten: only backedBefore knows which files were replaced, and once the
+        // links are saved a second try can't work it out again.
+        async Task SettleReplacedAsync()
+        {
+            var importedRows = await ImportedRowsAsync(series, imported, CancellationToken.None);
+            var hash = ReleaseInfoOf(item)?.TorrentHash;
+            foreach (var row in importedRows)
+            {
+                if (hash is not null)
+                {
+                    row.ReleaseHash = hash;
+                }
+
+                archives.Invalidate(row.Id);
+            }
+
+            await db.SaveChangesAsync(CancellationToken.None);
+            if (mode == TorrentImportMode.Replace)
+            {
+                var importedIds = importedRows.Select(r => r.Id).ToHashSet();
+                // A chapter already on one of these files was linked by a try that was cut off before the trash.
+                var before = backedBefore
+                    .Select(b => importedIds.Contains(b.FileId) && replacedByTry.TryGetValue(b.ChapterId, out var replaced)
+                        ? b with { FileId = replaced }
+                        : b)
+                    .ToList();
+                (deleted, groupId) = await TrashSupersededAsync(series, rootFolder, before, item, importedIds, historyGroup, CancellationToken.None);
+                if (noteReplaced)
+                {
+                    ReplacedFilesNote.Drop(paths!, item.Id, logger);
+                }
+            }
+        }
+
         try
         {
             (linked, unrecognized) = await cbzLinkService.LinkFilesAsync(
@@ -713,32 +834,20 @@ public class TorrentImportService(
                 language: LanguageOf(item, upgrade),
                 // The catalogue names a direct release's language, so a series with no rows in it can get them.
                 buildChapters: direct is not null,
-                leaveRemoved: ReleaseInfoOf(item)?.RequestedChapterIds is not null);
+                leaveRemoved: ReleaseInfoOf(item)?.RequestedChapterIds is not null,
+                afterLinks: SettleReplacedAsync);
+            journal.Settled();
         }
-        catch (Exception) when (direct is not null)
+        catch (Exception)
         {
-            await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
-            throw;
-        }
-
-        var importedRows = await ImportedRowsAsync(series, imported, ct);
-        var hash = ReleaseInfoOf(item)?.TorrentHash;
-        foreach (var row in importedRows)
-        {
-            if (hash is not null)
+            await journal.SettleAsync(db);
+            if (direct is not null)
             {
-                row.ReleaseHash = hash;
+                await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
             }
 
-            archives.Invalidate(row.Id);
+            throw;
         }
-
-        await db.SaveChangesAsync(ct);
-
-        var (deleted, groupId) = mode == TorrentImportMode.Replace
-            ? await TrashSupersededAsync(series, rootFolder.Path, backedBefore, item,
-                importedRows.Select(r => r.Id).ToHashSet(), ct)
-            : (0, null);
 
         // An auto-grab is blocked only while its row is live, so one that left a chapter on a file it was
         // grabbed to replace (a name that parses to nothing, a volume the linker cannot place) was the
@@ -748,7 +857,7 @@ public class TorrentImportService(
         {
             var replaced = upgrade.ReplacedFileIds;
             if (await db.Chapters.AnyAsync(c => c.SeriesId == series.Id && c.ChapterFileId != null &&
-                                                replaced.Contains(c.ChapterFileId.Value), ct))
+                                                replaced.Contains(c.ChapterFileId.Value), CancellationToken.None))
             {
                 await TorrentUpgradeService.DeclineAsync(db, series.Id, item.ReleaseInfoJson, null,
                     DateTime.UtcNow, CancellationToken.None);
@@ -947,10 +1056,12 @@ public class TorrentImportService(
     /// them naming it, hence <c>LibraryPaths.Resolve</c> and the per-file failure handling. A move is
     /// a rename, so a hardlinked file keeps its bytes and the torrent keeps seeding.
     /// </summary>
+    /// <param name="groupId">The same for every try of an import: a revert of half the files would refuse the other half.</param>
     private async Task<(int Trashed, Guid? GroupId)> TrashSupersededAsync(
-        Series series, string rootPath, IReadOnlyList<BackedChapter> backedBefore, DownloadQueueItem item,
-        IReadOnlySet<int> importedFileIds, CancellationToken ct)
+        Series series, RootFolder rootFolder, IReadOnlyList<BackedChapter> backedBefore, DownloadQueueItem item,
+        IReadOnlySet<int> importedFileIds, Guid groupId, CancellationToken ct)
     {
+        async Task<Guid?> GroupAsync() => await db.UpgradeHistory.AnyAsync(h => h.GroupId == groupId, ct) ? groupId : null;
         var backedNow = await db.Chapters
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
             .Select(c => new { c.Id, FileId = c.ChapterFileId!.Value })
@@ -960,15 +1071,16 @@ public class TorrentImportService(
         var superseded = backedBefore.Select(b => b.FileId).Distinct().Where(id => !nowFiles.Contains(id)).ToList();
         if (superseded.Count == 0)
         {
-            return (0, null);
+            return (0, await GroupAsync());
         }
 
         var rows = await db.ChapterFiles
             .Where(f => f.SeriesId == series.Id && superseded.Contains(f.Id))
             .ToListAsync(ct);
+        var rootPath = rootFolder.Path;
+        using var journal = MoveJournal.Begin(paths, MoveCommit.TrashRecorded, series.Id, [rootFolder], logger);
         var evaluator = await evaluation.ForSeriesAsync(series.Id, ct);
         var releaseInfo = ReleaseInfoOf(item);
-        var groupId = Guid.NewGuid();
         var now = DateTime.UtcNow;
         var afterByFile = new Dictionary<int, QualitySnapshot>();
 
@@ -1007,6 +1119,8 @@ public class TorrentImportService(
             var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootPath, series.Id,
                 row.Id.ToString(CultureInfo.InvariantCulture), Path.GetFileName(row.RelativePath), CancellationToken.None);
             var trashPath = LibraryPaths.Resolve(rootPath, trashRelative)!;
+            // Ahead of the rows: when the note cannot be written they must not be left for a later save to pick up.
+            journal.Moving(path, trashPath);
 
             var carried = await KoreaderDocumentIndexer.CarryAsync(db, row.Id, CancellationToken.None);
             var beforeScore = evaluator?.Evaluate(row, backed[0].Language) is { } current ? current.Score.Score : 0;
@@ -1062,7 +1176,8 @@ public class TorrentImportService(
             logger.LogInformation("Moved superseded file {Path} for '{Title}' to the trash", row.RelativePath, series.Title);
         }
 
-        return trashed > 0 ? (trashed, (Guid?)groupId) : (0, null);
+        journal.Settled();
+        return (trashed, await GroupAsync());
     }
 
     private async Task<QualitySnapshot> AfterSnapshotAsync(
@@ -1113,7 +1228,7 @@ public class TorrentImportService(
             return null;
         }
 
-        var byName = SourcesOf(plan, contentPath).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
+        var byName = SourcesOf(plan, contentPath, item).ToDictionary(s => s.Name, s => s, StringComparer.Ordinal);
         var files = await db.ChapterFiles.AsNoTracking().Where(f => f.SeriesId == series.Id).ToDictionaryAsync(f => f.Id, ct);
         var tolerance = (await evaluation.ForSeriesAsync(series.Id, ct))?.Profile.PageTolerancePercent ?? 10;
         var replaced = upgrade.ReplacedFileIds.ToHashSet();
@@ -1258,8 +1373,10 @@ public class TorrentImportService(
         return new UnattendedDecision(false, null, plan.SuggestedSkips.ToHashSet(StringComparer.Ordinal));
     }
 
-    private static IReadOnlyList<ComicSource> SourcesOf(TorrentImportPlan plan, string contentPath) =>
-        plan.Sources.Count > 0 ? plan.Sources : ScanSplittingPacks(contentPath);
+    private static IReadOnlyList<ComicSource> SourcesOf(TorrentImportPlan plan, string contentPath, DownloadQueueItem item) =>
+        plan.Sources.Count > 0
+            ? plan.Sources
+            : ScanSplittingPacks(contentPath, ReleaseInfoOf(item)?.Title ?? item.Title, ReleaseInfoOf(item)?.ContentFiles);
 
     /// <summary>
     /// A multi-volume pack becomes one comic per volume here and not in the scanner, because the
@@ -1267,9 +1384,16 @@ public class TorrentImportService(
     /// A pack whose volume names clash with another comic in the download stays whole, since the
     /// import keys comics by name.
     /// </summary>
-    internal static List<ComicSource> ScanSplittingPacks(string contentPath)
+    /// <param name="listed">
+    /// The download's own files when it shares its folder (<see cref="ReleaseInfo.ContentFiles"/>); loose pages in that
+    /// folder are then named after <paramref name="releaseName"/>, since the folder's name says nothing about them.
+    /// </param>
+    internal static List<ComicSource> ScanSplittingPacks(
+        string contentPath, string? releaseName = null, IReadOnlyCollection<string>? listed = null)
     {
-        var scanned = ComicSourceScanner.Scan(contentPath);
+        var scanned = listed is null
+            ? ComicSourceScanner.Scan(contentPath)
+            : ComicSourceScanner.Scan(contentPath, FileNameSanitizer.Sanitize(releaseName ?? "Release"), only: listed);
         var split = scanned.Select(VolumePackSplitter.Split).ToList();
         var clashing = split
             .SelectMany(parts => parts)
@@ -1363,6 +1487,8 @@ public class TorrentImportService(
             chapters = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
         }
 
+        // Read before the next filter: a chapter on another volume still says how the series is numbered.
+        var allowed = chapters;
         if (volumeFileIds is { Count: > 0 })
         {
             chapters = chapters.Where(c => c.ChapterFileId is not { } fileId || !volumeFileIds.Contains(fileId)).ToList();
@@ -1386,7 +1512,8 @@ public class TorrentImportService(
         var end = parsed.VolumeEnd ?? parsed.Volume;
         var contained = parsed.Contents(VolumeChapterScanner.ChaptersInNames(pages), chapters.Select(c => c.Number)).ToHashSet();
         bool InRange(Chapter c) => c.Volume >= parsed.Volume && c.Volume <= end;
-        var listsContents = VolumeChapterScanner.ListsContents(contained, chapters.Where(InRange).Select(c => c.Number));
+        var listsContents = VolumeChapterScanner.ListsContents(
+            contained, allowed.Where(InRange).Select(c => c.Number), allowed.Select(c => c.Number));
         return chapters
             .Where(c => (c.Number is { } n && contained.Contains(n)) ||
                         (InRange(c) && (c.ChapterFileId is null
@@ -1403,13 +1530,18 @@ public class TorrentImportService(
     /// taking the one already there for this one would link the wrong archive. One an earlier try of this import
     /// placed is used again, and so is the very same file.
     /// </summary>
-    private static string FreeName(string target, ComicSource source, IReadOnlySet<string> earlier)
+    private static readonly HashSet<string> NoNames = [];
+
+    /// <param name="converted">See <see cref="SameComic"/>; null compares the bytes alone.</param>
+    private static string FreeName(
+        string target, ComicSource source, IReadOnlySet<string> earlier, IReadOnlySet<string>? converted = null)
     {
         var folder = Path.GetDirectoryName(target)!;
-        var stem = Path.GetFileNameWithoutExtension(target);
-        for (var n = 2; File.Exists(target) && !earlier.Contains(Path.GetFileName(target)) && !SameBytes(source, target); n++)
+        var name = Path.GetFileName(target);
+        for (var n = 2; File.Exists(target) && !earlier.Contains(Path.GetFileName(target)) &&
+             !(converted is null ? SameBytes(source, target) : SameComic(source, target, converted)); n++)
         {
-            target = Path.Combine(folder, $"{stem} ({n.ToString(CultureInfo.InvariantCulture)}){Path.GetExtension(target)}");
+            target = Path.Combine(folder, FileNameSanitizer.WithMark(name, $" ({n.ToString(CultureInfo.InvariantCulture)})"));
         }
 
         return target;
@@ -1461,6 +1593,31 @@ public class TorrentImportService(
         {
             logger.LogWarning(ex, "Could not take back the files of a failed import for series {SeriesId}", seriesId);
         }
+    }
+
+    /// <summary>
+    /// Whether the library's file is this comic from an earlier import. Its ComicInfo may have been written since,
+    /// or the archive rebuilt, so the pages' sizes decide; one whose pages were converted since only keeps their number.
+    /// </summary>
+    /// <param name="converted">The names of the series' files with converted pages.</param>
+    private static bool SameComic(ComicSource source, string target, IReadOnlySet<string> converted)
+    {
+        // Pages of an archive inside an archive are not known without extracting it.
+        if (source.Entry is not null || source.Slice is not null || SameBytes(source, target))
+        {
+            return true;
+        }
+
+        if (source.Kind == ComicSourceKind.Pdf || ComicFile.IsPdf(target))
+        {
+            return false;
+        }
+
+        var mine = ComicSourceScanner.PageSizes(source);
+        var theirs = ComicSourceScanner.PageSizes(target);
+        // Nothing read out of either says nothing about the two.
+        return mine.Count > 0 && (mine.SequenceEqual(theirs) ||
+               (converted.Contains(Path.GetFileName(target)) && mine.Count == theirs.Count));
     }
 
     private static bool SameBytes(ComicSource source, string target)

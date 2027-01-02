@@ -45,15 +45,15 @@ if (args.Length >= 2 && args[0].Trim().Equals("status", StringComparison.Ordinal
 
 if (args.Length < 4)
 {
-    Console.WriteLine("usage: graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare|pagesharefeel> <db> <outDir> <minRows>");
+    Console.WriteLine("usage: graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare|pagesharefeel|searchprofiles> <db> <outDir> <minRows>");
     Console.WriteLine("       graph-artifact.cs status <dir>");
     return 2;
 }
 
 var kind = args[0].Trim().ToLowerInvariant();
-if (kind is not ("reco" or "coread" or "taste" or "feel" or "cohorts" or "ease" or "pageshare" or "pagesharefeel"))
+if (kind is not ("reco" or "coread" or "taste" or "feel" or "cohorts" or "ease" or "pageshare" or "pagesharefeel" or "searchprofiles"))
 {
-    Console.WriteLine($"error: unknown artifact '{args[0]}' (expected reco, coread, taste, feel, cohorts, ease, pageshare or pagesharefeel)");
+    Console.WriteLine($"error: unknown artifact '{args[0]}' (expected reco, coread, taste, feel, cohorts, ease, pageshare, pagesharefeel or searchprofiles)");
     return 2;
 }
 
@@ -62,6 +62,7 @@ var isFeel = kind == "feel";
 var isVectors = isTaste || isFeel;
 var isCohorts = kind == "cohorts";
 var isEase = kind == "ease";
+var isSearchProfiles = kind == "searchprofiles";
 // `pagesharefeel` is the same table built from the feel engine's pages, packed for its own tag.
 var isPageShare = kind is "pageshare" or "pagesharefeel";
 
@@ -166,6 +167,23 @@ if (isFeel)
     }
 }
 
+if (isSearchProfiles)
+{
+    var extra = Scalar(
+        """
+        SELECT COALESCE(GROUP_CONCAT(type || ' ' || name, ', '), '') FROM sqlite_master
+        WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'
+          AND NOT (type = 'table' AND (name IN ('profile_vectors', 'meta', 'profile_fts') OR name LIKE 'profile\_fts\_%' ESCAPE '\'))
+          AND NOT (type = 'index' AND (tbl_name IN ('profile_vectors', 'meta', 'profile_fts') OR tbl_name LIKE 'profile\_fts\_%' ESCAPE '\'))
+        """);
+    if (!string.IsNullOrEmpty(extra))
+    {
+        Console.WriteLine($"error: a search-profiles artifact holds only 'profile_vectors', 'profile_fts*' and 'meta'; this one also has {extra}.");
+        Console.WriteLine("       Nothing has been written. Do not upload this file.");
+        return Refuse();
+    }
+}
+
 int Refuse()
 {
     conn.Close();
@@ -185,9 +203,16 @@ if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
 // The working database and the artifact are both SQLite files with similar names sitting in the
 // same folder, and packing the wrong one would publish fetch bookkeeping instead of edges. The
 // table list is what tells them apart.
-var payloadTable = isVectors ? "item_vectors" : isCohorts ? "cohort_item" : isEase ? "weight" : isPageShare ? "share" : "pair";
+var payloadTable = isVectors ? "item_vectors" : isSearchProfiles ? "profile_vectors" : isCohorts ? "cohort_item" : isEase ? "weight" : isPageShare ? "share" : "pair";
 if (!HasTable(payloadTable))
 {
+    if (isSearchProfiles)
+    {
+        Console.WriteLine("error: no 'profile_vectors' table. This is not a search-profiles export.");
+        Console.WriteLine("       Run `build-search-profiles.py` and publish what it writes.");
+        return Refuse();
+    }
+
     if (isPageShare)
     {
         Console.WriteLine("error: no 'share' table. This is not a page-share export.");
@@ -242,14 +267,16 @@ foreach (var leftover in new[] { "edge", "fetch_state", "cooccurrence", "seed_pa
 
 var pairs = isVectors
     ? Count("SELECT COUNT(*) FROM item_vectors")
-    : isCohorts
+    : isSearchProfiles
+        ? Count("SELECT COUNT(*) FROM profile_vectors")
+        : isCohorts
         ? Count("SELECT COUNT(*) FROM cohort_item")
         : isEase
             ? Count("SELECT COUNT(*) FROM weight")
             : isPageShare
                 ? Count("SELECT COUNT(*) FROM share")
                 : Count("SELECT COUNT(*) FROM pair");
-var series = isVectors
+var series = isVectors || isSearchProfiles
     ? pairs
     : isCohorts
         ? Count("SELECT COUNT(*) FROM item_global")
@@ -266,7 +293,7 @@ if (pairs < minRows)
 
 // Both directions are materialized at load time from this one table, so a row naming the same
 // series twice becomes a self-loop that scores a seed against itself.
-if (!isVectors && !isCohorts && !isEase && !isPageShare && Count("SELECT COUNT(*) FROM pair WHERE a_id = b_id") > 0)
+if (!isVectors && !isSearchProfiles && !isCohorts && !isEase && !isPageShare && Count("SELECT COUNT(*) FROM pair WHERE a_id = b_id") > 0)
 {
     problems.Add("some rows pair a series with itself; the export folded two remote ids onto one MangaBaka row");
 }
@@ -346,7 +373,7 @@ else
     }
 }
 
-var manifest = isVectors
+var manifest = isVectors || isSearchProfiles
     ? new JsonObject { ["itemCount"] = pairs }
     : isEase
         ? new JsonObject { ["weightCount"] = pairs, ["itemCount"] = series }
@@ -580,6 +607,42 @@ else if (isPageShare)
     manifest["trainingFold"] = trainingFold;
     manifest["readers"] = readers;
 }
+else if (isSearchProfiles)
+{
+    if (!HasTable("profile_fts"))
+    {
+        problems.Add("no 'profile_fts' virtual table; descriptive search BM25 needs it");
+    }
+
+    var dimensions = metaPresent && int.TryParse(
+        Scalar("SELECT value FROM meta WHERE key = 'dimensions'"), NumberStyles.Integer,
+        CultureInfo.InvariantCulture, out var dims) && dims > 0
+        ? dims
+        : 0;
+
+    if (dimensions == 0)
+    {
+        problems.Add("meta has no usable dimensions");
+    }
+    else if (Count($"SELECT COUNT(*) FROM profile_vectors WHERE length(vec) != {dimensions}") > 0)
+    {
+        problems.Add($"some profile vectors are not {dimensions} bytes wide");
+    }
+
+    if (Count("SELECT COUNT(*) FROM profile_vectors WHERE scale IS NULL OR NOT (scale > 0)") > 0)
+    {
+        problems.Add("some profile vectors have a missing, zero or negative scale");
+    }
+
+    var modelVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'modelVersion'") : "";
+    if (string.IsNullOrWhiteSpace(modelVersion))
+    {
+        problems.Add("meta has no modelVersion, so clients could not check encoder compatibility");
+    }
+
+    manifest["dimensions"] = dimensions;
+    manifest["modelVersion"] = modelVersion;
+}
 else if (isVectors)
 {
     var dimensions = metaPresent && int.TryParse(
@@ -774,6 +837,7 @@ var baseName = kind switch
     "ease" => "ease-table",
     "pageshare" => "page-share",
     "pagesharefeel" => "page-share-feel",
+    "searchprofiles" => "search-profiles",
     "feel" => "feel-vectors",
     _ => "taste-vectors",
 };
@@ -865,7 +929,7 @@ File.Delete(dbPath);
 var manifestPath = Path.Combine(outDir, "manifest.json");
 File.WriteAllText(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
-Console.WriteLine(isVectors
+Console.WriteLine(isVectors || isSearchProfiles
     ? $"vectors    : {pairs}"
     : isEase
         ? $"weights    : {pairs} over {series} seeds"
@@ -895,6 +959,10 @@ else if (isEase)
 else if (isPageShare)
 {
     Console.WriteLine($"built from : {manifest["readers"]} pages");
+}
+else if (isSearchProfiles)
+{
+    Console.WriteLine($"model      : {manifest["modelVersion"]}, {manifest["dimensions"]} dims");
 }
 else
 {

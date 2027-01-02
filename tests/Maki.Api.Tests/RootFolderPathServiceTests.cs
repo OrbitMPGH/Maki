@@ -60,6 +60,18 @@ public sealed class RootFolderPathServiceTests : IDisposable
         });
 
     [Fact]
+    public void A_folder_is_under_a_drive_root()
+    {
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        var inside = Path.Combine(root, "Manga", "Akira");
+
+        Assert.True(RootFolderPathService.Under(inside, root));
+        Assert.True(RootFolderPathService.Under(inside, Path.Combine(root, "Manga")));
+        Assert.False(RootFolderPathService.Under(inside, Path.Combine(root, "Man")));
+        Assert.Equal(Path.Combine(root, "New", "Manga", "Akira"), RootFolderPathService.Rebase(inside, root, Path.Combine(root, "New")));
+    }
+
+    [Fact]
     public async Task The_dry_run_counts_series_folders_found_and_missing_under_the_new_path()
     {
         var root = SeedRoot(_old);

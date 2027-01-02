@@ -12,7 +12,6 @@ import {
 } from '../../../lib/icons'
 import { useActivityStats } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
-import { EmptyState } from '../../../components/ui/EmptyState'
 import { listState } from '../../../components/ui/ListState'
 import { StatsFailed } from '../StatsFailed'
 import { Panel } from '../../../components/ui/Panel'
@@ -44,9 +43,10 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
 
   const activityQuery = useActivityStats(range.from, range.to, userId)
   const { data: activity } = activityQuery
-  const insightsQuery = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
+  const readTrackingAllowed = activity?.readTrackingAvailable !== false
+  const insightsQuery = useStatsInsights(range.from, range.to, userId, readTrackingAllowed)
   const { data: insights } = insightsQuery
-  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const standingQuery = useStatsStanding(userId, readTrackingAllowed)
   const { data: standing } = standingQuery
 
   const taste = insights?.taste
@@ -155,31 +155,11 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
 
   const ratings = standing?.ratings ?? null
 
-  const quiet =
-    !!taste &&
-    !!activity &&
-    standing !== undefined &&
-    taste.lean.length === 0 &&
-    !ratings &&
-    typeItems.length === 0 &&
-    demographicItems.length === 0 &&
-    eraTotal === 0 &&
-    (standing.creators ?? []).length === 0 &&
-    activity.topTags.length === 0
-  if (quiet) {
-    const hasHistory = (standing?.behaviour.chaptersRead ?? 0) > 0 || (standing?.seriesFullyRead ?? 0) > 0
-    return (
-      <StatsInsight>
-        <span className="stats-insight-dim">
-          {hasHistory ? (
-            <Trans>Nothing read in this window.</Trans>
-          ) : (
-            <Trans>Not enough reading yet to say what your taste is. This fills in after a few series.</Trans>
-          )}
-        </span>
-      </StatsInsight>
-    )
-  }
+  // A panel with nothing to show isn't there. One still loading, or that failed, is.
+  const showLean = !taste || taste.lean.length > 0
+  const showCrowd = standing === undefined || ratings !== null
+  const showCreators = standing === undefined || (standing.creators ?? []).length > 0
+  const showTags = !activity || activity.topTags.length > 0
 
   // A chart with one value says the same thing a bar at 100% would, so it becomes a sentence.
   // A lone Unknown or Unspecified bucket stays a panel: "Everything you read was Unspecified" says nothing.
@@ -187,10 +167,10 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
   const oneDemographic =
     taste && demographicItems.length === 1 && demographicItems[0].known ? demographicItems[0].label : null
   const oneEra = taste && eras.length === 1 && eraTotal > 0 && eras[0].known ? eras[0].title : null
-  const showTypes = oneType === null
-  const showDemographics = oneDemographic === null
-  const showEra = oneEra === null
-  const smallPanels = (showTypes || showDemographics ? 1 : 0) + (showEra ? 1 : 0) + 1
+  const showTypes = oneType === null && (!taste || typeItems.length > 0)
+  const showDemographics = oneDemographic === null && (!taste || demographicItems.length > 0)
+  const showEra = oneEra === null && (!taste || eraTotal > 0)
+  const smallPanels = (showTypes || showDemographics ? 1 : 0) + (showEra ? 1 : 0) + (showCreators ? 1 : 0)
   // Judged on the value as printed, so a gap that rounds to 0.0 reads as "the same", not "0.0 above".
   const meanGapRounded = ratings ? Math.round(ratings.meanGap * 10) / 10 : 0
   const meanGapKind = meanGapRounded > 0 ? 'above' : meanGapRounded < 0 ? 'below' : 'same'
@@ -224,161 +204,159 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         </StatsInsight>
       )}
 
-      <div className="stats-grid-main stats-grid-start">
-        <Panel p="md">
-          <PanelTitle icon={IconCompass}><Trans>Lean</Trans></PanelTitle>
-          <p className="stats-panel-sub">
-            <Trans>Share of chapters read minus share of the library.</Trans>
-          </p>
-          {!taste ? (
-            insightsFailed ? insightsError : <ChartSkeleton h={200} />
-          ) : taste.lean.length === 0 ? (
-            <EmptyState compact mood="asleep" title={t`Not enough genre data yet`} />
-          ) : (
-            <>
-              <LeanBars items={taste.lean} />
-              <ul className="stats-legend">
-                <li>
-                  <span className="stats-legend-swatch" style={{ background: 'var(--brand)' }} aria-hidden />
-                  <Trans>Read more than you own</Trans>
-                </li>
-                <li>
-                  <span className="stats-legend-swatch" style={{ background: 'var(--neutral)' }} aria-hidden />
-                  <Trans>Own more than you read</Trans>
-                </li>
-              </ul>
-            </>
-          )}
-        </Panel>
-
-        <Panel p="md">
-          <PanelTitle icon={IconUsers}><Trans>You vs the crowd</Trans></PanelTitle>
-          {ratings && (
-            <p className="stats-panel-sub">
-              {meanGapKind === 'same' ? (
-                <Trans>You rate the same as the crowd</Trans>
+      {(showLean || showCrowd) && (
+        <div className="stats-grid-main stats-grid-start" data-single={!(showLean && showCrowd) || undefined}>
+          {showLean && (
+            <Panel p="md">
+              <PanelTitle icon={IconCompass}><Trans>Lean</Trans></PanelTitle>
+              <p className="panel-title-note stats-panel-sub">
+                <Trans>Share of chapters read minus share of the library.</Trans>
+              </p>
+              {!taste ? (
+                insightsFailed ? insightsError : <ChartSkeleton h={200} />
               ) : (
-                <Trans>
-                  You rate {meanGapValue}{' '}
-                  <Select
-                    value={meanGapKind}
-                    _above="points above the crowd"
-                    _below="points below the crowd"
-                    other="points from the crowd"
-                  />
-                </Trans>
+                <>
+                  <LeanBars items={taste.lean} />
+                  <ul className="stats-legend">
+                    <li>
+                      <span className="stats-legend-swatch" style={{ background: 'var(--brand)' }} aria-hidden />
+                      <Trans>Read more than you own</Trans>
+                    </li>
+                    <li>
+                      <span className="stats-legend-swatch" style={{ background: 'var(--neutral)' }} aria-hidden />
+                      <Trans>Own more than you read</Trans>
+                    </li>
+                  </ul>
+                </>
               )}
-            </p>
+            </Panel>
           )}
-          {standing === undefined ? (
-            standingFailed ? standingError : <ChartSkeleton h={200} />
-          ) : !ratings ? (
-            <EmptyState compact mood="asking" title={t`Rate a few series to compare yourself with the crowd.`} />
-          ) : (
-            <>
-              <RatingDumbbell series={ratings.series} />
-              <ul className="stats-legend">
-                <li>
-                  <span className="stats-legend-swatch" style={{ background: 'var(--brand)' }} aria-hidden />
-                  <Trans>You</Trans>
-                </li>
-                <li>
-                  <span className="stats-legend-swatch" style={{ background: 'var(--neutral)' }} aria-hidden />
-                  <Trans>Crowd</Trans>
-                </li>
-              </ul>
-            </>
+
+          {showCrowd && (
+            <Panel p="md">
+              <PanelTitle icon={IconUsers}><Trans>You vs the crowd</Trans></PanelTitle>
+              {ratings && (
+                <p className="panel-title-note stats-panel-sub">
+                  {meanGapKind === 'same' ? (
+                    <Trans>You rate the same as the crowd</Trans>
+                  ) : (
+                    <Trans>
+                      You rate {meanGapValue}{' '}
+                      <Select
+                        value={meanGapKind}
+                        _above="points above the crowd"
+                        _below="points below the crowd"
+                        other="points from the crowd"
+                      />
+                    </Trans>
+                  )}
+                </p>
+              )}
+              {!ratings ? (
+                standingFailed ? standingError : <ChartSkeleton h={200} />
+              ) : (
+                <>
+                  <RatingDumbbell series={ratings.series} />
+                  <ul className="stats-legend">
+                    <li>
+                      <span className="stats-legend-swatch" style={{ background: 'var(--brand)' }} aria-hidden />
+                      <Trans>You</Trans>
+                    </li>
+                    <li>
+                      <span className="stats-legend-swatch" style={{ background: 'var(--neutral)' }} aria-hidden />
+                      <Trans>Crowd</Trans>
+                    </li>
+                  </ul>
+                </>
+              )}
+            </Panel>
           )}
-        </Panel>
-      </div>
+        </div>
+      )}
 
-      <SimpleGrid cols={{ base: 1, md: smallPanels }} spacing="lg" className="stats-grid-start">
-        {(showTypes || showDemographics) && (
-          <Panel p="md">
-            {showTypes && (
-              <>
-                <PanelTitle icon={IconStack}><Trans>Type mix</Trans></PanelTitle>
-                {!taste ? (
-                  insightsFailed ? insightsError : <ChartSkeleton h={120} />
-                ) : typeItems.length === 0 ? (
-                  <EmptyState compact mood="asleep" title={t`No type data yet`} />
-                ) : (
-                  <SplitBar items={typeItems} />
-                )}
-              </>
-            )}
-            {showDemographics && (
-              <>
-                {showTypes ? (
-                  <div style={{ marginTop: 16, marginBottom: 4 }}>
-                    <PanelTitle order={4}>
-                      <Trans>Demographic</Trans>
-                    </PanelTitle>
-                  </div>
-                ) : (
-                  <PanelTitle icon={IconUserCircle}><Trans>Demographic</Trans></PanelTitle>
-                )}
-                {!taste ? (
-                  insightsFailed ? insightsError : <ChartSkeleton h={120} />
-                ) : demographicItems.length === 0 ? (
-                  <EmptyState compact mood="asleep" title={t`No demographic data yet`} />
-                ) : (
-                  <SplitBar items={demographicItems} />
-                )}
-              </>
-            )}
-          </Panel>
-        )}
+      {smallPanels > 0 && (
+        <SimpleGrid cols={{ base: 1, md: smallPanels }} spacing="lg" className="stats-grid-start">
+          {(showTypes || showDemographics) && (
+            <Panel p="md">
+              {showTypes && (
+                <>
+                  <PanelTitle icon={IconStack}><Trans>Type mix</Trans></PanelTitle>
+                  {!taste ? (
+                    insightsFailed ? insightsError : <ChartSkeleton h={120} />
+                  ) : (
+                    <SplitBar items={typeItems} />
+                  )}
+                </>
+              )}
+              {showDemographics && (
+                <>
+                  {showTypes ? (
+                    <div style={{ marginTop: 16 }}>
+                      <PanelTitle order={4}>
+                        <Trans>Demographic</Trans>
+                      </PanelTitle>
+                    </div>
+                  ) : (
+                    <PanelTitle icon={IconUserCircle}><Trans>Demographic</Trans></PanelTitle>
+                  )}
+                  {!taste ? (
+                    insightsFailed ? insightsError : <ChartSkeleton h={120} />
+                  ) : (
+                    <SplitBar items={demographicItems} />
+                  )}
+                </>
+              )}
+            </Panel>
+          )}
 
-        {showEra && (
-          <Panel p="md">
-            <PanelTitle icon={IconCalendarEvent}><Trans>Era</Trans></PanelTitle>
-            {!taste ? (
-              insightsFailed ? insightsError : <ChartSkeleton h={140} />
-            ) : eraTotal === 0 ? (
-              <EmptyState compact mood="asleep" title={t`No release-year data yet`} />
-            ) : (
-              <div className="stats-hist">
-                {eras.map((e) => (
-                  <div className="stats-hist-col" key={e.key}>
-                    <span className="stats-hist-value">{e.value}</span>
-                    <span className="stats-hist-bar" style={{ height: `${Math.max(2, e.barPct * 0.65)}%` }} />
-                    <span className="stats-hist-label">{e.title}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        )}
+          {showEra && (
+            <Panel p="md">
+              <PanelTitle icon={IconCalendarEvent}><Trans>Era</Trans></PanelTitle>
+              {!taste ? (
+                insightsFailed ? insightsError : <ChartSkeleton h={140} />
+              ) : (
+                <div className="stats-hist">
+                  {eras.map((e) => (
+                    <div className="stats-hist-col" key={e.key}>
+                      <span className="stats-hist-value">{e.value}</span>
+                      <span className="stats-hist-bar" style={{ height: `${Math.max(2, e.barPct * 0.65)}%` }} />
+                      <span className="stats-hist-label">{e.title}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Panel>
+          )}
 
+          {showCreators && (
+            <Panel p="md">
+              <PanelTitle icon={IconFeather}><Trans>Creators you return to</Trans></PanelTitle>
+              {standing === undefined ? (
+                standingFailed ? standingError : <ChartSkeleton h={140} />
+              ) : (
+                <CreatorList creators={standing.creators} />
+              )}
+            </Panel>
+          )}
+        </SimpleGrid>
+      )}
+
+      {showTags && (
         <Panel p="md">
-          <PanelTitle icon={IconFeather}><Trans>Creators you return to</Trans></PanelTitle>
-          {standing === undefined ? (
-            standingFailed ? standingError : <ChartSkeleton h={140} />
-          ) : (standing.creators ?? []).length === 0 ? (
-            <EmptyState compact mood="asleep" title={t`No repeat creators yet`} />
+          <PanelTitle icon={IconTags}><Trans>Tags that keep showing up</Trans></PanelTitle>
+          {!activity ? (
+            <ChartSkeleton h={80} />
           ) : (
-            <CreatorList creators={standing.creators} />
+            <TagChips>
+              {activity.topTags.map((tag) => (
+                <TagChip key={tag.name} active={tagTiers.get(tag.name) === 'filled'}>
+                  {tag.name}
+                </TagChip>
+              ))}
+            </TagChips>
           )}
         </Panel>
-      </SimpleGrid>
-
-      <Panel p="md">
-        <PanelTitle icon={IconTags}><Trans>Tags that keep showing up</Trans></PanelTitle>
-        {!activity ? (
-          <ChartSkeleton h={80} />
-        ) : activity.topTags.length === 0 ? (
-          <EmptyState compact mood="asleep" title={t`No tag data yet`} />
-        ) : (
-          <TagChips>
-            {activity.topTags.map((tag) => (
-              <TagChip key={tag.name} active={tagTiers.get(tag.name) === 'filled'}>
-                {tag.name}
-              </TagChip>
-            ))}
-          </TagChips>
-        )}
-      </Panel>
+      )}
     </>
   )
 }

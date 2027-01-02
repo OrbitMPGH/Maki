@@ -30,7 +30,7 @@ Release pull requests from `dev` to `main` are titled with the version alone, su
 
 A change that someone on the last release would notice adds a file under `changes/`: a new feature, a behaviour change, a fix for a bug that shipped, or anything an upgrader has to do. A fix or tweak to unreleased work adds nothing, though you edit that feature's entry if its final form changed. The format is in [`changes/README.md`](https://github.com/OrbitMPGH/Maki/blob/main/changes/README.md).
 
-A new setting gets `since: 'next'` on its entry in `frontend/src/pages/settings/registry.ts`, which lists it on the Settings New tab after an upgrade. A new control inside an existing card gets its own `within` entry, a `setting-{id}` anchor, `useNewControlMark(id)` on the element that holds it and a `<NewSettingPill id>` beside its label. The release commit stamps every `'next'` with the version.
+A new setting gets `since: 'next'` on its entry in `frontend/src/pages/settings/registry.ts`, which lists it on the Settings New tab after an upgrade. A new control inside an existing card gets its own `within` entry, a `setting-{id}` anchor, `useFocusMark(id)` on the element that holds it and a `<NewSettingPill id>` beside its label. The release commit stamps every `'next'` with the version.
 
 ## User-facing text
 

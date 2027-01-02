@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Button, Group, SegmentedControl, Text } from '@mantine/core'
+import { Button, Group, SegmentedControl, Skeleton, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { IconAdjustmentsHorizontal, IconFilter, IconLock, IconThumbDown, IconThumbUp } from '../../../lib/icons'
@@ -63,6 +63,20 @@ function collage(insights: TasteInsights | undefined): TasteMember[] {
   return picked
 }
 
+/** The room of "You seem to avoid", which comes later than the rest and would push the themes down. */
+export function LateAvoids() {
+  return (
+    <div aria-hidden>
+      <Skeleton h={14} w={130} mt={4} mb={11} />
+      <Group gap={6}>
+        {[108, 112, 104].map((w) => (
+          <Skeleton key={w} h={28} w={w} radius="md" />
+        ))}
+      </Group>
+    </div>
+  )
+}
+
 /**
  * The first screen of the Taste tab: what the reader reads, in a sentence they would recognise, with
  * the covers that make it true and the two ways onward (recommend from it, change what steers it).
@@ -83,7 +97,9 @@ export function TastePortrait({
   onRecommend: () => void
 }) {
   const { t } = useLingui()
-  const { data: lab } = useFeedbackLab()
+  const labQuery = useFeedbackLab()
+  const { data: lab } = labQuery
+  const waits = labQuery.isPending && labQuery.fetchStatus !== 'paused'
   const { open: manage, modal } = useManageSignals()
   const signals = lab?.capabilities.labUi ? lab : undefined
   const { lines, fromThemes } = headline(insights, profile)
@@ -145,7 +161,7 @@ export function TastePortrait({
             {lines.map((line) => (
               <span key={line.label} className="taste-headline-line">
                 <span className="taste-headline-name">{line.label}.</span>
-                {line.share !== null && <span className="taste-headline-share tnum">{formatPercent(line.share)}</span>}
+                {line.share !== null && <span className="taste-headline-share">{formatPercent(line.share)}</span>}
               </span>
             ))}
           </h2>
@@ -155,28 +171,37 @@ export function TastePortrait({
         <div className="taste-portrait-facts">
           <div>
             <Text size="sm" fw={600} className="taste-portrait-label">
-              <Trans>Most of what you read</Trans>
+              {view === 'read' ? <Trans>Most of what you read</Trans> : <Trans>Most of what you own</Trans>}
             </Text>
-            <DiscoverTasteStrip />
+            <DiscoverTasteStrip view={view} />
           </div>
+          {waits && <LateAvoids />}
           {signals && signals.avoids.length > 0 && <AvoidRow avoids={signals.avoids} stacked />}
         </div>
+
+        {waits && (
+          <div className="taste-portrait-figures" aria-hidden>
+            {[60, 64, 110, 150].map((w) => (
+              <Skeleton key={w} h={34} w={w} />
+            ))}
+          </div>
+        )}
 
         {summary && (
           <div className="taste-portrait-figures">
             <span>
-              <b className="tnum">{formatNumber(summary.readSources)}</b> <Trans>read</Trans>
+              <b>{formatNumber(summary.readSources)}</b> <Trans>read</Trans>
             </span>
             <span>
-              <b className="tnum">{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans>
+              <b>{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans>
             </span>
             <Tooltip label={t`${pushingDown} pushing similar titles down`}>
               <span tabIndex={0}>
-                <b className="tnum taste-portrait-thumb" data-tone="up">
+                <b className="taste-portrait-thumb" data-tone="up">
                   <IconThumbUp size="0.8em" aria-hidden />
                   {formatNumber(liked)}
                 </b>{' '}
-                <b className="tnum taste-portrait-thumb" data-tone="down">
+                <b className="taste-portrait-thumb" data-tone="down">
                   <IconThumbDown size="0.8em" aria-hidden />
                   {formatNumber(disliked)}
                 </b>{' '}
@@ -184,7 +209,7 @@ export function TastePortrait({
               </span>
             </Tooltip>
             <span>
-              <b className="tnum">{formatNumber(suppressed)}</b> <Trans>hidden or dismissed</Trans>
+              <b>{formatNumber(suppressed)}</b> <Trans>hidden or dismissed</Trans>
             </span>
           </div>
         )}
@@ -193,6 +218,7 @@ export function TastePortrait({
           <Button leftSection={<IconFilter size={16} />} disabled={!canRecommend} onClick={onRecommend}>
             <Trans>Recommend from this</Trans>
           </Button>
+          {waits && <Skeleton h={36} w={170} />}
           {signals && (
             <Button
               variant="default"

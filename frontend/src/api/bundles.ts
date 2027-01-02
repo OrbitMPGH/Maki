@@ -9,7 +9,7 @@ import { SERIES_LOOKUP_KEY, type SeriesLookupRow } from './seriesLookup'
 import {
   ANNOUNCEMENTS_KEY,
   DUMP_PROGRESS_KEY,
-  HEALTH_KEY,
+  HOME_POPULAR_KEY,
   HOME_RAIL_LIMIT,
   METADATA_SETTINGS_KEY,
   QUEUE_PAUSE_KEY,
@@ -39,7 +39,8 @@ import {
   seriesDetailKey,
   seriesFilesSummaryKey,
   seriesQueueKey,
-  seriesRelatedKey,
+  type SeriesAfter,
+  seriesAfterKey,
   seriesScrobbleKey,
   seriesSimilarKey,
   sourceMappingsKey,
@@ -59,12 +60,15 @@ import { type LastPagesDto, READER_USED_KEY, lastPagesKey, readerContinueKey } f
 import { PENDING_REQUEST_COUNT_KEY } from './requests'
 import { HOME_FROM_ANIME_KEY, seriesAnimeResumeKey } from './animeResume'
 import { RATING_SETTINGS_KEY } from './ratings'
+import { seriesStoryKey } from './seriesStory'
 import { UPGRADE_PROFILES_KEY, sourceOrderKey, upgradeScanStatusKey } from './upgrades'
 import { seriesOutlookKey } from './releases'
+import { REWIND_CARD_KEY, type RewindCardDto } from './rewind'
 import { seriesReadingStatsKey } from './seriesReadingStats'
 import { seriesConversionKey } from './pageConversion'
 import type { SeriesDto } from './types'
 import { skipSpeculativeFetch } from '../lib/routePreload'
+import { recordBootPayload, trackBootInFlight } from '../lib/pwa/serviceWorker'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '../lib/startPage'
 
 export interface NextChapterInfo {
@@ -106,7 +110,6 @@ interface BootstrapPayload {
   rootFolders?: unknown
   seriesLookup?: SeriesLookupRow[]
   customRails?: CustomRail[]
-  health?: unknown
   pendingRequests?: unknown
 }
 
@@ -122,6 +125,7 @@ interface HomeBundlePayload {
   following?: FollowedCreators | null
   followingFeed?: unknown
   shortlistIds?: ShortlistIdsResponse | null
+  rewindCard?: RewindCardDto | null
 }
 
 interface LibraryBundlePayload {
@@ -170,9 +174,11 @@ interface SeriesPagePayload {
   conversionHistory?: unknown
   animeResume?: unknown
   providerDetail?: MangaBakaDetail | null
-  related?: unknown
+  story?: unknown
   similar?: unknown
   chapterSummary?: SeriesChapterSummary | null
+  /** Null on a series that isn't finished, or with nothing to suggest after it. */
+  after?: SeriesAfter | null
 }
 
 const preloadedImages = new Set<string>()
@@ -195,16 +201,22 @@ function preloadHeroImage(url: string | null | undefined) {
   document.head.appendChild(link)
 }
 
-async function readJsonOk<T>(res: Response | null): Promise<T | null> {
+async function readJsonOkWithOffline<T>(res: Response | null): Promise<{ data: T; offline: boolean } | null> {
   if (!res || !res.ok) return null
-  if (servedOffline(res)) setConnectivity('offline')
+  const offline = servedOffline(res)
+  if (offline) setConnectivity('offline')
   const text = await res.text()
   if (!text) return null
   try {
-    return JSON.parse(text) as T
+    return { data: JSON.parse(text) as T, offline }
   } catch {
     return null
   }
+}
+
+async function readJsonOk<T>(res: Response | null): Promise<T | null> {
+  const result = await readJsonOkWithOffline<T>(res)
+  return result ? result.data : null
 }
 
 type Invalidation = { at: number; filters: QueryFilters | undefined }
@@ -307,7 +319,6 @@ function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: numb
   }
   if (data.me.isAdmin) {
     seedIfPresent(qc, DUMP_PROGRESS_KEY, data.dumpProgress, now, startedAt)
-    seedIfPresent(qc, HEALTH_KEY, data.health, now, startedAt)
     if (!data.me.singleUser) {
       seedIfPresent(qc, PENDING_REQUEST_COUNT_KEY, data.pendingRequests, now, startedAt)
     }
@@ -328,7 +339,7 @@ function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: nu
   }
   seedIfPresent(qc, homeRecentlyAddedKey(HOME_RAIL_LIMIT), data.recentlyAdded, now, startedAt)
   seedIfPresent(qc, HOME_FROM_ANIME_KEY, data.fromAnime, now, startedAt)
-  seedIfPresent(qc, discoverRailsKey(0, 'popular'), data.popular, now, startedAt)
+  seedIfPresent(qc, HOME_POPULAR_KEY, data.popular, now, startedAt)
   if (data.recommended) {
     const infinite: InfiniteData<RecommendationsResult, { page: number; poolVersion: string | undefined; cursor: number | undefined }> = {
       pages: [data.recommended],
@@ -343,6 +354,7 @@ function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: nu
     if (req) seedDirect(qc, discoverFeedKey(req), data.followingFeed, now, startedAt)
   }
   seedIfPresent(qc, SHORTLIST_IDS_KEY, data.shortlistIds, now, startedAt)
+  seedIfPresent(qc, REWIND_CARD_KEY, data.rewindCard, now, startedAt)
   qc.setQueryData(['home-bundle'], true, { updatedAt: now })
   const leadCover = (data.reading as { continueReading?: Array<{ coverUrl?: string | null }> } | undefined)
     ?.continueReading?.[0]?.coverUrl
@@ -411,9 +423,10 @@ function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayl
   if (data.series.mangaBakaId != null && data.providerDetail) {
     seedDirect(qc, recommendationDetailKey(String(data.series.mangaBakaId)), data.providerDetail, now, startedAt)
   }
-  seedIfPresent(qc, seriesRelatedKey(seriesId), data.related, now, startedAt)
+  seedIfPresent(qc, seriesStoryKey(seriesId), data.story, now, startedAt)
   seedIfPresent(qc, seriesSimilarKey(seriesId), data.similar, now, startedAt)
   seedIfPresent(qc, seriesChapterSummaryKey(seriesId), data.chapterSummary, now, startedAt)
+  if (data.after !== undefined) seedDirect(qc, seriesAfterKey(seriesId), data.after, now, startedAt)
   qc.setQueryData(['series-page-bundle', seriesId], true, { updatedAt: now })
   preloadHeroImage(data.series.coverUrl)
 }
@@ -461,11 +474,20 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
     // Consume the preloaded /initialize.json in parallel so the first post-boot api() call does not wait on it.
     void getInitialize().catch(() => {})
     // A failed bootstrap falls back to individual queries on offline or auth error.
-    bootTask = startBundle(null, preloaded<BootstrapPayload>(bootPromise), (data) => applyBootstrap(qc, data, startedAt))
+    bootTask = startBundle(
+      null,
+      bootPromise.then((res) => readJsonOkWithOffline<BootstrapPayload>(res)).catch(() => null),
+      ({ data, offline }) => {
+        if (applyBootstrap(qc, data, startedAt) && !offline && data.me) {
+          recordBootPayload(data.me.id, data.me, data)
+        }
+      },
+    )
       .catch(() => {})
       .finally(() => {
         bootSettled = true
       })
+    trackBootInFlight(bootTask)
   }
 
   // Route bundles run in parallel and seed the cache as soon as they land; registered so mounting

@@ -7,6 +7,7 @@ using Maki.Core.Inbox;
 using Maki.Core.Notifications;
 using Maki.Core.Paths;
 using Maki.Data;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -431,7 +432,7 @@ public class SourceMatchWorkerHostedService(
 
             rootFolderId = series.RootFolderId;
             var rootPath = series.RootFolder?.Path;
-            if (rootPath is null || !Directory.Exists(rootPath))
+            if (rootPath is null || !await RootFolders.IsOnlineAsync(db, series.RootFolder!, ct))
             {
                 // An unmounted share. Not attempted, so the marker stays and the link is tried again
                 // later, waiting longer each time the share is still gone.
@@ -441,8 +442,6 @@ public class SourceMatchWorkerHostedService(
                     series.Title, rootPath, delay);
                 return;
             }
-
-            unreachableAttempts.TryRemove(seriesId, out _);
 
             try
             {
@@ -479,6 +478,12 @@ public class SourceMatchWorkerHostedService(
                     .Distinct()
                     .CountAsync(ct);
             }
+            catch (Exception ex) when (IsPassing(ex))
+            {
+                var delay = RetryUnreachableLater(seriesId, ct);
+                logger.LogWarning(ex, "Linking the imported files of {Title} failed. Trying again in {Delay}", series.Title, delay);
+                return;
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Something bigger than one bad archive, which the link logs and skips by itself.
@@ -494,10 +499,16 @@ public class SourceMatchWorkerHostedService(
                 }
             }
 
+            unreachableAttempts.TryRemove(seriesId, out _);
             series.PendingImportLink = PendingImportLink.None;
             await ImportOperations.SetChapterIdCeilingAsync(db, seriesId, ct);
             await db.SaveChangesAsync(ct);
+            PageConversionPreviewService.InvalidateSamples();
         }
+
+        // Both searches skip a series that is still owed its link.
+        CreditScanWorker.Signal();
+        Watermarks.WatermarkScanWorker.Signal();
 
         var events = scope.ServiceProvider.GetRequiredService<EventBroadcaster>();
         await events.SeriesFilesLinked(seriesId, rootFolderId, linked, total);
@@ -509,6 +520,14 @@ public class SourceMatchWorkerHostedService(
             await ChapterFileMeasureJob.TriggerAsync(scheduler, logger);
         }
     }
+
+    /// <summary>
+    /// Whether the database was only busy, locked, read-only, out of space or not to be read just then, which says
+    /// nothing about the files.
+    /// </summary>
+    internal static bool IsPassing(Exception ex) =>
+        (ex as SqliteException ?? ex.InnerException as SqliteException) is { } sqlite &&
+        (sqlite.SqliteErrorCode & 0xFF) is 5 or 6 or 8 or 10 or 13 or 14;
 
     private TimeSpan RetryUnreachableLater(int seriesId, CancellationToken ct)
     {

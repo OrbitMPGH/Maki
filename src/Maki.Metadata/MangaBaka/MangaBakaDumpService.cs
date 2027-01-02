@@ -748,7 +748,9 @@ public class MangaBakaDumpService(
         bool withFranchiseTable = false, Action? dropScanned = null)
     {
         Execute(conn, $"DROP TABLE IF EXISTS {SearchTableName}");
-        Execute(conn, $"CREATE VIRTUAL TABLE {SearchTableName} USING fts5(title, series_id UNINDEXED, tokenize='unicode61 remove_diacritics 2')");
+        // A title being typed ends in a word like "t", which without a prefix index merges the rows of every
+        // word starting with t, several times per search. The index adds 50 MB to the 3.7 GB file.
+        Execute(conn, $"CREATE VIRTUAL TABLE {SearchTableName} USING fts5(title, series_id UNINDEXED, tokenize='unicode61 remove_diacritics 2', prefix='1 2')");
 
         long first = 0, last = -1;
         using (var range = conn.CreateCommand())

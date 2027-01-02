@@ -29,6 +29,15 @@ public static class Policies
     public const string ImportLibrary = nameof(MakiPermission.ImportLibrary);
     public const string ArchiveSeries = nameof(MakiPermission.ArchiveSeries);
 
+    /// <summary>Any permission whose work starts with picking a root folder: adding, importing, moving.</summary>
+    public const string PickRootFolder = nameof(PickRootFolder);
+
+    private static readonly MakiPermission[] RootFolderPickers =
+        [MakiPermission.AddSeries, MakiPermission.ImportLibrary, MakiPermission.EditMetadata];
+
+    /// <summary>The same check as <see cref="PickRootFolder"/>, for a bundle that leaves the list out instead of refusing.</summary>
+    public static bool MayPickRootFolder(this MakiPermission held) => RootFolderPickers.Any(p => held.Grants(p));
+
     /// <summary>Registers one policy per permission, plus the fallback "any signed-in user".</summary>
     public static void AddMakiPolicies(this AuthorizationOptions options)
     {
@@ -38,6 +47,8 @@ public static class Policies
             options.AddPolicy(permission.ToString(), p => p.AddRequirements(new PermissionRequirement(permission)));
         }
 
+        options.AddPolicy(PickRootFolder, p => p.AddRequirements(new PermissionRequirement(RootFolderPickers)));
+
         // Every endpoint requires a signed-in user unless it opts out with [AllowAnonymous]. This is
         // the fallback rather than a convention to remember per controller: a new controller added
         // without an [Authorize] attribute is protected by default instead of wide open, which is
@@ -46,9 +57,10 @@ public static class Policies
     }
 }
 
-public sealed class PermissionRequirement(MakiPermission permission) : IAuthorizationRequirement
+/// <summary>Met by holding any one of <paramref name="anyOf"/>.</summary>
+public sealed class PermissionRequirement(params MakiPermission[] anyOf) : IAuthorizationRequirement
 {
-    public MakiPermission Permission { get; } = permission;
+    public IReadOnlyList<MakiPermission> AnyOf { get; } = anyOf;
 }
 
 /// <summary>
@@ -64,7 +76,7 @@ public sealed class PermissionAuthorizationHandler(ICurrentUser user)
         AuthorizationHandlerContext context, PermissionRequirement requirement)
     {
         // Grants() and not HasFlag(): Admin implies every other permission.
-        if (user.IsAuthenticated && user.Permissions.Grants(requirement.Permission))
+        if (user.IsAuthenticated && requirement.AnyOf.Any(p => user.Permissions.Grants(p)))
         {
             context.Succeed(requirement);
         }

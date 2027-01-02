@@ -14,14 +14,27 @@ specials out.
 
 ![Automation menu on a series with Monitor choices All, Smart, Main only and None, plus Notify and Incognito choices and a Scanlation groups entry](../../../assets/ui/series/automation.webp)
 
+The table holds every chapter in one list and opens at your next one. From 100 chapters a bar above
+it stands for the whole series: what is read, on disk, missing its file or not there. Press or drag
+it to go to a chapter, or use the arrow keys, Page Up, Page Down, Home and End. A phone held
+sideways has no room for the bar. **Mark read up to here** in a chapter's menu marks it and every
+earlier chapter on disk read, and can be undone.
+
+**View** holds the order, grouping by volume and the columns, and two switches. **Fold finished
+volumes** makes one line of each volume you have read. **Hide chapters you don't want** leaves out
+those with **Wanted** off and no file, and a count above the list brings them back. For a series
+whose chapters name their volumes, **Show as** has a **Shelf** with a card and a cover for each
+volume. The cover is the first page of the volume's file. For volumes that are not on disk as one
+file, Maki asks MangaBaka, then MangaDex.
+
 ## Release-aware refresh
 
 A series with a new chapter in the last six hours is checked every 30 minutes. One with a chapter
 in the last two weeks is checked every 2 hours, and one with a chapter in the last 60 days every 6
 hours (or with no dated chapter yet). Completed series with nothing new in two weeks, and series
 quiet for longer, are checked once a day. A new chapter puts a series back on the fast schedule.
-Turn off **Check quiet series less often** in Settings, Downloads to check everything every 30
-minutes.
+Turn off **Check quiet series less often** under Settings, Downloads, What is queued by itself to
+check everything every 30 minutes.
 
 ![Next chapter panel on a series page showing the usual release rhythm, how often the source is checked and when the next check is due](../../../assets/ui/series/next-chapter.webp)
 
@@ -32,8 +45,12 @@ minutes.
 
 The Upcoming tab in Activity shows each series' likely next chapter on a five-week grid, as a span
 with a confidence rather than a date. Release times a source announces (MANGA Plus) are shown on
-the day, and Maki checks again just after them. The series page shows the same estimate and when
-the next check is due.
+the day, and Maki checks again just after them.
+
+The **Next chapter** panel under Details on the series page shows the same estimate with the usual
+gap between releases, a line with the past release days, today and the expected days, and when the
+next check is due. It says so when a chapter is late, when the releases have no steady rhythm, and
+when a series has gone quiet or is finished.
 
 ## Automatic source matching
 
@@ -86,7 +103,7 @@ each source **Sub-chapters** or **Whole chapters**.
 
 When the sources don't list everything or number it differently, set chapter numbers and volumes
 yourself. On the series page's **Chapters** tab, click **Select**, pick chapters (shift-click for a
-range), then open **More**:
+range), then open the **...** menu in the bar at the bottom:
 
 - **Edit chapter**, with one chapter selected, sets its number, volume and title.
 - **Renumber**, with several selected, gives them a new first number and keeps the gaps between
@@ -104,6 +121,11 @@ A file that no chapter fits, including one whose name carries no number, can get
 own: on the **Files** tab, open **Link chapters** for the file and choose **New chapter**. A chapter
 with no number or volume needs a title.
 
+**Mark chapters**, on the row of a volume file in the **Files** tab, is for a volume whose chapters all
+open at its first page. Click the first page of each chapter, or let **Suggest** find them from the
+folders in the file or its contents page. Each chapter then opens on its own pages for every reader.
+The file itself is not changed, and the marks go when another copy replaces it.
+
 ## Delisted and missing chapters
 
 A chapter that no enabled source lists any more is flagged as **Delisted**, with a badge and a
@@ -120,7 +142,9 @@ has** is on by default once an indexer and a download client are set up. See
 ![Volume releases card with Search for volume releases and Search releases for chapters no source has switched on, and Minimum seeders, Auto-grab size limit, Approve automatically and Search limits rows](../../../assets/ui/settings/volume-releases.webp)
 
 A chapter whose file has gone from disk says **File missing**, with a count in the chapter heading,
-a filter and a **Relink files** button. Downloaded counts leave these chapters out. See
+a filter and a **Relink files** button. Relink shows how many chapters are on disk now and how many
+will be afterwards. When it can't read the folder it names the folder and the likely cause.
+Downloaded counts leave these chapters out. See
 [Health checks](/Maki/guides/running/health-checks/#missing-files-that-moved).
 
 ## Stray chapter numbers
@@ -128,7 +152,8 @@ a filter and a **Relink files** button. Downloaded counts leave these chapters o
 A source sometimes lists a chapter with a number far past the end of a series, like a chapter 9000 in
 a series of 52. Maki leaves it out when the number jumps more than the **Stray chapter limit** past
 both the series' total and the chapter before it. Chapters that simply run on past an outdated total
-are kept. The limit is 20, under **Settings → Downloads → Download queue**, and 0 keeps every chapter.
+are kept. The limit is 20, under **Settings → Downloads → What is queued by itself**, and 0 keeps every
+chapter.
 Strays already in the library go on the next refresh unless they are downloaded or read.
 
 ![Download queue card opened on Stray chapter limit, set to 20](../../../assets/ui/settings/stray-chapters.webp)
@@ -150,8 +175,8 @@ or sequel) better than the series itself is rejected.
 
 Maki can also remove a torrent from the client, right after import or once it reaches a seed ratio
 or seeding time. This is off by default. Turn on **Remove torrents from the download client after
-import** under **Settings → Downloads**, and **Also delete the downloaded files** under it to delete
-the data as well. A torrent that stalls is failed after a limit you set, declined, and replaced by
+import** under **Settings → Downloads → Download client → Finished torrents**, and **Also delete the
+downloaded files** under it to delete the data as well. A torrent that stalls is failed after a limit you set, declined, and replaced by
 the next best release. **Look for volume releases first** tries a volume release before downloading
 a new series chapter by chapter. See [Torrents](/Maki/guides/sources/torrents/).
 
@@ -168,9 +193,10 @@ Manual library import converts files the same way and leaves your originals in p
 
 ## Activity queue
 
-Updates live over SignalR with per-page progress. You can retry or remove items and review downloads
-that need a decision, for example an import that would replace existing chapter files. New chapters
-download ahead of big backlogs, one series can be paused on its own, a drive running low on space
+One row per series and a card for each running download, live with per-page progress. **Download next**
+puts a whole series first. You can pause, move or remove a series, retry or remove single chapters, and
+review downloads that need a decision, for example an import that would replace existing chapter files. Failed downloads
+stand together by cause with the step that helps. New chapters download ahead of big backlogs, a drive running low on space
 holds the downloads for that root folder, and the queue shows roughly how long it has left. See
 [Activity, Wanted and the queue](/Maki/guides/getting-started/activity-and-queue/).
 

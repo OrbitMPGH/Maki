@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiPut, useApiQuery } from '../api/apiHelpers'
 import { currentSession } from '../api/client'
+import { useTabState } from './tabStage'
 
 /**
  * Every rebindable key in the app, its default keys, and how a key press becomes a stored string.
@@ -46,12 +47,14 @@ export const SHORTCUT_ACTIONS = [
   { id: 'reader.double', group: 'layout', label: msg`Double page`, keys: ['2'] },
   { id: 'reader.continuous', group: 'layout', label: msg`Continuous`, keys: ['3'] },
   { id: 'reader.direction', group: 'layout', label: msg`Switch reading direction`, keys: ['d'] },
+  { id: 'reader.shiftPairs', group: 'layout', label: msg`Shift page pairs by one`, keys: ['s'] },
   { id: 'reader.crop', group: 'layout', label: msg`Crop borders on or off`, keys: ['c'] },
   { id: 'reader.enhance', group: 'layout', label: msg`Always enhance on or off`, keys: ['e'] },
   { id: 'reader.zoomIn', group: 'layout', label: msg`Zoom in`, keys: ['+', '='] },
   { id: 'reader.zoomOut', group: 'layout', label: msg`Zoom out`, keys: ['-'] },
   { id: 'reader.zoomReset', group: 'layout', label: msg`Reset zoom`, keys: ['0'] },
   { id: 'reader.fullscreen', group: 'other', label: msg`Full screen`, keys: ['f'] },
+  { id: 'reader.chapters', group: 'other', label: msg`Chapter list`, keys: ['l'] },
   { id: 'reader.thumbnails', group: 'other', label: msg`Page thumbnails`, keys: ['t'] },
   { id: 'reader.bookmark', group: 'other', label: msg`Bookmark this page`, keys: ['b'] },
   { id: 'reader.previousBookmark', group: 'other', label: msg`Previous bookmark`, keys: [',', '<'] },
@@ -203,13 +206,23 @@ export function assignKeys(
   return { next, moved }
 }
 
-/** The bindings with the saved overrides applied. Unknown ids in the saved set are ignored. */
+/**
+ * The bindings with the saved overrides applied. Unknown ids in the saved set are ignored. A key the
+ * user put on one action is taken off another's defaults, so an action added in a later version never
+ * takes over a key already in use.
+ */
 export function resolveBindings(overrides: ShortcutOverrides | undefined): ShortcutBindings {
   const resolved = { ...DEFAULTS }
   if (!overrides) return resolved
   for (const action of SHORTCUT_ACTIONS) {
     const keys = overrides[action.id]
     if (Array.isArray(keys)) resolved[action.id] = keys
+  }
+  const chosen = new Set(SHORTCUT_ACTIONS.flatMap((action) => overrides[action.id] ?? []).flatMap(clashesWith))
+  for (const action of SHORTCUT_ACTIONS) {
+    if (!Array.isArray(overrides[action.id]) && resolved[action.id].some((key) => chosen.has(key))) {
+      resolved[action.id] = resolved[action.id].filter((key) => !chosen.has(key))
+    }
   }
   return resolved
 }
@@ -348,8 +361,9 @@ export function useShortcut(id: ShortcutActionId, handler: () => void, { inField
   const keys = useShortcutBindings()[id]
   const latest = useRef(handler)
   latest.current = handler
+  const here = useTabState() === 'here'
   useEffect(() => {
-    if (keys.length === 0) return
+    if (keys.length === 0 || !here) return
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return
       const combo = comboFromEvent(event)
@@ -361,5 +375,5 @@ export function useShortcut(id: ShortcutActionId, handler: () => void, { inField
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [inFields, keys])
+  }, [here, inFields, keys])
 }

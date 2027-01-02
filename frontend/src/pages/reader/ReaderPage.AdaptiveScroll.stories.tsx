@@ -6,6 +6,8 @@ import { chapters } from '../../../.storybook/mocks/entry/fixtures'
 import type { ReaderManifest } from '../../api/reader'
 import ReaderPage from './ReaderPage'
 
+let lastScan = 0
+
 const meta = {
   title: 'Pages/Reader/ReaderPage/Adaptive Scroll',
   component: ReaderPage,
@@ -13,6 +15,16 @@ const meta = {
   parameters: {
     layout: 'fullscreen',
     router: { path: '/read/:chapterId', initialEntries: ['/read/3040'] },
+  },
+  // The scan for gutters runs in idle time, which a busy machine may not have. Here it runs right away.
+  beforeEach: () => {
+    const { requestIdleCallback, cancelIdleCallback } = window
+    window.requestIdleCallback = (run) => {
+      lastScan = performance.now()
+      return window.setTimeout(() => run({ didTimeout: true, timeRemaining: () => 0 }))
+    }
+    window.cancelIdleCallback = (id) => window.clearTimeout(id)
+    return () => { Object.assign(window, { requestIdleCallback, cancelIdleCallback }) }
   },
 } satisfies Meta<typeof ReaderPage>
 
@@ -31,8 +43,19 @@ async function warmAdaptivePages(
     const image = await canvas.findByRole<HTMLImageElement>('img', { name: `Chapter 40 - page ${page}` })
     await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
   }
-  for (let i = 0; i < pages.length; i++) {
-    await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
+  // Each scanned piece queues the next one, and a scroll holds the scan back for 160 ms.
+  const from = performance.now()
+  while (performance.now() - Math.max(from, lastScan) < 200) await new Promise((resolve) => setTimeout(resolve, 20))
+}
+
+/** A turn onto pages not scanned yet scans them itself, for at most 32 ms: too short on a busy machine. */
+async function withStoppedClock(turn: () => Promise<unknown>) {
+  const now = performance.now()
+  performance.now = () => now
+  try {
+    await turn()
+  } finally {
+    Reflect.deleteProperty(performance, 'now')
   }
 }
 
@@ -131,7 +154,7 @@ export const AdaptiveScrollingAcrossWhitespace: Story = {
     const centered = start + (1230 + 2030 - height) / 2
     await expect(centered - start).toBeGreaterThan(height)
 
-    await userEvent.keyboard('{PageDown}')
+    await withStoppedClock(() => userEvent.keyboard('{PageDown}'))
     await waitFor(() => expect(Math.abs(surface.scrollTop - centered)).toBeLessThan(6))
   },
 }
@@ -358,7 +381,7 @@ export const AdaptiveScrollingSyncSamplesAhead: Story = {
     const start = surface.scrollTop
     const firstStop = start + (500 + 1245 + adaptivePageGap - height) / 2
 
-    await userEvent.keyboard('{PageDown}')
+    await withStoppedClock(() => userEvent.keyboard('{PageDown}'))
     await waitFor(() => expect(Math.abs(surface.scrollTop - firstStop)).toBeLessThan(6))
   },
 }

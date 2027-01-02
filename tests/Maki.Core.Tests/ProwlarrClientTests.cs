@@ -100,4 +100,17 @@ public class ProwlarrClientTests
         Assert.False(indexers[1].Enabled);
         Assert.Empty(indexers[1].Categories);
     }
+
+    [Fact]
+    public async Task A_row_without_a_title_guid_or_size_does_not_cost_the_others()
+    {
+        var handler = new RecordingHandler("""
+            [{"guid":null,"title":"No guid","size":1},{"guid":"g2","title":null,"size":1},null,
+             {"guid":"g3","title":"Berserk v02","size":null},{"guid":"g4","title":"Berserk v03","size":7}]
+            """);
+
+        var releases = await new ProwlarrClient(new Factory(handler)).SearchAsync(Settings(), "berserk");
+
+        Assert.Equal([("g3", 0L), ("g4", 7L)], releases.Select(r => (r.Guid, r.Size)));
+    }
 }

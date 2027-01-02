@@ -83,7 +83,7 @@ const OPTIONS: LibraryFilterOptions = {
 }
 
 const EMPTY: LibraryFilterValues = {
-  status: 'all',
+  status: [],
   types: [],
   contentRatings: [],
   readingStatuses: [],
@@ -127,7 +127,7 @@ const EMPTY: LibraryFilterValues = {
 const onClose = fn()
 const onManageTags = fn()
 
-function Harness({ initial }: { initial?: Partial<LibraryFilterValues> }) {
+function Harness({ initial, mayManageTags = true }: { initial?: Partial<LibraryFilterValues>; mayManageTags?: boolean }) {
   const [values, setValues] = useState<LibraryFilterValues>({ ...EMPTY, ...initial })
   const set = Object.fromEntries(
     Object.keys(EMPTY).map((key) => [key, (value: unknown) => setValues((v) => ({ ...v, [key]: value }))]),
@@ -146,7 +146,7 @@ function Harness({ initial }: { initial?: Partial<LibraryFilterValues> }) {
       shownCount={Math.max(0, 14 - active * 3)}
       activeCount={active}
       onReset={() => setValues(EMPTY)}
-      onManageTags={onManageTags}
+      onManageTags={mayManageTags ? onManageTags : undefined}
     />
   )
 }
@@ -165,7 +165,7 @@ const drawerOf = async (canvasElement: HTMLElement) =>
   within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Filters' }))
 
 export const Root: Story = {
-  args: { initial: { status: 'Ongoing', readingStatuses: ['Reading'], yearMin: 2010, yearMax: 2024 } },
+  args: { initial: { status: ['Ongoing'], readingStatuses: ['Reading'], yearMin: 2010, yearMax: 2024 } },
   play: async ({ canvasElement, userEvent }) => {
     const drawer = await drawerOf(canvasElement)
     await waitFor(async () => expect(await drawer.findByRole('group', { name: 'Status' })).toBeVisible())
@@ -248,5 +248,15 @@ export const PhoneWidth: Story = {
     await waitFor(() => expect(Math.round(content.getBoundingClientRect().width)).toBe(doc.documentElement.clientWidth))
     await expect(doc.documentElement.scrollWidth).toBeLessThanOrEqual(doc.documentElement.clientWidth)
     await waitFor(async () => expect(await within(dialog).findByRole('button', { name: 'Done' })).toBeVisible())
+  },
+}
+
+export const YourTagsPageWithoutManaging: Story = {
+  args: { mayManageTags: false },
+  play: async ({ canvasElement, userEvent }) => {
+    const drawer = await drawerOf(canvasElement)
+    await userEvent.click(await drawer.findByRole('button', { name: /^Your tags/ }))
+    await expect(await drawer.findByRole('checkbox', { name: /^Favourites/ })).toBeVisible()
+    await expect(drawer.queryByRole('button', { name: 'Manage tags' })).toBeNull()
   },
 }

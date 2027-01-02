@@ -1,5 +1,6 @@
 ﻿using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Recommendations;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.MangaBaka;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -40,6 +41,54 @@ public class MangaBakaLocalStoreTests : IDisposable
     }
 
     public void Dispose() => _db.Dispose();
+
+    [Theory]
+    [InlineData("巨人")]
+    [InlineData("进击")]
+    [InlineData("의거인")]
+    public async Task Search_finds_a_word_inside_a_cjk_title(string query)
+    {
+        _db.AddSeries(9, "Attack on Titan",
+                titlesJson: """[{"title": "進撃の巨人", "language": "ja", "is_primary": true}, {"title": "新·進擊的巨人", "language": "zh-hk", "is_primary": true}, {"title": "진격의거인", "language": "ko", "is_primary": true}]""")
+            .AddSeries(10, "Berserk",
+                titlesJson: """[{"title": "烙印勇士", "language": "zh-hk", "is_primary": true}]""")
+            .BuildSearchIndex();
+
+        Assert.Equal("9", Assert.Single(await Store.SearchAsync(query, ContentRating.Pornographic)).ProviderId);
+        Assert.Equal([9L], (await Store.GetLexicalContextAsync(query, ContentRating.Pornographic)).Ranks.Select(r => r.Id));
+        Assert.Empty(await Store.SearchAsync(query, ContentRating.Pornographic, [10]));
+    }
+
+    [Fact]
+    public async Task Of_several_exact_titles_the_popular_one_leads_even_in_a_list_of_one()
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            _db.AddSeries(100 + i, "One One", popularity: 10 + i);
+        }
+
+        _db.AddSeries(6, "One", popularity: 9000).AddSeries(7, "One", popularity: 1).BuildSearchIndex();
+
+        Assert.Equal("7", Assert.Single(await Store.SearchAsync("one", ContentRating.Pornographic, limit: 1)).ProviderId);
+        Assert.Equal(["7", "6"], (await Store.SearchAsync("one", ContentRating.Pornographic, limit: 5)).Take(2).Select(r => r.ProviderId));
+    }
+
+    [Fact]
+    public async Task An_exact_title_comes_before_every_longer_one()
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            _db.AddSeries(100 + i, "One One");
+        }
+
+        _db.AddSeries(7, "Hito", titlesJson: """[{"title": "One", "language": "en", "is_primary": true}, {"title": "A Long Way To Say It", "language": "en", "is_primary": false}]""")
+            .BuildSearchIndex();
+
+        var results = await Store.SearchAsync("one", ContentRating.Pornographic, limit: 5);
+
+        Assert.Equal(5, results.Count);
+        Assert.Equal("7", results[0].ProviderId);
+    }
 
     [Fact]
     public async Task GetDetailAsync_carries_every_review_site_id()
@@ -290,6 +339,45 @@ public class MangaBakaLocalStoreTests : IDisposable
             .BuildSearchIndex();
 
         Assert.Equal(353915L, Assert.Single(await Store.GetExactTitleIdsAsync(query)));
+    }
+
+    [Fact]
+    public async Task A_common_word_is_not_taken_for_a_misspelled_title()
+    {
+        _db.AddSeries(1, "Boring").AddSeries(2, "Berserk");
+        for (var i = 0; i < CatalogueOptions.Default.Fuzzy.CommonWordTitles; i++)
+        {
+            _db.AddSeries(100 + i, $"Boxing Club {i}");
+        }
+
+        _db.BuildSearchIndex();
+
+        Assert.Empty(await Catalogued().GetNearTitleIdsAsync("boxing"));
+        Assert.Equal(2L, Assert.Single(await Catalogued().GetNearTitleIdsAsync("bersek")).Key);
+    }
+
+    [Fact]
+    public async Task Exact_titles_a_caller_looked_up_are_not_looked_up_again()
+    {
+        _db.AddSeries(1, "Berserk").BuildSearchIndex();
+
+        Assert.Equal([1L], (await Store.GetLexicalContextAsync("berserk", "safe")).ExactTitles);
+        Assert.Equal([5L], (await Store.GetLexicalContextAsync("berserk", "safe", exactTitles: new HashSet<long> { 5 })).ExactTitles);
+    }
+
+    [Theory]
+    [InlineData("What Was I Meant to Call This Mes", true)]
+    [InlineData("mess that wouldn't go aw", true)]
+    [InlineData("What Was I Meant to Call This Mess That Wouldn't Go Away?", true)]
+    [InlineData("a mess that wouldn't go away", false)]
+    [InlineData("call this \"mess\" that would", true)]
+    [InlineData("?!", false)]
+    public async Task A_query_inside_a_title_counts_as_part_of_it(string query, bool expected)
+    {
+        _db.AddSeries(1, "What Was I Meant to Call This Mess That Wouldn't Go Away?")
+            .BuildSearchIndex();
+
+        Assert.Equal(expected, (await Store.GetLexicalContextAsync(query, "safe")).PartOfTitle);
     }
 
     [Theory]
@@ -1357,6 +1445,23 @@ public class MangaBakaLocalStoreTests : IDisposable
         // here and flagged, because only the caller knows whether it is showing it to the reader.
         Assert.Equal(["Amnesia", "Time Travel"], row.Tags.Select(t => t.Name).Order());
         Assert.True(row.Tags.Single(t => t.Name == "Amnesia").IsSpoiler);
+    }
+
+    [Fact]
+    public async Task Filtering_ids_with_tags_respects_their_level_and_subtags()
+    {
+        static string College(string weight) =>
+            $$"""[{"id": 2, "name": "College", "weight": "{{weight}}", "is_genre": false, "name_path": "Locations > School > College"}]""";
+        _db.AddSeries(1, "About it", tagsV2Json: College("core"));
+        _db.AddSeries(2, "In passing", tagsV2Json: College("incidental"));
+        _db.AddSeries(3, "Without");
+
+        Task<IReadOnlySet<long>> Pass(CatalogueTerm term, string mode = CatalogueRules.All) =>
+            Store.FilterIdsWithTagsAsync([1L, 2L, 3L], new RecommendationFilters(Rules: [new CatalogueRule(mode, [term])]));
+
+        Assert.Equal([1L], (await Pass(new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core))).Order());
+        Assert.Equal([1L, 2L], (await Pass(new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true))).Order());
+        Assert.Equal([3L], (await Pass(new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true), CatalogueRules.None)).Order());
     }
 
     [Fact]

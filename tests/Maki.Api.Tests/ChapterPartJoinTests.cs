@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Maki.Api.Jobs;
+using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -127,15 +128,17 @@ public sealed class ChapterPartJoinTests : IDisposable
     private ChapterFoldPreviewService Previews(MakiDbContext db) => new(db, Sources.AllEnabled);
 
     private async Task<(int Folded, List<(int SeriesId, int ChapterId)> New)> ApplyAsync(
-        int seriesId, IReadOnlyList<FoldFloor>? decided = null, VolumeFirstDeferrals? deferrals = null, TimeProvider? time = null)
+        int seriesId, IReadOnlyList<FoldFloor>? decided = null, VolumeFirstDeferrals? deferrals = null, TimeProvider? time = null,
+        MakiDbContext? context = null)
     {
-        await using var db = _db.NewContext();
+        await using var db = context ?? _db.NewContext();
         var added = new List<(int, int)>();
         var folds = new ChapterFoldService(
             db, Previews(db), TestDeletion.For(db),
             new ChapterPartJoiner(db, new NamingService(_settings), TestQuality.Create(), new SourceRegistry([_one, _two]),
-                NullLogger<ChapterPartJoiner>.Instance),
-            new SourceRegistry([_one, _two]), _settings, time ?? TimeProvider.System, NullLogger<ChapterFoldService>.Instance, deferrals);
+                new AppPaths(Path.Combine(_root, "config")), NullLogger<ChapterPartJoiner>.Instance),
+            new SourceRegistry([_one, _two]), _settings, time ?? TimeProvider.System, NullLogger<ChapterFoldService>.Instance, deferrals,
+            new AppPaths(Path.Combine(_root, "config")));
         return (await folds.ApplyAsync(seriesId, CancellationToken.None, decided, added), added);
     }
 
@@ -218,6 +221,7 @@ public sealed class ChapterPartJoinTests : IDisposable
         collection.AddScoped(sp => TestDeletion.For(sp.GetRequiredService<MakiDbContext>()));
         collection.AddScoped<NamingService>();
         collection.AddScoped<ChapterFileQualityService>();
+        collection.AddSingleton(new AppPaths(Path.Combine(_root, "config")));
         collection.AddScoped<ChapterPartJoiner>();
         collection.AddScoped<ChapterFoldService>();
         await using var provider = collection.BuildServiceProvider();
@@ -647,5 +651,33 @@ public sealed class ChapterPartJoinTests : IDisposable
         Assert.Equal([3m, 4m], again.Select(c => c.Number!.Value));
         Assert.Equal((three.Id, three.ChapterFileId, null), (again[0].Id, again[0].ChapterFileId, again[0].DelistedAt));
         Assert.Equal("replaced", ChapterFoldPart.Parse(again[0].SourceLinks.Single().Parts)[1].SourceChapterId);
+    }
+
+    [Fact]
+    public async Task A_commit_that_fails_leaves_no_joined_file_beside_the_parts()
+    {
+        var seriesId = Seed(more: (db, rows) =>
+        {
+            PartFile(db, rows[3.1m], 12);
+            PartFile(db, rows[3.2m], 3);
+        });
+        var before = Directory.GetFiles(Path.Combine(_root, "Test Series"));
+
+        Assert.Equal(0, (await ApplyAsync(seriesId, context: new MakiDbContext(
+            new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(new FailCommit()).Options))).Folded);
+
+        Assert.Equal(before, Directory.GetFiles(Path.Combine(_root, "Test Series")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, ".maki", "tmp")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, "config", "moves")));
+        Assert.Equal(3, Chapters(seriesId).Count);
+        Assert.Equal(2, (await ApplyAsync(seriesId)).Folded);
+    }
+
+    private sealed class FailCommit : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> TransactionCommittingAsync(
+            System.Data.Common.DbTransaction transaction, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result, CancellationToken cancellationToken = default) =>
+            throw new IOException("the disk is full");
     }
 }

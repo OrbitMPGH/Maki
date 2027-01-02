@@ -4,6 +4,7 @@ import { Button, Tabs } from '@mantine/core'
 import { http, HttpResponse } from 'msw'
 import { api, neverResolve } from '../../../.storybook/mocks/api'
 import { seriesDto, seriesMsw } from '../../../.storybook/mocks/series'
+import { onPhone } from '../../../.storybook/phone'
 import { chaptersFor } from '../../../.storybook/mocks/series/fixtures'
 import { SeriesHero, SeriesHeroSkeleton } from './SeriesHero'
 
@@ -331,6 +332,22 @@ export const DeletedFilesAreNotOnDisk: Story = {
   },
 }
 
+/** A phone's short card keeps one line for what is wanted or missing, and it leads there. */
+export const MissingOnAPhone: Story = {
+  ...onPhone(),
+  args: { noFileCount: 2, onShowMissing: fn() },
+  parameters: {
+    ...onPhone().parameters,
+    msw: seriesMsw(http.get(api('/chapter'), () => HttpResponse.json(chaptersFor(1, { limit: 40, trailingMissing: 8 })))),
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /\d+ wanted/ }))
+    await expect(args.onShowMissing).toHaveBeenLastCalledWith('missing')
+    await userEvent.click(canvas.getByRole('button', { name: /2 chapters have no file on disk/ }))
+    await expect(args.onShowMissing).toHaveBeenLastCalledWith('fileMissing')
+  },
+}
+
 export const NoCover: Story = {
   args: { series: seriesDto(4, { coverUrl: null }) },
 }
@@ -338,6 +355,17 @@ export const NoCover: Story = {
 export const Skeleton: StoryObj<typeof SeriesHeroSkeleton> = {
   render: () => <SeriesHeroSkeleton />,
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
+}
+
+/** Opened from a card: the page before had the cover, so it stands here from the first frame. */
+export const SkeletonWithHandedCover: StoryObj<typeof SeriesHeroSkeleton> = {
+  render: () => <SeriesHeroSkeleton handed={{ src: seriesDto(1).coverUrl ?? null, title: seriesDto(1).title }} />,
+  parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
+  play: async ({ canvasElement }) => {
+    const poster = canvasElement.querySelector('.series-hero-poster')
+    await expect(poster?.tagName).toBe('IMG')
+    await expect(poster).toHaveAttribute('src', seriesDto(1).coverUrl)
+  },
 }
 
 /** The Progress card's chapter map: the Map chip swaps the bars for one cell per chapter. */

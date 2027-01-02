@@ -129,4 +129,27 @@ public class WeebCentralSourceTests
         });
         Assert.DoesNotContain(pages.Pages, p => p.Url.Contains("broken_image"));
     }
+
+    [Theory]
+    [InlineData("Re:Zero", "Re Zero")]
+    [InlineData("One-Piece", "One Piece")]
+    [InlineData("Oshi no Ko!!  (Colored), #1", "Oshi no Ko Colored 1")]
+    [InlineData("!!", "!!")]
+    [InlineData("Dr. Stone", "Dr. Stone")]
+    public void SearchText_drops_the_punctuation_the_site_finds_nothing_for(string title, string expected) =>
+        Assert.Equal(expected, WeebCentralSource.SearchText(title));
+
+    [Fact]
+    public async Task GetSeries_reads_its_own_cover_and_not_a_recommendations()
+    {
+        const string page = """
+            <img src="/static/images/brand.png">
+            <picture><img src="https://temp.compsci88.com/cover/fallback/01OTHER.jpg"></picture>
+            <picture><img src="https://temp.compsci88.com/cover/fallback/01J76XY7E9FNDZ1DBBM6PBJPFK.jpg"></picture><h1>One Piece</h1>
+            """;
+
+        var detail = await SourceFor(new() { ["series/"] = page }).GetSeriesAsync("01J76XY7E9FNDZ1DBBM6PBJPFK/One-Piece");
+
+        Assert.Equal("https://temp.compsci88.com/cover/fallback/01J76XY7E9FNDZ1DBBM6PBJPFK.jpg", detail.CoverUrl);
+    }
 }

@@ -45,8 +45,8 @@ export const WithInsight: Story = {
 
 /** Sections that ignore the reader or the window say so beside the title. */
 export const WithScope: Story = {
-  args: { sectionKey: 'library', icon: IconBooks, title: 'Library', scope: 'Whole library' },
+  args: { sectionKey: 'library', icon: IconBooks, title: 'Library', scope: 'Everyone' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Whole library')).toBeVisible()
+    await expect(await canvas.findByText('Everyone')).toBeVisible()
   },
 }

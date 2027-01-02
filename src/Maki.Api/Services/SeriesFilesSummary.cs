@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
+using System.IO.Enumeration;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -51,21 +52,42 @@ public static class SeriesFilesSummary
             return null;
         }
 
+        return await ForKnownSeriesAsync(db, cache, row.Series, row.RootPath, null, ct);
+    }
+
+    /// <summary>
+    /// Computes the summary for an already-loaded visible series, reusing pre-fetched linked file ids
+    /// when the caller already scanned the series' chapters.
+    /// </summary>
+    internal static async Task<SeriesFilesSummaryDto?> ForKnownSeriesAsync(
+        MakiDbContext db,
+        IMemoryCache cache,
+        Series series,
+        string? rootPath,
+        IReadOnlySet<int>? knownLinkedFileIds,
+        CancellationToken ct)
+    {
+        if (rootPath is null)
+        {
+            return null;
+        }
+
+        var seriesId = series.Id;
         var records = await db.ChapterFiles
             .AsNoTracking()
             .Where(f => f.SeriesId == seriesId)
             .Select(f => new FileRecord(f.Id, f.RelativePath))
             .ToListAsync(ct);
         // Same rule as the full listing: any chapter pointing at the file links it, numbered or not.
-        var linked = (await db.Chapters
+        var linked = knownLinkedFileIds ?? (await db.Chapters
                 .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
                 .Select(c => c.ChapterFileId!.Value)
                 .Distinct()
                 .ToListAsync(ct))
             .ToHashSet();
 
-        var folders = await SeriesFolders.ForAsync(db, row.Series, ct);
-        var fingerprint = Fingerprint(row.RootPath, folders, records);
+        var folders = await SeriesFolders.ForKnownPathsAsync(db, series, records.Select(r => r.RelativePath), ct);
+        var fingerprint = Fingerprint(rootPath, folders, records);
         HashSet<string> disk;
         if (cache.TryGetValue(CacheKey(seriesId), out DiskListing? cached) && cached!.Fingerprint == fingerprint)
         {
@@ -73,7 +95,7 @@ public static class SeriesFilesSummary
         }
         else
         {
-            disk = List(row.RootPath, folders);
+            disk = List(rootPath, folders);
             cache.Set(CacheKey(seriesId), new DiskListing(fingerprint, disk), ListingLifetime);
         }
 
@@ -103,6 +125,20 @@ public static class SeriesFilesSummary
 
     public record FileRecord(int Id, string RelativePath);
 
+    /// <summary>
+    /// Every comic below a series folder, not looking in the folders a NAS keeps for itself and passing over one Maki
+    /// may not read, as Synology's thumbnail folder often is.
+    /// </summary>
+    public static IEnumerable<string> ComicsUnder(string seriesDir) =>
+        new FileSystemEnumerable<string>(seriesDir, (ref FileSystemEntry e) => e.ToSpecifiedFullPath(), new EnumerationOptions
+        {
+            RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.None,
+        })
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && ComicFile.IsComic(e.FileName.ToString()),
+            ShouldRecursePredicate = (ref FileSystemEntry e) => !LibraryPaths.IsSystemFolder(e.FileName.ToString()),
+        };
+
     /// <summary>Comparison keys of every comic file under the series' folders, the way the full listing keys them.</summary>
     private static HashSet<string> List(string rootPath, IReadOnlyList<string> folders)
     {
@@ -115,7 +151,7 @@ public static class SeriesFilesSummary
                 continue;
             }
 
-            foreach (var f in Directory.EnumerateFiles(seriesDir, "*", SearchOption.AllDirectories).Where(ComicFile.IsComic))
+            foreach (var f in ComicsUnder(seriesDir))
             {
                 keys.Add(LibraryPaths.ComparisonKey(Path.Combine(folder, Path.GetRelativePath(seriesDir, f))));
             }

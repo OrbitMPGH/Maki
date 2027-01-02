@@ -1,7 +1,8 @@
-import { Button, Modal, Stack, Text } from '@mantine/core'
+import { Button, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
+import { Modal } from '../ui/Modal'
 import { EmptyState } from '../ui/EmptyState'
 import { ListState } from '../ui/ListState'
 import { TableSkeleton } from '../ui/TableSkeleton'
@@ -72,7 +73,7 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
                       </Text>
                     </td>
                     <td>
-                      <Text size="sm" c="var(--ink-2)" className="tnum">
+                      <Text size="sm" c="var(--ink-2)">
                         <TimeAgo value={row.resolvedAtUtc ?? row.createdAtUtc} />
                       </Text>
                     </td>

@@ -2,7 +2,9 @@ import { i18n } from '@lingui/core'
 import { t } from '@lingui/core/macro'
 import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '../pwa/contract'
 import { isUnreachable } from '../sw/net'
+import type { Me } from './auth'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
+import { recordBootInit, trackInitInFlight } from '../lib/pwa/serviceWorker'
 
 export interface InitializeInfo {
   apiRoot: string
@@ -74,9 +76,11 @@ export function getInitialize(): Promise<InitializeInfo> {
     const info = (await res.json()) as InitializeInfo
     knownApiRoot = info.apiRoot
     knownInitialize = info
+    if (!servedOffline(res)) recordBootInit(info.apiRoot, info)
     return info
   })()
   initialize = pending
+  trackInitInFlight(pending)
   pending.catch(() => {
     if (initialize === pending) initialize = null
   })
@@ -151,6 +155,26 @@ export function beginSession(): void {
 /** The current session's number, for work that must not outlive the session that started it. */
 export function currentSession(): number {
   return sessionGeneration
+}
+
+let onAccount: ((me: Me) => void) | null = null
+
+/** Registered once by AuthProvider: hears who the server says is signed in when `checkSession` asked. */
+export function setAccountHandler(handler: ((me: Me) => void) | null): void {
+  onAccount = handler
+}
+
+/**
+ * Asks who is signed in. The tabs of a browser share the session, so it can have ended, or be somebody
+ * else's by now, without this tab having heard of it. A 401 signs the tab out.
+ */
+export function checkSession(): void {
+  const session = sessionGeneration
+  void api<Me>('/auth/me')
+    .then((me) => {
+      if (session === sessionGeneration) onAccount?.(me)
+    })
+    .catch(() => {})
 }
 
 const XSRF_COOKIE = 'XSRF-TOKEN'
@@ -349,7 +373,11 @@ async function readResponse<T>(res: Response, generation: number): Promise<T> {
     if (code === OFFLINE_CODE) throw new ApiError(status, t`Not available offline`, code)
     throw new ApiError(
       status,
-      errorMessage(body) ?? t`The server returned an error (${status}).`,
+      // A refused permission has no body at all; a proxy's own 403 page has one.
+      errorMessage(body) ??
+        (status === 403 && !body
+          ? t`Your account is not allowed to do this.`
+          : t`The server returned an error (${status}).`),
       code,
       offersPermanentDelete(body),
       errorSeriesId(body),

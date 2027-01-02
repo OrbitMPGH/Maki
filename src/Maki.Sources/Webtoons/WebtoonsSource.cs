@@ -1,7 +1,10 @@
+using Maki.Core;
 using System.Globalization;
 using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using AngleSharp.Html.Dom;
 using Maki.Core.Http;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -25,7 +28,7 @@ namespace Maki.Sources.Webtoons;
 /// stored rather than rebuilt from a placeholder.
 /// </para>
 /// </summary>
-public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
+public partial class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-webtoons";
 
@@ -211,7 +214,8 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
             Meta("og:url") ?? $"{BaseUrl}/{ListUrl(locale, path, titleNo)}",
             FullSizeImage(Meta("og:image")),
             description,
-            status);
+            status,
+            SourceCredits.Of(SourceCredits.Split(Meta("com-linewebtoon:webtoon:author"))));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
@@ -281,7 +285,7 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
                 Volume: null,
                 Title: string.IsNullOrEmpty(episode.EpisodeTitle) ? null : WebUtility.HtmlDecode(episode.EpisodeTitle),
                 Language: language,
-                DateTimeOffset.FromUnixTimeMilliseconds(episode.ExposureDateMillis).UtcDateTime,
+                UnixTime.FromMilliseconds(episode.ExposureDateMillis)?.UtcDateTime,
                 Url: absoluteViewerUrl));
         }
 
@@ -358,6 +362,11 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
 
         if (pages.Count == 0)
         {
+            pages = await MotionToonPagesAsync(doc, ct);
+        }
+
+        if (pages.Count == 0)
+        {
             // The API only lists published episodes, so an empty viewer strip on one of
             // those means the chapter is behind a Fast Pass window rather than missing.
             throw new ChapterLockedException($"No pages found for episode {episodeNo}");
@@ -365,6 +374,44 @@ public class WebtoonsSource(IHttpClientFactory httpClientFactory) : ISource
 
         return new ChapterPages(pages);
     }
+
+    /// <summary>
+    /// A motion episode is animated from loose layers and has no image strip, but its document also lists the
+    /// finished stills of every scene, in reading order. Empty when the page is no motion episode.
+    /// </summary>
+    private async Task<List<PageRequest>> MotionToonPagesAsync(IHtmlDocument doc, CancellationToken ct)
+    {
+        var script = doc.QuerySelectorAll("script")
+            .Select(s => s.TextContent)
+            .FirstOrDefault(s => s.Contains("documentURL", StringComparison.Ordinal));
+        if (script is null || MotionDocumentUrl().Match(script) is not { Success: true } document ||
+            MotionStillUrl().Match(script) is not { Success: true } still ||
+            UrlText.ResolveHref(BaseUrl, document.Groups[1].Value) is not { } documentUrl ||
+            documentUrl.Host != new Uri(BaseUrl).Host)
+        {
+            return [];
+        }
+
+        var root = await JsonRead.GetAsync(Client, documentUrl.AbsoluteUri, ct);
+        if (!root.TryGetProperty("assets", out var assets) || !assets.TryGetProperty("stillcut", out var stills) ||
+            stills.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidOperationException($"WEBTOON's motion episode {documentUrl.PathAndQuery} lists no still images");
+        }
+
+        return stills.EnumerateObject()
+            .OrderBy(s => s.Name, StringComparer.Ordinal)
+            .Select(s => s.Value.ValueKind == JsonValueKind.String
+                ? FullSizeImage(still.Groups[1].Value.Replace("{=filename}", s.Value.GetString(), StringComparison.Ordinal))
+                : null)
+            .ToPageRequests(BaseUrl);
+    }
+
+    [GeneratedRegex(@"documentURL:\s*'([^']+)'")]
+    private static partial Regex MotionDocumentUrl();
+
+    [GeneratedRegex(@"stillcut:\s*'(https://[^']+)'")]
+    private static partial Regex MotionStillUrl();
 
     private static string ListUrl(string locale, string path, string titleNo) => $"{locale}/{path}/list?title_no={titleNo}";
 

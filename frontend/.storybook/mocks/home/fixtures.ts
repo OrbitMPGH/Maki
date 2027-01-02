@@ -8,6 +8,8 @@ import type {
   RecommendationsResult,
   UiSettings,
 } from '../../../src/api/hooks'
+import type { CatchUpSeries } from '../../../src/api/home'
+import type { Sitting } from '../../../src/lib/sitting'
 import type { CustomRail, CustomRailItems } from '../../../src/api/customRails'
 import type { HomeAnimeResumeItem, HomeAnimeResumePage } from '../../../src/api/animeResume'
 import type { SeriesDto } from '../../../src/api/types'
@@ -150,6 +152,56 @@ export const continueReading: HomeReadingItem[] = [
   ...notStarted,
 ]
 
+export const catchUp = { series: 5, newChapters: 3, newSeconds: 1740 }
+
+function toCatchUp(seriesId: number, group: CatchUpSeries['group'], from: number, count: number, seconds: number | null, page = 0): CatchUpSeries {
+  const entry = catalogue.find((s) => s.id === seriesId)!
+  return {
+    seriesId,
+    seriesTitle: entry.title,
+    coverUrl: cover(seriesId),
+    group,
+    chapters: Array.from({ length: count }, (_, i) => ({
+      chapterId: seriesId * 1000 + from + i,
+      label: `Ch.${from + i}`,
+      number: from + i,
+      endNumber: null,
+      page: i === 0 ? page : 0,
+      pageCount: i === 0 && page > 0 ? 24 : 0,
+      seconds: seconds === null ? null : i === 0 && page > 0 ? Math.round(seconds * (1 - page / 24)) : seconds,
+    })),
+  }
+}
+
+/** What "Catch up" can play: two series with new chapters, one left partway, two with little left. */
+export const catchUpSeries: CatchUpSeries[] = [
+  toCatchUp(1, 'new', 132, 2, 570),
+  toCatchUp(6, 'new', 151, 1, 600),
+  toCatchUp(9, 'partway', 19, 1, 540, 8),
+  toCatchUp(5, 'near', 33, 2, 480),
+  toCatchUp(10, 'near', 47, 4, 660),
+]
+
+/** The same without a pace. */
+export const catchUpUntimed: CatchUpSeries[] = catchUpSeries.map((s) => ({ ...s, chapters: s.chapters.map((c) => ({ ...c, seconds: null })) }))
+
+/** A sitting under way over three of them, with the first series half read. */
+export const sitting = (over: Partial<Sitting> = {}): Sitting => ({
+  startedAt: Date.now() - 1_500_000,
+  usedAt: Date.now(),
+  series: catchUpSeries.slice(0, 3).map((s) => ({
+    id: s.seriesId,
+    title: s.seriesTitle,
+    coverUrl: s.coverUrl,
+    chapters: s.chapters.map((c) => ({ id: c.chapterId, label: c.label, number: c.number, end: null, page: c.page, pageCount: c.pageCount, seconds: 570 })),
+  })),
+  done: [],
+  current: null,
+  seconds: 0,
+  whole: true,
+  ...over,
+})
+
 function recent(
   seriesId: number,
   hours: number,
@@ -272,7 +324,7 @@ export const recommendationsResult: RecommendationsResult = {
   poolVersion: 'story-pool',
 }
 
-function animeLibrary(seriesId: number, coveredTo: number, animeTitle: string): HomeAnimeResumeItem {
+function animeLibrary(seriesId: number, coveredTo: number, animeTitle: string, overrides: Partial<HomeAnimeResumeItem> = {}): HomeAnimeResumeItem {
   const entry = catalogue.find((s) => s.id === seriesId)!
   return {
     seriesId,
@@ -282,10 +334,13 @@ function animeLibrary(seriesId: number, coveredTo: number, animeTitle: string): 
     animeTitle,
     score: 8.1,
     coveredTo,
-    coveredLabel: `Ch. ${coveredTo}`,
+    coveredLabel: 'S1',
     resumeChapterId: seriesId * 1000 + coveredTo + 1,
     resumeChapterLabel: `Ch. ${coveredTo + 1}`,
     catalogue: null,
+    lastChapter: coveredTo + 87,
+    resumeDownloaded: true,
+    ...overrides,
   }
 }
 
@@ -299,17 +354,19 @@ function animeCatalogue(n: number, coveredTo: number): HomeAnimeResumeItem {
     animeTitle: `${item.title} (TV)`,
     score: 7.6,
     coveredTo,
-    coveredLabel: `Ch. ${coveredTo}`,
+    coveredLabel: 'S1',
     resumeChapterId: null,
     resumeChapterLabel: null,
     catalogue: item,
+    lastChapter: item.totalChapters ?? null,
+    resumeDownloaded: false,
   }
 }
 
 export const animeResumeItems: HomeAnimeResumeItem[] = [
   animeLibrary(7, 24, 'Clockwork Tea House: The Animation'),
-  animeLibrary(11, 36, 'Neon Shrine Maiden Season 1'),
-  animeLibrary(1, 60, 'Lanterns Over Kasumi'),
+  animeLibrary(11, 36, 'Neon Shrine Maiden Season 1', { resumeDownloaded: false }),
+  animeLibrary(1, 60, 'Lanterns Over Kasumi', { coveredLabel: 'S3P1', lastChapter: null }),
   animeCatalogue(2, 18),
   animeCatalogue(6, 42),
 ]

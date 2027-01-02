@@ -76,6 +76,29 @@ public sealed class StatsInsightsServiceTests : IDisposable
     // ---- rhythm ----
 
     [Fact]
+    public async Task A_window_still_running_counts_its_days_so_far()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        using (var db = _db.NewContext())
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var start = DateTime.SpecifyKind(today.AddDays(-3 - i).ToDateTime(new TimeOnly(12, 0)), DateTimeKind.Utc);
+                db.ReadingSessions.Add(new ReadingSession
+                {
+                    UserId = Owner, StartedAt = start, EndedAt = start.AddSeconds(600), ActiveSeconds = 600, ChaptersCompleted = 1
+                });
+            }
+
+            db.SaveChanges();
+        }
+
+        var dto = await Service().GetAsync(Owner, today.AddDays(-6), today.AddDays(300), 0, CancellationToken.None);
+
+        Assert.Equal(2.0, dto.Sittings!.PerWeek, 5);
+    }
+
+    [Fact]
     public async Task Stored_zone_buckets_by_local_time_across_dst()
     {
         _settings.Set(Owner, SettingKeys.UserTimeZone, "Europe/Oslo");

@@ -69,6 +69,29 @@ export declare function FigureStrip(props: {
   className?: string
 }): JSX.Element
 
+export interface ProgressBarProps {
+  /** What the bar measures, which is all its colour says. */
+  kind: 'read' | 'disk' | 'waiting' | 'working' | 'share'
+  /** Null while nothing is counted yet: the bar sweeps and claims no value. */
+  value: number | null
+  /** 100 by default. */
+  max?: number
+  /** A second stretch on the same scale: wanted chapters on a `disk` bar, unread ones on a `read` bar. */
+  rest?: number
+  /** Whether a `working` bar's stripes move. */
+  moving?: boolean
+  /** A state that outranks the kind's colour. */
+  tone?: 'danger' | 'warn' | 'anime'
+  /** Height in px, 5 by default. */
+  size?: number
+  /** Names the bar for a screen reader. Without it the bar is hidden from one. */
+  label?: string
+  className?: string
+  style?: CSSProperties
+}
+/** The app's one progress bar. Its length is `value` over `max`. */
+export declare function ProgressBar(props: ProgressBarProps): JSX.Element
+
 export interface DisclosureProps {
   title: ReactNode
   /** Badges how many things inside are set. Hidden at 0. */
@@ -219,12 +242,45 @@ export declare function ConfirmDialog(props: {
   opened: boolean
   onClose: () => void
   title: ReactNode
-  /** What follows from the action. */
-  children: ReactNode
+  /** The one sentence, when the action has a single consequence. */
+  description?: ReactNode
+  /** What it is about, in place of the tile: a `Thumb` or a source's icon, 40px wide. */
+  media?: ReactNode
+  /** One line under the title that places it. */
+  context?: ReactNode
+  /** One line each for what goes, what stays and what is up to the reader. */
+  items?: ConfirmItem[]
+  children?: ReactNode
+  status?: ReactNode
+  /** The gentler way out, a quiet button at the left of the footer. */
+  alternative?: { label: ReactNode; onClick: () => void; loading?: boolean }
   confirmLabel: ReactNode
+  cancelLabel?: ReactNode
   onConfirm: () => void
   loading?: boolean
+  confirmDisabled?: boolean
+  tone?: 'danger' | 'default'
+  icon?: Icon
 }): JSX.Element
+export type ConfirmItem = { note?: ReactNode } & (
+  | { label: ReactNode; count?: undefined }
+  /** `'counting'` holds the number's place; undefined when it can't be had. */
+  | { label: (count: number | undefined) => ReactNode; count: number | 'counting' | undefined }
+) &
+  (
+    | { effect: 'goes' | 'stays' }
+    | { effect: 'note'; icon?: Icon }
+    | {
+        effect: 'choice'
+        icon?: Icon
+        choice: {
+          value: 'keep' | 'delete'
+          onChange: (value: 'keep' | 'delete') => void
+          keepLabel?: string
+          deleteLabel?: string
+        }
+      }
+  )
 
 /** A utility modal's title with one line saying what the dialog is for. Pass as the Modal's `title`. */
 export declare function ModalHeading(props: { title: ReactNode; description?: ReactNode }): JSX.Element
@@ -238,7 +294,7 @@ export { Note as ModalNote }
 /** The app-wide delegated tooltip. Mount once; any element with data-tip gets one. */
 export declare function TipLayer(): JSX.Element
 
-export type SurfaceWidth = 'full' | 'wide'
+export type SurfaceWidth = 'full' | 'wide' | 'narrow'
 export type SurfacePageStyle = 'standard' | 'editorial' | 'operational'
 
 /** Outer wrapper of every route: width and page style. */
@@ -448,6 +504,38 @@ export declare function Thumb(props: HTMLAttributes<HTMLSpanElement> & {
   size?: 'sm' | 'md' | 'lg'
   width?: number
   thumbHash?: string | null
+}): JSX.Element
+/** A series in a list: cover, title and facts, the whole line one link. */
+export declare function SeriesLine(props: Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
+  /** 24, 32 or 48px of cover. */
+  size?: 'sm' | 'md' | 'lg'
+  title: ReactNode
+  /** A line over the title: where a match comes from. */
+  above?: ReactNode
+  /** One chip after the title. */
+  beside?: ReactNode
+  titleLines?: 1 | 2
+  /** Null draws the brand tile. Left out, there is no cover. */
+  coverUrl?: string | null
+  /** Drawn in the cover's place. */
+  visual?: ReactNode
+  seriesId?: number | null
+  /** Where the line leads when that isn't the series page. */
+  to?: string
+  link?: boolean
+  /** Makes the line a button instead of a link. */
+  onOpen?: () => void
+  openLabel?: string
+  onFollow?: (elsewhere: boolean) => void
+  lead?: ReactNode
+  meta?: ReactNode[]
+  metaLines?: 1 | 2 | 'all'
+  /** One more fact, never cut. */
+  keep?: ReactNode
+  pills?: ReactNode
+  bar?: ReactNode
+  end?: ReactNode
+  children?: ReactNode
 }): JSX.Element
 
 export interface Step {

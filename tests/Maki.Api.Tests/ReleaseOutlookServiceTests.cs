@@ -6,6 +6,10 @@ using Maki.Core.Security;
 using Maki.Core.Sources;
 using Maki.Data;
 using Maki.Data.Identity;
+using Maki.Metadata.MangaBaka;
+using Maki.Metadata.Tests;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
@@ -24,8 +28,11 @@ public class ReleaseOutlookServiceTests : IDisposable
         public override DateTimeOffset GetUtcNow() => new(now, TimeSpan.Zero);
     }
 
-    private static ReleaseOutlookService Service(MakiDbContext db) =>
-        new(db, new SourceRegistry([Source]), Sources.AllEnabled, new FakeAppSettings(), new FixedTime(Now));
+    private static ReleaseOutlookService Service(MakiDbContext db, IMemoryCache? cache = null, Func<long>? version = null) =>
+        new(db, new SourceRegistry([Source]), Sources.AllEnabled, new FakeAppSettings(), new FixedTime(Now), dump: null, cache: cache)
+        {
+            VersionSource = version
+        };
 
     private int SeedSeries(
         string title, IEnumerable<DateTime> releases, DateTime? announced = null, Action<Series>? configure = null)
@@ -75,7 +82,13 @@ public class ReleaseOutlookServiceTests : IDisposable
         return (await Service(db).ForSeriesAsync(id, CancellationToken.None))!;
     }
 
-    private async Task<List<(Series Series, ReleaseOutlookDto Outlook)>> Upcoming()
+    private async Task<ReleaseOutlookDto> WithReleases(int id)
+    {
+        using var db = _db.NewContext();
+        return (await Service(db).WithReleasesAsync(id, CancellationToken.None))!;
+    }
+
+    private async Task<List<(UpcomingSeriesInfo Series, ReleaseOutlookDto Outlook)>> Upcoming()
     {
         using var db = _db.NewContext();
         return await Service(db).UpcomingAsync(CancellationToken.None);
@@ -201,7 +214,87 @@ public class ReleaseOutlookServiceTests : IDisposable
         var service = Service(db);
 
         Assert.Null(await service.ForSeriesAsync(id, CancellationToken.None));
+        Assert.Null(await service.WithReleasesAsync(id, CancellationToken.None));
         Assert.Empty(await service.UpcomingAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Release_days_come_oldest_first_with_the_highest_chapter_of_the_day()
+    {
+        var id = SeedSeries("Batch", [Now.AddDays(-20), Now.AddDays(-9).AddHours(-1), Now.AddDays(-9), Now.AddDays(-2)]);
+
+        var releases = (await WithReleases(id)).Releases!;
+
+        Assert.Equal(
+            [new(Now.AddDays(-20), "1", 1), new(Now.AddDays(-9), "3", 2), new ReleaseDayDto(Now.AddDays(-2), "4", 1)],
+            releases);
+    }
+
+    [Fact]
+    public async Task A_chapter_in_two_languages_is_one_chapter_of_the_day()
+    {
+        var id = SeedSeries("Two languages", [Now.AddDays(-2), Now.AddDays(-2)]);
+        using (var db = _db.NewContext())
+        {
+            foreach (var chapter in db.Chapters.Where(c => c.SeriesId == id).ToList())
+            {
+                chapter.Number = 7.5m;
+                chapter.Language = chapter.Id % 2 == 0 ? "en" : "es";
+            }
+
+            db.SaveChanges();
+        }
+
+        Assert.Equal([new ReleaseDayDto(Now.AddDays(-2), "7.5", 1)], (await WithReleases(id)).Releases!);
+    }
+
+    [Fact]
+    public async Task Only_the_last_release_days_come_and_only_for_the_one_series()
+    {
+        var id = SeedSeries("Weekly", Weekly(30));
+
+        var releases = (await WithReleases(id)).Releases!;
+
+        Assert.Equal(ReleaseOutlookService.MaxReleaseDays, releases.Count);
+        Assert.Equal(Now.AddDays(-2), releases[^1].At);
+        Assert.Null((await Outlook(id)).Releases);
+        Assert.All(await Upcoming(), x => Assert.Null(x.Outlook.Releases));
+    }
+
+    [Fact]
+    public async Task Release_days_leave_out_what_the_estimate_leaves_out()
+    {
+        var id = SeedSeries("Ahead", [Now.AddDays(-2), Now.AddHours(20)]);
+
+        var outlook = await WithReleases(id);
+
+        Assert.Equal(outlook.LastRelease, Assert.Single(outlook.Releases!).At);
+    }
+
+    [Theory]
+    [InlineData(SeriesStatus.Completed, "2025-06-11", 2025)]
+    [InlineData(SeriesStatus.Completed, null, null)]
+    [InlineData(SeriesStatus.Ongoing, "2025-06-11", null)]
+    public async Task A_finished_series_says_the_year_it_ended_when_the_dump_does(SeriesStatus status, string? ended, int? year)
+    {
+        using var dump = new DumpDbBuilder();
+        dump.AddSeries(42, "Done");
+        if (ended is not null)
+        {
+            dump.Set(42, ("published_end_date", ended));
+        }
+
+        var id = SeedSeries("Done", Weekly(5), configure: s =>
+        {
+            s.Status = status;
+            s.MangaBakaId = 42;
+        });
+        using var db = _db.NewContext();
+        var service = new ReleaseOutlookService(
+            db, new SourceRegistry([Source]), Sources.AllEnabled, new FakeAppSettings(), new FixedTime(Now),
+            new MangaBakaLocalStore(new MangaBakaDumpOptions(dump.Path, Path.GetTempPath()), NullLogger<MangaBakaLocalStore>.Instance));
+
+        Assert.Equal(year, (await service.WithReleasesAsync(id, CancellationToken.None))!.EndYear);
     }
 
     [Fact]
@@ -221,5 +314,98 @@ public class ReleaseOutlookServiceTests : IDisposable
 
         Assert.NotNull(await service.ForSeriesAsync(id, CancellationToken.None));
         Assert.Single(await service.UpcomingAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Upcoming_caches_per_data_scope_and_invalidates_on_writes()
+    {
+        var id = SeedSeries("Weekly", Weekly());
+        var limited = _db.SeedUser("limited", MakiPermission.None, allRootFolders: false);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        long version = 0;
+
+        using var db1 = _db.NewContext();
+        var first = await Service(db1, cache, () => version).UpcomingAsync(CancellationToken.None);
+        Assert.Single(first);
+
+        // Repeat call hits cache and returns the same list instance.
+        using var db2 = _db.NewContext();
+        var cached = await Service(db2, cache, () => version).UpcomingAsync(CancellationToken.None);
+        Assert.Same(first, cached);
+
+        // Different DataScope does not reuse another user's cached result.
+        using var limitedDb = _db.NewContext(limited, allRootFolders: false);
+        var limitedResult = await Service(limitedDb, cache, () => version).UpcomingAsync(CancellationToken.None);
+        Assert.Empty(limitedResult);
+
+        // Invalidation forces recomputation.
+        var staticBefore = ReleaseOutlookService.CurrentVersion;
+        ReleaseOutlookService.Invalidate();
+        Assert.True(ReleaseOutlookService.CurrentVersion > staticBefore);
+        version++;
+        using var db3 = _db.NewContext();
+        var refreshed = await Service(db3, cache, () => version).UpcomingAsync(CancellationToken.None);
+        Assert.NotSame(first, refreshed);
+        Assert.Single(refreshed, x => x.Series.Id == id);
+    }
+
+    [Fact]
+    public async Task Chapter_sync_invalidates_cached_upcoming_after_scheduling_next_check()
+    {
+        var now = DateTime.UtcNow;
+        var dates = Enumerable.Range(0, 12).Select(i => now.AddDays(-2 - 7 * i)).Order().ToArray();
+        var id = SeedSeries("Weekly", dates);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var registry = new SourceRegistry([Source]);
+
+        using (var db1 = _db.NewContext())
+        {
+            var svc = new ReleaseOutlookService(db1, registry, Sources.AllEnabled, new FakeAppSettings(), TimeProvider.System, cache: cache);
+            var before = await svc.UpcomingAsync(CancellationToken.None);
+            var item = Assert.Single(before, x => x.Series.Id == id);
+            Assert.Null(item.Outlook.LastCheckAt);
+            Assert.Null(item.Outlook.NextCheckAt);
+        }
+
+        var listing = new FakeSource
+        {
+            Name = Source.Name,
+            OnListChapters = _ => dates
+                .Select((at, i) => new SourceChapter(Source.Name, "s-1", $"c-{i + 1}", $"{i + 1}", i + 1, null, null, "en", at, null))
+                .ToList()
+        };
+        using (var syncDb = _db.NewContext())
+        {
+            var sync = new ChapterSyncService(
+                syncDb,
+                new SourceRegistry([listing]),
+                new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance),
+                Sources.AllEnabled,
+                new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
+                new FakeAppSettings(),
+                NullLogger<ChapterSyncService>.Instance);
+            await sync.SyncSeriesAsync(id, CancellationToken.None);
+        }
+
+        using (var db2 = _db.NewContext())
+        {
+            var svc = new ReleaseOutlookService(db2, registry, Sources.AllEnabled, new FakeAppSettings(), TimeProvider.System, cache: cache);
+            var after = await svc.UpcomingAsync(CancellationToken.None);
+            var item = Assert.Single(after, x => x.Series.Id == id);
+            Assert.NotNull(item.Outlook.LastCheckAt);
+            Assert.NotNull(item.Outlook.NextCheckAt);
+        }
+    }
+
+    [Fact]
+    public async Task Upcoming_tie_breaks_deterministically_by_series_id()
+    {
+        var id1 = SeedSeries("Weekly A", Weekly());
+        var id2 = SeedSeries("Weekly B", Weekly());
+        using var db = _db.NewContext();
+        var upcoming = await Service(db).UpcomingAsync(CancellationToken.None);
+
+        var ids = upcoming.Select(x => x.Series.Id).ToList();
+        Assert.Equal([id1, id2], ids);
     }
 }

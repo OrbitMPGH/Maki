@@ -8,7 +8,9 @@ using Maki.Core.Entities;
 using Maki.Core.Http;
 using Maki.Core.Inbox;
 using Maki.Core.Indexers;
+using Maki.Core.Naming;
 using Maki.Core.Notifications;
+using Maki.Core.Paths;
 using Maki.Core.Sources;
 using Maki.Data;
 using Maki.Sources.Suwayomi;
@@ -27,9 +29,8 @@ public record HealthOptions(double WarningPercent = 10, double ErrorPercent = 2,
 public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSettings settings,
     AppPaths paths, SourceRegistry sources, SourceAvailability availability, IServiceProvider services,
     NotificationService notifications, InboxService inbox, ILocalizer localizer,
-    IUserLocaleResolver locales, ISchedulerFactory schedulerFactory)
+    IUserLocaleResolver locales, ISchedulerFactory schedulerFactory, HealthRefreshGate gate)
 {
-    private static readonly SemaphoreSlim Gate = new(1);
     private readonly HealthWriteProbe writeProbe = HealthWriteProbe.Shared;
     private const string UnmeasuredFilesId = "unmeasured-files";
     private const string UpgradeTrashId = "upgrade-trash";
@@ -73,10 +74,34 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     public static string ReclaimStatus(IReadOnlyDictionary<string, long> bytesByDrive, IReadOnlyDictionary<string, long> shortfallByDrive) =>
         shortfallByDrive.Any(d => d.Value > 0 && bytesByDrive.TryGetValue(d.Key, out var bytes) && bytes >= d.Value) ? "warning" : "healthy";
 
+    /// <summary>
+    /// The root folders the last check could not find on disk. A folder that is there but refuses a
+    /// write fails the same check without being offline, so its files can still be judged.
+    /// </summary>
+    public static async Task<HashSet<int>> OfflineRootsAsync(MakiDbContext db, CancellationToken ct) =>
+        (await db.HealthChecks.AsNoTracking().Where(c => c.Id.StartsWith(RootCheckPrefix) && c.Status != "healthy")
+            .Select(c => new { c.Id, c.ParamsJson }).ToListAsync(ct))
+        .Where(c => IsOffline(c.ParamsJson))
+        .Select(c => int.Parse(c.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture))
+        .ToHashSet();
+
+    private const string RootCheckPrefix = "root:";
+    private const string RootFolderSettings = "/settings?tab=library&s=root-folders";
+
+    /// <summary>
+    /// The applied migrations only a newer version can have written, oldest first. One that sorts before the
+    /// newest known one came from a branch that was dropped, which says nothing about the version.
+    /// </summary>
+    internal static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known) =>
+        StartupMigrations.NewerMigrations(applied, known);
+
+    private static bool IsOffline(string? paramsJson) => HealthParams(paramsJson).GetValueOrDefault("offline") is true;
+
     /// <summary>Runs the checks, or returns false at once when another run already holds the gate.</summary>
-    public async Task<bool> RefreshAsync(CancellationToken ct)
+    /// <param name="asked">Someone pressed the button, rather than the timer running it.</param>
+    public async Task<bool> RefreshAsync(CancellationToken ct, bool asked = false)
     {
-        if (!await Gate.WaitAsync(0, ct)) return false;
+        if (!gate.TryEnter(ct)) return false;
         try
         {
             var options = System.Text.Json.JsonSerializer.Deserialize<HealthOptions>(await settings.GetAsync(SettingKeys.HealthOptions, ct) ?? "{}", HealthScanService.Json) ?? new();
@@ -96,23 +121,32 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 {
                     Add($"legacy:{issue.Key ?? $"{issue.Type}:{issue.SeriesId}"}", "library", issue.Severity,
                         issue.MessageKey, issue.Params,
-                        issue.SeriesId is {} id ? $"/series/{id}" : issue.Covers is null ? "/settings" : null);
+                        issue.SeriesId is {} id ? $"/series/{id}"
+                            : issue.Type == "rootFolder" ? RootFolderSettings
+                            : issue.Covers is null ? "/settings" : null);
                     foreach (var mappingId in issue.Covers ?? []) folded.Add($"legacy:mapping:{mappingId}");
                     if (issue.Source is { } failingSource) stillFailingSources.Add($"legacy:source:{failingSource}");
                 }
             }
             catch { Add("library-check", "library", "unavailable", "health.check.libraryUnavailable"); }
             var roots = await db.RootFolders.ToListAsync(ct);
+            var rootsWithFiles = (await db.Series.IgnoreQueryFilters()
+                .Where(s => db.ChapterFiles.Any(f => f.SeriesId == s.Id))
+                .Select(s => s.RootFolderId).Distinct().ToListAsync(ct))
+                .Select(rootId => $"{RootCheckPrefix}{rootId}").ToHashSet(StringComparer.Ordinal);
             var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var shortfalls = new Dictionary<string, long>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             var drives = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            foreach (var (id, directory) in roots.Select(r => ($"root:{r.Id}", r.Path)).Append(("config", paths.ConfigDir)))
+            foreach (var (id, directory) in roots.Select(r => ($"{RootCheckPrefix}{r.Id}", r.Path)).Append(("config", paths.ConfigDir)))
             {
                 string? probe = null;
+                var online = false;
                 var probedAt = DateTime.UtcNow;
                 try
                 {
-                    if (!Directory.Exists(directory)) throw new IOException();
+                    // An empty folder that should hold files is the mount point of a share that dropped off.
+                    online = await RootAvailability.IsOnlineAsync(directory, rootsWithFiles.Contains(id), ct);
+                    if (!online) throw new IOException();
                     if (writeProbe.WriteDue(directory, probedAt))
                     {
                         HealthPaths.Resolve(directory, ".maki-health-check");
@@ -120,6 +154,11 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                         await using (var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                             await stream.WriteAsync(new byte[] { 1 }, ct);
                         File.Delete(probe);
+                        if (id != "config" && !FileNameSanitizer.LongNamesFit(directory))
+                        {
+                            FileNameSanitizer.UseShortNames();
+                        }
+
                         writeProbe.RecordWrite(directory, true, probedAt);
                     }
                     Add(id, "storage", "healthy", "health.check.writable", new { path = directory });
@@ -127,9 +166,12 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 catch
                 {
                     writeProbe.RecordWrite(directory, false, probedAt);
-                    Add(id, "storage", "error", "health.check.notWritable", new { path = directory }, "/settings");
+                    Add(id, "storage", "error", "health.check.notWritable", new { path = directory, offline = !online },
+                        id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) ? RootFolderSettings : "/settings");
                 }
                 finally { if (probe != null) { try { File.Delete(probe); } catch { } } }
+                // Asking a share that does not answer for its free space would hang this run as well.
+                if (RootAvailability.IsStalled(directory)) continue;
                 try
                 {
                     var full = Path.GetFullPath(directory);
@@ -141,17 +183,19 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     var gib = drive.AvailableFreeSpace / Math.Pow(1024, 3);
                     var percent = 100.0 * drive.AvailableFreeSpace / drive.TotalSize;
                     var status = gib < options.ErrorGiB || percent < options.ErrorPercent ? "error" : gib < options.WarningGiB || percent < options.WarningPercent ? "warning" : "healthy";
-                    if (id.StartsWith("root:", StringComparison.Ordinal) && status != "healthy")
+                    if (id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && status != "healthy")
                         shortfalls[drive.Name] = Shortfall(drive.AvailableFreeSpace, drive.TotalSize, options);
                     Add($"disk:{drive.Name}", "storage", status, "health.check.diskFree", new
                     {
                         drive = drive.Name,
                         gib = Math.Round(gib, 1),
                         percent = Math.Round(percent, 1),
-                    });
+                    }, RootFolderSettings);
                 }
-                catch { Add($"disk:{id}", "storage", "unavailable", "health.check.diskUnavailable"); }
+                catch { Add($"disk:{id}", "storage", "unavailable", "health.check.diskUnavailable", url: RootFolderSettings); }
             }
+            if (ConfigFolderChecks.NetworkFileSystem(paths.ConfigDir) is { } share)
+                Add("config-share", "storage", "warning", "health.check.configOnShare", new { path = paths.ConfigDir, share });
             var disabled = await availability.DisabledAsync(ct);
             var needsFlare = sources.All.Any(s => !disabled.Contains(s.Name) && s.Capabilities.HasFlag(SourceCapabilities.NeedsFlareSolverr));
             await Probe("FlareSolverr", SettingKeys.FlareSolverrUrl, null, needsFlare,
@@ -222,6 +266,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     var size = writeProbe.CachedStaging(root.Id, fingerprint, openOperations > 0, measuredAt);
                     if (size is null)
                     {
+                        if (RootAvailability.IsStalled(root.Path)) throw new IOException();
                         var stage = HealthPaths.Resolve(root.Path, ".maki/health");
                         long measured = 0;
                         if (Directory.Exists(stage))
@@ -325,7 +370,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     running ? "health.check.schedulerRunning" : "health.check.schedulerPaused");
                 var reachable = await db.Database.CanConnectAsync(ct);
                 var newer = reachable
-                    ? (await db.Database.GetAppliedMigrationsAsync(ct)).Except(db.Database.GetMigrations()).ToList()
+                    ? StartupMigrations.NewerMigrations(await db.Database.GetAppliedMigrationsAsync(ct), db.Database.GetMigrations())
                     : [];
                 // Startup keeps running on a database a newer build wrote, so this row is the warning admins see.
                 if (newer.Count > 0)
@@ -373,10 +418,37 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { }
             await CheckSuwayomiAsync();
+            var lookAgain = false;
+            var recovered = false;
             foreach (var check in checks)
             {
                 var row = old.FirstOrDefault(r => r.Id == check.Id);
                 if (row == null) { row = new() { Id = check.Id }; db.HealthChecks.Add(row); old.Add(row); }
+                // A folder that is back: what its last scan called missing was only out of reach.
+                if (check.Id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && IsOffline(row.ParamsJson) && !IsOffline(check.ParamsJson))
+                {
+                    if (!recovered)
+                    {
+                        recovered = true;
+                        // A move or a swap cut off while this share was away is settled before anybody rescans or scans it.
+                        var logger = services.GetService<ILogger<MoveJournal>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<MoveJournal>.Instance;
+                        try { await MoveJournal.RecoverAsync(db, paths, logger, ct); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not recover interrupted file moves"); }
+                        try { await SwapJournal.RecoverAsync(db, paths, logger, ct); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not recover interrupted file swaps"); }
+                    }
+
+                    var rootId = int.Parse(check.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture);
+                    // With automatic scanning off only the files on hold are looked at, or the page would
+                    // offer to clear the records of files that are back.
+                    var held = asked || options.AutomaticScanning ? [] : await db.HealthFiles
+                        .Where(f => !f.Removed && f.RootFolderId == rootId
+                            && db.HealthFindings.Any(i => i.FileId == f.Id && i.Version == f.Version && i.Kind == "missing" && i.State == "open"))
+                        .Select(f => f.Id).ToArrayAsync(ct);
+                    if (asked || options.AutomaticScanning) db.HealthScans.Add(new() { RootFolderId = rootId });
+                    else if (held.Length > 0) db.HealthScans.Add(new() { FileIdsJson = JsonSerializer.Serialize(held) });
+                    lookAgain |= asked || options.AutomaticScanning || held.Length > 0;
+                }
                 row.Category = check.Category;
                 row.MessageKey = check.MessageKey;
                 row.ParamsJson = check.ParamsJson;
@@ -407,13 +479,25 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     // would send one false all-clear per series the moment a site goes down.
                     // Same the other way: an outage row whose count fell under the threshold has
                     // its remaining failures back on their own rows, so the site has not recovered.
-                    if (folded.Contains(row.Id) || stillFailingSources.Contains(row.Id)) { db.HealthChecks.Remove(row); continue; }
+                    if (folded.Contains(row.Id) || stillFailingSources.Contains(row.Id))
+                    {
+                        // The row is what remembers "for good", and a source can go back and forth here for days.
+                        if (HealthTransitions.HiddenForGood(row)) row.Status = row.NotifiedStatus = "healthy";
+                        else db.HealthChecks.Remove(row);
+                        continue;
+                    }
+                    HealthTransitions.Settle(row, "healthy", DateTime.UtcNow);
                     var announced = row.NotifiedStatus;
                     row.Status = row.NotifiedStatus = "healthy";
                     row.ChangedAt = row.CheckedAt = DateTime.UtcNow;
                     await NotifyAsync(row, true, announced, ct);
                 }
+            // A job's row is only looked at when the job runs, which may be days after its week is over.
+            var over = DateTime.UtcNow;
+            foreach (var row in await db.HealthChecks.Where(c => c.Acknowledged && c.HiddenUntil <= over).ToListAsync(ct))
+                HealthTransitions.Show(row);
             await db.SaveChangesAsync(ct);
+            if (lookAgain) HealthWorker.Wake();
 
             // Only while a Suwayomi source is in use: an add-on nobody switched on gets no rows at all,
             // and one switched off again takes its rows with it. One call answers both questions, since
@@ -501,12 +585,17 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
                 var ok = false;
                 try { ok = await ping(url, secret, timeout.Token).WaitAsync(timeout.Token); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { }
+                if (ok && name == "Kavita" && await services.GetRequiredService<KavitaUserResolver>().ChosenAccountGoneAsync(ct))
+                {
+                    Add(name, "connections", "warning", "health.check.kavitaAccountGone", null, link);
+                    return;
+                }
                 Add(name, "connections", ok ? "healthy" : "error",
                     ok ? "health.check.connected" : "health.check.connectionFailed",
                     new { service }, link, true);
             }
         }
-        finally { Gate.Release(); }
+        finally { gate.Exit(); }
         return true;
     }
 
@@ -542,7 +631,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
 
     /// <summary>
     /// One check changed state. The inbox row stores the check's own key and values and is worded
-    /// per reader; the Discord copy renders once, in the instance's language.
+    /// per reader; the Discord copy renders once, in the instance's language. A check hidden for good
+    /// only gets its line in the history.
     /// </summary>
     private async Task NotifyAsync(HealthCheckRecord row, bool recovered, string? from, CancellationToken ct)
     {
@@ -579,6 +669,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 detailMessage = row.Message,
             }),
         });
+        if (HealthTransitions.HiddenForGood(row)) return;
         notifications.Dispatch(NotificationEventType.HealthIssue,
             new(NotificationEventType.HealthIssue, title, body, Level: level));
         inbox.Raise(

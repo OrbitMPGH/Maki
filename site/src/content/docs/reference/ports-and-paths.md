@@ -19,6 +19,7 @@ The config folder is `/config` in the container. The Windows app uses `%LOCALAPP
 |---|---|
 | `config.json` | Written on first start. Port, bind address, log level, HTTP request logging, access log, slow-request threshold, log file size and count. No credentials. |
 | `maki.db` | The main SQLite database: the library, accounts and settings. |
+| `maki.lock` | Held while Maki runs, so a second Maki cannot use the same folder. One that starts while another is stopping waits up to 45 seconds, then gives up and says so in the log. |
 | `mangabaka.db` | The local MangaBaka metadata database. Maki downloads it in the background. |
 | `embeddings.db` | The embeddings database used by semantic search. |
 | `reco-edges.db`, `coread-edges.db`, `taste-vectors.db`, `reader-cohorts.db` | Precomputed recommendation data. Optional: a missing file leaves its signal empty. |
@@ -53,7 +54,7 @@ Retention is set in Settings and defaults to 14 days for both kinds. `0` purges 
 |---|---|
 | `/` | The web app. |
 | `/api/v1` | The REST API. See [API keys and the OpenAPI spec](/Maki/reference/api/). |
-| `/api/v1/opds/{token}` | OPDS feed for reading apps. Token from **Settings → Reading → OPDS catalogue**. |
+| `/api/v1/opds/{token}` | OPDS feed for reading apps. Token from **Settings → Reading → Reading apps (OPDS)**. |
 | `/komga` | Komga-compatible API. Komga-only apps use `http://host:8990/komga` as their address. |
 | `/signalr/events` | Live-update connection for the web app. |
 | `/initialize.json` | Startup info for the web app. The health check requests it. |

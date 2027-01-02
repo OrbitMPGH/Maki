@@ -2,8 +2,8 @@
 
 The interface ships in English, German, French, Spanish, Brazilian Portuguese, Polish, Russian,
 Turkish, Japanese, Simplified Chinese, and Korean. Set yours under
-**Settings → Preferences → Language**, or leave it on Automatic to follow the browser. The choice
-is stored per account and follows you across devices. It is separate from **Title language**,
+**Settings → Preferences → Interface language**, or leave it on Automatic to follow the browser. The choice
+is stored per account and follows you across devices. It is separate from **Series titles**,
 which controls how series titles are displayed.
 
 English is the source language. **Everything else is machine-translated and marked as needing

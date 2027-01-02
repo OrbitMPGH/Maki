@@ -27,8 +27,8 @@ function Quarter({ point }: { point: TasteDriftPoint }) {
   return (
     <Panel className="taste-quarter">
       <div className="taste-quarter-head">
-        <span className="taste-quarter-name tnum">{point.bucket}</span>
-        <Text span size="sm" c="var(--ink-3)" className="tnum">
+        <span className="taste-quarter-name">{point.bucket}</span>
+        <Text span size="sm" c="var(--ink-3)">
           {count}
         </Text>
       </div>
@@ -79,7 +79,7 @@ export function TasteDrift({ drift }: { drift: TasteDriftPoint[] }) {
           <Fragment key={point.bucket}>
             {previous && (
               <div className="taste-quarter-link" aria-hidden>
-                <span className="taste-quarter-same tnum">{same}</span>
+                <span className="taste-quarter-same">{same}</span>
                 <span>
                   <Trans>the same</Trans>
                 </span>
@@ -108,7 +108,7 @@ export function TasteDrift({ drift }: { drift: TasteDriftPoint[] }) {
             <span className="taste-quarter-line" />
           </div>
           <div className="taste-quarter-item taste-quarter-next" aria-hidden>
-            <span className="taste-quarter-name tnum">{upcoming}</span>
+            <span className="taste-quarter-name">{upcoming}</span>
             <Text size="sm" c="var(--ink-3)">
               <Trans>Fills in as you read.</Trans>
             </Text>

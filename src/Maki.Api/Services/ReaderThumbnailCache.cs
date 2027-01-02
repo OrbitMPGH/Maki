@@ -6,7 +6,7 @@ namespace Maki.Api.Services;
 
 /// <summary>
 /// The disk cache of page thumbnails, one 200px JPEG per page under
-/// <c>{ReaderCacheDir}/{ChapterFileId}/{ArchiveVersion}-{index}.jpg</c>, shared by the native
+/// <c>{ReaderCacheDir}/{ChapterFileId}/{ArchiveVersion}{order}-{index}.jpg</c> (<see cref="ReaderPageOrder"/>), shared by the native
 /// reader's strip, the OPDS chapter thumbnail and Komga's page and book thumbnails so they serve the
 /// same file and none renders what another already has. Concurrent requests for one uncached page
 /// share one render (<see cref="ReaderPageCache.SingleFlightAsync"/>).
@@ -45,9 +45,9 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
         var absoluteIndex = slice.StartPage + page;
         var dir = Path.Combine(paths.ReaderCacheDir, slice.ChapterFileId.ToString());
         var ext = webp ? "webp" : "jpg";
-        var cached = Path.Combine(dir, $"{slice.ArchiveVersion}-{absoluteIndex}.{ext}");
+        var cached = Path.Combine(dir, $"{slice.ArchiveVersion}{ReaderPageOrder.Tag(slice.Pages)}-{absoluteIndex}.{ext}");
 
-        if (File.Exists(cached))
+        if (ReaderPageCache.Hit(cached))
         {
             return cached;
         }

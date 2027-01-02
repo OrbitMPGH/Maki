@@ -39,6 +39,7 @@ export type InboxEventType =
   | 'newRelatedWork'
   | 'upscalingGpuFound'
   | 'discoverWeekly'
+  | 'rewindReady'
 
 export type InboxLevel = 'info' | 'warning' | 'error'
 
@@ -63,6 +64,17 @@ export interface InboxItem {
   badge?: { icon: string; tier: number } | null
   /** How many events this row stands for: repeats of an unread series notification fold into it. */
   repeatCount?: number
+  /** The reader's own title of the series, when the row has one that still exists. */
+  seriesTitle?: string | null
+  /** The body without the series in front: "Chapter 13 is ready to read". Only with `seriesTitle`. */
+  news?: string | null
+  /** The chapter Read opens. Only while its file is there and this reader hasn't finished it. */
+  readChapterId?: number | null
+  /** What small news is folded by (`lib/inboxFeed`). */
+  kind?: string | null
+  /** What a status change went from and to: ongoing, completed, hiatus or cancelled. */
+  from?: string | null
+  to?: string | null
 }
 
 export interface InboxPage {
@@ -85,10 +97,10 @@ export interface InboxPrefs {
 /**
  * What arrives over SignalR: the row, plus the recipient's new unread count.
  * <p>
- * No `coverUrl`, the push only drives the badge and the toast, neither of which shows one, and the
- * feed is refetched anyway. Resolving a poster on the raise path would mean a query per recipient.
+ * The cover, the series' title, the news and the chapter are only there when one load answered them for
+ * every recipient. Without them the toast says the title and the body.
  */
-export interface InboxPush extends Omit<InboxItem, 'read' | 'coverUrl'> {
+export interface InboxPush extends Omit<InboxItem, 'read' | 'kind' | 'from' | 'to'> {
   unread: number
   /** Names the stack a series notification folds into; null for one that never stacks. */
   stack?: string | null
@@ -136,7 +148,7 @@ export const INBOX_CATEGORIES: {
       'volumeUpgraded',
     ],
   },
-  { id: 'progress', label: msg`Progress`, types: ['achievementUnlocked', 'levelUp'] },
+  { id: 'progress', label: msg`Progress`, types: ['achievementUnlocked', 'levelUp', 'rewindReady'] },
   {
     id: 'requests',
     label: msg`Requests`,
@@ -195,6 +207,7 @@ export const INBOX_TYPE_LABELS: Record<InboxEventType, MessageDescriptor> = {
   newRelatedWork: msg`New sequels and spin-offs`,
   upscalingGpuFound: msg`Intel GPU found for upscaling`,
   discoverWeekly: msg`Discover Weekly is ready`,
+  rewindReady: msg`A Rewind is ready`,
 }
 
 /**
@@ -210,6 +223,7 @@ export const INBOX_TYPE_DESCRIPTIONS: Partial<Record<InboxEventType, MessageDesc
   chapterDelisted: msg`Every source that listed them has stopped, which can mean a source filed them here by mistake.`,
   upscalingGpuFound: msg`Once for each Intel GPU that server upscaling's setup did not use.`,
   discoverWeekly: msg`Once a week, when new picks arrive. Never names the titles.`,
+  rewindReady: msg`On the first of the month, when you read enough in the last one. In January also for the year.`,
 }
 
 /** Only ever admin-visible, so the settings card hides these for everyone else. */
@@ -521,6 +535,23 @@ export function useDismissInbox() {
   })
 }
 
+/** Undo for `useDismissInbox`. The server keeps a dismissed notification for a day. */
+export function useRestoreInbox() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => apiPost<void>(`/inbox/${id}/restore`),
+    onMutate: () => {
+      activeInboxMutations++
+    },
+    // The Undo shows its own failure.
+    meta: { silent: true },
+    onSettled: () => {
+      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
+      if (activeInboxMutations === 0) invalidateInbox(queryClient)
+    },
+  })
+}
+
 export function useClearInbox() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -543,13 +574,15 @@ export function useInboxPrefs() {
   return useQuery(inboxPrefsQuery)
 }
 
-export function useSaveInboxPrefs() {
+export function useSaveInboxPrefs({ silent = false }: { silent?: boolean } = {}) {
   return useSaveSettingsRecord<InboxPrefs>(['inbox', 'prefs'], '/inbox/prefs', undefined, {
     optimistic: true,
     merge: (current, patch) => ({ ...current, ...patch, types: { ...current.types, ...patch.types } }),
+    meta: { silent },
   })
 }
 
-function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
+/** Everything the inbox's rows are drawn from; its settings are not. */
+export function invalidateInbox(queryClient: ReturnType<typeof useQueryClient>) {
   invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread']])
 }

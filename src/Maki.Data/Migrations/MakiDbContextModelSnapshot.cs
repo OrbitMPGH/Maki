@@ -334,6 +334,9 @@ namespace Maki.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ChapterMarks")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CheckedWith")
                         .HasColumnType("TEXT");
 
@@ -1030,6 +1033,15 @@ namespace Maki.Data.Migrations
 
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("HiddenFor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HiddenStatus")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("HiddenUntil")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Message")
                         .IsRequired()
@@ -2622,6 +2634,9 @@ namespace Maki.Data.Migrations
                     b.Property<int>("Incognito")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("KavitaSentJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("KitsuId")
                         .HasColumnType("INTEGER");
 
@@ -2852,6 +2867,9 @@ namespace Maki.Data.Migrations
                     b.Property<int?>("ResolvedByUserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ReturnsAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("SeriesId")
                         .HasColumnType("INTEGER");
 
@@ -2881,6 +2899,27 @@ namespace Maki.Data.Migrations
                     b.HasIndex("UserId", "Created");
 
                     b.ToTable("SeriesRequests");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SeriesRequestPerson", b =>
+                {
+                    b.Property<int>("RequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Created")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("RequestId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SeriesRequestPeople", (string)null);
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.SeriesScrobbleState", b =>
@@ -3760,25 +3799,6 @@ namespace Maki.Data.Migrations
                     b.ToTable("UserNotifications");
                 });
 
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkLearning", b =>
-                {
-                    b.Property<int>("SeriesId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Files")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("TriedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("SeriesId");
-
-                    b.ToTable("WatermarkLearnings");
-                });
-
             modelBuilder.Entity("Maki.Core.Entities.WatermarkScan", b =>
                 {
                     b.Property<int>("ChapterFileId")
@@ -3790,6 +3810,9 @@ namespace Maki.Data.Migrations
                     b.Property<string>("Hits")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Inks")
+                        .HasColumnType("BLOB");
 
                     b.Property<DateTime>("ScannedAtUtc")
                         .HasColumnType("TEXT");
@@ -3805,38 +3828,6 @@ namespace Maki.Data.Migrations
                     b.HasIndex("SeriesId");
 
                     b.ToTable("WatermarkScans");
-                });
-
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkStamp", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("LearnedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("PageWidth")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Pages")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("SeriesId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<byte[]>("Template")
-                        .IsRequired()
-                        .HasColumnType("BLOB");
-
-                    b.Property<int>("Version")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SeriesId");
-
-                    b.ToTable("WatermarkStamps");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.WeeklyIssue", b =>
@@ -4225,6 +4216,9 @@ namespace Maki.Data.Migrations
 
                     b.Property<int?>("ReadingProfileId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("RereadStartedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("SeriesId")
                         .HasColumnType("INTEGER");
@@ -4902,6 +4896,21 @@ namespace Maki.Data.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.SeriesRequestPerson", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.SeriesRequest", null)
+                        .WithMany("People")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Maki.Data.Identity.MakiUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.SeriesScrobbleState", b =>
                 {
                     b.HasOne("Maki.Core.Entities.Series", null)
@@ -5099,15 +5108,6 @@ namespace Maki.Data.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkLearning", b =>
-                {
-                    b.HasOne("Maki.Core.Entities.Series", null)
-                        .WithOne()
-                        .HasForeignKey("Maki.Core.Entities.WatermarkLearning", "SeriesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Maki.Core.Entities.WatermarkScan", b =>
                 {
                     b.HasOne("Maki.Core.Entities.ChapterFile", null)
@@ -5116,15 +5116,6 @@ namespace Maki.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Maki.Core.Entities.Series", null)
-                        .WithMany()
-                        .HasForeignKey("SeriesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Maki.Core.Entities.WatermarkStamp", b =>
-                {
                     b.HasOne("Maki.Core.Entities.Series", null)
                         .WithMany()
                         .HasForeignKey("SeriesId")
@@ -5268,6 +5259,11 @@ namespace Maki.Data.Migrations
                     b.Navigation("Chapters");
 
                     b.Navigation("SourceMappings");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SeriesRequest", b =>
+                {
+                    b.Navigation("People");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.SourceMapping", b =>

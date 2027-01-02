@@ -92,8 +92,9 @@ public sealed class MihonImportServiceTests : IDisposable
     }
 
     private static MihonResolveItem Row(
-        int index, string title = "Unknown", string? mangaBaka = null, int? aniList = null, int? mal = null, int? kitsu = null) =>
-        new(index, title, null, aniList, mal, kitsu, mangaBaka);
+        int index, string title = "Unknown", string? mangaBaka = null, int? aniList = null, int? mal = null, int? kitsu = null,
+        string? mangaUpdates = null) =>
+        new(index, title, null, aniList, mal, kitsu, mangaBaka, mangaUpdates);
 
     private MihonImportRequest Request(params MihonImportItem[] items) =>
         new("run-1", _rootId, Monitored: true, MonitorNewItems: null, ApplyTags: true, ApplyReadState: true, [.. items]);
@@ -118,12 +119,13 @@ public sealed class MihonImportServiceTests : IDisposable
     // Resolve
 
     [Fact]
-    public async Task Resolve_prefers_the_MangaBaka_id_then_AniList_then_MAL_then_Kitsu()
+    public async Task Resolve_prefers_the_MangaBaka_id_then_AniList_then_MAL_then_Kitsu_then_MangaUpdates()
     {
         _store.AniList[5001] = 201;
         _store.Mal[6001] = 202;
         _store.Mal[6002] = 203;
         _store.Kitsu[7001] = 204;
+        _store.MangaUpdates["pb8uwds"] = 205;
         var (service, _) = Build(SeedUser());
 
         var results = await service.ResolveAsync(
@@ -131,11 +133,12 @@ public sealed class MihonImportServiceTests : IDisposable
             Row(0, mangaBaka: "101", aniList: 5001),
             Row(1, aniList: 5001, mal: 6001),
             Row(2, aniList: 9999, mal: 6002, kitsu: 7001),
-            Row(3, kitsu: 7001),
+            Row(3, kitsu: 7001, mangaUpdates: "pb8uwds"),
+            Row(4, kitsu: 9999, mangaUpdates: "pb8uwds"),
         ], default);
 
-        Assert.Equal(["101", "201", "203", "204"], results.Select(r => r.Match!.ProviderId));
-        Assert.Equal(["mangabaka", "anilist", "mal", "kitsu"], results.Select(r => r.MatchedBy));
+        Assert.Equal(["101", "201", "203", "204", "205"], results.Select(r => r.Match!.ProviderId));
+        Assert.Equal(["mangabaka", "anilist", "mal", "kitsu", "mangaupdates"], results.Select(r => r.MatchedBy));
         Assert.All(results, r => Assert.Equal("matched", r.Status));
         Assert.All(results, r => Assert.Empty(r.Candidates));
     }
@@ -601,6 +604,28 @@ public sealed class MihonImportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_number_that_starts_over_in_every_volume_is_not_marked_in_all_of_them()
+    {
+        var existing = SeedSeries(101, _rootId);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.AddRange(
+                new Chapter { SeriesId = existing, Number = 1, Volume = 1, Language = "en" },
+                new Chapter { SeriesId = existing, Number = 1, Volume = 2, Language = "en" },
+                new Chapter { SeriesId = existing, Number = 2, Volume = 1, Language = "en" });
+            db.SaveChanges();
+        }
+
+        var (service, _) = Build(SeedUser());
+        await service.ImportAsync(Request(Item("101", read: [1m, 2m])), default);
+
+        using var check = _db.NewContext();
+        var marked = Assert.Single(check.ChapterProgress.IgnoreQueryFilters()).ChapterId;
+        Assert.Equal(2m, check.Chapters.Single(c => c.Id == marked).Number);
+        Assert.Equal("[1]", Assert.Single(check.PendingReadImports.IgnoreQueryFilters()).NumbersJson);
+    }
+
+    [Fact]
     public async Task A_one_shot_series_gets_no_silent_mark_or_pending_row()
     {
         var existing = SeedSeries(101, _rootId);
@@ -631,6 +656,7 @@ public sealed class MihonImportServiceTests : IDisposable
         public Dictionary<long, long> AniList { get; } = [];
         public Dictionary<long, long> Mal { get; } = [];
         public Dictionary<long, long> Kitsu { get; } = [];
+        public Dictionary<string, long> MangaUpdates { get; } = [];
         public Dictionary<string, string> Merged { get; } = [];
         public HashSet<string> Novels { get; } = [];
         public Dictionary<string, string[]> AltTitles { get; } = [];
@@ -650,6 +676,11 @@ public sealed class MihonImportServiceTests : IDisposable
             return Task.FromResult<IReadOnlyDictionary<long, long>>(
                 externalIds.Where(map.ContainsKey).ToDictionary(id => id, id => map[id]));
         }
+
+        public override Task<IReadOnlyDictionary<string, long>> GetIdsByMangaUpdatesIdsAsync(
+            IReadOnlyCollection<string> slugs, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, long>>(
+                slugs.Where(MangaUpdates.ContainsKey).Distinct().ToDictionary(s => s, s => MangaUpdates[s]));
 
         public override Task<SeriesMetadata?> GetAsync(string providerId, CancellationToken ct = default)
         {

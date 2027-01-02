@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Anchor, Button, Modal, Skeleton, Stack, Text } from '@mantine/core'
+import { Fragment, useState } from 'react'
+import { Anchor, Button, Skeleton, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
@@ -8,40 +8,34 @@ import { useRenameSeries, useSeriesRenamePreview } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { errorText } from '../api/errorText'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Modal } from './ui/Modal'
 import { Callout } from './ui/Callout'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
+import { renameDiff } from '../lib/renameDiff'
 
 const NAMING_SETTINGS = '/settings?tab=library&s=naming'
-
-/** Splits `to` around the part that differs from `from`, by common prefix and suffix. */
-function changedPart(from: string, to: string): [string, string, string] {
-  const a = Array.from(from)
-  const b = Array.from(to)
-  let start = 0
-  while (start < a.length && start < b.length && a[start] === b[start]) start++
-  let end = 0
-  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
-  return [b.slice(0, start).join(''), b.slice(start, b.length - end).join(''), b.slice(b.length - end).join('')]
-}
 
 /** Up to this many characters, the marked change never breaks across lines. */
 const SHORT_CHANGE = 16
 
 function RenameRow({ from, to }: { from: string; to: string }) {
-  const [head, change, tail] = changedPart(from, to)
   return (
     <div className="rename-row">
       <span className="rename-from">{from}</span>
       <span className="rename-to">
-        {head}
-        {change && (
-          <mark className="rename-change" data-short={change.length <= SHORT_CHANGE || undefined}>
-            {change}
-          </mark>
-        )}
-        {tail}
+        {renameDiff(from, to).map(({ head, change, tail }, i) => (
+          <Fragment key={i}>
+            {head}
+            {change && (
+              <mark className="rename-change" data-short={change.length <= SHORT_CHANGE || undefined}>
+                {change}
+              </mark>
+            )}
+            {tail}
+          </Fragment>
+        ))}
       </span>
     </div>
   )

@@ -23,7 +23,7 @@ const check = (path: string): RootFolderPathCheck => ({
 const meta = {
   component: RootFolderPathModal,
   tags: ['ai-generated'],
-  args: { folder, onClose: fn() },
+  args: { folder, onClose: fn(), onRemove: fn() },
   parameters: {
     msw: settingsMsw(
       http.post(api('/rootfolder/:id/path/check'), async ({ request }) => {
@@ -38,7 +38,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const modalOf = async (canvasElement: HTMLElement) =>
-  within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Change root folder path' }))
+  within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Edit root folder' }))
 
 /** Save is held until a check has run, and the footer says so. */
 export const NotCheckedYet: Story = {

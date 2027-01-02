@@ -1,7 +1,9 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { TagsInput, Title } from '@mantine/core'
+import { TagsInput } from '@mantine/core'
 import { errorText } from '../api/errorText'
 import { Note } from './ui/Note'
+import { PanelTitle } from './ui/PanelTitle'
+import { useAuth } from '../auth/AuthProvider'
 import { useCreateTag, useSetSeriesTags, useTags } from '../api/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 
@@ -12,6 +14,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
  */
 export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagIds: number[] }) {
   const { t } = useLingui()
+  const canEdit = useAuth().can('ManageTags')
   const { data: tags } = useTags()
   const createTag = useCreateTag({ silent: true })
   const setSeriesTags = useSetSeriesTags()
@@ -47,9 +50,9 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
     // labels are what tells them apart. The dot keeps carrying the colour the user picked.
     return (
       <div>
-        <Title order={4} fz="var(--type-body)" mb={10}>
+        <PanelTitle>
           <Trans>Your tags</Trans>
-        </Title>
+        </PanelTitle>
         <div className="tag-chips">
           {assigned.map((tag) => (
             <span
@@ -61,9 +64,11 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
               <span>{tag.label}</span>
             </span>
           ))}
-          <button type="button" className="tag-more" onClick={() => setEditing(true)}>
-            {assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}
-          </button>
+          {canEdit && (
+            <button type="button" className="tag-more" onClick={() => setEditing(true)}>
+              {assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}
+            </button>
+          )}
         </div>
         {failure && (
           <Note tone="danger" role="alert" mt>

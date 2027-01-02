@@ -37,6 +37,37 @@ public sealed class CustomRailServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_read_sort_does_not_take_a_chapter_marked_unread_for_reading()
+    {
+        var alice = _db.SeedUser("alice");
+        var read = _db.SeedSeries("Read");
+        var cleared = _db.SeedSeries("Cleared");
+        using (var db = _db.NewContext())
+        {
+            var now = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+            var chapters = new[] { new Chapter { SeriesId = read, Number = 1 }, new Chapter { SeriesId = cleared, Number = 1 } };
+            db.Chapters.AddRange(chapters);
+            db.SaveChanges();
+            db.ChapterProgress.AddRange(
+                new ChapterProgress
+                {
+                    UserId = alice, SeriesId = read, ChapterId = chapters[0].Id, Completed = true, StartedAt = now, UpdatedAt = now,
+                },
+                new ChapterProgress
+                {
+                    UserId = alice, SeriesId = cleared, ChapterId = chapters[1].Id, StartedAt = now, UpdatedAt = now.AddDays(1),
+                    UnreadAt = now.AddDays(1),
+                });
+            db.SaveChanges();
+        }
+
+        var rail = await Service(alice).ItemsAsync(
+            new CustomRailSpec(Source: CustomRailSources.Library, Sort: CustomRailSorts.Read), 10, CancellationToken.None);
+
+        Assert.Equal(read, rail.SeriesIds[0]);
+    }
+
+    [Fact]
     public async Task Excluding_interacted_titles_also_drops_owned_liked_and_disliked_ones()
     {
         var alice = _db.SeedUser("alice");

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
-import { discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
+import { discoverPage, feedbackMutation, resetTabState } from '../../../.storybook/mocks/discover'
 import {
   changedEntry,
   hiatusEntry,
@@ -38,7 +38,7 @@ export const Filled: Story = {
     await expect(await canvas.findByText('+12 chapters')).toBeVisible()
     await expect(await canvas.findByText('Wait for the ending before starting.')).toBeVisible()
     await expect(await canvas.findByText('Saved 2 months ago from Trending now')).toBeVisible()
-    await expect(await canvas.findByText(/^Saved .* from Currently popular$/)).toBeVisible()
+    await expect(await canvas.findByText(/^Saved .* from Popular and not on your shelf$/)).toBeVisible()
     await expect(await canvas.findByText('2 titles have waited more than six months.')).toBeVisible()
     await expect((await canvas.findAllByText(removedEntry.title)).length).toBeGreaterThan(0)
     await expect(await canvas.findByRole('button', { name: `Remove ${removedEntry.title} from your shortlist` })).toBeVisible()
@@ -105,6 +105,29 @@ export const RemoveWithUndo: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: `Remove ${changedEntry.title} from your shortlist` }))
     await waitFor(() => expect(canvas.queryByText(changedEntry.title)).toBeNull())
     const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
+    await expect(await canvas.findByText(changedEntry.title)).toBeVisible()
+  },
+}
+
+export const NotForMeWithUndo: Story = {
+  parameters: {
+    msw: discoverPage(
+      http.put(api('/recommendations/feedback/:id'), async ({ params, request }) => {
+        const { action } = (await request.json()) as { action: string }
+        const id = Number(params.id)
+        const entry = filled.snapshot().find((e) => e.mangaBakaId === id)
+        await fetch(new URL(`shortlist/${id}`, request.url.replace(/recommendations.*$/, '')), { method: 'DELETE' })
+        return HttpResponse.json({ ...feedbackMutation(id, action), shortlistRemoved: true, shortlistEntries: [entry] })
+      }),
+      ...filled.handlers,
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: `More actions for ${changedEntry.title}` }))
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Not for me' }))
+    await waitFor(() => expect(canvas.queryByText(changedEntry.title)).toBeNull())
     await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
     await expect(await canvas.findByText(changedEntry.title)).toBeVisible()
   },

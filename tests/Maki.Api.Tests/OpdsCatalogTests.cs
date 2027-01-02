@@ -55,6 +55,22 @@ public sealed class OpdsCatalogTests : IDisposable
     // ---- feed shape ----
 
     [Fact]
+    public async Task AnUpgradedFileMovesTheEntrysUpdatedDate()
+    {
+        var added = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var (seriesId, _) = SeedSeriesWithChapters("Berserk", "one.cbz", ["1.jpg"], [1m], addedAt: added);
+        using (var db = _db.NewContext())
+        {
+            db.ChapterFiles.Single().ReplacedAtUtc = added.AddDays(3);
+            db.SaveChanges();
+        }
+
+        var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
+
+        Assert.Equal(added.AddDays(3), Assert.Single(feed!.Entries).Updated);
+    }
+
+    [Fact]
     public void RootIsANavigationFeedWithASearchDescriptionLink()
     {
         var xml = XDocument.Parse(OpdsXml.Render(Catalog().Root(Ctx)));
@@ -103,7 +119,8 @@ public sealed class OpdsCatalogTests : IDisposable
         var entry = Assert.Single(feed!.Entries);
 
         Assert.Equal(OpdsFeedKind.Acquisition, feed.Kind);
-        Assert.Equal("Ch.5", entry.Title);
+        // KOReader names the file it saves after the entry, so the series has to be in it here too.
+        Assert.Equal("Streamed - Ch.5", entry.Title);
         Assert.Equal(3, entry.Stream!.Count);
         // Zero-based and left verbatim for the client to substitute.
         Assert.EndsWith("/page/{pageNumber}", entry.Stream.HrefTemplate);
@@ -112,12 +129,12 @@ public sealed class OpdsCatalogTests : IDisposable
         var acquisition = entry.Links!.First(l => l.Rel == OpdsXml.AcquisitionRel);
         Assert.Equal(OpdsXml.ComicBookType, acquisition.Type);
         Assert.EndsWith("/file", acquisition.Href);
-        // Readers that only recognise the open-access relation still need a download link.
-        Assert.Contains(entry.Links!, l => l.Rel == OpdsXml.OpenAccessRel);
+        // One link for one file: KOReader draws a button for each.
+        Assert.Single(entry.Links!, l => l.Rel.Contains("acquisition"));
     }
 
     [Fact]
-    public async Task ChapterEntryPointsBothImageLinksAtItsOwnThumbnail()
+    public async Task ChapterEntryPointsItsImageLinksAtItsOwnFirstPage()
     {
         // Reading apps draw a chapter grid from the entry's image links. The series cover there
         // made every chapter look the same, and page/0 would record a read on every grid draw.
@@ -127,8 +144,8 @@ public sealed class OpdsCatalogTests : IDisposable
         var entry = Assert.Single(feed!.Entries);
 
         var image = entry.Links!.Single(l => l.Rel == OpdsXml.ImageRel).Href;
-        Assert.StartsWith($"{Ctx.Base}/chapter/{chapters[0]}/thumbnail?v=", image);
-        Assert.Equal(image, entry.Links!.Single(l => l.Rel == OpdsXml.ThumbnailRel).Href);
+        Assert.StartsWith($"{Ctx.Base}/chapter/{chapters[0]}/cover?v=", image);
+        Assert.StartsWith($"{Ctx.Base}/chapter/{chapters[0]}/thumbnail?v=", entry.Links!.Single(l => l.Rel == OpdsXml.ThumbnailRel).Href);
         Assert.DoesNotContain(entry.Links!, l => l.Href.Contains("/page/0", StringComparison.Ordinal));
     }
 
@@ -218,9 +235,9 @@ public sealed class OpdsCatalogTests : IDisposable
         var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
         var counts = feed!.Entries.ToDictionary(e => e.Title, e => e.Stream!.Count);
 
-        Assert.Equal(2, counts["Ch.1"]);
-        Assert.Equal(1, counts["Ch.2"]);
-        Assert.Equal(3, counts["Ch.3"]);
+        Assert.Equal(2, counts["Volume - Ch.1"]);
+        Assert.Equal(1, counts["Volume - Ch.2"]);
+        Assert.Equal(3, counts["Volume - Ch.3"]);
         Assert.Equal(3, chapters.Count);
     }
 
@@ -242,7 +259,7 @@ public sealed class OpdsCatalogTests : IDisposable
 
         var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
 
-        Assert.Equal(["Ch.1", "Ch.2", "One-shot"], feed!.Entries.Select(e => e.Title));
+        Assert.Equal(["Order - Ch.1", "Order - Ch.2", "Order - One-shot"], feed!.Entries.Select(e => e.Title));
     }
 
     [Fact]
@@ -302,15 +319,58 @@ public sealed class OpdsCatalogTests : IDisposable
     public async Task TheSameChapterInTwoLanguagesIsLabelledWithEach()
     {
         // Chapter identity is (Number, Language), and ChapterLabel renders only the number — two
-        // entries both called "Ch.1" would be indistinguishable in a reader.
+        // entries both called "Bilingual - Ch.1" would be indistinguishable in a reader.
         var seriesId = SeedMultiLanguage("Bilingual", "bi.cbz", ["001.jpg"], [(1m, "en"), (1m, "es"), (2m, "en")]);
 
         var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
 
-        Assert.Contains("Ch.1 [en]", feed!.Entries.Select(e => e.Title));
-        Assert.Contains("Ch.1 [es]", feed.Entries.Select(e => e.Title));
+        Assert.Contains("Bilingual - Ch.1 [en]", feed!.Entries.Select(e => e.Title));
+        Assert.Contains("Bilingual - Ch.1 [es]", feed.Entries.Select(e => e.Title));
         // Chapter 2 exists in one language only, so it stays clean.
-        Assert.Contains("Ch.2", feed.Entries.Select(e => e.Title));
+        Assert.Contains("Bilingual - Ch.2", feed.Entries.Select(e => e.Title));
+    }
+
+    [Fact]
+    public async Task ASeriesInTwoLanguagesListsOneAfterTheOtherAndTheOneBeingReadFirst()
+    {
+        // Meguru goes to the next entry after the last page, which was the same chapter in the other language.
+        var seriesId = SeedMultiLanguage("Ordered", "or.cbz", ["001.jpg"], [(1m, "en"), (1m, "es"), (2m, "en"), (2m, "es"), (3m, "en")]);
+        async Task<string[]> Labels() => (await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None))!
+            .Entries.Select(e => e.Title.Replace("Ordered - ", "")).ToArray();
+
+        Assert.Equal(["Ch.1 [en]", "Ch.2 [en]", "Ch.3", "Ch.1 [es]", "Ch.2 [es]"], await Labels());
+
+        await using (var db = _db.NewContext())
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = db.Chapters.Single(c => c.Language == "es" && c.Number == 1).Id,
+                PageCount = 1, Completed = true, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(["Ch.1 [es]", "Ch.2 [es]", "Ch.1 [en]", "Ch.2 [en]", "Ch.3"], await Labels());
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    // Half read here and finished in Kavita: nothing was written after it.
+    [InlineData(0, 3)]
+    public async Task AChapterReadAgainReportsThePageItIsOn(int minutesAfter, int page)
+    {
+        var (seriesId, chapters) = SeedSeriesWithChapters("Again", "ag.cbz", ["001.jpg", "002.jpg", "003.jpg"], [1m]);
+        await using (var db = _db.NewContext())
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = chapters[0], PageIndex = 1, PageCount = 3,
+                Completed = true, StartedAt = DateTime.UtcNow, CompletedAt = DateTime.UtcNow.Date, UpdatedAt = DateTime.UtcNow.Date.AddMinutes(minutesAfter)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(page, Assert.Single((await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None))!.Entries).Stream!.LastRead);
     }
 
     [Fact]
@@ -507,6 +567,30 @@ public sealed class OpdsCatalogTests : IDisposable
 
         // Mixed-series shelves prefix the series title — one bare "Ch.2" among many is useless.
         Assert.Equal("Deck - Ch.2", Assert.Single(feed.Entries).Title);
+    }
+
+    [Fact]
+    public async Task OnDeckIgnoresChaptersMarkedUnreadOrWatched()
+    {
+        var (unread, unreadChapters) = SeedSeriesWithChapters("Unread", "u.cbz", ["001.jpg"], [1m, 2m]);
+        var (watched, watchedChapters) = SeedSeriesWithChapters("Watched", "w.cbz", ["001.jpg"], [1m, 2m]);
+        await using (var db = _db.NewContext())
+        {
+            var now = DateTime.UtcNow;
+            db.ChapterProgress.AddRange(
+                new ChapterProgress
+                {
+                    UserId = 1, SeriesId = unread, ChapterId = unreadChapters[0], StartedAt = now, UpdatedAt = now, UnreadAt = now,
+                },
+                new ChapterProgress
+                {
+                    UserId = 1, SeriesId = watched, ChapterId = watchedChapters[0], StartedAt = now, UpdatedAt = now,
+                    Completed = true, Watched = true,
+                });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Empty((await Catalog().OnDeckFeedAsync(Ctx, CancellationToken.None)).Entries);
     }
 
     [Fact]

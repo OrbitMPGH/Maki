@@ -1,14 +1,17 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using Maki.Api.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using NetVips;
 
 namespace Maki.Api.Services;
@@ -37,7 +40,8 @@ public sealed record PageConversionPreview(
 /// <see cref="PageConversion.Convert"/> call as the library pass, so what the wizard shows is what
 /// the pass would write.
 /// </summary>
-public partial class PageConversionPreviewService(MakiDbContext db, AppPaths paths, ILogger<PageConversionPreviewService> logger)
+public partial class PageConversionPreviewService(
+    MakiDbContext db, AppPaths paths, ILogger<PageConversionPreviewService> logger, IMemoryCache? cache = null)
 {
     /// <summary>Archives one samples call may open.</summary>
     private const int MaxProbes = 24;
@@ -50,18 +54,109 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
 
     private const int MinSampleHeight = 600;
 
+    /// <summary>Bytes per pixel below which a page is nearly blank: a caption on white takes about 0.07, a drawn page over 0.1.</summary>
+    private const double MinSampleDetail = 0.08;
+
+    private const int MaxQualifyCacheEntries = 256;
+
+    private static readonly TimeSpan SamplesCacheTtl = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeSpan QualifyCacheSlidingTtl = TimeSpan.FromMinutes(30);
+
     private static readonly PageConversionSettings SampleSettings =
         new(PageConversionFormat.Webp, PageConversionStop.High, false);
+
+    private static readonly string NotSmaller = PageSkip.NotSmaller.ToString().ToLowerInvariant();
 
     private static readonly string[] ColourTypes = [SeriesTypes.Manhwa, SeriesTypes.Manhua];
 
     private static readonly ConcurrentDictionary<string, Lazy<Task<bool>>> InFlight = new(StringComparer.Ordinal);
 
+    private static readonly ConditionalWeakTable<IMemoryCache, SemaphoreSlim> SamplesGates = new();
+
+    private static long _samplesVersion;
+
+    /// <summary>Bumps the samples cache version after conversion, undo, or file deletion.</summary>
+    public static void InvalidateSamples() => Interlocked.Increment(ref _samplesVersion);
+
+    internal Action? OnQualifyMiss { get; init; }
+
     private sealed record Candidate(int Id, int SeriesId, string RelativePath, long Size, QualityTier Tier, string Root, string SeriesTitle);
 
-    private sealed record Probe(int Page, int PageCount);
+    private sealed record Probe(
+        int Page, int PageCount, string? FullPath = null, long Length = 0, long LastWriteUtcTicks = 0,
+        string? PreviewPrefix = null, string? PreviewKey = null);
 
     private enum PageKind { Any, Colour, Grey }
+
+    private readonly record struct LibraryFingerprint(int Count, int MaxId, long TotalBytes, long Version);
+
+    private readonly record struct QualifyKey(int FileId, long Length, long LastWriteUtcTicks, PageKind Kind);
+
+    private readonly record struct QualifyEntry(bool Qualified, int Page, int PageCount);
+
+    private sealed record CachedSampleEntry(
+        PageConversionSample Sample, string FullPath, long Length, long LastWriteUtcTicks,
+        string PreviewPrefix, string PreviewKey);
+
+    private sealed record CachedSamples(
+        LibraryFingerprint Fingerprint, IReadOnlyList<CachedSampleEntry> Entries,
+        IReadOnlyList<PageConversionSample> Samples);
+
+    private sealed class QualifyCache(int capacity)
+    {
+        private readonly Lock _gate = new();
+        private readonly Dictionary<QualifyKey, LinkedListNode<(QualifyKey Key, QualifyEntry Value)>> _map = new(capacity);
+        private readonly LinkedList<(QualifyKey Key, QualifyEntry Value)> _order = new();
+
+        public bool TryGet(QualifyKey key, out QualifyEntry value)
+        {
+            lock (_gate)
+            {
+                if (_map.TryGetValue(key, out var node))
+                {
+                    if (node != _order.First)
+                    {
+                        _order.Remove(node);
+                        _order.AddFirst(node);
+                    }
+
+                    value = node.Value.Value;
+                    return true;
+                }
+            }
+
+            value = default;
+            return false;
+        }
+
+        public void Set(QualifyKey key, QualifyEntry value)
+        {
+            lock (_gate)
+            {
+                if (_map.TryGetValue(key, out var existing))
+                {
+                    existing.Value = (key, value);
+                    if (existing != _order.First)
+                    {
+                        _order.Remove(existing);
+                        _order.AddFirst(existing);
+                    }
+
+                    return;
+                }
+
+                var node = new LinkedListNode<(QualifyKey, QualifyEntry)>((key, value));
+                _order.AddFirst(node);
+                _map[key] = node;
+                while (_map.Count > capacity && _order.Last is { } oldest)
+                {
+                    _order.RemoveLast();
+                    _map.Remove(oldest.Value.Key);
+                }
+            }
+        }
+    }
 
     private sealed record Encoded(byte[]? Bytes, string Extension, string? KeptReason, bool Colour = false);
 
@@ -71,9 +166,109 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
     /// </summary>
     public async Task<IReadOnlyList<PageConversionSample>> SamplesAsync(CancellationToken ct)
     {
+        if (cache is null)
+        {
+            return (await ComputeSamplesAsync(default, ct)).Samples.Samples;
+        }
+
+        var fingerprint = await FingerprintAsync(ct);
+        if (TryGetCachedSamples(fingerprint, out var cached))
+        {
+            return cached;
+        }
+
+        var gate = SamplesGates.GetValue(cache, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (TryGetCachedSamples(fingerprint, out cached))
+            {
+                return cached;
+            }
+
+            var (computed, hadTransientFailure) = await ComputeSamplesAsync(fingerprint, ct);
+            if (!hadTransientFailure && (computed.Entries.Count > 0 || fingerprint.Count == 0))
+            {
+                cache.Set(SamplesCacheKey(), computed, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = SamplesCacheTtl
+                });
+            }
+            return computed.Samples;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<LibraryFingerprint> FingerprintAsync(CancellationToken ct)
+    {
+        var version = Volatile.Read(ref _samplesVersion);
+        var stats = await Candidates()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Count = g.Count(),
+                MaxId = g.Max(f => f.Id),
+                TotalBytes = g.Sum(f => f.Size)
+            })
+            .FirstOrDefaultAsync(ct);
+        return stats is null
+            ? new LibraryFingerprint(0, 0, 0, version)
+            : new LibraryFingerprint(stats.Count, stats.MaxId, stats.TotalBytes, version);
+    }
+
+    private (string Tag, string Dir) SamplesCacheKey() => ("pageconversion:samples", paths.ConversionPreviewDir);
+
+    private (string Tag, string Dir) QualifyCacheKey() => ("pageconversion:qualify", paths.ConversionPreviewDir);
+
+    private QualifyCache? GetQualifyCache() =>
+        cache?.GetOrCreate(QualifyCacheKey(), entry =>
+        {
+            entry.SlidingExpiration = QualifyCacheSlidingTtl;
+            return new QualifyCache(MaxQualifyCacheEntries);
+        });
+
+    private bool TryGetCachedSamples(LibraryFingerprint fingerprint, out IReadOnlyList<PageConversionSample> samples)
+    {
+        samples = [];
+        if (cache is null ||
+            !cache.TryGetValue(SamplesCacheKey(), out CachedSamples? cached) ||
+            cached is null ||
+            cached.Fingerprint != fingerprint)
+        {
+            return false;
+        }
+
+        foreach (var entry in cached.Entries)
+        {
+            var info = new FileInfo(entry.FullPath);
+            if (!info.Exists ||
+                info.Length != entry.Length ||
+                info.LastWriteTimeUtc.Ticks != entry.LastWriteUtcTicks ||
+                Find(entry.PreviewPrefix, entry.PreviewKey, original: false) is null)
+            {
+                return false;
+            }
+        }
+
+        samples = cached.Samples;
+        return true;
+    }
+
+    private sealed class ProbeRunState
+    {
+        public bool HadTransientFailure { get; set; }
+    }
+
+    private async Task<(CachedSamples Samples, bool HadTransientFailure)> ComputeSamplesAsync(
+        LibraryFingerprint fingerprint, CancellationToken ct)
+    {
         var budget = MaxProbes;
         var usedSeries = new HashSet<int>();
-        PageConversionSample? heaviest = null, colour = null, greyscale = null;
+        var probeState = new ProbeRunState();
+        CachedSampleEntry? heaviest = null, colour = null, greyscale = null;
 
         var tiers = await Candidates()
             .GroupBy(f => f.Tier)
@@ -89,9 +284,9 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
             foreach (var candidate in median)
             {
                 if (budget-- <= 0) break;
-                if (await ProbeAsync(candidate, PageKind.Any, ct) is { } probe)
+                if (await ProbeAsync(candidate, PageKind.Any, ct, probeState) is { } probe)
                 {
-                    heaviest = await SampleAsync(candidate, probe, "heaviest", ct);
+                    heaviest = ToCachedEntry(await SampleAsync(candidate, probe, "heaviest", ct), probe);
                     usedSeries.Add(candidate.SeriesId);
                     break;
                 }
@@ -110,9 +305,9 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         foreach (var candidate in colourFiles)
         {
             budget--;
-            if (await ProbeAsync(candidate, PageKind.Colour, ct) is { } probe)
+            if (await ProbeAsync(candidate, PageKind.Colour, ct, probeState) is { } probe)
             {
-                colour = await SampleAsync(candidate, probe, "colour", ct);
+                colour = ToCachedEntry(await SampleAsync(candidate, probe, "colour", ct), probe);
                 usedSeries.Add(candidate.SeriesId);
                 break;
             }
@@ -130,15 +325,21 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         foreach (var candidate in greyFiles)
         {
             if (budget-- <= 0) break;
-            if (await ProbeAsync(candidate, PageKind.Grey, ct) is { } probe)
+            if (await ProbeAsync(candidate, PageKind.Grey, ct, probeState) is { } probe)
             {
-                greyscale = await SampleAsync(candidate, probe, "greyscale", ct);
+                greyscale = ToCachedEntry(await SampleAsync(candidate, probe, "greyscale", ct), probe);
                 break;
             }
         }
 
-        return new[] { greyscale, colour, heaviest }.OfType<PageConversionSample>().ToList();
+        var entries = new[] { greyscale, colour, heaviest }.OfType<CachedSampleEntry>().ToList();
+        var samples = entries.Select(e => e.Sample).ToList();
+        return (new CachedSamples(fingerprint, entries, samples), probeState.HadTransientFailure);
     }
+
+    private static CachedSampleEntry ToCachedEntry(PageConversionSample sample, Probe probe) =>
+        new(sample, probe.FullPath ?? "", probe.Length, probe.LastWriteUtcTicks,
+            probe.PreviewPrefix ?? "", probe.PreviewKey ?? "");
 
     /// <summary>The file the admin picked, with the page the wizard would suggest. Null when it is not a readable CBZ.</summary>
     public async Task<PageConversionSample?> SampleAsync(int fileId, CancellationToken ct)
@@ -227,7 +428,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
 
             try
             {
-                using var zip = ZipFile.OpenRead(path);
+                using var zip = LegacyText.OpenZip(path);
                 var count = CbzReader.PageNames(zip).Count;
                 var shapes = ArchivePageConverter.PageShapes(zip, ct)
                     .Where(s => page is null || s.Index == page)
@@ -257,7 +458,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         byte[]? bytes;
         try
         {
-            using var zip = ZipFile.OpenRead(found.Path);
+            using var zip = LegacyText.OpenZip(found.Path);
             bytes = ReadPage(zip, CbzReader.PageNames(zip)[found.Page]);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -322,22 +523,30 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         return ids.Select(id => rows.FirstOrDefault(r => r.Id == id)).OfType<Candidate>().ToList();
     }
 
-    private static (string Prefix, string Key) KeysFor(int fileId, FileInfo info, int page, PageConversionSettings? settings)
+    private static (string Prefix, string Key) KeysFor(int fileId, FileInfo info, int page, PageConversionSettings? settings) =>
+        KeysFor(fileId, info.Length, info.LastWriteTimeUtc.Ticks, page, settings);
+
+    private static (string Prefix, string Key) KeysFor(int fileId, long length, long lastWriteUtcTicks, int page, PageConversionSettings? settings)
     {
         var prefix = string.Create(CultureInfo.InvariantCulture,
-            $"{fileId}-{info.Length}-{info.LastWriteTimeUtc.Ticks}-{page}");
+            $"{fileId}-{length}-{lastWriteUtcTicks}-{page}");
         return (prefix, $"{prefix}-{(settings is null ? "original" : settings.Name().Replace(':', '-').Replace('+', '-').Replace('/', '_'))}");
     }
 
     /// <summary>
-    /// The page the wizard would open on, or with a <paramref name="kind"/> the first of up to three
-    /// middle pages that decodes, is at least 400 by 600 and that the High stop converts. Its original
-    /// and High encode go into the preview cache, so the wizard's first preview is a hit.
+    /// The page the wizard would open on, or with a <paramref name="kind"/> the most detailed of up to three
+    /// middle pages that decodes, is at least 400 by 600 and that the High stop converts. When only a nearly
+    /// blank page converts, the most detailed page of that kind stands in for it. Its original and High
+    /// encode go into the preview cache, so the wizard's first preview is a hit.
     /// </summary>
-    private async Task<Probe?> ProbeAsync(Candidate candidate, PageKind? kind, CancellationToken ct)
+    private async Task<Probe?> ProbeAsync(Candidate candidate, PageKind? kind, CancellationToken ct, ProbeRunState? state = null)
     {
         if (LibraryPaths.Resolve(candidate.Root, candidate.RelativePath) is not { } path || !File.Exists(path))
         {
+            if (state is not null)
+            {
+                state.HadTransientFailure = true;
+            }
             return null;
         }
 
@@ -345,26 +554,63 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         {
             if (kind is not { } wanted)
             {
-                using var zip = ZipFile.OpenRead(path);
+                using var zip = LegacyText.OpenZip(path);
                 var names = CbzReader.PageNames(zip);
                 return names.Count == 0 ? null : new Probe(SuggestPage(zip, names), names.Count);
             }
 
-            return await QualifyAsync(candidate.Id, path, wanted, ct);
+            return await QualifyAsync(candidate.Id, path, wanted, ct, state);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (state is not null)
+            {
+                state.HadTransientFailure = true;
+            }
+            logger.LogDebug(ex, "Could not read {Path} for a conversion sample", path);
+            return null;
+        }
+        catch (InvalidDataException ex)
         {
             logger.LogDebug(ex, "Could not read {Path} for a conversion sample", path);
             return null;
         }
     }
 
-    private async Task<Probe?> QualifyAsync(int fileId, string path, PageKind kind, CancellationToken ct)
+    private async Task<Probe?> QualifyAsync(int fileId, string path, PageKind kind, CancellationToken ct, ProbeRunState? state = null)
     {
         var info = new FileInfo(path);
-        var candidates = new List<(int Page, string Extension, byte[] Bytes)>();
+        if (!info.Exists)
+        {
+            if (state is not null)
+            {
+                state.HadTransientFailure = true;
+            }
+            return null;
+        }
+
+        var length = info.Length;
+        var mtimeTicks = info.LastWriteTimeUtc.Ticks;
+        var qualifyKey = new QualifyKey(fileId, length, mtimeTicks, kind);
+        var qualifyCache = GetQualifyCache();
+        if (qualifyCache is not null && qualifyCache.TryGet(qualifyKey, out var cached))
+        {
+            if (!cached.Qualified)
+            {
+                return null;
+            }
+
+            var (cachedPrefix, cachedKey) = KeysFor(fileId, length, mtimeTicks, cached.Page, SampleSettings);
+            if (Find(cachedPrefix, cachedKey, original: false) is not null)
+            {
+                return new Probe(cached.Page, cached.PageCount, path, length, mtimeTicks, cachedPrefix, cachedKey);
+            }
+        }
+
+        OnQualifyMiss?.Invoke();
+        var candidates = new List<(int Page, string Extension, byte[] Bytes, double Detail)>();
         int pageCount;
-        using (var zip = ZipFile.OpenRead(path))
+        using (var zip = LegacyText.OpenZip(path))
         {
             var names = CbzReader.PageNames(zip);
             pageCount = names.Count;
@@ -374,12 +620,13 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
                     ImageCodec.TryIdentify(bytes) is { } header &&
                     header.Width >= MinSampleWidth && header.Height >= MinSampleHeight)
                 {
-                    candidates.Add((page, Path.GetExtension(names[page]), bytes));
+                    candidates.Add((page, Path.GetExtension(names[page]), bytes, bytes.Length / ((double)header.Width * header.Height)));
                 }
             }
         }
 
-        foreach (var (page, extension, bytes) in candidates)
+        (int, string, byte[], Encoded)? fullest = null;
+        foreach (var (page, extension, bytes, detail) in candidates.OrderByDescending(c => c.Detail))
         {
             var encoded = await ImageWorkGate.RunConversionAsync(
                 () => kind != PageKind.Any &&
@@ -387,16 +634,30 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
                     ? null
                     : Encode(bytes, extension, SampleSettings),
                 PageConversion.WeightOf(bytes, extension, SampleSettings), ct);
-            if (encoded?.Bytes is null)
+            if (encoded is null)
             {
                 continue;
             }
 
-            var (prefix, key) = KeysFor(fileId, info, page, SampleSettings);
-            Store(prefix, key, extension, bytes, encoded);
-            return new Probe(page, pageCount);
+            if (encoded.Bytes is null)
+            {
+                if (encoded.KeptReason == NotSmaller)
+                {
+                    fullest ??= (page, extension, bytes, encoded);
+                }
+
+                continue;
+            }
+
+            var (shown, shownExtension, shownBytes, shownEncoded) =
+                detail < MinSampleDetail && fullest is { } fuller ? fuller : (page, extension, bytes, encoded);
+            var (prefix, key) = KeysFor(fileId, length, mtimeTicks, shown, SampleSettings);
+            Store(prefix, key, shownExtension, shownBytes, shownEncoded);
+            qualifyCache?.Set(qualifyKey, new QualifyEntry(true, shown, pageCount));
+            return new Probe(shown, pageCount, path, length, mtimeTicks, prefix, key);
         }
 
+        qualifyCache?.Set(qualifyKey, new QualifyEntry(false, 0, pageCount));
         return null;
     }
 
@@ -498,7 +759,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
         string name;
         try
         {
-            using var zip = ZipFile.OpenRead(path);
+            using var zip = LegacyText.OpenZip(path);
             var names = CbzReader.PageNames(zip);
             if (page >= names.Count)
             {

@@ -79,12 +79,15 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     public async Task A_winning_copy_replaces_the_file_at_the_same_path_and_trashes_the_old_one()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
-        await _world.Archives.GetAsync(_fileId, _original.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _original.Length, 0, _path);
         var loadsBefore = _world.Archives.Loads;
         DateTime dateAdded;
         using (var db = _world.Db.NewContext())
         {
-            dateAdded = db.ChapterFiles.Single(f => f.Id == _fileId).DateAdded;
+            var before = db.ChapterFiles.Single(f => f.Id == _fileId);
+            dateAdded = before.DateAdded;
+            before.ChapterMarks = "4|1:0";
+            db.SaveChanges();
         }
 
         var itemId = QueueUpgrade();
@@ -97,7 +100,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.Equal(160, ChapterFileMeasurer.MeasureArchive(_path, 0, CancellationToken.None).MedianWidth);
         Assert.False(File.Exists(TmpPath(itemId)));
 
-        await _world.Archives.GetAsync(_fileId, _original.Length, _path);
+        await _world.Archives.GetAsync(_fileId, _original.Length, 0, _path);
         Assert.Equal(loadsBefore + 1, _world.Archives.Loads);
 
         using var check = _world.Db.NewContext();
@@ -112,6 +115,8 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.NotNull(file.UpscaleCheckedAtUtc);
         Assert.Equal(new FileInfo(_path).Length, file.Size);
         Assert.NotNull(file.ReplacedAtUtc);
+        // Picked on the old file's pages.
+        Assert.Null(file.ChapterMarks);
         Assert.Equal(dateAdded, file.DateAdded);
         Assert.Single(check.ChapterFiles);
         Assert.Equal(_fileId, check.Chapters.Single(c => c.Id == _chapterId).ChapterFileId);
@@ -121,6 +126,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.Equal(_original.Length, history.TrashBytes);
         Assert.Equal("aggregator", QualitySnapshot.Parse(history.BeforeJson)!.Tier);
         Assert.Equal(80, QualitySnapshot.Parse(history.BeforeJson)!.MedianWidth);
+        Assert.Equal("4|1:0", QualitySnapshot.Parse(history.BeforeJson)!.ChapterMarks);
         Assert.Equal("official", QualitySnapshot.Parse(history.AfterJson)!.Tier);
         Assert.Equal(itemId, history.QueueItemId);
 
@@ -134,6 +140,22 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         var raised = Assert.Single(_world.Inbox.RaisedForSeries);
         Assert.Equal(InboxEventType.ChapterUpgraded, raised.Type);
         Assert.Equal("inbox.upgrade.chapter", raised.Message.Key);
+    }
+
+    [Fact]
+    public async Task A_winning_copy_takes_over_the_old_files_permissions()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite;
+        File.SetUnixFileMode(_path, mode);
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        AssertApplied(itemId);
+        Assert.Equal(mode, File.GetUnixFileMode(_path));
+        Assert.Equal(mode, File.GetUnixFileMode(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
     }
 
     [Fact]

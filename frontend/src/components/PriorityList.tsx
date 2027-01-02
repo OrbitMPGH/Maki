@@ -103,7 +103,7 @@ export function PriorityList({
             style={{
               position: 'relative',
               transform: shift ? `translateY(${shift * rowHeight}px)` : undefined,
-              transition: 'transform var(--dur-base) var(--ease)',
+              transition: 'transform var(--dur-base) var(--ease-move)',
               pointerEvents: dragFromIndex !== null && i !== dragFromIndex ? 'none' : undefined,
             }}
           >
@@ -147,7 +147,7 @@ export function PriorityList({
                   {i + 1}
                 </Text>
                 <Group gap="xs" miw={0} style={{ rowGap: 4 }}>
-                  <Text size="sm" fw={500} truncate miw={0} maw="100%" c={disabled.includes(id) ? 'var(--ink-3)' : undefined}>
+                  <Text size="sm" fw={600} truncate miw={0} maw="100%" c={disabled.includes(id) ? 'var(--ink-3)' : undefined}>
                     {label}
                   </Text>
                   {renderExtra?.(id)}

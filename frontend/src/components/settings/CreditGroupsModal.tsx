@@ -4,7 +4,6 @@ import {
   Badge,
   Button,
   Group,
-  Modal,
   Popover,
   SegmentedControl,
   Skeleton,
@@ -47,6 +46,7 @@ import {
   type CreditNoticeOverride,
 } from '../../api/creditGroups'
 import { DrillBack } from '../ui/DrillPanel'
+import { Modal } from '../ui/Modal'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
 import { MetaList } from '../ui/MetaList'
@@ -146,6 +146,7 @@ export function CreditGroupsModal({ opened, onClose }: { opened: boolean; onClos
       opened={opened}
       onClose={close}
       closeOnEscape={layers === 0 && applying == null}
+      phone="full"
       size={MODAL_SIZE.wide}
       title={
         <ModalHeading
@@ -405,7 +406,7 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
       ) : (
         <>
           <section aria-label={t`Notices`}>
-            <Text size="sm" fw={500} mb="xs">
+            <Text size="sm" fw={600} mb="xs">
               <Trans>Notices</Trans>
             </Text>
             <Stack gap="sm">
@@ -420,7 +421,7 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
             </Stack>
           </section>
           <section aria-label={t`Where it appears`}>
-            <Text size="sm" fw={500} mb="xs">
+            <Text size="sm" fw={600} mb="xs">
               <Trans>Where it appears</Trans>
             </Text>
             {data.series.length === 0 ? (
@@ -564,7 +565,7 @@ function MergeGroup({ group, groups }: { group: CreditGroup; groups: CreditGroup
       </Popover.Target>
       <Popover.Dropdown className="credit-name-popover">
         <Stack gap="xs">
-          <Text size="sm" fw={500} id="credit-merge-title">
+          <Text size="sm" fw={600} id="credit-merge-title">
             <Trans>Merge {from} into</Trans>
           </Text>
           {targets.length > MERGE_FILTER_FROM && (
@@ -620,7 +621,6 @@ function MergeGroup({ group, groups }: { group: CreditGroup; groups: CreditGroup
 
 function NoticeImage({ notice }: { notice: CreditNotice }) {
   const { t } = useLingui()
-  const phone = useMediaQuery(PHONE) ?? false
   const [failed, setFailed] = useState(false)
   const [enlarged, setEnlarged] = useState(false)
   useLayer(enlarged)
@@ -645,7 +645,6 @@ function NoticeImage({ notice }: { notice: CreditNotice }) {
         onClose={() => setEnlarged(false)}
         centered
         size="auto"
-        fullScreen={phone}
         title={<ModalHeading title={t`Notice`} description={notice.excerpt ?? undefined} />}
       >
         <div className="credit-notice-large">
@@ -741,7 +740,7 @@ function NoticeCard({
 
         <div className="credit-notice-controls">
           <div>
-            <Text size="xs" fw={500} mb={4} id={`credit-notice-${notice.id}-readers`}>
+            <Text size="xs" fw={600} mb={4} id={`credit-notice-${notice.id}-readers`}>
               <Trans>Readers get it</Trans>
             </Text>
             <SegmentedControl
@@ -981,19 +980,19 @@ function ApplyDialog({ group, title, onClose }: { group: CreditGroup | null; tit
               <dt>
                 <Trans>Chapters given the group</Trans>
               </dt>
-              <dd className="tnum">{formatNumber(result.chaptersUpdated)}</dd>
+              <dd>{formatNumber(result.chaptersUpdated)}</dd>
             </div>
             <div>
               <dt>
                 <Trans>Files renamed</Trans>
               </dt>
-              <dd className="tnum">{formatNumber(result.filesRenamed)}</dd>
+              <dd>{formatNumber(result.filesRenamed)}</dd>
             </div>
             <div>
               <dt>
                 <Trans>Left alone</Trans>
               </dt>
-              <dd className="tnum">{formatNumber(result.conflicts)}</dd>
+              <dd>{formatNumber(result.conflicts)}</dd>
             </div>
           </dl>
           {conflicts > 0 && (

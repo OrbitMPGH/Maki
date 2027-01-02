@@ -1,7 +1,15 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import type { ReleaseOutlookDto, UpcomingSeriesDto } from '../../../src/api/releases'
+import type { ReleaseDayDto, ReleaseOutlookDto, UpcomingSeriesDto } from '../../../src/api/releases'
 import { api, cover, daysAgo, daysAhead, hoursAgo } from '../api'
 import { catalogue } from '../shared'
+
+/** Release days this many days ago, one chapter each up to `last`. */
+const releasesOn = (last: number, ...ago: number[]): ReleaseDayDto[] =>
+  ago.map((days, i) => ({ at: daysAgo(days), label: String(last - ago.length + 1 + i), chapters: 1 }))
+
+/** `count` release days, `every` days apart, the last one `ago` days ago. */
+const steady = (last: number, count: number, every: number, ago: number) =>
+  releasesOn(last, ...Array.from({ length: count }, (_, i) => ago + (count - 1 - i) * every))
 
 const base: ReleaseOutlookDto = {
   state: 'Expected',
@@ -20,6 +28,7 @@ const base: ReleaseOutlookDto = {
   refreshTier: 'Active',
   lastCheckAt: hoursAgo(1),
   nextCheckAt: daysAhead(1 / 24),
+  releases: steady(103, 24, 7, 3),
 }
 
 export const expectedOutlook = base
@@ -40,6 +49,8 @@ export const mediumOutlook: ReleaseOutlookDto = {
   hits: 6,
   checked: 10,
   refreshTier: 'Slowing',
+  lastRelease: daysAgo(4),
+  releases: steady(48, 16, 14, 4),
 }
 
 export const lateOutlook: ReleaseOutlookDto = {
@@ -48,6 +59,7 @@ export const lateOutlook: ReleaseOutlookDto = {
   lastRelease: daysAgo(11),
   windowStart: daysAgo(5),
   windowEnd: daysAgo(3),
+  releases: steady(48, 12, 7, 11),
 }
 
 export const irregularOutlook: ReleaseOutlookDto = {
@@ -61,6 +73,24 @@ export const irregularOutlook: ReleaseOutlookDto = {
   hits: 2,
   checked: 10,
   refreshTier: 'Slowing',
+  lastRelease: daysAgo(6),
+  releases: releasesOn(31, 170, 158, 149, 130, 127, 108, 96, 71, 60, 47, 26, 6),
+}
+
+/** Three chapters in a week, then a month without one. */
+export const burstsOutlook: ReleaseOutlookDto = {
+  ...irregularOutlook,
+  lastRelease: daysAgo(12),
+  releases: releasesOn(37, 118, 116, 114, 82, 81, 78, 47, 45, 43, 16, 14, 12),
+}
+
+/** Nothing for nine months. */
+export const quietOutlook: ReleaseOutlookDto = {
+  ...irregularOutlook,
+  state: 'Stalled',
+  refreshTier: 'Quiet',
+  lastRelease: daysAgo(280),
+  releases: steady(212, 14, 9, 280),
 }
 
 export const unknownOutlook: ReleaseOutlookDto = {
@@ -75,6 +105,7 @@ export const unknownOutlook: ReleaseOutlookDto = {
   hits: 0,
   checked: 0,
   refreshTier: 'Unknown',
+  releases: releasesOn(2, 10, 3),
 }
 
 export const finishedOutlook: ReleaseOutlookDto = {
@@ -82,6 +113,7 @@ export const finishedOutlook: ReleaseOutlookDto = {
   state: 'Stalled',
   refreshing: false,
   nextCheckAt: null,
+  endYear: 2024,
 }
 
 /** Series page outlook by catalogue id, so the panel varies across the series stories. */

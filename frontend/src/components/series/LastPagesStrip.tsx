@@ -95,7 +95,7 @@ export function LastPageTiles({
               aria-hidden={hidden || undefined}
             >
               {src && <img {...fadeInImage} src={src} alt="" loading="lazy" decoding="async" />}
-              <span className="pg-n tnum">{tile}</span>
+              <span className="pg-n">{tile}</span>
             </Link>
           )
         })}

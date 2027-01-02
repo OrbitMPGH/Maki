@@ -3,10 +3,8 @@ import {
   Button,
   Divider,
   Group,
-  Modal,
   ScrollArea,
   Stack,
-  Text,
   TextInput,
   UnstyledButton,
 } from '@mantine/core'
@@ -19,10 +17,11 @@ import { useMetadataSearch } from '../../api/hooks'
 import type { MetadataSearchResult } from '../../api/types'
 import { IconChevronRight } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
+import { Modal } from '../ui/Modal'
 import { ListError, SkeletonRows, listState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { StatusDot } from '../ui/StatusDot'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
 /**
@@ -75,6 +74,7 @@ export function ImportMatchFinder({
       <Stack gap="sm">
         <TextInput
           label={t`Search by title`}
+          data-no-guard
           value={query}
           onChange={(e) => setQuery(e.currentTarget.value)}
           rightSection={search.isFetching ? <StatusDot tone="info" live aria-hidden /> : null}
@@ -100,18 +100,13 @@ export function ImportMatchFinder({
                   disabled={picking}
                   className="modal-list-row"
                 >
-                  <Thumb src={r.coverUrl} size="sm" />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <Text size="sm" fw={600} lineClamp={1}>
-                      {r.title}
-                    </Text>
-                    {r.year && (
-                      <Text size="xs" c="var(--ink-3)">
-                        {r.year}
-                      </Text>
-                    )}
-                  </div>
-                  <IconChevronRight size={16} color="var(--ink-4)" aria-hidden />
+                  <SeriesLine
+                    link={false}
+                    title={r.title}
+                    coverUrl={r.coverUrl}
+                    meta={[r.year]}
+                    end={<IconChevronRight size={16} color="var(--ink-4)" aria-hidden />}
+                  />
                 </UnstyledButton>
               ))}
             </div>

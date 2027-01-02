@@ -3,16 +3,17 @@ title: Connect a tracker
 description: Link AniList, MyAnimeList, Kitsu, MangaBaka or MangaUpdates, and decide what Maki sends and imports.
 ---
 
-Accounts are connected on the **Scrobble** page (`/scrobble`). Each tracker has its own block in
-**Settings → Integrations → Trackers**.
+Accounts are connected on the **Scrobble** page (`/scrobble`). Each tracker has its own row in
+**Settings → Integrations → Trackers**, which opens in place.
 
-- The Scrobble page shows one chip per tracker. Click a chip to see its state and what to do next.
-- Trackers that use a redirect (AniList, MyAnimeList) have a **Connect** button in their chip.
-  An admin must first enter the app's client ID and secret in Settings. **Set up trackers**, shown to
-  admins, opens that card.
-- The others have no Connect button. You save their credentials in Settings instead, and their chip
-  can link there with **Set up in Settings** or **Check in Settings**.
-- **Sync now** on the Scrobble page stays disabled until one tracker is connected.
+- The Scrobble page shows a card for each connected tracker and a **Connect** button for the others.
+- For AniList and MyAnimeList, **Connect** opens their own sign-in page. An admin must first enter the
+  app's client ID and secret in Settings. **Set up trackers**, shown to admins, leads there.
+- For the others, **Connect** opens Settings, where you save their credentials.
+- **Sync now** appears once a tracker is connected.
+- A card shows how many series are in step: the tracker accepted the progress you have now. It counts
+  what Maki sent, so a change you make on the tracker itself doesn't show. The card also says when
+  series wait to be sent, were refused or have no match, and when you have to sign in again.
 
 ![The Scrobble page with a status chip per tracker, Set up trackers and Sync now buttons, an empty Needs review section, Recent syncs and the Activity log](../../../../assets/ui/pages/scrobble.webp)
 
@@ -21,7 +22,7 @@ Accounts are connected on the **Scrobble** page (`/scrobble`). Each tracker has 
 1. An admin creates an API client at `anilist.co/settings/developer`. The redirect URL is your Maki
    address followed by `/api/v1/scrobble/oauth/anilist`.
 2. The admin enters the client ID and client secret in **Settings → Integrations → Trackers**.
-3. On the Scrobble page, click the AniList chip, press **Connect** and approve the login on AniList.
+3. On the Scrobble page, press **Connect** beside AniList and approve the login there.
 
 ![The Trackers card in Settings with AniList, MyAnimeList, MangaBaka and Kitsu connected, MangaUpdates not set up, a sync interval and the Add unread series as plan-to-read switch](../../../../assets/ui/settings/scrobbling.webp)
 
@@ -33,12 +34,12 @@ lets Discover learn from it, once **Anime you've watched** is also on in Discove
 
 ## MyAnimeList
 
-Enter the client ID and secret in the same Trackers card, then press **Connect** in the MyAnimeList chip on the Scrobble page. Maki refreshes the
+Enter the client ID and secret in the MyAnimeList row, then press **Connect** beside MyAnimeList on the Scrobble page. Maki refreshes the
 token on its own, so you do not need to reconnect.
 
 ## Kitsu
 
-Enter your Kitsu **Email** and **Password** in the Trackers card. Maki signs in the first time it
+Enter your Kitsu **Email** and **Password** in the Kitsu row. Maki signs in the first time it
 needs Kitsu.
 
 ## MangaBaka
@@ -86,12 +87,13 @@ Your Maki reading status goes along with **Scrobble reading**: On hold is sent a
 dropped, and Completed as completed with the tracker's full chapter count, even when the tracker
 counts extras you skipped. A MangaBaka entry you marked as rereading stays rereading.
 
-Each block also has an **Import ratings** button, enabled once the tracker is connected, which brings
+Each row also has an **Import ratings** button, enabled once the tracker is connected, which brings
 ratings from the tracker into Maki. Imported scores always become final ratings.
 
 The Scrobble page runs a sync on a schedule (an admin sets the interval) and shows the last and next
-sync. Series Maki cannot match with confidence appear under **Needs review**, where you can
-**Assign** them to a MangaBaka entry or **Ignore** them.
+sync, with what the last ones sent under **Syncs**. With Kavita
+connected, series Maki cannot match with confidence appear under **Needs review**, where you can
+**Assign** them to an entry on the tracker, by its address or ID, or **Ignore** them.
 
 ## Importing your lists
 
@@ -113,6 +115,6 @@ If your account cannot add series directly, Maki files each entry as a request f
 approve. The last-run summary and the inbox message count what was shortlisted. Entries Maki could not match, or that you ignored, are listed under **Not matched or
 ignored**, where you can retry or un-ignore them.
 
-To send unread series the other way, turn on **Add unread series as plan-to-read** in the Trackers
-card. Series with no progress are added to your tracker list as Plan to read. Entries already on your
+To send unread series the other way, turn on **Add unread series as plan-to-read** under **Send
+updates**, below the trackers. Series with no progress are added to your tracker list as Plan to read. Entries already on your
 lists are never changed.

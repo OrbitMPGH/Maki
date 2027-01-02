@@ -10,8 +10,8 @@ covers the **Folders** tab. For single files from anywhere on the server, see
 
 Before you start:
 
-- Add the library folder as a root folder under **Settings → Library → Root folders**. Pick it with
-  **Browse**, then click **Add**.
+- Add the library folder as a root folder under **Settings → Library → Folders**. Choose **Add
+  folder**, pick it with **Browse**, then click **Add**.
 - Install the local MangaBaka database, which the matching uses.
 
 ![Root folders card listing /manga with its free space and a minimum free space field, above a Path box with Browse and Add buttons](../../../../assets/ui/settings/root-folders.webp)

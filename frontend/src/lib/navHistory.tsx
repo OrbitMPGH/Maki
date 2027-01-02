@@ -254,6 +254,14 @@ export function reapplyPendingScroll(): boolean {
   return Math.abs(pageScrollTop() - before) >= 1
 }
 
+const LIBRARY = '/library'
+
+function storeScroll(slot: string): void {
+  try {
+    sessionStorage.setItem(slot, String(pageScrollTop()))
+  } catch { /* private mode or a full quota; scroll memory is not worth failing over */ }
+}
+
 function readStoredScroll(slot: string): number | null {
   try {
     const stored = sessionStorage.getItem(slot)
@@ -266,6 +274,39 @@ function readStoredScroll(slot: string): number | null {
 }
 
 /**
+ * Whether this page was reached by going back (or by a reload) to an offset {@link ScrollMemory}
+ * brings back. Settled when the page mounts.
+ */
+export function useScrollReturn(): boolean {
+  const { key, pathname } = useLocation()
+  const navigationType = useNavigationType()
+  const [returned] = useState(
+    () => navigationType === 'POP' && readStoredScroll(`${SCROLL_PREFIX}${key}:${pathname}`) !== null,
+  )
+  return returned
+}
+
+/**
+ * A number that belongs to the offset {@link ScrollMemory} brings back, such as the page a table was
+ * on: what it was when this history entry was left, or null, and how to keep it up to date.
+ */
+export function useKeptWithScroll(name: string): [number | null, (value: number) => void] {
+  const { key, pathname } = useLocation()
+  const returned = useScrollReturn()
+  const slot = `${SCROLL_PREFIX}${key}:${pathname}:${name}`
+  const [kept] = useState(() => (returned ? readStoredScroll(slot) : null))
+  const keep = useCallback(
+    (value: number) => {
+      try {
+        sessionStorage.setItem(slot, String(value))
+      } catch { /* as for the offset itself */ }
+    },
+    [slot],
+  )
+  return [kept, keep]
+}
+
+/**
  * Restores the scroll offset when you go back.
  *
  * React Router only ships `ScrollRestoration` for the data routers, and the browser's own
@@ -275,7 +316,8 @@ function readStoredScroll(slot: string): number | null {
  *
  * A PUSH or REPLACE to a different path starts at the top. pushState never moves the window, so
  * without this a series opened from halfway down Home opened halfway down too. Search and state
- * changes keep their offset, since filters and modals ride on those.
+ * changes keep their offset, since filters and modals ride on those. Library is the exception: it
+ * stays in memory, and an address without filters finds it as it was left, so its offset comes back.
  */
 export function ScrollMemory() {
   const location = useLocation()
@@ -286,6 +328,7 @@ export function ScrollMemory() {
   const slotRef = useRef(slot)
   slotRef.current = slot
   const pathRef = useRef(location.pathname)
+  const libraryTop = useRef(0)
   const initialMount = useRef(true)
 
   useEffect(() => {
@@ -293,16 +336,26 @@ export function ScrollMemory() {
   }, [])
 
   useLayoutEffect(() => {
-    if (pathRef.current === location.pathname) return
+    if (pathRef.current === location.pathname) {
+      // A replaced address gets a new key, so without this Back would find no offset under it.
+      if (navigationType === 'REPLACE') storeScroll(slot)
+      return
+    }
     pathRef.current = location.pathname
     if (navigationType !== 'POP') {
       pendingRestore = null
-      scrollPageTo(0)
+      const top = location.pathname === LIBRARY && location.search === '' ? libraryTop.current : 0
+      scrollPageTo(top)
+      if (location.pathname === LIBRARY) {
+        libraryTop.current = top
+        if (top > 0) for (const listener of restoreListeners) listener(top)
+      }
       return
     }
     const target = !initialMount.current ? readStoredScroll(slot) : null
+    if (location.pathname === LIBRARY) libraryTop.current = target ?? 0
     pendingRestore = target != null ? { slot, target } : null
-  }, [location.pathname, navigationType, slot])
+  }, [location.pathname, location.search, navigationType, slot])
 
   // Recorded continuously rather than on unmount: a POP unmounts the old page *after* the router
   // has already moved, so anything read in a cleanup is the new page's offset, not the old one's.
@@ -312,9 +365,8 @@ export function ScrollMemory() {
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
-        try {
-          sessionStorage.setItem(slotRef.current, String(pageScrollTop()))
-        } catch { /* private mode or a full quota; scroll memory is not worth failing over */ }
+        if (pathRef.current === LIBRARY) libraryTop.current = pageScrollTop()
+        storeScroll(slotRef.current)
       })
     }
     const unlisten = onPageScroll(onScroll)
@@ -350,10 +402,13 @@ export function ScrollMemory() {
     }
     frame = requestAnimationFrame(function step() {
       scrollPageTo(target)
+      // Before the listeners: one that knows a better place (the chapter list, whose rows are measured
+      // anew) goes there from here, and going on would pull the page back and forth between the two.
+      const landed = Math.abs(pageScrollTop() - target) < 2
       for (const listener of restoreListeners) listener(target)
       // Landed, or out of patience: the document may simply never get that tall again, if rows
       // were deleted or filtered away while we were gone.
-      if (Math.abs(pageScrollTop() - target) < 2 || performance.now() > deadline) {
+      if (landed || performance.now() > deadline) {
         stop()
         return
       }

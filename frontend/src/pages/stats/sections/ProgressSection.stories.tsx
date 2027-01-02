@@ -53,8 +53,17 @@ export const NewReader: Story = {
       'href',
       '/settings?tab=reading&s=progress',
     )
-    await expect(await canvas.findByText('No one else on this instance has opted in yet.')).toBeVisible()
+    // Nobody else has opted in, so there is nobody to compare with.
+    await expect(canvas.queryByText('Leaderboard')).toBeNull()
     await expect(canvas.queryByText('Badges')).toBeNull()
+  },
+}
+
+export const LeaderboardFailed: Story = {
+  parameters: { msw: [http.get(api('/progress/leaderboard'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the leaderboard")).toBeVisible()
+    await expect(canvas.getByText('Goals')).toBeVisible()
   },
 }
 

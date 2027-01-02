@@ -83,7 +83,7 @@ export const OneSiteDidNotAnswer: Story = {
   },
   play: async (context) => {
     const dialog = await openDialog(context)
-    const note = await within(dialog).findByText(/AniList didn't respond/)
+    const note = await within(dialog).findByText(/^AniList and Kitsu didn't respond/)
     await waitFor(() => expect(note).toBeVisible())
   },
 }

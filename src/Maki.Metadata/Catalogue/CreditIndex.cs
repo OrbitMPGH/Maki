@@ -11,8 +11,8 @@ using SQLitePCL;
 namespace Maki.Metadata.Catalogue;
 
 /// <summary>
-/// Which credit a name holds on a series. "Studio" in the UI is <see cref="Publisher"/>: MangaBaka
-/// carries publishers, not studios, and they are the nearest thing manga has.
+/// Which credit a name holds on a series. "studio" on the wire is <see cref="Publisher"/>, and stays
+/// so because saved filters and followed names hold it.
 /// </summary>
 [Flags]
 public enum CreditRole : byte

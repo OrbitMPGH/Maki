@@ -46,7 +46,9 @@ export const NamesStayWhileDaysScroll: Story = {
       </div>
     ),
   ],
-  play: async ({ canvasElement }) => {
+  play: async ({ canvas, canvasElement }) => {
+    // The loading skeleton has the same rows.
+    await canvas.findAllByText('Lanterns Over Kasumi')
     const panel = await waitFor(() => {
       const el = canvasElement.querySelector<HTMLElement>('.upcoming-panel')
       if (!el) throw new Error('no timeline yet')

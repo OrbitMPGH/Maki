@@ -288,7 +288,7 @@ EXPOSE 8990
 # The port is configurable in config.json, so read it from there and fall back to the default.
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s \
     CMD p=$(grep -ioE '"port"[[:space:]]*:[[:space:]]*[0-9]+' /config/config.json 2>/dev/null | grep -oE '[0-9]+$'); \
-        curl -f "http://localhost:${p:-8990}/initialize.json" || exit 1
+        curl --noproxy '*' -f "http://localhost:${p:-8990}/initialize.json" || exit 1
 
 # Last, so a new version only changes this metadata layer; see ARG VERSION in the backend stage.
 ARG VERSION

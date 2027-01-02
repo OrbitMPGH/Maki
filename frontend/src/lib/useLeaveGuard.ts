@@ -1,7 +1,15 @@
 import { useContext, useEffect, useRef } from 'react'
 import { UNSAFE_NavigationContext, parsePath, type To } from 'react-router-dom'
+// Its listener has to be there first: a window over the page takes Back before the page is asked.
+import './useModalHistory'
 
 export type LeaveTarget = { pathname: string; search: string }
+
+/** The mounted guard's answer to the browser's own Back and Forward. */
+let onPopState: ((event: PopStateEvent) => void) | null = null
+// Added as the module loads (main.tsx), so ahead of the router's: on the window itself listeners run in the order
+// they were added, capturing or not, and the router's has drawn the next page by the time it is done.
+if (typeof window !== 'undefined') window.addEventListener('popstate', (event) => onPopState?.(event), true)
 
 // BrowserRouter has no useBlocker, so this wraps the history object's push/replace/go and catches
 // the browser's own Back/Forward at the window. `blocks` decides per destination; `onBlock` receives
@@ -21,12 +29,12 @@ export function useLeaveGuard(
     // A popstate this hook triggered itself. Entries expire because a go() that leaves the document
     // (or a cancelled beforeunload prompt) never delivers one, and a stale entry would let the next
     // real Back through unguarded.
-    let expectedPops: number[] = []
-    const expectPop = () => expectedPops.push(Date.now() + 1000)
+    let expectedPops: { expiry: number; landed?: () => void }[] = []
+    const expectPop = (landed?: () => void) => expectedPops.push({ expiry: Date.now() + 1000, landed })
     const takeExpectedPop = () => {
       const now = Date.now()
-      expectedPops = expectedPops.filter((expiry) => expiry > now)
-      return expectedPops.shift() !== undefined
+      expectedPops = expectedPops.filter(({ expiry }) => expiry > now)
+      return expectedPops.shift()
     }
     let idx: number | null = window.history.state?.idx ?? null
     const readIdx = () => {
@@ -73,11 +81,13 @@ export function useLeaveGuard(
       go.call(nav, delta)
     }
 
-    // Registered in the capture phase so it runs before the router's own listener. A blocked
-    // Back/Forward is stopped there and undone with history.go; the router never saw it.
+    // A blocked Back/Forward is stopped before the router's own listener and undone with history.go; the
+    // router never saw it.
     const onPop = (event: PopStateEvent) => {
-      if (takeExpectedPop()) {
+      const expected = takeExpectedPop()
+      if (expected) {
         readIdx()
+        expected.landed?.()
         return
       }
       const next: number | null = window.history.state?.idx ?? null
@@ -91,20 +101,23 @@ export function useLeaveGuard(
         return
       }
       event.stopImmediatePropagation()
-      expectPop()
+      // Asked once the page's entry is back on top: on a phone the question puts one of its own over it, which
+      // the app's `go` steps over and the browser's would not.
+      expectPop(() =>
+        latest.current.onBlock(() => {
+          expectPop()
+          go.call(nav, delta)
+        }),
+      )
       window.history.go(-delta)
-      latest.current.onBlock(() => {
-        expectPop()
-        window.history.go(delta)
-      })
     }
-    window.addEventListener('popstate', onPop, true)
+    onPopState = onPop
 
     return () => {
       nav.push = push
       nav.replace = replace
       nav.go = go
-      window.removeEventListener('popstate', onPop, true)
+      if (onPopState === onPop) onPopState = null
     }
   }, [navigator])
 }

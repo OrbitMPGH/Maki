@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMediaQuery } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -7,6 +7,8 @@ import { IconLayoutGrid, IconPhotoScan, IconX } from '../../lib/icons'
 import { type LastPagesDto, useLastPages, useReadingMap } from '../../api/reader'
 import type { HomeReadingItem } from '../../api/hooks'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary, notifyLazyLoadFailed } from '../LazyOverlay'
 import { ListError, listState } from '../ui/ListState'
 import { serverChapterLabel } from '../../format'
 import {
@@ -20,10 +22,15 @@ import {
   useBoxWidth,
 } from '../series/ChapterMap'
 import { CELL_STATES, CELL_WORDS } from '../series/SeriesChapterMap'
-import { EnlargeLastPagesChip, LastPagesEnlarged, useLastPagesSurface } from '../series/LastPagesEnlarged'
+import { EnlargeLastPagesChip, useLastPagesSurface } from '../series/lastPagesSurface'
 import { LastPageTiles } from '../series/LastPagesStrip'
 import { LastPagesWindow } from '../series/LastPagesWindow'
 import { chapterShare, type HomeHeroPanel, isMatureRating, useHomeHeroPanel } from '../series/heroViews'
+import { ReturnText } from './returnMove'
+
+const LazyLastPagesEnlarged = retryableLazy(() =>
+  import('../series/LastPagesEnlarged').then((m) => ({ default: m.LastPagesEnlarged })),
+)
 
 /** How long a panel takes to fade out before the card lets go of it. */
 const CLOSE_MS = 180
@@ -125,14 +132,14 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
             if (el) views.pills.current.set('map', el)
           }}
           type="button"
-          className="home-pill tnum"
+          className="home-pill"
           aria-expanded={mapOpen}
           aria-controls={`home-map-${item.seriesId}`}
           aria-label={mapOpen ? t`Hide reading map` : t`Show reading map, ${leftText}`}
           onClick={(event) => views.toggle('map', event.currentTarget)}
         >
           <IconLayoutGrid size={16} aria-hidden />
-          <Plural value={left} one="# left" other="# left" />
+          <ReturnText seriesId={item.seriesId} text={plural(left, { one: '# left', other: '# left' })} />
         </button>
       )}
     </div>
@@ -144,6 +151,7 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
   const { item, panel, closing } = views
   const rating = views.mature ? (item.contentRating ?? null) : null
   const surface = useLastPagesSurface(item.seriesId, rating)
+  const [enlargedAttempt, setEnlargedAttempt] = useState(0)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
@@ -164,13 +172,17 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
               <span className="hhead-l">
                 <IconPhotoScan size={16} aria-hidden />
                 <Trans>Last pages</Trans>
-                <span className="hhead-sub tnum">
+                <span className="hhead-sub">
                   <PagesWhere data={views.pages} />
                 </span>
               </span>
               <div className="hhead-actions">
                 {surface.revealed && (
-                  <EnlargeLastPagesChip buttonRef={surface.enlargeBtnRef} onClick={surface.openEnlarged} />
+                  <EnlargeLastPagesChip
+                    buttonRef={surface.enlargeBtnRef}
+                    onPreload={LazyLastPagesEnlarged.preload}
+                    onClick={surface.openEnlarged}
+                  />
                 )}
                 <CloseChip onClose={() => views.close()} />
               </div>
@@ -198,12 +210,24 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
               />
             )}
             {surface.enlarged && !closing && (
-              <LastPagesEnlarged
-                data={views.pages}
-                next={null}
-                originRef={surface.originRef}
-                onClose={surface.closeEnlarged}
-              />
+              <LazyBoundary
+                key={enlargedAttempt}
+                onError={() => {
+                  LazyLastPagesEnlarged.reset()
+                  notifyLazyLoadFailed()
+                  setEnlargedAttempt((n) => n + 1)
+                  surface.closeEnlarged()
+                }}
+              >
+                <Suspense fallback={null}>
+                  <LazyLastPagesEnlarged
+                    data={views.pages}
+                    next={null}
+                    originRef={surface.originRef}
+                    onClose={surface.closeEnlarged}
+                  />
+                </Suspense>
+              </LazyBoundary>
             )}
           </div>
         )}
@@ -310,7 +334,7 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
           <IconLayoutGrid size={16} aria-hidden />
           <Trans>Reading map</Trans>
           {hereTitle && (
-            <span className="hhead-sub tnum">
+            <span className="hhead-sub">
               {started ? <Trans>{hereTitle} in progress</Trans> : <Trans>Next is {hereTitle}</Trans>}
             </span>
           )}
@@ -319,7 +343,7 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
       </div>
       <div className="cmap-host">
         {before > 0 && (
-          <div className="hmap-end tnum" data-end="before">
+          <div className="hmap-end" data-end="before">
             <Plural value={before} one="# earlier" other="# earlier" />
           </div>
         )}
@@ -343,7 +367,7 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
           )}
         </div>
         {after > 0 && (
-          <div className="hmap-end tnum" data-end="after">
+          <div className="hmap-end" data-end="after">
             <Plural value={after} one="# more" other="# more" />
           </div>
         )}
@@ -352,20 +376,20 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
         <div className="run-keys home-keys">
           <span className="run-key">
             <CellSwatch kind="read" />
-            <span className="tnum">
+            <span>
               <Plural value={readCount} one="# read" other="# read" />
             </span>
           </span>
           {here >= 0 && (
             <span className="run-key">
               <CellSwatch kind={started ? 'current' : 'next'} />
-              <span className="tnum">{started ? <Trans>1 in progress</Trans> : <Trans>1 up next</Trans>}</span>
+              <span>{started ? <Trans>1 in progress</Trans> : <Trans>1 up next</Trans>}</span>
             </span>
           )}
           {unreadCount > 0 && (
             <span className="run-key">
               <CellSwatch kind="unread" />
-              <span className="tnum">
+              <span>
                 <Plural value={unreadCount} one="# unread" other="# unread" />
               </span>
             </span>

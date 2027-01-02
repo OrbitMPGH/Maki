@@ -35,8 +35,10 @@ const decimal = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 
 const twoDecimals = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 2 }))
 const integer = cached((l) => new Intl.NumberFormat(l))
 const dayAndMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short' }))
+const dayAndLongMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'long' }))
 const shortMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'short' }))
 const monthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'short', year: '2-digit' }))
+const longMonthYear = cached((l) => new Intl.DateTimeFormat(l, { month: 'long', year: 'numeric' }))
 const longMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'long' }))
 const dateOnly = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium' }))
 const calendarDate = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeZone: 'UTC' }))
@@ -48,6 +50,10 @@ const longWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'long' }
 const narrowWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'narrow' }))
 const hourOnly = cached((l) => new Intl.DateTimeFormat(l, { hour: 'numeric', minute: '2-digit' }))
 const weekdayDate = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short' }))
+const longWeekdayDate = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long' }))
+const longWeekdayDateYear = cached(
+  (l) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+)
 const weekdayDateTime = cached(
   (l) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }),
 )
@@ -148,12 +154,28 @@ export function formatWeekdayDateTime(value: string | number | Date): string {
   return Number.isNaN(date.getTime()) ? '' : unbrokenTime(weekdayDateTime(), date)
 }
 
+/**
+ * The day a release window starts or ends on, here. Windows are counted on from the last release, which is a
+ * real moment from some sources and a bare date from others, sent as midnight UTC. That date is the same everywhere.
+ */
+export function windowDay(value: string | number | Date): Date {
+  const date = new Date(value)
+  return date.getTime() % 86_400_000 === 0
+    ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+    : date
+}
+
 /** "Fri 24 Oct to Sun 26 Oct" as the language writes a range, collapsing to one day when both fall on it. */
 export function formatDayRange(start: string | number | Date, end: string | number | Date): string {
-  const from = new Date(start)
-  const to = new Date(end)
+  const from = windowDay(start)
+  const to = windowDay(end)
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return ''
   return from.toDateString() === to.toDateString() ? weekdayDate().format(from) : weekdayDate().formatRange(from, to)
+}
+
+/** "Dec 28 – 30", for a label with little room beside the range written out. */
+export function formatShortDayRange(start: number, end: number): string {
+  return start === end ? dayAndMonth().format(start) : dayAndMonth().formatRange(start, end)
 }
 
 /** A yyyy-MM-dd day as a local date, so no zone moves it to the day before. */
@@ -168,6 +190,16 @@ export function formatWeekRange(monday: string, long = false): string {
   if (Number.isNaN(from.getTime())) return ''
   const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6)
   return (long ? dateOnly() : dayAndMonth()).formatRange(from, to)
+}
+
+/** "14 December", for a day whose year is already on screen. */
+export function formatLongDay(date: Date): string {
+  return dayAndLongMonth().format(date)
+}
+
+/** "19 July to 26 December" as the language writes a range. */
+export function formatLongDayRange(from: Date, to: Date): string {
+  return dayAndLongMonth().formatRange(from, to)
 }
 
 /** "14 Dec 2026" for a yyyy-MM-dd day. */
@@ -276,6 +308,9 @@ export function formatMonthBucket(bucket: string): string {
   return monthYear().format(new Date(year, month - 1, 1))
 }
 
+/** "November 2026". `month` is 1 to 12. */
+export const formatLongMonthYear = (year: number, month: number): string => longMonthYear().format(new Date(year, month - 1, 1))
+
 /** "2026-03-14" as the stats buckets carry it, rendered "14 Mar" or "Mar 14" by language. */
 export function formatDayBucket(bucket: string): string {
   const [year, month, day] = bucket.split('-').map(Number)
@@ -286,6 +321,15 @@ export function formatDayBucket(bucket: string): string {
 /** Either stats bucket shape: "2026-03" as a month, "2026-03-14" as a day. */
 export function formatStatsBucket(bucket: string): string {
   return bucket.split('-').length === 2 ? formatMonthBucket(bucket) : formatDayBucket(bucket)
+}
+
+/** Either stats bucket in full, for a heading: "Friday, December 18", with the year when it isn't this one, or "December 2026". */
+export function formatLongBucket(bucket: string): string {
+  const [year, month, day] = bucket.split('-').map(Number)
+  if (!year || !month) return bucket
+  if (!day) return longMonthYear().format(new Date(year, month - 1, 1))
+  const date = new Date(year, month - 1, day)
+  return (year === new Date().getFullYear() ? longWeekdayDate() : longWeekdayDateYear()).format(date)
 }
 
 /**

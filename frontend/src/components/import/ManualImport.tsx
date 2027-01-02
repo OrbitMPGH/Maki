@@ -11,6 +11,8 @@ import {
   Table,
   Text,
   UnstyledButton,
+  type ComboboxItem,
+  type OptionsFilter,
 } from '@mantine/core'
 import { t as staticT } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -24,15 +26,16 @@ import {
   type ManualImportFile,
 } from '../../api/manualImport'
 import { errorText } from '../../api/errorText'
-import { formatBytes } from '../../format'
+import { formatBytes, formatNumber } from '../../format'
 import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
+import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
 import { useShownInline } from '../../lib/inlineErrors'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { Note } from '../ui/Note'
 import { Panel } from '../ui/Panel'
-import { SectionHeader } from '../ui/SectionHeader'
+import { PanelTitle } from '../ui/PanelTitle'
 import { okButtonVars } from '../ui/status'
 
 type Mode = 'SkipExisting' | 'Replace'
@@ -52,14 +55,16 @@ function PendingReason({ reason }: { reason: DropFolderPendingReason }) {
 
 /** What the drop folder left for a person: each opens in the picker above. */
 function DropFolderWaiting({ onOpen }: { onOpen: (entry: DropFolderPending) => void }) {
-  const { t } = useLingui()
   const { me } = useAuth()
   const { data: status } = useDropFolderStatus(me?.isAdmin ?? false)
   if (!status?.enabled || status.pending.length === 0) return null
   return (
     <Panel p="md">
       <Stack gap="xs">
-        <SectionHeader icon={IconInbox} title={t`Waiting in the drop folder`} count={status.pending.length} />
+        <PanelTitle icon={IconInbox}>
+          <Trans>Waiting in the drop folder</Trans>
+          <span className="section-header-count">{formatNumber(status.pending.length)}</span>
+        </PanelTitle>
         {status.pending.map((p) => (
           <Group key={p.path} justify="space-between" wrap="nowrap" gap="sm">
             <Stack gap={0} style={{ minWidth: 0 }}>
@@ -97,7 +102,7 @@ function fileLabel(f: ManualImportFile) {
  * file covers and which existing files it would replace before anything is touched.
  */
 export function ManualImport({ initialPath = null }: { initialPath?: string | null }) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const [path, setPath] = useState<string | null>(initialPath)
   const [picked, setPicked] = useState<string | null>(initialPath)
   const [seriesId, setSeriesId] = useState<string | null>(null)
@@ -117,9 +122,23 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
     () =>
       (series ?? [])
         .map((s) => ({ value: String(s.id), label: s.displayTitle ?? s.title }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
+        .sort((a, b) => a.label.localeCompare(b.label, i18n.locale)),
+    [series, i18n.locale],
+  )
+  // Found under any of its titles, as in the library's own search.
+  const seriesById = useMemo(() => new Map((series ?? []).map((s) => [String(s.id), s])), [series])
+  const titlesOf = useMemo(
+    () =>
+      titleIndex(series ?? [], (s) => [
+        s.displayTitle, s.title, s.sortTitle, s.originalTitle, ...(s.altTitleNames ?? []),
+      ]),
     [series],
   )
+  const findSeries: OptionsFilter = ({ options, search }) =>
+    fuzzyFilter(options as ComboboxItem[], search, (option) => {
+      const row = seriesById.get(option.value)
+      return row ? titlesOf(row) : []
+    })
 
   const listing = browse.data
   const open = (next: string | null) => {
@@ -169,7 +188,9 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
       />
       <Panel p="md">
         <Stack gap="sm">
-          <SectionHeader icon={IconFolder} title={t`Pick a folder or file`} />
+          <PanelTitle icon={IconFolder}>
+            <Trans>Pick a folder or file</Trans>
+          </PanelTitle>
           <Group gap="xs" wrap="nowrap">
             <Button
               size="xs"
@@ -251,6 +272,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
             aria-label={t`Series`}
             placeholder={t`Import into series`}
             data={seriesOptions}
+            filter={findSeries}
             value={seriesId}
             onChange={setSeriesId}
             nothingFoundMessage={t`No series found`}
@@ -287,7 +309,10 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
         plan.data && (
           <Panel p="md">
             <Stack gap="sm">
-              <SectionHeader icon={IconFileImport} title={plan.data.seriesTitle} count={plan.data.files.length} />
+              <PanelTitle icon={IconFileImport}>
+                {plan.data.seriesTitle}
+                <span className="section-header-count">{formatNumber(plan.data.files.length)}</span>
+              </PanelTitle>
               <Text size="sm" c="var(--ink-2)">
                 <Plural
                   value={plan.data.newChapterCount}
@@ -310,10 +335,10 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
                       <Table.Th>
                         <Trans>File</Trans>
                       </Table.Th>
-                      <Table.Th>
+                      <Table.Th w="18%">
                         <Trans>Chapters</Trans>
                       </Table.Th>
-                      <Table.Th>
+                      <Table.Th w="18%">
                         <Trans>Effect</Trans>
                       </Table.Th>
                     </Table.Tr>

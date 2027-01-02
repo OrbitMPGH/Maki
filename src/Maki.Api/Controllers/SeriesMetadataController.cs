@@ -283,7 +283,8 @@ public class SeriesMetadataController(
 
         if (refreshed && series.RootFolder is { } rootFolder)
         {
-            kavitaScans.QueuePush(Path.Combine(rootFolder.Path, series.FolderName), series.Id);
+            kavitaScans.QueuePush(Path.Combine(rootFolder.Path, series.FolderName), series.Id,
+                newCover: resetCover && result.CoverReplaced);
         }
 
         return Ok(new MetadataStateDto(
@@ -407,6 +408,8 @@ public class SeriesMetadataController(
         }
 
         await transaction.CommitAsync(ct);
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
     }
 
     /// <returns>The named fields, or null when a name is unknown or not allowed here.</returns>

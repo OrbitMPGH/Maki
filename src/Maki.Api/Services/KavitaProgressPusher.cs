@@ -1,6 +1,7 @@
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Kavita;
+using Maki.Core.Parsing;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,37 +26,67 @@ public class KavitaProgressPusher(
     IUserSettingsStore userSettings,
     KavitaUserResolver kavitaUser,
     KavitaClient kavita,
+    VolumeBoundaryService volumeBoundaries,
     ILogger<KavitaProgressPusher> logger)
 {
-    /// <summary>Fire-and-forget: the reader's HTTP response must not wait on Kavita.</summary>
+    /// <summary>
+    /// How long a bulk mark waits before Kavita hears of it. Its Undo is on screen for 30 seconds, or 75 with
+    /// Notification timing on Longer (<c>frontend/src/lib/toast.tsx</c>), and stands still while the pointer is on it.
+    /// </summary>
+    internal static readonly TimeSpan UndoWindow = TimeSpan.FromMinutes(2);
+
+    private readonly Lock _gate = new();
+    private Task _last = Task.CompletedTask;
+
+    /// <summary>
+    /// Fire-and-forget: the reader's HTTP response must not wait on Kavita. One push at a time, in the order they
+    /// were queued: Kavita can lose progress when two writes for one user overlap (Kareadita/Kavita#4996).
+    /// </summary>
     /// <param name="userId">
     /// Who read the chapter. The push only happens when this is the user Kavita is bound to: the echo
     /// that comes back on the next tick lands in <em>their</em> forward-only row and yields a delta of
     /// zero, which is the only reason the round trip is harmless. Pushing somebody else's read would
     /// land the echo in a different row and count every chapter into Rewind twice.
     /// </param>
-    public virtual void QueuePush(int userId, int seriesId, decimal? chapterNumber)
+    /// <param name="chapterIds">The chapters that were read; Kavita gets one write for all of them.</param>
+    public virtual void QueuePush(int userId, int seriesId, IReadOnlyCollection<int> chapterIds)
     {
-        if (chapterNumber is null)
+        lock (_gate)
         {
-            return; // one-shots have no number to match against Kavita's chapter list
+            var before = _last;
+            _last = Task.Run(async () =>
+            {
+                await before;
+                try
+                {
+                    await PushAsync(userId, seriesId, chapterIds, CancellationToken.None);
+                }
+                catch (Exception e)
+                {
+                    logger.LogWarning("Kavita progress push-back failed for series {SeriesId}: {Error}",
+                        seriesId, e.Message);
+                }
+            });
         }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await PushAsync(userId, seriesId, chapterNumber.Value, CancellationToken.None);
-            }
-            catch (Exception e)
-            {
-                logger.LogWarning("Kavita progress push-back failed for series {SeriesId}: {Error}",
-                    seriesId, e.Message);
-            }
-        });
     }
 
-    private async Task PushAsync(int userId, int seriesId, decimal chapterNumber, CancellationToken ct)
+    /// <summary>
+    /// <see cref="QueuePush"/> for a mark that can still be undone: it goes out once <see cref="UndoWindow"/> has
+    /// passed, with the chapters that are still read by then. Kavita would report an undone one back as read, and
+    /// the next sync would mark it here again. Held in memory only, so a restart in that time drops it.
+    /// </summary>
+    public virtual void QueuePushAfterUndo(int userId, int seriesId, IReadOnlyCollection<int> chapterIds) =>
+        _ = Task.Run(async () =>
+        {
+            await UndoWindowAsync();
+            QueuePush(userId, seriesId, chapterIds);
+        });
+
+    /// <summary>Overridden by tests to end the wait.</summary>
+    internal virtual Task UndoWindowAsync() => Task.Delay(UndoWindow);
+
+    /// <summary>Overridden by tests to see what runs, and when.</summary>
+    internal virtual async Task PushAsync(int userId, int seriesId, IReadOnlyCollection<int> chapterIds, CancellationToken ct)
     {
         if (await kavitaUser.ResolveAsync(ct) != userId)
         {
@@ -75,9 +106,12 @@ public class KavitaProgressPusher(
         }
 
         int kavitaSeriesId;
+        List<KavitaPushPlan.LocalChapter> local;
+        HashSet<int> read;
         using (var scope = scopeFactory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            if (await KavitaNumberHold.HoldsAsync(db, seriesId, ct)) return;
             // Ordered by MaxChapter for the same reason every other reader of this table is:
             // duplicates per SeriesId are legal, and an unordered First would push into a
             // different Kavita series between calls — see ReadingProgressService.PickAsync.
@@ -94,26 +128,68 @@ public class KavitaProgressPusher(
                 return;
             }
 
+            // An Undo or a mark-unread may have come in since this was queued.
+            read = await db.ChapterProgress
+                .Where(p => p.UserId == userId && chapterIds.Contains(p.ChapterId) && p.Completed && !p.Watched)
+                .Select(p => p.ChapterId)
+                .ToHashSetAsync(ct);
+            if (read.Count == 0)
+            {
+                return;
+            }
+
             kavitaSeriesId = id;
+            local = await LocalChaptersAsync(db, userId, seriesId, ct);
         }
 
         var volumes = await kavita.GetVolumesAsync(url, apiKey, kavitaSeriesId, ct);
-        var target = volumes
-            .SelectMany(v => (v.Chapters ?? []).Select(c => (Volume: v, Chapter: c)))
-            .FirstOrDefault(x => x.Chapter.Id > 0 && x.Chapter.Number is { } n &&
-                                 Math.Abs(n - (double)chapterNumber) < 0.001);
-
-        if (target.Chapter is null || target.Chapter.Pages <= 0)
+        var targets = KavitaPushPlan.For(volumes, local, read,
+            await volumeBoundaries.ForSeriesAsync(userId, seriesId, ct));
+        if (targets.Count == 0)
         {
-            logger.LogDebug("No Kavita chapter {Number} for series {SeriesId}", chapterNumber, seriesId);
+            logger.LogDebug("Nothing to mark read in Kavita for series {SeriesId}", seriesId);
             return;
         }
 
-        var libraryId = await kavita.GetSeriesLibraryIdAsync(url, apiKey, kavitaSeriesId, ct) ?? 0;
-        await kavita.SaveReadingProgressAsync(url, apiKey, libraryId, kavitaSeriesId,
-            target.Volume.Id, target.Chapter.Id, target.Chapter.Pages, ct);
+        var whole = targets.Where(t => t.Whole).ToList();
+        if (whole.Count > 1)
+        {
+            await kavita.MarkChaptersReadAsync(url, apiKey, kavitaSeriesId, whole.Select(t => t.ChapterId).ToList(), ct);
+        }
 
-        logger.LogInformation("Marked chapter {Number} read in Kavita for series {SeriesId}",
-            chapterNumber, seriesId);
+        var single = whole.Count > 1 ? targets.Where(t => !t.Whole).ToList() : targets;
+        if (single.Count > 0)
+        {
+            var libraryId = await kavita.GetSeriesLibraryIdAsync(url, apiKey, kavitaSeriesId, ct) ?? 0;
+            foreach (var target in single)
+            {
+                await kavita.SaveReadingProgressAsync(url, apiKey, libraryId, kavitaSeriesId,
+                    target.VolumeId, target.ChapterId, target.Page, ct);
+            }
+        }
+
+        logger.LogInformation("Sent the reading of {Count} chapter(s) to Kavita for series {SeriesId}",
+            targets.Count, seriesId);
+    }
+
+    private static async Task<List<KavitaPushPlan.LocalChapter>> LocalChaptersAsync(
+        MakiDbContext db, int userId, int seriesId, CancellationToken ct)
+    {
+        var chapters = await db.Chapters.AsNoTracking()
+            .Where(c => c.SeriesId == seriesId)
+            .Select(c => new
+            {
+                c.Id, c.Number, c.Volume, c.Language, c.IsOneShot, c.ChapterFileId,
+                RelativePath = c.ChapterFile != null ? c.ChapterFile.RelativePath : null,
+                Completed = db.ChapterProgress.Any(p => p.UserId == userId && p.ChapterId == c.Id && p.Completed),
+            })
+            .ToListAsync(ct);
+
+        return chapters.ConvertAll(c => new KavitaPushPlan.LocalChapter(
+            c.Id, c.Number, c.Volume, c.Language, c.IsOneShot, c.ChapterFileId,
+            c.RelativePath is { } path && ReleaseNameParser.ParseFileName(path) is { IsVolume: true, Volume: { } from } file
+                ? (from, file.VolumeEnd ?? from)
+                : null,
+            c.Completed));
     }
 }

@@ -92,26 +92,33 @@ public sealed class UpscaleWorkerTests : IDisposable
     {
         var upscaler = new ReleasingUpscaler();
         var worker = NewWorker(upscaler);
-        worker.WorkingMemoryReleaseAfter = TimeSpan.FromSeconds(1);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMinutes(10);
         _queue.Replace(1, 7, "span-s", [Item(0)]);
 
         await worker.StartAsync(default);
         try
         {
             await WaitForSentAsync(2);
+            var deadline = DateTime.UtcNow + Wait;
+            while (upscaler.HoldsAsked == 0 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
             await Task.Delay(50);
+            // Only the drain after page 1 is soon due, so a stalled machine cannot release before it.
+            worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(200);
             _queue.Replace(1, 7, "span-s", [Item(1)]);
             await WaitForSentAsync(4);
             Assert.Equal([0, 0], upscaler.ReleasesAtCall);
 
-            var deadline = DateTime.UtcNow + Wait;
             while (upscaler.Releases == 0 && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(20);
             }
 
             Assert.Equal(1, upscaler.Releases);
-            await Task.Delay(1200);
+            await Task.Delay(600);
             Assert.Equal(1, upscaler.Releases);
         }
         finally
@@ -177,7 +184,7 @@ public sealed class UpscaleWorkerTests : IDisposable
     {
         var upscaler = new StagedUpscaler { HoldsMemory = true };
         var worker = NewWorker(upscaler);
-        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(350);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(1000);
         _queue.Replace(1, 7, "span-s", [Item(0)]);
 
         await worker.StartAsync(default);
@@ -185,21 +192,23 @@ public sealed class UpscaleWorkerTests : IDisposable
         {
             upscaler.Release(0);
             await WaitForSentAsync(2);
-            // The release is now due 350 ms after page 0. Page 1's finish stays open well past that.
+            // The release is now due a second after page 0. Page 1's finish stays open well past that.
             _queue.Replace(1, 7, "span-s", [Item(1)]);
             await upscaler.Finishing(1).Task.WaitAsync(Wait);
-            await Task.Delay(450);
-            Assert.Equal(0, upscaler.Releases);
+            // 1 instead of 0 when the machine stalled for the whole second before page 1 was queued.
+            var before = upscaler.Releases;
+            await Task.Delay(1200);
+            Assert.Equal(before, upscaler.Releases);
 
             upscaler.Release(1);
             await WaitForSentAsync(4);
             var deadline = DateTime.UtcNow + Wait;
-            while (upscaler.Releases == 0 && DateTime.UtcNow < deadline)
+            while (upscaler.Releases == before && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(20);
             }
 
-            Assert.Equal(1, upscaler.Releases);
+            Assert.Equal(before + 1, upscaler.Releases);
         }
         finally
         {

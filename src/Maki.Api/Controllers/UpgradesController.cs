@@ -26,7 +26,8 @@ namespace Maki.Api.Controllers;
 [ApiController]
 [Route("api/v1/upgrades")]
 public class UpgradesController(
-    UpgradeEvaluationService upgrades, MakiDbContext db, ILocalizer localizer, ILogger<UpgradesController> logger)
+    UpgradeEvaluationService upgrades, MakiDbContext db, ILocalizer localizer, ILogger<UpgradesController> logger,
+    UpgradeScanGate scanGate, VolumeSearchGate volumeSearchGate)
     : ControllerBase
 {
     /// <summary>The latest scan of one series asked for since startup; 204 when there is none.</summary>
@@ -59,7 +60,7 @@ public class UpgradesController(
             TrashBytes = bytes,
             TrashFiles = files,
             LastScanDate = await settings.GetAsync(SettingKeys.UpgradesLastScanDate, ct),
-            ScanRunning = UpgradeScanService.IsRunning,
+            ScanRunning = scanGate.IsRunning,
             PendingProposals = await db.TorrentProposals.CountAsync(p => p.Status == TorrentProposalStatus.Pending, ct),
             LastVolumeSearchDate = await settings.GetAsync(SettingKeys.UpgradesLastVolumeSearchDate, ct)
         });
@@ -178,7 +179,7 @@ public class UpgradesController(
                 return Forbid();
             }
 
-            if (UpgradeVolumeSearchJob.IsRunning)
+            if (volumeSearchGate.IsRunning)
             {
                 return this.Conflict(localizer, "error.upgrades.scanRunning");
             }
@@ -198,7 +199,7 @@ public class UpgradesController(
             return this.Conflict(localizer, "error.series.archived");
         }
 
-        if (UpgradeVolumeSearchJob.IsRunning)
+        if (volumeSearchGate.IsRunning)
         {
             return this.Conflict(localizer, "error.upgrades.scanRunning");
         }
@@ -257,7 +258,7 @@ public class UpgradesController(
                 return Forbid();
             }
 
-            if (UpgradeScanService.IsRunning)
+            if (scanGate.IsRunning)
             {
                 return this.Conflict(localizer, "error.upgrades.scanRunning");
             }
@@ -291,7 +292,7 @@ public class UpgradesController(
                 return this.Conflict(localizer, "error.series.archived");
             }
 
-            if (UpgradeScanService.IsRunning)
+            if (scanGate.IsRunning)
             {
                 return this.Conflict(localizer, "error.upgrades.scanRunning");
             }

@@ -26,7 +26,7 @@ and download one file or all of them as a zip.
 
 ![Log viewer with level, component and search controls above the log lines, one error open to show its details](../../../assets/ui/settings/log-viewer.webp)
 
-The same card sets the log level, which requests are logged, what counts as a slow request, and how
+**What is written** sets the log level, which requests are logged, what counts as a slow request, and how
 large and how many log files to keep. These apply without a restart, except to the
 access log: turning it on or off, and its file limits, need one.
 
@@ -47,15 +47,16 @@ Slack, Notifiarr, ntfy, Gotify, Pushover, Apprise or a plain webhook.
 Connections can be scoped to user tags so each person only hears about their own series. Each user
 picks which events show in the bell and which push to their devices.
 
-![Notifications card with Show a popup when a notification arrives, Which series notify me set to Every series, a Bell summary, a Push summary, and a Choose events button](../../../assets/ui/settings/notification-prefs.webp)
+![Notifications card with Show a popup when a notification arrives, Which series notify me set to Every series, and an Events row with a Bell summary and a Push summary](../../../assets/ui/settings/notification-prefs.webp)
 
 ## Interface
 
 - Eleven UI languages.
 - Eight accent colours (Blush by default) and nine backgrounds, including Cover tint (takes the
   colour of the cover on screen), OLED black and the light Paper.
-- The sidebar can collapse into a slim header.
-- Page transitions can be turned off or sped up under Settings, Preferences, Appearance, Motion.
+- The sidebar can collapse into a slim header. On a phone, a bar at the bottom holds Home, Library,
+  Discover, Search and **Menu**, which opens the rest.
+- Page transitions can be turned off or sped up under Settings, Preferences, Motion.
 - The sign-in page can show a blurred mosaic of Safe-rated covers. Admins turn this on under
   Settings, Users & security, Sign-in page.
 

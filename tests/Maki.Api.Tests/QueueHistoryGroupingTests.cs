@@ -19,6 +19,19 @@ public class QueueHistoryGroupingTests : IDisposable
         QueueHistoryRuns.Kind kind = QueueHistoryRuns.Kind.Download, QueueStatus status = QueueStatus.Completed) =>
         new(id, series, status, T0.AddMinutes(-minutesAgo), kind);
 
+    [Theory]
+    [InlineData("берсерк")]
+    [InlineData("ÉTÉ")]
+    public async Task History_search_ignores_case_outside_plain_latin_too(string search)
+    {
+        Seed(_db.SeedSeries("Берсерк, été"), 0);
+        Seed(_db.SeedSeries("Vinland Saga"), 1);
+
+        var item = Assert.Single(Assert.Single((await Grouped(search: search)).Entries).Items);
+        Assert.Equal("Берсерк, été", item.SeriesTitle);
+        Assert.Empty((await Grouped(search: "ж")).Entries);
+    }
+
     [Fact]
     public void A_series_burst_is_one_run_even_with_other_series_in_between()
     {

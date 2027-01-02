@@ -60,6 +60,7 @@ public class CuuTruyenSourceTests
 
         var detail = await source.GetSeriesAsync("2637");
 
+        Assert.Equal(["Oda Eiichiro"], detail.Authors!);
         Assert.Equal("2637", detail.SourceSeriesId);
         Assert.Equal("One Piece", detail.Title);
         Assert.Equal("https://cuutruyen.net/mangas/2637", detail.Url);
@@ -393,7 +394,7 @@ public class CuuTruyenSourceTests
     {
         const string body = "<html><body><div>Just a moment...</div></body></html>";
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(
             () => PreUnwrap.UnwrapAsync(body, "https://cuutruyen.net/api/v2/mangas/2637"));
 
         Assert.Contains("https://cuutruyen.net/api/v2/mangas/2637", ex.Message);

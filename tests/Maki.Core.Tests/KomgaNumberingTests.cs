@@ -4,6 +4,33 @@ namespace Maki.Core.Tests;
 
 public class KomgaNumberingTests
 {
+    // Volume 1 has twelve chapters and a 12.5, of which only two are on disk.
+    [Fact]
+    public void Numbers_that_start_over_in_each_volume_go_on_from_the_volume_before()
+    {
+        var numbers = KomgaNumbering.Continued(
+            [(1m, 1), (2m, 1), (0m, 2), (1m, 2), (2m, 2), (1m, null), (null, null)],
+            new Dictionary<int, decimal> { [1] = 12.5m, [2] = 10m });
+
+        Assert.Equal([1m, 2m, null, 13m, 14m, 23m, null], numbers);
+        Assert.Equal([1, 2, 3, 13, 14, 23, 24], KomgaNumbering.NumberSorts(numbers));
+        Assert.Equal([0m, 1m], KomgaNumbering.Continued([(0m, null), (1m, 1)], new Dictionary<int, decimal> { [1] = 12m }));
+    }
+
+    [Fact]
+    public void A_number_mihon_kept_as_a_32_bit_float_still_reaches_its_own_chapter()
+    {
+        var books = new List<(double, bool)> { (5, true), (5.1, false), (5.2, false), (5.3, false) };
+
+        Assert.Equal([5.1, 5.2], KomgaNumbering.NewlyRead(books, 5.2f));
+    }
+
+    [Fact]
+    public void Progress_zero_reads_nothing()
+    {
+        Assert.Empty(KomgaNumbering.NewlyRead([(0, false), (1, false)], 0));
+    }
+
     [Fact]
     public void Numbered_chapters_keep_their_own_number()
     {
@@ -16,6 +43,14 @@ public class KomgaNumberingTests
         // One-shots sort last in reading order, so they continue the sequence instead of jumping to 0.
         Assert.Equal([1, 2, 3, 4], KomgaNumbering.NumberSorts([1m, 2m, null, null]));
         Assert.Equal([1, 2], KomgaNumbering.NumberSorts([null, null]));
+    }
+
+    [Fact]
+    public void An_unnumbered_volume_between_two_chapters_shares_a_number_with_neither()
+    {
+        Assert.Equal([80, 80.5, 81], KomgaNumbering.NumberSorts([80m, null, 81m]));
+        Assert.Equal([80, 80.5, 80.75, 81], KomgaNumbering.NumberSorts([80m, null, null, 81m]));
+        Assert.Equal([80, 81, 85], KomgaNumbering.NumberSorts([80m, null, 85m]));
     }
 
     [Fact]

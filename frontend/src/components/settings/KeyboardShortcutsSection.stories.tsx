@@ -31,7 +31,7 @@ type User = { click: (element: Element) => Promise<void> }
 
 // The list opens in a modal from the card; everything after this queries inside it.
 async function openList(canvas: Canvas, userEvent: User) {
-  const edit = await canvas.findByRole('button', { name: 'Edit shortcuts' })
+  const edit = await canvas.findByRole('button', { name: /^Keyboard shortcuts/ })
   await waitFor(() => expect(edit).toBeEnabled())
   await userEvent.click(edit)
   return within(await within(document.body).findByRole('dialog', { name: 'Keyboard shortcuts' }))
@@ -143,6 +143,8 @@ export const ResetAllOffersUndo: Story = {
     msw: [http.get(api('/settings/shortcuts'), () => HttpResponse.json({ bindings: { 'reader.next': ['j'] } }))],
   },
   play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('button', { name: /^Keyboard shortcuts.*1 changed$/ })).toBeVisible()
+    await expect(canvas.getByText('Next page')).toBeVisible()
     const list = await openList(canvas, userEvent)
     await waitFor(() => expect(row(list, 'Next page')).toHaveTextContent('J'))
     await userEvent.click(await list.findByRole('button', { name: 'Reset all' }))
@@ -190,6 +192,6 @@ export const LoadFailed: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Couldn't load your shortcuts.")).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Edit shortcuts' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /^Keyboard shortcuts/ })).toBeNull()
   },
 }

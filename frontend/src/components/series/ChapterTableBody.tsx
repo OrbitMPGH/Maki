@@ -1,4 +1,4 @@
-import { memo, useEffect, type ComponentProps, type MutableRefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, type ComponentProps, type RefObject } from 'react'
 import { Table } from '@mantine/core'
 import type { MessageDescriptor } from '@lingui/core'
 import type { ChapterProgressDto } from '../../api/reader'
@@ -15,14 +15,17 @@ import {
   type ChapterRowActions,
   type ChapterSpanRowActions,
   type ChapterVolumeRowActions,
+  type PickedState,
 } from './ChapterTableRows'
 import type { FileOrigin, VolumeGroup } from './chapterTable'
-import { useChapterTableWindow } from './useChapterTableWindow'
+import { moveNextTag } from './markMovement'
+import { hasVolumeGap, useChapterTableWindow, type ChapterRowPlaces } from './useChapterTableWindow'
 
 export type RenderedRow =
   | { kind: 'chapter'; key: string; chapter: ChapterDto }
   | { kind: 'span'; key: string; span: AnimeSpan; rows: ChapterDto[] }
-  | { kind: 'volume'; key: string; group: VolumeGroup; collapsed: boolean }
+  /** `done`: folded because all of it is read, so it is one line. */
+  | { kind: 'volume'; key: string; group: VolumeGroup; collapsed: boolean; done?: boolean }
 
 export interface ChapterTableBodyProps {
   shownRows: RenderedRow[]
@@ -33,8 +36,7 @@ export interface ChapterTableBodyProps {
   layoutResetKey: string
   chapterColumnCount: number
   chapterRowsLoading: boolean
-  pagedRowsCount: number
-  offsetOfRef: MutableRefObject<(index: number) => number>
+  placesRef: RefObject<ChapterRowPlaces>
   onWindowChange: () => void
   readProgress: ReadonlyMap<number, ChapterProgressDto>
   volumeProgressMaps: ReadonlyMap<string, ReadonlyMap<number, ChapterProgressDto>>
@@ -71,11 +73,13 @@ export interface ChapterTableBodyProps {
   fileOrigin: (name: string, releaseName: string | null) => FileOrigin
   renderLabel: (label: string | MessageDescriptor) => string
   chapterRowActions: ChapterRowActions
+  /** The chapter Read opens, marked in its row. */
+  nextChapterId: number | undefined
 }
 
 /**
  * Isolates `useChapterTableWindow` inside the table body so scroll-driven window slice updates
- * only re-render the visible rows rather than the entire `SeriesDetailPage`.
+ * only re-render the visible rows rather than the entire series page.
  */
 export const ChapterTableBody = memo(function ChapterTableBody({
   shownRows,
@@ -86,8 +90,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
   layoutResetKey,
   chapterColumnCount,
   chapterRowsLoading,
-  pagedRowsCount,
-  offsetOfRef,
+  placesRef,
   onWindowChange,
   readProgress,
   volumeProgressMaps,
@@ -124,6 +127,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
   fileOrigin,
   renderLabel,
   chapterRowActions,
+  nextChapterId,
 }: ChapterTableBodyProps) {
   const tableWindow = useChapterTableWindow(
     shownRows,
@@ -133,11 +137,27 @@ export const ChapterTableBody = memo(function ChapterTableBody({
     layoutResetKey,
   )
 
-  offsetOfRef.current = tableWindow.offsetOf
+  useLayoutEffect(() => {
+    placesRef.current = tableWindow.places
+  }, [placesRef, tableWindow.places])
+
+  // Only when it moves on, not when the page first learns which one is next.
+  const wasNext = useRef(nextChapterId)
+  useLayoutEffect(() => {
+    const before = wasNext.current
+    wasNext.current = nextChapterId
+    if (before !== undefined && before !== nextChapterId && chapterTbody) moveNextTag(chapterTbody)
+  }, [nextChapterId, chapterTbody])
 
   useEffect(() => {
     onWindowChange()
   }, [onWindowChange, tableWindow.start, tableWindow.end, tableWindow.pinnedVolumeIndex])
+
+  const pickedOf = (chapters: ChapterDto[]): PickedState | undefined => {
+    if (!selectMode) return undefined
+    const count = chapters.reduce((n, c) => (selected.has(c.id) ? n + 1 : n), 0)
+    return count === 0 ? 'none' : count === chapters.length ? 'all' : 'some'
+  }
 
   const renderRow = (row: RenderedRow, index: number, pinned = false) => {
     if (row.kind === 'volume') {
@@ -146,6 +166,8 @@ export const ChapterTableBody = memo(function ChapterTableBody({
           key={`volume:${row.group.key}`}
           group={row.group}
           collapsed={row.collapsed}
+          done={row.done}
+          asList={chapterRowsAsList}
           readProgress={volumeProgressMaps.get(row.group.key) ?? readProgress}
           queueStates={volumeQueueMaps.get(row.group.key) ?? volumeQueueStates}
           seasons={animeRanges}
@@ -153,12 +175,13 @@ export const ChapterTableBody = memo(function ChapterTableBody({
           nameSpan={volumeNameSpan}
           progressSpan={volumeProgressSpan}
           columnCount={chapterColumnCount}
-          gapBefore={!pinned && index > 0}
+          gapBefore={!pinned && hasVolumeGap(shownRows, index)}
           canEditMetadata={canEditMetadata}
           canDownload={canDownload}
           downloadDisabled={archived}
           wantedPending={wantedPending}
           downloadPending={downloadPending}
+          picked={pickedOf(row.group.chapters)}
           actions={volumeRowActions}
           rowIndex={index}
           pinned={pinned}
@@ -176,6 +199,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
           readTracking={readTracking}
           canEditMetadata={canEditMetadata}
           wantedPending={wantedPending}
+          picked={pickedOf(row.rows)}
           actions={spanRowActions}
           rowIndex={index}
         />
@@ -187,6 +211,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
       <ChapterRow
         key={c.id}
         chapter={c}
+        next={c.id === nextChapterId}
         progress={readProgress.get(c.id)}
         noteCounts={noteCounts.get(c.id)}
         queueItem={queueByChapterId.get(c.id)}
@@ -227,7 +252,7 @@ export const ChapterTableBody = memo(function ChapterTableBody({
   return (
     <Table.Tbody ref={setChapterTbody}>
       {chapterRowsLoading ? (
-        <ChapterRowSkeletons count={pagedRowsCount > 0 ? Math.min(pagedRowsCount, 12) : 8} />
+        <ChapterRowSkeletons count={8} />
       ) : (
         <>
           {pinnedRow && renderRow(pinnedRow, tableWindow.pinnedVolumeIndex!, true)}

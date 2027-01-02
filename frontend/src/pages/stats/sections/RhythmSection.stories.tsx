@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { http } from 'msw'
-import '@mantine/charts/styles.css'
 import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import {
   activityHandler,
@@ -34,17 +33,17 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Hour of day and weekday')).toBeVisible()
-    await expect(await canvas.findByText('Reading days')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Diary' })).toBeVisible()
     await expect(await canvas.findByText('Saturday')).toBeVisible()
   },
 }
 
-/** With progress tracking off there is no heatmap, only the bookmarks panel. */
-export const WithoutHeatmap: Story = {
+/** With progress tracking off there is no diary, only the bookmarks panel. */
+export const WithoutDiary: Story = {
   parameters: { msw: [progressSummaryHandler(progressSummaryOff)] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Bookmarks added')).toBeVisible()
-    await expect(canvas.queryByText('Reading days')).toBeNull()
+    await expect(canvas.queryByRole('heading', { name: 'Diary' })).toBeNull()
   },
 }
 

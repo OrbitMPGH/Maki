@@ -1,9 +1,12 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Paths;
 using Maki.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
@@ -29,8 +32,10 @@ public class KavitaScanService(
     /// <summary>A failed scan request is retried after 1, 2 and 4 minutes, then dropped.</summary>
     internal static readonly TimeSpan ScanRetryBase = TimeSpan.FromMinutes(1);
     internal const int MaxScanAttempts = 4;
+    private static readonly TimeSpan HoldCheckInterval = TimeSpan.FromHours(1);
 
-    private sealed record PushWork(string SeriesFolder, DateTime NotBefore, int AttemptsLeft);
+    /// <param name="NewCover">Somebody chose the cover in Maki, so it goes over a locked one.</param>
+    private sealed record PushWork(string SeriesFolder, DateTime NotBefore, int AttemptsLeft, bool NewCover = false);
 
     private sealed record ScanWork(int SeriesId, DateTime NotBefore, int Attempts);
 
@@ -47,21 +52,35 @@ public class KavitaScanService(
     /// Queue only the metadata/cover push (no scan) — for when Maki-side
     /// metadata changed but the files didn't.
     /// </summary>
-    public void QueuePush(string seriesFolderPath, int seriesId) =>
-        _pendingPushes[seriesId] = new PushWork(seriesFolderPath, DateTime.UtcNow, MaxPushAttempts);
+    /// <param name="newCover">
+    /// The cover was chosen in Maki just now. Every upload locks the cover in Kavita, so without this a
+    /// cover from Maki could never be replaced from Maki.
+    /// </param>
+    public void QueuePush(string seriesFolderPath, int seriesId, bool newCover = false) =>
+        Queue(seriesId, new PushWork(seriesFolderPath, DateTime.UtcNow, MaxPushAttempts, newCover));
+
+    private void Queue(int seriesId, PushWork work) => _pendingPushes.AddOrUpdate(
+        seriesId, work, (_, waiting) => work with { NewCover = work.NewCover || waiting.NewCover });
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(FlushInterval);
+        var nextHoldCheck = DateTime.MinValue;
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            if (_pendingScans.IsEmpty && _pendingPushes.IsEmpty)
-            {
-                continue;
-            }
-
             try
             {
+                if (DateTime.UtcNow >= nextHoldCheck)
+                {
+                    nextHoldCheck = DateTime.UtcNow + HoldCheckInterval;
+                    await QueueHeldAsync(stoppingToken);
+                }
+
+                if (_pendingScans.IsEmpty && _pendingPushes.IsEmpty)
+                {
+                    continue;
+                }
+
                 await FlushAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -72,6 +91,20 @@ public class KavitaScanService(
             {
                 logger.LogWarning(ex, "Kavita notification flush failed");
             }
+        }
+    }
+
+    /// <summary>
+    /// Queues the scans a <see cref="KavitaNumberHold"/> still waits for: a restart forgets a queued one, and one
+    /// Kavita refused too often is dropped, which would leave the series held for good.
+    /// </summary>
+    internal async Task QueueHeldAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        foreach (var (seriesId, folder) in await KavitaNumberHold.UnscannedAsync(
+                     scope.ServiceProvider.GetRequiredService<MakiDbContext>(), ct))
+        {
+            _pendingScans.TryAdd(folder, new ScanWork(seriesId, DateTime.MinValue, 0));
         }
     }
 
@@ -100,9 +133,20 @@ public class KavitaScanService(
             var mapped = PathRemapper.Map(folder, mapFrom, mapTo);
             try
             {
-                await kavita.ScanFolderAsync(url, apiKey, mapped, ct);
+                try
+                {
+                    await kavita.ScanFolderAsync(url, apiKey, mapped, ct);
+                }
+                catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.BadRequest && mapped.Contains(".."))
+                {
+                    await ScanWithoutPathAsync(scan.SeriesId, mapped, url, apiKey, ct);
+                }
+
                 logger.LogInformation("Asked Kavita to scan {Folder}", mapped);
-                _pendingPushes[scan.SeriesId] = new PushWork(folder, now + PushDelay, MaxPushAttempts);
+                Queue(scan.SeriesId, new PushWork(folder, now + PushDelay, MaxPushAttempts));
+                using var scope = scopeFactory.CreateScope();
+                await KavitaNumberHold.ScanAskedAsync(
+                    scope.ServiceProvider.GetRequiredService<MakiDbContext>(), scan.SeriesId, now, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
@@ -128,32 +172,56 @@ public class KavitaScanService(
                 continue;
             }
 
-            bool done;
+            var last = work.AttemptsLeft <= 1;
+            var done = false;
             try
             {
-                done = await PushSeriesAsync(seriesId, work.SeriesFolder, url, apiKey, mapFrom, mapTo, ct);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Kavita metadata push failed for series {SeriesId}", seriesId);
-                done = true; // permanent error — don't retry into the same failure every tick
-            }
-
-            if (done || work.AttemptsLeft <= 1)
-            {
-                if (!done)
+                done = await PushSeriesAsync(seriesId, work, url, apiKey, mapFrom, mapTo, ct);
+                if (!done && last)
                 {
                     logger.LogInformation(
                         "Series {SeriesId} never appeared in Kavita — skipping metadata push (folder outside its libraries?)",
                         seriesId);
                 }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning("Kavita metadata push failed for series {SeriesId}, {Next}: {Error}",
+                    seriesId, last ? "giving up" : "trying again", ex.Message);
+            }
 
-                _pendingPushes.TryRemove(seriesId, out _);
+            // Only the work this pass did: a new one may have been queued meanwhile.
+            if (done || last)
+            {
+                _pendingPushes.TryRemove(new KeyValuePair<int, PushWork>(seriesId, work));
             }
             else
             {
-                _pendingPushes[seriesId] = work with { AttemptsLeft = work.AttemptsLeft - 1 };
+                _pendingPushes.TryUpdate(seriesId, work with { AttemptsLeft = work.AttemptsLeft - 1 }, work);
             }
+        }
+    }
+
+    /// <summary>
+    /// Kavita refuses any path with ".." in it, also inside a name, as in "Some Title... (2018)". The series is
+    /// scanned by its id then, or the library while Kavita does not have the series yet.
+    /// </summary>
+    private async Task ScanWithoutPathAsync(int seriesId, string mapped, string url, string apiKey, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var series = await scope.ServiceProvider.GetRequiredService<MakiDbContext>().Series.FindAsync([seriesId], ct);
+        if (series is not null &&
+            await kavita.FindSeriesAsync(url, apiKey, [series.Title, series.FolderName], mapped, ct) is { LibraryId: > 0 } known)
+        {
+            await kavita.ScanSeriesAsync(url, apiKey, known.LibraryId, known.Id, ct);
+        }
+        else if ((await kavita.GetLibrariesAsync(url, apiKey, ct)).Find(l => l.Holds(mapped)) is { } library)
+        {
+            await kavita.ScanLibraryAsync(url, apiKey, library.Id, ct);
+        }
+        else
+        {
+            logger.LogInformation("No Kavita library holds {Folder}; it is picked up by Kavita's own scan", mapped);
         }
     }
 
@@ -162,7 +230,7 @@ public class KavitaScanService(
     /// isn't in Kavita yet (its scan may still be pending) so the caller retries.
     /// </summary>
     private async Task<bool> PushSeriesAsync(
-        int seriesId, string folder, string url, string apiKey, string? mapFrom, string? mapTo, CancellationToken ct)
+        int seriesId, PushWork work, string url, string apiKey, string? mapFrom, string? mapTo, CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -172,7 +240,7 @@ public class KavitaScanService(
             return true; // deleted in the meantime
         }
 
-        var mapped = PathRemapper.Map(folder, mapFrom, mapTo);
+        var mapped = PathRemapper.Map(work.SeriesFolder, mapFrom, mapTo);
         var kavitaSeries = await kavita.FindSeriesAsync(url, apiKey, [series.Title, series.FolderName], mapped, ct);
         if (kavitaSeries is null)
         {
@@ -181,52 +249,118 @@ public class KavitaScanService(
 
         // Cover: upload the MangaBaka poster unless a cover is already locked —
         // either set by the user (respect it) or by an earlier push (no-op anyway).
-        if (series.CoverPath is { } coverPath && File.Exists(coverPath) && !kavitaSeries.CoverImageLocked)
+        Exception? coverFailure = null;
+        if (series.CoverPath is { } coverPath && File.Exists(coverPath) && (work.NewCover || !kavitaSeries.CoverImageLocked))
         {
-            await kavita.UploadSeriesCoverAsync(url, apiKey, kavitaSeries.Id,
-                await File.ReadAllBytesAsync(coverPath, ct), ct);
-            logger.LogInformation("Pushed cover to Kavita for {Series}", series.Title);
+            try
+            {
+                await kavita.UploadSeriesCoverAsync(url, apiKey, kavitaSeries.Id,
+                    await File.ReadAllBytesAsync(coverPath, ct), ct);
+                logger.LogInformation("Pushed cover to Kavita for {Series}", series.Title);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                coverFailure = ex;
+            }
         }
 
-        var metadata = await kavita.GetSeriesMetadataAsync(url, apiKey, kavitaSeries.Id, ct);
+        await PushMetadataAsync(db, series, kavitaSeries.Id, url, apiKey, ct);
+        return coverFailure is null
+            ? true
+            : throw new InvalidOperationException($"the cover was refused: {coverFailure.Message}", coverFailure);
+    }
+
+    /// <summary>What the last push set, kept in <see cref="Series.KavitaSentJson"/>.</summary>
+    private sealed record Sent(int? Status, int? Year, string? Links);
+
+    /// <summary>
+    /// Links, status and year. What somebody set or locked in Kavita stays: Maki only replaces its own links,
+    /// and a locked status or year only when it is the one Maki sent.
+    /// </summary>
+    private async Task PushMetadataAsync(
+        MakiDbContext db, Series series, int kavitaSeriesId, string url, string apiKey, CancellationToken ct)
+    {
+        var metadata = await kavita.GetSeriesMetadataAsync(url, apiKey, kavitaSeriesId, ct);
         if (metadata is null)
         {
-            return true;
+            return;
         }
 
-        if (SeriesWebLinks.Joined(series) is { } webLinks)
-        {
-            metadata["webLinks"] = webLinks;
-        }
+        var before = metadata.ToJsonString();
+        var sent = series.KavitaSentJson is { } json ? JsonSerializer.Deserialize<Sent>(json) : null;
+        var now = sent ?? new Sent(null, null, null);
 
-        if (MapPublicationStatus(series.Status) is { } status)
+        var links = SeriesWebLinks.For(series);
+        var present = Links(Text("webLinks"));
+        // Before the first push that records the links, a MangaBaka link of another series says that Maki wrote
+        // the set for an earlier match, so the links of Maki's own form beside it are from that match too.
+        var earlierMatch = sent?.Links is null && present.Except(links).Any(SeriesWebLinks.IsMangaBaka);
+        var kept = present.Except(Links(sent?.Links)).Where(link => !earlierMatch || !SeriesWebLinks.IsMakiForm(link));
+        metadata["webLinks"] = string.Join(',', links.Union(kept));
+        now = now with { Links = string.Join(',', links) };
+
+        if (MapPublicationStatus(series.Status) is { } status && !StatusIsKavitas(status.Value))
         {
             metadata["publicationStatus"] = status.Value;
             // Lock only what ComicInfo can't express (scans would reset Hiatus /
             // Cancelled to Ongoing). Ongoing/Ended stay unlocked so Kavita can
             // upgrade Ended → Completed itself once every chapter is present.
             metadata["publicationStatusLocked"] = status.Lock;
+            now = now with { Status = status.Value };
         }
 
-        if (series.Year is > 0)
+        if (series.Year is > 0 && !(Flag("releaseYearLocked") && Number("releaseYear") is var year && year != sent?.Year && year != series.Year))
         {
             metadata["releaseYear"] = series.Year;
             metadata["releaseYearLocked"] = true;
+            now = now with { Year = series.Year };
         }
 
-        await kavita.UpdateSeriesMetadataAsync(url, apiKey, metadata, ct);
-        logger.LogInformation("Pushed metadata to Kavita for {Series} (Kavita series {Id})",
-            series.Title, kavitaSeries.Id);
-        return true;
+        if (metadata.ToJsonString() != before)
+        {
+            await kavita.UpdateSeriesMetadataAsync(url, apiKey, metadata, ct);
+            logger.LogInformation("Pushed metadata to Kavita for {Series} (Kavita series {Id})",
+                series.Title, kavitaSeriesId);
+        }
+
+        if (now != sent)
+        {
+            var record = JsonSerializer.Serialize(now);
+            await db.Series.Where(s => s.Id == series.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.KavitaSentJson, record), ct);
+        }
+
+        string? Text(string key) => metadata[key]?.GetValue<string>();
+        int? Number(string key) => metadata[key]?.GetValue<int>();
+        bool Flag(string key) => metadata[key]?.GetValue<bool>() == true;
+
+        bool StatusIsKavitas(int wanted)
+        {
+            var current = Number("publicationStatus");
+            // Kavita raises Ended to Completed by itself once every chapter is there.
+            if (wanted == Ended && current == Completed)
+            {
+                return true;
+            }
+
+            // Before Maki kept what it sent, a locked Hiatus or Cancelled was most likely its own.
+            var ours = current is Hiatus or Cancelled && (sent?.Status is null || sent.Status == current);
+            return Flag("publicationStatusLocked") && !ours;
+        }
     }
 
-    /// <summary>Kavita PublicationStatus: OnGoing=0, Hiatus=1, Completed=2, Cancelled=3, Ended=4.</summary>
+    private static List<string> Links(string? joined) =>
+        [.. (joined ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+    private const int OnGoing = 0, Hiatus = 1, Completed = 2, Cancelled = 3, Ended = 4;
+
+    /// <summary>As Kavita's PublicationStatus.</summary>
     private static (int Value, bool Lock)? MapPublicationStatus(SeriesStatus status) => status switch
     {
-        SeriesStatus.Ongoing => (0, false),
-        SeriesStatus.Hiatus => (1, true),
-        SeriesStatus.Cancelled => (3, true),
-        SeriesStatus.Completed => (4, false),
+        SeriesStatus.Ongoing => (OnGoing, false),
+        SeriesStatus.Hiatus => (Hiatus, true),
+        SeriesStatus.Cancelled => (Cancelled, true),
+        SeriesStatus.Completed => (Ended, false),
         _ => null
     };
 }

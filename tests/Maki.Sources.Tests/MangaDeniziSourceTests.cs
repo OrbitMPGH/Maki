@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Maki.Core.Http;
 using Maki.Core.Sources;
@@ -226,7 +227,7 @@ public class MangaDeniziSourceTests
     }
 
     [Fact]
-    public async Task GetPages_throws_InvalidOperation_on_an_unexpected_reader_shape()
+    public async Task GetPages_throws_on_an_unexpected_reader_shape()
     {
         var source = SourceFor(new()
         {
@@ -236,7 +237,7 @@ public class MangaDeniziSourceTests
         var chapter = new SourceChapter(
             "mangadenizi", "solo-leveling", "solo-leveling/000", "0", 0m, null, null, "tr", null);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(chapter));
+        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.GetPagesAsync(chapter));
         Assert.Contains("reader/solo-leveling/000", ex.Message);
     }
 
@@ -500,5 +501,18 @@ public class MangaDeniziDescramblerTests
         }
 
         return (double)total / (a.Width * a.Height * 3);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, """{"message":"Manga not found with slug: gone"}""")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "<html>busy</html>")]
+    public async Task An_error_status_is_reported_as_that_status(HttpStatusCode status, string body)
+    {
+        var source = new MangaDeniziSource(new ScriptedHttpClientFactory(
+            (request, _) => new HttpResponseMessage(status) { Content = new StringContent(body), RequestMessage = request }));
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => source.ListChaptersAsync("gone"));
+
+        Assert.Equal(status, error.StatusCode);
     }
 }

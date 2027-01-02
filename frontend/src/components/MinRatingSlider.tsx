@@ -58,7 +58,7 @@ export function MinRatingSlider({
   return (
     <div>
       {heading && (
-        <Text size="sm" fw={500} mb={4}>
+        <Text size="sm" fw={600} mb={4}>
           <Trans>Minimum rating: {ratingLabel}</Trans>
         </Text>
       )}

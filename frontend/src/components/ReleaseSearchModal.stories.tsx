@@ -114,15 +114,25 @@ export const NoReleasesAfterFallbacks: Story = {
   },
 }
 
-export const TitleButtonFillsTheBox: Story = {
+/** Pressing another title searches for it at once. */
+export const TitleButtonSearches: Story = {
   args: { titles: ['Lanterns Over Kasumi', 'Kasumi no Tomoshibi'] },
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/release'), ({ request }) => {
+        const query = new URL(request.url).searchParams.get('query')
+        return HttpResponse.json({ query: query ?? 'Lanterns Over Kasumi', releases: query === 'Kasumi no Tomoshibi' ? releases : [] })
+      }),
+    ),
+  },
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)
     const box = await within(dialog).findByRole('textbox', { name: 'Search query' })
     await waitFor(() => expect(box).toHaveValue('Lanterns Over Kasumi'))
+    await expect(within(dialog).queryByRole('button', { name: 'Grab' })).toBeNull()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kasumi no Tomoshibi' }))
     await expect(box).toHaveValue('Kasumi no Tomoshibi')
-    await expect(box).toHaveFocus()
+    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: 'Grab' })).toHaveLength(releases.length))
   },
 }
 
@@ -168,5 +178,42 @@ export const IndexerFails: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText(/No indexer answered/)).toBeVisible()
+  },
+}
+
+const parsed = releases[0].parsed!
+const longReleases = [
+  {
+    ...releases[0],
+    guid: 'long-1',
+    title: '[Northwind] Lanterns Over Kasumi - The Collected Lighthouse Edition v01-v14 (2019-2026) (Digital) (1600px) (PNG)',
+    parsed: { ...parsed, span: { volumeStart: 1, volumeEnd: 14, chapters: [], wholeSeries: false }, tier: 'official' as const },
+  },
+  {
+    ...releases[1],
+    guid: 'long-2',
+    title: 'Lanterns.Over.Kasumi.Complete.Series.Including.Side.Stories.And.Colour.Walks.MULTi.Scans',
+    parsed: { ...parsed, tier: 'aggregator' as const, verdict: 'ignore' as const },
+  },
+  { ...releases[2], guid: 'long-3', seeders: 2, protocol: 'torrent' as const },
+]
+
+/** Long names give way to the badges: every one keeps its whole word. */
+export const LongNamesKeepTheBadges: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/release'), () =>
+        HttpResponse.json({ query: 'Lanterns Over Kasumi', releases: longReleases, minSeeders: 10 }),
+      ),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByText('Title uncertain')).toBeVisible()
+    for (const text of ['Proposal', 'Not an upgrade']) await expect(within(dialog).getByText(text)).toBeVisible()
+    await expect(within(dialog).getAllByText('Under minimum')).toHaveLength(2)
+    for (const label of dialog.querySelectorAll('.release-search-pills .mantine-Badge-label')) {
+      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    }
   },
 }

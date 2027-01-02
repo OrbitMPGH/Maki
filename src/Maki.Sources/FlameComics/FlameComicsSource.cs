@@ -35,7 +35,8 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     public string Name => "flamecomics";
     public string DisplayName => "Flame Comics";
     public string BaseUrl => "https://flamecomics.xyz";
-    public SourceCapabilities Capabilities => SourceCapabilities.NeedsFlareSolverr;
+    // Cloudflare is passive here (checked 2026-12-28); the fetcher still falls back to FlareSolverr.
+    public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceKind Kind => SourceKind.Scanlator;
     public SourceContent Content => SourceContent.Manhwa | SourceContent.Manhua | SourceContent.Manga;
 
@@ -61,7 +62,8 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/series/{sourceSeriesId}",
             CoverUrl(sourceSeriesId, series),
             BodyText.Plain(JsonRead.Property(series, "description")),
-            JsonRead.Property(series, "status"));
+            JsonRead.Property(series, "status"),
+            SourceCredits.Of(SourceCredits.Names(series, "author"), SourceCredits.Names(series, "artist")));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
@@ -210,5 +212,5 @@ public class FlameComicsSource(IHtmlFetcher htmlFetcher) : ISource
     }
 
     private static DateTime? UnixTime(JsonElement element, string name) =>
-        element.Int64OrNull(name) is { } seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime : null;
+        element.Int64OrNull(name) is { } seconds ? Core.UnixTime.FromSeconds(seconds)?.UtcDateTime : null;
 }

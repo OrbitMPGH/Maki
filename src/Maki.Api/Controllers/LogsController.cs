@@ -154,7 +154,12 @@ public class LogsController(
                     await using (source)
                     {
                         var entry = zip.CreateEntry(file.Name, CompressionLevel.Fastest);
-                        entry.LastWriteTime = file.Modified;
+                        // What a zip can hold; a device whose clock was unset writes files dated 1970.
+                        if (file.Modified.Year is >= 1980 and <= 2107)
+                        {
+                            entry.LastWriteTime = file.Modified;
+                        }
+
                         await using var target = await entry.OpenAsync(ct);
                         await source.CopyToAsync(target, ct);
                     }

@@ -156,6 +156,7 @@ public class WebtoonsSourceTests
 
         var detail = await source.GetSeriesAsync("fantasy/tower-of-god/95");
 
+        Assert.Equal(["SIU"], detail.Authors!);
         Assert.Equal("Tower of God", detail.Title);
         Assert.Equal("Ongoing", detail.Status); // fixture reads "UP EVERY MONDAY"
         Assert.Contains("What do you desire?", detail.Description);
@@ -171,6 +172,7 @@ public class WebtoonsSourceTests
 
         var detail = await source.GetSeriesAsync("es/fantasy/tower-of-god/1718");
 
+        Assert.Null(detail.Authors);
         Assert.Equal("Tower of God", detail.Title);
         Assert.Equal("Ongoing", detail.Status);
         Assert.Equal("https://www.webtoons.com/es/fantasy/tower-of-god/list?title_no=1718", detail.Url);
@@ -342,6 +344,23 @@ public class WebtoonsSourceTests
         Assert.NotEmpty(pages.Pages);
         Assert.DoesNotContain(pages.Pages, p => p.Url.Contains("decoy"));
         Assert.Contains(factory.Requests, r => r.Contains("es/fantasy/tower-of-god/t-1-ep-000/viewer"));
+    }
+
+    [Fact]
+    public async Task GetPages_reads_a_motion_episode_as_its_still_images()
+    {
+        var source = SourceFor(new()
+        {
+            ["viewer"] = FakeHttpClientFactory.Fixture("webtoons-viewer-motion.html"),
+            ["motiontoon/json?seq=282"] = FakeHttpClientFactory.Fixture("webtoons-motiontoon.json")
+        });
+
+        var pages = await source.GetPagesAsync(new SourceChapter(
+            "webtoons", "thriller/chiller/536", "1|life-and-death", "1", 1, null, null, "en", null));
+
+        const string stills = "https://ewebtoon-phinf.pstatic.net/motiontoon/341_81f3384aead34ddad162d811c43cfc7d/assets/still";
+        Assert.Equal([$"{stills}/000-100.jpg", $"{stills}/001-100.jpg", $"{stills}/002-999.jpg"], pages.Pages.Select(p => p.Url));
+        Assert.All(pages.Pages, p => Assert.Equal("https://www.webtoons.com/", p.Headers!["Referer"]));
     }
 
     [Fact]

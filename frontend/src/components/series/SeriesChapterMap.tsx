@@ -12,7 +12,7 @@ import type { ChapterDto } from '../../api/types'
 import { chapterLabel as houseChapterLabel } from '../../format'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { ListError, listState } from '../ui/ListState'
-import { chapterLabel, readStateOf } from './chapterTable'
+import { chapterLabel, numbersRestart, readStateOf, slotOf } from './chapterTable'
 import {
   CellActionLabel,
   CellPopover,
@@ -55,9 +55,13 @@ const ALL_LIMIT = 1000
 /** The Progress card's figures, so the legend reads the same numbers as the bars it replaces. */
 export interface MapFigures {
   readCount: number | null
+  /** The downloaded chapters Read counts out of. */
+  readTotal: number
   diskHave: number
   diskTotal: number
   diskComplete: boolean
+  /** Every chapter in the On disk total has Wanted on, so it may be called wanted. */
+  diskWanted: boolean
   missingWanted: number
   notWanted: number
 }
@@ -66,12 +70,6 @@ function shortNumber(c: ChapterDto): string {
   if (c.number !== null) return String(c.number)
   if (c.volume !== null) return `V${c.volume}`
   return '·'
-}
-
-/** Language copies of one chapter share this; null for a chapter that has no number to share. */
-function slotOf(c: ChapterDto): string | null {
-  if (c.number === null) return null
-  return c.number > 0 ? `${c.number}` : `${c.number}/${c.volume ?? ''}`
 }
 
 const isOnDisk = (c: ChapterDto) => c.hasFile && !c.fileMissing
@@ -115,10 +113,11 @@ export function SeriesChapterMap({
     const progress = new Map((progressRows ?? []).map((p) => [p.chapterId, p]))
     const word = (kind: CellKind) => i18n._(CELL_WORDS[kind])
     const isRead = (c: ChapterDto) => readStateOf(progress.get(c.id)).read
+    const byVolume = numbersRestart(chapters)
     const groups: ChapterDto[][] = []
     const bySlot = new Map<string, ChapterDto[]>()
     for (const c of chapters) {
-      const slot = slotOf(c)
+      const slot = slotOf(c, byVolume)
       const group = slot !== null ? bySlot.get(slot) : undefined
       if (group) {
         group.push(c)
@@ -144,8 +143,8 @@ export function SeriesChapterMap({
       else if (copies.some((x) => x.wanted)) kind = 'wanted'
       else kind = 'skipped'
       const number = c.number
-      // Without the volume, as Home's map and the Read button name a chapter.
-      const title = number !== null && !c.isOneShot ? houseChapterLabel(number) : chapterLabel(c)
+      // Without the volume, as Home's map and the Read button name a chapter, unless the number needs it.
+      const title = number !== null && !c.isOneShot ? houseChapterLabel(number, byVolume ? c.volume : null) : chapterLabel(c)
       const page = here && continueAt && continueAt.page > 0 ? continueAt.page + 1 : null
       const pages = progress.get(c.id)?.pageCount ?? 0
       const gone = kind === 'read' && !onDisk
@@ -241,10 +240,10 @@ export function SeriesChapterMap({
   const clampHeight = (h: number) => (scrolls ? Math.min(h, 352) : h)
   useLayoutEffect(() => {
     const el = box.current
-    if (!el) return
+    if (!el || reduceMotion() || !open) return
     const from = natural.current
     const to = clampHeight(el.scrollHeight)
-    if (!from || from === to || reduceMotion() || !open) return
+    if (!from || from === to) return
     el.style.height = `${from}px`
     el.dataset.anim = ''
     void el.offsetHeight
@@ -262,7 +261,8 @@ export function SeriesChapterMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picked])
   useLayoutEffect(() => {
-    if (box.current) natural.current = clampHeight(box.current.scrollHeight)
+    if (box.current && open && !reduceMotion()) natural.current = clampHeight(box.current.scrollHeight)
+    else natural.current = 0
   })
 
   const [focusKey, setFocusKey] = useState(0)
@@ -314,7 +314,7 @@ export function SeriesChapterMap({
           <button
             key={i}
             type="button"
-            className="range-pill tnum"
+            className="range-pill"
             aria-pressed={picked === i}
             onClick={() => choose(i)}
             data-tip={yours ? t`Your range` : undefined}
@@ -343,7 +343,7 @@ export function SeriesChapterMap({
           >
             <IconChevronLeft size={13} />
           </button>
-          <button type="button" className="stepper-label tnum" aria-pressed={picked === stepAt} onClick={() => choose(stepAt)}>
+          <button type="button" className="stepper-label" aria-pressed={picked === stepAt} onClick={() => choose(stepAt)}>
             {rangeLabel(stepAt)}
             {yours && (
               <span className="yours-tag">
@@ -366,13 +366,9 @@ export function SeriesChapterMap({
   }
 
   const gapCount = chapterCells.filter((c) => c.kind === 'gap').length + gapMissing
-  // Read counts the cells, so it agrees with the pink on the map; it can pass the bars' figure,
-  // which counts only chapters still on disk.
-  const readCells = chapterCells.filter((c) => c.kind === 'read').length
-  const chapterRows = chapterCells.length
   const firstShown = shown[0]?.number ?? ''
   const lastShown = shown[shown.length - 1]?.number ?? ''
-  const { readCount, diskHave, diskTotal, diskComplete, missingWanted, notWanted } = figures
+  const { readCount, readTotal, diskHave, diskTotal, diskComplete, diskWanted, missingWanted, notWanted } = figures
 
   return (
     <div className="cmap-host">
@@ -396,7 +392,7 @@ export function SeriesChapterMap({
               <Trans>Start at {hereTitle}</Trans>
             )}
             {herePage !== null && (
-              <span className="you-sub tnum">
+              <span className="you-sub">
                 {' '}
                 · <Trans>p. {herePage}</Trans>
               </span>
@@ -436,26 +432,37 @@ export function SeriesChapterMap({
         )}
       </div>
       <div className="run-keys">
-        {readCount !== null && chapterRows > 0 && (
+        {/* The bars' own totals: the map's pink can be more, since it also marks chapters read elsewhere. */}
+        {readCount !== null && readTotal > 0 && (
           <span className="run-key">
             <CellSwatch kind="read" />
             <Trans>Read</Trans>
-            <b className="tnum">
-              {readCells} / {chapterRows}
+            <b>
+              <Trans>
+                {readCount} of {readTotal} downloaded
+              </Trans>
             </b>
           </span>
         )}
         <span className="run-key">
           <CellSwatch kind="disk" />
           <Trans>On disk</Trans>
-          <b className="tnum">
-            {diskHave} / {diskTotal}
+          <b>
+            {diskWanted ? (
+              <Trans>
+                {diskHave} of {diskTotal} wanted
+              </Trans>
+            ) : (
+              <Trans>
+                {diskHave} of {diskTotal}
+              </Trans>
+            )}
           </b>
           {diskComplete && <IconCircleCheck size={16} className="hero-bar-done" aria-hidden />}
         </span>
         {missingWanted > 0 && (
           <span className="run-key">
-            <span className="hero-wanted tnum">
+            <span className="hero-wanted">
               <Plural value={missingWanted} one="# wanted" other="# wanted" />
             </span>
           </span>
@@ -463,7 +470,7 @@ export function SeriesChapterMap({
         {notWanted > 0 && (
           <span className="run-key run-key-quiet">
             <CellSwatch kind="skipped" />
-            <span className="tnum">
+            <span>
               <Plural value={notWanted} one="# not wanted" other="# not wanted" />
             </span>
           </span>
@@ -471,7 +478,7 @@ export function SeriesChapterMap({
         {gapCount > 0 && (
           <span className="run-key run-key-quiet">
             <CellSwatch kind="gap" />
-            <span className="tnum">
+            <span>
               <Plural value={gapCount} one="# not at any source" other="# not at any source" />
             </span>
           </span>

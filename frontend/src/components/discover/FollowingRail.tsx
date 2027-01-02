@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Anchor, Button, Group, Modal } from '@mantine/core'
-import { IconBell, IconChevronRight, IconSettings } from '../../lib/icons'
+import { ActionIcon, Anchor, Button, Group } from '@mantine/core'
+import { IconBell, IconSettings } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useDiscoverFeed, type CatalogueCredit, type DiscoverRail, type RecommendationItem } from '../../api/hooks'
 import {
@@ -13,15 +13,20 @@ import {
   useSaveFollowedCreators,
 } from '../../api/following'
 import { CREDIT_ROLE_LABELS } from '../CreditPicker'
-import { DiscoverRailRow, type OpenItem } from '../ui/DiscoverRail'
+import type { OpenItem } from '../ui/DiscoverRail'
 import { sectionSource } from '../../api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
+import { Modal } from '../ui/Modal'
 import { ListError, listState } from '../ui/ListState'
 import { isOfflineUnavailable } from '../../api/client'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
+import { RailEndCard } from '../ui/RailEndCard'
+import { useWideCards, type Held } from '../ui/railPairs'
+import { Tooltip } from '../ui/Tooltip'
+import { CatalogueRail } from '../ui/WideCard'
 import { TagChip } from '../ui/TagChip'
 import { useLabel } from '../../i18n-context'
 
@@ -38,6 +43,17 @@ function followsNobody(): boolean {
 
 export function creatorHref(c: CatalogueCredit) {
   return `/creator/${encodeURIComponent(c.name)}${c.role ? `?role=${c.role}` : ''}`
+}
+
+/** What the rail holds, for the pairing of short rails: the same queries, so no request of its own. */
+export function useFollowingHeld(enabled: boolean, limit: number): Held | undefined {
+  const { data: followed } = useFollowedCreators(enabled)
+  const request = enabled ? followingFeedRequest(followed?.creators, limit) : null
+  const { data: items } = useDiscoverFeed(request, true)
+  if (!enabled || (followed && !request)) return { count: 0 }
+  if (!followed || !items) return { count: null }
+  // With creators and nothing new it says so in a box, which is no rail.
+  return items.length > 0 ? { count: items.length } : undefined
 }
 
 /**
@@ -78,6 +94,8 @@ export function FollowingRail({
   const request = enabled ? followingFeedRequest(creators, limit) : null
   const feed = useDiscoverFeed(request, true)
   const { data: items } = feed
+  const loading = listState(followedQuery) === 'pending' || (request !== null && listState(feed) === 'pending')
+  const narrow = useWideCards(items?.length)
 
   if (!enabled) return null
 
@@ -98,8 +116,7 @@ export function FollowingRail({
 
   return (
     <>
-      {listState(followedQuery) === 'pending' && nobodyLastTime ? null : listState(followedQuery) === 'pending' ||
-        (request && listState(feed) === 'pending') ? (
+      {listState(followedQuery) === 'pending' && nobodyLastTime ? null : loading ? (
         <RailSkeleton title />
       ) : failed ? (
         <div>
@@ -117,28 +134,47 @@ export function FollowingRail({
             title={title}
             count={items?.length}
             action={
-              <Group gap={4} wrap="nowrap">
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  leftSection={<IconSettings size={16} />}
-                  onClick={() => setManaging(true)}
-                >
-                  <Trans>Manage</Trans>
-                </Button>
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  rightSection={<IconChevronRight size={16} />}
-                  onClick={() => onShowMore(expanded)}
-                >
-                  <Trans>Show more</Trans>
-                </Button>
-              </Group>
+              // In a shared row all of its titles are there already.
+              narrow ? (
+                <Tooltip label={t`Manage`}>
+                  <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`Manage`} onClick={() => setManaging(true)}>
+                    <IconSettings size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              ) : (
+                <Group gap={4} wrap="nowrap">
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    leftSection={<IconSettings size={16} />}
+                    onClick={() => setManaging(true)}
+                  >
+                    <Trans>Manage</Trans>
+                  </Button>
+                  <Button variant="subtle" size="xs" onClick={() => onShowMore(expanded)}>
+                    <Trans>Show all</Trans>
+                  </Button>
+                </Group>
+              )
             }
+            chevron={!narrow}
           />
           {items && items.length > 0 ? (
-            <DiscoverRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
+            <CatalogueRail
+              items={items}
+              seriesIdFor={seriesIdFor}
+              onOpen={onOpen}
+              savedFrom={sectionSource('following')}
+              end={
+                <RailEndCard
+                  of={title}
+                  items={items}
+                  count={items.length < limit ? items.length : null}
+                  order={t`Newest first`}
+                  onClick={() => onShowMore(expanded)}
+                />
+              }
+            />
           ) : (
             <EmptyState
               compact

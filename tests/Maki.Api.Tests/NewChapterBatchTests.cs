@@ -62,7 +62,7 @@ public class NewChapterBatchTests : IDisposable
             [11] = [C(103, 4, 2)],
         };
 
-        var unread = NewChapterBatch.UnreadChapters([10, 11], id => chapters[id], new HashSet<int> { 101, 102, 103 });
+        var unread = NewChapterBatch.UnreadChapters([10, 11], id => chapters[id], new HashSet<int> { 101, 102, 103 }, byVolume: false);
 
         Assert.Equal([101, 102, 103], unread.Select(c => c.Id));
     }
@@ -77,14 +77,14 @@ public class NewChapterBatchTests : IDisposable
             [12] = [C(102, null), C(103, null)],
         };
 
-        var unread = NewChapterBatch.UnreadChapters([10, 11, 12], id => chapters[id], new HashSet<int> { 100, 101, 102, 103 });
+        var unread = NewChapterBatch.UnreadChapters([10, 11, 12], id => chapters[id], new HashSet<int> { 100, 101, 102, 103 }, byVolume: false);
 
         Assert.Equal([100, 102, 103], unread.Select(c => c.Id));
     }
 
     [Fact]
     public void UnreadChapters_is_empty_when_nothing_is_left_to_read() =>
-        Assert.Empty(NewChapterBatch.UnreadChapters([10], _ => [C(100, 1)], null));
+        Assert.Empty(NewChapterBatch.UnreadChapters([10], _ => [C(100, 1)], null, byVolume: false));
 
     private int SeedChapter(int seriesId, decimal number, DateTime addedAt)
     {
@@ -167,7 +167,7 @@ public class NewChapterBatchTests : IDisposable
         var byFile = db.Chapters.Where(c => c.ChapterFileId != null).ToList()
             .ToLookup(c => c.ChapterFileId!.Value, c => new NewChapterBatch.Chapter(c.Id, c.Number, c.Volume));
         return batches
-            .Select(b => (b.Key, Count: NewChapterBatch.UnreadChapters(b.Value, id => byFile[id], next.GetValueOrDefault(b.Key)?.UnreadChapterIds).Count))
+            .Select(b => (b.Key, Count: NewChapterBatch.UnreadChapters(b.Value, id => byFile[id], next.GetValueOrDefault(b.Key)?.UnreadChapterIds, next.GetValueOrDefault(b.Key)?.ByVolume ?? false).Count))
             .Where(x => x.Count > 0)
             .ToDictionary(x => x.Key, x => x.Count);
     }
@@ -183,6 +183,26 @@ public class NewChapterBatchTests : IDisposable
         SeedFile(partly, week, (2, null));
         SeedRead(partly, ChapterOf(SeedFile(partly, week.AddMinutes(5), (3, null)), 3));
         var four = SeedFile(partly, week.AddMinutes(10), (4, null));
+
+        // Numbers that start over in each volume: volume 1 read, volume 2 new, and one of it read in the second.
+        foreach (var name in new[] { "Restarts", "Restarts, begun" })
+        {
+            var restarts = _db.SeedSeries(name);
+            var volumeOne = SeedFile(restarts, Base, (1, 1), (2, 1), (3, 1));
+            var volumeTwo = SeedFile(restarts, week, (1, 2), (2, 2), (3, 2));
+            foreach (var number in new[] { 1, 2, 3 })
+            {
+                SeedRead(restarts, ChapterOf(volumeOne, number));
+            }
+
+            if (name != "Restarts")
+            {
+                SeedRead(restarts, ChapterOf(volumeTwo, 1));
+            }
+        }
+
+        var restartsUnread = _db.SeedSeries("Restarts, unread");
+        SeedFile(restartsUnread, week, (1, 1), (2, 1), (1, 2), (2, 2));
         SeedRead(partly, ChapterOf(four, 4), userId: other);
 
         var volumes = _db.SeedSeries("Volumes");

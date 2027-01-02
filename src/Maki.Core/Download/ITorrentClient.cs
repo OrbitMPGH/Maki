@@ -60,7 +60,9 @@ public sealed record TorrentClientSettings(
 /// checking, moving), so a lack of progress says nothing about its peers. <see cref="Peers"/> counts
 /// the seeds and peers connected right now, <see cref="Ratio"/> is uploaded over downloaded
 /// (infinity when nothing was downloaded but something was uploaded) and <see cref="SeedingTime"/>
-/// how long it has seeded; each is null when the client does not report it.
+/// how long it has seeded; each is null when the client does not report it. <see cref="SharesFolder"/> means
+/// <see cref="ContentPath"/> is a folder other downloads lie in too, so only the files
+/// <see cref="ITorrentClient.ListFilesAsync"/> names in it are the torrent's.
 /// </summary>
 public sealed record ClientTorrent(
     string Hash,
@@ -74,7 +76,8 @@ public sealed record ClientTorrent(
     bool IsHeld = false,
     int? Peers = null,
     double? Ratio = null,
-    TimeSpan? SeedingTime = null);
+    TimeSpan? SeedingTime = null,
+    bool SharesFolder = false);
 
 /// <summary>
 /// The limits a client applies to seeding by default, as Maki's targets for the after-seeding removal.
@@ -130,6 +133,13 @@ public interface ITorrentClient
 
     /// <summary>Logs in with the given settings; throws <see cref="TorrentClientException"/> when that fails.</summary>
     Task PingAsync(TorrentClientSettings settings, CancellationToken ct = default);
+
+    /// <summary>
+    /// The files of a torrent that <see cref="ClientTorrent.SharesFolder"/>, relative to its content path. Null from a
+    /// client that always reports a folder of the torrent's own.
+    /// </summary>
+    Task<IReadOnlyList<string>?> ListFilesAsync(TorrentClientSettings settings, string hash, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<string>?>(null);
 
     /// <summary>
     /// Adds a magnet or a URL the client fetches itself, under <see cref="TorrentClientSettings.Label"/>.

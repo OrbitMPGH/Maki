@@ -162,11 +162,13 @@ export interface SeriesProgressVisual {
   nothingWanted: boolean
   /** Chapters actually on disk. */
   have: number
-  /** What the read ring counts against: `have` less chapters switched off and not read. */
+  /** `have`, plus the chapters whose file was deleted on purpose. */
+  obtained: number
+  /** What the read ring counts against: `obtained` less chapters switched off and not read. */
   readable: number
-  /** Download bar width, 0–100. */
-  pct: number
   complete: boolean
+  /** Chapters wanted with no file yet, the amber stretch of the bar. 0 on a series nobody monitors. */
+  waiting: number
   /** Read ring, 0–100, or null when there is nothing trustworthy to show. */
   readPct: number | null
   /**
@@ -190,6 +192,9 @@ export interface SeriesProgressVisual {
  * "0/?" next to a Chapters tab listing every known chapter as missing. Fall back to the known
  * count so the card reads "0/207", and mark it so it isn't mistaken for real progress.
  *
+ * A chapter whose file was deleted on purpose is not on disk, so `have` and `complete` leave it out.
+ * It still counts in the total and toward what has been read, and nothing waits for it.
+ *
  * With the server's `progressTotal` (every list and detail row) the total is that: the locked or
  * MangaBaka total, specials in only while the reader keeps them, so Smart mode's top-ups never move
  * it. Rows without it (mutation responses, fixtures) fall back to the wanted total.
@@ -199,6 +204,7 @@ export interface SeriesProgressVisual {
  */
 export function seriesProgressVisual(
   s: {
+    monitored?: boolean
     wantedChapterCount: number
     knownChapterCount: number
     chapterFileCount: number
@@ -215,18 +221,21 @@ export function seriesProgressVisual(
   const wantedTotal = s.wantedChapterCount || 0
   const total = scoped ? s.progressTotal! : wantedTotal || s.knownChapterCount || 0
   const nothingWanted = !scoped && wantedTotal === 0 && total > 0
-  const have = scoped ? (s.progressHave ?? 0) : obtainedCount(s)
+  const obtained = scoped ? (s.progressHave ?? 0) : obtainedCount(s)
+  const have = Math.max(0, obtained - (s.removedChapterCount ?? 0))
   // Downloaded chapters switched off and not read (specials inside a volume) are not left to read.
-  const readable = scoped ? (s.progressReadable ?? have) : have
+  const readable = scoped ? (s.progressReadable ?? obtained) : obtained
   const read = scoped && s.progressRead !== undefined ? s.progressRead : s.readChapterCount
   const tracked = readTracking && read != null && readable > 0
   return {
     total,
     nothingWanted,
     have,
+    obtained,
     readable,
-    pct: !nothingWanted && total > 0 ? Math.min(100, (have / total) * 100) : 0,
     complete: !nothingWanted && total > 0 && have >= total,
+    // The total is the wanted chapters plus any that have or had a file, so what is left is wanted.
+    waiting: s.monitored && !nothingWanted ? Math.max(0, total - obtained) : 0,
     readPct: tracked ? Math.min(100, (read / readable) * 100) : null,
     unread: tracked ? Math.max(0, readable - read) : null,
     read: tracked ? read : null,

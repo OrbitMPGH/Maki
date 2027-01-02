@@ -1,3 +1,4 @@
+import type { RemovedShortlistEntry } from './shortlist'
 import type { QualityTierName, UpgradeQueueInfoDto } from './upgrades'
 
 /** A clickable external metadata link. `site` is a stable lowercase key (e.g. "mangabaka"). */
@@ -168,6 +169,8 @@ export interface SeriesDto {
    * switched off, 0 when none. Null means no ask. Detail endpoint only.
    */
   completeHintLeftOut?: number | null
+  /** Set once the series is over for you, and while you read it again. Detail endpoint only. */
+  ending?: SeriesEnding | null
   /** Personal time left from comparable timed chapters in the built-in reader. Detail endpoint only. */
   readTimeEstimate?: {
     seconds: number
@@ -194,7 +197,7 @@ export interface SeriesDto {
    * added rail shows. 0 with nothing new. Library list endpoint only.
    */
   newChapterCount?: number
-  /** The colour the cover lends to the card's foot, as #rrggbb. Library list rows only; null when the art has no hue. */
+  /** The colour the cover lends to the card's foot, as #rrggbb. Library list and series page; null when the art has no hue. */
   coverAccent?: string | null
   /** The newest release date among the series' known chapters, or null with none dated. Library list endpoint only. */
   latestChapterAt?: string | null
@@ -202,6 +205,8 @@ export interface SeriesDto {
   communityRating?: number | null
   /** Bytes of every chapter file on disk, or null with none. Library list endpoint only. */
   sizeOnDisk?: number | null
+  /** Wanted chapters you read past. Library list endpoint only, and only for archived series. */
+  skippedChapterCount?: number
   /**
    * When the monitored refresh next syncs this series; a time already past means it is due. Null
    * when it will not be synced at all. Library list endpoint only.
@@ -212,6 +217,8 @@ export interface SeriesDto {
    * since the series was still created.
    */
   warnings?: string[] | null
+  /** What Add took off the reader's shortlist, for Undo to put back. Absent everywhere else. */
+  shortlistEntry?: RemovedShortlistEntry | null
   /** Upgrade profile pinned to this series, or null to fall back to the instance default. */
   upgradeProfileId: number | null
   /**
@@ -274,7 +281,10 @@ export interface TagDto {
  */
 export interface LibraryFilterSpec {
   query?: string | null
+  /** "all" or the one status picked. Read it with `statusesOf`, which knows both fields. */
   status: string
+  /** `SeriesDto.status` values to include. Absent on older presets, which only have `status`. */
+  statuses?: string[] | null
   /** `SeriesDto.type` values to include. Empty/null means "don't filter"; untyped series only show then. */
   types?: string[] | null
   tagIds?: number[] | null
@@ -384,6 +394,8 @@ export interface RootFolder {
   id: number
   path: string
   freeSpace: number | null
+  /** The size of the disk it is on. Null where the free space is unknown. */
+  totalSpace?: number | null
   accessible: boolean
   /** Downloads into this folder wait while free space is below this. Null is the default, 0 never holds. */
   minFreeBytes?: number | null
@@ -591,8 +603,12 @@ export interface QueueSummaryDto {
   failed: number
   /** Rows parked until a source lifts early access. Absent from servers older than the field. */
   waiting?: number
-  /** Rows with status Queued. Absent from servers older than the field. */
+  /** Of the active rows, the ones nothing has started on yet. Absent from servers older than the field. */
   queued?: number
+  /** Of the active rows, the releases being imported, which clearing the queue lets finish. */
+  importingReleases?: number
+  /** Series the `queued` rows are for. Absent from servers older than the field. */
+  waitingSeries?: number
 }
 
 /** Failed queue rows sharing a failure key and a source. `reasonKey` is null when the reason is another program's own text. */
@@ -602,6 +618,8 @@ export interface QueueFailureGroupDto {
   count: number
   /** How many are whole releases, which a remove can block. */
   releases?: number
+  /** Their ids added up, which with the count tells whether these are still the same rows. */
+  idSum?: number
 }
 
 /** `until` is when the pause lifts by itself (UTC), or null for "until somebody resumes". */
@@ -645,6 +663,8 @@ export interface QueueFailedAction {
   source?: string
   /** Remove only: also stop the volume search grabbing the removed releases again. */
   blockReleases?: boolean
+  /** Remove only: what was asked about. The server removes nothing when other rows match by now. */
+  expected?: { count: number; idSum: number }
 }
 
 /** An existing library file a downloaded file would leave backing nothing. */
@@ -863,6 +883,16 @@ export interface RestoreSeriesResponse {
   queueError: string | null
 }
 
+/** POST series/removal-preview: what the remove dialog shows, added up over the series asked about. */
+export interface SeriesRemovalPreview {
+  chapters: number
+  /** Of those, how many the signed-in reader has finished. */
+  readChapters: number
+  /** Files on record; one volume file can back many chapters. */
+  files: number
+  bytes: number
+}
+
 /** GET series/{id}/archive-preview: what the archive and restore dialogs show. */
 export interface ArchivePreview {
   /** Bytes removing the series' files would free, leaving out hardlinked files. */
@@ -1061,4 +1091,28 @@ export interface SeriesPrepareAhead {
   chapters: number | null
   defaultChapters: number
   days: number
+}
+
+/** From the first page to the last of one reading of a series. */
+export interface SeriesReadSpan {
+  startedAt: string
+  finishedAt: string
+}
+
+/**
+ * A series you finished (everything on disk read, nothing still to come), or one you are reading again.
+ * Each figure is null unless Maki saw the whole of it: chapters read elsewhere, in incognito or marked
+ * by hand carry no time and no true date.
+ */
+export interface SeriesEnding {
+  state: 'finished' | 'again'
+  /** The latest reading that reached the end. Null while reading again. */
+  last: SeriesReadSpan | null
+  /** Time spent reading in `last`, and the sittings it took. */
+  seconds: number | null
+  sittings: number | null
+  /** The first reading, once a later one has begun. */
+  first: SeriesReadSpan | null
+  /** The chapters on disk, and those finished since this reading began. */
+  reread: { startedAt: string; read: number; total: number } | null
 }

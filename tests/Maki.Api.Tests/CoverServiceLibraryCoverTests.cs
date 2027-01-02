@@ -44,6 +44,20 @@ public class CoverServiceLibraryCoverTests : IDisposable
     }
 
     [Fact]
+    public async Task No_folder_is_made_in_the_empty_mount_point_of_a_share_that_is_away()
+    {
+        Directory.Delete(_seriesFolder);
+        SetPoster(1, [1, 2, 3]);
+
+        await _covers.WriteLibraryCoverAsync(1, _seriesFolder);
+        Assert.False(Directory.Exists(_seriesFolder));
+
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(_seriesFolder)!, "Another"));
+        await _covers.WriteLibraryCoverAsync(1, _seriesFolder);
+        Assert.True(File.Exists(FolderCover));
+    }
+
+    [Fact]
     public async Task A_cover_the_user_placed_in_the_folder_survives()
     {
         File.WriteAllBytes(FolderCover, [9, 9, 9]);

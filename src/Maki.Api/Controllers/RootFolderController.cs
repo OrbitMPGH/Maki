@@ -14,14 +14,14 @@ namespace Maki.Api.Controllers;
 [ApiController]
 [Route("api/v1/rootfolder")]
 // Writes are admin-only: a root folder is a filesystem path the server will read and write. The
-// list is open to anyone who may add a series, but scoped to the folders they were granted, so a
-// non-admin learns no more of the host's layout than the folders their own library already lives in
-// (issue #114: AddSeries without Admin had nowhere to point the add at).
+// list is open to anyone who may add, import or move a series, but scoped to the folders they were
+// granted, so a non-admin learns no more of the host's layout than the folders their own library
+// already lives in (issue #114: AddSeries without Admin had nowhere to point the add at).
 public class RootFolderController(
     ILocalizer localizer, MakiDbContext db, IUserSnapshotCache snapshots, ICurrentUser currentUser)
     : ControllerBase
 {
-    [Authorize(Policy = Policies.AddSeries)]
+    [Authorize(Policy = Policies.PickRootFolder)]
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
     {
@@ -242,16 +242,25 @@ public class RootFolderController(
             snapshots.Evict(userId);
         }
 
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+        SeriesPageSharedCache.InvalidateScopeDependent();
+
         return NoContent();
     }
 
-    private static object ToDto(RootFolder folder) => new
+    private static object ToDto(RootFolder folder)
     {
-        folder.Id,
-        folder.Path,
-        FreeSpace = DiskSpace.AvailableFor(folder.Path),
-        Accessible = Directory.Exists(folder.Path),
-        folder.MinFreeBytes,
-        DefaultMinFreeBytes = RootFolder.DefaultMinFreeBytes,
-    };
+        var space = DiskSpace.For(folder.Path);
+        return new
+        {
+            folder.Id,
+            folder.Path,
+            FreeSpace = space?.Free,
+            TotalSpace = space?.Total,
+            Accessible = Directory.Exists(folder.Path),
+            folder.MinFreeBytes,
+            DefaultMinFreeBytes = RootFolder.DefaultMinFreeBytes,
+        };
+    }
 }

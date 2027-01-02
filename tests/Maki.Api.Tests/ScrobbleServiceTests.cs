@@ -9,6 +9,7 @@ using Maki.Core.Security;
 using Maki.Data;
 using Maki.Data.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -284,6 +285,27 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
+    public async Task NativePassAsync_StopsAtARefusedSignIn_AndSaysSoOnce()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        foreach (var id in new[] { 100, 200, 300 })
+        {
+            SeedReading(db, user, db.SeedSeries($"Series {id}", configure: s => s.MangaBakaId = id), 5);
+        }
+
+        var counts = await BuildService(db, new FakeUserSettingsStore(db)).NativePassAsync(
+            user, [new FakeScrobbleTracker { Throw = new TrackerSignInRefusedException("refused") }],
+            ownsKavita: false, CancellationToken.None);
+
+        using var read = db.NewContext();
+        var log = Assert.Single(read.ScrobbleLog.AsNoTracking().Where(l => l.UserId == user));
+        Assert.Equal(ScrobbleService.SignInRefusedErrorKey, log.MessageKey);
+        Assert.Equal(1, counts.Errors);
+        Assert.Empty(read.SeriesScrobbleStates.AsNoTracking());
+    }
+
+    [Fact]
     public async Task NativePassAsync_DropsABackedOffTrackerForTheRestOfThePass()
     {
         using var db = new TestDb();
@@ -422,6 +444,28 @@ public class ScrobbleServiceTests
             .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
 
         Assert.Equal([2, 1], tracker.Batches.Select(b => b.Count));
+    }
+
+    [Fact]
+    public async Task NativePassAsync_SendsTwoSeriesOnOneEntryAsTheOneFurtherAlong()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        foreach (var (title, chapter) in new[] { ("A", 9), ("B", 2) })
+        {
+            SeedReading(db, user, db.SeedSeries(title, configure: s => s.MangaUpdatesId = "pb8uwds"), chapter);
+        }
+
+        var tracker = new FakeBatchTracker();
+        await BuildService(db, new FakeUserSettingsStore(db))
+            .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(9, Assert.Single(Assert.Single(tracker.Batches)).Chapter);
+
+        // Remembered as 2, the entry's 9 would read as progress made elsewhere and mark B's chapters read.
+        using var read = db.NewContext();
+        Assert.Equal((9, 0), read.TrackerPushes.IgnoreQueryFilters().Select(p => new { p.Chapter, p.Before }).AsEnumerable()
+            .Select(p => ((int)p.Chapter, (int)p.Before)).Single());
     }
 
     [Fact]
@@ -995,6 +1039,100 @@ public class ScrobbleServiceTests
         await service.SyncAsync();
 
         Assert.Equal(expectedVolumeCalls, volumeCalls);
+    }
+
+    /// <summary>
+    /// Kavita numbers a renumbered Tapas series by its old files, so what it reports as chapter 3 is another
+    /// episode. Neither the reads nor the mark may come over until the files are rewritten, and after that not
+    /// the one the renumbering marked unread, which Kavita goes on reporting.
+    /// </summary>
+    [Theory]
+    [InlineData("old", 1)]
+    [InlineData("old", null)]
+    [InlineData("2026-12-01T00:00:00Z", 1)]
+    [InlineData(null, 1)]
+    public async Task The_kavita_pass_leaves_a_series_with_old_numbers_in_its_files_alone(string? hold, int? adoptedAs)
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser();
+        var series = db.SeedSeries("One");
+        using (var seed = db.NewContext())
+        {
+            seed.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.KavitaUrl, Value = "http://kavita.test" });
+            seed.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.KavitaApiKey, Value = "key" });
+            if (hold is not null)
+            {
+                seed.AppConfig.Add(new AppConfigEntry { Key = KavitaNumberHold.For(series).Key, Value = hold });
+            }
+
+            var chapter = new Chapter
+            {
+                SeriesId = series, Number = 3, Language = "en",
+                ChapterFile = new ChapterFile { SeriesId = series, RelativePath = "One Ch.4.cbz" },
+            };
+            seed.Chapters.Add(chapter);
+            seed.SaveChanges();
+            if (hold is not (null or "old"))
+            {
+                seed.AppConfig.Add(KavitaNumberHold.OldReads(series, 3));
+                seed.ChapterProgress.Add(new ChapterProgress
+                {
+                    UserId = user, SeriesId = series, ChapterId = chapter.Id, UnreadAt = DateTime.UtcNow,
+                    StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+                });
+            }
+
+            seed.ReadingStates.Add(new ReadingState
+            {
+                UserId = user, SeriesId = series, KavitaSeriesId = adoptedAs, Title = "One", MaxChapter = 2,
+                LastProgressAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+            });
+            seed.SaveChanges();
+        }
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped(_ => db.NewContext());
+        services.AddSingleton<ReadingProgressGate>();
+        services.AddScoped<ReadingProgressService>();
+        services.AddSingleton<ExternalReadSyncService>();
+        using var provider = services.BuildServiceProvider();
+        var scopes = provider.GetRequiredService<IServiceScopeFactory>();
+        var settings = new SettingsService(scopes);
+        var kavitaHttp = new FakeHttpMessageHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            return Task.FromResult(JsonResponse(path.Contains("Plugin/authenticate") ? """{"token":"jwt"}"""
+                : path.Contains("all-v2") ? request.RequestUri.Query.Contains("PageNumber=1")
+                    ? """[{"id":1,"name":"One","libraryId":1,"pages":10,"pagesRead":10}]"""
+                    : "[]"
+                : path.Contains("Series/volumes")
+                    ? """[{"number":1,"maxNumber":1,"pages":10,"pagesRead":10,"chapters":[{"number":"3","maxNumber":"3","pages":10,"pagesRead":10,"isSpecial":false}]}]"""
+                    : "{}"));
+        });
+        var noopHttp = new FakeHttpClientFactory(new HttpClient(new FakeHttpMessageHandler(
+            (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)))));
+        var appSettings = new FakeAppSettings();
+        var tokens = new FakeScrobbleTokenStore();
+        var options = new ScrobbleTrackerOptions();
+        var userSettings = new FakeUserSettingsStore(db);
+        var service = new ScrobbleService(
+            scopes, settings, userSettings, new KavitaUserResolver(scopes, settings),
+            new Maki.Core.Kavita.KavitaClient(new HandlerClientFactory(kavitaHttp)),
+            new VolumeBoundaryService(scopes),
+            new AniListTracker(noopHttp, appSettings, tokens, options, NullLogger<AniListTracker>.Instance),
+            new MalTracker(noopHttp, appSettings, tokens, options, NullLogger<MalTracker>.Instance),
+            new MangaBakaTracker(noopHttp, userSettings, tokens, options, NullLogger<MangaBakaTracker>.Instance),
+            new KitsuTracker(noopHttp, appSettings, userSettings, tokens, options, NullLogger<KitsuTracker>.Instance),
+            new MangaUpdatesTracker(noopHttp, userSettings, tokens, options, NullLogger<MangaUpdatesTracker>.Instance),
+            NullLogger<ScrobbleService>.Instance);
+
+        await service.SyncAsync();
+
+        using var after = db.NewContext();
+        var state = after.ReadingStates.IgnoreQueryFilters().Single();
+        Assert.Equal(hold is not null ? (0, 2d, adoptedAs) : (1, 3d, adoptedAs),
+            (after.ChapterProgress.IgnoreQueryFilters().Count(p => p.Completed), state.MaxChapter, state.KavitaSeriesId));
     }
 
     private sealed class FakeHttpMessageHandler(

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../../.storybook/mocks/api'
+import { onPhone, swipeDown } from '../../../.storybook/phone'
 import { seriesDto, seriesMsw } from '../../../.storybook/mocks/series'
 import { EditMetadataModal, MetadataLock } from './EditMetadataModal'
 
@@ -138,6 +139,26 @@ export const CoverFromAUrl: Story = {
     await userEvent.click(await within(dialog).findByText('Image URL'))
     await userEvent.type(await within(dialog).findByRole('textbox', { name: /image url/i }), 'https://example.com/poster.jpg')
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Fetch' })).toBeEnabled())
+  },
+}
+
+/** A swipe with typed text puts the sheet back and asks. */
+export const SwipeKeepsWhatWasTyped: Story = {
+  args: { onClose: fn() },
+  globals: onPhone().globals,
+  parameters: onPhone().parameters,
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const sheet = await body.findByRole('dialog')
+    const title = await within(sheet).findByRole('textbox', { name: /^title/i })
+    await userEvent.type(title, ' II')
+    swipeDown(sheet.querySelector('.sheet-grip')!, 600)
+    await body.findByRole('dialog', { name: /^Discard/ })
+    await waitFor(() => expect(sheet.style.translate).toBe(''))
+    await userEvent.click(body.getByRole('button', { name: 'Keep editing' }))
+    await waitFor(() => expect(title).toHaveFocus())
+    await expect(title).toHaveValue('Lanterns Over Kasumi II')
+    await expect(args.onClose).not.toHaveBeenCalled()
   },
 }
 

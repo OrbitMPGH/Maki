@@ -361,7 +361,7 @@ public class MediaCoverController(
         await covers.WriteLibraryCoverAsync(series, ct);
         if (series.RootFolder is { } rootFolder)
         {
-            kavitaScans.QueuePush(Path.Combine(rootFolder.Path, series.FolderName), series.Id);
+            kavitaScans.QueuePush(Path.Combine(rootFolder.Path, series.FolderName), series.Id, newCover: true);
         }
 
         return Ok(new

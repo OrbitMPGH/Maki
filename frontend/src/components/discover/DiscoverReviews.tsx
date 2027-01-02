@@ -1,5 +1,6 @@
-import { Anchor, Group, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
-import { IconExternalLink, IconMessage2, IconThumbUp } from '../../lib/icons'
+import { useEffect, useState } from 'react'
+import { Anchor, Button, Group, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
+import { IconExternalLink, IconMessage2, IconRefresh, IconThumbUp } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import {
@@ -9,13 +10,15 @@ import {
   type ReviewIds,
   type SeriesReviews,
 } from '../../api/hooks'
-import { formatNumber } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { siteInfo } from '../../lib/metadataSites'
+import { DUR, pacedMs } from '../../lib/motion'
 import { MetadataSiteIcon } from '../MetadataSiteIcon'
+import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
 import { ListError } from '../ui/ListState'
-import { Note } from '../ui/Note'
 import { ScoreInline } from '../ui/ScoreInline'
+import { SkeletonSwap } from '../ui/SkeletonSwap'
 import { PanelTitle } from '../ui/PanelTitle'
 import { TagChip } from '../ui/TagChip'
 import { Tooltip } from '../ui/Tooltip'
@@ -31,19 +34,33 @@ import { Tooltip } from '../ui/Tooltip'
 export function DiscoverReviews({ providerId, ids }: { providerId: string; ids: ReviewIds }) {
   const { data, isLoading, isError, error, refetch } = useCatalogueReviews(providerId)
 
-  if (!hasReviewIds(ids)) return null
   // An empty bordered box at the foot of the column reads as something that broke, so only a
   // failure is worth a panel when there is nothing to show.
-  if (data && data.reviews.length === 0 && data.quickTakes.length === 0 && data.unavailable.length === 0) return null
+  const empty =
+    data !== undefined && data.reviews.length === 0 && data.quickTakes.length === 0 && data.unavailable.length === 0
+  // An answer that was there from the start leaves no panel; one that came later folds it away first.
+  const [gone, setGone] = useState(empty)
+  if (!empty && gone) setGone(false)
+  useEffect(() => {
+    if (!empty) return
+    const id = window.setTimeout(() => setGone(true), pacedMs(DUR.medium))
+    return () => window.clearTimeout(id)
+  }, [empty])
+
+  if (!hasReviewIds(ids) || gone) return null
 
   return (
-    <Panel>
-      <PanelTitle order={2} icon={IconMessage2}>
-        <Trans>Reviews</Trans>
-      </PanelTitle>
+    <div className="review-panel" data-empty={empty || undefined} inert={empty}>
+      <div>
+        <Panel>
+          <PanelTitle order={2} icon={IconMessage2}>
+            <Trans>Reviews</Trans>
+          </PanelTitle>
 
-      <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
-    </Panel>
+          <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
+        </Panel>
+      </div>
+    </div>
   )
 }
 
@@ -63,18 +80,20 @@ export function ReviewList({
 }) {
   const { t } = useLingui()
   return (
-    <>
-      {isLoading && (
-        <Stack gap="xs" mt="md" aria-hidden>
+    <SkeletonSwap
+      loading={isLoading}
+      on={data}
+      skeleton={
+        <Stack gap="xs" className="review-wait" aria-hidden>
           <Skeleton h={14} w="40%" />
           <Skeleton h={12} />
           <Skeleton h={12} />
           <Skeleton h={12} w="70%" />
         </Stack>
-      )}
-
+      }
+    >
       {isError && !data && (
-        <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
+        <div className="review-failed">
           <ListError title={t`Couldn't load reviews`} error={error} onRetry={onRetry} />
         </div>
       )}
@@ -107,10 +126,14 @@ export function ReviewList({
 
       {/* A site that didn't answer is worth saying out loud: a missing site would otherwise read as
           "nobody reviewed it there". */}
-      {data?.unavailable.map((site) => (
-        <UnavailableNote key={site} site={site} />
-      ))}
-    </>
+      {data && data.unavailable.length > 0 && (
+        <UnansweredSites
+          sites={data.unavailable}
+          alone={data.reviews.length === 0 && data.quickTakes.length === 0}
+          onRetry={onRetry}
+        />
+      )}
+    </SkeletonSwap>
   )
 }
 
@@ -166,7 +189,7 @@ function ReviewByline({ review }: { review: MangaReview }) {
         ))}
         {likes > 0 && (
           <Tooltip label={helpful}>
-            <span className="review-likes tnum" role="img" aria-label={helpful}>
+            <span className="review-likes" role="img" aria-label={helpful}>
               <IconThumbUp size={12} aria-hidden />
               {formatNumber(likes)}
             </span>
@@ -206,12 +229,50 @@ function SourceMark({ site }: { site: string }) {
   )
 }
 
-function UnavailableNote({ site }: { site: string }) {
-  const { label } = siteInfo(site)
+/** One box for every site that did not answer, so it cannot pass for the text of the review above. `alone` is when there is none. */
+function UnansweredSites({ sites, alone, onRetry }: { sites: string[]; alone: boolean; onRetry?: () => unknown }) {
+  const [retrying, setRetrying] = useState(false)
+  const names = formatList(sites.map((site) => siteInfo(site).label))
+  const count = sites.length
+
+  const retry = async () => {
+    setRetrying(true)
+    try {
+      await onRetry?.()
+    } finally {
+      setRetrying(false)
+    }
+  }
 
   return (
-    <Note tone="warn" mt>
-      <Trans>{label} didn't respond, so its reviews are missing for now.</Trans>
-    </Note>
+    <div className={alone ? 'review-wait' : undefined}>
+      <Callout
+        role="status"
+        mt={alone ? undefined : 'md'}
+        actions={
+          onRetry && (
+            <Button
+              size="xs"
+              variant="default"
+              leftSection={<IconRefresh size={16} />}
+              loading={retrying}
+              onClick={() => void retry()}
+            >
+              <Trans>Try again</Trans>
+            </Button>
+          )
+        }
+      >
+        {alone
+          ? plural(count, {
+              one: `No reviews right now. ${names} didn't respond.`,
+              other: `No reviews right now. ${names} didn't respond.`,
+            })
+          : plural(count, {
+              one: `${names} didn't respond, so its reviews are missing for now.`,
+              other: `${names} didn't respond, so their reviews are missing for now.`,
+            })}
+      </Callout>
+    </div>
   )
 }

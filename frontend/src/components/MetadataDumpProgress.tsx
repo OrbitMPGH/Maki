@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Button, Group, Progress, Stack, Text } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { notifications } from '../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconCheck } from '../lib/icons'
@@ -16,6 +16,7 @@ import { formatBytes, formatPercent, formatReadingTime } from '../format'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
+import { ProgressBar } from './ui/ProgressBar'
 
 const TOAST_ID = 'mangabaka-dump'
 
@@ -77,7 +78,7 @@ export function DumpProgressBar({ progress }: { progress: DumpProgress }) {
   return (
     <Stack gap={6}>
       <Group justify="space-between" gap="xs" wrap="nowrap">
-        <Text size="sm" fw={500}>
+        <Text size="sm" fw={600}>
           {phaseLabel}
         </Text>
         {percent !== null && (
@@ -87,13 +88,7 @@ export function DumpProgressBar({ progress }: { progress: DumpProgress }) {
         )}
       </Group>
       {/* Without a total the bar sweeps, like a Health scan, so it never reads as full. */}
-      {percent === null ? (
-        <Progress.Root data-indeterminate="" role="progressbar" aria-label={phaseLabel}>
-          <Progress.Section value={0} withAria={false} />
-        </Progress.Root>
-      ) : (
-        <Progress value={percent} aria-label={phaseLabel} />
-      )}
+      <ProgressBar kind="working" value={percent} label={percent === null ? phaseLabel : undefined} />
       <Text size="xs" c="var(--ink-3)">
         {dumpDetail(progress)}
       </Text>

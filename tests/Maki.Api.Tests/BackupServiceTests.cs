@@ -181,6 +181,22 @@ public class BackupServiceTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(_paths.RestorePendingDir, "maki.db")));
         Assert.True(File.Exists(Path.Combine(_paths.RestorePendingDir, "config.json")));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(_paths.RestorePendingDir) &
+                (UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute));
+        }
+    }
+
+    [Fact]
+    public void A_mac_stub_beside_a_backup_is_not_a_backup()
+    {
+        var service = Build();
+        Directory.CreateDirectory(_paths.BackupDir);
+        File.WriteAllText(Path.Combine(_paths.BackupDir, "._maki-20260101-000000-manual.zip"), "Finder");
+
+        Assert.Empty(service.List());
+        Assert.Equal(DateTime.MinValue, BackupService.NewestBackupUtc(_paths));
     }
 
     private static byte[] BuildBackupZip(

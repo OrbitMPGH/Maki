@@ -44,6 +44,15 @@ public sealed record SearchTuning
     public double TagChannelWeight { get; init; } = 0.35;
 
     /// <summary>
+    /// The tag channel's share when the query is a tag's own name ("boxing", "time travel"). Above the other
+    /// channels, because then the tag is the whole question rather than a guess at it.
+    /// </summary>
+    public double NamedTagWeight { get; init; } = 2;
+
+    /// <summary>How much of a named tag's order is fame rather than how central the tag is to the series.</summary>
+    public double NamedTagFame { get; init; } = 0.65;
+
+    /// <summary>
     /// Hard floor on a tag's cosine, on top of the relative tests below. Zero by default: an
     /// absolute floor cannot work here, and the 0.55 this code used to carry is why the tag
     /// channel never fired at all. Query and tag name are embedded in different regimes — the

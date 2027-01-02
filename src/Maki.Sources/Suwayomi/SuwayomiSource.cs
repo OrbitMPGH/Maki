@@ -1,8 +1,10 @@
+using Maki.Core;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 
 namespace Maki.Sources.Suwayomi;
 
@@ -117,7 +119,7 @@ public sealed partial class SuwayomiSource(
         cache.SetOwner(connection.BaseUri, manga.Id, SourceId);
         return new SourceSeriesDetail(
             sourceSeriesId, manga.Title, SeriesUrl(manga), CoverUrl(manga), manga.Description,
-            manga.Status?.ToLowerInvariant());
+            manga.Status?.ToLowerInvariant(), SourceCredits.Of(SourceCredits.Split(manga.Author)));
     }
 
     /// <param name="languageFilter">Ignored: a Mihon source publishes one language, or the one the admin assigned it.</param>
@@ -144,7 +146,8 @@ public sealed partial class SuwayomiSource(
         return SourceChapterList.Normalize(
             chapters,
             c => ToSourceChapter(c, sourceSeriesId, language),
-            group => group.OrderByDescending(c => c.UploadDate).ThenBy(c => c.SourceOrder).First());
+            group => group.OrderByDescending(c => c.UploadDate).ThenBy(c => c.SourceOrder).First(),
+            numberRepeats: true);
     }
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
@@ -341,7 +344,7 @@ public sealed partial class SuwayomiSource(
             parsed.Volume,
             TitleOf(chapter.Name),
             language,
-            chapter.UploadDate > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(chapter.UploadDate).UtcDateTime : null,
+            chapter.UploadDate > 0 ? UnixTime.FromMilliseconds(chapter.UploadDate)?.UtcDateTime : null,
             chapter.RealUrl,
             string.IsNullOrWhiteSpace(chapter.Scanlator) ? null : chapter.Scanlator.Trim());
     }

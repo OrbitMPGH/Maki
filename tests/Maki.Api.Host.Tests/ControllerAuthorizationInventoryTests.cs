@@ -47,7 +47,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
                     continue;
                 }
 
-                var verbs = method.GetCustomAttributes<HttpMethodAttribute>(inherit: true)
+                var verbs = method.GetCustomAttributes(inherit: true).OfType<IActionHttpMethodProvider>()
                     .SelectMany(a => a.HttpMethods)
                     .ToArray();
                 if (verbs.Length == 0)
@@ -153,14 +153,18 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "DiscoverFiltersController.Delete",
         "DiscoverFiltersController.Update",
         "DiscoverWeeklyController.Impressions",
+        "HomeController.CatchUpLeft",
         "HomeController.DismissFromAnime",
         "HomeController.HideFromReading",
         "HomeController.RestoreFromAnime",
         "HomeController.UnhideFromReading",
+        "HomeReadingHoldController.Hold",
+        "HomeReadingHoldController.Undo",
         "InboxController.Clear",
         "InboxController.Dismiss",
         "InboxController.MarkAllRead",
         "InboxController.MarkRead",
+        "InboxController.Restore",
         "InboxController.SavePrefs",
         "LibraryFiltersController.Create",
         "LibraryFiltersController.Delete",
@@ -187,6 +191,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "ReaderController.Enhance",
         "ReaderController.MarkRead",
         "ReaderController.MarkUnread",
+        "ReaderController.RestoreChaptersState",
         "ReaderController.SaveProgress",
         "ReaderController.SetChaptersState",
         "ReaderController.SetSeriesPageWidth",
@@ -229,6 +234,8 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "SeriesController.SetReadingStatusBulk",
         "SeriesRequestsController.Create",
         "SeriesRequestsController.Delete",
+        "SeriesRereadController.Start",
+        "SeriesRereadController.Stop",
         "SettingsController.SeenAppearanceAnnouncement",
         "SettingsController.SeenLanguageAnnouncement",
         "SettingsController.SeenSourceDiscoveryAnnouncement",
@@ -243,11 +250,13 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "ShortlistController.Restore",
         "ShortlistController.Save",
         "ShortlistController.UpdateNote",
+        "StatsController.RewindPlayed",
+        "StatsController.SaveRewindCard",
     ];
 
     /// <summary>
     /// Sign-in, OIDC and OAuth callbacks, the OPDS feed (its path token authenticates it), the Komga
-    /// API (KomgaAuthFilter authenticates every action with the same token), KOReader sync (the
+    /// API (KomgaAuthFilter authenticates every action with the same token, bar two constants), KOReader sync (the
     /// same token, as the username) and the sign-in page's cover mosaic (off unless an admin turns it
     /// on, Safe-rated covers only, blurred on the server).
     /// </summary>
@@ -262,12 +271,16 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.AuthorsPaged",
         "KomgaController.Book",
         "KomgaController.BookThumbnail",
+        "KomgaController.BookThumbnails",
         "KomgaController.Books",
         "KomgaController.BooksList",
+        "KomgaController.Claim",
         "KomgaController.ClearBookProgress",
         "KomgaController.Download",
         "KomgaController.EmptyList",
         "KomgaController.Genres",
+        "KomgaController.GlobalClientSettings",
+        "KomgaController.Languages",
         "KomgaController.LatestBooks",
         "KomgaController.Libraries",
         "KomgaController.Library",
@@ -276,6 +289,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.Me",
         "KomgaController.NewSeries",
         "KomgaController.NextBook",
+        "KomgaController.Nothing",
         "KomgaController.OnDeck",
         "KomgaController.OneSeries",
         "KomgaController.Page",
@@ -283,10 +297,12 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.Pages",
         "KomgaController.PreviousBook",
         "KomgaController.Publishers",
+        "KomgaController.ReleaseDates",
         "KomgaController.Series",
         "KomgaController.SeriesBooks",
         "KomgaController.SeriesList",
         "KomgaController.SeriesThumbnail",
+        "KomgaController.SeriesThumbnails",
         "KomgaController.SetBookProgress",
         "KomgaController.SetCookie",
         "KomgaController.SetTachiyomiProgress",
@@ -296,11 +312,13 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "KomgaController.Tags",
         "KomgaController.Unsupported",
         "KomgaController.UpdatedSeries",
+        "KomgaController.UserClientSettings",
         "KoreaderSyncController.Auth",
         "KoreaderSyncController.Healthcheck",
         "KoreaderSyncController.Pull",
         "KoreaderSyncController.Push",
         "KoreaderSyncController.Register",
+        "OpdsController.ChapterCover",
         "OpdsController.Cover",
         "OpdsController.Download",
         "OpdsController.OnDeck",
@@ -351,12 +369,16 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "SettingsController.SetUi=none",
     ];
 
-    /// <summary>Everything mapped outside the controllers: the SPA bootstrap, the SPA fallback and the hub.</summary>
+    /// <summary>Everything mapped outside the controllers: the SPA bootstrap, the SPA fallback, the hub and what is left under <c>/komga</c>.</summary>
     private static readonly string[] OtherEndpoints =
     [
+        "ANY /komga/{**rest} (anonymous)",
         "ANY /signalr/events (authorize)",
         "ANY /signalr/events/negotiate (authorize)",
         "GET /initialize.json (anonymous)",
+        "GET /komga (anonymous)",
+        "GET /komga/book/{id:int} (anonymous)",
+        "GET /komga/series/{id:int} (anonymous)",
         "GET/HEAD {*path:nonfile} (anonymous)",
     ];
 }

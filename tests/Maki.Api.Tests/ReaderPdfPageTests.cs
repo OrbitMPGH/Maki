@@ -131,6 +131,23 @@ public sealed class ReaderPdfPageTests : IDisposable
         Assert.Equal(2, echoed);
     }
 
+    [Theory]
+    [InlineData("-c01234567", false)]
+    [InlineData("", true)]
+    [InlineData(null, true)]
+    public async Task ASaveCountedFromOtherChapterStartsIsRefused(string? marks, bool saved)
+    {
+        var chapterId = SeedPdfChapter();
+        using var db = _db.NewContext(1);
+
+        var result = await Controller(db).SaveProgress(
+            chapterId, new SaveProgressRequest(PageIndex: 2, Completed: true, Seconds: null, Final: null, Marks: marks),
+            CancellationToken.None);
+
+        Assert.Equal(saved, result is OkObjectResult);
+        Assert.Equal(saved, db.ChapterProgress.Any(p => p.ChapterId == chapterId));
+    }
+
     [Fact]
     public async Task ACompletingSaveQueuesTheAchievementCheckInsteadOfRunningItInline()
     {

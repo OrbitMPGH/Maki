@@ -16,7 +16,7 @@ Nothing runs until both steps are done.
    button, and Maki checks their SHA-256 before using them. Some models are non-commercial only,
    and the licences are listed in `THIRD_PARTY_NOTICES.md` in the Maki repository.
 
-![Server upscaling card with Enable server upscaling on, Maki 2x and Maki 2x Pro as the models readers can pick, a Manage models button, and Page cache and Prepare ahead rows](../../../../assets/ui/settings/upscaling.webp)
+![Server upscaling card with Enable server upscaling on, Maki 2x and Maki 2x Pro as the models readers can pick, and Page cache and Prepare ahead rows](../../../../assets/ui/settings/upscaling.webp)
 
 Readers then turn **Enhance** on under **Enhance** in the reader's settings panel, where the **Method** list shows
 **Maki 2x**, **Maki 2x Pro**, **Real-ESRGAN** and **SPAN-S** under "On the server". They still choose Off, Auto or Always for

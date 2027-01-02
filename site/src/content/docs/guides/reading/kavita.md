@@ -14,7 +14,8 @@ both containers. See [Docker Compose](/Maki/installation/docker-compose/) and
 [Volumes and permissions](/Maki/installation/volumes-and-permissions/).
 
 Under **Settings → Integrations → Kavita**, enter the URL and API key (in Kavita under **User
-Settings → 3rd Party Clients**). If Kavita sees the folder under a different path, which is common
+Settings → 3rd Party Clients**). The key must belong to a Kavita admin: Kavita refuses scans, covers and
+metadata from any other. If Kavita sees the folder under a different path, which is common
 in Docker, also set the path mapping:
 
 - **Path as Maki sees it**: the library folder as Maki sees it.
@@ -31,20 +32,24 @@ Once Kavita is connected, none of this needs a switch:
 - Chapter files carry your Maki tags in ComicInfo's SeriesGroup field, so Kavita can build
   collections from them. Changing a tag rewrites no files: new downloads get the current tags, and
   the ComicInfo bulk action brings existing files up to date.
-- Once Kavita has created the series, Maki sends the MangaBaka poster as its cover, the web links and
-  the publication status.
+- Once Kavita has created the series, Maki sends the MangaBaka poster as its cover, the web links, the
+  year and the publication status. A cover, year or status you locked in Kavita stays, and so do links
+  you added there. The exception is a Hiatus or Cancelled lock from before Maki first sent the series: it
+  is taken for Maki's own. A cover you choose in Maki later replaces the one in Kavita.
 - Reading in Kavita is scrobbled to your trackers, checked every 30 minutes by default. **Sync now**
   on the Scrobble page checks straight away. See [Trackers](/Maki/features/trackers/).
 
-Maki matches a series to its Kavita counterpart by title or folder name, ignoring punctuation. A
+Maki matches a series to its Kavita counterpart by title or folder name, ignoring punctuation. If Kavita
+has a series of the same name in a different folder, Maki leaves it alone. A
 Kavita series with a very different name does not link to a series in Maki.
 
 ## Read status
 
-Under **Settings → Reading → Kavita read sync**:
+Under **Settings → Reading → Kavita read status**:
 
 - **Send read marks to Kavita** sends reads from Maki to Kavita. It only applies to series
-  that match a Kavita series.
+  that match a Kavita series. Volumes stored as one file are sent as far as you have read them without
+  a gap.
 - **Take read marks from Kavita as they happen** pulls reads from Kavita live. Kavita
   only sends reading updates to admin accounts, so the API key must belong to a Kavita admin. Maki
   shows a message when it does not.
@@ -61,5 +66,5 @@ Integrations → Kavita → Attribute Kavita's reading to**. If empty, the lowes
 used. Only that account imports from Kavita or pushes reads back. If the read sync switches say
 **Kavita's reading belongs to another Maki account**, the chosen account is not yours.
 
-**Scrobble reading from these libraries** on the same card limits which Kavita libraries are read.
+**Scrobble reading from these libraries** in the same row limits which Kavita libraries are read.
 Leave it empty to read all of them.

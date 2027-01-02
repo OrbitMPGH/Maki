@@ -1,8 +1,9 @@
 import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
-import { chapterLabel, formatTimeSpent } from '../format'
+import { chapterLabel, formatDateTime, formatTime, formatTimeSpent } from '../format'
 import type { MessageDescriptor } from '@lingui/core'
-import type { QueueItemDto, QueueOrigin, QueuePauseDto } from './types'
+import type { QueueRangeDto } from './queueSeries'
+import type { QueueFailureGroupDto, QueueItemDto, QueueOrigin, QueuePauseDto, QueueSummaryDto } from './types'
 import { upgradeReasonLabel } from './upgrades'
 
 const QUEUE_ORIGINS: QueueOrigin[] = [
@@ -35,6 +36,14 @@ export function queueHold(
   return null
 }
 
+/**
+ * Rows being worked on right now. The summary's `active` also holds the ones still waiting their
+ * turn, which are counted as queued wherever both numbers show.
+ */
+export function queueDownloading(summary: QueueSummaryDto | undefined): number {
+  return Math.max(0, (summary?.active ?? 0) - (summary?.queued ?? 0))
+}
+
 /** Whether this series' own pause is on, as opposed to one on everything or on a source. */
 export function isSeriesPaused(pause: QueuePauseDto | undefined, seriesId: number): boolean {
   return (pause?.series ?? []).some((s) => s.seriesId === seriesId)
@@ -56,6 +65,12 @@ export function queueEtaSpan(seconds: number): string {
   const minutes = seconds / 60
   const step = minutes < 10 ? 1 : minutes < 60 ? 5 : 15
   return formatTimeSpent(Math.max(step, Math.round(minutes / step) * step) * 60)
+}
+
+/** "14:00" for a time later today, the date and time for anything further out. */
+export function untilText(until: string): string {
+  const date = new Date(until)
+  return date.toDateString() === new Date().toDateString() ? formatTime(date) : formatDateTime(date)
 }
 
 /** A newer server can send an origin this build has no case for; treat it as 'unknown' rather than crash. */
@@ -166,6 +181,8 @@ const ERROR_LABELS: Record<string, MessageDescriptor> = {
  */
 const REASON_GROUP_LABELS: Record<string, MessageDescriptor> = {
   'error.download.rateLimited': msg`Rate limited`,
+  'error.download.earlyAccess': msg`Still early access`,
+  'error.download.torrentHeldElsewhere': msg`Another download owns the torrent`,
   'error.torrentImport.copyFailed': msg`Could not import a file`,
   'error.torrentImport.pathNotAccessible': msg`Download path not accessible from Maki`,
   'error.torrentImport.noComicsOfType': msg`No comics found in the completed download`,
@@ -191,8 +208,40 @@ export function queueProgressText(item: QueueItemDto): string | null {
 
 /** "In place of 5 chapters" for a volume Maki took on its own, or null. */
 export function queueCoversText(item: QueueItemDto): string | null {
-  const count = item.coveredChapterIds?.length ?? 0
+  return queueInPlaceOfText(item.coveredChapterIds?.length ?? 0)
+}
+
+/** "In place of 5 chapters", or null for none. */
+export function queueInPlaceOfText(count: number): string | null {
   return count === 0 ? null : plural(count, { one: 'In place of # chapter', other: 'In place of # chapters' })
+}
+
+/** "Ch. 42–129", "Ch. 1–4, 7, 9.5" or, with some left out, "Ch. 1–4, 7 and more". Null without a numbered chapter. */
+export function queueRangesText(ranges: readonly QueueRangeDto[], more: number): string | null {
+  if (ranges.length === 0) return null
+  const chapters = ranges.map(({ from, to }) => (from === to ? String(from) : `${from}–${to}`)).join(', ')
+  return more > 0 ? now`Ch. ${chapters} and more` : now`Ch. ${chapters}`
+}
+
+/** What a series has in the queue or had finished: its volumes or chapters, or what names the only thing there is. */
+export function queueRunText(run: {
+  ranges: readonly QueueRangeDto[]
+  moreRanges: number
+  chapters: number
+  chapterTitle: string | null
+  releases?: number
+  releaseTitle: string | null
+  volumes?: readonly QueueRangeDto[]
+}): string {
+  if (run.volumes?.length) {
+    const range = run.volumes.map(({ from, to }) => (from === to ? String(from) : `${from}–${to}`)).join(', ')
+    return now`Vol. ${range}`
+  }
+  const ranges = queueRangesText(run.ranges, run.moreRanges)
+  if (ranges) return ranges
+  if (run.chapters === 0 && run.releaseTitle) return run.releaseTitle
+  if (run.chapters === 0) return plural(run.releases ?? 1, { one: '# release', other: '# releases' })
+  return run.chapterTitle ?? now`One-shot`
 }
 
 /**
@@ -217,7 +266,7 @@ export function queueItemLabel(item: QueueItemDto): string {
  * translating somebody else's error would mean parsing it first.
  */
 export function queueErrorMessage(
-  item: QueueItemDto,
+  item: Pick<QueueItemDto, 'errorKey' | 'errorParams' | 'errorMessage'>,
   render: (m: MessageDescriptor) => string,
 ): string | null {
   if (!item.errorKey) return item.errorMessage
@@ -245,3 +294,14 @@ const WITH_DETAIL = msg({
   comment: `{reason} is one of the download failure reasons above, already translated. {detail} is
     the site's own error text, an HTTP status or a file name, shown as it arrived.`,
 })
+
+export const TORRENT_SOURCE = 'torrent'
+
+/** The failures to remove. Left empty, a field means every one. */
+export interface FailedFilter {
+  reason: string | null
+  source: string | null
+}
+
+export const matchesFailure = (group: QueueFailureGroupDto, { reason, source }: FailedFilter) =>
+  (reason === null || group.reasonKey === reason) && (source === null || group.sourceName === source)

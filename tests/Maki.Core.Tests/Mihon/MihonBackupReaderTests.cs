@@ -16,9 +16,20 @@ public class MihonBackupReaderTests
     private static ProtoWriter Chapter(float number, bool read) =>
         new ProtoWriter().String(1, "/c").String(2, "Ch").Bool(4, read).Float(9, number);
 
-    private static ProtoWriter Tracker(int syncId, long mediaId, float lastRead = 0, long? mediaIdInt = null)
+    private static ProtoWriter Tracker(
+        int syncId, long mediaId, float lastRead = 0, long? mediaIdInt = null, long libraryId = 0, string? url = null)
     {
         var t = new ProtoWriter().Varint(1, syncId);
+        if (libraryId != 0)
+        {
+            t.Varint(2, libraryId);
+        }
+
+        if (url is not null)
+        {
+            t.String(4, url);
+        }
+
         if (mediaIdInt is { } legacy)
         {
             t.Varint(3, legacy);
@@ -67,6 +78,47 @@ public class MihonBackupReaderTests
 
     private static MihonBackupFailure Fails(byte[] data, long? cap = null) =>
         Assert.Throws<MihonBackupException>(() => Read(data, cap)).Reason;
+
+    [Theory]
+    [InlineData("https://kitsu.app/manga/8", 8)]
+    [InlineData("https://kitsu.app/manga/berserk", null)]
+    [InlineData(null, null)]
+    public void The_library_entry_id_an_older_mihon_kept_for_kitsu_is_not_taken_for_the_manga(string? url, int? expected)
+    {
+        var result = Read(Backup(Manga("A", m => m.Message(18, Tracker(3, 14990645, lastRead: 12, url: url)))));
+
+        var manga = Assert.Single(result.Manga);
+        Assert.Equal(expected, manga.KitsuId);
+        Assert.Equal(12, manga.TrackerLastRead);
+    }
+
+    [Fact]
+    public void A_mangaupdates_tracker_gives_the_id_maki_keeps()
+    {
+        var result = Read(Backup(Manga("One Piece", m => m.Message(18, Tracker(7, 55099564912, lastRead: 3)))));
+
+        Assert.Equal(("pb8uwds", 3m), (Assert.Single(result.Manga).MangaUpdatesId, result.Manga[0].TrackerLastRead));
+    }
+
+    [Fact]
+    public void A_merged_komikku_entry_takes_the_reads_of_the_entries_it_was_merged_from()
+    {
+        static ProtoWriter Entry(long source, string url, string title) =>
+            new ProtoWriter().Varint(1, source).String(2, url).String(3, title);
+        static ProtoWriter Reference(long source, string url) => new ProtoWriter().Bool(1, true).String(7, url).Varint(8, source);
+
+        var result = Read(Backup(
+            Entry(5, "/a", "X").Message(16, Chapter(1, true)).Message(16, Chapter(2, false)).Bool(100, false),
+            Entry(6969, "/merged", "X").Message(600, Reference(6969, "/merged")).Message(600, Reference(5, "/a"))
+                .Message(600, Reference(6, "/b")).Message(600, Reference(9, "/gone")).Message(18, Tracker(2, 1, lastRead: 40)),
+            Entry(6, "/b", "X").Message(16, Chapter(1, true)).Message(16, Chapter(3, true)).Bool(100, false),
+            Entry(5, "/b", "Other").Message(16, Chapter(9, true))));
+
+        Assert.Equal(["X", "Other"], result.Manga.Select(m => m.Title));
+        Assert.Equal([1m, 3m], result.Manga[0].ReadNumbers);
+        Assert.Equal((4, 3, null), (result.Manga[0].ChapterCount, result.Manga[0].ReadCount, result.Manga[0].TrackerLastRead));
+        Assert.Equal([9m], result.Manga[1].ReadNumbers);
+    }
 
     [Fact]
     public void Reads_a_raw_protobuf_backup()
@@ -250,6 +302,18 @@ public class MihonBackupReaderTests
     }
 
     [Fact]
+    public void The_built_in_default_category_is_not_one()
+    {
+        var backup = new ProtoWriter()
+            .Message(1, Manga("A", m => m.Varint(17, 0).Varint(17, 5)))
+            .Message(2, new ProtoWriter().String(1, "Default").Varint(2, 0))
+            .Message(2, new ProtoWriter().String(1, "Reading").Varint(2, 5))
+            .ToArray();
+
+        Assert.Equal(["Reading"], Assert.Single(Read(backup).Manga).Categories);
+    }
+
+    [Fact]
     public void Packed_categories_and_duplicates_are_handled()
     {
         var backup = new ProtoWriter()
@@ -303,9 +367,9 @@ public class MihonBackupReaderTests
         var result = Read(Backup(Manga("A", m => m
             .Message(18, Tracker(1, 10))
             .Message(18, Tracker(2, 20))
-            .Message(18, Tracker(3, 30))
+            .Message(18, Tracker(3, 30, libraryId: 5))
             .Message(18, Tracker(11, 40))
-            .Message(18, Tracker(7, 99, lastRead: 500)))));
+            .Message(18, Tracker(5, 99, lastRead: 500)))));
 
         var manga = Assert.Single(result.Manga);
         Assert.Equal(10, manga.MalId);

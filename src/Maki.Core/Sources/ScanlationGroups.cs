@@ -165,7 +165,7 @@ public static class ScanlationGroupChoice
     public static List<UploadPick> Decide(
         IEnumerable<SourceChapter> uploads, ScanlationGroupPreference groups, IReadOnlySet<string>? kept = null)
     {
-        var open = uploads.Where(u => !groups.IsBlocked(u.Group)).Select(Prepared).ToList();
+        var open = SourceChapterList.NumberRepeats([.. uploads]).Where(u => !groups.IsBlocked(u.Group)).Select(Prepared).ToList();
         var bands = Bands(open);
         var chapters = Chapters(open).ToList();
         var stubs = Stubs(chapters);

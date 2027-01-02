@@ -106,6 +106,7 @@ public class ToonilySourceTests
 
         var detail = await source.GetSeriesAsync("secret-class-38c3e37a");
 
+        Assert.Equal(["Wang Kang Cheol", "Mina-chan"], detail.Authors!);
         Assert.Equal("secret-class-38c3e37a", detail.SourceSeriesId);
         Assert.Equal("Secret Class", detail.Title);
         Assert.Equal("Ongoing", detail.Status);
@@ -245,5 +246,22 @@ public class ToonilySourceTests
     public void MapStatus_matches_whole_labels_only(string raw, string? expected)
     {
         Assert.Equal(expected, ToonilySource.MapStatus(raw));
+    }
+
+    [Fact]
+    public async Task ListChapters_keeps_what_follows_the_number_as_the_title()
+    {
+        const string html = """
+            <ul class="main version-chap no-volumn">
+              <li class="wp-manga-chapter"><a href="https://toonily.com/serie/x/side-story-21/">Side Story 21 - The End</a></li>
+              <li class="wp-manga-chapter"><a href="https://toonily.com/serie/x/chapter-21/">Chapter 21 - The End</a></li>
+              <li class="wp-manga-chapter"><a href="https://toonily.com/serie/x/chapter-20/">Chapter 20</a></li>
+            </ul>
+            """;
+
+        var chapters = await new ToonilySource(new FakeHtmlFetcher(new() { ["/serie/x"] = html })).ListChaptersAsync("x");
+
+        Assert.Equal([null, 20m, 21m], chapters.Select(c => c.Number));
+        Assert.Equal(["Side Story 21 - The End", null, "The End"], chapters.Select(c => c.Title));
     }
 }

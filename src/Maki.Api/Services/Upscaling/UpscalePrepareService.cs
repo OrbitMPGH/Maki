@@ -254,7 +254,7 @@ public sealed class UpscalePrepareService(
         db.Scope.SetUser(userId, allRootFolders);
 
         var states = await db.UserSeriesStates.AsNoTracking()
-            .Where(s => s.Status == ReadingStatus.Reading)
+            .Where(s => s.Status == ReadingStatus.Reading || s.RereadStartedAt != null)
             .Join(db.Series.Where(x => x.PrepareChapters == null || x.PrepareChapters > 0), s => s.SeriesId, x => x.Id,
                 (s, x) => new { s.SeriesId, x.Type, s.ReaderPrefsJson, s.ReadingProfileId, x.PrepareChapters })
             .ToListAsync(ct);
@@ -303,14 +303,15 @@ public sealed class UpscalePrepareService(
         }
 
         var next = await scope.ServiceProvider.GetRequiredService<ContinueReadingService>()
-            .NextForAsync(eligible.Select(e => e.SeriesId).ToList(), ct);
+            .NextForAsync(eligible.Select(e => e.SeriesId).ToList(), ct, followPass: true);
         var unreadIds = next.Values.SelectMany(n => n.UnreadChapterIds).ToList();
         var chapters = (await db.Chapters.AsNoTracking()
                 .Where(c => unreadIds.Contains(c.Id) && c.ChapterFile != null)
-                .Select(c => new { c.Id, c.SeriesId, c.Number, c.Volume, c.ChapterFile!.Tier })
+                .Select(c => new { c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.ChapterFile!.Tier })
                 .ToListAsync(ct))
             .GroupBy(c => c.SeriesId)
-            .ToDictionary(g => g.Key, g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.Id).ToList());
+            .ToDictionary(g => g.Key, g => ChapterOrder.Sort(
+                g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, next.GetValueOrDefault(g.Key)?.ByVolume ?? false));
         var resume = await db.ChapterProgress.AsNoTracking()
             .OwnedByScopeUser(db)
             .Where(p => unreadIds.Contains(p.ChapterId) && !p.Completed && p.UnreadAt == null)

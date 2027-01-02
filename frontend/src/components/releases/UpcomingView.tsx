@@ -1,13 +1,12 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Box, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Link } from 'react-router-dom'
 import { confidenceLevel, useUpcoming, type UpcomingSeriesDto } from '../../api/releases'
-import { formatDayRange, formatPercent, formatRecentDate, formatWeekdayDate, formatWeekdayDateTime } from '../../format'
+import { formatDayRange, formatPercent, formatRecentDate, formatWeekdayDate, formatWeekdayDateTime, windowDay } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { IconCalendarEvent, IconClock, type Icon } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
-import { Thumb } from '../ui/Thumb'
+import { SeriesLine } from '../ui/SeriesLine'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
 import { ListError } from '../ui/ListState'
@@ -19,16 +18,16 @@ export const UPCOMING_DAYS = 35
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function startOfDay(value: Date): Date {
+export function startOfDay(value: Date): Date {
   return new Date(value.getFullYear(), value.getMonth(), value.getDate())
 }
 
 /** Whole local days from `today` to the day `value` falls on. Rounded so a DST shift can't skew it. */
-function dayIndex(today: Date, value: string): number {
+function dayIndex(today: Date, value: string | Date): number {
   return Math.round((startOfDay(new Date(value)).getTime() - today.getTime()) / DAY_MS)
 }
 
-interface Placed {
+export interface Placed {
   item: UpcomingSeriesDto
   /** Inclusive day indexes, unclamped. Null when only an announced date places the series. */
   span: [number, number] | null
@@ -36,13 +35,14 @@ interface Placed {
   first: number
 }
 
-function place(items: UpcomingSeriesDto[], today: Date): Placed[] {
+/** The series with a day to stand on, the soonest first. */
+export function place(items: UpcomingSeriesDto[], today: Date): Placed[] {
   return items
     .map((item) => {
       const { windowStart, windowEnd, announcedAt, state } = item.outlook
       const span: [number, number] | null =
         state === 'Expected' && windowStart && windowEnd
-          ? [dayIndex(today, windowStart), dayIndex(today, windowEnd)]
+          ? [dayIndex(today, windowDay(windowStart)), dayIndex(today, windowDay(windowEnd))]
           : null
       const announced = announcedAt ? dayIndex(today, announcedAt) : null
       const first = Math.min(span ? Math.max(span[0], 0) : Infinity, announced ?? Infinity)
@@ -163,7 +163,7 @@ function UpcomingTimeline({ placed, today }: { placed: Placed[]; today: Date }) 
           {days.map((d, i) => (
             <div
               key={i}
-              className="upcoming-day tnum"
+              className="upcoming-day"
               data-today={i === 0 || undefined}
               data-weekend={d.getDay() === 0 || d.getDay() === 6 || undefined}
               title={formatWeekdayDate(d)}
@@ -236,15 +236,20 @@ function UpcomingName({ item }: { item: UpcomingSeriesDto }) {
   const { seriesId, title, coverUrl, outlook } = item
   const showsWindow = outlook.state === 'Expected' || outlook.state === 'Late'
   return (
-    <Link to={`/series/${seriesId}`} className="upcoming-name-cell upcoming-name">
-      <Thumb src={coverUrl} size="sm" aria-hidden />
-      <span className="upcoming-title series-title" data-lines="1">{title}</span>
-      {showsWindow && (
-        <span className="upcoming-confidence tnum" data-level={confidenceLevel(outlook.confidence)}>
-          {formatPercent(outlook.confidence)}
-        </span>
-      )}
-    </Link>
+    <SeriesLine
+      size="sm"
+      className="upcoming-name-cell upcoming-name"
+      seriesId={seriesId}
+      title={title}
+      coverUrl={coverUrl}
+      end={
+        showsWindow && (
+          <span className="upcoming-confidence" data-level={confidenceLevel(outlook.confidence)}>
+            {formatPercent(outlook.confidence)}
+          </span>
+        )
+      }
+    />
   )
 }
 
@@ -358,8 +363,8 @@ function UpcomingSkeleton() {
             </div>
             {SKELETON_SPANS.map(([from, to], i) => (
               <div key={i} className="upcoming-row">
-                <div className="upcoming-name-cell upcoming-name">
-                  <Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" />
+                <div className="series-line upcoming-name-cell upcoming-name" data-size="sm">
+                  <Skeleton w={24} h={36} radius="var(--mantine-radius-xs)" />
                   <Skeleton h={12} w="60%" />
                 </div>
                 <div className="upcoming-track">
@@ -374,8 +379,8 @@ function UpcomingSkeleton() {
         <Stack gap="xs">
           {[0, 1, 2].map((i) => (
             <div key={i} className="upcoming-line">
-              <div className="upcoming-name-cell upcoming-name">
-                <Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" />
+              <div className="series-line upcoming-name-cell upcoming-name" data-size="sm">
+                <Skeleton w={24} h={36} radius="var(--mantine-radius-xs)" />
                 <Skeleton h={12} w="55%" />
               </div>
               <Stack gap={8} className="upcoming-line-text">

@@ -42,7 +42,8 @@ public class SourceMappingController(
 
     public record ReorderRequest(int SeriesId, List<int> OrderedMappingIds);
 
-    public record RemoveMappingRequest(bool DeleteFiles = false);
+    /// <param name="Permanent">Delete the files for good instead of moving them to the recycle bin.</param>
+    public record RemoveMappingRequest(bool DeleteFiles = false, bool Permanent = false);
 
     public record RefreshSnapshotsRequest(int SeriesId, int ExcludeMappingId);
 
@@ -145,6 +146,9 @@ public class SourceMappingController(
         await SourceMappingRejections.ForgetForLinkAsync(
             db, sourceRegistry, request.SeriesId, sourceName, request.SourceSeriesId, ct);
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
 
         // Only the new mapping: the others keep their own schedule. An archived series does not
         // talk to its sources, and its restore refresh lists this one with the rest.
@@ -321,6 +325,11 @@ public class SourceMappingController(
             ? order
             : await sourceOrder.OrderAsync(db, seriesId, usable, ct, SourceOrderMode.Quality);
         var rest = mappings.Except(usable).OrderBy(m => m.Priority).ThenBy(m => m.Id);
+        var lastChapters = await db.ChapterSourceLinks.AsNoTracking()
+            .Where(l => l.Chapter!.SeriesId == seriesId && l.Chapter.Number != null)
+            .GroupBy(l => l.SourceMappingId)
+            .Select(g => new { g.Key, Last = g.Max(l => (double)l.Chapter!.Number!) })
+            .ToDictionaryAsync(g => g.Key, g => (decimal)g.Last, ct);
         return Ok(new SourceOrderDto(
             order.SeriesMode is { } own ? SourceOrderService.Name(own) : null,
             SourceOrderService.Name(order.DefaultMode),
@@ -333,7 +342,8 @@ public class SourceMappingController(
                 qualityOrder.Scores.GetValueOrDefault(m.Id)?.Tier
                 ?? QualityTierResolver.Resolve(sourceRegistry.Find(m.SourceName)?.Kind, null, string.Empty, false))),
             qualityOrder.Demoted.ToDictionary(d => d.Key, d => d.Value == SourceDemotion.Unreliable ? "unreliable" : "truncated"),
-            foldChecks.Snapshot(seriesId)));
+            foldChecks.Snapshot(seriesId),
+            lastChapters));
     }
 
     public record ScoutRequest(int SeriesId);
@@ -384,6 +394,9 @@ public class SourceMappingController(
 
         series.SourceOrderMode = mode;
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return NoContent();
     }
 
@@ -485,6 +498,7 @@ public class SourceMappingController(
         }
 
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
         return Ok(ranked.Select(id => byId[id]).ToList());
     }
 
@@ -545,6 +559,9 @@ public class SourceMappingController(
             }
         }
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return Ok(mapping);
     }
 
@@ -563,19 +580,41 @@ public class SourceMappingController(
 
         try
         {
-            var result = await removalService.RemoveAsync(id, request.DeleteFiles, ct);
+            var result = await removalService.RemoveAsync(id, request.DeleteFiles, request.Permanent, ct);
             return result is null ? NotFound() : Ok(result);
         }
         catch (MissingChapterSnapshotsException ex)
         {
-            return Conflict(new
-            {
-                code = "error.sourceMapping.refreshBeforeRemove",
-                error = localizer.Get("error.sourceMapping.refreshBeforeRemove"),
-                missingSnapshots = ex.Mappings
-            });
+            return RefreshBeforeRemove(ex);
+        }
+        catch (RecycleBinRefusedException ex)
+        {
+            return this.BinRefused(localizer, ex.Key);
         }
     }
+
+    /// <summary>What <see cref="RemoveWithCleanup"/> would remove, keep and detach. Read-only.</summary>
+    [HttpGet("{id:int}/removal")]
+    public async Task<IActionResult> PreviewRemoval(int id, CancellationToken ct)
+    {
+        try
+        {
+            var preview = await removalService.PreviewAsync(id, ct);
+            return preview is null ? NotFound() : Ok(preview);
+        }
+        catch (MissingChapterSnapshotsException ex)
+        {
+            return RefreshBeforeRemove(ex);
+        }
+    }
+
+    private ConflictObjectResult RefreshBeforeRemove(MissingChapterSnapshotsException ex) =>
+        Conflict(new
+        {
+            code = "error.sourceMapping.refreshBeforeRemove",
+            error = localizer.Get("error.sourceMapping.refreshBeforeRemove"),
+            missingSnapshots = ex.Mappings
+        });
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
@@ -594,6 +633,9 @@ public class SourceMappingController(
             series.NumberingClash = NumberingClashDetector.WithoutSource(series.NumberingClash, mapping.SourceName);
         }
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return NoContent();
     }
 }

@@ -1,11 +1,15 @@
-import { useMemo } from 'react'
-import { Button, Group, Progress, Switch, Text } from '@mantine/core'
+import { useMemo, type ChangeEvent } from 'react'
+import { Button, Group, Stack, Switch, Text } from '@mantine/core'
 import { useDownloadPrebuiltIndex, type RecommendationIndexStatus } from '../api/hooks'
 import { notifications } from '../lib/toast'
 import { Note } from './ui/Note'
+import { SettingRow } from './settings/SettingRow'
+import { SettingsRows, SettingsRowsBlock } from './settings/SettingsRow'
+import { IconCheck } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now, plural } from '@lingui/core/macro'
 import { formatDate, formatDateTime, formatNumber } from '../format'
+import { ProgressBar } from './ui/ProgressBar'
 
 /**
  * "Large" used to be offered here too, as a third card. It measured no better than Base, so it went,
@@ -69,11 +73,14 @@ export function RecommendationModelSwitch({
   onSelect,
   busy,
   description,
+  row = false,
 }: {
   status: RecommendationIndexStatus | undefined
   onSelect: (kind: string) => void
   busy: boolean
   description?: string
+  /** A row and a block for a Settings card without padding, instead of a switch with its label. */
+  row?: boolean
 }) {
   const selected = status?.embeddingModel ?? ON_MODEL
   const running = status?.running ?? false
@@ -81,6 +88,8 @@ export function RecommendationModelSwitch({
   const total = status?.recommendableTotal ?? null
   const done = running ? status?.scanned ?? 0 : status?.vectorCount ?? 0
   const pct = total && total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null
+  // Every new catalogue entry waits for the next index, so a finished one is seldom at exactly 100%.
+  const complete = !running && !switching && !status?.lastError && selected !== 'off' && pct !== null && pct >= 99
   const disabled = !status || busy || switching
   const download = useDownloadPrebuiltIndex()
   const off = status?.embeddingModel === 'off'
@@ -92,55 +101,34 @@ export function RecommendationModelSwitch({
   const { t, i18n } = useLingui()
   const line = useMemo(() => statusLine(status), [status, i18n.locale])
 
-  return (
-    <>
-      <Switch
-        label={t`Semantic search and recommendations`}
-        description={description ?? t`Uses about 150 MB of RAM.`}
-        checked={selected !== 'off'}
-        disabled={disabled}
-        onChange={(e) => onSelect(e.currentTarget.checked ? ON_MODEL : 'off')}
-      />
+  const label = t`Semantic search and recommendations`
+  const hint = description ?? t`Uses about 150 MB of RAM.`
+  const toggle = {
+    checked: selected !== 'off',
+    onChange: (e: ChangeEvent<HTMLInputElement>) => onSelect(e.currentTarget.checked ? ON_MODEL : 'off'),
+  }
 
-      {(running || switching || pct !== null) && selected !== 'off' && (
-        running && pct !== null ? (
-          <Progress
-            mt="sm"
-            value={pct}
-            animated
-            striped
-            color={status?.lastError ? 'var(--danger)' : undefined}
-            aria-label={t`Model download progress`}
-          />
-        ) : running || switching ? (
-          // Nothing is counted yet: a full striped bar to look at, and no value for a screen reader.
-          <Progress.Root mt="sm" role="progressbar" aria-label={t`Model download progress`}>
-            <Progress.Section
-              value={100}
-              withAria={false}
-              animated
-              striped
-              color={status?.lastError ? 'var(--danger)' : undefined}
-            />
-          </Progress.Root>
-        ) : (
-          <Progress
-            mt="sm"
-            value={pct ?? 0}
-            color={status?.lastError ? 'var(--danger)' : undefined}
-            aria-label={t`Model download progress`}
-          />
-        )
+  const state = (
+    <Stack gap="sm">
+      {(running || switching || pct !== null) && !complete && selected !== 'off' && (
+        <ProgressBar
+          // Blue is work under way; once it stands still the bar is a plain share.
+          kind={running || switching ? 'working' : 'share'}
+          // Nothing is counted yet while a model is switching, so the bar sweeps.
+          value={running ? pct : switching ? null : (pct ?? 0)}
+          tone={status?.lastError ? 'danger' : undefined}
+          label={t`Model download progress`}
+        />
       )}
 
       <Group justify="space-between">
-        <Text size="sm" mt="sm">
-          {line}
-        </Text>
+        <Group gap={6} wrap="nowrap">
+          {complete && <IconCheck size={16} color="var(--ok)" aria-hidden style={{ flexShrink: 0 }} />}
+          <Text size="sm">{line}</Text>
+        </Group>
         <Button
           variant="default"
           size="xs"
-          mt="sm"
           loading={download.isPending}
           disabled={!status || running || switching || download.isPending || off}
           onClick={() =>
@@ -175,6 +163,23 @@ export function RecommendationModelSwitch({
           <Trans>Last error: {lastError}</Trans>
         </Note>
       )}
-    </>
+    </Stack>
+  )
+
+  if (row) {
+    return (
+      <>
+        <SettingsRows>
+          <SettingRow label={label} hint={hint} disabled={disabled} control={<Switch {...toggle} />} />
+        </SettingsRows>
+        <SettingsRowsBlock>{state}</SettingsRowsBlock>
+      </>
+    )
+  }
+  return (
+    <Stack gap="sm">
+      <Switch label={label} description={hint} disabled={disabled} {...toggle} />
+      {state}
+    </Stack>
   )
 }

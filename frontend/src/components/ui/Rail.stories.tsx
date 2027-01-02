@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect, fn, waitFor } from 'storybook/test'
 import { IconBook } from '../../lib/icons'
 import { Rail } from './Rail'
+import { RailEndCard } from './RailEndCard'
 import { SectionHeader } from './SectionHeader'
+
+const onAll = fn()
 
 function swatches(count: number) {
   return Array.from({ length: count }, (_, i) => (
@@ -29,7 +32,6 @@ const meta = {
   tags: ['ai-generated'],
   parameters: { layout: 'padded' },
   args: { children: swatches(24) },
-  // The arrows land in the slot of the SectionHeader just above the rail.
   decorators: [
     (Story) => (
       <div>
@@ -44,12 +46,43 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Overflowing: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     const forward = await canvas.findByRole('button', { name: 'Scroll forward' })
-    await waitFor(() => expect(forward).toBeEnabled())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Scroll back' })).toBeDisabled())
+    await expect(canvas.queryByRole('button', { name: 'Scroll back' })).toBeNull()
+    // The middle of the first card, not of the scroller with its scrollbar.
+    const card = canvasElement.querySelector('.discover-rail-item')!.getBoundingClientRect()
+    const button = forward.getBoundingClientRect()
+    await expect(Math.abs((button.top + button.bottom - card.top - card.bottom) / 2)).toBeLessThanOrEqual(1)
     await userEvent.click(forward)
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Scroll back' })).toBeEnabled())
+    await expect(await canvas.findByRole('button', { name: 'Scroll back' })).toBeInTheDocument()
+  },
+}
+
+/** Quick presses add up, and the button at the end hands its focus to the other. */
+export const QuickPresses: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const rail = canvasElement.querySelector<HTMLElement>('.discover-rail')!
+    const forward = await canvas.findByRole('button', { name: 'Scroll forward' })
+    forward.focus()
+    for (let i = 0; i < 5; i++) forward.click()
+    await waitFor(() => expect(rail.scrollLeft).toBeGreaterThanOrEqual(rail.scrollWidth - rail.clientWidth - 1), { timeout: 4000 })
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Scroll back' })).toHaveFocus())
+    await expect(canvas.queryByRole('button', { name: 'Scroll forward' })).toBeNull()
+  },
+}
+
+export const RightToLeft: Story = {
+  beforeEach: () => () => {
+    document.documentElement.dir = 'ltr'
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    document.documentElement.dir = 'rtl'
+    const rail = canvasElement.querySelector<HTMLElement>('.discover-rail')!
+    const forward = await canvas.findByRole('button', { name: 'Scroll forward' })
+    await expect(forward.getBoundingClientRect().left).toBeLessThan(rail.getBoundingClientRect().left + 40)
+    await userEvent.click(forward)
+    await waitFor(() => expect(rail.scrollLeft).toBeLessThan(-100))
+    await expect(await canvas.findByRole('button', { name: 'Scroll back' })).toBeInTheDocument()
   },
 }
 
@@ -79,8 +112,10 @@ export const KeepsFadeAfterScrollingAway: Story = {
       page.scrollTop = top
       await new Promise((resolve) => setTimeout(resolve, 250))
     }
-    await waitFor(() => expect(rail).toHaveAttribute('data-fade-end'))
-    await expect(rail.scrollWidth).toBeGreaterThan(rail.clientWidth)
+    await waitFor(() => {
+      expect(rail).toHaveAttribute('data-fade-end')
+      expect(rail.scrollWidth).toBeGreaterThan(rail.clientWidth)
+    })
   },
 }
 
@@ -88,5 +123,33 @@ export const Engine: Story = {
   args: { engine: true },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('.discover-rail')).toHaveAttribute('data-engine', 'true'))
+  },
+}
+
+const covers = Array.from({ length: 3 }, () => ({ coverUrl: null }))
+
+export const EndCard: Story = {
+  args: { end: <RailEndCard of="Continue reading" items={covers} count={52} order="Newest first" onClick={onAll} /> },
+  play: async ({ canvas, userEvent }) => {
+    onAll.mockClear()
+    await userEvent.click(await canvas.findByRole('button', { name: /^All 52/ }))
+    await expect(onAll).toHaveBeenCalledOnce()
+  },
+}
+
+/** Without a number that is true the card says what the heading says. */
+export const EndCardWithoutNumber: Story = {
+  args: { children: swatches(3), end: <RailEndCard of="Continue reading" items={covers} to="/library" /> },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('link', { name: /^Show all/ })).toHaveAttribute('href', '/library')
+  },
+}
+
+/** Too few titles for a card that offers more of them. */
+export const NoEndCardOnAShortRail: Story = {
+  args: { children: swatches(2), end: <RailEndCard of="Continue reading" items={covers.slice(1)} to="/library" /> },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.queryByRole('link')).toBeNull()
+    await expect(canvasElement.querySelector('.rail-end-item')).not.toBeVisible()
   },
 }

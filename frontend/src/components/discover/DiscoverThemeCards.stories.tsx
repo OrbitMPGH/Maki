@@ -21,7 +21,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    const seeAll = await canvas.findAllByRole('button', { name: /^See all in/ })
+    const seeAll = await canvas.findAllByRole('button', { name: /^Show all in/ })
     await userEvent.click(seeAll[0])
     await waitFor(() => expect(args.onShowMore).toHaveBeenCalledWith(args.rails[0]))
   },

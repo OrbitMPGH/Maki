@@ -134,6 +134,9 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://www.mangagoku.com/manga/tower-of-god", "tower-of-god")]
+    [InlineData("https://mangagoku.com/manga/tower-of-god/chapter-652", "tower-of-god")]
+    [InlineData("https://www.mangakakalove.com/manga/tower-of-god", "tower-of-god")]
     [InlineData("https://www.mangakakalot.gg/manga/tower-of-god", "tower-of-god")]
     [InlineData("https://mangakakalot.gg/manga/tower-of-god/", "tower-of-god")]
     // A reader link names the series first, so one copied mid-chapter still resolves.
@@ -319,13 +322,13 @@ public class ResolveSeriesIdFromUrlTests
         Assert.Equal(2, fetcher.Requested.Count(u => u.Contains("api/series/list")));
     }
 
-    /// <summary>No fixture for the catalog list: the fetch fails, is logged, and resolves to null.</summary>
+    /// <summary>No fixture for the catalog list: the fetch fails, which is not the same as an unknown series.</summary>
     [Fact]
-    public async Task Olympus_resolves_null_when_the_catalog_fetch_fails()
+    public async Task Olympus_throws_when_the_catalog_fetch_fails()
     {
         ISource source = new OlympusSource(new FakeHtmlFetcher(new()));
 
-        Assert.Null(await source.ResolveSeriesIdFromUrlAsync(new Uri(OlympusSeriesUrl)));
+        await Assert.ThrowsAnyAsync<Exception>(async () => await source.ResolveSeriesIdFromUrlAsync(new Uri(OlympusSeriesUrl)));
     }
 
     private sealed class ManualClock(DateTimeOffset now) : TimeProvider
@@ -335,11 +338,14 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://s2.shinigami.mx/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
+    [InlineData("https://s1.shinigami.mx/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
+    [InlineData("https://notshinigami.mx/series/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
     [InlineData("https://11.shinigami.asia/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
     [InlineData("https://12.shinigami.asia/series/5c612573-fe38-42df-8618-dc3de1c9d04a/", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
     [InlineData("https://shinigami.asia/series/5c612573-fe38-42df-8618-dc3de1c9d04a", "5c612573-fe38-42df-8618-dc3de1c9d04a")]
     [InlineData("https://11.shinigami.asia/chapter/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
-    [InlineData("https://api.shngm.io/v1/manga/detail/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
+    [InlineData("https://api.shinigami.io/v1/manga/detail/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
     [InlineData("https://shinigami.example/series/5c612573-fe38-42df-8618-dc3de1c9d04a", null)]
     [InlineData("https://11.shinigami.asia/series/not-a-guid", null)]
     public void Shinigami(string url, string? expected)
@@ -477,6 +483,8 @@ public class ResolveSeriesIdFromUrlTests
     }
 
     [Theory]
+    [InlineData("https://rawkuma.net/series/one-piece", "one-piece")]
+    [InlineData("https://rawkuma.net/series/one-piece/chapter/1193", null)]
     [InlineData("https://rawkuma.net/manga/one-piece/", "one-piece")]
     [InlineData("https://rawkuma.net/manga/one-piece", "one-piece")]
     // A chapter URL names the series first, but two segments means it isn't a series page.

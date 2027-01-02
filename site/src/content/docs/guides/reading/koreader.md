@@ -7,8 +7,8 @@ KOReader works with Maki as an **OPDS catalogue** (browse and download chapters)
 **progress sync server** (chapters you read on the device, online or offline, show as read in Maki,
 and you can carry on in Maki's reader where you stopped).
 
-Both use your OPDS token. Turn on the catalogue under **Settings → Reading → OPDS catalogue** first
-and copy the feed URL it shows. It is shown only once, right after you turn the catalogue on or
+Both use your OPDS token. Turn on the catalogue under **Settings → Reading → Reading apps
+(OPDS)** first and copy the feed URL it shows. It is shown only once, right after you turn the catalogue on or
 regenerate the token. The token is the part after `/api/v1/opds/`.
 
 ## Download chapters over OPDS
@@ -17,14 +17,14 @@ In KOReader's file browser, open **OPDS catalog**, add a catalogue and paste the
 outside your network, swap the host for the address you use there.
 
 A downloaded chapter is the CBZ as Maki stores it. KOReader cannot open JPEG XL or AVIF pages, so
-if page conversion is on, use WebP for the files you read here. JPEG XL pages streamed over OPDS
-are sent as WebP.
+if page conversion is on, use WebP for the files you read here. Pages streamed over
+OPDS are converted: JPEG XL to WebP, AVIF to JPEG.
 
 ## Sync progress
 
 1. Open a book in KOReader and go to **Tools → Progress sync → Custom sync server**. Enter your
    Maki address followed by `/api/v1/kosync`, for example `http://192.168.1.20:8990/api/v1/kosync`.
-   **Settings → Reading → KOReader progress sync** shows the address to copy.
+   **Settings → Reading → KOReader sync** shows the address to copy.
 2. Choose **Register / Login**. Enter your **OPDS token** as the username. Type anything as the
    password; Maki doesn't use it.
 3. Set **Document matching method** to **Binary**.
@@ -62,7 +62,7 @@ of the file's bytes, so the copy on the device must be byte-for-byte a file from
 
 **Filename** mode is an MD5 of the file name. Maki matches the name a file has in your library and
 the name the OPDS download was served under. But KOReader names OPDS downloads after the catalogue
-entry unless **Use server filenames** is on, and those names are often the same across series ("Ch.
-12"). A name that fits more than one file matches nothing, so use Binary.
+entry unless **Use server filenames** is on, and Maki does not know that name. A name that fits more
+than one file matches nothing, so use Binary.
 
 Regenerating the OPDS token signs KOReader out as well; log in again with the new token.

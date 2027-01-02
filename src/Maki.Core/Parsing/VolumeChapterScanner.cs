@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 
 namespace Maki.Core.Parsing;
@@ -34,7 +35,7 @@ public static partial class VolumeChapterScanner
         if (ComicFile.IsPdf(cbzPath)) return [];
         try
         {
-            using var archive = ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             return ChaptersInNames(CbzReader.PageNames(archive));
         }
         catch
@@ -51,6 +52,18 @@ public static partial class VolumeChapterScanner
     /// </summary>
     public static bool ListsContents(IReadOnlySet<decimal> markers, IEnumerable<decimal?> expectedNumbers) =>
         markers.Count > 0 && expectedNumbers.Any(n => n is { } number && markers.Contains(number));
+
+    /// <summary>
+    /// The same, for markers that name none of the volume's own chapters but others of the series: an
+    /// edition cut into other volumes than the provider's (an omnibus whose volume 3 is chapters 31-44
+    /// where the provider's is 16-22). A per-volume numbering starts at 0 or 1, so markers that start
+    /// later count through the series. One marker alone may be a number out of the title.
+    /// </summary>
+    /// <param name="seriesNumbers">Every chapter of the series the file could hold, whatever backs it today.</param>
+    public static bool ListsContents(
+        IReadOnlySet<decimal> markers, IEnumerable<decimal?> expectedNumbers, IEnumerable<decimal?> seriesNumbers) =>
+        ListsContents(markers, expectedNumbers) ||
+        (markers.Count > 1 && markers.Min() > 1 && ListsContents(markers, seriesNumbers));
 
     /// <summary>Pure extraction used by <see cref="ScanCbz"/>; testable without a real archive.</summary>
     public static IReadOnlyList<decimal> ChaptersInNames(IEnumerable<string> imageNames)
@@ -82,7 +95,7 @@ public static partial class VolumeChapterScanner
         if (ComicFile.IsPdf(cbzPath)) return (CbzReader.PageNames(cbzPath).Count, []);
         try
         {
-            using var archive = ZipFile.OpenRead(cbzPath);
+            using var archive = LegacyText.OpenZip(cbzPath);
             // Same page order the reader serves — see CbzReader.PageNames.
             var names = CbzReader.PageNames(archive);
             return (names.Count, BoundariesInNames(names));

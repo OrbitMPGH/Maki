@@ -28,6 +28,61 @@ export const Card: Story = {
     await userEvent.clear(canvas.getByRole('textbox', { name: 'Files to keep' }))
     await userEvent.type(canvas.getByRole('textbox', { name: 'Files to keep' }), '14')
     await expect(await canvas.findByRole('button', { name: 'Save' })).toBeVisible()
+    await expect(await canvas.findByText('Files to keep is not saved')).toBeVisible()
+  },
+}
+
+/** The switch is stored at once; the number beside it waits, and Discard leaves the switch alone. */
+export const BothKinds: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const files = await canvas.findByRole('textbox', { name: 'Files to keep' })
+    await userEvent.clear(files)
+    await userEvent.type(files, '14')
+    const access = canvas.getByRole('switch', { name: 'Access log' })
+    await userEvent.click(access)
+    await expect(await canvas.findByText('Waits for a restart')).toBeVisible()
+    await expect(canvas.getByText('Files to keep is not saved')).toBeVisible()
+    await expect(files).toHaveValue('14')
+    await userEvent.click(canvas.getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(files).toHaveValue('7'))
+    await expect(access).toBeChecked()
+    await expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull()
+  },
+}
+
+/** What the server holds: a save that sends back something older would undo the one before it. */
+let storedLogs: Record<string, unknown> = {}
+
+/** Two rows changed at once each keep their value, though both write the whole record. */
+export const RowsDoNotUndoEachOther: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/logs/settings'), () => HttpResponse.json(storedLogs)),
+      http.put(api('/logs/settings'), async ({ request }) => {
+        storedLogs = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(storedLogs)
+      }),
+    ),
+  },
+  beforeEach: () => {
+    storedLogs = {
+      level: 'Information',
+      httpRequests: 'Minimal',
+      slowRequestMs: 1000,
+      fileSizeMb: 20,
+      retainedFiles: 7,
+      accessLog: false,
+      accessLogRunning: false,
+      logDir: '/config/logs',
+    }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('switch', { name: 'Access log' }))
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Log level' }))
+    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('option', { name: 'Debug' }))
+    await waitFor(() => expect(canvas.getAllByText('Saved')).toHaveLength(2))
+    await expect(canvas.getByRole('switch', { name: 'Access log' })).toBeChecked()
+    await expect(canvas.getByRole('combobox', { name: 'Log level' })).toHaveValue('Debug')
   },
 }
 

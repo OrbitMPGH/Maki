@@ -16,21 +16,43 @@ public static class ReleaseHistory
     /// </summary>
     public static List<DateTime> ReleaseTimes(IEnumerable<ChapterSighting> sightings, DateTime now)
     {
+        var earliest = ReleaseTimesByChapter(sightings, now);
+        if (earliest.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<DateTime>(earliest.Count);
+        foreach (var at in earliest.Values)
+        {
+            result.Add(at);
+        }
+
+        result.Sort();
+        return result;
+    }
+
+    /// <summary><see cref="ReleaseTimes"/> with the chapter each time belongs to.</summary>
+    public static Dictionary<int, DateTime> ReleaseTimesByChapter(IEnumerable<ChapterSighting> sightings, DateTime now)
+    {
         var limit = now + FutureTolerance;
         var earliest = new Dictionary<int, DateTime>();
         foreach (var s in sightings)
         {
-            foreach (var candidate in new[] { s.Reliable ? s.ReleaseDate : null, s.FirstSeenAt })
+            if (s.Reliable && s.ReleaseDate is { } releaseAt && releaseAt <= limit &&
+                (!earliest.TryGetValue(s.ChapterId, out var known) || releaseAt < known))
             {
-                if (candidate is { } at && at <= limit &&
-                    (!earliest.TryGetValue(s.ChapterId, out var known) || at < known))
-                {
-                    earliest[s.ChapterId] = at;
-                }
+                earliest[s.ChapterId] = releaseAt;
+            }
+
+            if (s.FirstSeenAt is { } seenAt && seenAt <= limit &&
+                (!earliest.TryGetValue(s.ChapterId, out var knownSeen) || seenAt < knownSeen))
+            {
+                earliest[s.ChapterId] = seenAt;
             }
         }
 
-        return [.. earliest.Values.Order()];
+        return earliest;
     }
 
     /// <summary>
@@ -38,20 +60,31 @@ public static class ReleaseHistory
     /// re-stamps when nothing better exists: a re-upload only ever makes such a date newer, so an
     /// old one still says the series has been quiet.
     /// </summary>
-    public static DateTime? LastNewChapter(IReadOnlyCollection<ChapterSighting> sightings, DateTime now)
+    public static DateTime? LastNewChapter(IReadOnlyCollection<ChapterSighting> sightings, DateTime now) =>
+        LastNewChapter(ReleaseTimes(sightings, now), sightings, now);
+
+    /// <summary>Overload reusing precomputed <see cref="ReleaseTimes"/> so callers do not compute them twice.</summary>
+    public static DateTime? LastNewChapter(
+        IReadOnlyList<DateTime> trusted, IReadOnlyCollection<ChapterSighting> sightings, DateTime now)
     {
-        var trusted = ReleaseTimes(sightings, now);
         if (trusted.Count > 0)
         {
             return Min(trusted[^1], now);
         }
 
-        var fallback = sightings
-            .Where(s => s.ReleaseDate is { } at && at <= now + FutureTolerance)
-            .Select(s => s.ReleaseDate!.Value)
-            .DefaultIfEmpty()
-            .Max();
-        return fallback == default ? null : Min(fallback, now);
+        var limit = now + FutureTolerance;
+        var hasFallback = false;
+        DateTime max = default;
+        foreach (var s in sightings)
+        {
+            if (s.ReleaseDate is { } at && at <= limit && (!hasFallback || at > max))
+            {
+                max = at;
+                hasFallback = true;
+            }
+        }
+
+        return hasFallback ? Min(max, now) : null;
     }
 
     private static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;

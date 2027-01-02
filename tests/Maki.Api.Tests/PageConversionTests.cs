@@ -102,7 +102,7 @@ public abstract class PageConversionTestBase : IDisposable
         new(db, archives ?? _world.Archives,
             new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), _world.Settings, _world.Db.ScopeFactory(),
                 NullLogger<KavitaScanService>.Instance),
-            _world.Settings, _world.Inbox, NullLogger<PageConversionService>.Instance)
+            _world.Settings, _world.Inbox, _world.Paths, NullLogger<PageConversionService>.Instance)
         {
             Hardlink = hardlink ?? FileLinker.TryHardlink,
             MoveOver = moveOver ?? UpgradeTrash.ReplaceFile,
@@ -190,7 +190,7 @@ public abstract class PageConversionTestBase : IDisposable
         worker ??= new PageConversionWorker(_world.Db.ScopeFactory(), new SettingsService(_world.Db.ScopeFactory()),
             NullLogger<PageConversionWorker>.Instance) { DelayBetweenFiles = TimeSpan.Zero };
         return (new PageConversionUndoService(db, _world.Archives, kavita, worker, new PageConversionPlanService(db),
-            new TestLocalizer(), NullLogger<PageConversionUndoService>.Instance) { MoveFile = move }, kavita, worker);
+            new TestLocalizer(), NullLogger<PageConversionUndoService>.Instance, _world.Paths) { MoveFile = move }, kavita, worker);
     }
 
     protected void Stamp(int fileId, string? checkedWith, string? originalFormat = null)
@@ -285,7 +285,11 @@ public sealed class PageConversionTests : PageConversionTestBase
         var before = Row(fileId);
         var originalHash = Hash(path);
 
+        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, mode);
+
         var result = await ConvertAsync(fileId);
+        if (OperatingSystem.IsLinux()) Assert.Equal(mode, File.GetUnixFileMode(path));
 
         Assert.Equal(FileConversionStatus.Converted, result.Status);
         var after = Row(fileId);
@@ -571,6 +575,58 @@ public sealed class PageConversionTests : PageConversionTestBase
         Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Unchanged)));
         Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Hardlinked)));
         Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Busy)));
+    }
+
+    [Fact]
+    public async Task Turning_conversion_off_stops_the_queue_after_its_current_file()
+    {
+        EnableConversion();
+        QueuedChapter(1);
+        QueuedChapter(2);
+        PageConversionWorker? worker = null;
+        worker = QueueWorker(db =>
+        {
+            using (var settings = _world.Db.NewContext())
+            {
+                settings.AppConfig.Where(c => c.Key == SettingKeys.PageConversionFormat).ExecuteDelete();
+            }
+
+            worker!.PauseForSettingsAsync(PageConversionHold.ConversionOff, CancellationToken.None).GetAwaiter().GetResult();
+            return Service(db);
+        });
+
+        Assert.Equal(1, await worker.RunQueueAsync(CancellationToken.None));
+        using var left = _world.Db.NewContext();
+        Assert.Equal(1, await PageConversionWorker.QueuedQuery(left).CountAsync());
+    }
+
+    [Fact]
+    public async Task A_queue_that_reloads_before_the_new_settings_are_stored_reads_them_after()
+    {
+        EnableConversion();
+        QueuedChapter(1);
+        QueuedChapter(2);
+        QueuedChapter(3);
+        var files = 0;
+        PageConversionWorker? worker = null;
+        worker = QueueWorker(db =>
+        {
+            // The first file ends between the controller's pause and its save, the second after the save.
+            if (++files == 1)
+            {
+                worker!.PauseForSettingsAsync(PageConversionHold.ConversionOff, CancellationToken.None).GetAwaiter().GetResult();
+            }
+            else
+            {
+                using var settings = _world.Db.NewContext();
+                settings.AppConfig.Where(c => c.Key == SettingKeys.PageConversionFormat).ExecuteDelete();
+                worker!.PlanSaved();
+            }
+
+            return Service(db);
+        });
+
+        Assert.Equal(2, await worker.RunQueueAsync(CancellationToken.None));
     }
 
     [Fact]
@@ -1497,6 +1553,36 @@ public sealed class PageConversionSwapTests : PageConversionTestBase
             Assert.Empty(_world.Inbox.Raised);
             Assert.Empty(TrashedOriginals());
         }
+    }
+
+    [Fact]
+    public async Task A_conversion_cut_off_after_the_rename_gets_its_original_back()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-60));
+        var originalHash = Hash(path);
+        var notes = Path.Combine(_world.Paths.ConfigDir, "swaps");
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, moveOver: (from, to) =>
+            {
+                UpgradeTrash.ReplaceFile(from, to);
+                throw new InvalidOperationException("the process ended here");
+            });
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ConvertAsync(fileId, Webp, CancellationToken.None));
+        }
+
+        Assert.NotEqual(originalHash, Hash(path));
+        Assert.Single(Directory.GetFiles(notes));
+        using (var db = _world.Db.NewContext())
+        {
+            await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance, _world.Paths)
+                .PurgeAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Empty(TrashedOriginals());
+        Assert.Empty(Directory.GetFiles(notes));
     }
 
     [Fact]
