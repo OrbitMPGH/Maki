@@ -1,6 +1,6 @@
 import { Badge, Button, Group, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import { notifications } from '../lib/toast'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { t as now } from '@lingui/core/macro'
@@ -43,6 +43,8 @@ function listText(parts: string[]): string {
     : parts.join(', ')
 }
 
+const FIRST_ANSWER_MS = 200
+
 export function ReleaseSearchModal({
   seriesId,
   opened,
@@ -62,6 +64,17 @@ export function ReleaseSearchModal({
   const { data, isFetching, error, refetch } = useReleaseSearch(seriesId, opened, manualQuery)
   const releases = data?.releases
   const grab = useGrabRelease()
+  // The answer that no indexer is set up is there at once, and its window is a small one. The window waits
+  // this long for it, so it never opens at one size and changes to the other.
+  const [held, setHeld] = useState(true)
+  useEffect(() => {
+    if (!opened) return setHeld(true)
+    const timer = window.setTimeout(() => setHeld(false), FIRST_ANSWER_MS)
+    return () => window.clearTimeout(timer)
+  }, [opened])
+  useEffect(() => {
+    if (opened && !isFetching) setHeld(false)
+  }, [opened, isFetching])
   const noIndexer = error instanceof ApiError && error.code === 'error.release.indexerNotConfigured'
   const resultCount = releases?.length ?? 0
   const sourceCount = new Set(releases?.map((r) => r.indexer)).size
@@ -92,14 +105,17 @@ export function ReleaseSearchModal({
   }
   const search = () => searchFor(input)
 
-  // Sized to what it holds: a results table needs the width, a one-line answer doesn't.
-  const narrow = !isFetching && (error != null || (releases != null && releases.length === 0))
+  // The size of the window while it searched, which it keeps whatever the answer is.
+  const [waited, setWaited] = useState<number>()
+  const noteWaited = useCallback((table: HTMLDivElement | null) => {
+    if (table) setWaited(table.offsetHeight)
+  }, [])
 
   return (
     <Modal
-      opened={opened}
+      opened={opened && !held}
       onClose={onClose}
-      size={narrow ? MODAL_SIZE.default : MODAL_SIZE.xwide}
+      size={noIndexer ? MODAL_SIZE.default : MODAL_SIZE.xwide}
       phone="full"
       title={
         <ModalHeading
@@ -160,10 +176,16 @@ export function ReleaseSearchModal({
             </Group>
           )}
 
-          {isFetching && <TableSkeleton columns={6} rows={5} />}
+          {isFetching && (
+            <div ref={noteWaited}>
+              <TableSkeleton columns={6} rows={5} />
+            </div>
+          )}
 
           {error && !isFetching && (
-            <ListError title={t`Couldn't search for releases`} error={error} onRetry={refetch} />
+            <Stack justify="center" mih={waited}>
+              <ListError title={t`Couldn't search for releases`} error={error} onRetry={refetch} />
+            </Stack>
           )}
 
           {data?.indexerFailed && !isFetching && (
@@ -173,12 +195,14 @@ export function ReleaseSearchModal({
           )}
 
           {releases && releases.length === 0 && !isFetching && (
-            <EmptyState
-              compact
-              mood="asleep"
-              title={t`No releases found`}
-              description={tried.length > 1 ? <Trans>Searched for {triedList}.</Trans> : undefined}
-            />
+            <Stack justify="center" mih={waited}>
+              <EmptyState
+                compact
+                mood="asleep"
+                title={t`No releases found`}
+                description={tried.length > 1 ? <Trans>Searched for {triedList}.</Trans> : undefined}
+              />
+            </Stack>
           )}
 
           {releases && releases.length > 0 && !isFetching && (

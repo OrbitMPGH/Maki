@@ -155,7 +155,10 @@ export function CatalogueBrowser({
   // fight the URL. Synced on change too, since arriving from the palette while already here
   // re-renders instead of remounting.
   useEffect(() => {
-    if (seededQuery != null) setQuery(seededQuery)
+    if (seededQuery == null) return
+    setQuery(seededQuery)
+    // Searched at once: the popular titles would stand there until the typing pause is over.
+    setEntered(seededQuery)
   }, [seededQuery, setQuery])
 
   // Title matching is useful from two characters, Smart from three.
@@ -215,6 +218,7 @@ export function CatalogueBrowser({
   useEffect(() => {
     if (!seededBrowse) return
     setQuery(seededBrowse.query ?? '')
+    setEntered(seededBrowse.query ?? '')
     hydrateFilters(seededBrowse.filters)
     setApplied(normalizeFilters(seededBrowse.filters))
     setSort(seededBrowse.sort)

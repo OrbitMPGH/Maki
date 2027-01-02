@@ -212,3 +212,13 @@ it('steps off the entries that a reload with open windows kept', async () => {
   await back()
   expect(window.location.pathname).toBe('/home')
 })
+
+it('keeps the address the page had under a window when it is reloaded', async () => {
+  const own = window.history.state as { idx: number }
+  window.history.pushState({ ...own, modal: 'a', modals: ['a'] }, '', '/library?q=salt')
+  mindModalEntries({ push: vi.fn(), replace: vi.fn(), go: vi.fn() })
+  await settle()
+  expect(window.location.search).toBe('?q=salt')
+  expect(entry().idx).toBe(own.idx)
+  expect(entry().modal).toBeUndefined()
+})

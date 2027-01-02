@@ -10,7 +10,8 @@ const STRIPS =
 const ACTIVE = '[aria-selected="true"], [data-active="true"], [data-active=""], [aria-current="page"]'
 
 const seen = new WeakSet<HTMLElement>()
-const activeStrips = new Map<HTMLElement, Element | null>()
+/** Each strip on the page with the items observed in it: one that grows, as a tab does when its count comes, widens the row. */
+const activeStrips = new Map<HTMLElement, Set<Element>>()
 const targetToStrip = new WeakMap<Element, HTMLElement>()
 
 // A strip sized to its content can still report a few pixels of overflow from subpixel rounding at
@@ -56,7 +57,7 @@ function addArrows(el: HTMLElement): Arrows {
   return arrows
 }
 
-const firstItem = (el: HTMLElement) => el.querySelector(':scope > :not(.strip-arrow)')
+const itemsOf = (el: HTMLElement) => [...el.children].filter((child) => !child.classList.contains('strip-arrow'))
 
 function setFadeAttr(el: HTMLElement, attr: 'fadeStart' | 'fadeEnd', on: boolean) {
   const has = Object.prototype.hasOwnProperty.call(el.dataset, attr)
@@ -130,36 +131,42 @@ const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver
 })
 
 function unobserveStrip(strip: HTMLElement) {
-  const child = activeStrips.get(strip) ?? null
   resize?.unobserve(strip)
-  if (child) {
-    resize?.unobserve(child)
-    targetToStrip.delete(child)
+  for (const item of activeStrips.get(strip) ?? []) {
+    resize?.unobserve(item)
+    targetToStrip.delete(item)
   }
   activeStrips.delete(strip)
 }
 
-export function adopt() {
-  for (const [el, child] of activeStrips) {
-    if (!el.isConnected) {
-      unobserveStrip(el)
-    } else if (child && (!child.isConnected || firstItem(el) !== child)) {
-      resize?.unobserve(child)
-      targetToStrip.delete(child)
-      activeStrips.set(el, null)
-    }
+/** Whether the items of a strip are others than before. */
+function observeItems(strip: HTMLElement): boolean {
+  const old = activeStrips.get(strip)
+  const items = new Set(itemsOf(strip))
+  let changed = false
+  for (const item of old ?? []) {
+    if (items.has(item)) continue
+    resize?.unobserve(item)
+    targetToStrip.delete(item)
+    changed = true
   }
+  for (const item of items) {
+    if (old?.has(item)) continue
+    targetToStrip.set(item, strip)
+    resize?.observe(item)
+    changed = true
+  }
+  activeStrips.set(strip, items)
+  return changed
+}
+
+export function adopt() {
+  for (const el of activeStrips.keys()) if (!el.isConnected) unobserveStrip(el)
 
   const fresh: HTMLElement[] = []
   for (const el of document.querySelectorAll<HTMLElement>(STRIPS)) {
     if (activeStrips.has(el)) {
-      const nextChild = firstItem(el)
-      if (nextChild && activeStrips.get(el) !== nextChild) {
-        targetToStrip.set(nextChild, el)
-        resize?.observe(nextChild)
-        activeStrips.set(el, nextChild)
-        scheduleMark(el)
-      }
+      if (observeItems(el)) scheduleMark(el)
       continue
     }
     fresh.push(el)
@@ -183,6 +190,8 @@ export function adopt() {
         if (item.right > box.right - EDGE_PX)
           scrollLeft += Math.max(0, Math.min(item.right - box.right + EDGE_PX, item.left - box.left))
         else if (item.left < box.left + EDGE_PX) scrollLeft -= box.left + EDGE_PX - item.left
+        // No further than the strip goes, or the fades below count what it can't scroll.
+        scrollLeft = getComputedStyle(el).direction === 'rtl' ? Math.min(0, Math.max(-max, scrollLeft)) : Math.max(0, Math.min(max, scrollLeft))
         if (scrollLeft !== el.scrollLeft) scrollWrites.push({ el, nextScrollLeft: scrollLeft })
       }
     }
@@ -194,12 +203,7 @@ export function adopt() {
   for (const f of fadeWrites) {
     draw(f)
     resize?.observe(f.el)
-    const child = firstItem(f.el)
-    if (child) {
-      targetToStrip.set(child, f.el)
-      resize?.observe(child)
-    }
-    activeStrips.set(f.el, child)
+    observeItems(f.el)
   }
 }
 

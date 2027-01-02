@@ -60,7 +60,7 @@ export function CachePanel() {
             ))}
           </div>
         )}
-        <Group gap="xs">
+        <Group gap="xs" className="health-cache-actions">
           <Button
             variant="default"
             loading={rebuild.isPending || cache.data?.status.running}

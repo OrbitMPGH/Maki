@@ -16,7 +16,7 @@ import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ActionIcon, Button, Group, Popover, Text, VisuallyHidden } from '@mantine/core'
 import { DelayedLoader } from '../ui/DelayedLoader'
-import { LazyOverlay } from '../LazyOverlay'
+import { LazyOverlay, LazyWindow } from '../LazyOverlay'
 import { SharedRow, useRailPairs, type HeldBySection, type PairRole } from '../ui/railPairs'
 import { useKeptValue } from '../../lib/useKeptValue'
 import { useMediaQuery } from '@mantine/hooks'
@@ -1376,8 +1376,8 @@ export function LayoutEditSurface({
         {sheet && selectedSection && settingsFor(selectedSection, selectedIndex, true)}
       </Drawer>
 
-      {adding && <CustomRailEditor draft={addDraft} onSaved={onRailCreated} onClose={() => setAdding(null)} />}
-      {editingRail && <CustomRailEditor rail={editingRail} onClose={() => setEditingRail(null)} />}
+      <LazyWindow>{adding && <CustomRailEditor draft={addDraft} onSaved={onRailCreated} onClose={() => setAdding(null)} />}</LazyWindow>
+      <LazyWindow>{editingRail && <CustomRailEditor rail={editingRail} onClose={() => setEditingRail(null)} />}</LazyWindow>
       <DeleteRailDialog
         opened={deletingRail != null}
         onClose={() => setDeletingRail(null)}

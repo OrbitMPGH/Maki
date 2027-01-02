@@ -176,12 +176,27 @@ button.settings-row-head:hover,
   .settings-row-head:has(> .settings-row-status:last-child, > .settings-row-chevron) .settings-row-line {
     flex: 1 1 0;
   }
+  /* Beside a name whose longest word leaves it no room, the status goes under it. A path shortens itself. */
+  .settings-row-head:has(> .settings-row-status:last-child, > .settings-row-chevron) .settings-row-line:not(:has(.mono-value)) {
+    min-width: min-content;
+  }
   .settings-row-head:has(> .settings-row-status:last-child, > .settings-row-chevron) .settings-row-summary {
     flex: 1 0 100%;
     order: 1;
   }
   .settings-row-status {
-    max-width: 50%;
+    max-width: min(100% - 32px, max(50%, 10rem));
+    margin-inline-start: auto;
+  }
+  .settings-row-status > .status-dot {
+    white-space: normal;
+  }
+  /* The arrow's place belongs to the status, so it never wraps to a line of its own. */
+  .settings-row-status:has(+ .settings-row-chevron) {
+    margin-inline-end: 32px;
+  }
+  .settings-row-status + .settings-row-chevron {
+    margin-inline-start: -32px;
   }
   /* The button after a field gets the line of its own that its hidden label is hidden for. */
   .settings-field-row > .mantine-InputWrapper-root:has(> .settings-field-action) {
@@ -383,9 +398,10 @@ div:empty + .service-more {
   .source-tile-text {
     display: flex;
     flex: 1;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 0 12px;
   }
   .source-tile-name {
     overflow-wrap: anywhere;

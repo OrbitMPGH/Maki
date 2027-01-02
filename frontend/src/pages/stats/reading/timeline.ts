@@ -14,6 +14,12 @@ export interface TimelineBar {
   seconds: number
 }
 
+/** To a tenth, but never down to none: a minute of reading is reading too. */
+function hoursOf(seconds: number): number {
+  const tenths = Math.round((seconds / 3600) * 10) / 10
+  return tenths > 0 || seconds <= 0 ? tenths : Math.max(0.01, Math.round((seconds / 3600) * 100) / 100)
+}
+
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
@@ -47,7 +53,7 @@ export function timelineBars(range: DateRange, timeline: ActivityTimelinePoint[]
       key: bucket,
       bucket: formatStatsBucket(bucket),
       Chapters: p?.chaptersRead ?? 0,
-      Hours: p ? Math.round((p.readingSeconds / 3600) * 10) / 10 : 0,
+      Hours: hoursOf(p?.readingSeconds ?? 0),
       seconds: p?.readingSeconds ?? 0,
     }
   })

@@ -14,6 +14,8 @@ import { Menu } from './Menu'
 export interface SelectionAction {
   key: string
   label: string
+  /** One word for it, where a phone has the words under the icons. The button keeps its full name. */
+  short?: string
   icon: Icon
   onRun: () => void
   loading?: boolean
@@ -65,7 +67,7 @@ function BottomEdge({ dock }: { dock: RefObject<HTMLElement | null> }) {
 }
 
 function BarButton({ action, slot, danger, busy }: { action: SelectionAction; slot?: number | 'last'; danger?: boolean; busy?: boolean }) {
-  const { label, icon: ActionIcon, onRun, loading, reason } = action
+  const { label, short, icon: ActionIcon, onRun, loading, reason } = action
   const off = Boolean(reason) || (busy && !loading)
   return (
     <UnstyledButton
@@ -81,7 +83,16 @@ function BarButton({ action, slot, danger, busy }: { action: SelectionAction; sl
       onClick={off || loading ? undefined : onRun}
     >
       {loading ? <Loader size={16} color="currentColor" aria-hidden /> : <ActionIcon size={16} aria-hidden />}
-      <span className="selection-bar-button-label">{label}</span>
+      <span className="selection-bar-button-label">
+        {short ? (
+          <>
+            <span>{label}</span>
+            <span className="selection-bar-button-short">{short}</span>
+          </>
+        ) : (
+          label
+        )}
+      </span>
       {!reason && <span className="selection-bar-button-tip" data-tip={label} aria-hidden />}
     </UnstyledButton>
   )

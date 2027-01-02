@@ -153,11 +153,11 @@ function AreaRows({ areas, target }: { areas: HealthArea[] | undefined; target: 
     if (areas) writeStored(LINES_KEY, lines)
   }, [areas, lines])
 
-  // As many lines as last time, so what stands below doesn't move when the answer comes.
+  // As many lines as last time, or as many as usual, so what stands below doesn't move when the answer comes.
   if (!areas)
     return (
       <div className="health-areas" aria-hidden>
-        {Array.from({ length: Number(readStored(LINES_KEY, LINES, '1')) }, (_, i) => (
+        {Array.from({ length: Number(readStored(LINES_KEY, LINES, '3')) }, (_, i) => (
           <div key={i} className="health-area">
             <Skeleton h={12} w={`${70 - i * 6}%`} />
           </div>
@@ -308,7 +308,10 @@ export function HealthVerdict({
               ]}
             />
           ) : (
-            <Skeleton h={12} w={288} maw="100%" mt={7} mb={3} />
+            <>
+              <Skeleton h={12} w={288} maw="100%" mt={7} mb={3} />
+              {phone && <Skeleton h={12} w={176} mt={9} mb={3} />}
+            </>
           )}
         </div>
         {verdict === 'unchecked' && (

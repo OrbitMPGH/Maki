@@ -26,6 +26,7 @@ export function FoldedText({
   const [cut, setCut] = useState(closed)
   const body = useRef<HTMLSpanElement>(null)
   const from = useRef<number | null>(null)
+  const running = useRef<Animation | null>(null)
 
   useLayoutEffect(() => {
     const el = body.current
@@ -39,8 +40,11 @@ export function FoldedText({
     const el = body.current
     const before = from.current
     from.current = null
+    // A second press while it still moves: the height it has now is read already, and the one it goes to is its own.
+    running.current?.cancel()
+    running.current = null
     if (!el || before === null || reduceMotion() || typeof el.animate !== 'function') return
-    el.animate(
+    running.current = el.animate(
       { height: [`${before}px`, `${el.offsetHeight}px`], overflow: ['clip', 'clip'] },
       { duration: pacedMs(DUR.slide), easing: EASE_MOVE_CSS },
     )

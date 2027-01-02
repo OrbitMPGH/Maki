@@ -385,7 +385,7 @@ msgid "{0, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{0, plural, one {# download failed} other {# downloads failed}}"
 
 #. placeholder {0}: clearing.running
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "{0, plural, one {# download in progress} other {# downloads in progress}}"
 msgstr "{0, plural, one {# download in progress} other {# downloads in progress}}"
 
@@ -594,7 +594,7 @@ msgstr "{0, plural, one {# identical copy} other {# identical copies}}"
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, one {# ignored folder} other {# ignored folders}}"
 
-#. placeholder {0}: plan.kept
+#. placeholder {0}: plan.kept.length
 #: src/pages/health/BulkDeleteModal.tsx
 msgid "{0, plural, one {# kept copy stays} other {# kept copies stay}}"
 msgstr "{0, plural, one {# kept copy stays} other {# kept copies stay}}"
@@ -866,7 +866,7 @@ msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 msgstr "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 
 #. placeholder {0}: clearing.waiting
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "{0, plural, one {# waiting download} other {# waiting downloads}}"
 msgstr "{0, plural, one {# waiting download} other {# waiting downloads}}"
 
@@ -1377,6 +1377,7 @@ msgid "{a} and {b} readers"
 msgstr "{a} and {b} readers"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 msgid "{a} min"
 msgstr "{a} min"
 
@@ -1833,7 +1834,7 @@ msgstr "{chaptersRead} of {seriesChapterCount} downloaded chapters read"
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 
@@ -1880,6 +1881,10 @@ msgstr "{converted} converted ({saved} saved), {unchanged} left as they were, {h
 #: src/pages/settings/PageConversionSection.tsx
 msgid "{convertedFiles, plural, one {# file converted so far, {saved} saved.} other {# files converted so far, {saved} saved.}}"
 msgstr "{convertedFiles, plural, one {# file converted so far, {saved} saved.} other {# files converted so far, {saved} saved.}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
+msgstr "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
 
 #: src/components/needsYou/describe.ts
 msgid "{count, plural, =1 {Look at the file} other {Look at # files}}"
@@ -2057,6 +2062,10 @@ msgstr "{count, plural, one {# other} other {# others}}"
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, one {# page} other {# pages}}"
 
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
+msgstr "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
+
 #: src/components/needsYou/useNeedsYouActions.tsx
 msgid "{count, plural, one {# release is queued again} other {# releases are queued again}}"
 msgstr "{count, plural, one {# release is queued again} other {# releases are queued again}}"
@@ -2194,6 +2203,14 @@ msgstr "{count, plural, one {Archived, but # file could not be removed} other {A
 #: src/components/NotificationBell.tsx
 msgid "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
 msgstr "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record?} other {Clear # records?}}"
+msgstr "{count, plural, one {Clear # record?} other {Clear # records?}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record} other {Clear # records}}"
+msgstr "{count, plural, one {Clear # record} other {Clear # records}}"
 
 #: src/pages/health/SeriesRows.tsx
 msgid "{count, plural, one {Compare #} other {Compare #}}"
@@ -2557,6 +2574,10 @@ msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}
 msgstr "{deletableCount, plural, one {Delete # archive} other {Delete # archives}}"
 
 #: src/pages/health/useFilesTab.ts
+msgid "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
+msgstr "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
+
+#: src/pages/health/useFilesTab.ts
 msgid "{deleted, plural, one {Deleted # archive} other {Deleted # archives}}"
 msgstr "{deleted, plural, one {Deleted # archive} other {Deleted # archives}}"
 
@@ -2854,6 +2875,10 @@ msgstr "{finishedCount, plural, one {# chapter, watched} other {# chapters, all 
 #: src/components/series/ChapterTableRows.tsx
 msgid "{finishedCount} read"
 msgstr "{finishedCount} read"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "{finishedCount} read or watched"
+msgstr "{finishedCount} read or watched"
 
 #: src/pages/rewind/scenes/genre.tsx
 msgid "{first} + {second}"
@@ -6223,6 +6248,7 @@ msgid "1 download"
 msgstr "1 download"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 msgid "1 hour"
 msgstr "1 hour"
 
@@ -7271,7 +7297,7 @@ msgstr "A refresh is already running"
 msgid "A relationship based on a deal, such as pretending to date."
 msgstr "A relationship based on a deal, such as pretending to date."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "A release being imported finishes"
 msgstr "A release being imported finishes"
 
@@ -11474,7 +11500,7 @@ msgid "Clear filters"
 msgstr "Clear filters"
 
 #: src/components/QueueActions.tsx
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "Clear queue"
 msgstr "Clear queue"
 
@@ -12582,6 +12608,10 @@ msgstr "Couldn't load the files"
 msgid "Couldn't load the files of this series"
 msgstr "Couldn't load the files of this series"
 
+#: src/pages/health/HistoryTab.tsx
+msgid "Couldn't load the history"
+msgstr "Couldn't load the history"
+
 #: src/components/import/IgnoredFoldersModal.tsx
 msgid "Couldn't load the ignored folders"
 msgstr "Couldn't load the ignored folders"
@@ -12649,6 +12679,10 @@ msgstr "Couldn't load the release groups"
 #: src/components/releases/NextChapterPanel.tsx
 msgid "Couldn't load the release outlook"
 msgstr "Couldn't load the release outlook"
+
+#: src/pages/health/RepairsTab.tsx
+msgid "Couldn't load the repairs"
+msgstr "Couldn't load the repairs"
 
 #: src/components/settings/RootFolderRows.tsx
 msgid "Couldn't load the root folders"
@@ -12957,6 +12991,7 @@ msgid "Couldn't search for releases"
 msgstr "Couldn't search for releases"
 
 #: src/components/import/ImportMatchFinder.tsx
+#: src/components/SourceMappingsSection.tsx
 msgid "Couldn't search for that title"
 msgstr "Couldn't search for that title"
 
@@ -13930,7 +13965,6 @@ msgstr "Disliked it"
 #: src/components/upgrades/TorrentProposalCard.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/FilesTab.tsx
-#: src/pages/health/HealthPage.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/health/RepairsTab.tsx
 #: src/pages/NotificationsPage.tsx
@@ -14367,7 +14401,7 @@ msgstr "Downloads from {source} are paused"
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
 msgstr "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "Downloads in progress"
 msgstr "Downloads in progress"
 
@@ -15211,7 +15245,7 @@ msgstr "Everyone's reading progress, bookmarks, notes and ratings go too. This c
 msgid "Everything"
 msgstr "Everything"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "Everything already downloaded"
 msgstr "Everything already downloaded"
 
@@ -15226,10 +15260,12 @@ msgid "Everything is passing"
 msgstr "Everything is passing"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 msgid "Everything new"
 msgstr "Everything new"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 msgid "Everything new, {newLength}"
 msgstr "Everything new, {newLength}"
 
@@ -15409,7 +15445,7 @@ msgstr "Failed at {0}"
 msgid "failed on their last run"
 msgstr "failed on their last run"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "Failed ones and releases waiting for review go too."
 msgstr "Failed ones and releases waiting for review go too."
 
@@ -16700,6 +16736,7 @@ msgid "Go back to {name}"
 msgstr "Go back to {name}"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 msgid "Go on"
 msgstr "Go on"
 
@@ -18367,7 +18404,7 @@ msgstr "It is {ratio} times as fast as ONNX Runtime on this server."
 msgid "It is a link to a place outside the library folder, and Maki doesn't follow those."
 msgstr "It is a link to a place outside the library folder, and Maki doesn't follow those."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "It is cancelled."
 msgstr "It is cancelled."
 
@@ -19928,6 +19965,7 @@ msgid "Mainstream"
 msgstr "Mainstream"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 msgid "Make a new list"
 msgstr "Make a new list"
 
@@ -23412,7 +23450,7 @@ msgstr "Notes on {name}: {mine} yours, {shared} shared"
 msgid "Notes on page {pageNumber} ({count})"
 msgstr "Notes on page {pageNumber} ({count})"
 
-#. placeholder {0}: serverChapterLabel(manifest.label)
+#. placeholder {0}: serverChapterLabel(list.shown.manifest.label)
 #: src/pages/reader/ReaderNotes.tsx
 msgid "Notes, {0}"
 msgstr "Notes, {0}"
@@ -28417,17 +28455,14 @@ msgstr "Retries"
 #: src/components/settings/RecycleBinModal.tsx
 #: src/components/settings/SaveCue.tsx
 #: src/components/ui/ListState.tsx
-#: src/pages/activity/parts.tsx
 #: src/pages/activity/QueueChips.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/HomePage.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/PageConversionWizardPage.tsx
 #: src/pages/reader/NotesMargin.tsx
-#: src/pages/ScrobblePage.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 msgid "Retry"
 msgstr "Retry"
@@ -28450,9 +28485,6 @@ msgid "retry, retry failed, try again, failed"
 msgstr "retry, retry failed, try again, failed"
 
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/activity/parts.tsx
-#: src/pages/LibraryPage.tsx
-#: src/pages/ScrobblePage.tsx
 msgid "Retrying…"
 msgstr "Retrying…"
 
@@ -29562,6 +29594,7 @@ msgstr "Scroll webtoon chapters"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
+#: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -31937,6 +31970,7 @@ msgid "Star on GitHub"
 msgstr "Star on GitHub"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/StopPoints.tsx
@@ -34156,7 +34190,7 @@ msgstr "These keep working as hand-made custom sources, and no longer get update
 msgid "These rules need the rules view. Remove some to switch back."
 msgstr "These rules need the rules view. Remove some to switch back."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "They are cancelled."
 msgstr "They are cancelled."
 
@@ -36414,7 +36448,7 @@ msgstr "vs {fromLabel} to {toLabel}"
 msgid "Waiting"
 msgstr "Waiting"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 msgid "Waiting downloads"
 msgstr "Waiting downloads"
 

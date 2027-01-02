@@ -22,6 +22,7 @@ import {
   type Density,
 } from '../../components/ui/viewPrefs'
 import { useTabPress } from '../../lib/tabStage'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { whenIdle } from '../../lib/routePreload'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { Tooltip } from '../../components/ui/Tooltip'
@@ -87,7 +88,9 @@ export default function DiscoverPage() {
   // safe.
   useState(migrateBrowseDensity)
   const viewPrefs = useViewPrefs('discover')
-  const showTools = (active === 'browse' && !editing) || active === 'recommended'
+  // On a phone Recommended has its tools under the tabs: a second row up here moved the tabs on every switch.
+  const phone = usePhoneWidth()
+  const showTools = (active === 'browse' && !editing) || (active === 'recommended' && !phone)
   const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null)
   const { expanded, expand, closeExpanded } = useExpandedRail()
 
@@ -107,10 +110,9 @@ export default function DiscoverPage() {
       {!expanded && (
         <PageHeader
           title={t`Discover`}
-          className={active === 'recommended' ? 'discover-header' : undefined}
           actions={
             showTools ? (
-              <Group gap="xs" wrap="wrap" justify="flex-end" className="discover-tools">
+              <Group gap="xs" wrap="wrap" justify="flex-end">
                 <div ref={setTabTools} className="discover-tab-tools" />
                 {active === 'browse' && (
                   <Button

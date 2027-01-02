@@ -43,6 +43,8 @@ type StripGeometry = {
   x: number
   /** Where each page starts, from the top of the strip. */
   tops: Map<number, number>
+  /** These pages have left the strip: the last place they had. */
+  gone?: true
 }
 type Geometry = PagedGeometry | StripGeometry
 
@@ -103,14 +105,19 @@ function measureStrip(surface: HTMLElement, chapterId: number, pages: number[]):
 }
 
 /** Where the pages are on screen, re-measured as they load, resize and turn. */
-function useGeometry(surface: HTMLElement | null, vertical: boolean, chapterId: number, stripPages: number[], layoutKey: string) {
+function useGeometry(surface: HTMLElement | null, vertical: boolean, chapterId: number, stripPages: number[], layoutKey: string, kept: boolean) {
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const pagesKey = stripPages.join(',')
 
   const measure = useCallback(() => {
-    if (!surface) return setGeometry(null)
-    setGeometry(vertical ? measureStrip(surface, chapterId, pagesKey ? pagesKey.split(',').map(Number) : []) : measurePaged(surface))
-  }, [surface, vertical, chapterId, pagesKey])
+    const now = !surface
+      ? null
+      : vertical
+        ? measureStrip(surface, chapterId, pagesKey ? pagesKey.split(',').map(Number) : [])
+        : measurePaged(surface)
+    // A note still being written outlives the pages it stands beside.
+    setGeometry((was) => now ?? (!kept || was === null ? null : was.kind === 'strip' ? { ...was, gone: true } : was))
+  }, [surface, vertical, chapterId, pagesKey, kept])
 
   useLayoutEffect(() => {
     measure()
@@ -196,7 +203,7 @@ function MarginNote({
   folded: boolean
   anchored: boolean
   pageCount: number
-  onGoToPage: (page: number) => void
+  onGoToPage?: (page: number) => void
 }) {
   const [open, setOpen] = useState(false)
   if (!open) return <CompactNote note={note} folded={folded} anchored={anchored} onOpen={() => setOpen(true)} />
@@ -233,7 +240,7 @@ function PageNotes({
   workspace: NotesWorkspace
   fold: (note: NoteDto) => boolean
   pageCount: number
-  onGoToPage: (page: number) => void
+  onGoToPage?: (page: number) => void
   /** Offers its own "+ Note"; the strip has one shared button instead. */
   addable?: boolean
 }) {
@@ -304,7 +311,7 @@ function ChapterNotes({
   workspace: NotesWorkspace
   fold: (note: NoteDto) => boolean
   pageCount: number
-  onGoToPage: (page: number) => void
+  onGoToPage?: (page: number) => void
 }) {
   const [open, setOpen] = useState(false)
   if (notes.length === 0) return null
@@ -344,18 +351,24 @@ function StripAdd({
   workspace,
   style,
   lift,
+  kept,
+  chapter,
 }: {
   page: number
   workspace: NotesWorkspace
   style: CSSProperties
   lift: ChromeLift
+  /** The reader has gone on to another chapter: only a note already being written still has a place here. */
+  kept: boolean
+  /** That chapter's name, once it isn't the one on the screen. */
+  chapter?: string
 }) {
   // Held while writing, so scrolling on does not move the note to another page.
   const [pinned, setPinned] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const pageNumber = page + 1
 
-  if (workspace.readOnly) return null
+  if (workspace.readOnly || (kept && pinned === null)) return null
 
   const create = async (values: ComposerValues) => {
     setError(null)
@@ -377,6 +390,7 @@ function StripAdd({
         </button>
       ) : (
         <div className="notes-margin-compose">
+          {kept && <div className="notes-margin-head">{chapter}</div>}
           <NoteComposer
             key={pinned}
             pinPage={pinned}
@@ -407,7 +421,7 @@ function PageTab({
   chapterId: number
   seriesId: number
   pageCount: number
-  onGoToPage: (page: number) => void
+  onGoToPage?: (page: number) => void
 }) {
   const { t } = useLingui()
   const [opened, setOpened] = useState(false)
@@ -472,7 +486,7 @@ function PageTab({
                 lockPage
                 onGoToPage={(target) => {
                   setOpened(false)
-                  onGoToPage(target)
+                  onGoToPage?.(target)
                 }}
               />
             </NoteDialogLayerContext.Provider>
@@ -500,6 +514,9 @@ export default function NotesMargin({
   zoomed,
   layoutKey,
   lift = 'none',
+  kept = false,
+  writing = false,
+  chapter,
   onGoToPage,
 }: {
   surface: HTMLElement | null
@@ -519,7 +536,13 @@ export default function NotesMargin({
   layoutKey: string
   /** What of the reader's chrome is up at the foot of the screen, which the strip's add chip clears. */
   lift?: ChromeLift
-  onGoToPage: (page: number) => void
+  /** The reader has gone on to another chapter, and these notes stay for one still being written. */
+  kept?: boolean
+  /** A note is being written, so the margin stays while the pages are away or on their way. */
+  writing?: boolean
+  /** The chapter's name, shown while `kept`. */
+  chapter?: string
+  onGoToPage?: (page: number) => void
 }) {
   const workspace = useNotesWorkspace(chapterId, seriesId)
   const { roots } = workspace
@@ -545,9 +568,13 @@ export default function NotesMargin({
     return [...pages].sort((a, b) => a - b)
   }, [vertical, byPage, page, wholeChapter.length])
 
-  const geometry = useGeometry(surface, vertical, chapterId, stripPages, layoutKey)
+  const geometry = useGeometry(surface, vertical, chapterId, stripPages, layoutKey, kept || writing)
   const width = geometry ? Math.min(MAX_WIDTH, geometry.gutter - 2 * GAP) : 0
   const roomy = geometry !== null && !zoomed && width >= MIN_WIDTH
+
+  // A note being written keeps its tab when scrolling on changes the page.
+  const tabPages = useRef<number[]>([])
+  if (!writing) tabPages.current = vertical ? [page] : shownPages
 
   const fold = useCallback(
     (note: NoteDto) => !finished && !note.isMine && note.deleted === null && note.visibility === 'shared',
@@ -606,7 +633,7 @@ export default function NotesMargin({
   }
 
   if (!roomy) {
-    const tabbed = (vertical ? [page] : shownPages).filter((p) => (byPage.get(p)?.length ?? 0) > 0)
+    const tabbed = tabPages.current.filter((p) => (byPage.get(p)?.length ?? 0) > 0)
     if (tabbed.length === 0) return null
     return (
       <div className="notes-page-tabs notes-surface">
@@ -643,6 +670,7 @@ export default function NotesMargin({
           } as CSSProperties
         }
       >
+        {kept && <div className="notes-margin-head">{chapter}</div>}
         {[...shownPages]
           .sort((a, b) => a - b)
           .map((p) => (
@@ -657,7 +685,7 @@ export default function NotesMargin({
   return (
     <>
       {createPortal(
-        <div ref={column} className="notes-strip-column" style={{ left: geometry.edge, width: width + GAP }}>
+        <div ref={column} className="notes-strip-column" style={{ left: geometry.edge, width: width + GAP, visibility: geometry.gone && 'hidden' }}>
           {groups.map(([p, top]) => (
             <div
               key={`${chapterId}-${p}`}
@@ -673,7 +701,7 @@ export default function NotesMargin({
         </div>,
         geometry.host,
       )}
-      <StripAdd page={page} workspace={workspace} lift={lift} style={{ left: geometry.x + GAP, width }} />
+      <StripAdd page={page} workspace={workspace} lift={lift} kept={kept} chapter={chapter} style={{ left: geometry.x + GAP, width }} />
     </>
   )
 }

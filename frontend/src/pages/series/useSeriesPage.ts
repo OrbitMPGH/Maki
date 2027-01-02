@@ -46,6 +46,7 @@ import { useSeriesLastPages } from '../../components/series/SeriesLastPages'
 import { seriesProgressVisual } from '../../components/ui/status'
 import { formatDateTime, formatDecimal } from '../../format'
 import { useLabel } from '../../i18n-context'
+import { useConnectivity } from '../../lib/connectivity'
 import { useDocumentTitle } from '../../lib/documentTitle'
 import { usePageLabel } from '../../lib/navHistory'
 import { pwaSupported } from '../../lib/pwa/serviceWorker'
@@ -121,10 +122,10 @@ export function useSeriesPage() {
   const {
     data: series,
     isLoading: seriesQueryLoading,
+    isPlaceholderData: onlyListRow,
     error: seriesError,
     refetch: refetchSeries,
   } = useSeriesDetail(seriesId, bundleReady)
-  const isLoading = (seriesQueryLoading || pageBundlePending) && !series
   // So that a series reached from another one (Similar, Related) offers a back link that names it
   // rather than the generic "Series".
   usePageLabel(series?.title)
@@ -169,6 +170,12 @@ export function useSeriesPage() {
   const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking && bundleReady)
   const { data: progressRows } = useSeriesReadProgress(seriesId, chaptersTabOpen)
   const { data: continueAt, isFetched: continueKnown } = useContinueReading(seriesId, bundleReady)
+  const isLoading = (seriesQueryLoading || pageBundlePending) && !series
+  // The library's row of the series draws the page at once, but it can't say where the reader is or what
+  // is wanted: the first button would be another one for a moment. What depends on that waits, except
+  // offline, where the row may be all there is.
+  const offline = useConnectivity() === 'offline'
+  const settled = offline || !(onlyListRow || (pageBundlePending && (!continueKnown || !(chapterSummary || chapters))))
   const lastPages = useSeriesLastPages(seriesId, series?.contentRating, bundleReady && Boolean(continueAt))
   // Read opens this chapter, so its credit page search starts while the page is looked at.
   useEffect(() => {
@@ -534,6 +541,7 @@ export function useSeriesPage() {
     seriesError,
     refetchSeries,
     isLoading,
+    settled,
     providerDetail,
     providerTags,
     sources,

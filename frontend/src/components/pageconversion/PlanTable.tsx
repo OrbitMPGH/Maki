@@ -14,6 +14,7 @@ import {
   type SampleKind,
   type ScopeBucket,
 } from '../../api/pageConversion'
+import { LazyWindow } from '../LazyOverlay'
 import { formatBytes } from '../../format'
 import { FORMAT_LABELS, STOP_LABELS, useTargetLabel } from './labels'
 import type { PlanEstimate } from './PlanEstimate'
@@ -185,20 +186,22 @@ export function PlanTable({
         <span role="cell" />
       </div>
 
-      {sheet && sheetTargets && (
-        <TargetSheet
-          opened
-          onClose={close}
-          title={t`${sheetKind}, ${sheetRow}`}
-          kind={sheet.kind}
-          target={sheet.kind === 'colour' ? sheetTargets.colour : sheetTargets.grey}
-          fallback={sheetTargets.grey}
-          recommended={sheet.kind === 'colour' ? recommendations.colour : recommendations.grey}
-          pngLossless={value.pngLossless}
-          samplesRequest={sheet.request}
-          onChange={(target) => setTarget(sheet.row, sheet.kind, target)}
-        />
-      )}
+      <LazyWindow>
+        {sheet && sheetTargets && (
+          <TargetSheet
+            opened
+            onClose={close}
+            title={t`${sheetKind}, ${sheetRow}`}
+            kind={sheet.kind}
+            target={sheet.kind === 'colour' ? sheetTargets.colour : sheetTargets.grey}
+            fallback={sheetTargets.grey}
+            recommended={sheet.kind === 'colour' ? recommendations.colour : recommendations.grey}
+            pngLossless={value.pngLossless}
+            samplesRequest={sheet.request}
+            onChange={(target) => setTarget(sheet.row, sheet.kind, target)}
+          />
+        )}
+      </LazyWindow>
     </div>
   )
 }

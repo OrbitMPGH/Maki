@@ -3,6 +3,17 @@
 .health-figure-target {
   scroll-margin-top: calc(var(--page-top-edge) + 1rem);
 }
+/* Where a button is wider than its card, its words wrap. */
+.health-cache-actions .mantine-Button-root {
+  height: auto;
+  min-height: var(--button-height);
+  max-width: 100%;
+}
+.health-cache-actions .mantine-Button-label {
+  height: auto;
+  padding-block: 4px;
+  white-space: normal;
+}
 /* Three short facts side by side rather than a label column. */
 .health-facts {
   display: grid;
@@ -166,7 +177,21 @@
 }
 /* Each line ends in a button. */
 .health-next > div {
+  flex-wrap: wrap;
   align-items: center;
+}
+/* Where a word of the name would break, when and the button take a line of their own. */
+.health-next > div > .health-next-name {
+  flex: 1 1 7rem;
+}
+.health-next-end {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 .health-next .mantine-Button-root {
   position: relative;

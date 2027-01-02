@@ -70,7 +70,8 @@ export default function ReadingTimelineChart({
   const key = metric === 'chapters' ? 'Chapters' : 'Hours'
   const values = data.map((d) => Number(d[key] ?? 0))
   const rawMax = values.length > 0 ? Math.max(...values) : 0
-  const ticks = axisTicks(rawMax, metric === 'chapters')
+  // A few minutes don't fill an axis of whole minutes.
+  const ticks = axisTicks(metric === 'time' && rawMax > 0 ? Math.max(rawMax, 0.1) : rawMax, metric === 'chapters')
   const maxY = ticks[ticks.length - 1]
 
   const height = 240
@@ -211,7 +212,7 @@ export default function ReadingTimelineChart({
 
           {data.map((d, i) => {
             const v = values[i]
-            const h = maxY > 0 ? (v / maxY) * plotH : 0
+            const h = v > 0 ? Math.max(2, (v / maxY) * plotH) : 0
             const cx = padLeft + (i + 0.5) * slotW
             const x = cx - barW / 2
             const y = padTop + plotH - h
@@ -302,7 +303,8 @@ export default function ReadingTimelineChart({
       {tapped && (
         <div ref={tappedRef} className="timeline-tapped mv-rise" aria-live="polite">
           {tip?.(keyOf(tapped)) ?? `${tapped.bucket}: ${values[data.indexOf(tapped)]}${unit ?? ''}`}
-          {onPress && values[data.indexOf(tapped)] > 0 && (
+          {/* A day can have time on it and no finished chapter, whichever of the two is shown. */}
+          {onPress && ((tapped.Chapters ?? 0) > 0 || (tapped.Hours ?? 0) > 0) && (
             <Button variant="default" fullWidth onClick={() => press(data.indexOf(tapped), false)}>
               {pressLabel}
             </Button>

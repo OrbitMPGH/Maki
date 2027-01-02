@@ -9,6 +9,8 @@ import type { ProfileTierDto, QualityTierName } from '../../../api/upgrades'
 export interface Ladder {
   tiers: ProfileTierDto[]
   cutoff: QualityTierName
+  /** What "Same as above" on `tier` changed last, so switching it off again gives exactly that back. */
+  before?: { tier: QualityTierName; ladder: Ladder }
 }
 
 export const LINE = 'line'
@@ -130,16 +132,35 @@ export function step(ladder: Ladder, item: LadderItem, direction: -1 | 1): Ladde
   return null
 }
 
-/** "Same as above" on or off. */
+/**
+ * "Same as above" on or off. Kinds that are never downloaded and stand between the two stay out of the tie:
+ * they go above it when their files are good enough, and below it when those can be replaced.
+ */
 export function tie(ladder: Ladder, tier: QualityTierName, on: boolean): Ladder {
   const above = kindAbove(ladder, tier)
-  if (!above) return ladder
-  const from = ladder.tiers.findIndex((row) => row.tier === above)
-  const to = ladder.tiers.findIndex((row) => row.tier === tier)
-  const tiers = ladder.tiers.map((row, i) =>
-    on ? (i > from && i <= to ? { ...row, grouped: true } : row) : i === to ? { ...row, grouped: false } : row,
-  )
-  return withLineUnder(tiers, lastGoodEnough(ladder), ladder.cutoff)
+  if (!above || isTied(ladder, tier) === on) return ladder
+  if (!on && ladder.before?.tier === tier) return ladder.before.ladder
+  const { tiers, cutoff } = ladder
+  const to = tiers.findIndex((row) => row.tier === tier)
+  if (!on) {
+    const apart = tiers.map((row, i) => (i === to ? { ...row, grouped: false } : row))
+    return withLineUnder(apart, lastGoodEnough(ladder), cutoff)
+  }
+  const joined = tieOf(tiers, above)
+  const start = tiers.indexOf(joined[0])
+  const between = tiers.slice(start + joined.length, to)
+  let end = to + 1
+  while (tiers[end]?.grouped) end++
+  const tied = [
+    ...tiers.slice(0, start),
+    ...between.filter((row) => isGoodEnough(ladder, row.tier)),
+    ...joined,
+    { ...tiers[to], grouped: true },
+    ...tiers.slice(to + 1, end),
+    ...between.filter((row) => !isGoodEnough(ladder, row.tier)),
+    ...tiers.slice(end),
+  ]
+  return { ...withLineUnder(tied, lastGoodEnough(ladder), cutoff), before: { tier, ladder } }
 }
 
 /** Moves a kind to "Never download". It keeps its place. Null for the last one allowed. */
@@ -152,6 +173,6 @@ export function forbid(ladder: Ladder, tier: QualityTierName): Ladder | null {
 
 /** Back to the place it had. */
 export const allow = (ladder: Ladder, tier: QualityTierName): Ladder => ({
-  ...ladder,
   tiers: ladder.tiers.map((row) => (row.tier === tier ? { ...row, allowed: true } : row)),
+  cutoff: ladder.cutoff,
 })

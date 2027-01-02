@@ -7,7 +7,9 @@ vi.mock('../../api/reader', () => ({
   flushProgress: vi.fn(),
 }))
 
+import { ApiError } from '../../api/client'
 import { flushProgress, saveProgress } from '../../api/reader'
+import { notifications } from '../../lib/toast'
 import { setProgressDebounceForTest, useReaderProgress } from './useReaderProgress'
 
 const clock = { take: () => 0, pending: () => 0 }
@@ -116,5 +118,19 @@ describe('useReaderProgress, over a chapter change', () => {
     expect(written.length).toBeGreaterThan(0)
     expect(written.every(([, page]) => page === 0 || page === 1)).toBe(true)
     banked.mockRestore()
+  })
+})
+
+describe('useReaderProgress, a position refused because the chapters were marked again', () => {
+  it('says so when only the closing flush finds out', async () => {
+    setProgressDebounceForTest(10_000, 10_000)
+    const shown = vi.spyOn(notifications, 'show').mockImplementation(() => '')
+    vi.mocked(flushProgress).mockRejectedValueOnce(new ApiError(409, 'The marks changed.', 'error.reader.startsMoved'))
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<Probe page={0} />))
+    await act(async () => root.render(<Probe page={3} />))
+    await act(async () => root.unmount())
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledWith(expect.objectContaining({ id: 'reader-starts-moved', message: 'The marks changed.' })))
+    shown.mockRestore()
   })
 })

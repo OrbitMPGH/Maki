@@ -481,6 +481,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 15px;
+  text-wrap: balance;
 }
 .engine-why-seed-row {
   display: flex;

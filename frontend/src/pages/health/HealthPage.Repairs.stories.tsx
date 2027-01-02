@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import type { FileDetail } from '../../api/health'
 import {
   groupOperations,
@@ -18,6 +18,7 @@ import {
 } from '../../../.storybook/mocks/operations/health'
 import { AfterSignIn } from '../../../.storybook/AfterSignIn'
 import { detailsClosed, expectPlace, moreFileActions, openRow } from '../../../.storybook/fileDetails'
+import { monoText } from '../../../.storybook/monoText'
 import HealthPage from './HealthPage'
 
 const meta = {
@@ -251,6 +252,31 @@ export const RepairsManyFailures: Story = {
   },
 }
 
+/** On Windows a path has backslashes, and a row still names the file alone. */
+export const RepairsOnWindows: Story = {
+  parameters: {
+    ...tab('repairs'),
+    msw: [
+      http.get(api('/health/operations'), () =>
+        HttpResponse.json(
+          groupOperations([{ ...manyFailedDeletions[0], relativePath: 'Lanterns Over Kasumi\\Lanterns Over Kasumi - Ch.57.cbz' }]),
+        ),
+      ),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(monoText('Lanterns Over Kasumi - Ch.57.cbz'))).toBeVisible()
+  },
+}
+
+export const RepairsLoadFailed: Story = {
+  parameters: { ...tab('repairs'), msw: [http.get(api('/health/operations'), () => failWith(500, 'The database is locked'))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('The database is locked')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
 export const RepairsEmpty: Story = {
   parameters: { ...tab('repairs'), msw: [http.get(api('/health/operations'), () => HttpResponse.json(emptyList))] },
   play: async ({ canvas }) => {
@@ -301,6 +327,18 @@ export const ReviewDeletion: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Review operation' })
     await waitFor(async () => expect(await within(dialog).findByText(/already gone from disk/)).toBeVisible())
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel operation' })).toBeVisible())
+  },
+}
+
+/** One press is enough while the server is at it. */
+export const CancelRunsOnce: Story = {
+  parameters: { ...tab('repairs'), msw: [http.post(api('/health/operations/:id/cancel'), () => neverResolve())] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' })).at(-2)!)
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Review operation' }))
+    const cancel = await dialog.findByRole('button', { name: 'Cancel operation' })
+    await userEvent.click(cancel)
+    await waitFor(() => expect(cancel).toBeDisabled())
   },
 }
 
@@ -369,6 +407,14 @@ export const HistoryOnPhone: Story = {
     const time = row.querySelector('.health-history-time') as HTMLElement
     await expect(time.getBoundingClientRect().top).toBeGreaterThanOrEqual(message.getBoundingClientRect().bottom)
     await expect(await canvas.findByText('Disabled')).toBeVisible()
+  },
+}
+
+export const HistoryLoadFailed: Story = {
+  parameters: { ...tab('history'), msw: [http.get(api('/health/history'), () => failWith(500, 'The database is locked'))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('The database is locked')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

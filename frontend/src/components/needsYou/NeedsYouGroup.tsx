@@ -1,15 +1,14 @@
 import '../../styles/needs-you.css'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { UnstyledButton } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useNeedsYou, type NeedsYouArea, type NeedsYouEntry, type NeedsYouKind } from '../../api/needsYou'
 import { IconAlertTriangle, IconChevronDown } from '../../lib/icons'
-import { reduceMotion } from '../../lib/a11yPrefs'
-import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { onPageScroll, pageScrollTop } from '../../lib/pageScroll'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { useLastExit } from '../../lib/reflow'
+import { Fold } from '../ui/Fold'
 import { Panel } from '../ui/Panel'
 import { Reflow } from '../ui/Reflow'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -46,7 +45,11 @@ function useOpening(any: boolean, answered: boolean, firstAtOnce: boolean): { op
   // While drawing, so the page never sees an answer without the group.
   if (answered && !settled) {
     setSettled(true)
-    if (firstAtOnce && any) setOpen(true)
+    if (firstAtOnce && any) {
+      // The placeholders under it are on screen already, so they slide too.
+      if (pageScrollTop() <= TOP_PX) setMoves(true)
+      setOpen(true)
+    }
   }
   useEffect(() => {
     if (!any) {
@@ -65,34 +68,6 @@ function useOpening(any: boolean, answered: boolean, firstAtOnce: boolean): { op
     return onPageScroll(atTop)
   }, [any, open])
   return { open: open && any, moves }
-}
-
-/** Opens to its height and closes from it, so the page below slides instead of jumping. */
-function Fold({ moves, closing, children }: { moves: boolean; closing: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [enters] = useState(moves)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || !(enters || closing) || reduceMotion()) return
-    const height = `${el.offsetHeight}px`
-    el.style.overflow = 'clip'
-    const run = el.animate(
-      closing ? { height: [height, '0px'], opacity: ['1', '0'] } : { height: ['0px', height], opacity: ['0', '1'] },
-      { duration: pacedMs(closing ? DUR.fast : DUR.slide), easing: EASE_MOVE_CSS, fill: closing ? 'forwards' : 'none' },
-    )
-    run.onfinish = () => {
-      if (!closing) el.style.overflow = ''
-    }
-    return () => {
-      run.cancel()
-      el.style.overflow = ''
-    }
-  }, [closing, enters])
-  return (
-    <div ref={ref} className="needs-group">
-      {children}
-    </div>
-  )
 }
 
 /** What is stuck and waits for this person. Draws nothing when nothing is. */
@@ -174,7 +149,7 @@ export function NeedsYouGroup({
   return (
     <>
       {open && (
-        <Fold moves={moves} closing={stuck.length === 0}>
+        <Fold className="needs-group" moves={moves} closing={stuck.length === 0}>
           <SectionHeader
             icon={IconAlertTriangle}
             title={t`Needs you`}

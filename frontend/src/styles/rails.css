@@ -192,10 +192,28 @@
     padding-bottom: 4px;
   }
   .wide-card-actions {
+    flex-wrap: wrap;
     width: 100%;
   }
   .wide-card-actions > :last-child {
     flex: 1;
+  }
+  /* A word too long for the button goes to a second line, which nobody sees, and the plus stands alone. */
+  .wide-card-actions .mantine-Button-inner:has(> [data-position='left']) {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow: hidden;
+  }
+  .wide-card-actions .mantine-Button-inner > [data-position='left'] {
+    height: 100%;
+    margin-inline-end: 0;
+  }
+  .wide-card-actions .mantine-Button-inner > [data-position='left'] + .mantine-Button-label {
+    margin-inline-start: 6px;
+  }
+  /* Without one the button takes the room its word needs. */
+  .wide-card-actions > .mantine-Button-root:last-child:not(:has([data-position='left'])) {
+    min-width: max-content;
   }
 }
 

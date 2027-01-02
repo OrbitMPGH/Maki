@@ -186,11 +186,13 @@ export function UpNextPanel({ onAll }: { onAll: () => void }) {
               ))
             : next.map((job) => (
                 <div key={`${job.group}.${job.name}`}>
-                  <span>{job.label}</span>
-                  <span className="health-line-end tnum">
-                    <NextRun at={job.nextRunUtc!} />
-                  </span>
-                  <RunNowButton quiet {...runJob(job)} />
+                  <span className="health-next-name">{job.label}</span>
+                  <div className="health-next-end">
+                    <span className="health-line-end tnum">
+                      <NextRun at={job.nextRunUtc!} />
+                    </span>
+                    <RunNowButton quiet {...runJob(job)} />
+                  </div>
                 </div>
               ))}
           {scheduled.data && next.length === 0 && (

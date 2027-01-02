@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo } from 'react'
 import { UNSAFE_NavigationContext, useLocation, useNavigate } from 'react-router-dom'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
+import { expect, fn, spyOn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { archivedLibraryHandlers, libraryHandlers, librarySeries, savedFilters, seedLibraryPrefs } from '../../.storybook/mocks/library'
@@ -401,9 +401,11 @@ export const Loading: Story = {
 
 export const LoadError: Story = {
   parameters: { msw: [http.get(api('/series'), () => failWith(500, 'The database is locked')), ...libraryHandlers] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Failed to load library')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+    // Nothing is known, so no figure says 0.
+    await expect(canvasElement.querySelector('.library-index-metrics')).toBeNull()
   },
 }
 
@@ -447,6 +449,22 @@ export const SearchMatches: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('1 of 14')).toBeVisible()
     await expect(canvas.queryByRole('link', { name: /The Ninth Kitchen/ })).not.toBeInTheDocument()
+  },
+}
+
+/** Clearing the search doesn't wait for a pause in the typing. */
+export const ClearingTheSearchIsInstant: Story = {
+  beforeEach: () => {
+    seedLibraryPrefs({ page: { query: 'kasumi' } })
+    const real = window.setTimeout
+    const timers = spyOn(window, 'setTimeout').mockImplementation(((run: TimerHandler, ms?: number, ...args: unknown[]) =>
+      ms === 200 ? -1 : real(run, ms, ...args)) as typeof window.setTimeout)
+    return () => timers.mockRestore()
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('1 of 14')).toBeVisible()
+    await userEvent.clear(canvas.getByDisplayValue('kasumi'))
+    await expect(await canvas.findByRole('link', { name: /The Ninth Kitchen/ })).toBeVisible()
   },
 }
 

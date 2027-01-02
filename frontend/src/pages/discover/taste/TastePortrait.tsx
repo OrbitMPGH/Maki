@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Button, Group, SegmentedControl, Text } from '@mantine/core'
+import { Button, Group, SegmentedControl, Skeleton, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { IconAdjustmentsHorizontal, IconFilter, IconLock, IconThumbDown, IconThumbUp } from '../../../lib/icons'
@@ -63,6 +63,20 @@ function collage(insights: TasteInsights | undefined): TasteMember[] {
   return picked
 }
 
+/** The room of "You seem to avoid", which comes later than the rest and would push the themes down. */
+export function LateAvoids() {
+  return (
+    <div aria-hidden>
+      <Skeleton h={14} w={130} mt={4} mb={11} />
+      <Group gap={6}>
+        {[108, 112, 104].map((w) => (
+          <Skeleton key={w} h={28} w={w} radius="md" />
+        ))}
+      </Group>
+    </div>
+  )
+}
+
 /**
  * The first screen of the Taste tab: what the reader reads, in a sentence they would recognise, with
  * the covers that make it true and the two ways onward (recommend from it, change what steers it).
@@ -83,7 +97,9 @@ export function TastePortrait({
   onRecommend: () => void
 }) {
   const { t } = useLingui()
-  const { data: lab } = useFeedbackLab()
+  const labQuery = useFeedbackLab()
+  const { data: lab } = labQuery
+  const waits = labQuery.isPending && labQuery.fetchStatus !== 'paused'
   const { open: manage, modal } = useManageSignals()
   const signals = lab?.capabilities.labUi ? lab : undefined
   const { lines, fromThemes } = headline(insights, profile)
@@ -159,8 +175,17 @@ export function TastePortrait({
             </Text>
             <DiscoverTasteStrip view={view} />
           </div>
+          {waits && <LateAvoids />}
           {signals && signals.avoids.length > 0 && <AvoidRow avoids={signals.avoids} stacked />}
         </div>
+
+        {waits && (
+          <div className="taste-portrait-figures" aria-hidden>
+            {[60, 64, 110, 150].map((w) => (
+              <Skeleton key={w} h={34} w={w} />
+            ))}
+          </div>
+        )}
 
         {summary && (
           <div className="taste-portrait-figures">
@@ -193,6 +218,7 @@ export function TastePortrait({
           <Button leftSection={<IconFilter size={16} />} disabled={!canRecommend} onClick={onRecommend}>
             <Trans>Recommend from this</Trans>
           </Button>
+          {waits && <Skeleton h={36} w={170} />}
           {signals && (
             <Button
               variant="default"

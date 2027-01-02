@@ -12,7 +12,7 @@ const FIRST = 18
 
 function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: BehaviourSeries) => void }) {
   const { t } = useLingui()
-  const openNext = useOpenNextChapter()
+  const { openNext, waiting } = useOpenNextChapter()
   const { seriesId, title, coverUrl, lastReadAt } = item
   const date = lastReadAt ? formatRecentDate(lastReadAt) : ''
 
@@ -22,6 +22,7 @@ function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: Be
         seriesId={seriesId}
         title={title}
         coverUrl={coverUrl}
+        waiting={waiting !== null}
         to={`/series/${seriesId}`}
         onClick={(e) => {
           // Your own list only.
@@ -44,6 +45,7 @@ function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: Be
           fullWidth
           mt={4}
           leftSection={<IconBook size={16} />}
+          loading={waiting !== null}
           aria-label={t`Resume ${title}`}
           onClick={() => void openNext(seriesId)}
         >

@@ -456,7 +456,7 @@ msgid "{0, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{0, plural, other {다운로드 #개 실패}}"
 
 #. placeholder {0}: clearing.running
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# download in progress} other {# downloads in progress}}"
 msgstr "{0, plural, other {다운로드 #개 진행 중}}"
@@ -705,7 +705,7 @@ msgstr "{0, plural, other {동일한 사본 #개}}"
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, other {무시된 폴더 #개}}"
 
-#. placeholder {0}: plan.kept
+#. placeholder {0}: plan.kept.length
 #: src/pages/health/BulkDeleteModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# kept copy stays} other {# kept copies stay}}"
@@ -1027,7 +1027,7 @@ msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 msgstr "{0, plural, other {저장하지 않은 변경 #개}}"
 
 #. placeholder {0}: clearing.waiting
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# waiting download} other {# waiting downloads}}"
 msgstr "{0, plural, other {대기 중인 다운로드 #개}}"
@@ -1637,6 +1637,7 @@ msgid "{a} and {b} readers"
 msgstr "{a}, {b} 독자"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "{a} min"
 msgstr "{a}분"
@@ -2200,7 +2201,7 @@ msgstr "다운로드된 챕터 {seriesChapterCount}개 중 {chaptersRead}개를 
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "다운로드된 챕터 {seriesChapterCount}개 중 {chaptersRead}개를 읽음, 시리즈 내 {seriesWantedCount}개"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{clearable, plural, other {대기 중인 다운로드 #개를 비울까요?}}"
@@ -2259,6 +2260,10 @@ msgstr "{converted}개 변환됨 ({saved} 절약), {unchanged}개는 그대로 �
 #, fuzzy
 msgid "{convertedFiles, plural, one {# file converted so far, {saved} saved.} other {# files converted so far, {saved} saved.}}"
 msgstr "{convertedFiles, plural, other {지금까지 파일 #개 변환됨, {saved} 절약.}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
+msgstr ""
 
 #: src/components/needsYou/describe.ts
 #, fuzzy
@@ -2479,6 +2484,10 @@ msgstr "{count, plural, other {그 밖의 #개}}"
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, other {페이지 #개}}"
 
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
+msgstr ""
+
 #: src/components/needsYou/useNeedsYouActions.tsx
 #, fuzzy
 msgid "{count, plural, one {# release is queued again} other {# releases are queued again}}"
@@ -2650,6 +2659,14 @@ msgstr "{count, plural, other {보관했지만 제거하지 못한 파일 #개}}
 #, fuzzy
 msgid "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
 msgstr "{count, plural, other {시리즈 #개의 더 나은 사본}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record?} other {Clear # records?}}"
+msgstr ""
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record} other {Clear # records}}"
+msgstr ""
 
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
@@ -3103,6 +3120,10 @@ msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}
 msgstr "{deletableCount, plural, other {보관 파일 #개 삭제}}"
 
 #: src/pages/health/useFilesTab.ts
+msgid "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
+msgstr ""
+
+#: src/pages/health/useFilesTab.ts
 #, fuzzy
 msgid "{deleted, plural, one {Deleted # archive} other {Deleted # archives}}"
 msgstr "{deleted, plural, other {보관 파일 #개 삭제함}}"
@@ -3474,6 +3495,10 @@ msgstr "{finishedCount, plural, other {챕터 #개, 모두 시청함}}"
 #, fuzzy
 msgid "{finishedCount} read"
 msgstr "{finishedCount}개 읽음"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "{finishedCount} read or watched"
+msgstr ""
 
 #: src/pages/rewind/scenes/genre.tsx
 #, fuzzy
@@ -7657,6 +7682,7 @@ msgid "1 download"
 msgstr "다운로드 1개"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "1 hour"
 msgstr "1시간"
@@ -8927,7 +8953,7 @@ msgstr "새로 고침이 이미 실행 중입니다"
 msgid "A relationship based on a deal, such as pretending to date."
 msgstr "가짜 연애를 하는 등 거래에 바탕을 둔 관계."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "A release being imported finishes"
 msgstr "가져오는 중인 릴리스가 끝남"
@@ -14051,7 +14077,7 @@ msgid "Clear filters"
 msgstr "필터 지우기"
 
 #: src/components/QueueActions.tsx
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Clear queue"
 msgstr "대기열 지우기"
@@ -15405,6 +15431,10 @@ msgstr "파일을 불러오지 못했습니다"
 msgid "Couldn't load the files of this series"
 msgstr "이 시리즈의 파일을 불러오지 못했습니다"
 
+#: src/pages/health/HistoryTab.tsx
+msgid "Couldn't load the history"
+msgstr ""
+
 #: src/components/import/IgnoredFoldersModal.tsx
 #, fuzzy
 msgid "Couldn't load the ignored folders"
@@ -15489,6 +15519,10 @@ msgstr "릴리스 그룹을 불러오지 못했습니다"
 #, fuzzy
 msgid "Couldn't load the release outlook"
 msgstr "릴리스 전망을 불러오지 못했습니다"
+
+#: src/pages/health/RepairsTab.tsx
+msgid "Couldn't load the repairs"
+msgstr ""
 
 #: src/components/settings/RootFolderRows.tsx
 #, fuzzy
@@ -15869,6 +15903,7 @@ msgid "Couldn't search for releases"
 msgstr "릴리스를 검색하지 못했습니다"
 
 #: src/components/import/ImportMatchFinder.tsx
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Couldn't search for that title"
 msgstr "그 제목을 검색하지 못했습니다"
@@ -17056,7 +17091,6 @@ msgstr "별로였어요"
 #: src/components/upgrades/TorrentProposalCard.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/FilesTab.tsx
-#: src/pages/health/HealthPage.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/health/RepairsTab.tsx
 #: src/pages/NotificationsPage.tsx
@@ -17586,7 +17620,7 @@ msgstr "{source}의 다운로드가 일시 정지됨"
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
 msgstr "{sourceName}의 다운로드가 계속 실패하므로 품질과 관계없이 다른 모든 소스 뒤에 시도합니다."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Downloads in progress"
 msgstr "진행 중인 다운로드"
@@ -18625,7 +18659,7 @@ msgstr "모든 사용자의 읽기 진행, 책갈피, 메모와 평점도 함께
 msgid "Everything"
 msgstr "모두"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Everything already downloaded"
 msgstr "이미 받은 모든 것"
@@ -18643,11 +18677,13 @@ msgid "Everything is passing"
 msgstr "모든 항목이 통과했습니다"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new"
 msgstr "새로 나온 것 전체"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new, {newLength}"
 msgstr "새로 나온 것 전체, {newLength}"
@@ -18869,7 +18905,7 @@ msgstr "{0}에 실패함"
 msgid "failed on their last run"
 msgstr "마지막 실행에서 실패함"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Failed ones and releases waiting for review go too."
 msgstr "실패한 항목과 검토를 기다리는 릴리스도 함께 제거됩니다."
@@ -20452,6 +20488,7 @@ msgid "Go back to {name}"
 msgstr "{name}(으)로 돌아가기"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Go on"
 msgstr "계속 읽기"
@@ -22502,7 +22539,7 @@ msgstr "이 서버에서 ONNX Runtime보다 {ratio}배 빠릅니다."
 msgid "It is a link to a place outside the library folder, and Maki doesn't follow those."
 msgstr "라이브러리 폴더 밖의 위치로 연결되어 있으며, Maki는 이런 연결을 따라가지 않습니다."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "It is cancelled."
 msgstr "취소되었습니다."
@@ -24421,6 +24458,7 @@ msgid "Mainstream"
 msgstr "대중적"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Make a new list"
 msgstr "새 목록 만들기"
@@ -28693,7 +28731,7 @@ msgstr "{name}의 노트: 내 노트 {mine}개, 공유 노트 {shared}개"
 msgid "Notes on page {pageNumber} ({count})"
 msgstr "{pageNumber}페이지 노트 ({count})"
 
-#. placeholder {0}: serverChapterLabel(manifest.label)
+#. placeholder {0}: serverChapterLabel(list.shown.manifest.label)
 #: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
@@ -34815,17 +34853,14 @@ msgstr "재시도"
 #: src/components/settings/RecycleBinModal.tsx
 #: src/components/settings/SaveCue.tsx
 #: src/components/ui/ListState.tsx
-#: src/pages/activity/parts.tsx
 #: src/pages/activity/QueueChips.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/HomePage.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/PageConversionWizardPage.tsx
 #: src/pages/reader/NotesMargin.tsx
-#: src/pages/ScrobblePage.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Retry"
@@ -34853,9 +34888,6 @@ msgid "retry, retry failed, try again, failed"
 msgstr "다시 시도, 실패 다시 시도, 재시도, 실패"
 
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/activity/parts.tsx
-#: src/pages/LibraryPage.tsx
-#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
 msgstr "다시 시도 중…"
@@ -36211,6 +36243,7 @@ msgstr "웹툰 챕터 스크롤"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
+#: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -39119,6 +39152,7 @@ msgid "Star on GitHub"
 msgstr "GitHub에서 별 누르기"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/StopPoints.tsx
@@ -41858,7 +41892,7 @@ msgstr "이 항목들은 직접 만든 커스텀 소스처럼 계속 작동하�
 msgid "These rules need the rules view. Remove some to switch back."
 msgstr "이 규칙은 규칙 보기에서만 사용할 수 있습니다. 이전 보기로 돌아가려면 일부 규칙을 삭제하세요."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "They are cancelled."
 msgstr "취소되었습니다."
@@ -44624,7 +44658,7 @@ msgstr "{fromLabel}~{toLabel} 대비"
 msgid "Waiting"
 msgstr "대기 중"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Waiting downloads"
 msgstr "대기 중인 다운로드"

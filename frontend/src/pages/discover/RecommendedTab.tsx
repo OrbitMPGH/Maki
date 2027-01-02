@@ -1,6 +1,6 @@
 import { errorText } from '../../api/errorText'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ActionIcon, Button, SimpleGrid, Skeleton, Stack } from '@mantine/core'
@@ -61,7 +61,7 @@ import { PresetMenu } from '../../components/DiscoverPresets'
 import { WindowedItems } from '../../components/library/LibraryGroupHeader'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { usePageState } from '../../lib/pageState'
-import { POSTER_COLS_BY_DENSITY, ViewModeToggle, type ViewPrefs } from '../../components/ui/viewPrefs'
+import { DensityMenu, POSTER_COLS_BY_DENSITY, ViewModeToggle, type ViewPrefs } from '../../components/ui/viewPrefs'
 import { useTabState } from '../../lib/tabStage'
 import { Callout } from '../../components/ui/Callout'
 import { ListError } from '../../components/ui/ListState'
@@ -119,14 +119,14 @@ function hasAnyDefault(d: RecommendationDefaults | undefined): boolean {
 
 /**
  * The recommendation engine: Maki's library-driven "more like what you own" picks. Its toolbar
- * portals into `toolsTarget`, a slot in the page header, rather than taking a row of its own.
+ * portals into `toolsTarget`, a slot in the page header; on a phone it is the first row of the tab.
  */
 export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget: HTMLElement | null }) {
   const { t, i18n } = useLingui()
   const phone = usePhoneWidth()
   // On a phone the tools have one row, and Refresh keeps its word only where that has room.
-  const toolsRow = useMemo(() => ({ current: toolsTarget }), [toolsTarget])
-  const refreshFolded = useRowFold(toolsRow, 1, i18n.locale, phone && toolsTarget !== null) > 0
+  const toolsRow = useRef<HTMLDivElement>(null)
+  const refreshFolded = useRowFold(toolsRow, 1, i18n.locale, phone) > 0
   const renderLabel = useLabel()
   const tabsId = useId()
   const tabState = useTabState()
@@ -618,42 +618,50 @@ export function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; tools
     },
   ]
 
+  const tools = (
+    <>
+      <ViewModeToggle value={prefs.viewMode} onChange={prefs.setViewMode} />
+      <LuckyButton
+        candidates={luckyPool}
+        onPick={(key) => setDetailItem(luckyItems.find((item) => item.providerId === key) ?? null)}
+      />
+      {refreshFolded ? (
+        <Tooltip label={t`Refresh picks`}>
+          <ActionIcon
+            variant="default"
+            size="input-sm"
+            loading={isFetching}
+            onClick={() => apply(true)}
+            aria-label={t`Refresh picks`}
+          >
+            <IconRefresh size={18} />
+          </ActionIcon>
+        </Tooltip>
+      ) : (
+        <Button
+          variant="default"
+          leftSection={<IconRefresh size={16} />}
+          loading={isFetching}
+          onClick={() => apply(true)}
+        >
+          <Trans>Refresh picks</Trans>
+        </Button>
+      )}
+    </>
+  )
+
   return (
     <div className="discover-tab-body">
-      {toolsTarget &&
-        tabState !== 'gone' &&
-        createPortal(
-          <>
-            <ViewModeToggle value={prefs.viewMode} onChange={prefs.setViewMode} />
-            <LuckyButton
-              candidates={luckyPool}
-              onPick={(key) => setDetailItem(luckyItems.find((item) => item.providerId === key) ?? null)}
-            />
-            {refreshFolded ? (
-              <Tooltip label={t`Refresh picks`}>
-                <ActionIcon
-                  variant="default"
-                  size="input-sm"
-                  loading={isFetching}
-                  onClick={() => apply(true)}
-                  aria-label={t`Refresh picks`}
-                >
-                  <IconRefresh size={18} />
-                </ActionIcon>
-              </Tooltip>
-            ) : (
-              <Button
-                variant="default"
-                leftSection={<IconRefresh size={16} />}
-                loading={isFetching}
-                onClick={() => apply(true)}
-              >
-                <Trans>Refresh picks</Trans>
-              </Button>
-            )}
-          </>,
-          toolsTarget,
-        )}
+      {phone ? (
+        <div className="discover-phone-tools">
+          <div ref={toolsRow} className="discover-tab-tools">
+            {tools}
+          </div>
+          <DensityMenu value={prefs.density} onChange={prefs.setDensity} />
+        </div>
+      ) : (
+        toolsTarget && tabState !== 'gone' && createPortal(tools, toolsTarget)
+      )}
 
       {/* The views strip arrives with the first page; until then its place is held, since a library
           almost always has related titles. */}

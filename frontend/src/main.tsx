@@ -21,6 +21,8 @@ import './lib/scrollFades'
 import './lib/tabIndicator'
 import { appHistory, holdCaptureWhile, nameSeriesWith, PageTransitionCommit } from './lib/pageTransition'
 import { mindModalEntries } from './lib/useModalHistory'
+// Loaded with the app: its listener has to come before the router's.
+import './lib/useLeaveGuard'
 import { preloadRouteAsync, reloadForChunkError } from './lib/routePreload'
 import { AppThemeProvider } from './theme-context'
 import { AppI18nProvider } from './i18n-context'

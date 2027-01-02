@@ -131,12 +131,8 @@ function SeriesDetailBody({ handed, toChapters }: { handed: HandedCover | null; 
   useShownInline(seriesError, loadFailed)
 
   if (isLoading) {
-    return (
-        <>
-          <SeriesWaiting handed={handed} toChapters={chapters.place.opening} />
-          {luckyPill}
-        </>
-    )
+    // Without the dice: while the page comes in they would stand in the middle of it.
+    return <SeriesWaiting handed={handed} toChapters={chapters.place.opening} />
   }
 
   // Offline the series is not gone, this device just holds no copy of its page.

@@ -378,6 +378,19 @@ export const LinkSourceSearch: Story = {
   },
 }
 
+/** A source that doesn't answer is not a source without the title. */
+export const LinkSourceSearchFails: Story = {
+  parameters: { msw: seriesMsw(http.get(api('/search/source'), () => failWith(502, 'The site did not answer'))) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const open = await canvas.findByRole('button', { name: /link source/i })
+    await waitFor(() => expect(open).toBeEnabled())
+    await userEvent.click(open)
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Link a source' }))
+    await expect(await dialog.findByText("Couldn't search for that title")).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
 /** A pasted address no source knows: an admin is offered to set the site up right here. */
 export const PastedUrlNoSourceKnows: Story = {
   parameters: {

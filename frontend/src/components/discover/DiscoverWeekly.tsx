@@ -28,7 +28,7 @@ import {
 import type { RecommendationItem } from '../../api/hooks'
 import { useShortlistIds, type ShortlistSource } from '../../api/shortlist'
 import { useAuth } from '../../auth/AuthProvider'
-import { useCoverColour } from '../../lib/coverTint'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { heroCoverUrl, smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { cleanSynopsis } from '../../lib/synopsis'
@@ -479,7 +479,11 @@ function Spine({
       onKeyDown={(e) => onKeyDown(e, index)}
       style={thumbHashStyle(item.thumbHash)}
     >
-      {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="weekly-spine-blank">{item.title}</span>}
+      {cover ? (
+        <img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="weekly-spine-blank">{item.title}</span>
+      )}
       {owned ? (
         <span className="weekly-spine-flag" data-owned aria-hidden>
           <IconCheck size={12} />
@@ -537,7 +541,6 @@ function WeeklyStage({
   const stage = useRef<HTMLDivElement>(null)
   const swipes = useSwipes(stage)
   const spines = useRef<(HTMLButtonElement | null)[]>([])
-  const tint = useCoverColour(pick ? smallCoverUrl(pick.item.thumbUrl ?? pick.item.coverUrl) ?? pick.item.coverUrl : null)
   const source = useMemo(() => weeklySource(issue.week), [issue.week])
   const select = (i: number) => setSelection((prev) => ({ ...prev, [issue.week]: i }))
   const open = (i: number) => onOpen(picks[i].item, source)
@@ -558,7 +561,6 @@ function WeeklyStage({
       className="weekly-stage"
       ref={stage}
       data-swipe={swipes || undefined}
-      style={tint ? ({ '--weekly-tint': tint } as CSSProperties) : undefined}
     >
       {swipes ? (
         <WeeklySwipe
@@ -731,6 +733,12 @@ function WeeklyPlainHeading({ loading }: { loading?: boolean }) {
         <h2 className="section-header-title">
           <Trans>Discover Weekly</Trans>
         </h2>
+        {/* The date's line on a phone. */}
+        {loading && (
+          <span className="section-header-count" aria-hidden>
+            {'\u00a0'}
+          </span>
+        )}
       </span>
       <span className="section-header-rule" aria-hidden />
       {/* The week controls' slot, which on a phone is a row of its own. */}

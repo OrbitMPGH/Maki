@@ -445,6 +445,19 @@
   height: 100%;
   min-width: 0;
 }
+/* The bars' own room, so their share is of this height and not of the labels' too. The value stands in the padding. */
+.stats-hist-room {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 0;
+  padding-top: calc(var(--type-micro) * 1.6 + 3px);
+}
+.stats-hist-room > * {
+  flex-shrink: 0;
+}
 .stats-hist-bar {
   min-height: 2px;
   border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;

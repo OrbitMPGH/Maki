@@ -42,6 +42,9 @@ export const SOURCE_ICONS: Record<string, string> = {
   teamx: '/source-icons/teamx.png',
 }
 
+/** Icons that are a black mark on nothing. */
+const DARK_MARKS = new Set(['asura', 'mangaplus', 'teamx'])
+
 /** `pt-br` and `pt` count as one language wherever sources are grouped or counted. */
 export function baseLanguage(code: string): string {
   return code.toLowerCase().split('-')[0]
@@ -86,6 +89,7 @@ export function SourceIcon({
       className: className ? `source-icon ${className}` : 'source-icon',
       style: { width: size, height: size, fontSize: Math.round(size * 0.38), ...style },
       'aria-hidden': true,
+      'data-dark-mark': DARK_MARKS.has(name) || undefined,
     },
     src ? createElement('img', { src, alt: '', loading: 'lazy' }) : monogram(label ?? name),
   )

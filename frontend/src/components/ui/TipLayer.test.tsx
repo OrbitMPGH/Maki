@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TipLayer } from './TipLayer'
 
 let root: Root
@@ -62,4 +62,22 @@ it('closes a tapped tip on a second tap, and when keyboard focus goes elsewhere'
   expect(tip()).toBe('Not focusable')
   await act(async () => field().focus())
   expect(tip()).toBeNull()
+})
+
+it('gives Escape to the tip on the focused control before a window hears of it', async () => {
+  const heard = vi.fn()
+  window.addEventListener('keydown', heard, { capture: true })
+  const escape = () => act(async () => badge('focusable').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+    badge('focusable').focus({ focusVisible: true } as FocusOptions)
+  })
+  await vi.waitFor(() => expect(tip()).toBe('Focusable'))
+  heard.mockClear()
+  await escape()
+  expect(tip()).toBeNull()
+  expect(heard).not.toHaveBeenCalled()
+  await escape()
+  expect(heard).toHaveBeenCalledTimes(1)
+  window.removeEventListener('keydown', heard, { capture: true })
 })

@@ -96,8 +96,11 @@ export const getA11yPrefs = (): A11yPrefs => current
 
 const matches = (query: string) => typeof window !== 'undefined' && window.matchMedia(query).matches
 
+/** The OS asks for it, whatever was chosen in Maki. Mantine then leaves out its transitions altogether. */
+export const systemReducesMotion = () => matches(QUERIES.motion)
+
 /** The OS asks for reduced motion, or the user chose Always. Every motion decision reads this. */
-export const reduceMotion = () => current.reduceMotion === 'always' || matches(QUERIES.motion)
+export const reduceMotion = () => current.reduceMotion === 'always' || systemReducesMotion()
 
 export function setA11yPref<K extends keyof A11yPrefs>(key: K, value: A11yPrefs[K]) {
   // Re-read first, so a choice made in another tab since this one loaded is kept.

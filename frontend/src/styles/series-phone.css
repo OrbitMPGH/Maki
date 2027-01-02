@@ -36,22 +36,32 @@
   /* Rating and status, half the width each while both fit. */
   .series-page .hero-yours {
     clear: both;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-    grid-auto-rows: minmax(46px, auto);
+    display: flex;
+    align-items: stretch;
     margin-top: 14px;
     padding: 0;
+    overflow: clip;
+  }
+  /* Side by side while both fit whole, else one under the other. Each draws the line before and
+     above it, and the box cuts off the ones at its own edge. */
+  .series-page .hero-yours > * {
+    flex: 1 1 0;
+    min-width: max-content;
+    min-height: 46px;
+    margin-block-start: -1px;
+    margin-inline-start: -1px;
+    border: 0 solid var(--border-strong);
+    border-block-start-width: 1px;
+    border-inline-start-width: 1px;
   }
   .series-page .hero-yours > .hero-rating {
     justify-content: center;
     padding: 0 4px;
   }
-  .series-page .hero-yours > :only-child {
-    grid-column: 1 / -1;
-  }
   .series-page .hero-reading-status {
-    width: 100%;
-    height: 100%;
+    height: auto;
+    border-radius: 0;
+    outline-offset: -3px;
   }
   .series-page .series-hero-actions {
     gap: 8px;

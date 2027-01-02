@@ -393,12 +393,10 @@ function FolderRow({ plan, defaultOpen }: { plan: ImportPlan; defaultOpen: boole
         {text}
         <IconChevronDown size={16} className="import-plan-chevron" aria-hidden />
       </UnstyledButton>
-      <Collapse expanded={opened} id={bodyId}>
-        {opened && (
-          <div className="import-plan-folder-body">
-            <FolderBody plan={plan} />
-          </div>
-        )}
+      <Collapse expanded={opened} keepMounted={false} id={bodyId}>
+        <div className="import-plan-folder-body">
+          <FolderBody plan={plan} />
+        </div>
       </Collapse>
     </div>
   )

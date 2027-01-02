@@ -106,13 +106,33 @@
 }
 /* An unloaded page has no intrinsic size, so every lazy image would sit at height 0 inside the
    first viewport and the browser would fetch them all at once. A placeholder gives the strip a
-   real length until each page reports its own size (ContinuousView sets data-loaded). */
+   real length until each page reports its own size (ContinuousView sets data-loaded). It is drawn as the
+   outline a paged layout shows (.reader-page-skeleton), and the part of the picture that is there already
+   is kept out of it. */
 .reader-continuous .reader-page:not([data-loaded]) {
   min-height: 60dvh;
-  opacity: 0.01;
+  border-radius: var(--mantine-radius-xs);
+  background: rgba(255, 255, 255, 0.05);
+  color: transparent;
+  object-fit: none;
+  object-position: -100vmax -1000vmax;
 }
-.reader-continuous .reader-page[data-loaded] {
-  transition: opacity var(--dur-medium) var(--ease-move);
+.reader-root[data-ground='light'] .reader-continuous .reader-page:not([data-loaded]) {
+  background: rgba(0, 0, 0, 0.07);
+}
+.reader-continuous .reader-page[data-failed] {
+  background: none;
+}
+/* Only the pages being fetched now pulse: a long chapter has hundreds waiting. */
+.reader-continuous .reader-page[loading='eager']:not([data-loaded], [data-failed]) {
+  animation: reader-page-pulse var(--dur-loop) var(--ease-loop) infinite;
+}
+.reader-root[data-ground='light'] .reader-continuous .reader-page[loading='eager']:not([data-loaded], [data-failed]) {
+  animation-name: reader-page-pulse-light;
+}
+:root[data-reduce-motion] .reader-continuous .reader-page[loading='eager']:not([data-loaded], [data-failed]) {
+  animation-duration: var(--dur-loop) !important;
+  animation-iteration-count: infinite !important;
 }
 /* Once a page has loaded, the rest borrow its shape (ContinuousView sets --page-aspect and
    --page-width from the pages so far), so the strip is close to its real length before they load

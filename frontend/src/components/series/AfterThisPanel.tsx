@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Button } from '@mantine/core'
 import { Link } from 'react-router-dom'
@@ -11,7 +11,7 @@ import { LazyDiscoverDetailModal } from '../discover/LazyDiscoverDetailModal'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { SeriesLine } from '../ui/SeriesLine'
-import { makeRoom } from './makeRoom'
+import { giveRoomBack, makeRoom } from './makeRoom'
 
 /** Under the tabs of a finished series: up to three to read after it, each with the one reason it is there. */
 export function AfterThisPanel({
@@ -25,7 +25,7 @@ export function AfterThisPanel({
   rising?: boolean
   /** Left out when the finished series can't be archived by this reader. */
   onArchive?: () => void
-  onDismiss: () => void
+  onDismiss: () => Promise<unknown>
 }) {
   const { t, i18n } = useLingui()
   const { can } = useAuth()
@@ -33,6 +33,15 @@ export function AfterThisPanel({
   const seriesIdFor = useSeriesIdLookup()
   const [item, setItem] = useState<RecommendationItem | null>(null)
   const canAdd = can('AddSeries')
+  const box = useRef<HTMLDivElement>(null)
+  const [arrives] = useState(rising)
+  const attach = useCallback(
+    (el: HTMLDivElement | null) => {
+      box.current = el
+      if (arrives) makeRoom(el)
+    },
+    [arrives],
+  )
 
   const reasonOf = ({ kind, item: { relationKind } }: SeriesAfterPick) => {
     if (kind === 'author') return t`Same author`
@@ -42,7 +51,7 @@ export function AfterThisPanel({
   }
 
   return (
-    <div ref={rising ? makeRoom : undefined} className={rising ? 'after-this mv-rise' : 'after-this'}>
+    <div ref={attach} className={rising ? 'after-this mv-rise' : 'after-this'}>
       <Panel>
         <div className="panel-title-row after-this-head">
           <PanelTitle order={2} icon={IconFlag}>
@@ -54,7 +63,7 @@ export function AfterThisPanel({
                 <Trans context="series">Archive</Trans>
               </Button>
             )}
-            <Button size="xs" variant="subtle" color="var(--neutral)" onClick={onDismiss}>
+            <Button size="xs" variant="subtle" color="var(--neutral)" onClick={() => giveRoomBack(box.current, onDismiss)}>
               <Trans>Not now</Trans>
             </Button>
           </div>

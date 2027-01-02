@@ -32,6 +32,7 @@ import { SettingsGroupTitle } from '../SettingsGroupTitle'
 import { SettingsHelp } from '../SettingsHelp'
 import { SettingsNumberInput } from '../SettingsNumberInput'
 import { ProfileEffect, ProfileEffectLine, type Effect } from './ProfileEffect'
+import type { Ladder } from './ladder'
 import { ProfileLadder } from './ProfileLadder'
 
 /** Best first, as `UpgradeProfileDefaults.DefaultOrder` on the server has it. */
@@ -152,6 +153,8 @@ function ProfileForm({
   const update = useUpdateUpgradeProfile()
   const [initial] = useState<UpgradeProfileInput>(() => inputOf(profile ?? NEW_PROFILE))
   const [draft, setDraft] = useState(initial)
+  // Beside the draft, as the draft is what gets sent.
+  const [beforeTie, setBeforeTie] = useState<Ladder['before']>()
   const set = (part: Partial<UpgradeProfileInput>) => setDraft((current) => ({ ...current, ...part }))
   const dirty = fingerprint(draft) !== fingerprint(initial)
   useUnsaved(dirty)
@@ -208,8 +211,11 @@ function ProfileForm({
                   onChange={(upgradesEnabled) => set({ upgradesEnabled })}
                 />
                 <ProfileLadder
-                  ladder={draft}
-                  onChange={({ tiers, cutoff }) => set({ tiers, cutoff })}
+                  ladder={{ ...draft, before: beforeTie }}
+                  onChange={({ tiers, cutoff, before }) => {
+                    set({ tiers, cutoff })
+                    setBeforeTie(before)
+                  }}
                   files={files}
                   stale={preview.stale}
                   untilScore={draft.upgradeUntilScore}

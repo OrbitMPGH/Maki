@@ -37,7 +37,7 @@ const sectionKeyOf = (el: Element) => el.id.slice('stats-'.length) as StatsSecti
  * never does, or the back button would step through sections instead of leaving the page.
  * `end` sits at the far side of the strip, so the window picker stays reachable while scrolled.
  */
-export function StatsRail({ end }: { end?: ReactNode }) {
+export function StatsRail({ end, without }: { end?: ReactNode; /** Sections with nothing to show, whose links are left out. */ without?: ReadonlySet<StatsSectionKey> }) {
   const { t, i18n } = useLingui()
   const { singleUser } = useAuth()
   const renderLabel = useLabel()
@@ -192,7 +192,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
       ro?.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [active, singleUser, i18n.locale, indicatorReady])
+  }, [active, singleUser, i18n.locale, indicatorReady, without])
 
   return (
     <div ref={boxRef} className="stats-rail">
@@ -203,7 +203,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
         aria-label={t`Stats sections`}
         data-indicator={indicator ? '' : undefined}
       >
-        {STATS_SECTIONS.map((s) => {
+        {STATS_SECTIONS.filter((s) => !without?.has(s.key)).map((s) => {
         const isActive = active === s.key
         return (
           <UnstyledButton

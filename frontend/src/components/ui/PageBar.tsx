@@ -114,7 +114,8 @@ export function PageBar({
       if (shown === isShown.current) return
       isShown.current = shown
       if (!shown && watch.current && bar.contains(document.activeElement)) focusOwn(watch.current)
-      setState({ shown, still })
+      // Without a fade where the page has tabs of its own, which are back at the same place.
+      setState({ shown, still: still || (!shown && !!watch.current?.querySelector('[role="tab"]')) })
     }
     const showStill = () => {
       if (watch.current) show(isAway(watch.current, pageTopEdge(bar)), true)

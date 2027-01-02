@@ -4,16 +4,18 @@ import { ActionIcon, Button } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useCatchUp } from '../../api/home'
+import type { HomeCatchUp } from '../../api/hooks'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { IconBook, IconCircleCheckFilled, IconGripVertical, IconPlus } from '../../lib/icons'
 import { DUR, pacedMs } from '../../lib/motion'
 import { inSitting, leftIn, nextInSitting, secondsOf, startSitting, useSitting, type SittingSeries } from '../../lib/sitting'
 import { chapterSpan, lengthText, minutesOf } from '../../lib/sittingText'
 import { useOpenable } from '../../pwa/useOpenable'
-import { ListState, SkeletonRows } from '../ui/ListState'
+import { ListState } from '../ui/ListState'
 import { Note } from '../ui/Note'
 import { Reflow } from '../ui/Reflow'
 import { SeriesLine } from '../ui/SeriesLine'
+import { CatchUpWaiting } from './CatchUpWaiting'
 import { addedCount, amountsFor, catchUpRows, defaultAmount, fillRows, type CatchUpAmount, type CatchUpRow } from './catchUpFill'
 
 const AMOUNT_KEY = 'maki-catch-up-amount'
@@ -66,6 +68,7 @@ function Minutes({ seconds }: { seconds: number | null }) {
 export default function CatchUpPanel({
   view,
   title,
+  catchUp,
   onView,
   onClose,
 }: {
@@ -73,6 +76,8 @@ export default function CatchUpPanel({
   view: 'left' | 'list'
   /** Null where the frame around it has the title. */
   title: string | null
+  /** What Home knows of the list before it is here. */
+  catchUp: HomeCatchUp | null | undefined
   onView: (view: 'left' | 'list') => void
   onClose: () => void
 }) {
@@ -81,7 +86,7 @@ export default function CatchUpPanel({
   return (
     <div className="catch-up">
       {title && <h3 className="catch-up-title">{title}</h3>}
-      {view === 'left' ? <LeftSitting foot={foot} onNew={() => onView('list')} onClose={onClose} /> : <NewSitting foot={foot} onClose={onClose} />}
+      {view === 'left' ? <LeftSitting foot={foot} onNew={() => onView('list')} onClose={onClose} /> : <NewSitting catchUp={catchUp} foot={foot} onClose={onClose} />}
     </div>
   )
 }
@@ -132,16 +137,19 @@ function LeftSitting({ foot, onNew, onClose }: { foot: string; onNew: () => void
   )
 }
 
-function NewSitting({ foot, onClose }: { foot: string; onClose: () => void }) {
+function NewSitting({ catchUp, foot, onClose }: { catchUp: HomeCatchUp | null | undefined; foot: string; onClose: () => void }) {
   const { t } = useLingui()
   const query = useCatchUp()
   const usable = useOpenable()
   const rows = useMemo(() => catchUpRows(query.data?.series ?? [], usable), [query.data, usable])
+  // Not ListState's own skeleton, which waits before it shows: the one from while the code loaded stands here already.
+  const waiting = <CatchUpWaiting view="list" rows={catchUp?.series ?? 0} catchUp={catchUp} foot={foot} />
+  if (query.isPending) return waiting
   return (
     <ListState
       query={query}
       count={rows.length}
-      skeleton={<SkeletonRows rows={4} height={48} />}
+      skeleton={waiting}
       errorTitle={t`Could not load the chapters to read`}
       empty={
         <Note tone="neutral">

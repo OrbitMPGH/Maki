@@ -341,6 +341,8 @@ export function ChaptersTab({
       () => (chapters ? rangeScale(leavesOut ? chapters.filter((c) => !isUnwanted(c)) : chapters) : null),
       [chapters, leavesOut],
   )
+  // Until the chapters are here, the series' own counts say how long their list will be.
+  const listedAhead = series.knownChapterCount - (leavesOut ? (series.progressSkipped ?? 0) : 0)
   const rangeShown = chapterScale !== null && !chapterSortedByRelease && !shelfShown
 
   return (
@@ -471,7 +473,7 @@ export function ChaptersTab({
                         }
                     />
                 )}
-                {chaptersAwaited && !chapterSortedByRelease && !shelfLoading && !leavesOut && series.knownChapterCount >= RANGE_MIN_CHAPTERS && (
+                {chaptersAwaited && !chapterSortedByRelease && !shelfLoading && listedAhead >= RANGE_MIN_CHAPTERS && (
                     <ChapterRangePlaceholder />
                 )}
                 {rangeShown && (

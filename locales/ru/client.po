@@ -456,7 +456,7 @@ msgid "{0, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{0, plural, one {Не удалось загрузить: #} few {Не удалось загрузить: #} many {Не удалось загрузить: #} other {Не удалось загрузить: #}}"
 
 #. placeholder {0}: clearing.running
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# download in progress} other {# downloads in progress}}"
 msgstr "{0, plural, one {# загрузка выполняется} few {# загрузки выполняются} many {# загрузок выполняются} other {# загрузки выполняются}}"
@@ -705,7 +705,7 @@ msgstr "{0, plural, one {# одинаковая копия} few {# одинак�
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, one {# игнорируемая папка} few {# игнорируемые папки} many {# игнорируемых папок} other {# игнорируемой папки}}"
 
-#. placeholder {0}: plan.kept
+#. placeholder {0}: plan.kept.length
 #: src/pages/health/BulkDeleteModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# kept copy stays} other {# kept copies stay}}"
@@ -1027,7 +1027,7 @@ msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 msgstr "{0, plural, one {# несохранённое изменение} few {# несохранённых изменения} many {# несохранённых изменений} other {# несохранённого изменения}}"
 
 #. placeholder {0}: clearing.waiting
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# waiting download} other {# waiting downloads}}"
 msgstr "{0, plural, one {# загрузка в ожидании} few {# загрузки в ожидании} many {# загрузок в ожидании} other {# загрузки в ожидании}}"
@@ -1637,6 +1637,7 @@ msgid "{a} and {b} readers"
 msgstr "Читатели {a} и {b}"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "{a} min"
 msgstr "{a} мин"
@@ -2200,7 +2201,7 @@ msgstr "Прочитано {chaptersRead} из {seriesChapterCount} загруж
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "Прочитано {chaptersRead} из {seriesChapterCount} загруженных глав, в серии: {seriesWantedCount}"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{clearable, plural, one {Очистить # загрузку в очереди?} few {Очистить # загрузки в очереди?} many {Очистить # загрузок в очереди?} other {Очистить # загрузки в очереди?}}"
@@ -2259,6 +2260,10 @@ msgstr "Преобразовано: {converted} (сэкономлено {saved})
 #, fuzzy
 msgid "{convertedFiles, plural, one {# file converted so far, {saved} saved.} other {# files converted so far, {saved} saved.}}"
 msgstr "{convertedFiles, plural, one {Пока преобразован # файл, сэкономлено {saved}.} few {Пока преобразованы # файла, сэкономлено {saved}.} many {Пока преобразовано # файлов, сэкономлено {saved}.} other {Пока преобразовано # файла, сэкономлено {saved}.}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
+msgstr ""
 
 #: src/components/needsYou/describe.ts
 #, fuzzy
@@ -2479,6 +2484,10 @@ msgstr "{count, plural, one {Остальные: #} few {Остальные: #} 
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, one {# страница} few {# страницы} many {# страниц} other {# страницы}}"
 
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
+msgstr ""
+
 #: src/components/needsYou/useNeedsYouActions.tsx
 #, fuzzy
 msgid "{count, plural, one {# release is queued again} other {# releases are queued again}}"
@@ -2650,6 +2659,14 @@ msgstr "{count, plural, one {В архиве, но не удалось удал�
 #, fuzzy
 msgid "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
 msgstr "{count, plural, one {Лучшие копии для # серии} few {Лучшие копии для # серий} many {Лучшие копии для # серий} other {Лучшие копии для # серии}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record?} other {Clear # records?}}"
+msgstr ""
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record} other {Clear # records}}"
+msgstr ""
 
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
@@ -3103,6 +3120,10 @@ msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}
 msgstr "{deletableCount, plural, one {Удалить # архив} few {Удалить # архива} many {Удалить # архивов} other {Удалить # архива}}"
 
 #: src/pages/health/useFilesTab.ts
+msgid "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
+msgstr ""
+
+#: src/pages/health/useFilesTab.ts
 #, fuzzy
 msgid "{deleted, plural, one {Deleted # archive} other {Deleted # archives}}"
 msgstr "{deleted, plural, one {Удалён # архив} few {Удалены # архива} many {Удалено # архивов} other {Удалены # архива}}"
@@ -3474,6 +3495,10 @@ msgstr "{finishedCount, plural, one {# глава, просмотрена} few {
 #, fuzzy
 msgid "{finishedCount} read"
 msgstr "Прочитано: {finishedCount}"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "{finishedCount} read or watched"
+msgstr ""
 
 #: src/pages/rewind/scenes/genre.tsx
 #, fuzzy
@@ -7657,6 +7682,7 @@ msgid "1 download"
 msgstr "1 загрузка"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "1 hour"
 msgstr "1 час"
@@ -8927,7 +8953,7 @@ msgstr "Обновление уже выполняется"
 msgid "A relationship based on a deal, such as pretending to date."
 msgstr "Отношения, основанные на сделке, например притворное свидание."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "A release being imported finishes"
 msgstr "Релиз, который импортируется, завершается"
@@ -14051,7 +14077,7 @@ msgid "Clear filters"
 msgstr "Сбросить фильтры"
 
 #: src/components/QueueActions.tsx
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Clear queue"
 msgstr "Очистить очередь"
@@ -15405,6 +15431,10 @@ msgstr "Не удалось загрузить файлы"
 msgid "Couldn't load the files of this series"
 msgstr "Не удалось загрузить файлы этой серии"
 
+#: src/pages/health/HistoryTab.tsx
+msgid "Couldn't load the history"
+msgstr ""
+
 #: src/components/import/IgnoredFoldersModal.tsx
 #, fuzzy
 msgid "Couldn't load the ignored folders"
@@ -15489,6 +15519,10 @@ msgstr "Не удалось загрузить группы релизов"
 #, fuzzy
 msgid "Couldn't load the release outlook"
 msgstr "Не удалось загрузить прогноз релизов"
+
+#: src/pages/health/RepairsTab.tsx
+msgid "Couldn't load the repairs"
+msgstr ""
 
 #: src/components/settings/RootFolderRows.tsx
 #, fuzzy
@@ -15869,6 +15903,7 @@ msgid "Couldn't search for releases"
 msgstr "Не удалось найти релизы"
 
 #: src/components/import/ImportMatchFinder.tsx
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Couldn't search for that title"
 msgstr "Не удалось найти этот тайтл"
@@ -17056,7 +17091,6 @@ msgstr "Не понравилось"
 #: src/components/upgrades/TorrentProposalCard.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/FilesTab.tsx
-#: src/pages/health/HealthPage.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/health/RepairsTab.tsx
 #: src/pages/NotificationsPage.tsx
@@ -17586,7 +17620,7 @@ msgstr "Загрузки из {source} приостановлены"
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
 msgstr "Загрузки из {sourceName} постоянно срываются, поэтому этот источник пробуется после всех остальных, каким бы ни было его качество."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Downloads in progress"
 msgstr "Загрузки выполняются"
@@ -18625,7 +18659,7 @@ msgstr "Прогресс чтения, закладки, заметки и оц�
 msgid "Everything"
 msgstr "Всё"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Everything already downloaded"
 msgstr "Всё уже загружено"
@@ -18643,11 +18677,13 @@ msgid "Everything is passing"
 msgstr "Всё в порядке"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new"
 msgstr "Всё новое"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new, {newLength}"
 msgstr "Всё новое, {newLength}"
@@ -18869,7 +18905,7 @@ msgstr "Сбой в {0}"
 msgid "failed on their last run"
 msgstr "не удались при последнем запуске"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Failed ones and releases waiting for review go too."
 msgstr "Неудачные и релизы, ждущие проверки, тоже уйдут."
@@ -20452,6 +20488,7 @@ msgid "Go back to {name}"
 msgstr "Вернуться к {name}"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Go on"
 msgstr "Продолжить"
@@ -22502,7 +22539,7 @@ msgstr "Это {ratio}× быстрее ONNX Runtime на этом сервер�
 msgid "It is a link to a place outside the library folder, and Maki doesn't follow those."
 msgstr "Это ссылка на место за пределами папки библиотеки. Maki такие ссылки не открывает."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "It is cancelled."
 msgstr "Отменено."
@@ -24421,6 +24458,7 @@ msgid "Mainstream"
 msgstr "Мейнстрим"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Make a new list"
 msgstr "Создать новый список"
@@ -28693,7 +28731,7 @@ msgstr "Заметки {name}: ваших {mine}, общих {shared}"
 msgid "Notes on page {pageNumber} ({count})"
 msgstr "Заметки на странице {pageNumber} ({count})"
 
-#. placeholder {0}: serverChapterLabel(manifest.label)
+#. placeholder {0}: serverChapterLabel(list.shown.manifest.label)
 #: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
@@ -34815,17 +34853,14 @@ msgstr "Повторные попытки"
 #: src/components/settings/RecycleBinModal.tsx
 #: src/components/settings/SaveCue.tsx
 #: src/components/ui/ListState.tsx
-#: src/pages/activity/parts.tsx
 #: src/pages/activity/QueueChips.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/HomePage.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/PageConversionWizardPage.tsx
 #: src/pages/reader/NotesMargin.tsx
-#: src/pages/ScrobblePage.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Retry"
@@ -34853,9 +34888,6 @@ msgid "retry, retry failed, try again, failed"
 msgstr "повторить, повторить неудачные, попробовать снова, неудачные"
 
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/activity/parts.tsx
-#: src/pages/LibraryPage.tsx
-#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
 msgstr "Повторная попытка…"
@@ -36211,6 +36243,7 @@ msgstr "Прокрутка глав вебтуна"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
+#: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -39119,6 +39152,7 @@ msgid "Star on GitHub"
 msgstr "Поставить звезду на GitHub"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/StopPoints.tsx
@@ -41858,7 +41892,7 @@ msgstr "Они продолжат работать как самостоятел
 msgid "These rules need the rules view. Remove some to switch back."
 msgstr "Для этих правил нужен режим правил. Удалите несколько, чтобы вернуться."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "They are cancelled."
 msgstr "Отменены."
@@ -44624,7 +44658,7 @@ msgstr "в сравнении с {fromLabel} по {toLabel}"
 msgid "Waiting"
 msgstr "Ожидание"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Waiting downloads"
 msgstr "Загрузки в ожидании"

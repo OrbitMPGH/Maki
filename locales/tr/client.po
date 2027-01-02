@@ -456,7 +456,7 @@ msgid "{0, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{0, plural, one {# indirme başarısız oldu} other {# indirme başarısız oldu}}"
 
 #. placeholder {0}: clearing.running
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# download in progress} other {# downloads in progress}}"
 msgstr "{0, plural, one {# indirme sürüyor} other {# indirme sürüyor}}"
@@ -705,7 +705,7 @@ msgstr "{0, plural, one {# özdeş kopya} other {# özdeş kopya}}"
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, one {# yoksayılan klasör} other {# yoksayılan klasör}}"
 
-#. placeholder {0}: plan.kept
+#. placeholder {0}: plan.kept.length
 #: src/pages/health/BulkDeleteModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# kept copy stays} other {# kept copies stay}}"
@@ -1027,7 +1027,7 @@ msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 msgstr "{0, plural, one {# kaydedilmemiş değişiklik} other {# kaydedilmemiş değişiklik}}"
 
 #. placeholder {0}: clearing.waiting
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# waiting download} other {# waiting downloads}}"
 msgstr "{0, plural, one {# bekleyen indirme} other {# bekleyen indirme}}"
@@ -1637,6 +1637,7 @@ msgid "{a} and {b} readers"
 msgstr "{a} ve {b} okuyucu"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "{a} min"
 msgstr "{a} dk"
@@ -2200,7 +2201,7 @@ msgstr "İndirilen {seriesChapterCount} bölümden {chaptersRead} tanesi okundu"
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "İndirilen {seriesChapterCount} bölümden {chaptersRead} tanesi okundu, seride {seriesWantedCount} bölüm var"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{clearable, plural, one {Kuyruktaki # indirme temizlensin mi?} other {Kuyruktaki # indirme temizlensin mi?}}"
@@ -2259,6 +2260,10 @@ msgstr "{converted} dönüştürüldü ({saved} tasarruf), {unchanged} olduğu g
 #, fuzzy
 msgid "{convertedFiles, plural, one {# file converted so far, {saved} saved.} other {# files converted so far, {saved} saved.}}"
 msgstr "{convertedFiles, plural, one {Şimdiye kadar # dosya dönüştürüldü, {saved} tasarruf.} other {Şimdiye kadar # dosya dönüştürüldü, {saved} tasarruf.}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
+msgstr ""
 
 #: src/components/needsYou/describe.ts
 #, fuzzy
@@ -2479,6 +2484,10 @@ msgstr "{count, plural, one {# diğer} other {# diğer}}"
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, one {# sayfa} other {# sayfa}}"
 
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
+msgstr ""
+
 #: src/components/needsYou/useNeedsYouActions.tsx
 #, fuzzy
 msgid "{count, plural, one {# release is queued again} other {# releases are queued again}}"
@@ -2650,6 +2659,14 @@ msgstr "{count, plural, one {Arşivlendi, ama # dosya kaldırılamadı} other {A
 #, fuzzy
 msgid "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
 msgstr "{count, plural, one {# seri için daha iyi kopyalar} other {# seri için daha iyi kopyalar}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record?} other {Clear # records?}}"
+msgstr ""
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record} other {Clear # records}}"
+msgstr ""
 
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
@@ -3103,6 +3120,10 @@ msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}
 msgstr "{deletableCount, plural, one {# arşiv sil} other {# arşiv sil}}"
 
 #: src/pages/health/useFilesTab.ts
+msgid "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
+msgstr ""
+
+#: src/pages/health/useFilesTab.ts
 #, fuzzy
 msgid "{deleted, plural, one {Deleted # archive} other {Deleted # archives}}"
 msgstr "{deleted, plural, one {# arşiv silindi} other {# arşiv silindi}}"
@@ -3474,6 +3495,10 @@ msgstr "{finishedCount, plural, one {# bölüm, izlendi} other {# bölüm, hepsi
 #, fuzzy
 msgid "{finishedCount} read"
 msgstr "{finishedCount} okundu"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "{finishedCount} read or watched"
+msgstr ""
 
 #: src/pages/rewind/scenes/genre.tsx
 #, fuzzy
@@ -7657,6 +7682,7 @@ msgid "1 download"
 msgstr "1 indirme"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "1 hour"
 msgstr "1 saat"
@@ -8927,7 +8953,7 @@ msgstr "Bir yenileme zaten çalışıyor"
 msgid "A relationship based on a deal, such as pretending to date."
 msgstr "Birlikte çıkıyormuş gibi yapmak gibi bir anlaşmaya dayanan ilişki."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "A release being imported finishes"
 msgstr "İçe aktarılan bir yayın bitiyor"
@@ -14051,7 +14077,7 @@ msgid "Clear filters"
 msgstr "Filtreleri temizle"
 
 #: src/components/QueueActions.tsx
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Clear queue"
 msgstr "Kuyruğu temizle"
@@ -15405,6 +15431,10 @@ msgstr "Dosyalar yüklenemedi"
 msgid "Couldn't load the files of this series"
 msgstr "Bu serinin dosyaları yüklenemedi"
 
+#: src/pages/health/HistoryTab.tsx
+msgid "Couldn't load the history"
+msgstr ""
+
 #: src/components/import/IgnoredFoldersModal.tsx
 #, fuzzy
 msgid "Couldn't load the ignored folders"
@@ -15489,6 +15519,10 @@ msgstr "Yayın grupları yüklenemedi"
 #, fuzzy
 msgid "Couldn't load the release outlook"
 msgstr "Yayın görünümü yüklenemedi"
+
+#: src/pages/health/RepairsTab.tsx
+msgid "Couldn't load the repairs"
+msgstr ""
 
 #: src/components/settings/RootFolderRows.tsx
 #, fuzzy
@@ -15869,6 +15903,7 @@ msgid "Couldn't search for releases"
 msgstr "Yayınlar aranamadı"
 
 #: src/components/import/ImportMatchFinder.tsx
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Couldn't search for that title"
 msgstr "Bu başlık aranamadı"
@@ -17056,7 +17091,6 @@ msgstr "Beğenmedim"
 #: src/components/upgrades/TorrentProposalCard.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/FilesTab.tsx
-#: src/pages/health/HealthPage.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/health/RepairsTab.tsx
 #: src/pages/NotificationsPage.tsx
@@ -17586,7 +17620,7 @@ msgstr "{source} indirmeleri duraklatıldı"
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
 msgstr "{sourceName} kaynağından indirmeler sürekli başarısız oluyor, bu yüzden kalitesi ne olursa olsun diğer tüm kaynaklardan sonra denenir."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Downloads in progress"
 msgstr "Sürmekte olan indirmeler"
@@ -18625,7 +18659,7 @@ msgstr "Herkesin okuma ilerlemesi, yer imleri, notları ve puanları da gider. B
 msgid "Everything"
 msgstr "Her şey"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Everything already downloaded"
 msgstr "Her şey zaten indirildi"
@@ -18643,11 +18677,13 @@ msgid "Everything is passing"
 msgstr "Her şey başarılı"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new"
 msgstr "Her yeni şey"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new, {newLength}"
 msgstr "Her yeni şey, {newLength}"
@@ -18869,7 +18905,7 @@ msgstr "{0} aşamasında başarısız"
 msgid "failed on their last run"
 msgstr "son çalıştırmalarında başarısız"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Failed ones and releases waiting for review go too."
 msgstr "Başarısız olanlar ve inceleme bekleyen yayınlar da gider."
@@ -20452,6 +20488,7 @@ msgid "Go back to {name}"
 msgstr "{name} sayfasına dön"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Go on"
 msgstr "Devam et"
@@ -22502,7 +22539,7 @@ msgstr "Bu sunucuda ONNX Runtime'dan {ratio} kat hızlı."
 msgid "It is a link to a place outside the library folder, and Maki doesn't follow those."
 msgstr "Bu, kitaplık klasörünün dışındaki bir yere bağlantı ve Maki bunları takip etmez."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "It is cancelled."
 msgstr "İptal edildi."
@@ -24421,6 +24458,7 @@ msgid "Mainstream"
 msgstr "Ana akım"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Make a new list"
 msgstr "Yeni bir liste oluştur"
@@ -28693,7 +28731,7 @@ msgstr "{name} üzerindeki notlar: {mine} sizin, {shared} paylaşılan"
 msgid "Notes on page {pageNumber} ({count})"
 msgstr "{pageNumber}. sayfadaki notlar ({count})"
 
-#. placeholder {0}: serverChapterLabel(manifest.label)
+#. placeholder {0}: serverChapterLabel(list.shown.manifest.label)
 #: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
@@ -34815,17 +34853,14 @@ msgstr "Yeniden denemeler"
 #: src/components/settings/RecycleBinModal.tsx
 #: src/components/settings/SaveCue.tsx
 #: src/components/ui/ListState.tsx
-#: src/pages/activity/parts.tsx
 #: src/pages/activity/QueueChips.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/HomePage.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/PageConversionWizardPage.tsx
 #: src/pages/reader/NotesMargin.tsx
-#: src/pages/ScrobblePage.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Retry"
@@ -34853,9 +34888,6 @@ msgid "retry, retry failed, try again, failed"
 msgstr "yeniden dene, başarısızları yeniden dene, tekrar dene, başarısız"
 
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/activity/parts.tsx
-#: src/pages/LibraryPage.tsx
-#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
 msgstr "Yeniden deneniyor…"
@@ -36211,6 +36243,7 @@ msgstr "Webtoon bölümlerini kaydır"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
+#: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -39119,6 +39152,7 @@ msgid "Star on GitHub"
 msgstr "GitHub'da yıldız ver"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/StopPoints.tsx
@@ -41858,7 +41892,7 @@ msgstr "Bunlar elle yapılmış özel kaynaklar olarak çalışmaya devam eder v
 msgid "These rules need the rules view. Remove some to switch back."
 msgstr "Bu kurallar için kural görünümü gerekir. Geri dönmek için bazılarını kaldırın."
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "They are cancelled."
 msgstr "İptal edildiler."
@@ -44624,7 +44658,7 @@ msgstr "{fromLabel} ile {toLabel} karşılaştırması"
 msgid "Waiting"
 msgstr "Bekliyor"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Waiting downloads"
 msgstr "Bekleyen indirmeler"

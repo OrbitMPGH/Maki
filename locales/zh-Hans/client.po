@@ -456,7 +456,7 @@ msgid "{0, plural, one {# download failed} other {# downloads failed}}"
 msgstr "{0, plural, other {# 个下载失败}}"
 
 #. placeholder {0}: clearing.running
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# download in progress} other {# downloads in progress}}"
 msgstr "{0, plural, other {# 个下载正在进行中}}"
@@ -705,7 +705,7 @@ msgstr "{0, plural, other {# 个相同的副本}}"
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, other {# 个已忽略的文件夹}}"
 
-#. placeholder {0}: plan.kept
+#. placeholder {0}: plan.kept.length
 #: src/pages/health/BulkDeleteModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# kept copy stays} other {# kept copies stay}}"
@@ -1027,7 +1027,7 @@ msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 msgstr "{0, plural, other {# 处未保存的更改}}"
 
 #. placeholder {0}: clearing.waiting
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{0, plural, one {# waiting download} other {# waiting downloads}}"
 msgstr "{0, plural, other {# 个等待中的下载}}"
@@ -1637,6 +1637,7 @@ msgid "{a} and {b} readers"
 msgstr "{a} 和 {b} 的读者"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "{a} min"
 msgstr "{a} 分钟"
@@ -2200,7 +2201,7 @@ msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}"
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "已阅读下载章节中的 {chaptersRead}/{seriesChapterCount}，系列共需 {seriesWantedCount} 个"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "{clearable, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{clearable, plural, other {清除 # 个排队中的下载？}}"
@@ -2259,6 +2260,10 @@ msgstr "已转换 {converted} 个（节省 {saved}），{unchanged} 个保持不
 #, fuzzy
 msgid "{convertedFiles, plural, one {# file converted so far, {saved} saved.} other {# files converted so far, {saved} saved.}}"
 msgstr "{convertedFiles, plural, other {目前已转换 # 个文件，节省 {saved}。}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
+msgstr ""
 
 #: src/components/needsYou/describe.ts
 #, fuzzy
@@ -2479,6 +2484,10 @@ msgstr "{count, plural, other {另外 # 个}}"
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, other {# 页}}"
 
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
+msgstr ""
+
 #: src/components/needsYou/useNeedsYouActions.tsx
 #, fuzzy
 msgid "{count, plural, one {# release is queued again} other {# releases are queued again}}"
@@ -2650,6 +2659,14 @@ msgstr "{count, plural, other {已归档，但 # 个文件无法移除}}"
 #, fuzzy
 msgid "{count, plural, one {Better copies for # series} other {Better copies for # series}}"
 msgstr "{count, plural, other {# 个系列有更好的副本}}"
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record?} other {Clear # records?}}"
+msgstr ""
+
+#: src/pages/health/BulkDeleteModal.tsx
+msgid "{count, plural, one {Clear # record} other {Clear # records}}"
+msgstr ""
 
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
@@ -3103,6 +3120,10 @@ msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}
 msgstr "{deletableCount, plural, other {删除 # 个压缩包}}"
 
 #: src/pages/health/useFilesTab.ts
+msgid "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
+msgstr ""
+
+#: src/pages/health/useFilesTab.ts
 #, fuzzy
 msgid "{deleted, plural, one {Deleted # archive} other {Deleted # archives}}"
 msgstr "{deleted, plural, other {已删除 # 个压缩包}}"
@@ -3474,6 +3495,10 @@ msgstr "{finishedCount, plural, other {# 个章节，已看完}}"
 #, fuzzy
 msgid "{finishedCount} read"
 msgstr "已读 {finishedCount}"
+
+#: src/components/series/ChapterTableRows.tsx
+msgid "{finishedCount} read or watched"
+msgstr ""
 
 #: src/pages/rewind/scenes/genre.tsx
 #, fuzzy
@@ -7657,6 +7682,7 @@ msgid "1 download"
 msgstr "1 个下载"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "1 hour"
 msgstr "1 小时"
@@ -8927,7 +8953,7 @@ msgstr "刷新已在运行"
 msgid "A relationship based on a deal, such as pretending to date."
 msgstr "以某种约定为基础的关系，例如假装交往。"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "A release being imported finishes"
 msgstr "正在导入的发布完成"
@@ -14051,7 +14077,7 @@ msgid "Clear filters"
 msgstr "清除筛选"
 
 #: src/components/QueueActions.tsx
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Clear queue"
 msgstr "清除队列"
@@ -15405,6 +15431,10 @@ msgstr "无法加载文件"
 msgid "Couldn't load the files of this series"
 msgstr "无法加载此系列的文件"
 
+#: src/pages/health/HistoryTab.tsx
+msgid "Couldn't load the history"
+msgstr ""
+
 #: src/components/import/IgnoredFoldersModal.tsx
 #, fuzzy
 msgid "Couldn't load the ignored folders"
@@ -15489,6 +15519,10 @@ msgstr "无法加载发布组"
 #, fuzzy
 msgid "Couldn't load the release outlook"
 msgstr "无法加载发布展望"
+
+#: src/pages/health/RepairsTab.tsx
+msgid "Couldn't load the repairs"
+msgstr ""
 
 #: src/components/settings/RootFolderRows.tsx
 #, fuzzy
@@ -15869,6 +15903,7 @@ msgid "Couldn't search for releases"
 msgstr "无法搜索发布"
 
 #: src/components/import/ImportMatchFinder.tsx
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Couldn't search for that title"
 msgstr "无法搜索该作品"
@@ -17056,7 +17091,6 @@ msgstr "不喜欢"
 #: src/components/upgrades/TorrentProposalCard.tsx
 #: src/pages/health/FileReview.tsx
 #: src/pages/health/FilesTab.tsx
-#: src/pages/health/HealthPage.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/health/RepairsTab.tsx
 #: src/pages/NotificationsPage.tsx
@@ -17586,7 +17620,7 @@ msgstr "来自 {source} 的下载已暂停"
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
 msgstr "来自 {sourceName} 的下载持续失败，因此无论画质如何，都会排在其他所有来源之后尝试。"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Downloads in progress"
 msgstr "进行中的下载"
@@ -18625,7 +18659,7 @@ msgstr "所有人的阅读进度、书签、笔记和评分也会一并删除。
 msgid "Everything"
 msgstr "全部"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Everything already downloaded"
 msgstr "已全部下载"
@@ -18643,11 +18677,13 @@ msgid "Everything is passing"
 msgstr "全部通过"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new"
 msgstr "全部新内容"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Everything new, {newLength}"
 msgstr "全部新内容，{newLength}"
@@ -18869,7 +18905,7 @@ msgstr "失败于 {0}"
 msgid "failed on their last run"
 msgstr "上次运行失败"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Failed ones and releases waiting for review go too."
 msgstr "失败的下载和等待审核的发布也会一并清除。"
@@ -20452,6 +20488,7 @@ msgid "Go back to {name}"
 msgstr "返回 {name}"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Go on"
 msgstr "继续"
@@ -22502,7 +22539,7 @@ msgstr "在此服务器上，它的速度是 ONNX Runtime 的 {ratio} 倍。"
 msgid "It is a link to a place outside the library folder, and Maki doesn't follow those."
 msgstr "这是指向资料库文件夹之外位置的链接，Maki 不会跟随此类链接。"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "It is cancelled."
 msgstr "已取消。"
@@ -24421,6 +24458,7 @@ msgid "Mainstream"
 msgstr "大众热门"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #, fuzzy
 msgid "Make a new list"
 msgstr "新建清单"
@@ -28693,7 +28731,7 @@ msgstr "{name} 的笔记：你的 {mine} 条，共享 {shared} 条"
 msgid "Notes on page {pageNumber} ({count})"
 msgstr "第 {pageNumber} 页的笔记（{count}）"
 
-#. placeholder {0}: serverChapterLabel(manifest.label)
+#. placeholder {0}: serverChapterLabel(list.shown.manifest.label)
 #: src/pages/reader/ReaderNotes.tsx
 #, fuzzy
 msgid "Notes, {0}"
@@ -34815,17 +34853,14 @@ msgstr "重试次数"
 #: src/components/settings/RecycleBinModal.tsx
 #: src/components/settings/SaveCue.tsx
 #: src/components/ui/ListState.tsx
-#: src/pages/activity/parts.tsx
 #: src/pages/activity/QueueChips.tsx
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/health/OperationReview.tsx
 #: src/pages/HomePage.tsx
-#: src/pages/LibraryPage.tsx
 #: src/pages/PageConversionWizardPage.tsx
 #: src/pages/reader/NotesMargin.tsx
-#: src/pages/ScrobblePage.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Retry"
@@ -34853,9 +34888,6 @@ msgid "retry, retry failed, try again, failed"
 msgstr "重试, 重试失败项, 再试一次, 失败"
 
 #: src/components/settings/LogViewerModal.tsx
-#: src/pages/activity/parts.tsx
-#: src/pages/LibraryPage.tsx
-#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
 msgstr "正在重试…"
@@ -36211,6 +36243,7 @@ msgstr "滚动条漫章节"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/ui/PageBar.tsx
+#: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -39119,6 +39152,7 @@ msgid "Star on GitHub"
 msgstr "在 GitHub 上点星"
 
 #: src/components/home/CatchUpPanel.tsx
+#: src/components/home/CatchUpWaiting.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/pages/discover/taste/StopPoints.tsx
@@ -41858,7 +41892,7 @@ msgstr "以下来源将继续作为手动创建的自定义来源工作，但不
 msgid "These rules need the rules view. Remove some to switch back."
 msgstr "这些规则需要使用规则视图。删除部分规则即可切回。"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "They are cancelled."
 msgstr "已取消。"
@@ -44624,7 +44658,7 @@ msgstr "与 {fromLabel} 至 {toLabel} 相比"
 msgid "Waiting"
 msgstr "等待中"
 
-#: src/pages/activity/QueueTab.tsx
+#: src/pages/activity/ClearQueueDialog.tsx
 #, fuzzy
 msgid "Waiting downloads"
 msgstr "等待中的下载"

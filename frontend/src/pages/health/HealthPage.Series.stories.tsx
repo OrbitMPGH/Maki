@@ -8,6 +8,7 @@ import { AfterSignIn } from '../../../.storybook/AfterSignIn'
 import { detailsClosed, expectPlace, fileDetails } from '../../../.storybook/fileDetails'
 import { onPhone } from '../../../.storybook/phone'
 import { expectPicked } from '../../../.storybook/selectionBar'
+import { toastsSaying } from '../../../.storybook/mocks/toasts'
 import HealthPage from './HealthPage'
 
 const meta = {
@@ -292,6 +293,15 @@ export const IgnoreAndUndo: Story = {
     await expect(await page(canvasElement).findByText('Ignored 1 file')).toBeVisible()
     await userEvent.click(page(canvasElement).getByRole('button', { name: /^Undo/ }))
     await waitFor(() => expect(reviewed.mock.calls).toEqual([['ignored'], ['open']]))
+  },
+}
+
+export const IgnoreFails: Story = {
+  parameters: { msw: [http.post(api('/health/findings/review'), () => failWith(500, 'The database is locked'))] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'More actions for The Ninth Kitchen' }))
+    await userEvent.click(await page(canvasElement).findByRole('menuitem', { name: 'Ignore' }))
+    await waitFor(() => expect(toastsSaying('The database is locked')).toHaveLength(1))
   },
 }
 

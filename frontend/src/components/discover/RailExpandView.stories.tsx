@@ -1,3 +1,4 @@
+import { Activity, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
@@ -84,5 +85,35 @@ export const OpensOnAPressedSeries: Story = {
     const seed = await canvas.findByRole('button', { name: new RegExp(catalogue[1].title) })
     await expect(seed).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(asked).toHaveBeenCalledWith([seedIds[1]]))
+  },
+}
+
+/** Discover is kept behind the other pages: on the way back to it the filters are as they were left. */
+export const KeepsItsFiltersWhileAway: Story = {
+  render: function Kept(args) {
+    const [away, setAway] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setAway(!away)}>
+          {away ? 'Come back' : 'Go away'}
+        </button>
+        <Activity mode={away ? 'hidden' : 'visible'}>
+          <RailExpandView {...args} />
+        </Activity>
+      </>
+    )
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Type' }))
+    await userEvent.click(await body.findByRole('button', { name: 'Manhwa' }))
+    const set = () => canvas.findByRole('button', { name: /^Type.*Manhwa/ })
+    await expect(await set()).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    const asks = asked.mock.calls.length
+    await userEvent.click(canvas.getByRole('button', { name: 'Go away' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Come back' }))
+    await expect(await set()).toBeVisible()
+    await expect(asked.mock.calls.length).toBeLessThanOrEqual(asks + 1)
   },
 }

@@ -6,6 +6,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { startTransition, useId, useState, type Ref } from 'react'
 import '../../styles/health-files.css'
 import { FilterChip, ListToolbar } from '../../components/ui/ListToolbar'
+import { LazyWindow } from '../../components/LazyOverlay'
 import { FilterMenuButton } from '../../components/ListControls'
 import { IconAlertTriangle, IconChevronDown, IconClock, IconDownload, IconFileImport, IconFolder, IconLink, IconListCheck, IconTrash } from '../../lib/icons'
 import {
@@ -287,7 +288,7 @@ export function FilesTab({
               disabled={filesStale}
               onClick={() => {
                 const current = currentFiles?.spares
-                if (current) setDeleteTargets({ files: [], spares: current.items, kept: 0 })
+                if (current) setDeleteTargets({ files: [], spares: current.items, kept: [], gone: 0 })
               }}
             >
               {sparesShown < sparesTotal ? (
@@ -331,7 +332,7 @@ export function FilesTab({
             }}
             onClear={(items) => {
               if (filesStale) return
-              setDeleteTargets({ files: items, spares: [], kept: 0 })
+              setDeleteTargets({ files: items, spares: [], kept: [], gone: items.length })
             }}
           />
         )}
@@ -385,14 +386,16 @@ export function FilesTab({
         <ListPager page={page} onChange={setPage} total={seriesView ? series.data?.total : files.data?.total} />
       </Stack>
       <FileReview details={details} />
-      {active && details.operation && (
-        <OperationReview
-          key={details.operation.id}
-          id={details.operation.id}
-          close={details.closeOperation}
-          open={details.showOperation}
-        />
-      )}
+      <LazyWindow onClose={details.closeOperation}>
+        {active && details.operation && (
+          <OperationReview
+            key={details.operation.id}
+            id={details.operation.id}
+            close={details.closeOperation}
+            open={details.showOperation}
+          />
+        )}
+      </LazyWindow>
       <SelectionBar
         open={active && selectedCount > 0}
         label={t`Selected files`}

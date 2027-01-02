@@ -76,10 +76,12 @@ export const ContinueHero = memo(function ContinueHero({
 
   const filters = next.filtered ? <NextUpFilters next={next} /> : undefined
   const leftOnly = next.filter === 'left'
+  // Next up holds it, and with one series left there is no Next up.
+  const alone = showRest ? undefined : <CatchUp catchUp={catchUp} />
   const lane =
     queue === 'beside' ? (
       <div className="continue-lead" data-queue="beside" data-solo={!showRest || undefined}>
-        <ContinueHeroCard item={lead} next={rest[0]?.seriesId} glance={glance} />
+        <ContinueHeroCard item={lead} next={rest[0]?.seriesId} catchUp={alone} glance={glance} />
         {showRest && (
           <NextUpList
             items={next.shown}
@@ -91,7 +93,7 @@ export const ContinueHero = memo(function ContinueHero({
       </div>
     ) : (
       <div className="continue-lead">
-        <ContinueHeroCard item={lead} next={rest[0]?.seriesId} glance={glance} />
+        <ContinueHeroCard item={lead} next={rest[0]?.seriesId} catchUp={alone} glance={glance} />
         {showRest && (
           <div ref={trayRef} className="continue-tray">
             <SectionHeader
@@ -238,11 +240,14 @@ function shortChapterLabel(label: string | null | undefined): string | null {
 const ContinueHeroCard = memo(function ContinueHeroCard({
   item,
   next,
+  catchUp,
   glance,
 }: {
   item: HomeReadingItem
   /** The series after it, which takes over when this one is removed. */
   next?: number
+  /** "Catch up", while there is no Next up to hold it. */
+  catchUp?: ReactNode
   glance?: ReactNode
 }) {
   const { t } = useLingui()
@@ -477,6 +482,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
               )}
               <ReadingCardMenu key={item.seriesId} item={item} next={next} className="continue-hero-menu" variant="default" size={36} />
             </div>
+            {catchUp}
           </div>
         </div>
         <HomeHeroStage views={views} />

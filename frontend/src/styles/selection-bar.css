@@ -252,6 +252,10 @@
   }
 }
 
+.selection-bar-button-short {
+  display: none;
+}
+
 /* A phone: flat, across the bottom of the window, with the safe area in it. */
 @media (max-width: 47.9375em) {
   .selection-bar-dock {
@@ -300,6 +304,13 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
+  /* Two lines of words reach the bar's edges, and lift the icon over its neighbours'. */
+  .selection-bar-button-label:has(> .selection-bar-button-short) > :first-child {
+    display: none;
+  }
+  .selection-bar-button-short {
+    display: inline;
+  }
   .selection-bar-button[data-danger] > .selection-bar-button-label + svg,
   .selection-bar-covers,
   .selection-bar-line {
@@ -341,6 +352,15 @@
   }
 }
 @media (max-width: 47.9375em) {
+  /* The widest phone layout has the words under the icons too, so all four fit as they do just below this. */
+  @container (min-width: 46rem) {
+    .selection-bar-button:is([data-slot='3'], [data-slot='4']) {
+      display: inline-flex;
+    }
+    .selection-bar .selection-bar-more[data-overflow-only]:not([data-overflow-only='last']) {
+      display: none;
+    }
+  }
   @container (max-width: 40rem) {
     .selection-bar-button[data-slot='4'] {
       display: none;

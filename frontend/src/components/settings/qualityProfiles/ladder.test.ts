@@ -100,6 +100,22 @@ describe('counting the same', () => {
     expect(drawn(l)).toBe('V O S~ | A U')
   })
 
+  it('leaves a kind that is never downloaded out of the tie', () => {
+    const below = tie(ladder('V O! S A~ U', 'V'), 'scanlator', true)
+    expect(stored(below)).toBe('V S~ A~ O! U at V')
+    expect(isGoodEnough(below, 'official')).toBe(false)
+    const above = tie(ladder('V O! S A U', 'S'), 'scanlator', true)
+    expect(stored(above)).toBe('O! V S~ A U at S')
+    expect(isGoodEnough(above, 'official')).toBe(true)
+  })
+
+  it('gives back the order and the line when it is switched off again', () => {
+    for (const [text, cutoff] of [['V O! S A U', 'V'], ['V O! S A U', 'S'], ['V O!~ S A U', 'V'], ['V O S A U', 'O']]) {
+      const start = ladder(text, cutoff)
+      expect(stored(tie(tie(start, 'scanlator', true), 'scanlator', false))).toBe(stored(start))
+    }
+  })
+
   it('keeps the line where it is when the last of a tie counts on its own again', () => {
     const l = tie(ladder('V O S~ A U', 'O'), 'scanlator', false)
     expect(drawn(l)).toBe('V O S | A U')

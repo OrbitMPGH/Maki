@@ -93,8 +93,9 @@ export const ChapterRangeBar = memo(function ChapterRangeBar({
   const buckets = useMemo(() => rangeBuckets(scale, chapters, progress), [scale, chapters, progress])
   const held = useMemo(() => rangeRows(rows), [rows])
   const marks = useMemo(() => rangeMarks(scale, phone ? MARKS_PHONE : MARKS_WIDE), [scale, phone])
-  /** The bucket at the top of the screen, which is the slider's value. */
-  const [at, setAt] = useState(0)
+  /** The bucket at the top of the screen, which is the slider's value. A list that got shorter may no longer have it. */
+  const [topBucket, setAt] = useState(0)
+  const at = Math.min(topBucket, scale.count - 1)
   /** What the tip is about: where the pointer is, or the bucket a key went to. */
   const [aim, setAim] = useState<{ number: number; x: number; by: 'mouse' | 'touch' | 'key' } | null>(null)
   const [dragging, setDragging] = useState(false)

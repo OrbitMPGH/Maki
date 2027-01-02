@@ -26,7 +26,6 @@ import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpoint
 import { EmptyState } from '../../components/ui/EmptyState'
 import { serverChapterLabel } from '../../format'
 import { useAuth } from '../../auth/AuthProvider'
-import { reduceMotion } from '../../lib/a11yPrefs'
 import { useConnectivity } from '../../lib/connectivity'
 import { useDocumentTitle } from '../../lib/documentTitle'
 import { DUR, pacedMs } from '../../lib/motion'
@@ -154,6 +153,7 @@ export default function ReaderPage() {
     isLoading,
     isError,
     isFetching,
+    isPaused,
     refetch,
   } = useReaderManifest(chapterId)
   const back = useReaderBack(manifest?.seriesId)
@@ -218,6 +218,8 @@ export default function ReaderPage() {
   const chromeHeld = toolbarHeld || stripHeld || railHeld
   const [fullscreen, setFullscreen] = useState(false)
   const [stripOpen, setStripOpen] = useState(false)
+  // --dur-base, its way out.
+  const stripMounted = useLinger(stripOpen, pacedMs(DUR.base))
   const [zoom, setZoom] = useState(1)
   const zoomFocus = useRef<{ x: number; y: number } | null>(null)
   const zoomAnimate = useRef(false)
@@ -226,9 +228,12 @@ export default function ReaderPage() {
   const [chaptersOpen, setChaptersOpen] = useState(false)
   const [tapZonesShown, setTapZonesShown] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
+  /** A note holds text that isn't saved yet. */
+  const [noteDraft, setNoteDraft] = useState(false)
+  const notesFor = useRef<ReaderManifest>(undefined)
   const [notesLoaded, setNotesLoaded] = useState(false)
   if (notesOpen && !notesLoaded) setNotesLoaded(true)
-  const endMounted = useLinger(atEnd, reduceMotion() ? 0 : pacedMs(DUR.fast))
+  const endMounted = useLinger(atEnd, pacedMs(DUR.fast))
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [autoScroll, setAutoScroll] = useState(false)
   const [autoScrollLevel, setAutoScrollLevel] = useAutoScrollLevel()
@@ -293,7 +298,8 @@ export default function ReaderPage() {
   const adopted = visit?.adopted === true
   const webtoon = useWebtoonGuess(urls, autoWanted && !adopted, manifest?.resumePage ?? 0, manifest?.pageSizes)
   const autoVertical = autoWanted && (adopted || webtoon === true)
-  const missedHeading = useMissedHeading(chapterId, adopted, rootRef)
+  // Gone back into, the heading on the screen is the one of the chapter after it.
+  const missedHeading = useMissedHeading(chapterId, adopted && peekFor !== chapterId, rootRef)
   const mode = autoVertical ? 'vertical' : prefs.mode
   // The page headers are still being read, so the layout is not known.
   const guessing = autoWanted && !adopted && webtoon === undefined
@@ -820,7 +826,7 @@ export default function ReaderPage() {
     )
   }, [pageParam, chapterId, setSearchParams, askedPageRef])
 
-  useNotesEscape(notesOpen && !shortcutsOpen, closeNotes)
+  useNotesEscape(notesOpen && !shortcutsOpen && !chaptersOpen, closeNotes)
 
   const notedPageSet = useMemo(() => new Set(manifest?.notedPages ?? []), [manifest?.notedPages])
 
@@ -1288,11 +1294,55 @@ export default function ReaderPage() {
       />
     )
   )
+  // Also drawn while another chapter opens when a note is being written, so its text stays.
+  const notes = (manifest: ReaderManifest, away: boolean) => (
+    <ReaderNotes
+      key="notes"
+      manifest={manifest}
+      away={away}
+      onDraft={setNoteDraft}
+      margin={
+        !phoneSheet && prefs.notesBeside
+          ? {
+              surface,
+              vertical: mode === 'vertical',
+              shownPages: spreads[spreadIndex] ?? [page],
+              page,
+              finished: manifest.completed || finished,
+              zoomed: zoom !== 1,
+              layoutKey: `${mode}:${fit}:${prefs.scale}:${seriesWidth}:${chapterWidth}:${spreadIndex}:${half}:${shownFrom}-${shownTo}:${zoom}`,
+              lift: !chrome ? 'none' : stripOpen ? 'strip' : 'bar',
+              onGoToPage: seekToPage,
+            }
+          : null
+      }
+      loaded={notesLoaded}
+      onLoadFailed={() => {
+        setNotesLoaded(false)
+        closeNotes()
+      }}
+      opened={notesOpen}
+      onClose={closeNotes}
+      phoneSheet={phoneSheet}
+      page={atEnd ? null : page}
+      threadId={notesThread?.chapterId === manifest.chapterId ? notesThread.rootId : null}
+      onGoToPage={(target) => {
+        setAtEnd(false)
+        seekToPage(target)
+        if (phoneSheet) setNotesOpen(false)
+      }}
+      beside={prefs.notesBeside}
+      onBeside={(notesBeside) => edit({ notesBeside })}
+    />
+  )
+  if (manifest) notesFor.current = manifest
+  const draftNotes = noteDraft && notesFor.current ? notes(notesFor.current, true) : null
   if (!isError && (isLoading || (manifest && (resumedFor !== manifest.chapterId || guessing)))) {
     return (
       <div className="reader-root">
         <ReaderStage key="stage" waiting held={held} />
         {opening && banner}
+        {draftNotes}
       </div>
     )
   }
@@ -1303,7 +1353,7 @@ export default function ReaderPage() {
     return (
       <div className="reader-root">
         <Center h="100dvh" className="reader-message">
-          {isOfflineUnavailable(error) ? (
+          {isPaused || isOfflineUnavailable(error) ? (
             <EmptyState
               art="offline"
               headingOrder={1}
@@ -1330,6 +1380,7 @@ export default function ReaderPage() {
             />
           )}
         </Center>
+        {draftNotes}
       </div>
     )
   }
@@ -1511,10 +1562,11 @@ export default function ReaderPage() {
         }}
       />
 
-      {stripOpen && (
+      {stripMounted && (
         <div
           className="reader-strip-wrap"
-          data-visible={chrome}
+          data-visible={chrome && stripOpen}
+          inert={!stripOpen || undefined}
           onMouseEnter={() => setStripHeld(true)}
           onMouseLeave={() => setStripHeld(false)}
           onFocus={(event) => {
@@ -1545,41 +1597,7 @@ export default function ReaderPage() {
 
       <ShortcutSheet opened={shortcutsOpen} rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
 
-      <ReaderNotes
-        manifest={manifest}
-        margin={
-          !phoneSheet && prefs.notesBeside && !atEnd
-            ? {
-                surface,
-                vertical: mode === 'vertical',
-                shownPages: spreads[spreadIndex] ?? [page],
-                page,
-                finished: manifest.completed || finished,
-                zoomed: zoom !== 1,
-                layoutKey: `${mode}:${fit}:${prefs.scale}:${seriesWidth}:${chapterWidth}:${spreadIndex}:${half}:${shownFrom}-${shownTo}:${zoom}`,
-                lift: !chrome ? 'none' : stripOpen ? 'strip' : 'bar',
-                onGoToPage: seekToPage,
-              }
-            : null
-        }
-        loaded={notesLoaded}
-        onLoadFailed={() => {
-          setNotesLoaded(false)
-          closeNotes()
-        }}
-        opened={notesOpen}
-        onClose={closeNotes}
-        phoneSheet={phoneSheet}
-        page={atEnd ? null : page}
-        threadId={notesThread?.chapterId === manifest.chapterId ? notesThread.rootId : null}
-        onGoToPage={(target) => {
-          setAtEnd(false)
-          seekToPage(target)
-          if (phoneSheet) setNotesOpen(false)
-        }}
-        beside={prefs.notesBeside}
-        onBeside={(notesBeside) => edit({ notesBeside })}
-      />
+      {notes(manifest, false)}
 
       {mode === 'vertical' && prefs.progressRail && !atEnd && (
         <ProgressRail

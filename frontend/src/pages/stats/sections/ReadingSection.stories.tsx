@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor } from 'storybook/test'
+import { useState } from 'react'
 import { http, HttpResponse } from 'msw'
 import '@mantine/charts/styles.css'
 import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
@@ -45,6 +46,27 @@ export const Default: Story = {
     await expect(canvas.getByRole('radio', { name: 'By time' })).toBeChecked()
     await userEvent.click(canvas.getByRole('radio', { name: 'By chapters' }))
     await waitFor(() => expect(canvas.getByRole('radio', { name: 'By chapters' })).toBeChecked())
+  },
+}
+
+/** "Show list" opens the feed on what was finished. The next window's feed starts with everything again. */
+export const ShowListIsForOneWindow: Story = {
+  render: function Windows(args) {
+    const [range, setRange] = useState(args.range)
+    return (
+      <>
+        <button onClick={() => setRange({ from: '2026-09-13', to: '2026-10-12' })}>Another window</button>
+        <ReadingSection {...args} range={range} />
+      </>
+    )
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const others = () => [...canvasElement.querySelectorAll('.stats-feed-row')].filter((row) => !row.textContent?.includes('Finished'))
+    await waitFor(() => expect(others()).not.toHaveLength(0))
+    await userEvent.click(await canvas.findByRole('button', { name: /Show list/ }))
+    await waitFor(() => expect(others()).toHaveLength(0))
+    await userEvent.click(canvas.getByRole('button', { name: 'Another window' }))
+    await waitFor(() => expect(others()).not.toHaveLength(0))
   },
 }
 

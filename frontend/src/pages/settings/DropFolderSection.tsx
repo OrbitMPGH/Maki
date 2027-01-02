@@ -124,21 +124,24 @@ export function DropFolderSection() {
               ref={pages.rowRef('folder')}
               icon={IconFolder}
               label={<Trans>Folder</Trans>}
-              value={current.path || t`Not set`}
+              disabled={!saved}
+              value={saved && (current.path || t`Not set`)}
               onOpen={() => pages.open('folder')}
             />
             <SettingRow
               ref={pages.rowRef('interval')}
               icon={IconClock}
               label={<Trans>Check every</Trans>}
-              value={<Plural value={minutes} one="# minute" other="# minutes" />}
+              disabled={!saved}
+              value={saved && <Plural value={minutes} one="# minute" other="# minutes" />}
               onOpen={() => pages.open('interval')}
             />
             <SettingRow
               ref={pages.rowRef('files')}
               icon={IconCopy}
               label={<Trans>Files</Trans>}
-              value={placements.find((p) => p.value === current.placement)?.label}
+              disabled={!saved}
+              value={saved && placements.find((p) => p.value === current.placement)?.label}
               onOpen={() => pages.open('files')}
             />
           </SettingsRows>

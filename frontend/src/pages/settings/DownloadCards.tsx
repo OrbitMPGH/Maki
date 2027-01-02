@@ -255,7 +255,8 @@ export function SourcePrioritySection() {
   const { t } = useLingui()
   const sourcesQuery = useSources(true, true)
   const { data: sources } = sourcesQuery
-  const { data: priority } = useSourcePriority()
+  // list-state: when it fails, the order of the source list stands in.
+  const { data: priority, isLoading: priorityLoading } = useSourcePriority()
   const pages = useDrillPages<SourcePage>('main', SOURCE_PARENTS)
   const volumesMark = useNewControlMark('volume-first', 'volume-substitution')
   const [managing, setManaging] = useState(false)
@@ -279,7 +280,8 @@ export function SourcePrioritySection() {
       return params
     }, { replace: true })
   }, [sourcesParam, setSearchParams])
-  const { data: settings } = useDownloadSettings()
+  // list-state: when it fails, the tiles show in the default order and the rows stay disabled.
+  const { data: settings, isLoading: settingsLoading } = useDownloadSettings()
   const { mutateAsync } = useSaveDownloadSettings({ atOnce: true })
   const sourceOrder = useRecordRow(settings, 'sourceOrder', 'manual', mutateAsync)
   const scoutOnMatch = useRecordRow(settings, 'scoutOnMatch', false, mutateAsync)
@@ -331,6 +333,7 @@ export function SourcePrioritySection() {
           <>
             <SourceTiles
               query={sourcesQuery}
+              waiting={priorityLoading || settingsLoading}
               enabled={enabled}
               ranked={sourceOrder.value === 'manual'}
               onOpen={manage}

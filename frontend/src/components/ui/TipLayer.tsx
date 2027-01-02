@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { tipTakesEscape } from './confirmEscape'
 import { TIP_KEY_ATTR, TIP_TARGET, labelOf, tipStore, type TipEntry, type TipSide } from './tipStore'
 
 /** Gap between the target and the bubble. */
@@ -313,11 +314,8 @@ export function TipLayer() {
       pressingControl = false
       if (e.key !== 'Escape') return
       cancelShow()
-      if (!current.current) return
-      // A tip on the focused control takes the Escape, so the modal or drawer it sits in stays.
-      // One under the pointer closes and lets it through, as Mantine's tips did.
-      if (current.current.by === 'focus') e.stopPropagation()
-      hide()
+      // One under the pointer closes and lets the Escape through, as Mantine's tips did.
+      if (current.current) hide()
     }
     // Pressing a control focuses it; its tip stays shut, or it would come straight back over
     // whatever the press opens. A tap on a badge or a disabled control shows its tip, and a second
@@ -390,6 +388,15 @@ export function TipLayer() {
     if (!release) return
     setActive(true)
 
+    // A tip on the focused control takes the Escape, so the modal or drawer it sits in stays. Asked ahead of
+    // those, which listen on the window.
+    const stopEscape = tipTakesEscape(() => {
+      if (current.current?.by !== 'focus') return false
+      cancelShow()
+      hide()
+      return true
+    })
+
     document.addEventListener('pointerover', onOver)
     document.addEventListener('pointerout', onOut)
     document.addEventListener('pointermove', onMove, { passive: true })
@@ -409,6 +416,7 @@ export function TipLayer() {
 
     return () => {
       release()
+      stopEscape()
       setActive(false)
       setOpen(false)
       cancelLeave()

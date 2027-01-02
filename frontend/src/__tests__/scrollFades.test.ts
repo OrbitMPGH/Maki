@@ -4,13 +4,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 describe('scrollFades (#26)', () => {
   let observed: Element[] = []
   let unobserved: Element[] = []
+  // The module is evaluated once for the whole file, so this is set once too.
   let triggerResize: ((entries: ResizeObserverEntry[]) => void) | null = null
 
   beforeEach(() => {
     vi.resetModules()
     observed = []
     unobserved = []
-    triggerResize = null
 
     class MockResizeObserver {
       constructor(cb: (entries: ResizeObserverEntry[]) => void) {
@@ -68,6 +68,38 @@ describe('scrollFades (#26)', () => {
     expect(unobserved).toContain(child)
   })
 
+  it('marks a strip again when a later item grows, and shows no start fade for an active first item', async () => {
+    const strip = document.createElement('div')
+    strip.className = 'series-tabs'
+    Object.assign(strip.style, { width: '300px', overflow: 'auto', gap: '0', padding: '0' })
+    const tabs = [0, 1, 2].map((i) => {
+      const tab = document.createElement('button')
+      Object.assign(tab.style, { flex: 'none', width: '90px', height: '20px', padding: '0' })
+      if (i === 0) tab.setAttribute('aria-selected', 'true')
+      strip.append(tab)
+      return tab
+    })
+    document.body.append(strip)
+    const { adopt } = await import('../lib/scrollFades')
+    adopt()
+    expect(strip.hasAttribute('data-fade-end')).toBe(false)
+    expect(observed).toContain(tabs[1])
+
+    tabs[1].style.width = '200px'
+    triggerResize?.([{ target: tabs[1] } as unknown as ResizeObserverEntry])
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    expect(strip.hasAttribute('data-fade-end')).toBe(true)
+
+    // The same row on first sight: its first tab is as far to the start as it goes.
+    const again = strip.cloneNode(true) as HTMLElement
+    again.querySelectorAll('.strip-arrow').forEach((arrow) => arrow.remove())
+    again.removeAttribute('data-fade-end')
+    strip.replaceWith(again)
+    adopt()
+    expect(again.hasAttribute('data-fade-end')).toBe(true)
+    expect(again.hasAttribute('data-fade-start')).toBe(false)
+  })
+
   describe('the arrows', () => {
     const settled = () => new Promise((r) => setTimeout(r, 100))
 
@@ -77,6 +109,7 @@ describe('scrollFades (#26)', () => {
       const el = document.createElement('div')
       el.className = 'chip-strip'
       el.dir = dir
+      el.style.setProperty('--mantine-spacing-lg', '20px')
       Object.assign(el.style, { width: '300px', gap: '10px', margin: '0', boxSizing: 'border-box' })
       for (let i = 0; i < 8; i++) {
         const chip = document.createElement('button')

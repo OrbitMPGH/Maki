@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SeriesMapFile } from '../api/health'
-import { addPicks, deleteCalls, mapPick, picksBySeries, planDelete, runDeletes, withoutPicks, type HealthPick } from './healthPicks'
+import { addPicks, deleteCalls, mapPick, pickedOf, picksBySeries, planDelete, runDeletes, settledBy, withoutPicks, type HealthPick } from './healthPicks'
 import { addShown, allShownPicked, dropGone, hiddenPicks, removeShown } from './selection'
 
 describe('selection', () => {
@@ -68,7 +68,8 @@ describe('Health picks', () => {
       [4, pick()] as [number, HealthPick],
     ])
     const plan = planDelete(selected)
-    expect([ids(plan.files), ids(plan.spares), plan.kept]).toEqual([[3, 4], [2], 1])
+    expect([ids(plan.files), ids(plan.spares), plan.kept]).toEqual([[3, 4], [2], [1]])
+    expect(plan.gone).toBe(1)
     expect([...picksBySeries(selected)]).toEqual([[7, 2], [8, 1]])
   })
 
@@ -77,7 +78,7 @@ describe('Health picks', () => {
       [1, pick({ fromDuplicates: true })],
       [2, pick({ fromDuplicates: true, spare: true })],
     ])
-    expect(planDelete(underDuplicates)).toMatchObject({ files: [], kept: 1 })
+    expect(planDelete(underDuplicates)).toMatchObject({ files: [], kept: [1] })
     expect(ids(planDelete(underDuplicates).spares)).toEqual([2])
 
     // The whole page under another filter, with a newer version of the same file on it.
@@ -112,6 +113,24 @@ describe('Health picks', () => {
     const picked = new Map([1, 2, 3].map((id): [number, HealthPick] => [id, pick()]))
     const meanwhile = addPicks(picked, [[4, pick()]])
     expect([...withoutPicks(meanwhile, [1, 3]).keys()]).toEqual([2, 4])
+  })
+
+  it('a delete is done with its own files and the copies it kept, not with the picks of another series', () => {
+    const ofB = new Map<number, HealthPick>([
+      [1, pick({ fromDuplicates: true })],
+      [2, pick({ fromDuplicates: true, spare: true })],
+      [3, pick()],
+    ])
+    const picked = addPicks(new Map([[9, pick({ seriesId: 1 })]]), ofB)
+    expect([...withoutPicks(picked, settledBy(planDelete(ofB), new Set([3]))).keys()]).toEqual([9, 3])
+  })
+
+  it('a series is picked by the files the filter lists, not by the number of its picks', () => {
+    const map = (...listed: number[]) => ({
+      files: [1, 2, 3, 4].map((id) => ({ id, listed: listed.includes(id) }) as SeriesMapFile),
+    })
+    const selected = new Map([1, 2, 3].map((id): [number, HealthPick] => [id, pick({ seriesId: 7 })]))
+    expect([map(1, 2, 3), map(3, 4), map(4)].map((m) => pickedOf(selected, m))).toEqual(['all', 'some', 'none'])
   })
 
   it('250 files give three calls', () => {

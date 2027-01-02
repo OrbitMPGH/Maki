@@ -761,6 +761,15 @@ function NoTrackers({ connections }: { connections: ScrobbleConnection[] }) {
   )
 }
 
+/** As tall as the bars with the two lines under them. */
+const SyncsSkeleton = () => (
+  <div className="syncs-panel" aria-hidden>
+    <Skeleton h={56} />
+    <div className="syncs-range">{'\u00a0'}</div>
+    <Text size="sm">{'\u00a0'}</Text>
+  </div>
+)
+
 /** When the next sync is, what the last ones sent, and the log behind a button. */
 function SyncsPanel({ status, query }: { status: ScrobbleStatus | undefined; query: ReturnType<typeof useScrobbleStanding> }) {
   const { t } = useLingui()
@@ -793,7 +802,7 @@ function SyncsPanel({ status, query }: { status: ScrobbleStatus | undefined; que
             <Plural value={interval} one="Every minute" other="Every # minutes" />
           </span>
         </div>
-        <SkeletonSwap loading={!standing && !query.isError} skeleton={<Skeleton h={48} aria-hidden />}>
+        <SkeletonSwap loading={!standing && !query.isError} skeleton={<SyncsSkeleton />}>
           {!standing ? (
             <ListError
               title={t`Couldn't load what was sent`}
@@ -1025,6 +1034,10 @@ export default function ScrobblePage() {
   const others = (data?.connections.filter((c) => !isOwnTracker(c)) ?? []).sort(
     (a, b) => Number(a.service === 'kavita') - Number(b.service === 'kavita'),
   )
+  const otherCount = data && String(others.length)
+  useEffect(() => {
+    if (otherCount !== undefined) writeStored('scrobble-others', otherCount)
+  }, [otherCount])
   const phone = usePhoneWidth()
   const standingOf = (service: string) => standing?.trackers.find((s) => s.service === service)
 
@@ -1062,12 +1075,7 @@ export default function ScrobblePage() {
     return (
       <SurfaceFrame pageStyle="operational">
         {header}
-        <EmptyState
-          title={t`Couldn't load scrobbling`}
-          description={errorText(error)}
-          actionLabel={isRefetching ? t`Retrying…` : t`Retry`}
-          onAction={() => void refetch()}
-        />
+        <ListError title={t`Couldn't load scrobbling`} error={error} onRetry={refetch} retrying={isRefetching} />
       </SurfaceFrame>
     )
   }
@@ -1139,13 +1147,32 @@ function TrackerList({ phone, children }: { phone: boolean; children: ReactNode 
 
 function TrackersSkeleton({ phone }: { phone: boolean }) {
   const count = 4
-  return phone ? (
-    <Skeleton h={count * 48} radius="lg" aria-hidden />
-  ) : (
-    <div className="tracker-cards" aria-hidden>
-      {Array.from({ length: count }, (_, i) => (
-        <Skeleton key={i} h={154} radius="lg" />
-      ))}
+  // As many as the last time: on a phone each has a line of its own.
+  const others = Number(readStored('scrobble-others', ['0', '1', '2', '3', '4', '5', '6'], '2'))
+  return (
+    <div aria-hidden>
+      {phone ? (
+        <Skeleton h={count * 49} radius="lg" />
+      ) : (
+        <div className="tracker-cards">
+          {Array.from({ length: count }, (_, i) => (
+            <Skeleton key={i} h={154} radius="lg" />
+          ))}
+        </div>
+      )}
+      {/* As tall as the line with its buttons (AlsoWorksWith). */}
+      {others > 0 && (
+        <div className="tracker-others">
+          <span className="tracker-others-lead">{'\u00a0'}</span>
+          {Array.from({ length: others }, (_, i) => (
+            <div key={i} className="tracker-other">
+              <Skeleton w={phone ? '100%' : 180}>
+                <Button size="xs" tabIndex={-1} />
+              </Skeleton>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

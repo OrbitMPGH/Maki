@@ -3,6 +3,7 @@ import { stopConnection } from './signalr'
 import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { api, ApiError, beginSession, currentSession, invalidateInitialize } from './client'
 import { noteSignedInUser, noteSignedOut } from '../lib/pageState'
+import { notifications } from '../lib/toast'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { postToWorker } from '../lib/pwa/serviceWorker'
 import { dropPushSubscription, repostPushSubscription } from './push'
@@ -119,6 +120,8 @@ export function dropAccountData(qc: QueryClient): void {
   // The live socket is account data too: it is in the old account's hub groups and would keep
   // delivering that account's inbox and admin events to whoever signs in next on this tab.
   stopConnection()
+  // An Undo still on screen would act as whoever signs in next.
+  notifications.clean()
   // The sign-in page reads SSO state from the bootstrap payload, which an admin may have changed
   // since this tab loaded it.
   invalidateInitialize()

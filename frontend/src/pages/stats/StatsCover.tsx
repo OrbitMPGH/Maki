@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Loader, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { coverSrcSet } from '../../lib/coverSrcSet'
@@ -31,6 +31,8 @@ export type StatsCoverProps = Target & {
   sizes?: string
   /** Said on hover and focus, for a cover whose foot doesn't name the series or where a press leads. */
   tip?: string
+  /** Pressed, and where it leads isn't known yet. */
+  waiting?: boolean
 }
 
 /**
@@ -49,6 +51,7 @@ export function StatsCover({
   corner,
   sizes = '160px',
   tip,
+  waiting,
   to,
   onClick,
   onPress,
@@ -101,12 +104,17 @@ export function StatsCover({
           {corner && <div className="cover-corner cover-corner-right">{corner}</div>}
         </div>
       )}
+      {waiting && (
+        <span className="stats-cover-wait">
+          <Loader size="sm" color="var(--on-art-ink)" />
+        </span>
+      )}
     </div>
   )
 
   if (to !== undefined) {
     return (
-      <Link to={to} className="cover-card" onClick={onClick} data-tip={tip}>
+      <Link to={to} className="cover-card" onClick={onClick} data-tip={tip} aria-busy={waiting || undefined}>
         {poster}
       </Link>
     )

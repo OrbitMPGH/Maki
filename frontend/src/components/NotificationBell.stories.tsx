@@ -84,6 +84,9 @@ export const NewThenEarlier: Story = {
     await expect(earlier.queryByText('Unread')).toBeNull()
     await expect(earlier.getByText('Backup taken')).toBeVisible()
     await expect(body.queryByRole('region', { name: 'Needs you' })).toBeNull()
+    await context.userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('region', { name: 'New' })).toBeNull())
+    await expect(context.canvas.getByRole('button', { name: /^Notifications/ })).toHaveFocus()
   },
 }
 
@@ -177,5 +180,7 @@ export const MarkAllRead: Story = {
     await userEvent.click(await body.findByRole('button', { name: 'Mark all read' }))
     // Zero unread removes both the link and the badge.
     await waitFor(() => expect(body.queryByRole('button', { name: 'Mark all read' })).toBeNull())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Notifications' })).toBeNull())
   },
 }

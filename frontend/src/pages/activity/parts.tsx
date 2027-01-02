@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { QueueItemDto } from '../../api/types'
-import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError } from '../../components/ui/ListState'
 
 /** Chapter chips, one cluster per run of chapters from the same volume. */
 export function ChapterClusters({ items, chip }: { items: QueueItemDto[]; chip: (item: QueueItemDto) => ReactNode }) {
@@ -24,12 +24,6 @@ export function ChapterClusters({ items, chip }: { items: QueueItemDto[]; chip: 
 export function LoadFailed({ query }: { query: { error: unknown; isRefetching: boolean; refetch: () => unknown } }) {
   const { t } = useLingui()
   return (
-    <EmptyState
-      compact
-      title={t`Couldn't load this section`}
-      description={query.error instanceof Error ? query.error.message : String(query.error)}
-      actionLabel={query.isRefetching ? t`Retrying…` : t`Retry`}
-      onAction={() => void query.refetch()}
-    />
+    <ListError title={t`Couldn't load this section`} error={query.error} onRetry={query.refetch} retrying={query.isRefetching} />
   )
 }

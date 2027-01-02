@@ -18,6 +18,7 @@ import {
   type Icon,
 } from '../../lib/icons'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ListState, type ListQuery } from '../../components/ui/ListState'
 import { Panel } from '../../components/ui/Panel'
 import { TableSkeleton } from '../../components/ui/TableSkeleton'
 import { formatDateTime, formatTime, formatWeekdayDate } from '../../format'
@@ -27,30 +28,30 @@ import { ListPager } from './parts'
 
 /** What changed, newest first. */
 export function HistoryTab({ history, page, setPage }: {
-  history: {
-    data: { items: HistoryEntry[]; total: number } | undefined
-    isLoading: boolean
-    isPlaceholderData: boolean
-  }
+  history: ListQuery & { data: { items: HistoryEntry[]; total: number } | undefined; isPlaceholderData: boolean }
   page: number
   setPage: (page: number) => void
 }) {
   const { t } = useLingui()
   return (
     <Stack>
-      {history.isLoading && <TableSkeleton columns={2} />}
-      {!!history.data?.items.length && (
-        <div
-          className="filter-results"
-          data-stale={history.isPlaceholderData || undefined}
-          aria-busy={history.isPlaceholderData || undefined}
-        >
-          <HistoryTimeline entries={history.data.items} />
-        </div>
-      )}
-      {history.data?.items.length === 0 && (
-        <EmptyState compact framed mood="asleep" title={t`Nothing in the history yet`} />
-      )}
+      <ListState
+        query={history}
+        count={history.data?.items.length}
+        skeleton={<TableSkeleton columns={2} />}
+        errorTitle={t`Couldn't load the history`}
+        empty={<EmptyState compact framed mood="asleep" title={t`Nothing in the history yet`} />}
+      >
+        {history.data && (
+          <div
+            className="filter-results"
+            data-stale={history.isPlaceholderData || undefined}
+            aria-busy={history.isPlaceholderData || undefined}
+          >
+            <HistoryTimeline entries={history.data.items} />
+          </div>
+        )}
+      </ListState>
       <ListPager page={page} onChange={setPage} total={history.data?.total} />
     </Stack>
   )

@@ -1,7 +1,7 @@
 import '../styles/header-panels.css'
-import { ActionIcon, Badge, Button, Box, Collapse, Group, Popover, ScrollArea, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Box, Collapse, FocusTrap, Group, Popover, ScrollArea, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { useEffect, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   IconAffiliate,
   IconGraphicsCard,
@@ -65,22 +65,30 @@ import { Tooltip } from './ui/Tooltip'
 /** How many messages already read stand under the new ones. The page has the rest. */
 const EARLIER = 5
 
+const WAITING_ROW = { height: 48, gap: 16 }
+/** What the rows that wait take up, with the space under them. */
+const waitingHeight = (rows: number) => rows * (WAITING_ROW.height + WAITING_ROW.gap) - WAITING_ROW.gap + 12
+
 /**
  * Bell over the in-app notification inbox: every unread message, then the last few read ones. The badge counts
  * exactly the messages above "Earlier", those inside a fold too, so nothing else goes in there: what is stuck
  * has the top bar and Health.
  * <p>
  * The badge count is its own query so it is live before anything opens the dropdown; everything else is
- * only fetched once the popover is opened, which keeps a page load to one small count request.
+ * only fetched once the popover is opened or a pointer or the focus comes to the bell, which keeps a page load
+ * to one small count request.
  */
 export function NotificationBell({ position = 'bottom-end' }: { position?: 'bottom-end' | 'top-start' }) {
   const { t } = useLingui()
-  const [opened, { toggle, close }] = useDisclosure(false)
+  const [opened, { open, close, toggle }] = useDisclosure(false)
   // The page has no sidebar item, so the bell is what marks it as the current place.
   const onPage = useLocation().pathname.startsWith('/notifications')
   const { data: unread } = useInboxUnread()
   const markAll = useMarkAllInboxRead()
   const count = unread?.count ?? 0
+  const [near, setNear] = useState(false)
+  useInbox({ unreadOnly: true }, near)
+  useInbox(undefined, near)
 
   return (
     <Popover
@@ -91,8 +99,11 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
       // The bell lives in the fixed sidebar and header. An absolute dropdown rode the page's scroll
       // and was pulled back a frame later, so it jittered behind the bell.
       floatingStrategy="fixed"
+      // Escape is only heard from inside the panel.
+      trapFocus
+      returnFocus
       opened={opened}
-      onChange={toggle}
+      onChange={(next) => (next ? open() : close())}
     >
       <Popover.Target>
         <Tooltip
@@ -111,6 +122,10 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
                   : t`Notifications`
               }
               onClick={toggle}
+              onPointerEnter={() => setNear(true)}
+              onPointerLeave={() => setNear(false)}
+              onFocus={() => setNear(true)}
+              onBlur={() => setNear(false)}
             >
               <IconBell size={19} />
             </ActionIcon>
@@ -119,6 +134,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
       </Popover.Target>
 
       <Popover.Dropdown p={0} className="header-panel" aria-labelledby={undefined} aria-label={t`Notifications`}>
+        <FocusTrap.InitialFocus />
         <div className="header-panel-head">
           <span className="header-panel-title">
             <Trans>Notifications</Trans>
@@ -129,12 +145,20 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
             )}
           </span>
           {count > 0 && (
-            <Button variant="subtle" size="compact-sm" onClick={() => markAll.mutate()}>
+            <Button
+              variant="subtle"
+              size="compact-sm"
+              onClick={(e) => {
+                // The button goes, and Escape closes the panel only with the focus in it.
+                e.currentTarget.closest<HTMLElement>('.header-panel')?.focus()
+                markAll.mutate()
+              }}
+            >
               <Trans>Mark all read</Trans>
             </Button>
           )}
         </div>
-        <BellPanel onClose={close} />
+        <BellPanel count={count} onClose={close} />
         <div className="header-panel-foot">
           <Button component={Link} to="/notifications" variant="subtle" size="xs" fullWidth onClick={close}>
             <Trans>Show all</Trans>
@@ -145,7 +169,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   )
 }
 
-function BellPanel({ onClose }: { onClose: () => void }) {
+function BellPanel({ count, onClose }: { count: number; onClose: () => void }) {
   const { t } = useLingui()
   // Asked for apart: a run of read messages must not push an older unread one out of the list.
   const unread = useInbox({ unreadOnly: true })
@@ -164,6 +188,9 @@ function BellPanel({ onClose }: { onClose: () => void }) {
   }, [wantsOlder, fetchOlder])
   const failed = [unread, latest].find((query) => listState(query) === 'error')
   const phases = [listState(unread), listState(latest)]
+  // Opened on the rows that wait: what comes may need more room, and never leaves the panel smaller.
+  const [waiting] = useState(() => (phases.includes('pending') ? Math.min(count || 4, 4) : 0))
+  const least = waiting ? waitingHeight(waiting) : undefined
 
   const open = (item: InboxItem, elsewhere: boolean) => {
     if (!item.read) markRead.mutate(item.id)
@@ -181,7 +208,7 @@ function BellPanel({ onClose }: { onClose: () => void }) {
         <VisuallyHidden>
           <Trans>Loading…</Trans>
         </VisuallyHidden>
-        <SkeletonRows rows={4} height={48} gap={16} />
+        <SkeletonRows rows={waiting || 4} {...WAITING_ROW} />
       </Box>
     )
   }
@@ -206,7 +233,7 @@ function BellPanel({ onClose }: { onClose: () => void }) {
   }
   if (fresh.length === 0 && earlier.length === 0) {
     return (
-      <Box px="sm">
+      <Box px="sm" mih={least} style={least ? { display: 'grid', alignContent: 'center' } : undefined}>
         <EmptyState compact mood="pleased" title={t`No notifications yet`} />
       </Box>
     )
@@ -242,7 +269,7 @@ function BellPanel({ onClose }: { onClose: () => void }) {
     })
 
   return (
-    <ScrollArea.Autosize mah="min(560px, calc(100dvh - 200px))" type="auto">
+    <ScrollArea.Autosize mih={least} mah="min(560px, calc(100dvh - 200px))" type="auto">
       {fresh.length > 0 && <section aria-label={t`New`}>{rows(fresh)}</section>}
       {unread.hasNextPage && (
         <Box px="sm" py={6}>

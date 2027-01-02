@@ -29,15 +29,23 @@
 .work-columns-pane:empty {
   display: none;
 }
-.work-columns[data-beside]:has(> .work-columns-side:not(:empty), > .work-columns-pane:not(:empty)) {
+.work-columns[data-beside]:has(> .work-columns-side:not(:empty), > .work-columns-pane > .detail-pane:not([inert])) {
   grid-template-columns: minmax(0, 1fr) 24rem;
 }
 .work-columns[data-beside] > :is(.work-columns-main, .work-columns-side, .work-columns-pane) {
   grid-row: 1;
 }
 /* The pane stands in place of what is there, which stays as it was for when the pane closes. */
-.work-columns[data-beside]:has(> .work-columns-pane:not(:empty)) > .work-columns-side {
+.work-columns[data-beside]:has(> .work-columns-pane > .detail-pane:not([inert])) > .work-columns-side {
   display: none;
+}
+/* One that fades away gives its column back at once, and stands over what comes there. */
+.work-columns[data-beside] > .work-columns-pane:has(> .detail-pane[inert]) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 2;
+  width: 24rem;
 }
 
 /* The first heading starts level with the main column, and the rest one step closer in 24rem. */

@@ -1,9 +1,10 @@
-import { Suspense, useMemo } from 'react'
+import { useMemo } from 'react'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Skeleton, Stack, Text } from '@mantine/core'
 import { BinNote } from '../../components/BinNote'
 import { EditChaptersModal } from '../../components/EditChaptersModal'
+import { LazyWindow } from '../../components/LazyOverlay'
 import { PermanentDeleteFallback } from '../../components/PermanentDeleteFallback'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { hiddenPicksItem } from '../../components/ui/hiddenPicks'
@@ -171,8 +172,8 @@ export function ChapterWindows({
         )}
       </ConfirmDialog>
 
-      {windows.isOpen('relink') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('relink') && (
           <LazyRelinkFilesModal
               seriesId={seriesId}
               opened
@@ -186,8 +187,8 @@ export function ChapterWindows({
                     : undefined
               }
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       <EditChaptersModal
           chapters={editChapters}
@@ -199,8 +200,8 @@ export function ChapterWindows({
           }}
       />
 
-      {linkChapterIds !== null && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {linkChapterIds !== null && (
           <LazyLinkChaptersModal
             seriesId={seriesId}
             chapterIds={linkChapterIds}
@@ -210,8 +211,8 @@ export function ChapterWindows({
               if (wasOnPicks(linkChapterIds)) exitSelectMode()
             }}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
     </>
   )
 }

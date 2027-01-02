@@ -1,6 +1,8 @@
-import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { t as now } from '@lingui/core/macro'
+import { forgetFailedLoads } from '../lib/retryableLazy'
 import { notifications } from '../lib/toast'
+import { openWindows, WindowGate } from './ui/windowGate'
 
 /** Renders nothing once a child throws (a chunk that failed to load), instead of unmounting the app. */
 export class LazyBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
@@ -45,12 +47,19 @@ export function LazyOverlay({
   const [committed, setCommitted] = useState(false)
   const [failed, setFailed] = useState(false)
   const [exited, setExited] = useState(false)
+  const exit = useRef(0)
   const handleExited = useCallback(() => {
-    window.setTimeout(() => setExited(true), FOCUS_RETURN_MS)
+    window.clearTimeout(exit.current)
+    exit.current = window.setTimeout(() => setExited(true), FOCUS_RETURN_MS)
   }, [])
+  // Opened again before it was unmounted.
+  useEffect(() => {
+    if (open) window.clearTimeout(exit.current)
+  }, [open])
   if (!open && failed) setFailed(false)
   if (open && exited) setExited(false)
-  if (!open && exited && wanted) {
+  // Called off while its code still loaded: it never opened, so nothing would tell that it has closed.
+  if (!open && wanted && (exited || !committed)) {
     setWanted(false)
     setCommitted(false)
   }
@@ -75,6 +84,94 @@ export function LazyOverlay({
       </Suspense>
     </LazyBoundary>
   )
+}
+
+/**
+ * For a window drawn only while it is wanted: `<LazyWindow>{wanted && <LazyRename opened onClose={close} />}</LazyWindow>`.
+ * It opens and closes with its movement, and goes on showing what it did when it was last wanted. Escape also
+ * calls it off before it shows, while its code is still loading, and leaves the window under it alone.
+ */
+export function LazyWindow({
+  children,
+  onClose,
+}: {
+  children: ReactElement<{ onClose?: () => void }> | false | null | undefined
+  /** For a window that calls its own something else. */
+  onClose?: () => void
+}) {
+  const open = Boolean(children)
+  const last = useRef(children)
+  if (children) last.current = children
+  const [up, setUp] = useState(false)
+  const latest = useRef({ onClose })
+  latest.current.onClose = onClose ?? (last.current ? last.current.props.onClose : undefined)
+
+  useEffect(() => {
+    if (!open || up) return
+    const entry = {}
+    openWindows.push(entry)
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || openWindows[openWindows.length - 1] !== entry) return
+      event.preventDefault()
+      latest.current.onClose?.()
+    }
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, { capture: true })
+      openWindows.splice(openWindows.indexOf(entry), 1)
+    }
+  }, [open, up])
+
+  return (
+    <LazyOverlay
+      open={open}
+      onFailed={() => {
+        forgetFailedLoads()
+        latest.current.onClose?.()
+      }}
+    >
+      {(committed, onExited) => (
+        <Gated open={committed && open} onUp={setUp} onExited={onExited}>
+          {last.current}
+        </Gated>
+      )}
+    </LazyOverlay>
+  )
+}
+
+function Gated({
+  open,
+  onUp,
+  onExited,
+  children,
+}: {
+  open: boolean
+  onUp: (up: boolean) => void
+  onExited: () => void
+  children: ReactNode
+}) {
+  const shown = useRef(false)
+  const gate = useMemo(
+    () => ({
+      open,
+      onShown: () => {
+        shown.current = true
+        onUp(true)
+      },
+      onExited,
+    }),
+    [open, onUp, onExited],
+  )
+  useEffect(() => {
+    if (!open) return
+    return () => {
+      // A window that never showed has no way out to tell of.
+      if (!shown.current) onExited()
+      shown.current = false
+      onUp(false)
+    }
+  }, [open, onUp, onExited])
+  return <WindowGate value={gate}>{children}</WindowGate>
 }
 
 function Committed({ onCommit }: { onCommit: (committed: boolean) => void }) {

@@ -5,13 +5,14 @@ import {
   useDeferredValue,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentPropsWithRef,
   type ReactNode,
   type Ref,
 } from 'react'
-import { useTabsContext } from '@mantine/core'
+import { MantineThemeProvider, useProps, useTabsContext, type MantineThemeOverride, type PortalProps } from '@mantine/core'
 import { useMergedRef } from '@mantine/hooks'
 import { UNSAFE_LocationContext as LocationContext } from 'react-router-dom'
 import { reduceMotion } from '../../lib/a11yPrefs'
@@ -176,6 +177,7 @@ export function TabStage({
     const [body, ...others] = [...el.children] as HTMLElement[]
     const released = stage.old[0]?.turn === turn ? others[0] : undefined
     clear(body)
+    let gone = false
 
     if (!first) {
       // The page scrolls as it would with the old body gone already, and what is still seen of that one stays put.
@@ -183,16 +185,31 @@ export function TabStage({
       el.toggleAttribute('data-alone', true)
       latest.current.onShown?.(stage.value)
       say(el, stage.value)
-      const shift = released ? top - released.getBoundingClientRect().top : 0
-      el.toggleAttribute('data-alone', false)
-      if (released && Math.abs(shift) > 0.5) {
+      let shift = 0
+      const holdStill = () => {
+        const off = released ? top - released.getBoundingClientRect().top : 0
+        if (!released || Math.abs(off) <= 0.5) return
+        shift += off
         released.style.transform = `translateY(${shift}px)`
         // Not over the header that came back into sight.
-        if (shift < 0) released.style.clipPath = `inset(${-shift}px -100vmax -100vmax)`
+        released.style.clipPath = shift < 0 ? `inset(${-shift}px -100vmax -100vmax)` : ''
       }
+      holdStill()
+      el.toggleAttribute('data-alone', false)
+      // The new body can go on to its place for a few frames more (the chapter list does). Asked for in a
+      // microtask, so each frame runs after the one that scrolls.
+      const follow = () => {
+        if (gone || played.current !== turn || !released?.isConnected) return
+        holdStill()
+        requestAnimationFrame(follow)
+      }
+      if (released) queueMicrotask(() => requestAnimationFrame(follow))
     }
 
-    const done = () => setStage((now) => putAway(now, now.old.filter((old) => old.turn === turn), keep))
+    const done = () => {
+      gone = true
+      setStage((now) => putAway(now, now.old.filter((old) => old.turn === turn), keep))
+    }
     if (!canFade(body)) {
       done()
       return
@@ -255,7 +272,13 @@ export function TabStage({
                   </div>
                 }
               >
-                {keep ? <Activity mode={hidden ? 'hidden' : 'visible'}>{node}</Activity> : node}
+                {keep ? (
+                  <WindowHost hidden={hidden}>
+                    <Activity mode={hidden ? 'hidden' : 'visible'}>{node}</Activity>
+                  </WindowHost>
+                ) : (
+                  node
+                )}
               </Suspense>
             </SectionErrorBoundary>
           </HeldLocation>
@@ -274,6 +297,29 @@ export function TabStage({
       ]}
     </div>
   )
+}
+
+/**
+ * Where the windows of a kept body are drawn, hidden with it, as KeptPages does for a page: Activity doesn't reach
+ * into a portal, and a window on its way out as the body is put away would stay over the next one for good.
+ */
+function WindowHost({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const { target: outer } = useProps('Portal', null, {} as PortalProps)
+  const [host] = useState(() => document.createElement('div'))
+  useLayoutEffect(() => {
+    // Last, so a window opened from a body that is in a window itself lies over that one.
+    const parent = outer instanceof HTMLElement ? outer : document.body
+    parent.append(host)
+    return () => host.remove()
+  }, [host, outer])
+  useLayoutEffect(() => {
+    host.style.display = hidden ? 'none' : ''
+  }, [host, hidden])
+  const theme = useMemo<MantineThemeOverride>(
+    () => ({ components: { Portal: { defaultProps: (): Partial<PortalProps> => ({ target: host }) } } }),
+    [host],
+  )
+  return <MantineThemeProvider theme={theme}>{children}</MantineThemeProvider>
 }
 
 function say(stage: HTMLElement, value: string) {

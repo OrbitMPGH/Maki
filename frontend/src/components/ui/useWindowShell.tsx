@@ -3,12 +3,11 @@ import type { ModalProps } from '@mantine/core'
 import { useKeyboardInset } from '../../lib/keyboardInset'
 import { useModalHistory } from '../../lib/useModalHistory'
 import { forgetTyping, isTextField, trackTyping, wouldLose, type CloseReason } from './closeGuard'
-import { openConfirm } from './confirmEscape'
+import { escapePanel, openConfirm, openPanel } from './confirmEscape'
 import { DiscardQuestion } from './DiscardQuestion'
 import { attachSheetDrag, resetSheet } from './sheetDrag'
-
-/** Open windows, the last one opened last. Escape goes to that one alone. */
-const openWindows: object[] = []
+import { holdsWork } from './unsavedWindows'
+import { openWindows } from './windowGate'
 
 const contentOf = (root: HTMLElement | null) =>
   root?.querySelector<HTMLElement>('.mantine-Modal-content, .mantine-Drawer-content') ?? null
@@ -134,16 +133,44 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
       if (event.key !== 'Escape' || event.isComposing || openWindows[openWindows.length - 1] !== entry) return
       if (!latest.current.closeOnEscape && !confirm) return
       if (event.target instanceof Element && event.target.getAttribute('data-mantine-stop-propagation') === 'true') return
-      request('escape')
+      // A panel with the focus in it closes itself.
+      if (event.target instanceof Node && openPanel(root.current)?.contains(event.target)) return
+      if (escape()) event.stopImmediatePropagation()
+    }
+    /** Closes a panel open over the window first. Answers whether there was one. */
+    const escape = () => {
+      const panel = openPanel(root.current)
+      if (panel) escapePanel(panel)
+      else request('escape')
+      return panel !== null
     }
     window.addEventListener('keydown', onKeyDown, { capture: true })
-    const stopConfirm = confirm ? openConfirm(() => request('escape')) : undefined
+    const stopConfirm = confirm ? openConfirm(escape) : undefined
     return () => {
       window.removeEventListener('keydown', onKeyDown, { capture: true })
       stopConfirm?.()
       openWindows.splice(openWindows.indexOf(entry), 1)
     }
   }, [opened, confirm, request])
+
+  // A change of page from the search over this window would take it along.
+  const goOn = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!opened) return
+    return holdsWork({
+      atRisk: () => {
+        const now = latest.current
+        // A kept page keeps its windows with it.
+        if (!now.opened || root.current?.closest('[data-kept-portal]')) return false
+        return wouldLose(root.current, now.dirty ?? (unsaved.current > 0 || undefined))
+      },
+      ask: (go) => {
+        goOn.current = go
+        asking.current = true
+        setQuestion(wouldLose(root.current, undefined) ? 'typed' : 'changed')
+      },
+    })
+  }, [opened])
 
   const renew = useRef(() => {})
   renew.current = useModalHistory(opened && remembers && (onPhone || work), () => {
@@ -176,6 +203,7 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
   }, [lookForWork])
 
   const keep = () => {
+    goOn.current = null
     setQuestion(null)
     // After the question has let go of the focus, and before Mantine would give it to the X.
     window.setTimeout(() => {
@@ -191,6 +219,9 @@ export function useWindowShell({ opened, dirty, confirm = false, zIndex, onPhone
       onDiscard={() => {
         setQuestion(null)
         latest.current.onClose()
+        const go = goOn.current
+        goOn.current = null
+        go?.()
       }}
     />
   )

@@ -1,3 +1,4 @@
+import { Activity, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
@@ -130,6 +131,30 @@ export const PanelFailed: Story = {
   play: async (args) => {
     const panel = await openPanel(args, /^Catch up/)
     await expect(await panel.findByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
+/** Home is kept behind the page Start leads to. */
+export const ClosedOnTheWayBack: Story = {
+  render: function Kept(args) {
+    const [away, setAway] = useState(false)
+    return (
+      <>
+        <button type="button" data-testid="leave" onClick={() => setAway(!away)} />
+        <Activity mode={away ? 'hidden' : 'visible'}>
+          <CatchUp {...args} />
+        </Activity>
+      </>
+    )
+  },
+  play: async (args) => {
+    const body = within(args.canvasElement.ownerDocument.body)
+    await openPanel(args, /^Catch up/)
+    args.canvas.getByTestId('leave').click()
+    await waitFor(() => expect(args.canvas.queryByRole('button', { name: /^Catch up/ })).toBeNull())
+    args.canvas.getByTestId('leave').click()
+    await expect(await args.canvas.findByRole('button', { name: /^Catch up/ })).toHaveAttribute('aria-expanded', 'false')
+    await expect(body.queryByRole('dialog')).toBeNull()
   },
 }
 

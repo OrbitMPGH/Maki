@@ -4,12 +4,6 @@
    wanted; nothing here adds a colour meaning. The cover art behind both surfaces stays as it is
    whatever is open. Motion is opacity and height; page tiles and cells may lift, covers never do. */
 
-/* One focus ring for every control in them. */
-:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg, .lpe-btn, .lpe-nav, .lpe-page-open, .lpe-win, .lpe-track):focus-visible {
-  outline: 2px solid var(--brand-fg);
-  outline-offset: 2px;
-}
-
 /* The small neutral chip: Map/Bars in the Progress card, Hide and Close on the panels. */
 .m-chip {
   all: unset;
@@ -1644,3 +1638,8 @@ button.run-c {
   transition: none;
 }
 
+/* One focus ring for every control in them. After their own rules: `all: unset` takes an outline away as well. */
+:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg, .lpe-btn, .lpe-nav, .lpe-page-open, .lpe-win, .lpe-track):focus-visible {
+  outline: 2px solid var(--brand-fg);
+  outline-offset: 2px;
+}

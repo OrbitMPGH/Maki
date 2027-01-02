@@ -1,13 +1,17 @@
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, neverResolve } from '../../../.storybook/mocks/api'
 import {
   archivePreview,
   archivedSeriesDto,
   hintedSeriesDto,
+  seriesFor,
   seriesMsw,
 } from '../../../.storybook/mocks/series'
+import { SERIES_LIST_KEY } from '../../api/hooks'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
@@ -27,6 +31,27 @@ export const Ongoing: Story = {
     await expect(await canvas.findByText('Synopsis')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('tab', { name: /details/i })).toHaveAttribute('aria-selected', 'true'))
     await expect(await canvas.findByRole('heading', { name: 'Sources' })).toBeVisible()
+  },
+}
+
+/** Opened from the library, whose row has the title and the cover but not where the reader is. */
+export const WaitsForMoreThanTheLibraryRow: Story = {
+  parameters: { msw: seriesMsw(http.get(api('/series/:id'), () => neverResolve())) },
+  decorators: [
+    (Story) => {
+      const client = useQueryClient()
+      useState(() => client.setQueryData(SERIES_LIST_KEY, [seriesFor(1)]))
+      return <Story />
+    },
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('.series-hero')).not.toBeNull())
+    await new Promise((done) => setTimeout(done, 300))
+    const actions = canvasElement.querySelector('.series-hero-actions')!
+    await expect(actions.querySelectorAll('.mantine-Skeleton-root')).toHaveLength(2)
+    await expect(actions.querySelectorAll('a, button')).toHaveLength(0)
+    // What the row does know is there at once.
+    await expect(canvas.getByRole('tab', { name: /Details/ })).toBeVisible()
   },
 }
 

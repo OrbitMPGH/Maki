@@ -118,6 +118,26 @@ export const ReaderAsksAgain: Story = {
   },
 }
 
+export const ReaderAsksAgainAfterCancelling: Story = {
+  parameters: { auth: 'reader', msw: [followed] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const open = async () => {
+      await userEvent.click(await canvas.findByRole('button', { name: 'Ask for Paper Crane Cartel again' }))
+      return within(await body.findByRole('dialog', { name: 'Ask for Paper Crane Cartel again' }))
+    }
+    const first = await open()
+    const before = (first.getByRole('textbox', { name: 'From' }) as HTMLInputElement).value
+    await userEvent.type(first.getByRole('textbox', { name: 'From' }), '7')
+    await userEvent.type(first.getByRole('textbox', { name: 'Note (optional)' }), 'Never mind')
+    await userEvent.click(first.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+    const again = await open()
+    await expect(again.getByRole('textbox', { name: 'From' })).toHaveValue(before)
+    await expect(again.getByRole('textbox', { name: 'Note (optional)' })).toHaveValue('')
+  },
+}
+
 export const ReaderNoRequests: Story = {
   parameters: { auth: 'reader', msw: [noRequests] },
   play: async ({ canvas }) => {

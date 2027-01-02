@@ -4,9 +4,9 @@ import { usePhoneSheet } from '../../lib/phoneSheets'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { sheetTransition } from '../../theme'
 import { UnsavedContext } from './closeGuard'
-import { useAfterMenu } from './menuSheet'
 import { SheetFrame } from './Modal'
 import { useWindowShell } from './useWindowShell'
+import { useWindowGate, WindowGate } from './windowGate'
 
 export interface DrawerProps extends Omit<MantineDrawerProps, 'ref'> {
   /** Typed work the drawer knows about. Without it the text fields tell. */
@@ -21,13 +21,14 @@ export function Drawer({
   phone = 'sheet',
   opened,
   onClose,
+  onExitTransitionEnd,
   closeOnEscape = true,
   closeOnClickOutside = true,
   children,
   ...props
 }: DrawerProps) {
   const onPhone = usePhoneWidth()
-  const shown = useAfterMenu(opened)
+  const { shown, onExited } = useWindowGate(opened)
   usePhoneSheet(onPhone && shown)
   const { attach, request, report, dialog } = useWindowShell({
     opened: shown,
@@ -41,7 +42,8 @@ export function Drawer({
     remembers: true,
   })
   return (
-    <>
+    // What is opened from inside answers for itself.
+    <WindowGate value={null}>
       <MantineDrawer
         scrollAreaComponent={SheetFrame}
         {...props}
@@ -51,12 +53,16 @@ export function Drawer({
         data-phone={onPhone ? phone : undefined}
         opened={shown}
         onClose={() => request('button')}
+        onExitTransitionEnd={() => {
+          onExitTransitionEnd?.()
+          onExited?.()
+        }}
         closeOnEscape={false}
         closeOnClickOutside={closeOnClickOutside}
       >
         <UnsavedContext.Provider value={report}>{children}</UnsavedContext.Provider>
       </MantineDrawer>
       {dialog}
-    </>
+    </WindowGate>
   )
 }

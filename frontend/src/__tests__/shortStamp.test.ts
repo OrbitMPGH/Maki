@@ -1,10 +1,26 @@
-import { describe, expect, it } from 'vitest'
-import { shortStamp } from '../components/ui/time'
+import { i18n } from '@lingui/core'
+import { afterEach, describe, expect, it } from 'vitest'
+import { relativeTime, shortStamp } from '../components/ui/time'
 
 const older = () => 'a date'
 // Local time, so the calendar-day boundaries hold in any time zone.
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime()
 const iso = (ms: number) => new Date(ms).toISOString()
+
+describe('the narrow form in other languages', () => {
+  afterEach(() => i18n.loadAndActivate({ locale: 'en', messages: {} }))
+
+  it.each([
+    ['en', '2m ago', 'in 13m'],
+    ['fr', 'il y a 2 min', 'dans 13 min'],
+    ['ru', '2 мин. назад', 'через 13 мин.'],
+  ])('%s says it in words, never with a sign', (locale, past, future) => {
+    i18n.loadAndActivate({ locale, messages: {} })
+    const now = at(9, 12)
+    const said = [-2, 13].map((minutes) => relativeTime(iso(now + minutes * 60_000), 'narrow', now).replace(/\s/g, ' '))
+    expect(said).toEqual([past, future])
+  })
+})
 
 describe('shortStamp', () => {
   it('says yesterday for any hour of the previous date', () => {

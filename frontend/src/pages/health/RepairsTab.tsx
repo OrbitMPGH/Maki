@@ -3,16 +3,18 @@ import { useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useHealthAction, useHealthData, type HealthOperation, type OperationGroup as OperationGroupData } from '../../api/health'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ListState, type ListQuery } from '../../components/ui/ListState'
 import { Panel } from '../../components/ui/Panel'
 import { MonoValue } from '../../components/ui/MonoValue'
 import { SeriesLine } from '../../components/ui/SeriesLine'
+import { TableSkeleton } from '../../components/ui/TableSkeleton'
 import { TimeAgo } from '../../components/ui/TimeAgo'
 import { FINISHED_STATES } from './shared'
 import { ListPager, Status } from './parts'
 
 /** Replacements and deletions, and how they ended. */
 export function RepairsTab({ operations, page, setPage, onReview }: {
-  operations: { data: { items: OperationGroupData[]; total: number } | undefined; isPlaceholderData: boolean }
+  operations: ListQuery & { data: { items: OperationGroupData[]; total: number } | undefined; isPlaceholderData: boolean }
   page: number
   setPage: (page: number) => void
   onReview: (id: number) => void
@@ -24,18 +26,25 @@ export function RepairsTab({ operations, page, setPage, onReview }: {
       data-stale={operations.isPlaceholderData || undefined}
       aria-busy={operations.isPlaceholderData || undefined}
     >
-      {operations.data?.items.map((group) => (
-        <OperationGroup key={group.key} group={group} onReview={onReview} />
-      ))}
-      {operations.data?.items.length === 0 && (
-        <EmptyState
-          compact
-          framed
-          mood="asleep"
-          title={t`No repairs or deletions requested`}
-          description={t`Repairs and deletions you start on the Files tab show here.`}
-        />
-      )}
+      <ListState
+        query={operations}
+        count={operations.data?.items.length}
+        skeleton={<TableSkeleton columns={3} />}
+        errorTitle={t`Couldn't load the repairs`}
+        empty={
+          <EmptyState
+            compact
+            framed
+            mood="asleep"
+            title={t`No repairs or deletions requested`}
+            description={t`Repairs and deletions you start on the Files tab show here.`}
+          />
+        }
+      >
+        {operations.data?.items.map((group) => (
+          <OperationGroup key={group.key} group={group} onReview={onReview} />
+        ))}
+      </ListState>
       <ListPager page={page} onChange={setPage} total={operations.data?.total} />
     </Stack>
   )
@@ -105,7 +114,7 @@ function OperationGroup({ group, onReview }: { group: OperationGroupData; onRevi
       </div>
       <ul className="health-op-rows">
         {shown.map((op) => {
-          const fileName = op.relativePath?.split('/').pop() ?? null
+          const fileName = op.relativePath?.split(/[\\/]/).at(-1) ?? null
           return (
             <li key={op.id} className="health-op-row">
               <SeriesLine

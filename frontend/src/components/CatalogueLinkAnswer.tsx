@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Button } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
@@ -6,6 +6,7 @@ import type { CatalogueLink } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
 import { ensureCatalogGroup } from '../i18n'
 import { IconRefresh } from '../lib/icons'
+import { LazyWindow } from './LazyOverlay'
 import { retryableLazy } from '../lib/retryableLazy'
 import { Callout } from './ui/Callout'
 import { EmptyState } from './ui/EmptyState'
@@ -91,8 +92,8 @@ export function LinkWithoutMatch({
             actionLabel={isAdmin ? t`Set up this site as a source` : undefined}
             onAction={isAdmin ? () => setManaging(true) : undefined}
           />
-          {managing && (
-            <Suspense fallback={null}>
+          <LazyWindow>
+            {managing && (
               <LazyManageSourcesModal
                 opened
                 onClose={() => setManaging(false)}
@@ -100,8 +101,8 @@ export function LinkWithoutMatch({
                 closeWithWizard
                 onCustomSaved={askAgain}
               />
-            </Suspense>
-          )}
+            )}
+          </LazyWindow>
         </>
       )
     case 'notSeries':
@@ -120,11 +121,11 @@ export function LinkWithoutMatch({
             actionLabel={isAdmin ? t`Manage sources` : undefined}
             onAction={isAdmin ? () => setManaging(true) : undefined}
           />
-          {managing && (
-            <Suspense fallback={null}>
+          <LazyWindow>
+            {managing && (
               <LazyManageSourcesModal opened onClose={closeManager} />
-            </Suspense>
-          )}
+            )}
+          </LazyWindow>
         </>
       )
     case 'restricted':

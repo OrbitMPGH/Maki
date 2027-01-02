@@ -1,4 +1,4 @@
-import type { SeriesMapFile } from '../api/health'
+import type { SeriesMap, SeriesMapFile } from '../api/health'
 
 /** A file as it read when it was picked. */
 export interface HealthPick {
@@ -42,6 +42,13 @@ export const mapPick = (file: SeriesMapFile, seriesId: number): [number, HealthP
   },
 ]
 
+/** Of the files a filter lists in a series, whether all, some or none are picked. */
+export function pickedOf(selected: ReadonlyMap<number, HealthPick>, map: Pick<SeriesMap, 'files'>): 'all' | 'some' | 'none' {
+  const listed = map.files.filter((file) => file.listed)
+  const picked = listed.filter((file) => selected.has(file.id)).length
+  return picked === 0 ? 'none' : picked === listed.length ? 'all' : 'some'
+}
+
 /** How many files are picked in each series. */
 export function picksBySeries(selected: ReadonlyMap<number, HealthPick>): Map<number, number> {
   const counts = new Map<number, number>()
@@ -73,17 +80,27 @@ export interface DeletePlan {
   /** Spare copies picked under Duplicate. */
   spares: HealthFileRef[]
   /** Copies picked with a duplicate that stay on disk. */
-  kept: number
+  kept: number[]
+  /** How many of `files` and `spares` are already gone from disk, so only their record goes. */
+  gone: number
 }
 
 export function planDelete(selected: ReadonlyMap<number, HealthPick>): DeletePlan {
-  const plan: DeletePlan = { files: [], spares: [], kept: 0 }
+  const plan: DeletePlan = { files: [], spares: [], kept: [], gone: 0 }
   for (const [id, pick] of selected) {
-    if (!isDeletable(pick)) plan.kept++
-    else (pick.fromDuplicates ? plan.spares : plan.files).push({ id, version: pick.version, relativePath: pick.relativePath })
+    if (!isDeletable(pick)) {
+      plan.kept.push(id)
+      continue
+    }
+    ;(pick.fromDuplicates ? plan.spares : plan.files).push({ id, version: pick.version, relativePath: pick.relativePath })
+    if (pick.kinds.includes('missing')) plan.gone++
   }
   return plan
 }
+
+/** What a delete is done with: all it was given, the copies it kept too, except what it left undone. */
+export const settledBy = ({ files, spares, kept }: DeletePlan, remaining: ReadonlySet<number>) =>
+  [...files.map((f) => f.id), ...spares.map((f) => f.id), ...kept].filter((id) => !remaining.has(id))
 
 export interface DeleteCall {
   files: HealthFileRef[]

@@ -1,6 +1,6 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
-import { LazyOverlay } from '../LazyOverlay'
+import { LazyOverlay, LazyWindow } from '../LazyOverlay'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -250,26 +250,26 @@ export function CustomRailSection({
         />
       )}
 
-      {editing && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {editing && (
           <LazyCustomRailEditor {...editing} onClose={() => setEditing(null)} />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
       <LazyOverlay open={libraryOpen}>
         {(committed, onExited) => (
           <LibraryRailModal rail={rail} opened={committed && libraryOpen} onExited={onExited} onClose={() => setLibraryOpen(false)} />
         )}
       </LazyOverlay>
-      {confirmDelete && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {confirmDelete && (
           <LazyDeleteRailDialog
             opened
             onClose={() => setConfirmDelete(false)}
             railId={rail.id}
             railName={railName}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
     </div>
   )
 }
@@ -411,11 +411,11 @@ export function AddRailButton({
       <Button variant="subtle" color="var(--neutral)" leftSection={<IconPlus size={16} />} onClick={() => setOpen(true)}>
         {label ?? <Trans>Add a rail</Trans>}
       </Button>
-      {open && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {open && (
           <LazyCustomRailEditor draft={draft} onSaved={onCreated} onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
     </>
   )
 }

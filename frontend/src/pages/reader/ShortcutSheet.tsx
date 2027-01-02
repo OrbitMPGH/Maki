@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { IconX } from '../../lib/icons'
 import { useEffect, useMemo } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, pacedMs } from '../../lib/motion'
 import {
   SHORTCUT_ACTIONS,
@@ -142,7 +141,7 @@ export default function ShortcutSheet({
   rtl: boolean
   onClose: () => void
 }) {
-  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.fast))
+  const mounted = useLinger(opened, pacedMs(DUR.fast))
   if (!mounted) return null
   return <ShortcutSheetContent opened={opened} rtl={rtl} onClose={onClose} />
 }

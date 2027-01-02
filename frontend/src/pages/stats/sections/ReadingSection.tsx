@@ -74,6 +74,13 @@ export default function ReadingSection({
   const { t } = useLingui()
   const [pickedMetric, setMetric] = useState<TimelineMetric | null>(null)
   const [feedAsked, setFeedAsked] = useState(0)
+  // Asked about one window and reader: the feed of the next one starts afresh, and nobody is taken to it.
+  const asking = `${userId}:${range.from}:${range.to}`
+  const [askedOf, setAskedOf] = useState(asking)
+  if (askedOf !== asking) {
+    setAskedOf(asking)
+    setFeedAsked(0)
+  }
 
   const activityQuery = useActivityStats(range.from, range.to, userId)
   const { data: activity } = activityQuery
@@ -83,7 +90,7 @@ export default function ReadingSection({
     userId,
     previous !== null,
   )
-  const { data: insights } = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
+  const { data: insights, isPending: insightsPending } = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
   const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
   const { data: standing } = standingQuery
 
@@ -194,6 +201,7 @@ export default function ReadingSection({
           totals={activity.totals}
           prevTotals={comparing ? prevActivity!.totals : undefined}
           primeStartHour={primeStartHour}
+          hourPending={insightsPending}
         />
       )}
       <Stack gap="lg">

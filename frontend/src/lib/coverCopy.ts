@@ -84,6 +84,7 @@ export function copyCover(src: string, at: CoverPlace, over?: number): CoverCopy
 
   let radius = at.radius
   let flight: Animation | null = null
+  let took = 0
   let ends = 0
   let unanchor: (() => void) | null = null
   const remove = () => {
@@ -94,11 +95,13 @@ export function copyCover(src: string, at: CoverPlace, over?: number): CoverCopy
 
   /**
    * Where it is to the eye. A frame that waited behind a long render still carries the time it was asked
-   * for, so the animation as script sees it lags behind the one the compositor drew meanwhile.
+   * for, so the animation as script sees it lags behind the one the compositor drew meanwhile. Until the next
+   * frame it has no start time at all, and counts from the moment it was sent.
    */
   const seen = () => {
-    if (flight?.playState === 'running' && typeof flight.startTime === 'number') {
-      flight.currentTime = Math.max(performance.now() - flight.startTime, 0)
+    if (flight?.playState === 'running') {
+      const began = typeof flight.startTime === 'number' ? flight.startTime : took
+      flight.currentTime = Math.max(performance.now() - began, 0)
     }
     return el.getBoundingClientRect()
   }
@@ -133,6 +136,7 @@ export function copyCover(src: string, at: CoverPlace, over?: number): CoverCopy
         ],
         { duration, easing: underWay ? EASE_CSS : EASE_MOVE_CSS },
       )
+      took = now
       ends = now + duration
     },
     landed: async () => {

@@ -16,6 +16,7 @@ import type { NavItem } from '../../nav'
 import { CommandPaletteTrigger } from '../CommandPaletteTrigger'
 import { LazyDiscoverDetailModal } from '../discover/LazyDiscoverDetailModal'
 import { Modal } from '../ui/Modal'
+import { leaveWindows, workAtRisk } from '../ui/unsavedWindows'
 import { PaletteBody } from './PaletteBody'
 import type { Waiting } from './placeRows'
 import type { Press } from './rows'
@@ -83,8 +84,8 @@ export function CommandPaletteModal({ navItems, waiting = NOTHING_WAITS, opened,
 
   // Opened again while it still fades out, it starts anew too.
   const [opening, setOpening] = useState(0)
-  // Discover's window opens once this one has gone, or the two would share the focus.
-  const next = useRef<RecommendationItem | null>(null)
+  // Discover's window, or the question of one under this, opens once this one has gone, or the two would share the focus.
+  const next = useRef<(() => void) | null>(null)
   const later = useRef<number>(undefined)
   const [title, setTitle] = useState<RecommendationItem | null>(null)
   const [asked, setAsked] = useState(false)
@@ -93,11 +94,13 @@ export function CommandPaletteModal({ navItems, waiting = NOTHING_WAITS, opened,
   const { go, openTitle } = useStableActions({
     go: ({ to, state }: Extract<Press, { to: string }>) => {
       preloadRoute(new URL(to, window.location.origin).pathname)
-      navigate(to, { state })
+      // The window under this one asks about its text first, once the focus is free.
+      if (workAtRisk()) next.current = () => leaveWindows(() => navigate(to, { state }))
+      else navigate(to, { state })
       onClose()
     },
     openTitle: (item: RecommendationItem) => {
-      next.current = item
+      next.current = () => setTitle(item)
       setAsked(true)
       onClose()
     },
@@ -107,15 +110,18 @@ export function CommandPaletteModal({ navItems, waiting = NOTHING_WAITS, opened,
   if (wasOpened !== opened) {
     setWasOpened(opened)
     if (opened) {
+      // What was chosen the last time is off.
+      next.current = null
+      window.clearTimeout(later.current)
       setOpening(opening + 1)
       forget()
     }
   }
 
   const exited = useCallback(() => {
-    const item = next.current
+    const go = next.current
     next.current = null
-    if (item) later.current = window.setTimeout(() => setTitle(item), FOCUS_RETURN_MS)
+    if (go) later.current = window.setTimeout(go, FOCUS_RETURN_MS)
   }, [])
 
   return (

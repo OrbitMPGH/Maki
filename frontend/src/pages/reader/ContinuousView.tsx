@@ -9,6 +9,7 @@ import type { EnhanceFallback, EnhanceMethod, ReaderEnhance, ReaderFit } from '.
 import EnhancedPage from './EnhancedPage'
 import NextChapterHint from './NextChapterHint'
 import { useLinger } from './useLinger'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useCompareKey } from './compareHold'
 import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type StretchedReport } from './enhanceRuntime'
@@ -179,6 +180,12 @@ const hasFailed = (element: HTMLImageElement | null | undefined) => element?.dat
 
 /** Whether the page itself was drawn: not a placeholder, nor one that could not be loaded. */
 const wasDrawn = (element: HTMLImageElement | null | undefined) => element?.dataset.loaded === 'true'
+
+/** A page comes in over its outline. Under the picture of the last chapter it is up in full when that goes. */
+function fadeIn(element: HTMLImageElement) {
+  if (element.closest('.reader-surface')?.parentElement?.querySelector(':scope > .reader-held')) return
+  element.animate?.([{ opacity: 0.01 }, { opacity: 1 }], { duration: pacedMs(DUR.medium), easing: EASE_MOVE_CSS })
+}
 
 /**
  * Whether a page may still change height. A remounted page the browser has cached is `complete` at once,
@@ -359,6 +366,7 @@ const StripPage = memo(function StripPage({
             )
           }
           setLoaded(el)
+          if (!wasDrawn(el)) fadeIn(el)
           el.dataset.loaded = 'true'
           onSettled(src, el)
         }}

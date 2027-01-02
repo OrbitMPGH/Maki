@@ -297,7 +297,7 @@ export default function SettingsPage() {
   useLeaveGuard(
     (next: LeaveTarget) => {
       if (unsaved.current.size === 0) return false
-      if (next.pathname !== window.location.pathname) return true
+      if (next.pathname !== location.pathname) return true
       return viewOf(next.search) !== view
     },
     (proceed) => setPendingLeave(() => proceed),

@@ -7,6 +7,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
 import { pacedMs } from '../lib/motion'
 import { useBottomEdgeReader } from '../lib/pageEdges'
+import { useKeptValue } from '../lib/useKeptValue'
 import { fadeInImage } from '../lib/useImageReveal'
 import { coverWaitStyle } from '../lib/thumbhash'
 import { Tooltip } from './ui/Tooltip'
@@ -70,6 +71,8 @@ export function LuckyButton({
   const { scope, tumble } = useDiceTumble()
   const [face, setFace] = useState<LuckyCandidate | null>(null)
   const [revealed, setRevealed] = useState(false)
+  // The winner stays in the panel while that closes and its page is on the way.
+  const shown = useKeptValue(face)
   const rolling = useRef(false)
   const timers = useRef<number[]>([])
   const onPickRef = useRef(onPick)
@@ -119,7 +122,6 @@ export function LuckyButton({
         rolling.current = false
         timers.current = []
         setFace(null)
-        setRevealed(false)
         onPickRef.current(winner.key)
       }, at + HOLD_MS),
     )
@@ -129,15 +131,15 @@ export function LuckyButton({
 
   const dropdown = (
     <Popover.Dropdown className="lucky-roll" p="xs">
-      <div className="lucky-roll-cover" style={coverWaitStyle(face?.coverUrl)}>
-        {face?.coverUrl ? (
-          <img {...fadeInImage} src={face.coverUrl} alt="" decoding="async" />
-        ) : face ? (
+      <div className="lucky-roll-cover" style={coverWaitStyle(shown?.coverUrl)}>
+        {shown?.coverUrl ? (
+          <img {...fadeInImage} src={shown.coverUrl} alt="" decoding="async" />
+        ) : shown ? (
           <div className="cover-placeholder" aria-hidden />
         ) : null}
       </div>
       <Text className="lucky-roll-title" size="xs" fw={600} lineClamp={2} data-shown={revealed || undefined}>
-        {revealed && face ? face.title : ' '}
+        {revealed && shown ? shown.title : ' '}
       </Text>
     </Popover.Dropdown>
   )

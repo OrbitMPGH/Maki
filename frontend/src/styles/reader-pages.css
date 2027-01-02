@@ -47,10 +47,6 @@
 .reader-held-strip > canvas {
   position: absolute;
 }
-/* The pages of the next one are up in full when the picture goes. */
-.reader-surface:has(~ .reader-held) .reader-continuous .reader-page[data-loaded] {
-  transition: none;
-}
 /* Over the page being left while the next chapter loads. It comes on slowly, so a chapter that opens
    soon after hardly dims anything, and goes with the page. */
 .reader-opening-veil {

@@ -636,7 +636,8 @@ export async function flushProgress(
   })
   if (!res.ok) {
     const status = res.status
-    throw new ApiError(status, t`The server returned an error (${status}).`)
+    const refusal = (await res.json().catch(() => null)) as { error?: string; code?: string } | null
+    throw new ApiError(status, refusal?.error ?? t`The server returned an error (${status}).`, refusal?.code ?? null)
   }
 }
 

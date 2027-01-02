@@ -32,6 +32,14 @@ export const Default: Story = {
   },
 }
 
+/** The server sends a source's key, and the table shows its name. */
+export const NamesForKeys: Story = {
+  args: { sources: [{ ...sourceUsage[0], name: 'mangadex' }], reliability: [] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('MangaDex')).toBeVisible()
+  },
+}
+
 /** Sources on disk with no download in the last 30 days have nothing to rate, so those columns go. */
 export const NoRecentDownloads: Story = {
   args: { reliability: [] },

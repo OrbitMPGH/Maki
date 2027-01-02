@@ -22,7 +22,7 @@
   margin-inline-end: 6px;
 }
 /* Beside an open details panel, which names the sources. */
-.work-columns[data-beside]:has(> .work-columns-pane:not(:empty)) .activity-history-table :is(th, td):nth-child(2):not([colspan]) {
+.work-columns[data-beside]:has(> .work-columns-pane > .detail-pane:not([inert])) .activity-history-table :is(th, td):nth-child(2):not([colspan]) {
   display: none;
 }
 
@@ -327,6 +327,10 @@
     margin-block: -12px;
     margin-inline-end: -12px;
   }
+  .section-header:has(.queue-find) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
   .section-header-end:has(.queue-find),
   .section-header-action:has(> .queue-find) {
     flex: 1 1 100%;
@@ -335,8 +339,13 @@
     width: 100%;
   }
   .queue-row-line {
+    flex-wrap: wrap;
     gap: 4px;
     padding-inline: 12px 4px;
+  }
+  /* With larger text the buttons go under the line once it would be narrower than this. */
+  .queue-row-line > .series-line {
+    flex-basis: min(100%, 10rem);
   }
   .queue-row .series-line-keep {
     flex: 0 1 auto;
@@ -357,6 +366,7 @@
   }
   .queue-row-end {
     gap: 0;
+    margin-inline-start: auto;
   }
   .queue-chips {
     padding-inline-start: 12px;
@@ -465,13 +475,24 @@
 }
 .upcoming-week {
   grid-row: 1;
-  padding: 8px 6px 2px;
+  padding-block: 8px 2px;
+  padding-inline-start: 6px;
   font-size: var(--type-micro);
   font-weight: var(--fw-semibold);
   color: var(--ink-3);
   border-left: 1px solid var(--line-soft);
   white-space: nowrap;
   overflow: hidden;
+  /* A date too wide for its days wraps out of sight behind the empty first item, never cut in two. */
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: calc(1lh + 10px);
+  row-gap: 10px;
+}
+.upcoming-week::before {
+  content: '';
+  height: 1lh;
 }
 .upcoming-day {
   grid-row: 2;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { systemReducesMotion } from '../../lib/a11yPrefs'
 import { DUR, pacedMs } from '../../lib/motion'
 
 /** When the menu sheet that was closed last has gone from the screen. */
@@ -6,6 +7,8 @@ let goneAt = 0
 
 /** A menu sheet starts to go down. Called in the press itself, before what it opens renders. */
 export function menuSheetLeaves() {
+  // Gone at once: nothing to wait for.
+  if (systemReducesMotion()) return
   goneAt = performance.now() + pacedMs(DUR.flight)
 }
 

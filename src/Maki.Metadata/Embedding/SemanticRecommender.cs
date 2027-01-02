@@ -293,6 +293,33 @@ public class SemanticRecommender(
     public virtual int VoteGraphGeneration => graphCache.Generation;
 
     /// <summary>
+    /// Whether each of <paramref name="ids"/> passes <paramref name="filters"/>, tags included. An id the
+    /// index does not know is absent, and every id is while it is still building. Virtual for the same
+    /// reason <see cref="GetSimilarAsync"/> is.
+    /// </summary>
+    public virtual async Task<IReadOnlyDictionary<long, bool>> MatchesAsync(
+        IReadOnlyCollection<long> ids, RecommendationFilters filters, CancellationToken ct = default)
+    {
+        var index = ids.Count > 0 ? await cache.GetAsync(ct) : null;
+        if (index is null || index.Count == 0)
+        {
+            return new Dictionary<long, bool>();
+        }
+
+        var plan = index.Plan(filters);
+        var map = new Dictionary<long, bool>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (index.TryGetRow(id, out var row))
+            {
+                map[id] = !plan.Impossible && index.Matches(row, plan);
+            }
+        }
+
+        return map;
+    }
+
+    /// <summary>
     /// Which same-work component each of <paramref name="ids"/> sits in
     /// (<see cref="MangaBaka.FranchiseGraph"/>). Ids the index does not know, and ids in no
     /// franchise at all, are simply absent from the result rather than mapped to a placeholder:

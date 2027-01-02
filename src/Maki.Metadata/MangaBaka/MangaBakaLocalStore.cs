@@ -3839,6 +3839,42 @@ public class MangaBakaLocalStore(
         return passing;
     }
 
+    /// <summary>
+    /// <see cref="FilterIdsAsync"/> with the tags tested too, on each row's own <c>tags_v2</c>, so a tag's
+    /// level and subtags count as they do in the vector index.
+    /// </summary>
+    public async Task<IReadOnlySet<long>> FilterIdsWithTagsAsync(
+        IReadOnlyCollection<long> ids, RecommendationFilters filters, CancellationToken ct = default)
+    {
+        var candidates = await FilterIdsAsync(ids, filters, ct);
+        if (candidates.Count == 0 || !filters.NeedsTags)
+        {
+            return candidates;
+        }
+
+        var passing = new HashSet<long>();
+        using var conn = Open();
+        foreach (var chunk in candidates.Chunk(MaxInlineIds))
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT id, genres, tags_v2 FROM series WHERE id IN ({string.Join(",", chunk)})";
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var genres = ParseStringArray(GetString(reader, 1));
+                var tags = SeriesEmbeddingIndexer.ParseTags(GetString(reader, 2));
+                if (filters.Matches(term => MatchesByName(term, genres, tags)) &&
+                    (filters.Tags ?? []).All(wanted =>
+                        tags.Any(t => string.Equals(t.Name, wanted, StringComparison.OrdinalIgnoreCase))))
+                {
+                    passing.Add(reader.GetInt64(0));
+                }
+            }
+        }
+
+        return passing;
+    }
+
     /// <summary>Which provider's manga ids a lookup is keyed on.</summary>
     public enum ExternalSource { AniList, MyAnimeList, Kitsu }
 

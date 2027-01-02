@@ -43,6 +43,7 @@ import {
 import { useCustomRails } from '../api/customRails'
 import { AddRailButton, customRailHeld, CustomRailSection } from '../components/rails/CustomRailSection'
 import type { CatalogueSeed } from '../components/CatalogueBrowser'
+import { LazyWindow } from '../components/LazyOverlay'
 import { useLayoutDraft } from '../components/layout/useLayoutDraft'
 import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
 import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
@@ -366,13 +367,15 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
             chevron
           />
           <AnimeResumeRail items={fromAnime.items} onOpen={openFromAnime} />
-          {fromAnimeExpanded && (
-            <AnimeResumeExpandModal
-              opened
-              onClose={() => setFromAnimeExpanded(false)}
-              onOpen={openFromAnime}
-            />
-          )}
+          <LazyWindow>
+            {fromAnimeExpanded && (
+              <AnimeResumeExpandModal
+                opened
+                onClose={() => setFromAnimeExpanded(false)}
+                onOpen={openFromAnime}
+              />
+            )}
+          </LazyWindow>
         </>
       )
     ),

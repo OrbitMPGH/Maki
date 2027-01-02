@@ -14,12 +14,15 @@ const SHOWN = 8
  */
 export function SourceTiles({
   query,
+  waiting,
   enabled,
   ranked,
   languages,
   onOpen,
 }: {
   query: ListQuery & { data: SourceInfo[] | undefined }
+  /** Their order is still on its way. */
+  waiting: boolean
   /** Names of the sources that are on, by priority. */
   enabled: string[]
   ranked: boolean
@@ -29,7 +32,7 @@ export function SourceTiles({
 }) {
   const { t } = useLingui()
   const phase = listState(query)
-  if (phase === 'pending') {
+  if (phase === 'pending' || (query.data && waiting)) {
     return (
       <div className="source-tiles delayed-fallback" aria-busy>
         {Array.from({ length: SHOWN }, (_, i) => (

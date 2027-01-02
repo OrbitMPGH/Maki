@@ -214,18 +214,6 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
   // reopen is served the cached manifest first, and its prefs predate whatever was saved since.
   const adoptedFor = useRef<number | null>(null)
 
-  useEffect(() => {
-    if (!manifest || !settled || adoptedFor.current === manifest.seriesId) return
-    adoptedFor.current = manifest.seriesId
-    setPrefs({ ...DEFAULT_PREFS, ...manifest.prefs })
-    setResolved({
-      source: manifest.prefsSource,
-      profileId: manifest.profileId,
-      pinnedProfileId: manifest.pinnedProfileId,
-      autoProfileId: manifest.autoProfileId,
-    })
-  }, [manifest, settled])
-
   // Read through a ref so the debounced save always writes to the destination in force at the time
   // it fires, not the one captured when the first keystroke of a burst landed.
   const target = useRef<{ resolved: Resolution; profiles: ReadingProfile[] | undefined }>({
@@ -234,14 +222,15 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
   })
   target.current = { resolved, profiles }
   // An edit aimed at a profile whose list has not loaded yet, written once it has.
-  const deferred = useRef<ReaderPrefs | null>(null)
+  const deferred = useRef<{ next: ReaderPrefs; to: Resolution } | null>(null)
 
   const save = useCallback(
-    (next: ReaderPrefs) => {
-      const { resolved: current, profiles: known } = target.current
+    (next: ReaderPrefs, current = target.current.resolved) => {
+      const { profiles: known } = target.current
 
-      if (current.source === 'Series' && seriesId) {
-        void apiPut(`/reader/series/${seriesId}/prefs`, { prefs: next }).catch(() => {})
+      // The series these prefs were adopted for: another one's manifest can be here already.
+      if (current.source === 'Series' && adoptedFor.current) {
+        void apiPut(`/reader/series/${adoptedFor.current}/prefs`, { prefs: next }).catch(() => {})
         return
       }
 
@@ -250,7 +239,7 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
       // with this profile's values.
       if (current.source === 'Profile') {
         if (!known) {
-          deferred.current = next
+          deferred.current = { next, to: current }
           return
         }
         const profile = known.find((p) => p.id === current.profileId)
@@ -279,19 +268,40 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
         })
         .catch(() => {})
     },
-    [seriesId, queryClient],
+    [queryClient],
   )
 
   useEffect(() => {
     if (!profiles || !deferred.current) return
-    const next = deferred.current
+    const { next, to } = deferred.current
     deferred.current = null
-    save(next)
+    save(next, to)
   }, [profiles, save])
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
+  // Writes a queued edit at once, for a move to another destination.
+  const flush = useCallback(() => {
+    if (!timer.current) return
+    clearTimeout(timer.current)
+    timer.current = null
+    save(prefsRef.current)
+  }, [save])
+
+  useEffect(() => {
+    if (!manifest || !settled || adoptedFor.current === manifest.seriesId) return
+    flush()
+    adoptedFor.current = manifest.seriesId
+    setPrefs({ ...DEFAULT_PREFS, ...manifest.prefs })
+    setResolved({
+      source: manifest.prefsSource,
+      profileId: manifest.profileId,
+      pinnedProfileId: manifest.pinnedProfileId,
+      autoProfileId: manifest.autoProfileId,
+    })
+  }, [manifest, settled, flush])
+
   const update = useCallback(
     (patch: Partial<ReaderPrefs>) => {
       // Before the server's copy is adopted `current` is DEFAULT_PREFS, and saving that plus one
@@ -301,10 +311,20 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
       prefsRef.current = next
       setPrefs(next)
       if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => save(next), SAVE_DEBOUNCE_MS)
+      timer.current = setTimeout(() => {
+        timer.current = null
+        save(next)
+      }, SAVE_DEBOUNCE_MS)
     },
     [save],
   )
+
+  // The next series of a sitting can be on screen by the time a save is answered.
+  const adopt = useCallback((savedFor: number, answer: ResolvedReaderPrefs) => {
+    if (adoptedFor.current !== savedFor) return
+    setPrefs({ ...DEFAULT_PREFS, ...answer.prefs })
+    setResolved(answer)
+  }, [])
 
   /**
    * Saves a change as this series' own override, moving the series there first if it was on a
@@ -312,28 +332,21 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
    */
   const keepForSeries = useCallback(
     (patch: Partial<ReaderPrefs>) => {
-      if (!seriesId || adoptedFor.current === null) return
+      if (!seriesId || adoptedFor.current !== seriesId) return
       if (target.current.resolved.source === 'Series') {
         update(patch)
         return
       }
       // A queued edit was made against the old destination, so it goes there before the move.
-      if (timer.current) {
-        clearTimeout(timer.current)
-        timer.current = null
-        save(prefsRef.current)
-      }
+      flush()
       const next = { ...prefsRef.current, ...patch }
       prefsRef.current = next
       setPrefs(next)
       void apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, { prefs: next })
-        .then((answer) => {
-          setPrefs({ ...DEFAULT_PREFS, ...answer.prefs })
-          setResolved(answer)
-        })
+        .then((answer) => adopt(seriesId, answer))
         .catch(() => {})
     },
-    [seriesId, update, save],
+    [seriesId, update, flush, adopt],
   )
 
   /**
@@ -343,11 +356,12 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
    */
   const setSelection = useCallback(
     (next: PrefsSelection) => {
-      if (!seriesId || adoptedFor.current === null) return
+      if (!seriesId || adoptedFor.current !== seriesId) return
 
       // Any queued knob edit belongs to the destination being left behind. Flushing it would write
       // it somewhere new; dropping it is what the user asked for by switching.
       if (timer.current) clearTimeout(timer.current)
+      timer.current = null
       deferred.current = null
 
       const request =
@@ -360,13 +374,10 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
             })
 
       void request
-        .then((answer) => {
-          setPrefs({ ...DEFAULT_PREFS, ...answer.prefs })
-          setResolved(answer)
-        })
+        .then((answer) => adopt(seriesId, answer))
         .catch(() => {})
     },
-    [prefs, seriesId],
+    [prefs, seriesId, adopt],
   )
 
   return {

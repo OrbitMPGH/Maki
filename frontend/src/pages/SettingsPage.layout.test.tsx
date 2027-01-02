@@ -181,3 +181,18 @@ it('asks for every card with typed text before the tab is left', async () => {
   await press('.setting-row-open', 'Madokami')
   expect([...host.querySelectorAll('input')].map((el) => el.value)).toContain('someone')
 })
+
+it("asks before the browser's Back leaves for another page", async () => {
+  history.push('/library?tab=downloads')
+  await open('/settings?tab=downloads')
+  await press('.setting-row-open', 'FlareSolverr')
+  await typeIn('URL', 'http://other:8191')
+  await act(async () => window.history.back())
+  await settle()
+  await act(async () => window.history.back())
+  await settle(300)
+  expect(window.location.pathname).toBe('/settings')
+  await press('button', 'Discard changes')
+  await settle(300)
+  expect(window.location.pathname).toBe('/library')
+})
