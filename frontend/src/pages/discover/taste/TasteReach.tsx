@@ -14,7 +14,7 @@ import type {
 import { IconChevronRight } from '../../../lib/icons'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
-import { GENRE_LABELS } from '../../../components/CatalogueFilters'
+import { GENRE_LABELS } from '../../../components/catalogueLabels'
 import { useLabel } from '../../../i18n-context'
 import { formatFixedDecimal, formatNumber, formatPercent } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'

@@ -1,19 +1,37 @@
 import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
-import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { usePageState } from '../lib/pageState'
 import {
   BROWSE_SORTS,
   CONTENT_RATING_LABELS,
   type CatalogueCredit,
-  type CatalogueRule,
   type RecommendationFilters,
 } from '../api/hooks'
 import { normalizeTerms, useRuleChips, useTermFilters } from './CatalogueRules'
 import { useLabel } from '../i18n-context'
 import { formatFixedDecimal } from '../format'
+import {
+  GENRE_LABELS,
+  GENRE_OPTIONS,
+  STATUS_LABELS,
+  STATUS_OPTIONS,
+  TYPE_LABELS,
+  TYPE_OPTIONS,
+  filtersFromSpec,
+  type CatalogueFilterSpec,
+} from './catalogueLabels'
+
+export {
+  GENRE_LABELS,
+  GENRE_OPTIONS,
+  STATUS_OPTIONS,
+  TYPE_LABELS,
+  TYPE_OPTIONS,
+  filtersFromSpec,
+  type CatalogueFilterSpec,
+}
 
 /** {@link BROWSE_SORTS} as sort options in the current language. Only Oldest runs ascending. */
 export function useBrowseSortOptions() {
@@ -42,70 +60,6 @@ export function normalizeStoredYears([min, max]: [number, number]): [number, num
 }
 export const CHAPTER_MIN = 0
 export const CHAPTER_MAX = 500 // upper handle here means "500+" (no maximum)
-
-export const TYPE_OPTIONS = ['manga', 'manhwa', 'manhua', 'oel', 'other']
-export const STATUS_OPTIONS = ['completed', 'releasing', 'hiatus', 'cancelled']
-
-// Curated from the MangaBaka genre vocabulary (matching is case-insensitive, so casing variants
-// like "Sci-Fi"/"Sci-fi" collapse to one option).
-export const GENRE_OPTIONS = [
-  'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Harem', 'Historical', 'Horror',
-  'Isekai', 'Josei', 'Martial Arts', 'Mecha', 'Mystery', 'Psychological', 'Romance', 'School Life',
-  'Sci-Fi', 'Seinen', 'Shoujo', 'Shounen', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller',
-  'Tragedy', 'Boys Love', 'Girls Love',
-]
-
-/**
- * The three lists above are wire values: they are matched against the MangaBaka dump and sent to
- * the server, so they stay in English forever. What a reader sees is separate, and these tables
- * hold descriptors rather than strings because a module evaluates once and would freeze whatever
- * language was active then. Render through the hooks below.
- */
-export const TYPE_LABELS: Record<string, MessageDescriptor> = {
-  manga: msg`Manga`,
-  manhwa: msg`Manhwa`,
-  manhua: msg`Manhua`,
-  oel: msg`OEL`,
-  other: msg`Other`,
-}
-
-const STATUS_LABELS: Record<string, MessageDescriptor> = {
-  completed: msg`Completed`,
-  releasing: msg`Releasing`,
-  hiatus: msg`Hiatus`,
-  cancelled: msg`Cancelled`,
-}
-
-export const GENRE_LABELS: Record<string, MessageDescriptor> = {
-  Action: msg`Action`,
-  Adventure: msg`Adventure`,
-  Comedy: msg`Comedy`,
-  Drama: msg`Drama`,
-  Ecchi: msg`Ecchi`,
-  Fantasy: msg`Fantasy`,
-  Harem: msg`Harem`,
-  Historical: msg`Historical`,
-  Horror: msg`Horror`,
-  Isekai: msg`Isekai`,
-  Josei: msg`Josei`,
-  'Martial Arts': msg`Martial Arts`,
-  Mecha: msg`Mecha`,
-  Mystery: msg`Mystery`,
-  Psychological: msg`Psychological`,
-  Romance: msg`Romance`,
-  'School Life': msg`School Life`,
-  'Sci-Fi': msg`Sci-Fi`,
-  Seinen: msg`Seinen`,
-  Shoujo: msg`Shoujo`,
-  Shounen: msg`Shounen`,
-  'Slice of Life': msg`Slice of Life`,
-  Sports: msg`Sports`,
-  Supernatural: msg`Supernatural`,
-  Thriller: msg`Thriller`,
-  Tragedy: msg`Tragedy`,
-  'Boys Love': msg`Boys Love`,
-  'Girls Love': msg`Girls Love`,
-}
 
 /**
  * `{ value, label }` for a `MultiSelect`, built per render so a language switch reaches the
@@ -165,49 +119,6 @@ export function useFilterSummary() {
     },
     [t, renderLabel, ruleChips, typeOptions, statusOptions],
   )
-}
-
-/**
- * A stored spec's catalogue-filter fields, as both saved-default shapes carry them: every field
- * optional and explicitly nullable, because the server round-trips an unset constraint as `null`
- * rather than by omitting the property.
- */
-export interface CatalogueFilterSpec {
-  yearMin?: number | null
-  yearMax?: number | null
-  types?: string[] | null
-  statuses?: string[] | null
-  genres?: string[] | null
-  tags?: string[] | null
-  minChapters?: number | null
-  maxChapters?: number | null
-  /** The dump's 0–100 scale, not the slider's 0–10. */
-  minRating?: number | null
-  contentRatings?: string[] | null
-  rules?: CatalogueRule[] | null
-  credits?: CatalogueCredit[] | null
-}
-
-/**
- * A stored spec as the wire filters. The nulls have to be dropped rather than passed through:
- * `{ yearMin: null }` is a filter object with a key in it, so anything counting active constraints
- * (the "Filters (n)" badge, the "no matches" copy) would report one that does not exist.
- */
-export function filtersFromSpec(spec: CatalogueFilterSpec): RecommendationFilters {
-  const f: RecommendationFilters = {}
-  if (spec.yearMin != null) f.yearMin = spec.yearMin
-  if (spec.yearMax != null) f.yearMax = spec.yearMax
-  if (spec.types?.length) f.types = spec.types
-  if (spec.statuses?.length) f.statuses = spec.statuses
-  if (spec.genres?.length) f.genres = spec.genres
-  if (spec.tags?.length) f.tags = spec.tags
-  if (spec.minChapters != null) f.minChapters = spec.minChapters
-  if (spec.maxChapters != null) f.maxChapters = spec.maxChapters
-  if (spec.minRating != null) f.minRating = spec.minRating
-  if (spec.contentRatings?.length) f.contentRatings = spec.contentRatings
-  if (spec.rules?.length) f.rules = spec.rules
-  if (spec.credits?.length) f.credits = spec.credits
-  return f
 }
 
 /**

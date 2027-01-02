@@ -23,14 +23,21 @@ import {
 } from '../api/hooks'
 import { LazyWindow } from './LazyOverlay'
 import type { CustomRailSpec } from '../api/customRails'
-import { filtersFromSpec } from './CatalogueFilters'
+import { filtersFromSpec } from './catalogueLabels'
 import { TermPicker } from './CatalogueRules'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
-import { CustomRailEditor } from './rails/CustomRailEditor'
+import { retryableLazy } from '../lib/retryableLazy'
+import { ensureCatalogGroup } from '../i18n'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Menu } from './ui/Menu'
 import { Modal } from './ui/Modal'
 import { Tooltip } from './ui/Tooltip'
+
+const LazyCustomRailEditor = retryableLazy(() =>
+  Promise.all([import('./rails/CustomRailEditor'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => ({
+    default: m.CustomRailEditor,
+  })),
+)
 
 /**
  * Saved filters for a catalogue filter panel: load one, save the panel as a new one, or turn the
@@ -130,7 +137,7 @@ export function PresetMenu({
       <SavePresetModal opened={saveOpen} onClose={() => setSaveOpen(false)} current={current} />
       <LazyWindow>
         {railSpec && (
-          <CustomRailEditor
+          <LazyCustomRailEditor
             draft={{ placement: 'discover', spec: railSpec }}
             onClose={() => setRailSpec(null)}
           />

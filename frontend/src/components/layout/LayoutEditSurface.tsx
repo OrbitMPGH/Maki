@@ -46,14 +46,24 @@ import { useLabel } from '../../i18n-context'
 import { pendingScrollRestore } from '../../lib/navHistory'
 import { onPageScroll, pageScrollTop, pageScroller, pageViewportHeight, scrollPageTo } from '../../lib/pageScroll'
 import { SectionErrorBoundary } from '../SectionErrorBoundary'
-import { CustomRailEditor, type CustomRailDraft } from '../rails/CustomRailEditor'
-import { DeleteRailDialog } from '../rails/DeleteRailDialog'
+import type { CustomRailDraft } from '../rails/CustomRailEditor'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { ensureCatalogGroup } from '../../i18n'
 import { ModalHeading } from '../ui/ModalShell'
 import { sectionVisible, type SectionRegistry } from './pageLayout'
 import { SectionSettings } from './SectionSettings'
 import type { LayoutDraft } from './useLayoutDraft'
 import { Tooltip } from '../ui/Tooltip'
 import { Drawer } from '../ui/Drawer'
+
+const LazyCustomRailEditor = retryableLazy(() =>
+  Promise.all([import('../rails/CustomRailEditor'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => ({
+    default: m.CustomRailEditor,
+  })),
+)
+const LazyDeleteRailDialog = retryableLazy(() =>
+  import('../rails/DeleteRailDialog').then((m) => ({ default: m.DeleteRailDialog })),
+)
 
 const RAIL_ICONS = {
   library: IconLibrary,
@@ -1376,19 +1386,23 @@ export function LayoutEditSurface({
         {sheet && selectedSection && settingsFor(selectedSection, selectedIndex, true)}
       </Drawer>
 
-      <LazyWindow>{adding && <CustomRailEditor draft={addDraft} onSaved={onRailCreated} onClose={() => setAdding(null)} />}</LazyWindow>
-      <LazyWindow>{editingRail && <CustomRailEditor rail={editingRail} onClose={() => setEditingRail(null)} />}</LazyWindow>
-      <DeleteRailDialog
-        opened={deletingRail != null}
-        onClose={() => setDeletingRail(null)}
-        railId={deletingRail?.id}
-        railName={deletingRail?.name ?? ''}
-        onDeleted={() => {
-          const id = deletingRail?.id
-          if (id != null) setCreated((prev) => new Set([...prev].filter((c) => c !== id)))
-          setSelected(null)
-        }}
-      />
+      <LazyWindow>{adding && <LazyCustomRailEditor draft={addDraft} onSaved={onRailCreated} onClose={() => setAdding(null)} />}</LazyWindow>
+      <LazyWindow>{editingRail && <LazyCustomRailEditor rail={editingRail} onClose={() => setEditingRail(null)} />}</LazyWindow>
+      <LazyWindow>
+        {deletingRail != null && (
+          <LazyDeleteRailDialog
+            opened
+            onClose={() => setDeletingRail(null)}
+            railId={deletingRail.id}
+            railName={deletingRail.name}
+            onDeleted={() => {
+              const id = deletingRail.id
+              setCreated((prev) => new Set([...prev].filter((c) => c !== id)))
+              setSelected(null)
+            }}
+          />
+        )}
+      </LazyWindow>
     </>
   )
 }

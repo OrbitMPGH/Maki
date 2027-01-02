@@ -39,7 +39,7 @@ import {
   type ShortlistEntry,
 } from '../../api/shortlist'
 import { useAuth } from '../../auth/AuthProvider'
-import { GENRE_LABELS, TYPE_LABELS } from '../../components/CatalogueFilters'
+import { GENRE_LABELS, TYPE_LABELS } from '../../components/catalogueLabels'
 import { SortControl, type SortOption } from '../../components/ListControls'
 import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'

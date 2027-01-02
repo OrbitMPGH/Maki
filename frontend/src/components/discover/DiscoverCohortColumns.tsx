@@ -6,7 +6,7 @@ import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '../.
 import { cohortGenres, cohortRows, useCohortName, type CohortRow } from './discoverBrowse'
 import { sectionSource } from '../../api/shortlist'
 import { useLibraryCoverLookup } from '../../api/seriesLookup'
-import { GENRE_LABELS } from '../CatalogueFilters'
+import { GENRE_LABELS } from '../catalogueLabels'
 import { useLabel } from '../../i18n-context'
 import { IconChevronRight } from '../../lib/icons'
 import { ScoreInline } from '../ui/ScoreInline'
