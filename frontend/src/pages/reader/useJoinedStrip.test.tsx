@@ -560,7 +560,10 @@ describe('the joined strip', () => {
     manifests[6] = chapter(6, { resumePage: 3 })
     await openReader(5, `Page 3 of ${PAGES}`)
     await middleOn(5, 5)
-    await rest(300)
+    // The break says Loading until chapter 6 has answered.
+    await until(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => /chapter\/6$/.test(String(input)))).toBe(true))
+    await until(() => expect(host.querySelector('.reader-divider')).toBeNull())
+    await rest(100)
     expect(parts()).toEqual([5])
     expect(host.querySelector('.reader-divider')).toBeNull()
   })
