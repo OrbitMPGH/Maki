@@ -106,7 +106,8 @@ public class ChapterSyncServiceTests : IDisposable
     /// season 3, with a file. Returns the volume of each row with its file and link after the seasons are told apart.
     /// </summary>
     private async Task<(int SeriesId, List<(int Id, int? Volume, bool HasFile, string Link)> Rows)> SyncSeasonsOverAsync(
-        string? fileFrom, DateTime downloaded, string fileSource = "fake", params ISource[] before)
+        string? fileFrom, DateTime downloaded, string fileSource = "fake", bool datesReliable = true,
+        Action<ChapterFile, RootFolder>? configure = null, params ISource[] before)
     {
         var day = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         SourceChapter Listed(string label, string id, int month)
@@ -133,11 +134,14 @@ public class ChapterSyncServiceTests : IDisposable
                 }],
             });
             db.SaveChanges();
+            configure?.Invoke(db.ChapterFiles.Single(f => f.SeriesId == seriesId), db.Series.Include(s => s.RootFolder).Single(s => s.Id == seriesId).RootFolder!);
+            db.SaveChanges();
         }
 
         var source = new FakeSource
         {
             Name = "fake",
+            ReleaseDatesAreReliable = datesReliable,
             OnListChapters = _ => SourceChapterList.Normalize([
                 Listed("S3 - Chapter 1", "s3-1", 8), Listed("S2 - Chapter 1", "s2-1", 4), Listed("Chapter 1", "s1-1", 0)]),
         };
@@ -187,6 +191,104 @@ public class ChapterSyncServiceTests : IDisposable
 
         Assert.Equal(3, Assert.Single(rows, r => r.HasFile).Volume);
         Assert.Equal([1, 2, 3], rows.Select(r => r.Volume));
+    }
+
+    [Theory]
+    // Season 3 came out at some hour of the day the file was downloaded.
+    [InlineData(9, true, false)]
+    [InlineData(12, false, false)]
+    [InlineData(12, true, true)]
+    public async Task A_date_that_does_not_say_which_season_a_file_is_from_is_not_asked(int month, bool reliable, bool replaced)
+    {
+        var (_, rows) = await SyncSeasonsOverAsync(null, new DateTime(2026, month, 1, 9, 0, 0, DateTimeKind.Utc),
+            datesReliable: reliable, configure: (file, _) => file.ReplacedAtUtc = replaced ? file.DateAdded : null);
+
+        Assert.Equal(1, Assert.Single(rows, r => r.HasFile).Volume);
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(2, 1)]
+    public async Task A_file_another_one_took_the_place_of_is_not_the_upload_it_was(int bytes, int season)
+    {
+        var root = Directory.CreateTempSubdirectory("maki-season");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root.FullName, "x"));
+            File.WriteAllBytes(Path.Combine(root.FullName, "x", "1.cbz"), new byte[bytes]);
+
+            var (_, rows) = await SyncSeasonsOverAsync("s3-1", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+                configure: (_, folder) => folder.Path = root.FullName);
+
+            Assert.Equal(season, Assert.Single(rows, r => r.HasFile).Volume);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    // Not listed for so long that nobody knows if it ever will be again.
+    [InlineData(31, false)]
+    public async Task A_file_waits_for_its_own_source_to_say_which_season_it_is(int daysAgo, bool onlyTheOther)
+    {
+        static SourceChapter Listed(string source, int volume, decimal number = 1) =>
+            new(source, "series", $"{source}-v{volume}c{number:0}", $"{number:0}", number, volume, null, "en", null, "");
+        var seriesId = _db.SeedSeries(mappings: [Mapping("other"), Mapping("fake")]);
+        int otherId;
+        using (var db = _db.NewContext())
+        {
+            var mapping = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "fake");
+            mapping.LastRefresh = mapping.ChapterSnapshotAt = DateTime.UtcNow.AddDays(-daysAgo);
+            otherId = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "other").Id;
+            db.Chapters.Add(new Chapter
+            {
+                SeriesId = seriesId, Number = 1, NumberRaw = "1", Language = "en", Wanted = true,
+                ChapterFile = new ChapterFile
+                {
+                    SeriesId = seriesId, RelativePath = "x/1.cbz", Size = 1, SourceName = "fake",
+                    SourceChapterId = "fake-v3c1", DateAdded = DateTime.UtcNow,
+                },
+                SourceLinks = [new ChapterSourceLink { SourceMapping = mapping, SourceChapterId = "fake-v3c1", NumberRaw = "1" }],
+            });
+            db.SaveChanges();
+        }
+
+        var down = true;
+        var other = new FakeSource { Name = "other", OnListChapters = _ => [Listed("other", 1), Listed("other", 2), Listed("other", 2, 2)] };
+        var source = new FakeSource
+        {
+            Name = "fake",
+            OnListChapters = _ => down ? throw new HttpRequestException("down") : [Listed("fake", 1), Listed("fake", 2), Listed("fake", 3)],
+        };
+        (decimal?, int?, bool, bool)[] Rows() =>
+            [.. ChaptersOf(seriesId).OrderBy(c => c.Number).ThenBy(c => c.Volume)
+                .Select(c => (c.Number, c.Volume, c.ChapterFileId != null, c.DelistedAt != null))];
+
+        if (onlyTheOther)
+        {
+            await BuildService(null, other, source).SyncMappingsAsync(seriesId, [otherId]);
+        }
+        else
+        {
+            await BuildService(null, other, source).SyncSeriesAsync(seriesId);
+        }
+
+        if (daysAgo > 30)
+        {
+            Assert.Equal([(1, 1, true, false), (1, 2, false, false), (2, 2, false, false)], Rows());
+            return;
+        }
+
+        Assert.Equal([(1, null, true, false), (2, 2, false, false)], Rows());
+
+        down = false;
+        await BuildService(null, other, source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal([(1, 1, false, false), (1, 2, false, false), (1, 3, true, false), (2, 2, false, false)], Rows());
     }
 
     [Fact]

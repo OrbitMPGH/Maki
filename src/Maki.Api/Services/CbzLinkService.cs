@@ -474,6 +474,7 @@ public class CbzLinkService(
                 }
 
                 known.ReplacedAtUtc = now;
+                known.SourceChapterId = null;
                 known.Size = size;
                 known.ChapterMarks = null;
                 known.PageCount = null;
