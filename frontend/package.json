@@ -84,7 +84,7 @@
   },
   "overrides": {
     "@joshwooding/vite-plugin-react-docgen-typescript": {
-      "glob": "^14.0.6"
+      "glob": "^15.0.21"
     }
   }
 }
