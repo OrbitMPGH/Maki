@@ -430,8 +430,10 @@ public class ContinueReadingService(MakiDbContext db)
                     if (byVolume && last.Volume != c.Volume)
                     {
                         // The numbers say nothing across volumes. A chapter listed between the two and not there does.
+                        var (from, to) = (VolumeNumbering.PartOf(a, last.Volume), VolumeNumbering.PartOf(b, c.Volume));
                         return ordered.Any(r => r.Number is { } n && n >= 1 && !numbers.Contains((r.Volume, WithParts(n))) &&
-                                                ((r.Volume == last.Volume && n > a) || (r.Volume == c.Volume && n < b)));
+                                                ((r.Volume == last.Volume && n > a) || (r.Volume == c.Volume && n < b) ||
+                                                 (VolumeNumbering.PartOf(n, r.Volume) is var part && part > from && part < to)));
                     }
 
                     var end = b % 1 > 0.1m ? Math.Floor(b) : Math.Floor(b) - 1;

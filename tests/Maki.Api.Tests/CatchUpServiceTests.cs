@@ -228,6 +228,27 @@ public sealed class CatchUpServiceTests : IDisposable
         Assert.Equal(missing ? [last] : [last, first, second], Assert.Single(await ListAsync()).Chapters.Select(c => c.ChapterId));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_volume_listed_in_between_and_not_there_ends_the_part(bool readElsewhere)
+    {
+        var id = _db.SeedSeries("Seasons");
+        int In(int volume, decimal number, double? arrived = 0) => Chapter(id, number, arrived, c => c.Volume = volume);
+        Progress(id, In(1, 1), 1);
+        var last = In(1, 2);
+        var (first, second) = (In(2, 1, null), In(2, 2, null));
+        var third = In(3, 1);
+        if (readElsewhere)
+        {
+            Progress(id, first, 1);
+            Progress(id, second, 1);
+        }
+
+        var chapters = (await ListAsync()).SingleOrDefault()?.Chapters.Select(c => c.ChapterId) ?? [];
+        Assert.Equal(readElsewhere ? [third] : [last], chapters);
+    }
+
     [Fact]
     public async Task A_series_whose_very_next_chapter_is_missing_is_left_out()
     {
