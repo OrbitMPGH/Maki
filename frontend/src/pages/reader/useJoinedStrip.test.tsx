@@ -172,10 +172,11 @@ const toEndOf5 = async () => {
 
 it('starts a joined chapter below its banner, whatever the recap says', () => {
   expect(joinedStartOf(1, 0, null)).toBeNull()
-  expect(joinedStartOf(1, 0.4, null)).toEqual({ page: 1, cut: 0.4, recap: false })
-  expect(joinedStartOf(1, 0.4, { page: 0, offset: 0.5 })).toEqual({ page: 1, cut: 0.4, recap: true })
-  expect(joinedStartOf(1, 0.4, { page: 1, offset: 0.1 })).toEqual({ page: 1, cut: 0.4, recap: true })
-  expect(joinedStartOf(1, 0.4, { page: 3, offset: 0.1 })).toEqual({ page: 3, cut: 0.1, recap: true })
+  expect(joinedStartOf(1, 0.4, null)).toEqual({ page: 1, cut: 0.4, recap: null, whole: null })
+  expect(joinedStartOf(1, 0.4, { page: 0, offset: 0.5 })).toEqual({ page: 1, cut: 0.4, recap: 'skipped', whole: null })
+  expect(joinedStartOf(1, 0.4, { page: 1, offset: 0.1 })).toEqual({ page: 1, cut: 0.4, recap: 'skipped', whole: null })
+  expect(joinedStartOf(1, 0.4, { page: 1, offset: 0.6 })).toEqual({ page: 1, cut: 0.6, recap: 'skipped', whole: { page: 1, cut: 0.4 } })
+  expect(joinedStartOf(1, 0.4, { page: 3, offset: 0.1 })).toEqual({ page: 3, cut: 0.1, recap: 'skipped', whole: { page: 1, cut: 0.4 } })
 })
 
 /** Everything written for a chapter that the server would take as having read it. */
@@ -682,5 +683,85 @@ describe('the joined strip', () => {
     await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', code: 'Home', bubbles: true, cancelable: true })))
     await until(() => expect(image(6, 0)).not.toBeNull())
     await until(() => expect(badge()).toBe(`Page 1 of ${PAGES}`))
+  })
+
+  const divider = () => host.querySelector<HTMLElement>('.reader-divider')!
+  const showButton = () => divider().querySelector('button')
+  /** Presses Show. The break stays where it is, give or take half the row that goes from it, with the recap right below. */
+  const showRecap = async () => {
+    const before = divider().getBoundingClientRect().top
+    await act(async () => showButton()!.click())
+    await until(() => expect(image(6, 0)).not.toBeNull())
+    expect(showButton()).toBeNull()
+    expect(divider().textContent).toContain(`${PAGES} pages`)
+    await until(() => expect(Math.abs(divider().getBoundingClientRect().top - before)).toBeLessThan(24))
+    const gap = image(6, 0).getBoundingClientRect().top - divider().getBoundingClientRect().bottom
+    expect(Math.abs(gap)).toBeLessThan(2)
+  }
+  const middleOnDivider = () =>
+    act(async () => {
+      surface().dispatchEvent(new WheelEvent('wheel', { deltaY: 1 }))
+      const box = divider().getBoundingClientRect()
+      surface().scrollTop += box.top + box.height / 2 - surface().clientHeight / 2
+    })
+
+  describe('a skipped recap', () => {
+    beforeEach(() => {
+      manifests[5] = chapter(5, { resumePage: 2 }, { autoSkipRecap: true })
+      manifests[6] = chapter(6, {}, { autoSkipRecap: true })
+      recaps[6] = { page: 2, offset: 0.25 }
+    })
+
+    it('comes back from the break before the chapter is scrolled into, and is not offered again', async () => {
+      await toEndOf5()
+      await middleOnDivider()
+      expect(divider().textContent).toContain('Recap skipped')
+      await showRecap()
+      expect(path).toBe('/read/5')
+      await middleOn(6, 0)
+      await until(() => expect(badge()).toBe(`Page 1 of ${PAGES}`))
+      await rest(200)
+      expect(host.querySelector('.reader-recap-skip')).toBeNull()
+    })
+
+    it('comes back once the chapter is scrolled into', async () => {
+      await toEndOf5()
+      await middleOn(6, 2, 0.4)
+      await until(() => expect(path).toBe('/read/6'))
+      await rest(200)
+      expect(host.querySelector('.reader-recap-skip')).toBeNull()
+      await showRecap()
+      await until(() => expect(badge()).toBe(`Page 1 of ${PAGES}`))
+      expect(host.querySelector('.reader-recap-skip')).toBeNull()
+    })
+
+    it('comes back after looking back into the chapter above', async () => {
+      await toEndOf5()
+      await middleOn(6, 2, 0.6)
+      await until(() => expect(path).toBe('/read/6'))
+      await middleOn(5, 5, 0.9)
+      await until(() => expect(path).toBe('/read/5'))
+      await showRecap()
+      await middleOn(6, 0)
+      await until(() => expect(path).toBe('/read/6'))
+      await until(() => expect(badge()).toBe(`Page 1 of ${PAGES}`))
+      expect(image(6, 1)).not.toBeNull()
+    })
+
+    it('comes back when it ends on the first page', async () => {
+      recaps[6] = { page: 0, offset: 0.5 }
+      await toEndOf5()
+      await middleOnDivider()
+      const box = () => image(6, 0).closest<HTMLElement>('.reader-strip-page')!
+      expect(box().dataset.cut).toBe('true')
+      await showRecap()
+      await until(() => expect(box().dataset.cut).toBeUndefined())
+    })
+  })
+
+  it('says nothing of a recap in a chapter without one', async () => {
+    manifests[5] = chapter(5, { resumePage: 2 }, { autoSkipRecap: true })
+    await toEndOf5()
+    expect(showButton()).toBeNull()
   })
 })

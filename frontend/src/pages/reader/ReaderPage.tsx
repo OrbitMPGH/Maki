@@ -496,6 +496,7 @@ export default function ReaderPage() {
     setAsked,
     starts: joinedStarts,
     setStarts: setJoinedStarts,
+    setPage,
   })
 
   // E jumps to Always and a second press goes back to the level it came from. Starting on Always,
@@ -727,7 +728,7 @@ export default function ReaderPage() {
   useEffect(() => {
     if (!recapEnd || recapPhase !== null) return
     if (stripStart?.recap) {
-      setRecap({ chapterId, phase: 'skipped' })
+      setRecap({ chapterId, phase: stripStart.recap === 'shown' ? 'done' : 'skipped' })
     } else if (page > recapEnd.page || (page === recapEnd.page && page !== first)) {
       setRecap({ chapterId, phase: 'done' })
     } else if (prefs.autoSkipRecap && page === first && !adopted) {
@@ -746,6 +747,8 @@ export default function ReaderPage() {
   useEffect(() => {
     if (recapPhase === 'offer' && pastRecap) setRecap({ chapterId, phase: 'done' })
   }, [recapPhase, pastRecap, chapterId, setRecap])
+  // The break above a chapter scrolled into says it already, unless it was gone too soon to be read.
+  const recapToldAbove = adopted && recapPhase === 'skipped' && !(missedHeading && stripStart?.recap === 'skipped')
   useEffect(() => {
     if (recapPhase !== 'skipped') return
     const timer = setTimeout(() => setRecap({ chapterId, phase: 'done' }), RECAP_SKIPPED_MS)
@@ -1555,7 +1558,7 @@ export default function ReaderPage() {
       />
       <RecapSkip
         key={`recap-${manifest.chapterId}`}
-        phase={!chrome && (recapPhase === 'offer' || recapPhase === 'skipped') ? recapPhase : null}
+        phase={!chrome && !recapToldAbove && (recapPhase === 'offer' || recapPhase === 'skipped') ? recapPhase : null}
         onSkip={() => {
           skipRecap(true)
           setRecap({ chapterId, phase: 'done' })

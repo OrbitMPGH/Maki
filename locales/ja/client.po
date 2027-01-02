@@ -33094,6 +33094,7 @@ msgstr "ポスターを再構築中、{totalCount}件中{processedCount}件"
 msgid "Rebuilding, {processedLabel} of {totalLabel}"
 msgstr "再構築中、{processedLabel}／{totalLabel}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy
 msgid "Recap skipped"
@@ -37778,6 +37779,7 @@ msgstr "少年向け"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/series/LastPagesStrip.tsx
 #: src/pages/health/FilesTab.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/NotesMargin.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/series/ChaptersTab.tsx

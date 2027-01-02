@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
 import { api } from '../../../.storybook/mocks/api'
 import { chapters, makeManifest, webtoonPrefs } from '../../../.storybook/mocks/entry/fixtures'
@@ -86,6 +86,23 @@ export const ScrolledIntoTheNext: Story = {
     await scrollTo(canvasElement, '.reader-strip-part[data-chapter="3041"] img[data-page="1"]')
     await expect(await canvas.findByText('Page 2 of 18')).toBeInTheDocument()
     if (surface) await expect(canvasElement.querySelector('.reader-surface')).toBe(surface)
+  },
+}
+
+/** With Skip recaps on, the break says the recap is left out, and Show puts it back below. */
+export const RecapSkipped: Story = {
+  parameters: {
+    msw: [
+      ...reading({ ...above, prefs: { ...above.prefs, autoSkipRecap: true } }),
+      http.get(api('/reader/chapter/:id/recap'), () => HttpResponse.json({ page: 2, offset: 0.3 })),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const divider = await scrollTo(canvasElement, '.reader-divider[data-state="next"]')
+    await expect(divider).toHaveTextContent(/16 pages.*Recap skipped/)
+    await userEvent.click(within(divider).getByRole('button', { name: 'Show' }))
+    await waitFor(() => expect(divider).toHaveTextContent(/18 pages$/))
+    await expect(canvasElement.querySelector('.reader-strip-part[data-chapter="3041"] img[data-chapter-page="0"]')).not.toBeNull()
   },
 }
 

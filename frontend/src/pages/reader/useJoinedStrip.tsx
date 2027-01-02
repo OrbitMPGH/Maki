@@ -41,17 +41,21 @@ export interface JoinedStart {
   page: number
   /** The share of that page left out from its top. */
   cut: number
-  /** It starts at the end of a recap, which "Skip recaps" leaves out. */
-  recap: boolean
+  /** What became of the recap it opens with, with "Skip recaps" on: left out, or brought back from the break above. */
+  recap: 'skipped' | 'shown' | null
+  /** Where it starts with that recap shown; null when that would show nothing more. */
+  whole: { page: number; cut: number } | null
 }
 
 export type JoinedStarts = ReadonlyMap<number, JoinedStart>
 
 /** Below the credit pages, the banner in the first page shown, and the recap where that is skipped. */
 export function joinedStartOf(first: number, headOffset: number, recap: { page: number; offset: number } | null): JoinedStart | null {
-  if (!recap) return headOffset > 0 ? { page: first, cut: headOffset, recap: false } : null
-  if (recap.page > first) return { page: recap.page, cut: recap.offset, recap: true }
-  return { page: first, cut: Math.max(headOffset, recap.page === first ? recap.offset : 0), recap: true }
+  const whole = { page: first, cut: headOffset }
+  if (!recap) return headOffset > 0 ? { ...whole, recap: null, whole: null } : null
+  if (recap.page > first) return { page: recap.page, cut: recap.offset, recap: 'skipped', whole }
+  const cut = Math.max(headOffset, recap.page === first ? recap.offset : 0)
+  return { page: first, cut, recap: 'skipped', whole: cut > headOffset ? whole : null }
 }
 
 type Edges = Pick<CreditsVisit, 'head' | 'tail' | 'cut'>
@@ -113,6 +117,7 @@ export function useJoinedStrip({
   setAsked,
   starts,
   setStarts,
+  setPage,
 }: {
   chapterId: number
   manifest: ReaderManifest | undefined
@@ -134,6 +139,8 @@ export function useJoinedStrip({
   setAsked: (asked: AskedEnding | null) => void
   starts: JoinedStarts
   setStarts: Dispatch<SetStateAction<JoinedStarts>>
+  /** Sets the present chapter's page without scrolling to it. */
+  setPage: (page: number) => void
 }) {
   const queryClient = useQueryClient()
   const { resumedFor, atEnd } = visit
@@ -313,6 +320,29 @@ export function useJoinedStrip({
   const lower = lowerIsNext ? (kept.current.get(link.lower)?.core ?? fresh) : null
   const upper = link && !lowerIsNext ? (kept.current.get(link.upper)?.core ?? null) : null
 
+  // ---- Bringing a skipped recap back ----
+  const headedCore = lowerIsNext ? lower : core
+  const whole =
+    lowerStart?.whole && headedCore?.first === lowerStart.page && headedCore.firstCut === lowerStart.cut ? lowerStart.whole : null
+  const show = useRef(() => {})
+  show.current = () => {
+    if (!link || !whole) return
+    const { lower: id } = link
+    setStarts((all) => new Map(all).set(id, { ...whole, recap: 'shown', whole: null }))
+    if (id === chapterId) {
+      // Its page may be a long way down now, with only the break in the middle of the screen to tell.
+      setPage(whole.page)
+      return
+    }
+    // Looked back from, it is drawn as it was left.
+    const before = kept.current.get(id)
+    if (!before) return
+    const { first, urls } = before.core
+    const core = { ...before.core, first: whole.page, firstCut: whole.cut, urls: lowerUrls.slice(whole.page, first + urls.length) }
+    kept.current.set(id, { ...before, core })
+  }
+  const recapHidden = whole !== null
+
   // ---- What stands below a chapter's last page ----
   const headed = link && (lowerIsNext ? link.manifest : manifest)
   const headedPages = lowerIsNext ? (lower?.urls.length ?? 0) : core.urls.length
@@ -329,9 +359,9 @@ export function useJoinedStrip({
   const between = useMemo<ReactNode>(
     () =>
       headedLabel ? (
-        <ChapterDivider label={headedLabel} title={headedTitle} aboveLabel={aboveLabel} aboveRead={aboveRead} pages={headedPages} />
+        <ChapterDivider label={headedLabel} title={headedTitle} aboveLabel={aboveLabel} aboveRead={aboveRead} pages={headedPages} onShowRecap={recapHidden ? () => show.current() : undefined} />
       ) : null,
-    [headedLabel, headedTitle, aboveLabel, aboveRead, headedPages],
+    [headedLabel, headedTitle, aboveLabel, aboveRead, headedPages, recapHidden],
   )
   const failed = known?.state === 'failed' ? known : null
   // A sitting goes on with its next series instead, from the end screen.

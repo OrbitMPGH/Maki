@@ -33094,6 +33094,7 @@ msgstr "Recriando pôsteres, {processedCount} de {totalCount}"
 msgid "Rebuilding, {processedLabel} of {totalLabel}"
 msgstr "Reconstruindo, {processedLabel} de {totalLabel}"
 
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy
 msgid "Recap skipped"
@@ -37778,6 +37779,7 @@ msgstr "Shounen"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/series/LastPagesStrip.tsx
 #: src/pages/health/FilesTab.tsx
+#: src/pages/reader/ChapterDivider.tsx
 #: src/pages/reader/NotesMargin.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/series/ChaptersTab.tsx

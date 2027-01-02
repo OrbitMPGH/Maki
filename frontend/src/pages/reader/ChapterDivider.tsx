@@ -15,6 +15,7 @@ export default function ChapterDivider({
   aboveRead = false,
   pages = null,
   failed = null,
+  onShowRecap,
 }: {
   label: string
   /** The chapter's own title, when it has one the label does not already say. */
@@ -24,6 +25,8 @@ export default function ChapterDivider({
   aboveRead?: boolean
   pages?: number | null
   failed?: { hasFile: boolean; seriesId: number } | null
+  /** Set while the recap the chapter opens with is left out: puts it back below the break. */
+  onShowRecap?: () => void
 }) {
   const { t } = useLingui()
   return (
@@ -66,6 +69,22 @@ export default function ChapterDivider({
       ) : (
         <span className="reader-divider-line">
           <Plural value={pages} one="# page" other="# pages" />
+        </span>
+      )}
+      {onShowRecap && (
+        <span className="reader-divider-line">
+          <Trans>Recap skipped</Trans>
+          <Button
+            variant="default"
+            size="xs"
+            className="reader-dark"
+            onClick={(event) => {
+              event.stopPropagation()
+              onShowRecap()
+            }}
+          >
+            <Trans>Show</Trans>
+          </Button>
         </span>
       )}
     </div>
