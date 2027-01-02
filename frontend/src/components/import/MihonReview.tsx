@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
 import type { MihonParseResponse } from '../../api/mihonImport'
 import type { MetadataSearchResult } from '../../api/types'
+import { LazyWindow } from '../LazyOverlay'
 import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { TagChip } from '../ui/TagChip'
@@ -368,14 +369,16 @@ export function MihonReview({
 
       {pageCount > 1 && <Pagination total={pageCount} value={safePage} onChange={setPage} />}
 
-      {finderFor && (
-        <ImportMatchFinder
-          name={finderFor.manga.title}
-          initialQuery={finderFor.manga.title}
-          onPick={(m) => pickManual(finderFor, m)}
-          onClose={() => setFinderFor(null)}
-        />
-      )}
+      <LazyWindow>
+        {finderFor && (
+          <ImportMatchFinder
+            name={finderFor.manga.title}
+            initialQuery={finderFor.manga.title}
+            onPick={(m) => pickManual(finderFor, m)}
+            onClose={() => setFinderFor(null)}
+          />
+        )}
+      </LazyWindow>
     </Stack>
   )
 }

@@ -241,6 +241,17 @@ export function volumeKeyOf(c: ChapterDto): string {
 }
 
 /**
+ * How many chapters of a finished volume are done. In such a volume every chapter that can be read is, though
+ * perhaps in another language or copy, so without a mark of its own. One with Wanted off and no file isn't counted.
+ */
+export function finishedChapterCount(
+  chapters: readonly ChapterDto[],
+  progress: ReadonlyMap<number, ChapterProgressDto>,
+): number {
+  return chapters.filter((c) => c.wanted || c.hasFile || readStateOf(progress.get(c.id)).read).length || chapters.length
+}
+
+/**
  * The volumes with nothing left to read: every chapter is read or watched, in one of its languages if
  * it is listed in several. A chapter with Wanted off and no file doesn't keep a volume open. Those
  * without a volume are no volume to finish.

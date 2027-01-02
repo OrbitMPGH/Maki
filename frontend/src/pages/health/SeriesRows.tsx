@@ -95,11 +95,11 @@ export function SeriesRows({
 
 function Row({ row, list, details }: { row: SeriesFilesRow; list: FilesTabState; details: FileDetails }) {
   const { t } = useLingui()
-  const { expanded, setExpanded, seriesPicks, seriesStale, toggleSeries, seriesPending, runSeries } = list
+  const { expanded, setExpanded, rowPicks, seriesStale, toggleSeries, seriesPending, runSeries } = list
   const { id, title, files, total, groups, runs, offline, actions } = row
   const open = expanded.has(id)
-  const picked = seriesPicks.get(id) ?? 0
-  const allPicked = picked >= files
+  const picked = rowPicks.get(id) ?? 'none'
+  const allPicked = picked === 'all'
   const mapId = `health-map-${id}`
   const listed = formatNumber(files)
   const more = groups.slice(KINDS)
@@ -162,14 +162,14 @@ function Row({ row, list, details }: { row: SeriesFilesRow; list: FilesTabState;
   const recordsOnly = groups.every(({ group }) => group === 'missing')
 
   return (
-    <li data-reflow={`health-series:${id}`} data-selected={(files > 0 && allPicked) || undefined}>
+    <li data-reflow={`health-series:${id}`} data-selected={allPicked || undefined}>
       <div className="health-series-row" onClick={pressRow}>
         <Checkbox
           className="health-series-tick"
           aria-label={t`Select ${title}`}
           disabled={seriesStale}
           checked={allPicked}
-          indeterminate={picked > 0 && !allPicked}
+          indeterminate={picked === 'some'}
           onChange={(e) => void toggleSeries([row], e.currentTarget.checked)}
         />
         <SeriesLine

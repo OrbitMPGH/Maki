@@ -3,6 +3,7 @@ import { startTransition, useEffect, useRef, useState, type ReactNode } from 're
 import { useSearchParams } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
+import { LazyWindow } from '../../components/LazyOverlay'
 import { Menu } from '../../components/ui/Menu'
 import '../../styles/health.css'
 import { useTabNear, useTabPress } from '../../lib/tabStage'
@@ -63,7 +64,7 @@ const NOTE_KINDS = ['none', 'scan', 'hold'] as const
  * the note's room free until then.
  */
 function HealthNotes({ overview, files }: { overview: HealthOverview | undefined; files: boolean }) {
-  const refresh = useHealthAction()
+  const refresh = useHealthAction({ silent: false })
   const key = files ? 'health-note-files' : 'health-note'
   const held = files ? (overview?.roots.filter((r) => r.offline && r.onHold > 0) ?? []) : []
   const text = overview?.scanNotes.join(' ')
@@ -102,7 +103,7 @@ function HealthNotes({ overview, files }: { overview: HealthOverview | undefined
   )
 }
 
-const NOTHING_TO_DELETE: DeletePlan = { files: [], spares: [], kept: 0 }
+const NOTHING_TO_DELETE: DeletePlan = { files: [], spares: [], kept: [], gone: 0 }
 
 export default function HealthPage() {
   const { t } = useLingui()
@@ -122,7 +123,7 @@ export default function HealthPage() {
   const [repairPage, setRepairPage] = useState(1)
 
   const list = useFilesTab({ active: tab === 'files' || near === 'files', params, scanning })
-  const { action, root, refilter, setSearch, setRoot, setKind, setFileCase, deleteTargets, setDeleteTargets, deleting } = list
+  const { root, refilter, setSearch, setRoot, setKind, setFileCase, deleteTargets, setDeleteTargets, deleting } = list
   const operations = useHealthData<{ items: OperationGroupData[]; total: number }>(
     `/operations?page=${repairPage}`,
     tab === 'repairs' || near === 'repairs',
@@ -139,8 +140,8 @@ export default function HealthPage() {
   useClampedPage(historyPage, setHistoryPage, history.data?.total)
 
   // Separate instances so one control's pending state does not spin the others.
-  const refresh = useHealthAction()
-  const quick = useHealthAction()
+  const refresh = useHealthAction({ silent: false })
+  const quick = useHealthAction({ silent: false })
   const run = (path: string, body = {}) => quick.mutate({ path, body })
   const scanRoot = tab === 'files' && root ? Number(root) : null
   const scanRootPath = scanRoot ? overview.data?.roots.find((r) => r.id === scanRoot)?.path : undefined
@@ -183,10 +184,8 @@ export default function HealthPage() {
     )
     setAddress({ tab: 'files', state: 'open' }, tab === 'files')
   }
-  // The Overview says itself what it could not load, with a Retry.
-  const overviewError = tab === 'overview' && !overview.data ? null : overview.error
-  const queryError = overviewError ?? operations.error ?? history.error
-  const error = queryError ?? action.error ?? quick.error ?? refresh.error
+  // Every tab says itself what it could not load, with a Retry. This is a later check that failed.
+  const error = tab === 'overview' && overview.data ? overview.error : null
   const { openFiles = 0 } = overview.data ?? {}
   const tabRow = useRef<HTMLDivElement>(null)
   const checkNow = () => refresh.mutate({ path: '/refresh', body: {} })
@@ -269,17 +268,7 @@ export default function HealthPage() {
       />
 
       {error && (
-        <Note
-          tone="danger"
-          role="alert"
-          mb
-          closeLabel={queryError ? undefined : t`Dismiss`}
-          onClose={() => {
-            action.reset()
-            quick.reset()
-            refresh.reset()
-          }}
-        >
+        <Note tone="danger" role="alert" mb>
           {error.message}
         </Note>
       )}
@@ -369,9 +358,11 @@ export default function HealthPage() {
         </TabStage>
       </Tabs>
 
-      {operationId != null && (
-        <OperationReview key={operationId} id={operationId} close={() => setOperationId(null)} open={setOperationId} />
-      )}
+      <LazyWindow onClose={() => setOperationId(null)}>
+        {operationId != null && (
+          <OperationReview key={operationId} id={operationId} close={() => setOperationId(null)} open={setOperationId} />
+        )}
+      </LazyWindow>
 
       <BulkDeleteModal
         // A fresh dialog per batch, so a confirmation ticked for one never carries over to the next.

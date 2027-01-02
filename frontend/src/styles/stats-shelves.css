@@ -1,12 +1,20 @@
 /* Stats by the series: covers, rows, and the bars that compare them. */
 
-/* StatsCover. A figure in the title's place, larger on a larger cover. */
+/* StatsCover. Pressed, until it is known where it leads. */
+.stats-cover-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--on-art-scrim);
+}
 .stats-cover-button {
   width: 100%;
 }
 .cover-card[data-still]:hover {
   transform: none;
 }
+/* A figure in the title's place, larger on a larger cover. */
 .stats-cover-big {
   font-size: var(--type-body);
   font-weight: var(--fw-bold);

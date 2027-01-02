@@ -101,6 +101,11 @@ export const OnlyQueued: Story = {
     const panel = await openPanel(context, 'Activity, 2 downloads queued')
     await expect(arc(context.canvasElement)).toBeNull()
     await expect(await panel.findByText('2 downloads from 1 series waiting')).toBeVisible()
+    const body = within(context.canvasElement.ownerDocument.body)
+    await waitFor(() => expect(body.getByRole('dialog', { name: 'Activity' })).toContainElement(document.activeElement as HTMLElement))
+    await context.userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Activity' })).toBeNull())
+    await expect(context.canvas.getByRole('button', { name: 'Activity, 2 downloads queued' })).toHaveFocus()
   },
 }
 

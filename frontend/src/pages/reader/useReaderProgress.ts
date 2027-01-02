@@ -44,7 +44,7 @@ export function worthResending(error: unknown) {
  * Somebody marked the chapters of this file again while it was open, so no position from this page list
  * is taken any more. The one failure that is told: reading on would lose everything after it.
  */
-function tellStartsMoved(error: unknown) {
+export function tellStartsMoved(error: unknown) {
   if (!(error instanceof ApiError) || error.code !== 'error.reader.startsMoved') return
   notifications.show({ id: 'reader-starts-moved', color: 'var(--warn)', message: error.message, autoClose: false })
 }
@@ -224,6 +224,7 @@ export function useReaderProgress(
             flushedHandler.current?.()
           })
           .catch((error: unknown) => {
+            tellStartsMoved(error)
             if (worthResending(error) && recorded.current === record) pending.current = true
           })
       }

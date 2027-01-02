@@ -17,8 +17,11 @@ export function AskAgainModal({ request, onClose }: { request: SeriesRequest | n
   const [start, setStart] = useState<number | ''>('')
   const [end, setEnd] = useState<number | ''>('')
   const [note, setNote] = useState('')
-  if (request && request !== shown) {
-    setShown(request)
+  const [wasOpen, setWasOpen] = useState(false)
+  if (request && request !== shown) setShown(request)
+  // By the opening, not the request: what somebody typed and dropped doesn't come back with the same one.
+  if (wasOpen !== (request !== null)) setWasOpen(request !== null)
+  if (request && !wasOpen) {
     // What this person asked for, not what an admin made of it.
     setStart((request.editedAt ? request.originalChapterStart : request.chapterStart) ?? '')
     setEnd((request.editedAt ? request.originalChapterEnd : request.chapterEnd) ?? '')

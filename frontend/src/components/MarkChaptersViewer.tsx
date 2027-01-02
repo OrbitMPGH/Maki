@@ -66,6 +66,9 @@ export function MarkChaptersViewer({
       const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
       const next = at + step
       if (step === 0 || next < 0 || next >= pageCount) return
+      // A search opened over this window keeps its keys.
+      const dialog = e.target instanceof Element ? e.target.closest('[role="dialog"]') : null
+      if (dialog && !dialog.contains(stage.current)) return
       e.preventDefault()
       onPage(next)
     }

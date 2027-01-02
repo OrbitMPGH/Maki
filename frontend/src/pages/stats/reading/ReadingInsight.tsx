@@ -10,10 +10,13 @@ export function ReadingInsight({
   totals,
   prevTotals,
   primeStartHour,
+  hourPending,
 }: {
   totals: ActivityTotals
   prevTotals: ActivityTotals | undefined
   primeStartHour: number | null
+  /** The hour comes later than the rest and makes the sentence longer, so its room is kept until then. */
+  hourPending: boolean
 }) {
   if (totals.chaptersRead === 0 && totals.readingSeconds === 0) {
     return null
@@ -65,28 +68,38 @@ export function ReadingInsight({
     </span>
   )
 
+  const sentence = (hour: string | null) =>
+    hour !== null ? (
+      <Trans>
+        <em>
+          <Plural value={chapters} one="# chapter" other="# chapters" />
+        </em>{' '}
+        across <Plural value={days} one="# reading day" other="# reading days" />
+        <span className="stats-insight-dim">
+          , most of it after <em>{hour}</em>
+        </span>
+        .{' '}
+        {trend}
+      </Trans>
+    ) : (
+      <Trans>
+        <em>
+          <Plural value={chapters} one="# chapter" other="# chapters" />
+        </em>{' '}
+        across <Plural value={days} one="# reading day" other="# reading days" />.{' '}
+        {trend}
+      </Trans>
+    )
+
   return (
     <StatsInsight>
-      {hour !== null ? (
-        <Trans>
-          <em>
-            <Plural value={chapters} one="# chapter" other="# chapters" />
-          </em>{' '}
-          across <Plural value={days} one="# reading day" other="# reading days" />
-          <span className="stats-insight-dim">
-            , most of it after <em>{hour}</em>
-          </span>
-          .{' '}
-          {trend}
-        </Trans>
+      {hour === null && hourPending ? (
+        <span className="stats-insight-hold">
+          <span>{sentence(null)}</span>
+          <span aria-hidden>{sentence(formatHour(22))}</span>
+        </span>
       ) : (
-        <Trans>
-          <em>
-            <Plural value={chapters} one="# chapter" other="# chapters" />
-          </em>{' '}
-          across <Plural value={days} one="# reading day" other="# reading days" />.{' '}
-          {trend}
-        </Trans>
+        sentence(hour)
       )}
     </StatsInsight>
   )

@@ -1,7 +1,7 @@
 import { type CSSProperties, useMemo } from 'react'
 import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { Button, Divider, Group, Loader, Spoiler, Stack, Text } from '@mantine/core'
+import { Button, Divider, Group, Loader, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
 import { hasReviewIds } from '../../api/hooks'
 import { altTitleLabel, readableTitles } from '../../api/titles'
 import type { SeriesDto } from '../../api/types'
@@ -72,6 +72,7 @@ export function DetailsTab({
     canEditMetadata,
     canManageSources,
     bundleReady,
+    settled,
     archivedReason,
     archived,
     seriesId,
@@ -348,7 +349,9 @@ export function DetailsTab({
                 </>
               )}
               <Text size="xs" c="var(--ink-3)">
-                {scanning ? (
+                {!settled ? (
+                    <Skeleton component="span" display="block" h={10} my={4} w="14rem" maw="100%" />
+                ) : scanning ? (
                     <Group gap={6} component="span" wrap="nowrap">
                       <Loader size={12} />
                       <Trans>Scanning for upgrades…</Trans>

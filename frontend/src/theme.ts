@@ -339,7 +339,9 @@ export function createAppTheme(
           closeButtonProps,
           attributes: dialogHeaderAttributes,
           // Mantine's slides list transform before opacity, and the backdrop beside them only fades.
-          transitionProps: { ...overlayTransition(DUR.medium), timingFunction: `${EASE_CSS}, ${EASE_MOVE_CSS}` },
+          transitionProps: reduceMotion()
+            ? { ...overlayTransition(DUR.medium, 'fade'), timingFunction: EASE_MOVE_CSS }
+            : { ...overlayTransition(DUR.medium), timingFunction: `${EASE_CSS}, ${EASE_MOVE_CSS}` },
           overlayProps: { transitionProps: { timingFunction: EASE_MOVE_CSS } },
         }),
       },
@@ -429,7 +431,7 @@ const modalDefaults = () => ({
     body: 'utility-modal-body',
   },
   // Mantine's own default names the transition, and this object replaces it rather than merging.
-  transitionProps: overlayTransition(DUR.medium, 'fade-down'),
+  transitionProps: overlayTransition(DUR.medium, reduceMotion() ? 'fade' : 'fade-down'),
 })
 
 const themeBase: MantineThemeOverride = {

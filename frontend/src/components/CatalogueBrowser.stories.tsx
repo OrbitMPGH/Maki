@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, spyOn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
@@ -49,6 +50,31 @@ export const EnterSearchesAtOnce: Story = {
     } finally {
       timers.mockRestore()
     }
+  },
+}
+
+/** Words that come with the address were not typed, so nothing waits for more of them. */
+export const SeededWordsSearchAtOnce: Story = {
+  render: function Seeded(args) {
+    const [words, setWords] = useState<string | null>(null)
+    return (
+      <>
+        <button type="button" onClick={() => setWords('salt')}>
+          See all results
+        </button>
+        <CatalogueBrowser {...args} seededQuery={words} />
+      </>
+    )
+  },
+  beforeEach: () => {
+    const real = window.setTimeout
+    const timers = spyOn(window, 'setTimeout').mockImplementation(((run: TimerHandler, ms?: number, ...args: unknown[]) =>
+      ms === 400 ? -1 : real(run, ms, ...args)) as typeof window.setTimeout)
+    return () => timers.mockRestore()
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'See all results' }))
+    await expect(await canvas.findByText('1 match', {}, { timeout: 4000 })).toBeVisible()
   },
 }
 

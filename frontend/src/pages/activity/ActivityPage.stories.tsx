@@ -471,6 +471,18 @@ export const ClearQueueConfirm: Story = {
   },
 }
 
+/** The header offers it on every tab, so the question comes up on every tab. */
+export const ClearQueueFromUpgrades: Story = {
+  parameters: { ...upgradesTab, msw: upgradesData },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByText('Recent upgrades')
+    await userEvent.click(await canvas.findByRole('button', { name: 'More queue actions' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Clear queue' }))
+    await expect(await body.findByRole('dialog', { name: /^Clear \d+ queued downloads?\?$/ })).toBeVisible()
+  },
+}
+
 /** A release asks first, because the search would only find it again. */
 export const RemoveTorrentRelease: Story = {
   parameters: { msw: queueOf([awaitingImportItem]) },

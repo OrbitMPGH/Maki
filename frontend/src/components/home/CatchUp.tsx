@@ -7,23 +7,28 @@ import type { HomeCatchUp } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
 import { IconClock } from '../../lib/icons'
 import { useConnectivity } from '../../lib/connectivity'
+import { pageTopEdge } from '../../lib/pageEdges'
 import { pageViewportHeight } from '../../lib/pageScroll'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { askedOf, bindSitting, countLeft, endOldSitting, getSitting, leftIn, reconcileSitting, secondsOf, useSitting } from '../../lib/sitting'
 import { lengthText, minutesOf } from '../../lib/sittingText'
 import { LazyBoundary } from '../LazyOverlay'
-import { SkeletonRows } from '../ui/ListState'
 import { Sheet } from '../ui/Sheet'
+import { CatchUpWaiting } from './CatchUpWaiting'
 
 /** As tall as the panel gets, with its list full. */
 const PANEL_HEIGHT = 540
 
-/** Below the button, unless the panel needs more room than that and there is more above. */
-function roomierSide(button: HTMLElement): 'top-end' | 'bottom-end' {
+/** How far the panel stays from the edges of the page. */
+const PANEL_GAP = 12
+
+/** Below the button, unless the panel needs more room than that and there is more above, under the top bar. */
+function roomierSide(button: HTMLElement): { side: 'top-end' | 'bottom-end'; covered: number } {
   const { top, bottom } = button.getBoundingClientRect()
+  const covered = pageTopEdge(button)
   const below = pageViewportHeight() - bottom
-  return below < PANEL_HEIGHT && top > below ? 'top-end' : 'bottom-end'
+  return { side: below < PANEL_HEIGHT && top - covered > below ? 'top-end' : 'bottom-end', covered }
 }
 
 const CatchUpPanel = retryableLazy(() => import('./CatchUpPanel'))
@@ -41,7 +46,7 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
   // What the panel shows is settled as it opens: starting a list must not swap it on the way out.
   const [opened, setOpened] = useState<'left' | 'list' | null>(null)
   const [shown, setShown] = useState<'left' | 'list'>('list')
-  const [side, setSide] = useState<'top-end' | 'bottom-end'>('bottom-end')
+  const [{ side, covered }, setPlace] = useState<ReturnType<typeof roomierSide>>({ side: 'bottom-end', covered: 0 })
   if (opened !== null && opened !== shown) setShown(opened)
   const left = countLeft(sitting)
 
@@ -61,6 +66,9 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
       stale = true
     }
   }, [offline])
+
+  // Home stays in memory behind other pages, and would bring the panel back with it.
+  useEffect(() => () => setOpened(null), [])
 
   if (left === 0 && !catchUp && opened === null) return null
 
@@ -87,7 +95,7 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
       onPointerEnter={CatchUpPanel.preload}
       onFocus={CatchUpPanel.preload}
       onClick={(e) => {
-        if (opened === null) setSide(roomierSide(e.currentTarget))
+        if (opened === null) setPlace(roomierSide(e.currentTarget))
         setOpened(opened === null ? (left > 0 ? 'left' : 'list') : null)
       }}
     >
@@ -102,8 +110,20 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
         close()
       }}
     >
-      <Suspense fallback={<SkeletonRows rows={4} height={48} />}>
-        <CatchUpPanel view={shown} title={phone ? null : title} onView={setOpened} onClose={close} />
+      <Suspense
+        fallback={
+          <div className="catch-up">
+            {!phone && <h3 className="catch-up-title">{title}</h3>}
+            <CatchUpWaiting
+              view={shown}
+              rows={shown === 'left' ? leftIn(sitting).length : (catchUp?.series ?? 0)}
+              catchUp={catchUp}
+              foot={phone ? 'modal-footer catch-up-foot' : 'catch-up-foot'}
+            />
+          </div>
+        }
+      >
+        <CatchUpPanel view={shown} title={phone ? null : title} catchUp={catchUp} onView={setOpened} onClose={close} />
       </Suspense>
     </LazyBoundary>
   )
@@ -118,11 +138,12 @@ export function CatchUp({ catchUp }: { catchUp: HomeCatchUp | null | undefined }
       </>
     )
   }
+  const padding = { top: covered + PANEL_GAP, right: PANEL_GAP, bottom: PANEL_GAP, left: PANEL_GAP }
   return (
     <Popover
       width={400}
       position={side}
-      middlewares={{ flip: { fallbackStrategy: 'bestFit' }, shift: true, size: { padding: 12 } }}
+      middlewares={{ flip: { fallbackStrategy: 'bestFit', padding }, shift: true, size: { padding } }}
       withArrow
       trapFocus
       opened={opened !== null}

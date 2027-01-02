@@ -56,6 +56,8 @@ interface Choice {
 
 interface Typed extends MoveKey {
   ctrl?: boolean
+  /** The row an Enter waits on. It is dropped when another one is chosen meanwhile. */
+  on?: string
 }
 
 const pathOf = (path: string) => new URL(path, window.location.origin).pathname
@@ -117,7 +119,7 @@ export function PaletteBody({
       inputRef.current?.focus()
     },
     wait: () => {
-      early.current = [{ key: 'Enter' }]
+      early.current = [{ key: 'Enter', on: rows.find((each) => each.look === 'waiting')?.key }]
     },
     rate: (value: number) => {
       const series = step?.kind === 'rate' ? list.library?.find((s) => s.id === step.seriesId) : undefined
@@ -208,9 +210,10 @@ export function PaletteBody({
     for (const [i, key] of keys.entries()) {
       if (key.key === 'Enter') {
         const own = rows[place.row]
+        if (key.on !== undefined && key.on !== choice?.key) break
         // Nothing is known yet: the key waits for it, and does what the row then does.
         if (!own || own.look === 'waiting') {
-          early.current = own || unsettled ? keys.slice(i) : []
+          early.current = own || unsettled ? [{ ...key, on: own?.key }, ...keys.slice(i + 1)] : []
           break
         }
         press((key.ctrl && own.ctrl?.press) || own.parts[place.part].press)

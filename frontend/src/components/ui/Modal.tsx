@@ -1,5 +1,5 @@
 import '../../styles/sheet.css'
-import type { ReactNode } from 'react'
+import { use, type ReactNode } from 'react'
 import { Modal as MantineModal, type ModalProps as MantineModalProps } from '@mantine/core'
 import { usePhoneSheet } from '../../lib/phoneSheets'
 import { usePhoneWidth } from '../../lib/phoneWidth'
@@ -7,6 +7,7 @@ import { sheetTransition } from '../../theme'
 import { UnsavedContext } from './closeGuard'
 import { useAfterMenu } from './menuSheet'
 import { useWindowShell } from './useWindowShell'
+import { WindowGate } from './windowGate'
 
 export interface ModalProps extends Omit<MantineModalProps, 'ref'> {
   /** Typed work the window knows about. Without it the text fields tell. */
@@ -39,6 +40,7 @@ export function Modal({
   confirm,
   opened,
   onClose,
+  onExitTransitionEnd,
   closeOnEscape = true,
   closeOnClickOutside = true,
   children,
@@ -46,7 +48,8 @@ export function Modal({
 }: ModalProps) {
   const onPhone = usePhoneWidth()
   const sheet = onPhone && phone !== 'own'
-  const shown = useAfterMenu(opened)
+  const gate = use(WindowGate)
+  const shown = useAfterMenu(opened && (gate?.open ?? true))
   usePhoneSheet(onPhone && phone === 'sheet' && shown)
   const { attach, request, report, dialog } = useWindowShell({
     opened: shown,
@@ -61,7 +64,8 @@ export function Modal({
     remembers: phone !== 'own',
   })
   return (
-    <>
+    // What is opened from inside answers for itself.
+    <WindowGate value={null}>
       <MantineModal
         scrollAreaComponent={SheetFrame}
         {...props}
@@ -70,12 +74,16 @@ export function Modal({
         data-phone={onPhone ? phone : undefined}
         opened={shown}
         onClose={() => request('button')}
+        onExitTransitionEnd={() => {
+          onExitTransitionEnd?.()
+          gate?.onExited()
+        }}
         closeOnEscape={false}
         closeOnClickOutside={closeOnClickOutside}
       >
         <UnsavedContext.Provider value={report}>{children}</UnsavedContext.Provider>
       </MantineModal>
       {dialog}
-    </>
+    </WindowGate>
   )
 }

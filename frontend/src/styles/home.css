@@ -176,6 +176,12 @@
 .continue-hero.has-accent {
   --hero-tint: var(--series-accent);
 }
+/* A low window (a phone on its side): no band of art over the words, which put the buttons under the edge. */
+@media (max-height: 30em) {
+  .continue-hero {
+    min-height: 0;
+  }
+}
 /* Says which of the two cards this is: part-way through a chapter, or the next one not started. */
 .continue-hero-label {
   margin-bottom: 8px;
@@ -217,6 +223,15 @@
 }
 .continue-hero-title a:hover {
   color: var(--brand-fg);
+}
+/* The clamp would cut the link's own ring, so it is drawn around the title. */
+.continue-hero-title a:focus-visible {
+  outline: none;
+}
+.continue-hero-title:has(a:focus-visible) {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .continue-hero-chapter {
   display: flex;
@@ -638,6 +653,9 @@
   align-self: center;
   margin-inline-start: auto;
 }
+.continue-hero-actions > .catch-up-button {
+  height: 36px;
+}
 .catch-up-time {
   margin-inline-start: 8px;
   color: var(--ink-3);
@@ -650,15 +668,17 @@
   .catch-up-button {
     --button-height: 36px;
   }
-  /* The title gives way, so the button keeps its place beside it down to the narrowest phone. */
   .continue-tray > .section-header:has(.catch-up-button) {
     align-items: center;
   }
-  .continue-tray > .section-header:has(.catch-up-button) > .section-header-lead {
-    flex-basis: 0;
-  }
   .catch-up-time {
     display: none;
+  }
+}
+@media (max-width: 36em) {
+  /* The title gives way, so the button keeps its place beside it down to the narrowest phone. */
+  .continue-tray > .section-header:has(.catch-up-button) > .section-header-lead {
+    flex-basis: 0;
   }
 }
 /* No taller than the room beside its button (the popover sets that): only the list gives way. */

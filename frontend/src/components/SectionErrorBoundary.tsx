@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react'
-import { useLingui } from '@lingui/react/macro'
-import { EmptyState } from './ui/EmptyState'
+import { Button } from '@mantine/core'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { Callout } from './ui/Callout'
 
 /**
  * Catches a render error in one section of a page (a Home rail) so a malformed payload takes down
@@ -39,11 +40,17 @@ export class SectionErrorBoundary extends Component<
 function SectionErrorNotice({ label, onRetry }: { label?: string; onRetry: () => void }) {
   const { t } = useLingui()
   return (
-    <EmptyState
-      compact
+    <Callout
+      tone="danger"
+      role="alert"
       title={label ? t`Couldn't load ${label}` : t`Couldn't load this section`}
-      actionLabel={t`Retry`}
-      onAction={onRetry}
-    />
+      actions={
+        <Button size="xs" variant="default" onClick={onRetry}>
+          <Trans>Retry</Trans>
+        </Button>
+      }
+    >
+      {null}
+    </Callout>
   )
 }

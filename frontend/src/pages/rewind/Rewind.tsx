@@ -2,6 +2,7 @@ import '../../styles/rewind-dark.css'
 import '../../styles/rewind.css'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useProps, type PortalProps } from '@mantine/core'
 import { t as now } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { RewindDto } from '../../api/rewind'
@@ -77,6 +78,20 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
     calls.current.onClosed()
   }, [])
   useModalHistory(open, leave)
+
+  // A kept page (KeptPages) hides what stands in a host of its own, and that is all it does: without the close,
+  // Rewind would start again by itself on the way back. StrictMode's second mount comes before the microtask.
+  const { target: host } = useProps('Portal', null, {} as PortalProps)
+  const away = useRef(false)
+  useEffect(() => {
+    away.current = false
+    return () => {
+      away.current = true
+      queueMicrotask(() => {
+        if (away.current) calls.current.onClosed()
+      })
+    }
+  }, [])
 
   // Read once: what is shown is the year as it was when Rewind was opened.
   const given = useRef({ data, back, origin, startAt })
@@ -299,7 +314,7 @@ export function Rewind({ data, back, origin, startAt = null, onReady, onLeave, o
         <Marks host={part('marks')} nap={part('nap')} />
       </div>
     </div>,
-    document.body,
+    host instanceof HTMLElement ? host : document.body,
   )
 }
 

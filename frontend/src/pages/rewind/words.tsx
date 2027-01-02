@@ -77,6 +77,8 @@ export function Swap({ id, delay = 0, children }: { id: string | number; delay?:
   const [shown, setShown] = useState({ id, children })
   const latest = useRef(children)
   latest.current = children
+  // Kept past the effect: putting the new words in ends it, and they still have to come.
+  const coming = useRef<Animation[]>([])
   useLayoutEffect(() => {
     if (shown.id === id) return
     const el = ref.current
@@ -84,16 +86,17 @@ export function Swap({ id, delay = 0, children }: { id: string | number; delay?:
       setShown({ id, children: latest.current })
       return
     }
-    const out = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.fast), easing: EASE_MOVE_CSS, fill: 'forwards' })
+    const from = getComputedStyle(el).opacity
+    for (const animation of coming.current) animation.cancel()
+    const out = el.animate([{ opacity: from }, { opacity: 0 }], { duration: pacedMs(DUR.fast), easing: EASE_MOVE_CSS, fill: 'forwards' })
     out.onfinish = () => {
       setShown({ id, children: latest.current })
       out.cancel()
-      el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], {
-        duration: pacedMs(DUR.flight),
-        delay,
-        fill: 'backwards',
-        easing: EASE_CSS,
-      })
+      const timing = { duration: pacedMs(DUR.flight), delay: pacedMs(delay / 1000), fill: 'backwards' } as const
+      coming.current = [
+        el.animate([{ opacity: 0 }, { opacity: 1 }], { ...timing, easing: EASE_MOVE_CSS }),
+        el.animate([{ transform: 'translateY(10px)' }, { transform: 'none' }], { ...timing, easing: EASE_CSS }),
+      ]
     }
     return () => {
       out.onfinish = null

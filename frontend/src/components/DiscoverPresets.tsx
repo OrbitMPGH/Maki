@@ -21,6 +21,7 @@ import {
   type CatalogueTerm,
   type RecommendationFilters,
 } from '../api/hooks'
+import { LazyWindow } from './LazyOverlay'
 import type { CustomRailSpec } from '../api/customRails'
 import { filtersFromSpec } from './CatalogueFilters'
 import { TermPicker } from './CatalogueRules'
@@ -127,12 +128,14 @@ export function PresetMenu({
         </Menu.Dropdown>
       </Menu>
       <SavePresetModal opened={saveOpen} onClose={() => setSaveOpen(false)} current={current} />
-      {railSpec && (
-        <CustomRailEditor
-          draft={{ placement: 'discover', spec: railSpec }}
-          onClose={() => setRailSpec(null)}
-        />
-      )}
+      <LazyWindow>
+        {railSpec && (
+          <CustomRailEditor
+            draft={{ placement: 'discover', spec: railSpec }}
+            onClose={() => setRailSpec(null)}
+          />
+        )}
+      </LazyWindow>
     </>
   )
 }

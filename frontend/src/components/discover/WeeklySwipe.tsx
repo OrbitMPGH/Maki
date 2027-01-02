@@ -23,6 +23,7 @@ import {
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { TagChip } from '../ui/TagChip'
 import { seriesStatusVisual, statusToken } from '../ui/status'
 import { useShortlistToggle } from './shortlistActions'
@@ -224,7 +225,11 @@ function Face({
       onKeyDown={onKeyDown}
       style={thumbHashStyle(item.thumbHash)}
     >
-      {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="weekly-spine-blank">{item.title}</span>}
+      {cover ? (
+        <img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="weekly-spine-blank">{item.title}</span>
+      )}
       {owned ? (
         <span className="weekly-face-owned" aria-hidden>
           <IconCheck size={13} />

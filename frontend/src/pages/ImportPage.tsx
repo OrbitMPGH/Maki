@@ -33,6 +33,7 @@ import { useHubEvent } from '../api/signalr'
 import { useLabel } from '../i18n-context'
 import { randomUUID } from '../lib/uuid'
 import type { MetadataSearchResult } from '../api/types'
+import { LazyWindow } from '../components/LazyOverlay'
 import { IgnoredFoldersModal } from '../components/import/IgnoredFoldersModal'
 import { ImportMatchFinder } from '../components/import/ImportMatchFinder'
 import { ImportPlanModal } from '../components/import/ImportPlanModal'
@@ -1040,20 +1041,26 @@ function FolderImport() {
       {!doImport.isPending && (
         <RecentImports rootFolderId={rootFolderId === null ? null : Number(rootFolderId)} onUndone={afterUndo} />
       )}
-      {previewItems && scannedRoot !== null && (
-        <ImportPlanModal rootFolderId={scannedRoot} items={previewItems} onClose={() => setPreviewItems(null)} />
-      )}
-      {ignoredOpen && scannedRoot !== null && (
-        <IgnoredFoldersModal rootFolderId={scannedRoot} onClose={() => setIgnoredOpen(false)} />
-      )}
-      {finderFor && (
-        <ImportMatchFinder
-          name={finderFor.folderName}
-          initialQuery={finderFor.cleanedTitle}
-          onPick={(m) => pickMatch(finderFor.folderName, m)}
-          onClose={() => setFinderFor(null)}
-        />
-      )}
+      <LazyWindow>
+        {previewItems && scannedRoot !== null && (
+          <ImportPlanModal rootFolderId={scannedRoot} items={previewItems} onClose={() => setPreviewItems(null)} />
+        )}
+      </LazyWindow>
+      <LazyWindow>
+        {ignoredOpen && scannedRoot !== null && (
+          <IgnoredFoldersModal rootFolderId={scannedRoot} onClose={() => setIgnoredOpen(false)} />
+        )}
+      </LazyWindow>
+      <LazyWindow>
+        {finderFor && (
+          <ImportMatchFinder
+            name={finderFor.folderName}
+            initialQuery={finderFor.cleanedTitle}
+            onPick={(m) => pickMatch(finderFor.folderName, m)}
+            onClose={() => setFinderFor(null)}
+          />
+        )}
+      </LazyWindow>
     </Stack>
   )
 }

@@ -182,7 +182,7 @@ export default function PageScrubber({
   const from = drag ?? page
   const to = drag ?? shownTo
   const shown = hover ?? drag
-  const previewMounted = useLinger(shown !== null, reduceMotion() ? 0 : pacedMs(DUR.fast))
+  const previewMounted = useLinger(shown !== null, pacedMs(DUR.fast))
   const previewPage = shown ?? lastPage
 
   return (

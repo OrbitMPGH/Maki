@@ -61,6 +61,16 @@ export function hasPageState(key: string): boolean {
   }
 }
 
+/** Whose Stats an admin looks at. */
+export const STATS_READER = 'stats:reader'
+
+/** For the press on a link to one's own reading: Stats would open on the reader an admin looked at last. */
+export function showOwnStats(): void {
+  try {
+    sessionStorage.removeItem(PREFIX + STATS_READER)
+  } catch { /* storage unavailable; nothing is remembered */ }
+}
+
 const clearListeners = new Set<() => void>()
 
 /** Lets in-memory per-tab state (the nav stack) reset together with the stored state. */
@@ -72,6 +82,10 @@ export function onTabStateCleared(listener: () => void): () => void {
 }
 
 const USER_KEY = 'maki-user'
+/** Shared by the browser's tabs, so the others hear of a sign-out and of another account (AuthProvider). */
+const SIGNED_IN_KEY = 'maki-signed-in'
+const ACCOUNT_KEY = 'maki-account'
+export const ACCOUNT_KEYS: readonly (string | null)[] = [SIGNED_IN_KEY, ACCOUNT_KEY]
 
 /**
  * Records who is signed in on this tab and clears the tab's remembered state when it is somebody
@@ -86,7 +100,8 @@ export function noteSignedInUser(id: number): void {
     const previous = sessionStorage.getItem(USER_KEY)
     if (previous !== null && previous !== String(id)) clearTabState()
     sessionStorage.setItem(USER_KEY, String(id))
-    localStorage.setItem('maki-signed-in', '1')
+    localStorage.setItem(SIGNED_IN_KEY, '1')
+    localStorage.setItem(ACCOUNT_KEY, String(id))
   } catch { /* storage unavailable; nothing is remembered between users either */ }
 }
 
@@ -97,7 +112,7 @@ export function noteSignedOut(): void {
   void loadOfflineChapters(null)
   try {
     sessionStorage.removeItem(USER_KEY)
-    localStorage.setItem('maki-signed-in', '0')
+    localStorage.setItem(SIGNED_IN_KEY, '0')
     localStorage.removeItem('maki-start-route')
   } catch { /* see noteSignedInUser */ }
   clearTabState()

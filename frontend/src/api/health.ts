@@ -503,27 +503,26 @@ export interface FileOperation {
   series?: { id: number; title: string; coverUrl?: string | null } | null
 }
 
+/** What `useHealthData` asks for, for a caller that asks for several or in the middle of an action. */
+export const healthQuery = <T,>(path: string) => ({
+  queryKey: ['health-workspace', path],
+  queryFn: () => api<T>(`/health${path}`),
+  staleTime: STATUS_STALE_MS,
+})
+
 /** For a caller that needs an answer of the workspace in the middle of an action. Fresh ones come from the cache. */
 export function useHealthFetch() {
   const queryClient = useQueryClient()
-  return useCallback(
-    <T>(path: string) =>
-      queryClient.fetchQuery({
-        queryKey: ['health-workspace', path],
-        queryFn: () => api<T>(`/health${path}`),
-        staleTime: STATUS_STALE_MS,
-      }),
-    [queryClient],
-  )
+  return useCallback(<T>(path: string) => queryClient.fetchQuery(healthQuery<T>(path)), [queryClient])
 }
 
-/** Failures are shown inline by whichever page or dialog owns the mutation, so no global toast. */
-export function useHealthAction() {
+/** `silent` for a caller that says itself why it failed, next to what was pressed. */
+export function useHealthAction({ silent = true }: { silent?: boolean } = {}) {
   return useApiMutation(
     ({ path, body = {}, method = 'POST' }: { path: string; body?: unknown; method?: string }) =>
       api<HealthOperation>(`/health${path}`, { method, body: JSON.stringify(body) }),
     {
-      meta: { silent: true },
+      meta: { silent },
       // A deleted, unlinked or imported file changes the chapter counts Library and Home show.
       invalidates: ['health-workspace', 'needs-you', 'series', 'chapters', 'series-files', 'home'],
     },

@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable, setUnauthorizedHandler } from '../api/client'
+import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable, checkSession, setAccountHandler, setUnauthorizedHandler } from '../api/client'
 import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '../api/auth'
+import { ACCOUNT_KEYS, noteSignedInUser } from '../lib/pageState'
 import { clearQueueUser } from '../pwa/progressQueue'
 
 interface AuthState {
@@ -91,6 +92,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       qc.setQueryData(ME_QUERY_KEY, null)
     })
     return () => setUnauthorizedHandler(null)
+  }, [qc])
+
+  // Signed out, or in as somebody else, in another tab: this one would go on showing the old account and act as
+  // the new one.
+  useEffect(() => {
+    const known = () => qc.getQueryData<Me | null>(ME_QUERY_KEY)
+    setAccountHandler((me) => {
+      if (!known() || known()!.id === me.id) return
+      noteSignedInUser(me.id)
+      dropAccountData(qc)
+      qc.setQueryData(ME_QUERY_KEY, me)
+    })
+    const onStorage = (event: StorageEvent) => {
+      if (ACCOUNT_KEYS.includes(event.key) && known()) checkSession()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      setAccountHandler(null)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [qc])
 
   useEffect(() => {

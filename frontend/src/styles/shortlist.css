@@ -12,7 +12,8 @@
   gap: 16px;
   align-items: start;
   content-visibility: auto;
-  contain-intrinsic-size: auto 146px;
+  /* The cover's height: the row's padding comes on top. */
+  contain-intrinsic-size: auto 114px;
   container-type: inline-size;
 }
 /* As for `.cover-card` in theme.css. */

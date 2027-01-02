@@ -14,6 +14,7 @@ let gone: string[] = []
 let drawn: string[] = []
 let posterLeft = 40
 let kept = false
+let onSeries = () => {}
 
 function Library() {
   useEffect(() => void drawn.push('library'), [])
@@ -37,6 +38,7 @@ function KeptLibrary() {
 }
 function Series() {
   useEffect(() => void drawn.push('series'), [])
+  onSeries()
   return (
     <div>
       <img className="series-hero-poster" src={PICTURE} alt="" style={{ position: 'absolute', left: posterLeft, top: 60, width: 200, height: 300 }} />
@@ -96,6 +98,7 @@ async function open() {
 }
 beforeEach(async () => {
   kept = false
+  onSeries = () => {}
   await open()
 })
 afterEach(async () => {
@@ -246,4 +249,81 @@ it('hands a kept page back as it was, also when Back comes while it fades', asyn
   await calm()
   expect(getComputedStyle(page).position).toBe('static')
   expect(page.inert).toBe(false)
+})
+
+it('hides the cover of the page it leaves when Back comes while the copy still flies', async () => {
+  link('7').click()
+  await vi.waitFor(() => expect(poster()).toBeTruthy())
+  const shown = poster()!
+  expect(ghosts()).toHaveLength(1)
+  appHistory.go(-1)
+  await vi.waitFor(() => expect(appHistory.location.pathname).toBe('/library'), { interval: 1 })
+  expect(shown).toHaveAttribute('data-cover-landing')
+  expect(ghosts()).toHaveLength(1)
+  await calm()
+})
+
+it('hides that cover as well when Back comes just before the series is drawn', async () => {
+  const state = window.history.state
+  let marked: boolean | undefined
+  onSeries = () => {
+    // Back, heard while React draws the series.
+    onSeries = () => {}
+    window.history.replaceState(state, '', '/library')
+    window.dispatchEvent(new PopStateEvent('popstate', { state }))
+    const seen = new MutationObserver(() => {
+      if (!poster()) return
+      marked = poster()!.hasAttribute('data-cover-landing')
+      seen.disconnect()
+    })
+    seen.observe(host, { childList: true, subtree: true })
+  }
+  link('7').click()
+  await vi.waitFor(() => expect(marked).toBeDefined())
+  expect(marked).toBe(true)
+  await vi.waitFor(() => expect(link('7')).toBeTruthy())
+  await calm()
+})
+
+it('keeps the page Back goes to in sight until it is drawn again', async () => {
+  root.unmount()
+  host.remove()
+  kept = true
+  await open()
+  const page = link('7').closest<HTMLElement>('main > div')!
+  link('7').click()
+  await vi.waitFor(() => expect(lingering()).toBe(page))
+  const gaps: number[] = []
+  appHistory.go(-1)
+  await vi.waitFor(() => expect(appHistory.location.pathname).toBe('/library'), { interval: 1 })
+  for (let frame = 0; frame < 12; frame++) {
+    gaps.push(page.getClientRects().length)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+  expect(gaps).not.toContain(0)
+  await calm()
+  expect(getComputedStyle(page).position).toBe('static')
+  expect(page.inert).toBe(false)
+})
+
+it('only brings the page back up when Back comes before the series was drawn', async () => {
+  const page = link('7').closest<HTMLElement>('main > div')!
+  const animate = vi.spyOn(page, 'animate')
+  // The series is drawn from the next frame on, so that one waits for Back.
+  const held: FrameRequestCallback[] = []
+  const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => held.push(run))
+  link('7').click()
+  appHistory.go(-1)
+  await vi.waitFor(() => expect(window.location.pathname).toBe('/library'), { interval: 1 })
+  await wait(0)
+  frames.mockRestore()
+  for (const run of held) requestAnimationFrame(run)
+  await wait(50)
+  await calm()
+  expect(drawn).not.toContain('series')
+  const starts = animate.mock.calls.map(([frames]) =>
+    Array.isArray(frames) ? frames[0].opacity : (frames!.opacity as number[])[0],
+  )
+  expect(starts.length).toBeGreaterThan(0)
+  expect(Math.min(...starts.map(Number))).toBeGreaterThan(0.4)
 })

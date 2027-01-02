@@ -20,6 +20,7 @@ import { IconChevronDown, IconChevronUp, IconX, type Icon } from '../../lib/icon
 import { DUR, pacedMs } from '../../lib/motion'
 import { useBottomEdgeReader } from '../../lib/pageEdges'
 import { useTabState } from '../../lib/tabStage'
+import { useLinger } from '../../pages/reader/useLinger'
 import type { ListKey, ListPane } from '../../lib/useListKeys'
 import { forgetTyping, isTextField, trackTyping, UnsavedContext, wouldLose } from './closeGuard'
 import { DiscardQuestion } from './DiscardQuestion'
@@ -31,6 +32,7 @@ import { MonoValue } from './MonoValue'
 import { OverflowButton } from './OverflowButton'
 import { StatusDot } from './StatusDot'
 import { Thumb } from './Thumb'
+import { holdsWork } from './unsavedWindows'
 import { WorkColumnsContext } from './WorkColumns'
 
 export interface PaneAction {
@@ -299,11 +301,18 @@ function Place({ host, onPlace }: { host: HTMLElement; onPlace: (here: boolean) 
   return <div ref={ref} className="detail-pane-place" />
 }
 
-function Beside({ label, children }: { label: string; children: ReactNode }) {
+function Beside({ label, leaves, children }: { label: string; leaves: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null)
   useBottomEdgeReader(ref)
   return (
-    <section ref={ref} className="detail-pane mv-fade" aria-label={label} tabIndex={-1}>
+    <section
+      ref={ref}
+      className={leaves ? 'detail-pane mv-fade-out' : 'detail-pane mv-fade'}
+      aria-label={label}
+      aria-hidden={leaves || undefined}
+      inert={leaves}
+      tabIndex={-1}
+    >
       {children}
     </section>
   )
@@ -396,6 +405,12 @@ export function DetailPane({ ref, ...props }: DetailPaneProps) {
     [host],
   )
   const close = useCallback(() => leave(() => latest.current.props.onClose()), [leave])
+  // As a drawer it is a window, which answers for itself.
+  const standsBeside = opened && beside === true
+  useEffect(() => {
+    if (!standsBeside) return
+    return holdsWork({ atRisk: () => latest.current.props.opened && wouldLose(host, latest.current.known), ask: leave })
+  }, [standsBeside, host, leave])
 
   useImperativeHandle(
     ref,
@@ -442,9 +457,11 @@ export function DetailPane({ ref, ...props }: DetailPaneProps) {
     forgetTyping(host)
     field.current = null
     const { activeElement } = document
-    if (activeElement === document.body || activeElement?.closest('.detail-pane-drawer')) latest.current.props.returnFocus?.()
+    if (activeElement === document.body || host.contains(activeElement) || activeElement?.closest('.detail-pane-drawer')) latest.current.props.returnFocus?.()
   }, [opened, host])
 
+  // It fades out over the list, which takes the column back at once (work-columns.css).
+  const standing = useLinger(opened, pacedMs(DUR.fast))
   const place = <Place host={host} onPlace={onPlace} />
   const { foot } = shown
   return (
@@ -477,7 +494,7 @@ export function DetailPane({ ref, ...props }: DetailPaneProps) {
           </UnsavedContext.Provider>,
           host,
         )}
-      {beside && opened && slot && createPortal(<Beside label={label}>{place}</Beside>, slot)}
+      {beside && standing && slot && createPortal(<Beside label={label} leaves={!opened}>{place}</Beside>, slot)}
       {beside === false && (
         <Drawer
           opened={opened}

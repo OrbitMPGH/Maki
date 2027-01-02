@@ -14,6 +14,7 @@ import {
 import { AfterSignIn } from '../../../.storybook/AfterSignIn'
 import { detailsClosed, expectPlace, fileDetails, moreFileActions, openRow } from '../../../.storybook/fileDetails'
 import { monoText } from '../../../.storybook/monoText'
+import { toastsSaying } from '../../../.storybook/mocks/toasts'
 import { expectPicked, pressInBar, selectionBar } from '../../../.storybook/selectionBar'
 import HealthPage from './HealthPage'
 
@@ -149,6 +150,24 @@ export const FilesOnHold: Story = {
   },
 }
 
+/** The drive is still away and the check fails: the button says so. */
+export const CheckAgainFails: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [
+      http.get(api('/health/files'), () => HttpResponse.json(heldFilesPage)),
+      http.get(api('/health'), () =>
+        HttpResponse.json(overview({ roots: [{ id: 1, path: '/library/manga', offline: true, onHold: 147 }] })),
+      ),
+      http.post(api('/health/refresh'), () => failWith(500, 'The database is locked')),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(toastsSaying('The database is locked')).toHaveLength(1))
+  },
+}
+
 export const FilesLoading: Story = {
   parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => neverResolve())] },
 }
@@ -196,6 +215,28 @@ export const ReviewDamagedArchive: Story = {
   },
 }
 
+/** The answer is given and the details have moved on, so a failed Undo is said in a toast. */
+export const UndoOfAnAnswerFails: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [
+      http.put(api('/health/findings/:id'), async ({ request }) =>
+        ((await request.json()) as { state: string }).state === 'open'
+          ? failWith(409, 'The file changed since it was read')
+          : HttpResponse.json({}),
+      ),
+    ],
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const details = await openRow(canvasElement, userEvent, 0)
+    await userEvent.click((await details.findAllByRole('button', { name: 'Ignore this version' }))[0])
+    await userEvent.click(await body.findByRole('button', { name: /^Undo/ }))
+    // The panel has the same sentence in it: the toast is what says that the Undo failed.
+    await expect(await body.findByText(/Undo failed: The file changed since it was read/)).toBeVisible()
+  },
+}
+
 export const ReviewUnlinkedArchive: Story = {
   parameters: tab('files'),
   play: async ({ canvasElement, userEvent }) => {
@@ -234,7 +275,15 @@ const filterDuplicates = (
 
 /** The Missing filter: a file found at a new path relinks in one click, a vanished folder clears or downloads as a group. */
 export const FilesMissingFilter: Story = {
-  parameters: tab('files'),
+  parameters: {
+    ...tab('files'),
+    msw: [
+      http.post(api('/health/deletions/bulk'), async ({ request }) => {
+        const call = (await request.json()) as { files: unknown[] }
+        return HttpResponse.json({ deleted: call.files.length, failures: [] })
+      }),
+    ],
+  },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     await filterBy(canvas, (el) => userEvent.click(el), 'Missing')
@@ -244,7 +293,10 @@ export const FilesMissingFilter: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Relink it' }))
     await expect(await body.findByText('Relinked 1 file')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Clear records' }))
-    await expect(await body.findByRole('dialog', { name: 'Delete 2 archives?' })).toBeVisible()
+    const dialog = await body.findByRole('dialog', { name: 'Clear 2 records?' })
+    await expect(within(dialog).queryByRole('checkbox')).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear 2 records' }))
+    await expect(await body.findByText('Cleared 2 records')).toBeVisible()
   },
 }
 

@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { Component, createElement, useLayoutEffect } from 'react'
 import { UNSAFE_createBrowserHistory, useLocation } from 'react-router-dom'
 import type { HandedCover } from '../components/series/HeroPoster'
 import { copyCover, farApart, placeOf, type CoverCopy, type CoverPlace } from './coverCopy'
@@ -307,8 +307,8 @@ function unsettleLayout(token: number) {
   if (token === settling) delete document.documentElement.dataset.pageSettling
 }
 
-/** The new page drifts up into place while it fades in, alongside the view transition's cross-fade. */
-function rise(fade: boolean, drift = true) {
+/** The new page drifts up into place while it fades in (from `start`), alongside the view transition's cross-fade. */
+function rise(fade: boolean, drift = true, start = 0) {
   const main = document.getElementById('main')
   if (!main) return
   const from: Keyframe[] = []
@@ -318,7 +318,7 @@ function rise(fade: boolean, drift = true) {
     to.transform = 'none'
   }
   if (fade) {
-    from.push({ opacity: 0, offset: 0, easing: EASE_MOVE_CSS })
+    from.push({ opacity: start, offset: 0, easing: EASE_MOVE_CSS })
     to.opacity = 1
   }
   for (const el of main.children) {
@@ -376,12 +376,23 @@ function readPlaces(): [string, CoverPlace][] {
     return []
   }
 }
+/** The gutter the series page takes, wherever it is opened from. */
+function seriesGutter(): number {
+  const main = document.getElementById('main')
+  if (!main) return 0
+  const ruler = document.createElement('div')
+  ruler.style.cssText = 'position: absolute; visibility: hidden; width: var(--column-gutter-start, 0px)'
+  main.append(ruler)
+  const { width } = ruler.getBoundingClientRect()
+  ruler.remove()
+  return width
+}
 /** Before the first series was opened in this layout: close enough to set off, and bent to the real place later. */
 function likelyPlace(): CoverPlace {
   const sidebar = document.querySelector('.mantine-AppShell-navbar')?.getBoundingClientRect()
   const bar = document.querySelector('.mantine-AppShell-header')?.getBoundingClientRect()
   const taken = sidebar && sidebar.right > 0 && sidebar.left < window.innerWidth ? sidebar.width : 0
-  const start = taken + Math.max(20, (window.innerWidth - taken - 1600) / 2)
+  const start = taken + Math.max(20, seriesGutter())
   const phone = window.innerWidth < 768
   const width = phone ? 104 : window.innerWidth <= 1100 ? 176 : 224
   return {
@@ -423,6 +434,10 @@ const DIMMED = 0.6
 
 /** Takes away the old page that still stands under the new one. */
 let dropLingering = () => {}
+/** Shows that page again where it stands, for a Back to it that still has to be drawn. */
+let bringBack: (() => void) | null = null
+/** How far it had come when it was let go of, for the same page to go on from. */
+let broughtTo = 0
 
 /**
  * Stands the page that was just replaced under the new one, where it was in the window, and fades it out.
@@ -430,6 +445,8 @@ let dropLingering = () => {}
  */
 function linger(parts: { el: HTMLElement; box: DOMRect; gutters: string[]; opacity: number }[], done: () => void) {
   const undo: (() => void)[] = []
+  const stands: HTMLElement[] = []
+  let back = false
   let fade: Animation | null = null
   for (const { el, box, gutters, opacity } of parts) {
     // Taken back before the new page was drawn, so it still is the page.
@@ -463,10 +480,10 @@ function linger(parts: { el: HTMLElement; box: DOMRect; gutters: string[]; opaci
     GUTTERS.forEach((name, i) => stand.style.setProperty(name, gutters[i]))
     if (holder) document.body.append(holder)
     fade = stand.animate({ opacity: [opacity, 0] }, { duration: pacedMs(PAGE.rise), easing: EASE_MOVE_CSS, fill: 'forwards' })
-    const shown = fade
+    stands.push(stand)
     undo.push(() => {
       hidden.disconnect()
-      shown.cancel()
+      for (const run of stand.getAnimations()) run.cancel()
       if (holder) return holder.remove()
       // As React left it: hidden.
       if (style === null) el.removeAttribute('style')
@@ -476,24 +493,35 @@ function linger(parts: { el: HTMLElement; box: DOMRect; gutters: string[]; opaci
     })
   }
   const drop = () => {
-    if (dropLingering === drop) dropLingering = () => {}
+    if (dropLingering === drop) {
+      dropLingering = () => {}
+      bringBack = null
+    }
+    broughtTo = back ? opacityOf(stands[0]) : 0
     for (const step of undo.splice(0)) step()
     done()
   }
   if (!fade) return drop()
   dropLingering = drop
-  fade.finished.then(drop, () => {})
+  bringBack = () => {
+    back = true
+    for (const el of stands) {
+      el.animate({ opacity: [opacityOf(el), 1] }, { duration: pacedMs(DUR.fast), easing: EASE_MOVE_CSS, fill: 'forwards' })
+    }
+  }
+  fade.finished.then(() => back || drop(), () => {})
 }
 
 function fadePage(opening: boolean, gone: () => void): (how: Leaving) => void {
-  const to = crossFades ? DIMMED : 0
+  // Dimmed all the way when the page it goes back to shows under it already.
+  const to = crossFades && !bringBack ? DIMMED : 0
   const seconds = crossFades || opening ? PAGE.leave : PAGE.rise
   const main = document.getElementById('main')
   const gutters = main ? GUTTERS.map((name) => getComputedStyle(main).getPropertyValue(name)) : []
   const timing = { easing: EASE_MOVE_CSS, fill: 'forwards' as const }
   const pressed = performance.now()
   const parts = [...(main?.children ?? [])]
-    .filter((el): el is HTMLElement => el instanceof HTMLElement && !el.classList.contains('cover-ghost') && el.getClientRects().length > 0)
+    .filter((el): el is HTMLElement => el instanceof HTMLElement && !el.matches('.cover-ghost, [data-lingering]') && el.getClientRects().length > 0)
     .map((el) => {
       const from = opacityOf(el)
       const fade = el.animate({ opacity: [from, Math.min(from, to)] }, { ...timing, duration: pacedMs(seconds) })
@@ -609,12 +637,18 @@ const LANDING_MS = { opening: 1000, returning: 250 }
 const UNKNOWN_LANDING_FRAMES = 2
 
 /** The new page is drawn, but not painted yet. */
-async function touchDown(flight: Flight, opening: string | null, leaving: string | null, expected: CoverPlace | null) {
+async function touchDown(
+  flight: Flight,
+  opening: string | null,
+  leaving: string | null,
+  expected: CoverPlace | null,
+  arrival: { stayed: boolean; from: number },
+) {
   const { copy } = flight
-  flight.left('replaced')
+  flight.left(arrival.stayed ? 'restore' : 'replaced')
   flight.shows.push(hideLanding(opening, leaving))
   // Safari shows a page as heavy as the Library blank until it has painted it once, so there it just stands.
-  if (opening || !webkit) rise(true, false)
+  if (!arrival.stayed && (opening || !webkit)) rise(true, false, arrival.from)
   const settled = settleLayout()
   const find = () => {
     if (opening) return heroPoster()
@@ -681,7 +715,12 @@ appHistory.listen = (listener) =>
     }
     const token = ++navToken
     onTheWay = null
-    dropLingering()
+    const flying = !disabled() && motionEnabled('coverMorph')
+    const left = seriesId(from)
+    // Back to the page that still stands under this one: it stays there until it is drawn again, or nothing would show.
+    if (flying && left && update.action === 'POP' && openedFrom.get(left)?.key === update.location.key) bringBack?.()
+    else dropLingering()
+    broughtTo = 0
     noteRoute(from, to)
     // Another tab may have flipped "Faster animations" since; the fade's length in theme.css keys off it.
     syncMotionPace()
@@ -702,7 +741,8 @@ appHistory.listen = (listener) =>
 
     // A link to the chapters opens the page at its list, so there is no poster to land on.
     const pastPoster = opening !== null && new URLSearchParams(update.location.search).get('tab') === 'chapters'
-    const flies = id !== null && src && !pastPoster && !disabled() && motionEnabled('coverMorph')
+    const flies = id !== null && src && !pastPoster && flying
+    if (!flies) dropLingering()
     if (!flies && before) {
       before.end()
       before.copy.fade()
@@ -732,7 +772,9 @@ appHistory.listen = (listener) =>
         : update.action === 'POP' && card?.key === update.location.key && card.layout === layoutNow()
           ? card.at
           : null
-      const flight = takeOff(id, src, again ? again.copy.place() : outgoing!.at, outgoing?.el ?? null, expected, opening !== null)
+      // Turned back under way, the copy is used again and the page's own cover has to go all the same.
+      const poster = again && leaving ? heroPoster() : null
+      const flight = takeOff(id, src, again ? again.copy.place() : outgoing!.at, outgoing?.el ?? poster, expected, opening !== null)
       if (before) {
         before.left()
         before.end()
@@ -742,20 +784,29 @@ appHistory.listen = (listener) =>
       }
       let latest = update
       let sent = false
+      let stayed = false
       onTheWay = (next) => {
         latest = next
         if (sent) listener(next)
       }
       settle = (key) => {
-        // Another page, drawn late.
-        if (key !== undefined && key !== latest.location.key) return
+        if (key !== undefined && key !== latest.location.key) {
+          // The page it leaves, drawn late: its cover is in the air already.
+          const late = leaving && air === flight ? heroPoster() : null
+          if (late) {
+            late.dataset.coverLanding = ''
+            flight.shows.push(() => delete late.dataset.coverLanding)
+          }
+          return
+        }
         settle = null
         onTheWay = null
+        const arrival = { stayed, from: broughtTo }
         // After the commit's own layout effects, which scroll the page to where it belongs.
         queueMicrotask(() => {
           if (token !== navToken) return
-          if (air === flight) void touchDown(flight, opening, leaving, expected)
-          else rise(true)
+          if (air === flight) void touchDown(flight, opening, leaving, expected, arrival)
+          else if (!stayed) rise(true, !arrival.from, arrival.from)
         })
       }
       const send = () => {
@@ -763,7 +814,10 @@ appHistory.listen = (listener) =>
         sent = true
         listener(latest)
         // Taken back before the page it left was drawn: that page still stands, and won't commit again.
-        if (latest.location.key === committedKey) settle?.(committedKey)
+        if (latest.location.key === committedKey) {
+          stayed = true
+          settle?.(committedKey)
+        }
       }
       // The movement's first frame goes out before React takes the thread.
       requestAnimationFrame(() => tick(opening && !crossFades ? pacedMs(PAGE.leave) / 2 : 0).then(send))
@@ -846,6 +900,18 @@ appHistory.listen = (listener) =>
     transition.finished.then(finishTransition, finishTransition)
   })
 
+/** Lets go of the standing page right before the commit that shows it, or its place under the page would stick to it. */
+class BeforeCommit extends Component<{ at: string }> {
+  getSnapshotBeforeUpdate(before: { at: string }) {
+    if (before.at !== this.props.at) dropLingering()
+    return null
+  }
+  componentDidUpdate() {}
+  render() {
+    return null
+  }
+}
+
 /** Rendered inside the router: tells a pending transition the new route has committed. */
 export function PageTransitionCommit() {
   const { key } = useLocation()
@@ -853,5 +919,5 @@ export function PageTransitionCommit() {
     committedKey = key
     settle?.(key)
   }, [key])
-  return null
+  return createElement(BeforeCommit, { at: key })
 }

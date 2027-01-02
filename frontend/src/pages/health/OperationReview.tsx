@@ -197,6 +197,8 @@ export function OperationReview({ id, close, open }: { id: number; close: () => 
             <>
               <Button
                 variant="default"
+                loading={action.isPending && action.variables?.path.endsWith('/cancel')}
+                disabled={action.isPending}
                 onClick={() => action.mutate({ path: `/operations/${id}/cancel` }, { onSuccess: close })}
               >
                 <Trans>Cancel operation</Trans>
@@ -205,7 +207,7 @@ export function OperationReview({ id, close, open }: { id: number; close: () => 
                 <Button
                   color={data.operation.kind === 'delete' ? 'var(--danger-fill)' : undefined}
                   loading={action.isPending && action.variables?.path.endsWith('/apply')}
-                  disabled={!confirm || (data.operation.kind === 'repair' && data.requiresReset && !reset)}
+                  disabled={action.isPending || !confirm || (data.operation.kind === 'repair' && data.requiresReset && !reset)}
                   onClick={() =>
                     action.mutate(
                       {

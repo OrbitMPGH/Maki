@@ -2,3 +2,14 @@
 .settings-rows + .users-accounts {
   border-top: 1px solid var(--hairline);
 }
+/* With larger text a role can be wider than a phone. */
+@media (max-width: 47.9375em) {
+  :root[data-text-scale] .users-accounts .mantine-Badge-root {
+    height: auto;
+    min-height: var(--badge-height);
+  }
+  :root[data-text-scale] .users-accounts .mantine-Badge-label {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

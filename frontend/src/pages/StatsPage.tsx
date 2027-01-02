@@ -16,7 +16,7 @@ import { LazyOverlay } from '../components/LazyOverlay'
 import { retryableLazy } from '../lib/retryableLazy'
 import { onScrollRestored, pendingScrollRestore } from '../lib/navHistory'
 import { usePhoneWidth } from '../lib/phoneWidth'
-import { usePageState } from '../lib/pageState'
+import { STATS_READER, usePageState } from '../lib/pageState'
 import { RangeControl } from './stats/RangeControl'
 import { RangeMenu } from './stats/RangeMenu'
 import { StatsRail } from './stats/StatsRail'
@@ -121,6 +121,8 @@ function writePickerShown(shown: boolean) {
   }
 }
 
+const ABOUT_READING: ReadonlySet<StatsSectionKey> = new Set<StatsSectionKey>(['rhythm', 'taste', 'habits'])
+
 /**
  * The Stats page shell: who is being looked at, which window, and the Rewind launcher. Each
  * section fetches its own data; Library is the one that is not per-reader.
@@ -143,7 +145,7 @@ export default function StatsPage() {
   }, [users, showPicker])
   // undefined means "me", which is what every endpoint defaults to. Only an admin can set it, and
   // the server re-checks that. This picker is cosmetic like every other permission check here.
-  const [viewUserId, setViewUserId] = usePageState<number | undefined>('stats:reader', undefined)
+  const [viewUserId, setViewUserId] = usePageState<number | undefined>(STATS_READER, undefined)
 
   const { data: years } = useActivityYears(viewUserId)
   const yearOptions = (years?.length ? years : [currentYear]).map(String)
@@ -222,6 +224,8 @@ export default function StatsPage() {
     onRange,
   }
   const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
+  // With no reading at all Reading says so for the three sections that are about it too.
+  const without = activityQuery.data?.readTrackingAvailable === false ? ABOUT_READING : undefined
 
   const phone = usePhoneWidth()
   const readerOptions = (showPicker ? users : [])
@@ -333,7 +337,7 @@ export default function StatsPage() {
         }
       />
 
-      <StatsRail end={phone ? undefined : <RangeControl {...rangeProps} size="xs" />} />
+      <StatsRail without={without} end={phone ? undefined : <RangeControl {...rangeProps} size="xs" />} />
 
       <div className="stats-layout">
         {STATS_SECTIONS.map((s, idx) => {
@@ -350,7 +354,7 @@ export default function StatsPage() {
             >
               {s.key === 'reading' ? (
                 <Section {...sectionProps} />
-              ) : (
+              ) : without?.has(s.key) ? null : (
                 <DeferredStatsSection index={idx}>
                   <Section {...sectionProps} />
                 </DeferredStatsSection>

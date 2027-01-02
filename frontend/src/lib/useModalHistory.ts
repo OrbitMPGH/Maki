@@ -57,6 +57,8 @@ function install() {
   window.addEventListener('popstate', onPopState, true)
   installed = true
 }
+// As the module loads, ahead of the router's listener and the leave guard's (useLeaveGuard).
+if (typeof window !== 'undefined') install()
 
 function goBack(delta: number) {
   install()
@@ -191,7 +193,11 @@ export function mindModalEntries(history: {
   const { push, replace, go } = history
   // A reload with a window open keeps the window's entry but not the window: the next Back would do nothing.
   const kept = topState()
-  if (kept?.modals?.length) goBack(kept.modals.length + (kept.step ? 1 : 0))
+  if (kept?.modals?.length) {
+    // The page's own entry may still have the address from before the window.
+    carried = { state: { ...kept, modal: undefined, modals: undefined, step: undefined }, url: window.location.href }
+    goBack(kept.modals.length + (kept.step ? 1 : 0))
+  }
   /** The entries above the page's own. Their windows no longer count on them. */
   const forgetEntries = () => {
     const state = topState()

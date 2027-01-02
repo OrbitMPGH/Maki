@@ -152,27 +152,44 @@ function PhoneActions({ items, title }: { items: HeaderAction[]; title: ReactNod
 }
 
 /**
- * Marks a phone's header (`data-tight`) whose actions don't fit beside the title's longest word, which
- * depends on the language as much as on the width. CSS then drops the main button's word.
+ * Marks a phone's header whose actions don't fit beside the title's longest word, which depends on the
+ * language and the text size as much as on the width. For `data-tight` CSS drops the main button's word; where
+ * that isn't enough, `data-stacked` gives the actions a row of their own.
  */
-function useTightRow(on: boolean) {
+function usePhoneRow(on: boolean) {
   const actions = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const end = actions.current
     const row = end?.parentElement
     if (!on || !row) return
-    const measure = () => {
+    const clear = () => {
       row.removeAttribute('data-tight')
+      row.removeAttribute('data-stacked')
+    }
+    const fits = () => {
       const outer = row.getBoundingClientRect()
       const box = end.getBoundingClientRect()
-      if (box.right > outer.right + 0.5 || box.left < outer.left - 0.5) row.setAttribute('data-tight', '')
+      return box.right <= outer.right + 0.5 && box.left >= outer.left - 0.5
+    }
+    const wraps = () => end.clientHeight > 1.5 * Math.max(...[...end.children].map((el) => el.clientHeight))
+    const measure = () => {
+      clear()
+      if (fits()) return
+      row.setAttribute('data-tight', '')
+      if (fits()) return
+      clear()
+      row.setAttribute('data-stacked', '')
+      // On a row of their own they stay on one, if the main action's icon alone makes that fit.
+      if (!wraps()) return
+      row.setAttribute('data-tight', '')
+      if (wraps()) row.removeAttribute('data-tight')
     }
     const resize = new ResizeObserver(measure)
     for (const el of [row, end, row.querySelector('h1')]) if (el) resize.observe(el)
     measure()
     return () => {
       resize.disconnect()
-      row.removeAttribute('data-tight')
+      clear()
     }
   }, [on])
   return actions
@@ -184,8 +201,8 @@ function useTightRow(on: boolean) {
  * content below is the point. The title row is the same height on every page
  * whatever its actions, so titles share a baseline when you switch pages.
  *
- * `items` are the actions as data. A wide window shows them all in their order; a phone keeps one row,
- * with icons first, then at most one button, then "..." for the rest. `actions` takes anything else and
+ * `items` are the actions as data. A wide window shows them all in their order; a phone keeps one row
+ * where the title fits beside it, with icons first, then at most one button, then "..." for the rest. `actions` takes anything else and
  * stands before them.
  */
 export function PageHeader({
@@ -206,8 +223,9 @@ export function PageHeader({
   ref?: Ref<HTMLDivElement>
 }) {
   const phone = usePhoneWidth()
-  const oneRow = phone && items !== undefined && (Boolean(actions) || items.length > 0)
-  const row = useTightRow(oneRow)
+  const offers = Boolean(actions) || (items !== undefined && items.length > 0)
+  const oneRow = phone && items !== undefined && offers
+  const row = usePhoneRow(phone && offers)
   const heading = (
     <Stack gap={2} style={{ minWidth: 0 }} className="page-header-title">
       <Title order={1}>{title}</Title>
@@ -231,7 +249,7 @@ export function PageHeader({
       mb="lg"
     >
       {heading}
-      {(actions || (items && items.length > 0)) && (
+      {offers && (
         <Group ref={row} gap="xs" className="page-header-actions" data-one-row={oneRow || undefined}>
           {actions}
           {items &&

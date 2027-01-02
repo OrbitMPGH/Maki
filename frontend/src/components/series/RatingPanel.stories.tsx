@@ -5,6 +5,7 @@ import { expect, fn, waitFor, within } from 'storybook/test'
 import { api } from '../../../.storybook/mocks/api'
 import { ratingSettings } from '../../../.storybook/mocks/shared'
 import { RatingPanel } from './RatingPanel'
+import { RatingPanelOpener } from './RatingPanelOpener'
 
 const decimal = [
   http.get(api('/settings/ratings'), () => HttpResponse.json({ ...ratingSettings, precision: 'decimal' })),
@@ -82,6 +83,42 @@ export const NudgeSavesOnClose: Story = {
       expect(args.onChange).toHaveBeenCalledOnce()
       expect(args.onChange).toHaveBeenCalledWith(8)
     })
+  },
+}
+
+/** A tab that is closed never unmounts the panel. */
+export const SavesWhenThePageGoes: Story = {
+  args: { value: 7 },
+  render: Closable,
+  play: async ({ args, canvas, userEvent }) => {
+    const words = await canvas.findByRole('group', { name: 'Your rating' })
+    await userEvent.click(within(words).getByRole('button', { name: 'Excellent' }))
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    await expect(args.onChange).toHaveBeenCalledWith(9)
+    await userEvent.click(canvas.getByRole('button', { name: 'Close panel' }))
+    await expect(args.onChange).toHaveBeenCalledOnce()
+  },
+}
+
+/** Escape in the field drops what was typed and stays in the panel; the next one closes it. */
+export const EscapeLeavesTheFieldFirst: Story = {
+  args: { value: 7.8 },
+  parameters: { msw: decimal },
+  render: (args) => <RatingPanelOpener panel={args} target={(toggle) => <button type="button" onClick={toggle}>Rate</button>} />,
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Rate' }))
+    await userEvent.click(await body.findByRole('button', { name: 'Type a rating' }))
+    const field = await body.findByRole('textbox')
+    await userEvent.clear(field)
+    await userEvent.type(field, '3')
+    await userEvent.keyboard('{Escape}')
+    const value = await body.findByRole('button', { name: 'Type a rating' })
+    await expect(value).toHaveTextContent('7.8')
+    await expect(value).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('button', { name: 'Type a rating' })).toBeNull())
+    await expect(args.onChange).not.toHaveBeenCalled()
   },
 }
 

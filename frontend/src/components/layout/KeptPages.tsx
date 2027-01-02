@@ -3,6 +3,7 @@ import {
   memo,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentType,
   type ReactNode,
@@ -26,6 +27,19 @@ const matches = (kept: Kept, path: string) => kept.paths.some((pattern) => match
 const KeptPage = memo(function KeptPage({ at, routes }: { at: Location; routes: ReactNode }) {
   return <Routes location={at}>{routes}</Routes>
 })
+
+/**
+ * Ends the entrances that start again because their page is no longer `display: none`: the browser plays
+ * every CSS animation still on an element from its beginning then. Called before the page is painted.
+ */
+function endEntrances() {
+  if (typeof CSSAnimation === 'undefined') return
+  const main = document.querySelector('.mantine-AppShell-main')
+  for (const run of main?.getAnimations?.({ subtree: true }) ?? []) {
+    // One that goes on for good (a loader) has no end to go to.
+    if (run instanceof CSSAnimation && run.effect?.getComputedTiming().endTime !== Infinity) run.finish()
+  }
+}
 
 /**
  * Gives one kept page its own portal host on `document.body`, hidden whenever its Activity is
@@ -68,6 +82,13 @@ function KeptSlot({
   useLayoutEffect(() => {
     portalNode.style.display = visible ? '' : 'none'
   }, [portalNode, visible])
+
+  const shownBefore = useRef(false)
+  useLayoutEffect(() => {
+    if (!visible) return
+    if (shownBefore.current) endEntrances()
+    shownBefore.current = true
+  }, [visible])
 
   const portalTheme = useMemo<MantineThemeOverride>(
     () => ({

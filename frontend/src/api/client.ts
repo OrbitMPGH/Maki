@@ -2,6 +2,7 @@ import { i18n } from '@lingui/core'
 import { t } from '@lingui/core/macro'
 import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '../pwa/contract'
 import { isUnreachable } from '../sw/net'
+import type { Me } from './auth'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
 
 export interface InitializeInfo {
@@ -151,6 +152,26 @@ export function beginSession(): void {
 /** The current session's number, for work that must not outlive the session that started it. */
 export function currentSession(): number {
   return sessionGeneration
+}
+
+let onAccount: ((me: Me) => void) | null = null
+
+/** Registered once by AuthProvider: hears who the server says is signed in when `checkSession` asked. */
+export function setAccountHandler(handler: ((me: Me) => void) | null): void {
+  onAccount = handler
+}
+
+/**
+ * Asks who is signed in. The tabs of a browser share the session, so it can have ended, or be somebody
+ * else's by now, without this tab having heard of it. A 401 signs the tab out.
+ */
+export function checkSession(): void {
+  const session = sessionGeneration
+  void api<Me>('/auth/me')
+    .then((me) => {
+      if (session === sessionGeneration) onAccount?.(me)
+    })
+    .catch(() => {})
 }
 
 const XSRF_COOKIE = 'XSRF-TOKEN'

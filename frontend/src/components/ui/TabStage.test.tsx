@@ -2,7 +2,7 @@ import { act, Activity, lazy, useEffect, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
-import { MantineProvider } from '@mantine/core'
+import { MantineProvider, Portal } from '@mantine/core'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TAB_SHOWN, useTabState, whenTabShown } from '../../lib/tabStage'
@@ -239,4 +239,24 @@ it('is at rest when a kept page comes back', async () => {
   await show(page('visible', 'b'))
   expect(bodies()).toEqual(['b:here'])
   expect(fades).toHaveLength(0)
+})
+
+it('hides what a kept body drew outside itself along with it', async () => {
+  const tabs = (value: string) => (
+    <TabStage value={value} keep>
+      <div>
+        {value}
+        {value === 'a' && <Portal>window of a</Portal>}
+      </div>
+    </TabStage>
+  )
+  await show(tabs('a'))
+  const drawn = () => [...document.body.children].find((el) => el !== host && el.textContent === 'window of a')
+  expect(drawn()!.getClientRects()).not.toHaveLength(0)
+  await show(tabs('b'))
+  await finish()
+  expect(drawn()?.getClientRects() ?? []).toHaveLength(0)
+  await show(tabs('a'))
+  await finish()
+  expect(drawn()!.getClientRects()).not.toHaveLength(0)
 })

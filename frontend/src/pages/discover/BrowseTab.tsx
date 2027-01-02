@@ -133,14 +133,12 @@ export function BrowseTab({
   const isFetching = railsQueryFetching || browseBundlePending
   // The cohort rail has no per-user server cache to bust, and its request body never changes
   // shape, so its query key never changes and bumping refreshNonce wouldn't refetch it the way it
-  // does for the rails above. Refetch it directly instead; skip the initial nonce so this doesn't
-  // double-fetch on mount.
-  const mountedRef = useRef(false)
+  // does for the rails above. Refetch it directly instead; skip the nonce it already has so this
+  // doesn't double-fetch on mount or on each return to the kept page.
+  const fetchedNonce = useRef(refreshNonce)
   useEffect(() => {
-    if (!mountedRef.current) {
-      mountedRef.current = true
-      return
-    }
+    if (fetchedNonce.current === refreshNonce) return
+    fetchedNonce.current = refreshNonce
     if (on('cohort')) void refetchCohort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshNonce])

@@ -15,6 +15,7 @@ import type {
 import { Panel } from '../../../components/ui/Panel'
 import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { showOwnStats } from '../../../lib/pageState'
 import { fadeInImage } from '../../../lib/useImageReveal'
 import { StopPoints } from './StopPoints'
 
@@ -423,7 +424,7 @@ export function TasteHabits({
 
 export function StatsLink({ section, children }: { section: 'habits' | 'taste'; children: React.ReactNode }) {
   return (
-    <Button component={Link} to={`/stats?section=${section}`} variant="subtle" size="compact-sm" color="var(--ink-2)">
+    <Button component={Link} to={`/stats?section=${section}`} onClick={showOwnStats} variant="subtle" size="compact-sm" color="var(--ink-2)">
       {children}
     </Button>
   )

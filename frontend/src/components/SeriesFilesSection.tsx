@@ -217,7 +217,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
         {selectMode && <Table.Th w={40}><VisuallyHidden><Trans>Select</Trans></VisuallyHidden></Table.Th>}
         <Table.Th><Trans>File</Trans></Table.Th>
         <Table.Th w={156}><Trans>Status</Trans></Table.Th>
-        <Table.Th w={252}><Trans>Mapped to</Trans></Table.Th>
+        <Table.Th w={{ base: 152, lg: 252 }}><Trans>Mapped to</Trans></Table.Th>
         <Table.Th w={84}><Trans>Size</Trans></Table.Th>
         <Table.Th w={172}><Trans>Quality</Trans></Table.Th>
         {!selectMode && hasRowActions && <Table.Th w={18 + (canDelete ? 34 : 0) + (canLink ? 34 : 0) + (canMark ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
@@ -330,7 +330,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
               <Table className="panel-table ops-table" layout="fixed" aria-busy>
                 {tableHead}
                 <Table.Tbody>
-                  <FileRowSkeletons />
+                  <FileRowSkeletons actions={hasRowActions} />
                 </Table.Tbody>
               </Table>
             </Table.ScrollContainer>
@@ -685,7 +685,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
 const SKELETON_NAME_WIDTHS = ['72%', '58%', '66%', '50%', '62%', '54%']
 
 /** Stand-in rows while the folder is scanned, one bar per real cell so the columns keep their widths. */
-function FileRowSkeletons() {
+function FileRowSkeletons({ actions }: { actions: boolean }) {
   return SKELETON_NAME_WIDTHS.map((nameWidth, i) => (
     <Table.Tr key={i} aria-hidden>
       <Table.Td>
@@ -698,7 +698,7 @@ function FileRowSkeletons() {
       <Table.Td><Skeleton h={14} w={120} /></Table.Td>
       <Table.Td><Skeleton h={14} w={52} /></Table.Td>
       <Table.Td><Skeleton h={18} w={110} radius="sm" /></Table.Td>
-      <Table.Td><Skeleton h={18} w={56} ml="auto" /></Table.Td>
+      {actions && <Table.Td><Skeleton h={18} w={56} ml="auto" /></Table.Td>}
     </Table.Tr>
   ))
 }

@@ -7,7 +7,7 @@ import { SelectionBar, type SelectionAction } from '../components/ui/SelectionBa
 import { errorText } from '../api/errorText'
 import { type FormEvent, Fragment, type ReactNode, type RefObject, Suspense, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
+import { LazyOverlay, LazyWindow } from '../components/LazyOverlay'
 import { useKeptValue } from '../lib/useKeptValue'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
@@ -158,6 +158,7 @@ import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { SeriesRow } from '../components/ui/SeriesRow'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError } from '../components/ui/ListState'
 import { DrillChoices } from '../components/ui/DrillPanel'
 import {
   useActiveFilterChips,
@@ -721,7 +722,8 @@ function LibraryBody({
   const [typedQuery] = useDebouncedValue(query, 200)
   // A search that comes with a shelf was not typed, and applies at once with the rest of it.
   const [appliedQuery, setAppliedQuery] = useState<string | null>(null)
-  const debouncedQuery = appliedQuery === query ? query : typedQuery
+  // Without a word there is nothing to wait for, and the filters' line over the grid goes at once as well.
+  const debouncedQuery = query === '' || appliedQuery === query ? query : typedQuery
   const scopeSorts = SCOPE_SORTS[scope]
   const defaultSort = scopeSorts[0]
   const [storedSort, setSort] = usePageState(`${MEM}:sort`, defaultSort)
@@ -2053,7 +2055,7 @@ function LibraryBody({
   // `label` is what actually renders, so it's the only part that gets translated.
   // In priority order: the first four the user may run are buttons, the rest sit in the menu, a line
   // above each `group`. Archive and Remove are not in here; they stay buttons of their own.
-  type BulkAction = { key: string; label: string; icon: Icon; run: () => void; group?: number }
+  type BulkAction = { key: string; label: string; short?: string; icon: Icon; run: () => void; group?: number }
   const archivedBulkActions: (BulkAction | false)[] = [
     canArchive && {
       key: 'Restore',
@@ -2072,6 +2074,7 @@ function LibraryBody({
     can('DownloadChapters') && {
       key: 'Search missing',
       label: t`Search missing`,
+      short: t`Search`,
       icon: IconSearch,
       run: () => runBulk('Search missing', { path: '/series/searchmissing/bulk' }),
     },
@@ -2205,9 +2208,10 @@ function LibraryBody({
     setArchiveBinRefused([])
     setArchiveModalOpen(true)
   }
-  const barAction = ({ key, label, icon, run }: BulkAction): SelectionAction => ({
+  const barAction = ({ key, label, short, icon, run }: BulkAction): SelectionAction => ({
     key,
     label,
+    short,
     icon,
     onRun: run,
     loading: busy === key,
@@ -2289,7 +2293,6 @@ function LibraryBody({
   const visibleCount = formatNumber(visible.length)
   const totalCount = formatNumber(onStatusShelf ? shelfSeries.length : (series?.length ?? 0))
   const shownCount = visible.length
-  const loadErrorMessage = error ? (error instanceof Error ? error.message : String(error)) : null
   // Kept mounted through loading and error too, so the grid lands where it will stay and an error isn't a dead end.
   const showChrome = isLoading || error != null || (series != null && series.length > 0)
 
@@ -2759,53 +2762,56 @@ function LibraryBody({
 
       {showChrome && (
         <Panel ref={indexRef} p={0} className="library-index layer-sunken">
-          <FigureStrip
-            flush
-            loading={isLoading}
-            className="library-index-metrics"
-            figures={archivedScope ? archivedFigures : [
-              {
-                label: shelf.kind === 'status' ? renderLabel(readingStatusVisual(shelf.status).label) : t`Series`,
-                value: stats.total,
-              },
-              {
-                label: t`Monitored`,
-                value: stats.monitored,
-                tip: t`Series Maki keeps checking for new chapters.`,
-                action: t`Show series`,
-                active: monitoredShown,
-                onPress: () => slide(() => setMonitoredFilter(monitoredShown ? 'all' : 'monitored')),
-                share: { value: stats.monitored, total: stats.total },
-              },
-              {
-                label: t`On disk`,
-                value: stats.downloaded,
-                tone: 'ok',
-                share: { value: stats.downloaded, total: stats.downloaded + stats.missing },
-              },
-              {
-                label: t`Missing`,
-                value: stats.missing,
-                tone: 'warn',
-                tip: t`Chapters you want that aren't on disk yet.`,
-                action: t`Show series`,
-                active: missingShown,
-                onPress: toggleMissing,
-                share: { value: stats.missing, total: stats.downloaded + stats.missing },
-              },
-              ...(shelf.kind === 'all' && inQueue > 0
-                ? [
-                    {
-                      label: t`In queue`,
-                      value: inQueue,
-                      tone: 'info' as const,
-                      to: '/activity',
-                      action: t`Open queue`,
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          {/* While nothing could be loaded, the figures are unknown, not 0. */}
+          {!(error && !series) && (
+            <FigureStrip
+              flush
+              loading={isLoading}
+              className="library-index-metrics"
+              figures={archivedScope ? archivedFigures : [
+                {
+                  label: shelf.kind === 'status' ? renderLabel(readingStatusVisual(shelf.status).label) : t`Series`,
+                  value: stats.total,
+                },
+                {
+                  label: t`Monitored`,
+                  value: stats.monitored,
+                  tip: t`Series Maki keeps checking for new chapters.`,
+                  action: t`Show series`,
+                  active: monitoredShown,
+                  onPress: () => slide(() => setMonitoredFilter(monitoredShown ? 'all' : 'monitored')),
+                  share: { value: stats.monitored, total: stats.total },
+                },
+                {
+                  label: t`On disk`,
+                  value: stats.downloaded,
+                  tone: 'ok',
+                  share: { value: stats.downloaded, total: stats.downloaded + stats.missing },
+                },
+                {
+                  label: t`Missing`,
+                  value: stats.missing,
+                  tone: 'warn',
+                  tip: t`Chapters you want that aren't on disk yet.`,
+                  action: t`Show series`,
+                  active: missingShown,
+                  onPress: toggleMissing,
+                  share: { value: stats.missing, total: stats.downloaded + stats.missing },
+                },
+                ...(shelf.kind === 'all' && inQueue > 0
+                  ? [
+                      {
+                        label: t`In queue`,
+                        value: inQueue,
+                        tone: 'info' as const,
+                        to: '/activity',
+                        action: t`Open queue`,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )}
 
           <ListToolbar
             className="library-toolbar"
@@ -3002,39 +3008,37 @@ function LibraryBody({
         </Group>
       )}
 
-      {filtersOpen && (
-        <LazyBoundary onError={() => setFiltersOpen(false)}>
-          <Suspense fallback={null}>
-            <LazyLibraryFilterPanel
-              opened
-              onClose={() => setFiltersOpen(false)}
-              values={filterValues}
-              set={slidingSetters}
-              options={filterOptions}
-              hasCommunityRatings={hasCommunityRatings}
-              readTracking={readTracking}
-              showRootFolder={showRootFolderFilter}
-              shownCount={shownCount}
-              activeCount={activeFilterCount}
-              onReset={() => slide(resetFilters)}
-              onManageTags={
-                canManageTags
-                  ? () => {
-                      setFiltersOpen(false)
-                      setTagManagerOpen(true)
-                    }
-                  : undefined
-              }
-            />
-          </Suspense>
-        </LazyBoundary>
-      )}
+      <LazyWindow>
+        {filtersOpen && (
+          <LazyLibraryFilterPanel
+            opened
+            onClose={() => setFiltersOpen(false)}
+            values={filterValues}
+            set={slidingSetters}
+            options={filterOptions}
+            hasCommunityRatings={hasCommunityRatings}
+            readTracking={readTracking}
+            showRootFolder={showRootFolderFilter}
+            shownCount={shownCount}
+            activeCount={activeFilterCount}
+            onReset={() => slide(resetFilters)}
+            onManageTags={
+              canManageTags
+                ? () => {
+                    setFiltersOpen(false)
+                    setTagManagerOpen(true)
+                  }
+                : undefined
+            }
+          />
+        )}
+      </LazyWindow>
 
-      {tagManagerOpen && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {tagManagerOpen && (
           <LazyTagManagerModal opened onClose={() => setTagManagerOpen(false)} />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       <LazyOverlay open={saveFilterOpen}>{(committed, onExited) => (
       <Modal
@@ -3444,8 +3448,8 @@ function LibraryBody({
       </Modal>
       )}</LazyOverlay>
 
-      {deleteModalOpen && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {deleteModalOpen && (
           <LazyRemoveSeriesDialog
             opened
             onClose={() => setDeleteModalOpen(false)}
@@ -3467,11 +3471,11 @@ function LibraryBody({
               })
             }}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {archiveModalOpen && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {archiveModalOpen && (
           <LazyArchiveSeriesDialog
             opened
             onClose={() => {
@@ -3488,11 +3492,11 @@ function LibraryBody({
             onConfirm={() => archiveSelected()}
             onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {restoreAsk != null && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {restoreAsk != null && (
           <LazyRestoreSeriesDialog
             opened
             onClose={() => setRestoreAsk(null)}
@@ -3508,11 +3512,11 @@ function LibraryBody({
               else runRestoreBulk(redownload)
             }}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {removeFilesAsk != null && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {removeFilesAsk != null && (
           <LazyRemoveArchivedFilesDialog
             opened
             onClose={() => setRemoveFilesAsk(null)}
@@ -3536,11 +3540,11 @@ function LibraryBody({
                 : undefined
             }
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {deleteOne != null && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {deleteOne != null && (
           <LazyRemoveSeriesDialog
             opened
             onClose={() => setDeleteOne(null)}
@@ -3553,8 +3557,8 @@ function LibraryBody({
             onConfirm={() => deleteOneNow(false)}
             onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       <LazyOverlay open={monitorModalOpen}>{(committed, onExited) => (
       <Modal
@@ -3878,12 +3882,7 @@ function LibraryBody({
           />
         ))}
       {error && (
-        <EmptyState
-          title={t`Failed to load library`}
-          description={loadErrorMessage}
-          actionLabel={isRefetchingSeries ? t`Retrying…` : t`Retry`}
-          onAction={() => void refetchSeries()}
-        />
+        <ListError title={t`Failed to load library`} error={error} onRetry={refetchSeries} retrying={isRefetchingSeries} />
       )}
       {archivedScope && series && series.length === 0 && (
         <EmptyState
@@ -3949,14 +3948,16 @@ function LibraryBody({
         )}
         {visible.length > 0 && shownView !== 'table' && itemsBody}
       </div>
-      {columnsOpen && (
-      <LibraryColumnsModal
-        opened
-        onClose={() => setColumnsOpen(false)}
-        columns={tableColumns}
-        onChange={changeColumns}
-      />
-      )}
+      <LazyWindow>
+        {columnsOpen && (
+        <LibraryColumnsModal
+          opened
+          onClose={() => setColumnsOpen(false)}
+          columns={tableColumns}
+          onChange={changeColumns}
+        />
+        )}
+      </LazyWindow>
       <SelectionBar
         open={selectMode}
         column="full"

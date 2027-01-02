@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Checkbox, Group, SegmentedControl, Stack, Text, Textarea } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { MAX_NOTE_LENGTH, type NoteVisibility } from '../../api/notes'
 import { Note } from '../ui/Note'
+import { NoteDraftContext } from './noteDrafts'
 
 export interface ComposerValues {
   body: string
@@ -70,6 +71,14 @@ export default function NoteComposer({
     el.setSelectionRange(end, end)
   }, [autoFocus, disabled])
 
+  const dirty = body !== (initial?.body ?? '')
+  const draft = useContext(NoteDraftContext)
+  useLayoutEffect(() => {
+    if (!dirty || !draft) return
+    draft(1)
+    return () => draft(-1)
+  }, [dirty, draft])
+
   const trimmed = body.trim()
   const canSubmit = trimmed.length > 0 && body.length <= MAX_NOTE_LENGTH && !pending && !disabled
   const note = variant === 'note'
@@ -90,7 +99,7 @@ export default function NoteComposer({
   }
 
   return (
-    <Stack gap="xs" className="note-composer" data-dirty={body !== (initial?.body ?? '') || undefined}>
+    <Stack gap="xs" className="note-composer" data-dirty={dirty || undefined}>
       <Textarea
         ref={textareaRef}
         aria-label={variant === 'reply' ? t`Write a reply` : t`Write a note`}

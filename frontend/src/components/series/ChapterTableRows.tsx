@@ -57,7 +57,7 @@ import { FileQualityBadge } from './FileQualityBadge'
 import { HoverTooltip } from './HoverTooltip'
 import { LightActionIcon, LightBadge, LightCheckbox, LightGroup, LightSwitch, LightTd, LightText, LightTr } from './lightMantine'
 import { pressEye, rowMarked } from './markMovement'
-import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
+import { chapterLabel, finishedChapterCount, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
 import { Tooltip } from '../ui/Tooltip'
 import { ProgressBar } from '../ui/ProgressBar'
@@ -1103,7 +1103,6 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   let notWantedCount = 0
   let removedCount = 0
   let wantedCount = 0
-  let finishedCount = 0
   let minNum = Infinity
   let maxNum = -Infinity
 
@@ -1119,7 +1118,6 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
     const st = readStateOf(readProgress.get(c.id))
     const isWatched = st.watched
     const isRead = isDownloaded && !isWatched && st.read
-    if (st.read) finishedCount++
     if (isWatched) watchedCount++
     if (isRead) readCount++
     const queued = queueStates.get(c.id)
@@ -1152,11 +1150,14 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   const mixed = wantedCount > 0 && !allWanted
   const toggle = () => actions.toggleVolume(key)
   const rangeId = useId()
+  const finishedCount = done ? finishedChapterCount(chapters, readProgress) : 0
 
   const progress = done ? (
       <span className="chapter-volume-done">
         {asList
-            ? watchedCount === finishedCount ? t`${watchedCount} watched` : t`${finishedCount} read`
+            ? watchedCount === finishedCount
+                ? t`${watchedCount} watched`
+                : watchedCount === 0 ? t`${finishedCount} read` : t`${finishedCount} read or watched`
             : watchedCount === finishedCount
             ? plural(finishedCount, { one: '# chapter, watched', other: '# chapters, all watched' })
             : watchedCount === 0

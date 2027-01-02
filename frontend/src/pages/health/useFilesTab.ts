@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDebouncedValue } from '@mantine/hooks'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -9,6 +9,7 @@ import { notifications } from '../../lib/toast'
 import { errorText } from '../../api/errorText'
 import { useAutoMatchSources } from '../../api/hooks'
 import {
+  healthQuery,
   useHealthAction,
   useHealthData,
   useHealthFetch,
@@ -24,9 +25,11 @@ import {
   addPicks,
   deleteCalls,
   mapPick,
+  pickedOf,
   picksBySeries,
   planDelete,
   runDeletes,
+  settledBy,
   withoutPicks,
   type DeletePlan,
   type HealthPick,
@@ -220,7 +223,9 @@ export function useFilesTab({
   const stale = view === 'series' ? seriesStale : filesStale
   useClampedPage(page, setPage, stale ? undefined : view === 'series' ? series.data?.total : files.data?.total)
 
-  const action = useHealthAction()
+  // The list scrolls, so a failure says so in a toast. The toast that offers Undo says itself when that fails.
+  const action = useHealthAction({ silent: false })
+  const undo = useHealthAction()
   const { mutateAsync: findSources } = useAutoMatchSources()
   const refilter = (apply: () => void) => {
     apply()
@@ -243,8 +248,6 @@ export function useFilesTab({
       },
     )
   }
-  const keepPicked = (keep: ReadonlySet<number>) =>
-    setSelected((now) => new Map([...now].filter(([id]) => keep.has(id))))
   // A bulk action that reports what it could not do: a toast when everything went, the list otherwise.
   // `sent` is given when it acts on the selection: those go, except what was refused.
   const bulkWithReport = (path: string, body: object, summarize: (result: BulkResult) => string, sent: number[] = []) =>
@@ -301,14 +304,25 @@ export function useFilesTab({
   const seriesPicks = picksBySeries(selected)
   const pageRows = series.data?.items ?? []
   const pageCount = view === 'series' ? pageRows.length : pageIds.length
+  // Picks stay through every filter, so the number of them says nothing about the files a row lists now: its map does.
+  const pickedRows = view === 'series' ? pageRows.filter((row) => seriesPicks.has(row.id)) : []
+  const pickedMaps = useQueries({
+    queries: pickedRows.map((row) => ({ ...healthQuery<SeriesMap>(mapPath(row.id)), enabled: active && !seriesStale })),
+  })
+  const rowPicks = new Map(
+    pickedRows.map((row, at) => {
+      const map = pickedMaps[at].data
+      return [row.id, map ? pickedOf(selected, map) : 'some'] as const
+    }),
+  )
   const pagePicked =
     pageCount > 0 &&
     (view === 'series'
-      ? pageRows.every((row) => (seriesPicks.get(row.id) ?? 0) >= row.files)
+      ? pageRows.every((row) => rowPicks.get(row.id) === 'all')
       : pageIds.every((id) => selected.has(id)))
   const pickedOnPage =
     view === 'series'
-      ? pageRows.reduce((sum, row) => sum + (seriesPicks.get(row.id) ?? 0), 0)
+      ? [...rowPicks.values()].filter((picked) => picked !== 'none').length
       : pageIds.filter((id) => selected.has(id)).length
 
   // A row of a series doesn't hold its files, so what acts on them asks for its map first.
@@ -317,13 +331,12 @@ export function useFilesTab({
     (await fetchHealth<SeriesMap>(mapPath(row.id))).files.filter((file) => file.listed)
   const toggleSeries = async (rows: SeriesFilesRow[], on: boolean) => {
     if (seriesStale) return
-    if (!on) {
-      const off = new Set<number | undefined>(rows.map((row) => row.id))
-      setSelected((now) => new Map([...now].filter(([, pick]) => !off.has(pick.seriesId))))
-      return
-    }
     try {
       const entries = (await Promise.all(rows.map(async (row) => (await listedOf(row)).map((file) => mapPick(file, row.id))))).flat()
+      if (!on) {
+        setSelected((now) => withoutPicks(now, entries.map(([id]) => id)))
+        return
+      }
       setSelected((now) => {
         const next = addPicks(now, entries)
         // One picked in the list of files may not have known the series whose folder it sits in.
@@ -435,7 +448,7 @@ export function useFilesTab({
           cover: row.coverUrl,
           onUndo: () => {
             willReturn(`health-series:${row.id}`)
-            return action.mutateAsync({ path: '/findings/review', body: { fileIds, state: 'open' } })
+            return undo.mutateAsync({ path: '/findings/review', body: { fileIds, state: 'open' } })
           },
         })
       })
@@ -566,14 +579,17 @@ export function useFilesTab({
     })
     setDeleting(false)
     setDeleteTargets(null)
-    keepPicked(remaining)
+    setSelected((now) => withoutPicks(now, settledBy(plan, remaining)))
     const deletedCount = deleted
     const failedCount = failures.length
     const leftCount = remaining.size
-    const done = plural(deleted, { one: 'Deleted # archive', other: 'Deleted # archives' })
+    const onlyRecords = plan.gone === plan.files.length + plan.spares.length
+    const done = onlyRecords
+      ? plural(deleted, { one: 'Cleared # record', other: 'Cleared # records' })
+      : plural(deleted, { one: 'Deleted # archive', other: 'Deleted # archives' })
     if (failedCount > 0) setReport({ summary: t`${deletedCount} deleted, ${failedCount} refused:`, failures })
     else setReport(null)
-    // The page's own note says why a call failed. This says how far it got.
+    // The action's own toast says why a call failed. This says how far it got.
     if (stopped !== undefined && deleted > 0)
       notifications.show({
         color: 'var(--warn)',
@@ -596,6 +612,7 @@ export function useFilesTab({
     seriesPath,
     mapPath,
     seriesPicks,
+    rowPicks,
     toggleSeries,
     togglePage,
     seriesPending,

@@ -65,7 +65,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
   const renderLabel = useLabel()
   const sourceLabel = useSourceLabel()
   const { data: groups } = useFailedQueueGroups()
-  const retry = useRetryFailedQueue()
+  const retry = useRetryFailedQueue({ silent: true })
 
   const [mode, setMode] = useState<Mode | null>(null)
   const [reason, setReason] = useState<string | null>(null)

@@ -11,6 +11,7 @@ import { formatDate, formatNumber, formatTimeSpent, monthName, weekdayName } fro
 import { useLabel } from '../../i18n-context'
 import { GOAL_LABELS, HEAT_SHADES, heatLevel, metricProgress } from '../../lib/readingMetrics'
 import { DUR, EASE_CSS, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
+import { showOwnStats } from '../../lib/pageState'
 import { pressable } from '../../lib/pressable'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary, LazyOverlay } from '../LazyOverlay'
@@ -239,7 +240,7 @@ export function ReadingWeeks({
                 <h2 id={headingId} className="reading-weeks-title">
                   {/* One of the two is hidden by width; a hidden one drops out of the section's name too.
                       The phone heading is read but not seen, so it holds no link: the count line links instead. */}
-                  <Link to={STATS_RHYTHM} className="reading-weeks-title-weeks">
+                  <Link to={STATS_RHYTHM} onClick={showOwnStats} className="reading-weeks-title-weeks">
                     <Trans>Last 5 weeks</Trans>
                     <IconChevronRight size={12} aria-hidden />
                   </Link>
@@ -358,7 +359,7 @@ export function ReadingWeeks({
             </div>
 
             {!goal && (
-              <Link to={STATS_RHYTHM} className="reading-weeks-week">
+              <Link to={STATS_RHYTHM} onClick={showOwnStats} className="reading-weeks-week">
                 {plural(weekChapters, { one: '# chapter this week', other: '# chapters this week' })}
                 <IconChevronRight size={12} />
               </Link>
@@ -366,7 +367,7 @@ export function ReadingWeeks({
 
             {goal && (
               <div className="reading-weeks-goal">
-                <Link to={STATS_RHYTHM} className="reading-weeks-goal-t">
+                <Link to={STATS_RHYTHM} onClick={showOwnStats} className="reading-weeks-goal-t">
                   {renderLabel(GOAL_LABELS[goal.period])}: <b><ReturnText seriesId={lead} text={formatNumber(goal.progress)} /></b> / {metricProgress(goal.metric, goal.target)}
                   {goal.progress >= goal.target && <IconCircleCheck size={13} className="reading-weeks-done" aria-hidden />}
                   <IconChevronRight size={12} className="reading-weeks-go" />

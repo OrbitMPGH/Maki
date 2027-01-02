@@ -183,7 +183,7 @@ export function StopPoints({
   dropped: BehaviourSeries[]
   median: number
 }) {
-  const openNext = useOpenNextChapter()
+  const { openNext, waiting } = useOpenNextChapter()
   const items = [...quiet, ...dropped]
   const few = items.length < MIN_FOR_LINE
   const closest = quiet
@@ -223,6 +223,7 @@ export function StopPoints({
             size="compact-md"
             leftSection={<IconBook size={16} />}
             data-tip={closest[0].title}
+            loading={waiting !== null}
             onClick={() => void openNext(closest[0].seriesId)}
           >
             <Trans>Pick one back up</Trans>

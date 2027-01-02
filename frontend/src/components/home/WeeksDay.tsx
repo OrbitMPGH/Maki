@@ -6,6 +6,7 @@ import { plural } from '@lingui/core/macro'
 import { useReadingDay } from '../../api/stats'
 import { formatLongBucket, formatTimeSpent } from '../../format'
 import { dayFigures } from '../../pages/stats/diary/days'
+import { showOwnStats } from '../../lib/pageState'
 import { dayHref } from '../../pages/stats/diary/openDay'
 import { ListError, listState } from '../ui/ListState'
 import { SeriesLine } from '../ui/SeriesLine'
@@ -59,7 +60,12 @@ export default function WeeksDay({ cell, onLeave }: { cell: WeekCell; onLeave: (
               ))}
             </div>
           )}
-          <Button component={Link} to={dayHref(date)} variant="default" size="xs" onClick={onLeave}>
+          <Button component={Link} to={dayHref(date)} variant="default" size="xs"
+            onClick={() => {
+              showOwnStats()
+              onLeave()
+            }}
+          >
             {t`Open this day`}
           </Button>
         </>

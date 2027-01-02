@@ -18,7 +18,7 @@ import { useCreateSeriesRequest } from '../../api/requests'
 import { useLinkSeriesMetadata } from '../../api/seriesMetadata'
 import { otherTitles, readableTitles } from '../../api/titles'
 import type { SeriesDto } from '../../api/types'
-import { LazyOverlay } from '../../components/LazyOverlay'
+import { LazyOverlay, LazyWindow } from '../../components/LazyOverlay'
 import { RemoveOfflineSeriesDialog } from '../../components/OfflineRemoval'
 import { RequestForm } from '../../components/RequestForm'
 import { chapterLabel } from '../../components/series/chapterTable'
@@ -289,26 +289,26 @@ export function SeriesWindows({
       </Modal>
       )}</LazyOverlay>
 
-      {windows.isOpen('releases') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('releases') && (
           <LazyReleaseSearchModal
             seriesId={seriesId}
             titles={releaseSearchTitles}
             opened
             onClose={() => windows.close('releases')}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {windows.isOpen('rename') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('rename') && (
           <LazyRenameSeriesModal
             seriesId={seriesId}
             opened
             onClose={() => windows.close('rename')}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       <LazyOverlay open={windows.isOpen('comicInfo')}>{(committed, onExited) => (
         <Modal
@@ -377,28 +377,28 @@ export function SeriesWindows({
         </Modal>
       )}</LazyOverlay>
 
-      {windows.isOpen('metadataHistory') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('metadataHistory') && (
           <LazyMetadataHistoryModal
             seriesId={seriesId}
             opened
             onClose={() => windows.close('metadataHistory')}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {canEditMetadata && windows.isOpen('editMetadata') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {canEditMetadata && windows.isOpen('editMetadata') && (
           <LazyEditMetadataModal
             series={series}
             opened
             onClose={() => windows.close('editMetadata')}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {canEditMetadata && windows.isOpen('linkMetadata') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {canEditMetadata && windows.isOpen('linkMetadata') && (
           <LazyImportMatchFinder
             name={series.title}
             initialQuery={series.title}
@@ -418,8 +418,8 @@ export function SeriesWindows({
             }}
             onClose={() => windows.close('linkMetadata')}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       <LazyOverlay open={windows.isOpen('move')}>{(committed, onExited) => (
       <Modal
@@ -489,8 +489,8 @@ export function SeriesWindows({
         </Stack>
       </Modal>
       )}</LazyOverlay>
-      {windows.isOpen('archive') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('archive') && (
           <LazyArchiveSeriesDialog
             opened
             onClose={() => {
@@ -517,11 +517,11 @@ export function SeriesWindows({
                 : undefined
             }
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {windows.isOpen('removeFiles') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('removeFiles') && (
           <LazyRemoveArchivedFilesDialog
             opened
             onClose={() => {
@@ -535,11 +535,11 @@ export function SeriesWindows({
             onConfirm={() => removeArchivedSeriesFiles()}
             onConfirmPermanent={binRefused === 'archiveFiles' ? () => removeArchivedSeriesFiles(true) : undefined}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {windows.isOpen('restore') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('restore') && (
           <LazyRestoreSeriesDialog
             opened
             onClose={() => windows.close('restore')}
@@ -548,8 +548,8 @@ export function SeriesWindows({
             loading={restoreSeries.isPending}
             onRestore={restoreArchived}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       <RemoveOfflineSeriesDialog
           opened={windows.isOpen('removeOffline')}
@@ -562,8 +562,8 @@ export function SeriesWindows({
             void removeSeriesOffline(seriesId).catch(() => {})
           }}
       />
-      {windows.isOpen('removeSeries') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('removeSeries') && (
           <LazyRemoveSeriesDialog
             opened
             onClose={() => {
@@ -579,11 +579,11 @@ export function SeriesWindows({
             onConfirm={() => removeSeries()}
             onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {hasGroupSource && windows.isOpen('scanlationGroups') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {hasGroupSource && windows.isOpen('scanlationGroups') && (
           <LazySeriesScanlationGroupsModal
             seriesId={seriesId}
             opened
@@ -593,19 +593,19 @@ export function SeriesWindows({
               refresh.mutate(seriesId)
             }}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
-      {conversionHistory && windows.isOpen('undoConversion') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {conversionHistory && windows.isOpen('undoConversion') && (
           <LazyUndoConversionModal
             opened
             onClose={() => windows.close('undoConversion')}
             seriesId={seriesId}
             history={conversionHistory}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       <LazyOverlay open={windows.isOpen('request')}>{(committed, onExited) => (
       <Modal
@@ -647,8 +647,8 @@ export function SeriesWindows({
 
       {/* Keyed on the chapter so each open starts a fresh comparison rather than reusing the
           previous chapter's panels. */}
-      {pickChapter && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {pickChapter && (
           <LazySourceCompareModal
             key={pickChapter.id}
             seriesId={seriesId}
@@ -657,8 +657,8 @@ export function SeriesWindows({
             opened
             onClose={() => windows.close('pickSource')}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
 
       {notesChapter && (
         <Suspense fallback={null}>
@@ -674,15 +674,15 @@ export function SeriesWindows({
         </Suspense>
       )}
 
-      {windows.isOpen('upgradeResult') && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {windows.isOpen('upgradeResult') && (
           <LazyUpgradeNowResultModal
             opened
             result={windows.kept('upgradeResult')}
             onClose={() => windows.close('upgradeResult')}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
     </>
   )
 }

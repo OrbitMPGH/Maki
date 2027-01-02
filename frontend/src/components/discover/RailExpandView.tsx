@@ -101,7 +101,12 @@ export function RailExpandView({
   // Focus lands on the view so a screen reader announces it. Discover hands it back to the Show all
   // that opened it on the way out.
   const rootRef = useRef<HTMLElement>(null)
+  // Discover is kept behind other pages, so every effect here runs again on the way back to it. What
+  // opens the view or starts it over therefore acts on a change only.
+  const announced = useRef(false)
   useEffect(() => {
+    if (announced.current) return
+    announced.current = true
     rootRef.current?.focus({ preventScroll: true })
   }, [])
 
@@ -119,7 +124,10 @@ export function RailExpandView({
     railKey.startsWith(CUSTOM_RAIL_PREFIX) || railKey === FOLLOWING_RAIL_KEY ? rail.filters : null
   const resetAll = catalogue.reset
   const hydrateAll = catalogue.hydrate
+  const filledFrom = useRef<{ railKey: string; presetFilters: typeof presetFilters } | null>(null)
   useEffect(() => {
+    if (filledFrom.current?.railKey === railKey && filledFrom.current.presetFilters === presetFilters) return
+    filledFrom.current = { railKey, presetFilters }
     if (presetFilters) {
       hydrateAll(presetFilters)
       setApplied(normalizeFilters(presetFilters))
@@ -161,8 +169,19 @@ export function RailExpandView({
   // request; the previous answer stays up while it loads. New filters or another group start over.
   const [pages, setPages] = useState(1)
   const [group, setGroup] = useState<number | null>(cohortGroup)
-  useEffect(() => setGroup(cohortGroup), [railKey, cohortGroup])
-  useEffect(() => setPages(1), [railKey, applied, group])
+  const groupFrom = useRef({ railKey, cohortGroup })
+  useEffect(() => {
+    if (groupFrom.current.railKey === railKey && groupFrom.current.cohortGroup === cohortGroup) return
+    groupFrom.current = { railKey, cohortGroup }
+    setGroup(cohortGroup)
+  }, [railKey, cohortGroup])
+  const pagedFrom = useRef({ railKey, applied, group })
+  useEffect(() => {
+    const from = pagedFrom.current
+    if (from.railKey === railKey && from.applied === applied && from.group === group) return
+    pagedFrom.current = { railKey, applied, group }
+    setPages(1)
+  }, [railKey, applied, group])
 
   const feedRequest =
     !personalised && !cohort

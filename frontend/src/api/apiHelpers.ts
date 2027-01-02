@@ -20,6 +20,10 @@ export const apiPut = send('PUT')
 export const apiPatch = send('PATCH')
 export const apiDelete = send('DELETE')
 
+/** A PUT that still goes out when the page closes under it. */
+export const apiPutKeepalive = <T>(path: string, body?: unknown): Promise<T> =>
+  api<T>(path, { method: 'PUT', body: JSON.stringify(body), keepalive: true })
+
 /**
  * `api` for an endpoint behind the server's `SlowJson`. Once such an answer has started its status is 200
  * whatever happens, so a later failure comes as the usual error body with the real `status` in it.

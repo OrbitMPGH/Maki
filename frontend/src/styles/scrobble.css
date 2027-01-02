@@ -4,6 +4,12 @@
   grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 36px) / 4)), 1fr));
   gap: 12px;
 }
+/* Four stand two by two where four do not fit in a row, never three and one. */
+.tracker-cards:has(> :nth-child(4):last-child) {
+  --quarter: calc((100% - 36px) / 4);
+  --pairs: min(calc((15rem - var(--quarter)) * 1000), calc((100% - 12px) / 2));
+  grid-template-columns: repeat(auto-fill, minmax(max(15rem, var(--quarter), var(--pairs)), 1fr));
+}
 .tracker-card {
   display: flex;
   flex-direction: column;
@@ -296,7 +302,7 @@
     min-width: 0;
   }
   /* Two columns left the title a word wide ("Solo / Leveling"). Each sync becomes a block instead:
-     the series on its own line, the result under it. */
+     the cover, and beside it the series with the time on its line and the result under it. */
   .scrobble-recent-table,
   .scrobble-recent-table tbody {
     display: block;
@@ -312,26 +318,44 @@
   }
   .scrobble-recent-table tbody tr {
     display: grid;
-    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    /* The cover stands beside both lines; what it is taller goes to the second. */
+    grid-template-rows: auto 1fr;
+    gap: 2px 12px;
     padding: 12px var(--mantine-spacing-md);
     border-bottom: 1px solid var(--hairline);
   }
   .scrobble-recent-table tbody tr:last-child {
     border-bottom: 0;
   }
-  .panel-table.scrobble-recent-table tbody td:not([data-priority='low']) {
+  .panel-table.scrobble-recent-table.scrobble-recent-table tbody td {
     display: block;
+    grid-area: 2 / 2 / auto / -1;
     height: auto;
     padding: 0;
     border: 0;
   }
-  /* Service and timestamp are recoverable from the row itself; series, progress
-     and status are what the table is read for. The time moves under the result. */
-  .scrobble-recent-table [data-priority='low'] {
-    display: none;
+  .panel-table.scrobble-recent-table.scrobble-recent-table tbody td:first-child,
+  .panel-table.scrobble-recent-table td > .series-line {
+    display: grid;
+    grid-area: 1 / 1 / 3 / 3;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    gap: 2px 12px;
   }
-  .scrobble-recent-table .scrobble-recent-when {
-    display: block;
+  .scrobble-recent-table .series-line > :first-child {
+    grid-row: 1 / 3;
+  }
+  /* Its marks and Details, above the link that covers the line. */
+  .scrobble-recent-table tbody td:nth-child(2) {
+    position: relative;
+    z-index: 1;
+  }
+  .panel-table.scrobble-recent-table.scrobble-recent-table tbody td[data-priority='low'] {
+    grid-area: 1 / 3;
+  }
+  .scrobble-recent-table.scrobble-recent-table .scrobble-recent-when {
+    display: none;
   }
   .scrobble-log-line {
     grid-template-columns: 22px minmax(0, 1fr);

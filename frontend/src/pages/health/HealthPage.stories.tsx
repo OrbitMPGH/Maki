@@ -581,6 +581,20 @@ export const LoadFailed: Story = {
   },
 }
 
+/** A later check that fails is said over the Overview, and nowhere else. */
+export const OverviewErrorStaysOnItsTab: Story = {
+  parameters: {
+    msw: [http.get(api('/health'), () => HttpResponse.json(overview({})), { once: true }), http.get(api('/health'), () => failWith(500, 'The health monitor is not running'))],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole('heading', { name: 'Everything works' })
+    await userEvent.click(await canvas.findByRole('button', { name: 'Check now' }))
+    await expect(await canvas.findByRole('alert')).toHaveTextContent('The health monitor is not running')
+    await userEvent.click(canvas.getByRole('tab', { name: /^Files/ }))
+    await waitFor(() => expect(canvas.queryByText('The health monitor is not running')).toBeNull())
+  },
+}
+
 export const ScanMenu: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Scan files' }))

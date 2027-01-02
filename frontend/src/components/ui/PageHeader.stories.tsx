@@ -139,7 +139,7 @@ export const EveryPageOnAPhone: Story = {
   },
 }
 
-/** Where the words are too long for one row, the main action keeps its icon and its name, and the title breaks. */
+/** Where the title's longest word doesn't fit beside them, the actions stand in a row of their own. */
 export const LongWordsOnAPhone: Story = {
   args: {
     title: 'Benachrichtigungseinstellungen',
@@ -152,7 +152,8 @@ export const LongWordsOnAPhone: Story = {
   play: async ({ canvas, canvasElement }) => {
     const header = canvasElement.querySelector<HTMLElement>('.page-header')!
     const main = canvas.getByRole('button', { name: 'Dateien scannen' })
-    await expect(within(main).getByText('Dateien scannen')).not.toBeVisible()
+    await expect(within(main).getByText('Dateien scannen')).toBeVisible()
+    await expect(main.getBoundingClientRect().top).toBeGreaterThanOrEqual(canvas.getByRole('heading').getBoundingClientRect().bottom)
     await expect(main.getBoundingClientRect().right).toBeLessThanOrEqual(header.getBoundingClientRect().right + 0.5)
     await expect(main.getBoundingClientRect().top).toBe(canvas.getByRole('button', { name: 'Jetzt prüfen' }).getBoundingClientRect().top)
   },

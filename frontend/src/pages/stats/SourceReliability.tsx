@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { formatBytes, formatNumber, formatPercent, formatReadingTime } from '../../format'
 import { PROTOCOL_LABELS, useNameLabel } from './labels'
 import { ProgressBar } from '../../components/ui/ProgressBar'
+import { useSourceLabel } from '../../sourceLabels'
 
 interface SourceRow {
   name: string
@@ -61,6 +62,7 @@ export function SourceReliability({
 }) {
   const { t } = useLingui()
   const nameLabel = useNameLabel()
+  const sourceLabel = useSourceLabel()
   const rows = useMemo(() => mergeRows(sources, reliability), [sources, reliability])
   // Without a queue record in the last 30 days both columns were n/a from top to bottom.
   const showSuccess = rows.some((r) => r.completed + r.failed > 0)
@@ -100,7 +102,7 @@ export function SourceReliability({
             return (
               <Table.Tr key={r.name}>
                 <Table.Td>
-                  <Text size="sm">{nameLabel(PROTOCOL_LABELS, r.name)}</Text>
+                  <Text size="sm">{r.name in PROTOCOL_LABELS ? nameLabel(PROTOCOL_LABELS, r.name) : sourceLabel(r.name)}</Text>
                 </Table.Td>
                 <Table.Td ta="right">
                   <Text size="sm" c="var(--ink-3)" className="tnum">

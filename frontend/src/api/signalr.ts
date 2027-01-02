@@ -8,7 +8,7 @@ import { isPageScrolling } from '../lib/pageScrolling'
 import { whenIdle } from '../lib/routePreload'
 import { appHistory } from '../lib/pageTransition'
 import { apiPost, invalidateKeys } from './apiHelpers'
-import { api } from './client'
+import { checkSession } from './client'
 import { inboxPrefsQuery, invalidateInbox, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
@@ -72,10 +72,7 @@ function retryDelay(attempt: number): number {
 
 // The negotiate request is made by the SignalR client, not api(), so a 401 on it never reaches the
 // unauthorized handler and an expired session retried forever. Every failed start or reconnect
-// asks the API who the caller is instead; a 401 there signs the tab out, which stops the socket.
-function checkSession(): void {
-  void api('/auth/me').catch(() => {})
-}
+// asks the API who the caller is instead (checkSession); a 401 there signs the tab out, which stops the socket.
 
 async function build(): Promise<HubConnection> {
   const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr')

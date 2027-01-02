@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChapterProgressDto } from '../../api/reader'
 import type { ChapterDto } from '../../api/types'
-import { finishedHighWater, finishedVolumes, isSkipped, numbersRestart, slotOf } from './chapterTable'
+import { finishedChapterCount, finishedHighWater, finishedVolumes, isSkipped, numbersRestart, slotOf } from './chapterTable'
 
 const chapter = (id: number, number: number, volume: number | null, language = 'en') =>
   ({ id, number, volume, language, isOneShot: false, wanted: true, hasFile: true }) as ChapterDto
@@ -38,4 +38,13 @@ describe('numbers that start over in each volume', () => {
     const prologue = chapter(8, 0, null)
     expect(isSkipped(volumes[0], finishedHighWater([...volumes, prologue], read(8)), read(8), null)).toBe(false)
   })
+})
+
+it('counts what is done in a finished volume without the chapters nobody wants', () => {
+  const unwanted = { ...chapter(9, 4, 1), wanted: false, hasFile: false }
+  const inGerman = chapter(10, 2, 1, 'de')
+  expect(finishedChapterCount([volumes[0], volumes[1], unwanted], read(1, 2))).toBe(2)
+  // Read in another language: done as well, though without a mark of its own.
+  expect(finishedChapterCount([volumes[0], volumes[1], inGerman], read(1, 2))).toBe(3)
+  expect(finishedChapterCount([unwanted], read(9))).toBe(1)
 })

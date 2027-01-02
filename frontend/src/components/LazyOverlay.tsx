@@ -1,6 +1,8 @@
-import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { t as now } from '@lingui/core/macro'
+import { forgetFailedLoads } from '../lib/retryableLazy'
 import { notifications } from '../lib/toast'
+import { WindowGate } from './ui/windowGate'
 
 /** Renders nothing once a child throws (a chunk that failed to load), instead of unmounting the app. */
 export class LazyBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
@@ -75,6 +77,57 @@ export function LazyOverlay({
       </Suspense>
     </LazyBoundary>
   )
+}
+
+/**
+ * For a window drawn only while it is wanted: `<LazyWindow>{wanted && <LazyRename opened onClose={close} />}</LazyWindow>`.
+ * It opens and closes with its movement, and goes on showing what it did when it was last wanted. Escape also
+ * calls it off while its code is still loading.
+ */
+export function LazyWindow({
+  children,
+  onClose,
+}: {
+  children: ReactElement<{ onClose?: () => void }> | false | null | undefined
+  /** For a window that calls its own something else. */
+  onClose?: () => void
+}) {
+  const open = Boolean(children)
+  const last = useRef(children)
+  if (children) last.current = children
+  const latest = useRef({ onClose, up: false })
+  latest.current.onClose = onClose ?? (last.current ? last.current.props.onClose : undefined)
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || latest.current.up) return
+      event.preventDefault()
+      latest.current.onClose?.()
+    }
+    window.addEventListener('keydown', onKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
+  }, [open])
+
+  return (
+    <LazyOverlay
+      open={open}
+      onFailed={() => {
+        forgetFailedLoads()
+        latest.current.onClose?.()
+      }}
+    >
+      {(committed, onExited) => {
+        latest.current.up = committed
+        return <Gated open={committed && open} onExited={onExited}>{last.current}</Gated>
+      }}
+    </LazyOverlay>
+  )
+}
+
+function Gated({ open, onExited, children }: { open: boolean; onExited: () => void; children: ReactNode }) {
+  const gate = useMemo(() => ({ open, onExited }), [open, onExited])
+  return <WindowGate value={gate}>{children}</WindowGate>
 }
 
 function Committed({ onCommit }: { onCommit: (committed: boolean) => void }) {

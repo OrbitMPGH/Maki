@@ -1,8 +1,10 @@
 import '../../styles/reader'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { actionFor, buildKeyMap, comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
+import { actionFor, buildKeyMap, comboFromEvent, pressesControl, useShortcutBindings } from '../../lib/shortcuts'
+import { useModalHistory } from '../../lib/useModalHistory'
 import { ActionIcon, Button, Center, Group, Portal, SegmentedControl, Stack, Text } from '@mantine/core'
 import { IconArrowLeft, IconX } from '../../lib/icons'
+import { isTextField } from '../ui/closeGuard'
 import { MetaList } from '../ui/MetaList'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -60,6 +62,8 @@ export function SeriesPreviewReader({
   const { t } = useLingui()
   useEffect(() => holdSeriesPreview(providerId), [providerId])
   useCoversWindow()
+  // Back closes the preview and leaves the title's window under it.
+  useModalHistory(true, onClose)
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
   useShownInline(lostError)
 
@@ -143,13 +147,19 @@ export function SeriesPreviewReader({
   }, [complete])
 
   const rtl = prefs.direction === 'rtl'
+  const root = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const shortcutBindings = useShortcutBindings()
   const keyMap = useMemo(() => buildKeyMap(shortcutBindings, rtl), [shortcutBindings, rtl])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
+      const target = event.target instanceof Element ? event.target : null
+      // A search opened over the preview keeps its keys.
+      if (isTextField(target)) return
       const combo = comboFromEvent(event)
+      // Space on a button reached by keyboard presses it. The button that opened the preview is behind it.
+      if (combo && root.current?.contains(target) && target?.matches(':focus-visible') && pressesControl(target, combo)) return
       if (combo === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
@@ -335,6 +345,7 @@ export function SeriesPreviewReader({
   return (
     <Portal>
       <div
+        ref={root}
         className="reader-root"
         data-preview
         data-ground={ground.light ? 'light' : undefined}

@@ -118,14 +118,17 @@ export function OverviewTab({
               ) : null
             }
           />
-          <OpenChecks
-            checks={checks}
-            needs={needs}
-            loading={overview.isPending || (!drawn && needsYou.failureCount === 0)}
-            allChecks={allChecks}
-            run={run}
-            hide={hide}
-          />
+          {/* The verdict above says that they could not be loaded. */}
+          {!(overview.isError && !overview.data) && (
+            <OpenChecks
+              checks={checks}
+              needs={needs}
+              loading={overview.isPending || (!drawn && needsYou.failureCount === 0)}
+              allChecks={allChecks}
+              run={run}
+              hide={hide}
+            />
+          )}
         </div>
       </WorkColumns>
       <ChecksWindow opened={open === 'checks'} onClose={close} area={area} checks={checks} run={run} hide={hide} />

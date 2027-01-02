@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useReadingDays } from '../../api/stats'
 import { DayRow } from '../../pages/stats/diary/DayRow'
 import { dayFigures } from '../../pages/stats/diary/days'
+import { showOwnStats } from '../../lib/pageState'
 import { dayHref } from '../../pages/stats/diary/openDay'
 import { Sheet } from '../ui/Sheet'
 import type { WeekCell } from './ReadingWeeks'
@@ -36,6 +37,7 @@ export default function ThisWeek({
               seriesCount={detail?.seriesCount}
               quiet={!read}
               to={read ? dayHref(cell.date) : undefined}
+              onPress={read ? showOwnStats : undefined}
             />
           )
         })}

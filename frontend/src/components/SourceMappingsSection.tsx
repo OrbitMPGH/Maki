@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { memo, Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { memo, Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
@@ -79,10 +79,12 @@ import {
 } from '../api/upgrades'
 import { offersPermanentDelete } from '../api/recycleBin'
 import { useAuth } from '../auth/AuthProvider'
+import { LazyWindow } from './LazyOverlay'
 import { usePhoneWidth } from '../lib/phoneWidth'
 import { formatDateTime, formatDecimal, formatRecentDate } from '../format'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
+import { ListError } from './ui/ListState'
 import { Menu } from './ui/Menu'
 import { MetaList } from './ui/MetaList'
 import { Modal } from './ui/Modal'
@@ -125,6 +127,7 @@ import { MODAL_SIZE } from './ui/modalSizes'
 import { Callout } from './ui/Callout'
 import { DrillChoices } from './ui/DrillPanel'
 import { LightBadge } from './series/lightMantine'
+import { useRowFold } from './series/useRowFold'
 import type { NumberingClashPair } from '../lib/numberingClash'
 import { formatList } from '../lib/listFormat'
 import { announce } from '../lib/announce'
@@ -245,7 +248,12 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const [debounced] = useDebouncedValue(query, 400)
   // A pasted URL bypasses search: the backend maps it to a source + series id.
   const pastedUrl = /^https?:\/\//i.test(debounced.trim()) ? debounced.trim() : ''
-  const { data: results, isFetching } = useSourceSearch(
+  const {
+    data: results,
+    isFetching,
+    error: searchError,
+    refetch: searchAgain,
+  } = useSourceSearch(
     sourceName ?? '',
     pastedUrl ? '' : debounced,
   )
@@ -540,6 +548,22 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     },
   ]
   const orderLabel = orderOptions.find((o) => o.value === orderValue)?.label ?? ''
+  // Auto-match, then Link source, give up their words before the menu drops to a line of its own.
+  const headRow = useRef<HTMLDivElement>(null)
+  const headActions = useRef<HTMLDivElement>(null)
+  const fold = useRowFold(headActions, 2, `${orderLabel}|${i18n.locale}`, !phone, headRow)
+  const openLink = () => {
+    setSourceName(unmappedSources?.[0]?.name ?? null)
+    setQuery(seriesTitle)
+    setModalOpen(true)
+  }
+  const matchNow = () =>
+    autoMatch.mutate([seriesId], {
+      onSuccess: () =>
+        notifications.show({
+          message: now`Searching sources for a match…`,
+        }),
+    })
 
   const link = (mappingName: string, sourceSeriesId: string, url: string) => {
     if (createMapping.isPending) return
@@ -557,13 +581,13 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
 
   return (
     <>
-      <Group justify="space-between" className="panel-title-row">
+      <Group ref={headRow} justify="space-between" className="panel-title-row">
         <PanelTitle icon={IconPlugConnected}>
           <Trans>Sources</Trans>
         </PanelTitle>
         {/* Both held while auto-matching runs: (SeriesId, SourceName) is unique, so a hand-linked
             source that the matcher is about to add itself fails its whole batch of mappings. */}
-        <Group gap="xs">
+        <Group ref={headActions} gap="xs">
           {sourceOrder && (
             <Popover
               opened={orderOpen}
@@ -606,19 +630,28 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             disabled={!matching}
           >
             <Box component="span" display="inline-flex">
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconLink size={16} />}
-                disabled={matching || nothingLeftToMatch}
-                onClick={() => {
-                  setSourceName(unmappedSources?.[0]?.name ?? null)
-                  setQuery(seriesTitle)
-                  setModalOpen(true)
-                }}
-              >
-                <Trans>Link source</Trans>
-              </Button>
+              {fold >= 2 ? (
+                <ActionIcon
+                  variant="light"
+                  size={30}
+                  aria-label={t`Link source`}
+                  data-tip={matching ? undefined : t`Link source`}
+                  disabled={matching || nothingLeftToMatch}
+                  onClick={openLink}
+                >
+                  <IconLink size={16} />
+                </ActionIcon>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconLink size={16} />}
+                  disabled={matching || nothingLeftToMatch}
+                  onClick={openLink}
+                >
+                  <Trans>Link source</Trans>
+                </Button>
+              )}
             </Box>
           </HoverTooltip>
           <HoverTooltip
@@ -632,23 +665,29 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             maw={240}
           >
             <Box component="span" display="inline-flex">
-              <Button
-                size="xs"
-                variant="default"
-                leftSection={<IconWand size={16} />}
-                disabled={matching || nothingLeftToMatch}
-                loading={autoMatch.isPending}
-                onClick={() =>
-                  autoMatch.mutate([seriesId], {
-                    onSuccess: () =>
-                      notifications.show({
-                        message: now`Searching sources for a match…`,
-                      }),
-                  })
-                }
-              >
-                <Trans>Auto-match</Trans>
-              </Button>
+              {fold >= 1 ? (
+                <ActionIcon
+                  variant="default"
+                  size={30}
+                  aria-label={t`Auto-match`}
+                  disabled={matching || nothingLeftToMatch}
+                  loading={autoMatch.isPending}
+                  onClick={matchNow}
+                >
+                  <IconWand size={16} />
+                </ActionIcon>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<IconWand size={16} />}
+                  disabled={matching || nothingLeftToMatch}
+                  loading={autoMatch.isPending}
+                  onClick={matchNow}
+                >
+                  <Trans>Auto-match</Trans>
+                </Button>
+              )}
             </Box>
           </HoverTooltip>
           <Menu position="bottom-end" width={280} withinPortal sheetTitle={t`Sources`}>
@@ -1269,250 +1308,259 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         </Stack>
       )}
 
-      {removing !== null && !fallbackOpen && (
-      <ConfirmDialog
-        opened
-        onClose={() => setRemoving(null)}
-        title={t`Remove ${removingSourceName}?`}
-        media={<SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
-        context={
-          otherMappings > 0 ? (
-            <Plural
-              value={otherMappings}
-              one={`From ${seriesTitle}, # other source stays`}
-              other={`From ${seriesTitle}, # other sources stay`}
-            />
-          ) : (
-            <Trans>From {seriesTitle}, its only source</Trans>
-          )
-        }
-        items={removalItems()}
-        confirmLabel={<Trans>Remove and clean up</Trans>}
-        confirmDisabled={missingSnapshots.length > 0 || (binRefused && deleteFiles)}
-        loading={removeMapping.isPending}
-        onConfirm={() => removeWithCleanup()}
-        alternative={{
-          label: <Trans>Only unlink</Trans>,
-          note: <Trans>Chapters and files stay as they are.</Trans>,
-          onClick: () => {
-            // Coming back from the second window starts over, not with the last choice.
-            setDeleteFiles(false)
-            setBinRefused(false)
-            setFallbackOpen(true)
-          },
-        }}
-      >
-        {missingSnapshots.length > 0 && (
-          <ModalNote tone="warn">
-            <Stack gap="xs" align="flex-start">
-              <Text size="sm" fw={600}>
-                <Trans>One refresh required</Trans>
-              </Text>
-              <Text size="sm">
-                <Trans>
-                  {missingSnapshotNames} must record a chapter snapshot before Maki can safely
-                  clean the list. Later source removals use the stored snapshots and make no
-                  source requests.
-                </Trans>
-              </Text>
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconRefresh size={16} />}
-                loading={refreshSnapshots.isPending}
-                onClick={() => {
-                  if (!removing) return
-                  refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
-                    onSuccess: () =>
-                      notifications.show({
-                        message: now`Chapter snapshots refreshed`,
-                        color: 'var(--ok)',
-                      }),
-                  })
-                }}
-              >
-                <Trans>Refresh chapters</Trans>
-              </Button>
-            </Stack>
-          </ModalNote>
-        )}
-        {binRefused && deleteFiles && (
-          <PermanentDeleteFallback loading={removeMapping.isPending} onConfirm={() => removeWithCleanup(true)} />
-        )}
-      </ConfirmDialog>
-      )}
-
-      {fallbackOpen && (
-      <ConfirmDialog
-        opened
-        onClose={() => setFallbackOpen(false)}
-        title={t`Only unlink ${removingSourceName}?`}
-        media={removing && <SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
-        description={
-          <Trans>Its chapters and files stay as they are, and Maki won't link it again on its own.</Trans>
-        }
-        confirmLabel={<Trans>Remove source only</Trans>}
-        loading={deleteMapping.isPending}
-        onConfirm={() =>
-          removing &&
-          deleteMapping.mutate(
-            { id: removing.id, seriesId },
-            {
-              onSuccess: () => {
-                notifications.show({
-                  message: now`Source removed without cleanup`,
-                  color: 'var(--warn)',
-                })
-                setFallbackOpen(false)
-                setRemoving(null)
-              },
+      <LazyWindow>
+        {removing !== null && !fallbackOpen && (
+        <ConfirmDialog
+          opened
+          onClose={() => setRemoving(null)}
+          title={t`Remove ${removingSourceName}?`}
+          media={<SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
+          context={
+            otherMappings > 0 ? (
+              <Plural
+                value={otherMappings}
+                one={`From ${seriesTitle}, # other source stays`}
+                other={`From ${seriesTitle}, # other sources stay`}
+              />
+            ) : (
+              <Trans>From {seriesTitle}, its only source</Trans>
+            )
+          }
+          items={removalItems()}
+          confirmLabel={<Trans>Remove and clean up</Trans>}
+          confirmDisabled={missingSnapshots.length > 0 || (binRefused && deleteFiles)}
+          loading={removeMapping.isPending}
+          onConfirm={() => removeWithCleanup()}
+          alternative={{
+            label: <Trans>Only unlink</Trans>,
+            note: <Trans>Chapters and files stay as they are.</Trans>,
+            onClick: () => {
+              // Coming back from the second window starts over, not with the last choice.
+              setDeleteFiles(false)
+              setBinRefused(false)
+              setFallbackOpen(true)
             },
-          )
-        }
-      />
-      )}
-
-      {modalOpen && (
-      <Modal
-        opened
-        onClose={() => setModalOpen(false)}
-        title={<ModalHeading title={t`Link a source`} />}
-        size={MODAL_SIZE.default}
-      >
-        <Stack>
-          <Group grow>
-            <Select
-              label={t`Source`}
-              data={
-                unmappedSources?.map((s) => ({ value: s.name, label: s.displayName })) ?? []
-              }
-              value={sourceName}
-              onChange={setSourceName}
-            />
-            <SearchInput
-              label={t`Search or paste a series URL`}
-              value={query}
-              onClear={() => setQuery('')}
-              onChange={(e) => setQuery(e.currentTarget.value)}
-            />
-          </Group>
-          {otherEnglishTitles.length > 0 && (
-            <Group gap={6} wrap="wrap">
-              <Text size="xs" c="var(--ink-3)"><Trans>Search for</Trans></Text>
-              {[seriesTitle, ...otherEnglishTitles].map((title) => (
+          }}
+        >
+          {missingSnapshots.length > 0 && (
+            <ModalNote tone="warn">
+              <Stack gap="xs" align="flex-start">
+                <Text size="sm" fw={600}>
+                  <Trans>One refresh required</Trans>
+                </Text>
+                <Text size="sm">
+                  <Trans>
+                    {missingSnapshotNames} must record a chapter snapshot before Maki can safely
+                    clean the list. Later source removals use the stored snapshots and make no
+                    source requests.
+                  </Trans>
+                </Text>
                 <Button
-                  key={title}
-                  size="compact-xs"
-                  variant={query.trim() === title ? 'light' : 'default'}
-                  onClick={() => setQuery(title)}
-                  maw="100%"
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconRefresh size={16} />}
+                  loading={refreshSnapshots.isPending}
+                  onClick={() => {
+                    if (!removing) return
+                    refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
+                      onSuccess: () =>
+                        notifications.show({
+                          message: now`Chapter snapshots refreshed`,
+                          color: 'var(--ok)',
+                        }),
+                    })
+                  }}
                 >
-                  <Text span size="xs" truncate>{title}</Text>
+                  <Trans>Refresh chapters</Trans>
                 </Button>
-              ))}
-            </Group>
+              </Stack>
+            </ModalNote>
           )}
-          <Stack gap="xs" aria-busy={searching || undefined}>
-            {/* Framed like the results and as many as a search usually brings, so the dialog is at
-                its full height before they land. */}
-            {searching &&
-              Array.from({ length: 6 }, (_, i) => (
-                <Panel key={i} p="xs" aria-hidden>
-                  <Group wrap="nowrap">
-                    <Skeleton w={48} h={72} radius="var(--radius-thumb)" />
-                    <Stack gap={6} style={{ flex: 1 }}>
-                      <Skeleton height={12} width="60%" radius="sm" />
-                      <Skeleton height={10} width="85%" radius="sm" />
-                    </Stack>
-                  </Group>
-                </Panel>
-              ))}
-            {pastedUrl && resolved && (
-              <Panel p="xs">
-                <SeriesLine
-                  size="lg"
-                  data-card="xs"
-                  title={resolved.title}
-                  coverUrl={resolved.coverUrl ?? undefined}
-                  onOpen={() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url)}
-                  meta={[resolved.url]}
-                  pills={<LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>}
-                />
-              </Panel>
-            )}
-            {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
-            {pastedUrl && unrecognised && can('Admin') && (
-              <Group>
-                {ownerOfHost?.custom ? (
+          {binRefused && deleteFiles && (
+            <PermanentDeleteFallback loading={removeMapping.isPending} onConfirm={() => removeWithCleanup(true)} />
+          )}
+        </ConfirmDialog>
+        )}
+      </LazyWindow>
+
+      <LazyWindow>
+        {fallbackOpen && (
+        <ConfirmDialog
+          opened
+          onClose={() => setFallbackOpen(false)}
+          title={t`Only unlink ${removingSourceName}?`}
+          media={removing && <SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
+          description={
+            <Trans>Its chapters and files stay as they are, and Maki won't link it again on its own.</Trans>
+          }
+          confirmLabel={<Trans>Remove source only</Trans>}
+          loading={deleteMapping.isPending}
+          onConfirm={() =>
+            removing &&
+            deleteMapping.mutate(
+              { id: removing.id, seriesId },
+              {
+                onSuccess: () => {
+                  notifications.show({
+                    message: now`Source removed without cleanup`,
+                    color: 'var(--warn)',
+                  })
+                  setFallbackOpen(false)
+                  setRemoving(null)
+                },
+              },
+            )
+          }
+        />
+        )}
+      </LazyWindow>
+
+      <LazyWindow>
+        {modalOpen && (
+        <Modal
+          opened
+          onClose={() => setModalOpen(false)}
+          title={<ModalHeading title={t`Link a source`} />}
+          size={MODAL_SIZE.default}
+        >
+          <Stack>
+            <Group grow>
+              <Select
+                label={t`Source`}
+                data={
+                  unmappedSources?.map((s) => ({ value: s.name, label: s.displayName })) ?? []
+                }
+                value={sourceName}
+                onChange={setSourceName}
+              />
+              <SearchInput
+                label={t`Search or paste a series URL`}
+                value={query}
+                onClear={() => setQuery('')}
+                onChange={(e) => setQuery(e.currentTarget.value)}
+              />
+            </Group>
+            {otherEnglishTitles.length > 0 && (
+              <Group gap={6} wrap="wrap">
+                <Text size="xs" c="var(--ink-3)"><Trans>Search for</Trans></Text>
+                {[seriesTitle, ...otherEnglishTitles].map((title) => (
                   <Button
-                    size="xs"
-                    variant="default"
-                    leftSection={<IconPencil size={16} />}
-                    onClick={() => setSetupSite({ editId: ownerOfHost.custom!.id })}
+                    key={title}
+                    size="compact-xs"
+                    variant={query.trim() === title ? 'light' : 'default'}
+                    onClick={() => setQuery(title)}
+                    maw="100%"
                   >
-                    <Trans>Edit {ownerOfHost.displayName}</Trans>
+                    <Text span size="xs" truncate>{title}</Text>
                   </Button>
-                ) : (
-                  <Button size="xs" variant="default" onClick={() => setSetupSite({ setupUrl: pastedUrl })}>
-                    <Trans>Set up this site as a source</Trans>
-                  </Button>
-                )}
+                ))}
               </Group>
             )}
-            {!searching && !pastedUrl && results?.map((r) => (
-              <Panel key={r.sourceSeriesId} p="xs">
-                <SeriesLine
-                  size="lg"
-                  data-card="xs"
-                  title={r.title}
-                  coverUrl={r.coverUrl ?? undefined}
-                  onOpen={() => sourceName && link(sourceName, r.sourceSeriesId, r.url)}
-                  meta={[r.url]}
-                  end={
-                    r.url && (
-                      <HoverTooltip label={t`Open the page to check it's the right series`}>
-                        <ActionIcon
-                          component="a"
-                          href={r.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          variant="subtle"
-                          aria-label={t`Open source page`}
-                        >
-                          <IconExternalLink size={16} />
-                        </ActionIcon>
-                      </HoverTooltip>
-                    )
-                  }
-                />
-              </Panel>
-            ))}
-            {sourceName && debounced.trim().length > 1 && results?.length === 0 && !isFetching && (
-              <EmptyState compact mood="asleep" title={t`No results.`} />
-            )}
+            <Stack gap="xs" aria-busy={searching || undefined}>
+              {/* Framed like the results and as many as a search usually brings, so the dialog is at
+                  its full height before they land. */}
+              {searching &&
+                Array.from({ length: 6 }, (_, i) => (
+                  <Panel key={i} p="xs" aria-hidden>
+                    <Group wrap="nowrap">
+                      <Skeleton w={48} h={72} radius="var(--radius-thumb)" />
+                      <Stack gap={6} style={{ flex: 1 }}>
+                        <Skeleton height={12} width="60%" radius="sm" />
+                        <Skeleton height={10} width="85%" radius="sm" />
+                      </Stack>
+                    </Group>
+                  </Panel>
+                ))}
+              {pastedUrl && resolved && (
+                <Panel p="xs">
+                  <SeriesLine
+                    size="lg"
+                    data-card="xs"
+                    title={resolved.title}
+                    coverUrl={resolved.coverUrl ?? undefined}
+                    onOpen={() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url)}
+                    meta={[resolved.url]}
+                    pills={<LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>}
+                  />
+                </Panel>
+              )}
+              {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
+              {pastedUrl && unrecognised && can('Admin') && (
+                <Group>
+                  {ownerOfHost?.custom ? (
+                    <Button
+                      size="xs"
+                      variant="default"
+                      leftSection={<IconPencil size={16} />}
+                      onClick={() => setSetupSite({ editId: ownerOfHost.custom!.id })}
+                    >
+                      <Trans>Edit {ownerOfHost.displayName}</Trans>
+                    </Button>
+                  ) : (
+                    <Button size="xs" variant="default" onClick={() => setSetupSite({ setupUrl: pastedUrl })}>
+                      <Trans>Set up this site as a source</Trans>
+                    </Button>
+                  )}
+                </Group>
+              )}
+              {!searching && !pastedUrl && !results && searchError && (
+                <ListError title={t`Couldn't search for that title`} error={searchError} onRetry={searchAgain} />
+              )}
+              {!searching && !pastedUrl && results?.map((r) => (
+                <Panel key={r.sourceSeriesId} p="xs">
+                  <SeriesLine
+                    size="lg"
+                    data-card="xs"
+                    title={r.title}
+                    coverUrl={r.coverUrl ?? undefined}
+                    onOpen={() => sourceName && link(sourceName, r.sourceSeriesId, r.url)}
+                    meta={[r.url]}
+                    end={
+                      r.url && (
+                        <HoverTooltip label={t`Open the page to check it's the right series`}>
+                          <ActionIcon
+                            component="a"
+                            href={r.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            variant="subtle"
+                            aria-label={t`Open source page`}
+                          >
+                            <IconExternalLink size={16} />
+                          </ActionIcon>
+                        </HoverTooltip>
+                      )
+                    }
+                  />
+                </Panel>
+              ))}
+              {sourceName && debounced.trim().length > 1 && results?.length === 0 && !isFetching && (
+                <EmptyState compact mood="asleep" title={t`No results.`} />
+              )}
+            </Stack>
           </Stack>
-        </Stack>
-        <ModalFooter
-          status={createMapping.isPending ? <Trans>Linking and listing chapters…</Trans> : undefined}
-        >
-          <Button variant="default" onClick={() => setModalOpen(false)}>
-            <Trans>Close</Trans>
-          </Button>
-        </ModalFooter>
-      </Modal>
-      )}
+          <ModalFooter
+            status={createMapping.isPending ? <Trans>Linking and listing chapters…</Trans> : undefined}
+          >
+            <Button variant="default" onClick={() => setModalOpen(false)}>
+              <Trans>Close</Trans>
+            </Button>
+          </ModalFooter>
+        </Modal>
+        )}
+      </LazyWindow>
 
-      {compareOpen && (
-        <Suspense fallback={null}>
+      <LazyWindow>
+        {compareOpen && (
           <LazySourceCompareModal
             seriesId={seriesId}
             opened
             onClose={() => setCompareOpen(false)}
           />
-        </Suspense>
-      )}
-      {can('Admin') && setupSite !== null && (
-        <Suspense fallback={null}>
+        )}
+      </LazyWindow>
+      <LazyWindow>
+        {can('Admin') && setupSite !== null && (
           <LazyManageSourcesModal
             opened
             onClose={() => setSetupSite(null)}
@@ -1521,8 +1569,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             // The failed resolve is asked again, so the Link a source modal offers the new source.
             onCustomSaved={() => void queryClient.invalidateQueries({ queryKey: ['resolve-source', pastedUrl] })}
           />
-        </Suspense>
-      )}
+        )}
+      </LazyWindow>
     </>
   )
 })

@@ -1,13 +1,14 @@
 import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { I18nProvider } from '@lingui/react'
-import { MantineProvider } from '@mantine/core'
+import { MantineProvider, Popover } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { i18n } from '../../i18n'
 import type { CloseReason } from './closeGuard'
 import { Modal, type ModalProps } from './Modal'
 import { SearchInput } from './SearchInput'
+import { leaveWindows, workAtRisk } from './unsavedWindows'
 
 let host: HTMLElement
 let root: Root
@@ -247,5 +248,54 @@ describe('closing a window with typed text', () => {
     await settle()
     expect(upper).toHaveBeenCalledTimes(1)
     expect(lower).not.toHaveBeenCalled()
+  })
+})
+
+describe('what lies over a window', () => {
+  it('closes a panel opened from it first, with the focus still on the button', async () => {
+    const onClose = vi.fn()
+    await show(
+      <Form onClose={onClose}>
+        <Popover>
+          <Popover.Target>
+            <button type="button">Colour</button>
+          </Popover.Target>
+          <Popover.Dropdown>Pick one</Popover.Dropdown>
+        </Popover>
+      </Form>,
+    )
+    await press(button('Colour')!)
+    await settle()
+    button('Colour')!.focus()
+    expect(isOpen('Pick one')).toBe(true)
+    await go('escape')
+    expect(button('Colour')!.getAttribute('aria-expanded')).toBe('false')
+    expect(onClose).not.toHaveBeenCalled()
+    await go('escape')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks about typed text before a page change from the search takes the window along', async () => {
+    const onClose = vi.fn()
+    const leave = vi.fn()
+    await show(<Form onClose={onClose} />)
+    expect(workAtRisk()).toBe(false)
+    await type(field(), 'Read more in May')
+    expect(workAtRisk()).toBe(true)
+
+    await act(async () => leaveWindows(leave))
+    await settle()
+    expect(isOpen('Discard what you typed?')).toBe(true)
+    await press(button('Keep editing')!)
+    await settle()
+    expect(leave).not.toHaveBeenCalled()
+    expect(field().value).toBe('Read more in May')
+
+    await act(async () => leaveWindows(leave))
+    await settle()
+    await press(button('Discard')!)
+    await settle()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(leave).toHaveBeenCalledTimes(1)
   })
 })

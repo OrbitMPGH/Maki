@@ -9,7 +9,7 @@ import { creditWindow } from './creditWindow'
 import { liveStripOffset } from './stripPosition'
 import type { AdoptedPlace, ChapterVisit } from './useChapterVisit'
 import type { NextStop } from './useNextStop'
-import { worthResending } from './useReaderProgress'
+import { tellStartsMoved, worthResending } from './useReaderProgress'
 import type { ReadingClock } from './useReadingClock'
 import { useStripDrawn } from './useStripDrawn'
 
@@ -159,6 +159,7 @@ export function useChapterChange({
         // Nothing resends this write once the reader has moved on, so a failure (a Wi-Fi blip, a
         // server restart) gets one more try. Without the seconds, which may have been counted.
         await flushProgress(leftId, seriesId, at, completed, seconds, pageCount, offset, marks).catch(async (error: unknown) => {
+          tellStartsMoved(error)
           if (!worthResending(error)) return
           await new Promise((resolve) => setTimeout(resolve, FLUSH_RETRY_MS))
           await flushProgress(leftId, seriesId, at, completed, undefined, pageCount, offset, marks).catch(() => {})

@@ -55,10 +55,20 @@ export function RatingPanelOpener({
       withArrow
       trapFocus
       returnFocus
+      closeOnEscape={false}
       zIndex={zIndex}
     >
       <Popover.Target>{target(toggle, opened)}</Popover.Target>
-      <Popover.Dropdown maw="calc(100vw - 1.5rem)">{body}</Popover.Dropdown>
+      <Popover.Dropdown
+        maw="calc(100vw - 1.5rem)"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          setOpened(false)
+        }}
+      >
+        {body}
+      </Popover.Dropdown>
     </Popover>
   )
 }

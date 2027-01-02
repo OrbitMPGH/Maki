@@ -82,7 +82,8 @@ export function useGlanceColumn({
     )
   }, [oneColumn, waiting])
 
-  useLayoutEffect(place, [place, detailId, reviewCount])
+  // `split` too: in a window opened again the details are there before its content is.
+  useLayoutEffect(place, [place, detailId, reviewCount, split])
 
   useEffect(() => {
     if (!split) return

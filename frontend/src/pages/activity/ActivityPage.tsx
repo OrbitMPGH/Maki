@@ -13,6 +13,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { SurfaceFrame } from '../../components/ui/SurfaceFrame'
 import { TabStage } from '../../components/ui/TabStage'
 import { UpcomingView } from '../../components/releases/UpcomingView'
+import { ClearQueueDialog } from './ClearQueueDialog'
 import { QueueTab } from './QueueTab'
 import { useHistoryList } from './useHistoryList'
 import { useUpgradesTab } from './useUpgradesTab'
@@ -110,6 +111,7 @@ export default function ActivityPage() {
           )}
         </TabStage>
       </Tabs>
+      <ClearQueueDialog list={list} />
     </SurfaceFrame>
   )
 }

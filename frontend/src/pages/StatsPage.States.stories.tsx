@@ -98,7 +98,10 @@ export const ReadTrackingOff: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect((canvas.getAllByText('No reading tracked yet')).length).toBeGreaterThan(0))
+    await expect(await canvas.findByText('No reading tracked yet')).toBeVisible()
+    await waitFor(() => expect(canvas.queryByRole('region', { name: 'Habits' })).toBeNull())
+    await expect(canvas.getAllByText('No reading tracked yet')).toHaveLength(1)
+    await expect(within(canvas.getByRole('navigation', { name: 'Stats sections' })).queryByRole('button', { name: 'Habits' })).toBeNull()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toBeDisabled())
   },
 }

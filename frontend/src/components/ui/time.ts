@@ -24,7 +24,10 @@ function formatter(style: Intl.RelativeTimeFormatStyle): Intl.RelativeTimeFormat
   if (!format) {
     // The narrow form always counts: with `auto`, English mixed "last mo." and "yesterday" into a
     // row of "2mo ago" stamps.
-    format = new Intl.RelativeTimeFormat(locale, { numeric: style === 'narrow' ? 'always' : 'auto', style })
+    const numeric = style === 'narrow' ? 'always' : 'auto'
+    format = new Intl.RelativeTimeFormat(locale, { numeric, style })
+    // Russian and French clip it to a signed number, "-2 min". Their short form says it in words.
+    if (style === 'narrow' && format.format(1, 'minute').includes('+')) format = new Intl.RelativeTimeFormat(locale, { numeric, style: 'short' })
     formats.set(style, format)
   }
   return format

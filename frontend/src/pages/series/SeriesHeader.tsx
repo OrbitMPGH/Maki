@@ -1,9 +1,10 @@
-import { type RefObject, useRef } from 'react'
+import { type RefObject, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { Box, Button, Tabs } from '@mantine/core'
+import { Box, Button, Skeleton, Tabs } from '@mantine/core'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
 import { useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
@@ -107,6 +108,7 @@ export function SeriesHeader({
     fileMissingFilterCount,
     readingStats,
     bundleReady,
+    settled,
     canDownload,
     archivedReason,
     archived,
@@ -151,8 +153,8 @@ export function SeriesHeader({
   const setIncognito = useSetIncognito()
   const setNotificationMode = useSetSeriesNotificationMode()
   const setPrepareAhead = useSetSeriesPrepareAhead()
-  // The band's two-column layout, where the action row folds its labels to stay on one line.
-  const heroBeside = useMediaQuery('(min-width: 68.8125em)') ?? false
+  // The action row folds its labels to stay on one line. A phone has a layout of its own for it.
+  const foldsActions = useMediaQuery('(min-width: 48em)') ?? false
   // Folds in this order until the row fits: Search releases to its icon, "Download 9 wanted" to
   // "9 wanted", the Read button to its chapter, then the download count alone. Each folded label
   // keeps its full name as a tooltip and accessible name.
@@ -161,9 +163,16 @@ export function SeriesHeader({
   const fold = useRowFold(
     actionRow,
     4,
-    `${nextChapter}|${continueAt?.page ?? -1}|${missingWanted}|${allWantedOnDisk}|${lastPages.available}|${finished}|${i18n.locale}`,
-    heroBeside,
+    `${nextChapter}|${continueAt?.page ?? -1}|${missingWanted}|${allWantedOnDisk}|${lastPages.available}|${finished}|${settled}|${i18n.locale}`,
+    foldsActions,
   )
+  // The buttons come in over the placeholders that held their row.
+  const waited = useRef(!settled)
+  useLayoutEffect(() => {
+    if (!settled) return
+    if (waited.current) actionRow.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: pacedMs(DUR.base), easing: EASE_MOVE_CSS })
+    waited.current = false
+  }, [settled])
 
   const scanSeriesForUpgrades = () =>
     runUpgradeScan.mutate(seriesId, {
@@ -242,7 +251,12 @@ export function SeriesHeader({
               estimate={reading.foot.estimate}
           />
         }
-        actions={
+        actions={!settled ? (
+          <>
+            <Skeleton className="hero-read" h={42} w={foldsActions ? 236 : undefined} radius="var(--radius-control)" />
+            <Skeleton h={42} w={foldsActions ? 214 : undefined} radius="var(--radius-control)" />
+          </>
+        ) : (
           <>
             {finished ? (
               <>
@@ -604,7 +618,7 @@ export function SeriesHeader({
                 onRemoveOffline={() => windows.open('removeOffline')}
             />
           </>
-        }
+        )}
         tabs={
           <Tabs.List ref={tabRow}>
             <Tabs.Tab value="details"><Trans>Details</Trans></Tabs.Tab>
@@ -614,7 +628,7 @@ export function SeriesHeader({
             </Tabs.Tab>
             <Tabs.Tab value="files" onPointerEnter={LazySeriesFilesSection.preload} onFocus={LazySeriesFilesSection.preload}>
               <Trans>Files</Trans>
-              <span className="series-tab-count">{filesSummary ? filesSummary.count : "?"}</span>
+              <span className="series-tab-count" style={{ visibility: settled ? undefined : 'hidden' }}>{filesSummary ? filesSummary.count : "?"}</span>
             </Tabs.Tab>
           </Tabs.List>
         }
@@ -737,7 +751,7 @@ export function SeriesAfterThis({
       picks={after.picks}
       rising={reading.finishing}
       onArchive={after.canArchive && canArchive ? actions.openArchiveDialog : undefined}
-      onDismiss={() => dismissArchiveHint.mutate(series.id)}
+      onDismiss={() => dismissArchiveHint.mutateAsync(series.id)}
     />
   )
 }

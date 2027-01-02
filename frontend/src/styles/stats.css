@@ -147,7 +147,7 @@
   --stats-rail-ground:
     linear-gradient(var(--hairline), var(--hairline)) center bottom / calc(100% - 2 * var(--mantine-spacing-lg)) 1px
       no-repeat border-box,
-    var(--app-bg);
+    var(--paper-grain, none), var(--app-bg);
 }
 .stats-rail {
   position: sticky;
@@ -312,6 +312,16 @@
   font-weight: var(--fw-bold);
   line-height: 1.3;
   text-wrap: balance;
+}
+/* Two sentences in one place: the one to read, and a longer one that only takes its room. */
+.stats-insight-hold {
+  display: grid;
+}
+.stats-insight-hold > * {
+  grid-area: 1 / 1;
+}
+.stats-insight-hold > [aria-hidden] {
+  visibility: hidden;
 }
 .stats-insight em {
   color: var(--brand-fg);

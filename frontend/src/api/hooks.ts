@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { apiDelete, apiPost, apiPut, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
+import { apiDelete, apiPost, apiPut, apiPutKeepalive, invalidateKeys, useApiMutation, useApiQuery } from './apiHelpers'
 import { ApiError, api, apiUpload, getInitialize } from './client'
 import { STATUS_STALE_MS } from './health'
 import { useSaveSettingsRecord } from './settingsRecord'
@@ -2894,16 +2894,28 @@ export function useRemoveQueueItem() {
         predicate: isQueueList,
       })
       let removedItem: QueueItemDto | undefined
+      const putBack: (() => void)[] = []
+      const insert = (rows: QueueItemDto[], row: QueueItemDto, index: number) =>
+        rows.some((q) => q.id === row.id) ? rows : [...rows.slice(0, index), row, ...rows.slice(index)]
       for (const [key, rows] of queryClient.getQueriesData<QueueItemDto[]>({ queryKey: QUEUE_WAITING_KEY })) {
-        const row = rows?.find((q) => q.id === id)
-        if (!row) continue
+        const index = rows?.findIndex((q) => q.id === id) ?? -1
+        if (index === -1) continue
+        const row = rows![index]
         removedItem = row
+        putBack.push(() => queryClient.setQueryData<QueueItemDto[]>(key, (now) => now && insert(now, row, index)))
         queryClient.setQueryData(key, rows!.filter((q) => q.id !== id))
       }
       queryClient.setQueryData<QueueSeriesPageDto>(QUEUE_BY_SERIES_KEY, (old) => {
-        const row = old?.running.find((q) => q.id === id)
-        if (!old || !row) return old
+        const index = old?.running.findIndex((q) => q.id === id) ?? -1
+        if (!old || index === -1) return old
+        const row = old.running[index]
         removedItem = row
+        putBack.push(() =>
+          queryClient.setQueryData<QueueSeriesPageDto>(
+            QUEUE_BY_SERIES_KEY,
+            (now) => now && { ...now, running: insert(now.running, row, index) },
+          ),
+        )
         return { ...old, running: old.running.filter((q) => q.id !== id) }
       })
       const removedFrom: Array<{ key: readonly unknown[]; index: number; item: QueueItemDto }> = []
@@ -2936,12 +2948,13 @@ export function useRemoveQueueItem() {
           return { ...curr, [summaryField]: Math.max(0, curr[summaryField] - 1) }
         })
       }
-      return { removedFrom, summaryField }
+      return { removedFrom, putBack, summaryField }
     },
     onError: (_err, { id }, context) => {
       pendingQueueRemovals.delete(id)
       if (!context) return
       // Targeted rollback: restore only this item without clobbering concurrent SignalR updates to other rows.
+      for (const restore of context.putBack) restore()
       for (const { key, index, item } of context.removedFrom) {
         queryClient.setQueryData<QueueHistoryDto>(key, (curr) => {
           if (!curr || !Array.isArray(curr.items)) return curr
@@ -3382,7 +3395,7 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
   return useMutation({
     meta: { silent },
     mutationFn: ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
-      apiPut<SetRatingResult>(`/series/${seriesId}/rating`, { rating }),
+      apiPutKeepalive<SetRatingResult>(`/series/${seriesId}/rating`, { rating }),
     ...optimisticSeries<{ seriesId: number; rating: number | null }, SeriesDto>(queryClient, ({ rating }) => ({
       rating,
       ...(rating !== null ? { provisionalRating: null } : {}),
@@ -3505,7 +3518,7 @@ export function useSaveReadingStatusSettings({ atOnce = false, silent = atOnce }
 export function useSetProvisionalRating({ silent = false }: { silent?: boolean } = {}) {
   return useRatingMutation(
     ({ seriesId, rating }: { seriesId: number; rating: number | null }) =>
-      apiPut<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
+      apiPutKeepalive<SetRatingResult>(`/series/${seriesId}/rating/provisional`, { rating }),
     (data, { seriesId }) => {
       if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId })
     },

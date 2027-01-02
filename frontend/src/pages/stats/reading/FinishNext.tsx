@@ -86,7 +86,7 @@ export function FinishNext({
   own: boolean
 }) {
   const { t } = useLingui()
-  const openNext = useOpenNextChapter()
+  const { openNext, waiting } = useOpenNextChapter()
   if (standing && !failed && standing.finishNext.length === 0 && standing.backlog.unreadChapters === 0) return null
 
   const names: Record<FinishGroup, string> = {
@@ -127,6 +127,7 @@ export function FinishNext({
                           end={eta && t`${eta} left`}
                           bar={{ value: read, max: read + left }}
                           tip={own ? t`Read ${title}` : title}
+                          waiting={waiting === seriesId}
                           to={`/series/${seriesId}`}
                           onClick={(e) => {
                             if (!own || !isPlainPress(e)) return

@@ -1,14 +1,13 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { Link, useNavigate } from 'react-router-dom'
-import { continueReadingQuery } from '../../api/reader'
+import { Link } from 'react-router-dom'
 import { chapterRangeInline, chapterRangeLabel, isAdjusted, type SeriesRequest } from '../../api/requests'
 import { SeriesLine } from '../../components/ui/SeriesLine'
 import { TimeAgo } from '../../components/ui/TimeAgo'
 import { chapterLabel, formatDate } from '../../format'
 import { IconArchive, IconBook, IconClock, IconLock, IconX, type Icon } from '../../lib/icons'
+import { isPlainPress, useOpenNextChapter } from '../stats/useOpenNextChapter'
 import { RequestTrack } from './RequestTrack'
 import { stageOf } from './track'
 
@@ -28,8 +27,7 @@ function Answer({ icon: AnswerIcon, title, children }: { icon: Icon; title: stri
 /** Opens the chapter a request brought. Without a range it goes on where this person is in the series. */
 function ReadButton({ request: r, ready }: { request: SeriesRequest; ready: boolean }) {
   const { t } = useLingui()
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const { openNext, waiting } = useOpenNextChapter()
   const { seriesId, firstChapterId, firstChapterNumber, title } = r
   if (seriesId == null || firstChapterId == null) return null
   const first = `/read/${firstChapterId}`
@@ -40,11 +38,10 @@ function ReadButton({ request: r, ready }: { request: SeriesRequest; ready: bool
       : t`Read ${chapterLabel(firstChapterNumber)}`
 
   // Looked up on the press: this list is older than the place somebody has read to since.
-  const open = async (e: MouseEvent) => {
-    if (!goOn || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  const open = (e: MouseEvent) => {
+    if (!goOn || !isPlainPress(e)) return
     e.preventDefault()
-    const at = await queryClient.fetchQuery({ ...continueReadingQuery(seriesId), staleTime: 0 }).catch(() => null)
-    navigate(at ? `/read/${at.chapterId}` : first)
+    void openNext(seriesId, first)
   }
 
   return (
@@ -54,7 +51,8 @@ function ReadButton({ request: r, ready }: { request: SeriesRequest; ready: bool
       variant="light"
       size="sm"
       leftSection={<IconBook size={16} />}
-      onClick={(e: MouseEvent) => void open(e)}
+      loading={waiting !== null}
+      onClick={open}
       aria-label={`${label}, ${title}`}
     >
       {label}

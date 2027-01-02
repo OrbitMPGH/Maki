@@ -48,7 +48,7 @@ import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, READING_PATHS, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
 import { useNavMark } from './lib/navMark'
-import { lazyRoute, preloadRoutes, preloadRoutesOnIntent, whenIdle } from './lib/routePreload'
+import { lazyRoute, preloadRouteAsync, preloadRoutes, preloadRoutesOnIntent, whenIdle } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
@@ -69,15 +69,17 @@ import { Tooltip } from './components/ui/Tooltip'
 // opened from covers all over the app and often by script, also load once the app is idle.
 const loadHomePage = () =>
   Promise.all([import('./pages/HomePage'), import('./styles/home.css'), import('./styles/hero-views.css')]).then(([m]) => m)
+const HomePage = lazyRoute(loadHomePage, '/home')
 if (
   typeof window !== 'undefined' &&
   (window.location.pathname === '/' ||
     window.location.pathname === '/home' ||
     window.location.pathname === '/home/')
 ) {
-  void loadHomePage().catch(() => {})
+  // Through the route, so the page waits for this same load. A second call of its own would not wait
+  // for the stylesheets, which the bundler takes for loaded once they have been asked for.
+  void preloadRouteAsync('/home')
 }
-const HomePage = lazyRoute(loadHomePage, '/home')
 const LibraryPage = lazyRoute(
   () => Promise.all([import('./pages/LibraryPage'), import('./styles/library.css')]).then(([m]) => m),
   '/library',
@@ -355,7 +357,8 @@ function AuthGate() {
   // Mounted above the reader/shell split so entering the reader neither drops the live
   // subscriptions nor leaves it without inbox toasts and cache updates.
   return (
-    <DocumentTitleProvider>
+    // Anew for another account: one that signed in from another tab takes over without the sign-in page in between.
+    <DocumentTitleProvider key={me.id}>
       <LiveEvents />
       <ChapterWarmUp />
       <OfflineSync />
@@ -932,6 +935,8 @@ function AppShellRoutes() {
               element={isAdmin ? <PageConversionWizardPage /> : <Navigate to="/" replace />}
             />
             <Route path="/health" element={isAdmin ? <HealthPage /> : <Navigate to="/" replace />} />
+            {/* Signing in leaves the address as it was. */}
+            <Route path="/login" element={<Navigate replace to="/" />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

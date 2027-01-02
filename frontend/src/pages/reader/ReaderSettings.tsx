@@ -241,6 +241,8 @@ export default function ReaderSettings({
     if (!opened) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      // The shortcut sheet stands over the settings, and the reader closes it.
+      if (document.querySelector('.reader-shortcuts:not([data-leaving])')) return
       event.preventDefault()
       if (profileMenu) setProfileMenu(false)
       else if (view === 'main') onOpenedChange(false)

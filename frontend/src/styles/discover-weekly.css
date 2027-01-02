@@ -74,6 +74,17 @@
   }
 }
 
+/* On a phone the date starts a line of its own, so the name never breaks for it. */
+@media (max-width: 36em) {
+  .weekly .weekly-heading .section-header-count {
+    margin-inline-start: 0;
+  }
+  .weekly .weekly-heading .section-header-count::before {
+    content: '\A';
+    white-space: pre;
+  }
+}
+
 /* ---------------------------------------------------------------- week menu */
 
 /* Mantine writes the menu's width inline; the phone cap on popovers does not reach a Menu. */
@@ -133,9 +144,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
-  /* A low dose of the chosen cover; without one, the standard surface. */
-  background: color-mix(in oklab, var(--weekly-tint, var(--surface)) 13%, var(--surface));
-  transition: background-color var(--dur-slow) var(--ease-move);
+  background: var(--surface);
 }
 .weekly-stage-skeleton .weekly-stage > * {
   visibility: hidden;
@@ -678,7 +687,8 @@
   visibility: visible;
 }
 .weekly-stage-skeleton .weekly-face:not(:first-child),
-.weekly-stage-skeleton .weekly-face > * {
+.weekly-stage-skeleton .weekly-face > *,
+.weekly-stage-skeleton .weekly-word {
   visibility: hidden;
 }
 

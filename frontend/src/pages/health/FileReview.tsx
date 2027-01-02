@@ -85,12 +85,14 @@ interface Request {
 /** What was asked for each file, so it goes on, and is there again, while others are looked at. */
 function useFileWork() {
   const action = useHealthAction()
+  const undo = useHealthAction()
   const [work, setWork] = useState<Record<number, { path: string; error?: string }>>({})
   const drop = (fileId: number) =>
     setWork((all) => Object.fromEntries(Object.entries(all).filter(([id]) => Number(id) !== fileId)))
   return {
     of: (fileId: number | null) => (fileId === null ? undefined : work[fileId]),
     dismiss: drop,
+    undo: (request: Request) => undo.mutateAsync(request),
     run: async (fileId: number, request: Request, done?: (answer: unknown) => void) => {
       if (work[fileId] && work[fileId].error === undefined) return
       setWork((all) => ({ ...all, [fileId]: { path: request.path } }))
@@ -602,7 +604,8 @@ export function FileReview({ details }: { details: FileDetails }) {
         name: series?.title ?? fileName(data.file.relativePath),
         did: state === 'ignored' ? t`Finding ignored for this version` : t`Finding acknowledged`,
         cover: series?.coverUrl,
-        onUndo: () => work.run(id, request(before)),
+        // The toast says so when this fails. The details may show another file by then.
+        onUndo: () => work.undo(request(before)),
       })
       if (!data.findings.some((f) => f.id !== finding.id && f.state === 'open')) onSettled(id)
     })

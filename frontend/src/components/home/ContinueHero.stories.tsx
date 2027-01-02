@@ -74,6 +74,15 @@ export const SingleSeries: Story = {
   },
 }
 
+/** Without the strip there is no heading for it, so it joins the buttons. */
+export const SingleSeriesWithCatchUp: Story = {
+  args: { items: continueReading.slice(0, 1), catchUp },
+  play: async ({ canvas, canvasElement }) => {
+    const button = await canvas.findByRole('button', { name: /^Catch up, 3 new/ })
+    await expect(canvasElement.querySelector('.continue-hero-actions')).toContainElement(button)
+  },
+}
+
 export const NotStartedChapter: Story = {
   args: { items: notStarted },
   play: async ({ canvas }) => {

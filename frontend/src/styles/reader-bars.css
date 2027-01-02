@@ -20,6 +20,12 @@
   transform: none;
   pointer-events: auto;
 }
+@starting-style {
+  .reader-strip-wrap[data-visible='true'] {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
 .reader-strip {
   display: flex;
   gap: 6px;
@@ -500,6 +506,7 @@
 .reader-bar .mantine-SegmentedControl-root {
   background-color: var(--reader-surface-2);
   border: 1px solid var(--reader-border);
+  box-shadow: none;
 }
 .reader-bar .mantine-SegmentedControl-indicator {
   background-color: rgba(255, 255, 255, 0.14);

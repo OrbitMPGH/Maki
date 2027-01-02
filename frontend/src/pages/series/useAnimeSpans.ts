@@ -48,7 +48,8 @@ export function useAnimeSpans(page: SeriesPage, chapterSortedByRelease: boolean)
    * </para>
    */
   useEffect(() => {
-    if (progressRows === undefined || animeSpans.length === 0) return
+    // The seasons are known from the summary already, before there is a chapter to look at.
+    if (chapters === undefined || progressRows === undefined || animeSpans.length === 0) return
     if (foldsSeeded.current) return
     foldsSeeded.current = true
 
@@ -62,7 +63,7 @@ export function useAnimeSpans(page: SeriesPage, chapterSortedByRelease: boolean)
       }
     }
     setFoldedSpans(folded)
-  }, [progressRows, animeSpans, seriesId, chaptersInSpan, readStateFor])
+  }, [chapters, progressRows, animeSpans, seriesId, chaptersInSpan, readStateFor])
 
   const refocusSpan = useRef<string | null>(null)
   const toggleSpanFold = useCallback((key: string) => {
@@ -176,9 +177,15 @@ export function useSpanLines({
   const [spanLines, setSpanLines] = useState<SpanLine[]>([])
   // Reset reserved marker width only when the series' anime markers change, so scrolling markers
   // out of a windowed slice never collapses the reserved column padding.
+  const slotFor = useRef(animeSpans)
   useEffect(() => {
+    if (slotFor.current === animeSpans) return
+    slotFor.current = animeSpans
     setMarkerSlot(0)
   }, [animeSpans])
+  // What the last measurement was made on. The first one, and the one after the markers got their
+  // room, happen before the table is painted, or its columns would jump aside right after.
+  const measured = useRef<{ wrap: HTMLElement | null; slot: number }>({ wrap: null, slot: 0 })
 
   useLayoutEffect(() => {
     const wrap = chapterTable
@@ -197,6 +204,7 @@ export function useSpanLines({
       // Laid out but not yet painted (a hidden tab, a tab being restored). Every rect would read
       // zero and every span would fail the length test below, silently wiping the lines.
       if (wrapRect.height === 0) return
+      measured.current = { wrap, slot: markerSlot }
 
       // Widest marker group in the mounted rows, kept monotonic while scrolling a windowed table.
       let slot = Math.max(24, markerSlot)
@@ -292,7 +300,10 @@ export function useSpanLines({
       if (frame === 0) frame = requestAnimationFrame(measure)
     }
     scheduleSpansRef.current = schedule
-    schedule()
+    const unsettled = () => measured.current.wrap !== wrap || measured.current.slot !== markerSlot
+    if (unsettled()) measure()
+    else schedule()
+    if (unsettled()) schedule()
 
     const observer = new ResizeObserver(schedule)
     observer.observe(wrap)

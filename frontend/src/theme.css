@@ -403,6 +403,11 @@ html[dir='rtl'] {
     grid-area: 1 / 1;
     min-width: 0;
     overflow-wrap: break-word;
+    /* A Japanese or Chinese word counts as a word too when the header is measured. */
+    word-break: keep-all;
+  }
+  .page-header:not(:has(> .page-header-actions)) {
+    grid-template-columns: minmax(0, 1fr);
   }
   .page-header-title > .mantine-Title-root + * {
     grid-column: 1 / -1;
@@ -417,24 +422,32 @@ html[dir='rtl'] {
   .page-header-actions[data-one-row] > * {
     flex: none;
   }
-  /* Too wide for one row (PageHeader measures it): the main action keeps its icon alone, and a title
-     that still doesn't fit breaks. */
+  /* Too wide for one row (PageHeader measures it): the main action keeps its icon alone. */
   .page-header[data-tight] {
-    grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 8px;
   }
   .page-header[data-tight] > .page-header-actions {
     gap: 6px;
-  }
-  .page-header[data-tight] .mantine-Title-root {
-    overflow-wrap: anywhere;
-    hyphens: auto;
   }
   .page-header[data-tight] .page-header-primary .mantine-Button-label {
     display: none;
   }
   .page-header[data-tight] .page-header-primary .mantine-Button-section {
     margin-inline: 0;
+  }
+  /* Still too wide: the title's words stay whole, and the actions stand under it and its description. */
+  .page-header[data-stacked] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A word wider than the whole row breaks after all. */
+  .page-header:is([data-stacked], :not(:has(> .page-header-actions))) > .page-header-title > .mantine-Title-root {
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .page-header[data-stacked] > .page-header-actions {
+    flex-wrap: wrap;
+    grid-area: 3 / 1;
+    justify-content: flex-start;
   }
   /* 44px to hit, drawn at the height of the button beside it. */
   .page-header-actions .mantine-ActionIcon-root {
@@ -2336,6 +2349,11 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-size: var(--type-label);
   font-weight: var(--fw-semibold);
 }
+@media (hover: none), (pointer: coarse) {
+  .command-palette-trigger-kbd {
+    display: none;
+  }
+}
 
 /* One row of the bell, the activity menu or the notifications page: a series line that is the whole
    row, so it carries the row's own space. */
@@ -3446,8 +3464,8 @@ img[data-fade] {
 .series-row .row-progress > .mantine-Badge-root {
   flex-shrink: 0;
 }
-/* The row header never wraps, so on a phone the offline badge shrinks to its icon (the tooltip
-   keeps the words) rather than crush the title beside the status badge and the eye. */
+/* On a phone the offline badge shrinks to its icon (the tooltip keeps the words), so what stands
+   under the title keeps to one line. */
 @media (max-width: 36em) {
   .series-row [data-offline-badge] {
     width: 20px;
@@ -4648,6 +4666,9 @@ img[data-fade] {
 }
 .reading-card:hover > .cover-card {
   transform: translateY(-4px);
+}
+/* A picked cover keeps its ring under the pointer. */
+.reading-card:hover > .cover-card:not([data-selected='true']) {
   border-color: var(--cover-rim-hover);
   box-shadow:
     0 0 0 1px var(--cover-rim-hover),
@@ -5394,6 +5415,7 @@ img[data-fade] {
 }
 .rating-panel-sheet .rating-panel {
   width: 100%;
+  padding-top: var(--mantine-spacing-sm);
   padding-bottom: var(--mantine-spacing-md);
 }
 .rating-panel {
@@ -8156,6 +8178,8 @@ button.tag-chip.site-chip:hover {
   order: 1;
   align-self: stretch;
   align-items: center;
+  /* Never taller than the items beside it. */
+  contain: size;
   width: 2.25rem;
   margin: 0;
   margin-inline-start: calc(-2.25rem - var(--strip-gap, 0px));
@@ -8206,6 +8230,15 @@ button.tag-chip.site-chip:hover {
 }
 [dir='rtl'] .strip-arrow[data-edge='end']::after {
   scale: -1 1;
+}
+/* Sticky stops at the strip's padding; the mask is cut at its edge. */
+.chip-strip > .strip-arrow {
+  inset-inline-end: calc(-1 * var(--mantine-spacing-lg));
+  margin-inline: calc(var(--mantine-spacing-lg) - 2.25rem - var(--strip-gap, 0px)) calc(-1 * var(--mantine-spacing-lg));
+}
+.chip-strip > .strip-arrow[data-edge='start'] {
+  inset-inline: calc(-1 * var(--mantine-spacing-lg)) auto;
+  margin-inline: calc(-1 * var(--mantine-spacing-lg)) calc(var(--mantine-spacing-lg) - 2.25rem - var(--strip-gap, 0px));
 }
 @media (forced-colors: active) {
   .strip-arrow::before {
@@ -9283,6 +9316,7 @@ tr[data-muted] :is(img, svg, .mantine-Avatar-root):not(.mantine-ActionIcon-root 
   }
   .table-stack.table-stack tbody tr > td[data-label] {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 0.3em;
   }
@@ -9492,9 +9526,11 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
 }
 .drill-row-label {
   flex: 1;
-  min-width: 0;
+  /* Never narrower than its longest word, or the value would lie over it. */
+  min-width: min-content;
 }
 .drill-row-value {
+  min-width: 0;
   max-width: 9.5rem;
   overflow: hidden;
   color: var(--ink-3);
@@ -10457,6 +10493,16 @@ button.upscale-device:focus-visible {
 }
 .row-title {
   --series-title-size: var(--type-body);
+}
+/* Beside the year, the status and the eye a phone left eight letters of the title. */
+@media (max-width: 36em) {
+  .row-header {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .row-header > .row-title {
+    flex: 0 0 100%;
+  }
 }
 .row-year {
   font-size: var(--type-meta);
@@ -12089,6 +12135,14 @@ button.import-plan-folder-head:hover {
 }
 :where([data-theme='light']) .mantine-SegmentedControl-indicator {
   background-color: var(--surface);
+}
+/* On OLED black the track is the card's own black, so lines draw it. */
+:where([data-ground='ink']) .mantine-SegmentedControl-root {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+:where([data-ground='ink']) .mantine-SegmentedControl-indicator {
+  background-color: color-mix(in srgb, var(--ink-hi) 12%, var(--surface));
+  box-shadow: 0 0 0 1px var(--border-strong);
 }
 /* A segmented control used as a form field sits under its label, like an input. */
 .mantine-InputWrapper-root > .mantine-SegmentedControl-root:not([data-full-width]) {
@@ -14825,6 +14879,10 @@ button.import-plan-folder-head:hover {
   line-height: 1;
   letter-spacing: -0.02em;
   transition: filter var(--dur-base) var(--ease-move), opacity var(--dur-base) var(--ease-move);
+}
+/* A black mark would vanish on the dark tile. */
+[data-mantine-color-scheme='dark'] .source-icon[data-dark-mark] {
+  background: #e9ebf2;
 }
 .source-icon img {
   width: 78%;

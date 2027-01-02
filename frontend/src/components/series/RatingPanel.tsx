@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ActionIcon, Button, Divider, Group, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -78,7 +79,8 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
 
 /**
  * The overall score as the panel holds it. Changes stay a draft until the panel closes (it unmounts)
- * or "Use" commits one, so stepping through values saves once, not each time.
+ * or "Use" commits one, so stepping through values saves once, not each time. A page that goes away
+ * (a reload, a closed tab) doesn't unmount it, so that saves too.
  */
 function useRatingDraft(value: number | null, onChange: (rating: number) => void, immediate: boolean) {
   const [draft, setDraft] = useState<number | null>(null)
@@ -88,12 +90,23 @@ function useRatingDraft(value: number | null, onChange: (rating: number) => void
   useEffect(() => {
     save.current = onChange
   }, [onChange])
-  useEffect(
-    () => () => {
-      if (latest.current != null && latest.current !== saved.current) save.current(latest.current)
-    },
-    [],
-  )
+  useEffect(() => {
+    const flush = () => {
+      if (latest.current == null || latest.current === saved.current) return
+      saved.current = latest.current
+      save.current(latest.current)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
 
   const change = (rating: number) => {
     latest.current = rating
@@ -176,6 +189,7 @@ export function RatingPanel({
   const { draft, change, commit, forget } = useRatingDraft(value, onChange, immediate)
   const [cleared, setCleared] = useState(false)
   const [typing, setTyping] = useState<string | null>(null)
+  const typeButton = useRef<HTMLButtonElement>(null)
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const decimal = precision === 'decimal'
   const shown = cleared ? null : (draft ?? value)
@@ -193,6 +207,11 @@ export function RatingPanel({
     const parsed = typing == null ? null : parseRating(typing)
     setTyping(null)
     if (parsed != null) pick(decimal ? parsed : Math.round(parsed))
+  }
+  /** Ends the typing from the keyboard, which has to stay in the panel: the field goes and takes the focus with it. */
+  const leaveTyping = (end: () => void) => {
+    flushSync(end)
+    typeButton.current?.focus()
   }
 
   const categories = settings.categories.filter((c) => c.enabled)
@@ -252,15 +271,23 @@ export function RatingPanel({
                 autoFocus
                 inputMode="decimal"
                 aria-label={t`Your rating`}
+                // The first Escape takes back the number, so a window around the panel leaves it alone.
+                data-mantine-stop-propagation="true"
                 onChange={(e) => setTyping(e.currentTarget.value)}
                 onBlur={finishTyping}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') finishTyping()
-                  if (e.key === 'Escape') setTyping(null)
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    leaveTyping(finishTyping)
+                  }
+                  if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    leaveTyping(() => setTyping(null))
+                  }
                 }}
               />
             ) : (
-              <UnstyledButton className="rating-panel-value" aria-label={t`Type a rating`} onClick={() => setTyping(format(shown))}>
+              <UnstyledButton ref={typeButton} className="rating-panel-value" aria-label={t`Type a rating`} onClick={() => setTyping(format(shown))}>
                 {format(shown)}
               </UnstyledButton>
             )}

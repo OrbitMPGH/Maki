@@ -17,8 +17,8 @@
   background-color: var(--reader-surface);
   animation: mv-fade var(--dur-medium) var(--ease-move);
   transition:
-    background-color var(--dur-slow) var(--ease-loop),
-    opacity var(--dur-fast) var(--ease-move);
+    opacity var(--dur-fast) var(--ease-move),
+    background-color var(--dur-slow) var(--ease-loop);
 }
 .reader-end[data-leaving] {
   opacity: 0;

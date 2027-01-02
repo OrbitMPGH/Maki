@@ -1,6 +1,6 @@
 import '../styles/header-panels.css'
 import { useCallback, useMemo, useRef } from 'react'
-import { ActionIcon, Box, Button, Loader, Popover, ScrollArea, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Button, FocusTrap, Loader, Popover, ScrollArea, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAlertOctagon, IconCircleCheck, IconDownload, IconPlayerPause, IconPlayerPlay } from '../lib/icons'
 import { Link } from 'react-router-dom'
@@ -56,11 +56,15 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
   const interactive = goingOn || opened
 
   const handleClose = useCallback(() => {
-    const restoreFocus = !goingOn && triggerRef.current?.contains(document.activeElement)
+    const from = document.activeElement
+    const restoreFocus = !goingOn && (triggerRef.current?.contains(from) || from?.closest('.header-panel'))
     close()
-    // When the button swaps back to a Link on dismiss, keep keyboard focus on the trigger.
+    // When the button swaps back to a Link on dismiss, the panel can't give it the focus. A press elsewhere keeps its own.
     if (restoreFocus) {
-      requestAnimationFrame(() => triggerRef.current?.querySelector<HTMLElement>('a, button')?.focus())
+      requestAnimationFrame(() => {
+        const at = document.activeElement
+        if (at === from || at === document.body) triggerRef.current?.querySelector<HTMLElement>('a, button')?.focus()
+      })
     }
   }, [close, goingOn])
 
@@ -98,6 +102,8 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
         withArrow
         // Same reason as the bell: the icon sits in the fixed sidebar and header.
         floatingStrategy="fixed"
+        trapFocus
+        returnFocus
         opened={opened}
         onChange={(next) => (next ? open() : handleClose())}
       >
@@ -122,6 +128,8 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
           </Tooltip>
         </Popover.Target>
         <Popover.Dropdown p={0} className="header-panel" aria-labelledby={undefined} aria-label={t`Activity`}>
+          {/* Not on the pause button: its tip would take the first Escape. */}
+          <FocusTrap.InitialFocus />
           <DownloadsPanel
             summary={summary}
             stuck={stuck}

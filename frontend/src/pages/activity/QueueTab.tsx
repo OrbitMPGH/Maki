@@ -1,9 +1,9 @@
-import { Suspense, useMemo, useRef } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
 import { Checkbox } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { goToOnPage } from '../../lib/pageScroll'
-import { willLeave } from '../../lib/reflow'
+import { useLastExit, willLeave } from '../../lib/reflow'
 import { useAuth } from '../../auth/AuthProvider'
 import { queueEtaSpan } from '../../api/queue'
 import { useQueueFinished } from '../../api/queueSeries'
@@ -14,6 +14,7 @@ import { NeedsYouGroup } from '../../components/needsYou/NeedsYouGroup'
 import { place, startOfDay } from '../../components/releases/UpcomingView'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { FigureStrip, FigureStripReveal } from '../../components/ui/FigureStrip'
+import { Fold } from '../../components/ui/Fold'
 import { SkeletonSwap } from '../../components/ui/SkeletonSwap'
 import { TableSkeleton } from '../../components/ui/TableSkeleton'
 import { WorkColumns } from '../../components/ui/WorkColumns'
@@ -73,13 +74,6 @@ export function QueueTab({
     setBlockRelease,
     reviewing,
     setReviewing,
-    clear,
-    clearConfirmOpen,
-    setClearConfirmOpen,
-    summary,
-    importingReleases,
-    clearing,
-    clearable,
     needsYou,
     setNeedsYou,
     needsYouRef,
@@ -100,6 +94,13 @@ export function QueueTab({
   )
 
   const busy = cards.length + upNext.length > 0
+  // The last cards stay while their section closes. It opens slowly only once the page has stood without it.
+  const nowShown = useLastExit(cards.length, true)
+  const [lastCards, setLastCards] = useState(cards)
+  if (cards.length > 0 && lastCards !== cards) setLastCards(cards)
+  const nowCards = cards.length > 0 ? cards : lastCards
+  const [wasIdle, setWasIdle] = useState(false)
+  if (queue && cards.length === 0 && !wasIdle) setWasIdle(true)
   const paused =
     queuePause !== undefined &&
     (queuePause.all !== null ||
@@ -155,14 +156,17 @@ export function QueueTab({
       >
         <SkeletonSwap loading={queueLoading} skeleton={<TableSkeleton columns={3} rows={4} rowHeight={65} />}>
           <div ref={nowRef} className="activity-target queue-part">
-            {cards.length > 0 && (
-              <DownloadingNow
-                items={cards}
-                count={downloading}
-                series={upNext}
-                canManage={canManageQueue}
-                actions={rowActions}
-              />
+            {nowShown && (
+              <Fold moves={wasIdle} closing={cards.length === 0} gap="var(--section-space)">
+                <DownloadingNow
+                  items={nowCards}
+                  // A finished card stays for a moment, so the heading never says 0 above one.
+                  count={downloading || nowCards.length}
+                  series={upNext}
+                  canManage={canManageQueue}
+                  actions={rowActions}
+                />
+              </Fold>
             )}
           </div>
           <div ref={queueRef} className="activity-target queue-part">
@@ -217,58 +221,6 @@ export function QueueTab({
           label={t`Don't grab this release again`}
         />
       </ConfirmDialog>
-
-      <ConfirmDialog
-        opened={clearConfirmOpen}
-        onClose={() => setClearConfirmOpen(false)}
-        title={
-          <Plural
-            value={clearable}
-            one="Clear # queued download?"
-            other="Clear # queued downloads?"
-          />
-        }
-        items={[
-          ...(clearing?.waiting === 0
-            ? []
-            : [
-                {
-                  effect: 'goes' as const,
-                  label: clearing ? (
-                    <Plural value={clearing.waiting} one="# waiting download" other="# waiting downloads" />
-                  ) : (
-                    <Trans>Waiting downloads</Trans>
-                  ),
-                  note:
-                    summary && summary.failed + summary.awaitingImport > 0 ? (
-                      <Trans>Failed ones and releases waiting for review go too.</Trans>
-                    ) : undefined,
-                },
-              ]),
-          ...(clearing?.running === 0
-            ? []
-            : [
-                {
-                  effect: 'goes' as const,
-                  label: clearing ? (
-                    <Plural value={clearing.running} one="# download in progress" other="# downloads in progress" />
-                  ) : (
-                    <Trans>Downloads in progress</Trans>
-                  ),
-                  note: clearing?.running === 1 ? <Trans>It is cancelled.</Trans> : <Trans>They are cancelled.</Trans>,
-                },
-              ]),
-          { effect: 'stays', label: <Trans>Everything already downloaded</Trans> },
-          ...(importingReleases > 0
-            ? [{ effect: 'stays' as const, label: <Trans>A release being imported finishes</Trans> }]
-            : []),
-        ]}
-        confirmLabel={<Trans>Clear queue</Trans>}
-        loading={clear.isPending}
-        onConfirm={() => {
-          clear.mutate(undefined, { onSuccess: () => setClearConfirmOpen(false) })
-        }}
-      />
     </>
   )
 }
