@@ -24,7 +24,7 @@ No written permission from AniList has been obtained. The project owner explicit
 
 ### Owner Decision (2026-12-26)
 
-The owner was shown the rule above and the terms, and chose a full refresh anyway, without written permission from AniList: the public lists of the 53,060 readers behind the September files, then the recommendation votes of every title. Private accounts are not asked again, a list that has since gone private drops out, and per-reader rows stay on this machine as before. The new data is in `.artifacts/refresh-2026-12-26/`; `.artifacts/coread-graph.db` and `reco-graph.db` keep the September data. Publishing the rebuilt files is a separate decision.
+The owner was shown the rule above and the terms, and chose a full refresh anyway, without written permission from AniList: the public lists of the 53,060 readers behind the September files, then the recommendation votes of every title. Private accounts are not asked again, a list that has since gone private drops out, and per-reader rows stay on this machine as before. The new data is in `.artifacts/refresh-2026-12-26/`; `.artifacts/coread-graph.db` and `reco-graph.db` keep the September data. The rebuilt files passed a check on 424 readers' new starts (startN@40 0.0388 to 0.0466, +0.0078 [+0.0028, +0.0133], "More like this" level), and the owner had them published on 2027-01-02.
 
 ## 2. Benchmark Design
 
