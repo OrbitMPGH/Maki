@@ -298,9 +298,11 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_source_listed_before_the_one_a_file_came_from_gets_its_seasons_in_the_same_refresh(bool fails)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    // It failed for long, and answers now.
+    [InlineData(false, 40)]
+    public async Task A_source_listed_before_the_one_a_file_came_from_gets_its_seasons_in_the_same_refresh(bool fails, int daysAgo)
     {
         static SourceChapter Listed(string source, int? volume) =>
             new(source, "series", $"{source}-v{volume}", "1", 1, volume, null, "en", null, "");
@@ -310,7 +312,8 @@ public class ChapterSyncServiceTests : IDisposable
         {
             var browser = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "browser");
             var first = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "a-first");
-            browser.LastRefresh = DateTime.UtcNow.AddDays(-1);
+            browser.LastRefresh = DateTime.UtcNow.AddDays(-daysAgo);
+            first.LastRefresh = DateTime.UtcNow;
             db.Chapters.Add(new Chapter
             {
                 SeriesId = seriesId, Number = 1, NumberRaw = "1", Language = "en",

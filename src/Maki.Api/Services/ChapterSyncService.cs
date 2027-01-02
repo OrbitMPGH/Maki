@@ -284,9 +284,10 @@ public partial class ChapterSyncService(
                 }
 
                 // A file whose own source has not said yet which season it is would become this source's first.
-                var waiting = await AwaitingSeasonAsync(existing, sourceChapters, mapping, enabledMappings, answered, lastActive, ct);
-                if (movedFrom is null && !postponed.ContainsKey(mapping.Id) &&
-                    waiting.Values.Any(from => order.Skip(turn + 1).Any(m => string.Equals(m.SourceName, from, StringComparison.OrdinalIgnoreCase))))
+                var upcoming = postponed.ContainsKey(mapping.Id) || movedFrom is not null ? [] : order.Skip(turn + 1).ToHashSet();
+                var waiting = await AwaitingSeasonAsync(
+                    existing, sourceChapters, mapping, enabledMappings, answered, upcoming, lastActive, ct);
+                if (waiting.Values.Any(from => upcoming.Any(m => string.Equals(m.SourceName, from, StringComparison.OrdinalIgnoreCase))))
                 {
                     postponed[mapping.Id] = (source, listing);
                     order.Add(mapping);
@@ -1368,11 +1369,12 @@ public partial class ChapterSyncService(
     /// </summary>
     private async Task<Dictionary<Chapter, string>> AwaitingSeasonAsync(
         List<Chapter> existing, IReadOnlyList<SourceChapter> listed, SourceMapping mapping,
-        List<SourceMapping> enabledMappings, HashSet<int> answered, DateTime? lastActive, CancellationToken ct)
+        List<SourceMapping> enabledMappings, HashSet<int> answered, HashSet<SourceMapping> upcoming,
+        DateTime? lastActive, CancellationToken ct)
     {
         var since = lastActive - SeasonWait;
         var awaited = enabledMappings
-            .Where(m => m.Id != mapping.Id && !answered.Contains(m.Id) && m.LastRefresh > since &&
+            .Where(m => m.Id != mapping.Id && !answered.Contains(m.Id) && (m.LastRefresh > since || upcoming.Contains(m)) &&
                         !string.Equals(m.SourceName, mapping.SourceName, StringComparison.OrdinalIgnoreCase) &&
                         sourceRegistry.Find(m.SourceName) is not null)
             .ToList();
