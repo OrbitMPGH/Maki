@@ -4,6 +4,7 @@ import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable
 import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '../api/auth'
 import { ACCOUNT_KEYS, noteSignedInUser } from '../lib/pageState'
 import { clearQueueUser } from '../pwa/progressQueue'
+import { clearBootRecords } from '../lib/pwa/serviceWorker'
 
 interface AuthState {
   me: Me | null
@@ -87,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // An expired session takes the rest of the cache with it, or the next account to sign in on
     // this tab would see the previous one's data until each query refetched.
     setUnauthorizedHandler(() => {
+      clearBootRecords()
       clearQueueUser()
       dropAccountData(qc)
       qc.setQueryData(ME_QUERY_KEY, null)
@@ -100,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const known = () => qc.getQueryData<Me | null>(ME_QUERY_KEY)
     setAccountHandler((me) => {
       if (!known() || known()!.id === me.id) return
+      clearBootRecords()
       noteSignedInUser(me.id)
       dropAccountData(qc)
       qc.setQueryData(ME_QUERY_KEY, me)

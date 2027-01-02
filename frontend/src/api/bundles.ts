@@ -68,6 +68,7 @@ import { seriesReadingStatsKey } from './seriesReadingStats'
 import { seriesConversionKey } from './pageConversion'
 import type { SeriesDto } from './types'
 import { skipSpeculativeFetch } from '../lib/routePreload'
+import { recordBootPayload, trackBootInFlight } from '../lib/pwa/serviceWorker'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '../lib/startPage'
 
 export interface NextChapterInfo {
@@ -200,16 +201,22 @@ function preloadHeroImage(url: string | null | undefined) {
   document.head.appendChild(link)
 }
 
-async function readJsonOk<T>(res: Response | null): Promise<T | null> {
+async function readJsonOkWithOffline<T>(res: Response | null): Promise<{ data: T; offline: boolean } | null> {
   if (!res || !res.ok) return null
-  if (servedOffline(res)) setConnectivity('offline')
+  const offline = servedOffline(res)
+  if (offline) setConnectivity('offline')
   const text = await res.text()
   if (!text) return null
   try {
-    return JSON.parse(text) as T
+    return { data: JSON.parse(text) as T, offline }
   } catch {
     return null
   }
+}
+
+async function readJsonOk<T>(res: Response | null): Promise<T | null> {
+  const result = await readJsonOkWithOffline<T>(res)
+  return result ? result.data : null
 }
 
 type Invalidation = { at: number; filters: QueryFilters | undefined }
@@ -467,11 +474,20 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
     // Consume the preloaded /initialize.json in parallel so the first post-boot api() call does not wait on it.
     void getInitialize().catch(() => {})
     // A failed bootstrap falls back to individual queries on offline or auth error.
-    bootTask = startBundle(null, preloaded<BootstrapPayload>(bootPromise), (data) => applyBootstrap(qc, data, startedAt))
+    bootTask = startBundle(
+      null,
+      bootPromise.then((res) => readJsonOkWithOffline<BootstrapPayload>(res)).catch(() => null),
+      ({ data, offline }) => {
+        if (applyBootstrap(qc, data, startedAt) && !offline && data.me) {
+          recordBootPayload(data.me.id, data.me, data)
+        }
+      },
+    )
       .catch(() => {})
       .finally(() => {
         bootSettled = true
       })
+    trackBootInFlight(bootTask)
   }
 
   // Route bundles run in parallel and seed the cache as soon as they land; registered so mounting

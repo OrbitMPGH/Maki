@@ -43,9 +43,10 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
 
   const activityQuery = useActivityStats(range.from, range.to, userId)
   const { data: activity } = activityQuery
-  const insightsQuery = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
+  const readTrackingAllowed = activity?.readTrackingAvailable !== false
+  const insightsQuery = useStatsInsights(range.from, range.to, userId, readTrackingAllowed)
   const { data: insights } = insightsQuery
-  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const standingQuery = useStatsStanding(userId, readTrackingAllowed)
   const { data: standing } = standingQuery
 
   const taste = insights?.taste

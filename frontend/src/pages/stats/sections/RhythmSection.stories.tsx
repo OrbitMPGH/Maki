@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { http } from 'msw'
-import '@mantine/charts/styles.css'
 import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import {
   activityHandler,

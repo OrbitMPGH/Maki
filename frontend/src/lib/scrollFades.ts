@@ -137,6 +137,7 @@ function unobserveStrip(strip: HTMLElement) {
     targetToStrip.delete(item)
   }
   activeStrips.delete(strip)
+  pendingMarks.delete(strip)
 }
 
 /** Whether the items of a strip are others than before. */
@@ -217,7 +218,12 @@ if (typeof document !== 'undefined') {
     { capture: true, passive: true },
   )
   let cancelAdopt: (() => void) | null = null
-  new MutationObserver(() => {
+  new MutationObserver((records) => {
+    if (activeStrips.size > 0 && records.some((r) => r.removedNodes.length > 0)) {
+      for (const strip of activeStrips.keys()) {
+        if (!strip.isConnected) unobserveStrip(strip)
+      }
+    }
     if (cancelAdopt) return
     cancelAdopt = afterPaint(() => {
       cancelAdopt = null

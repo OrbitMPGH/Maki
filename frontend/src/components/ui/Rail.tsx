@@ -250,10 +250,11 @@ export function Rail({
         lastLeftPx: -1,
         lastRightPx: -1,
         apply: (reach, middle) => {
-          focused.current = document.activeElement
-          setReach((prev) =>
-            prev.back === reach.back && prev.on === reach.on && prev.middle === middle ? prev : { ...reach, middle },
-          )
+          setReach((prev) => {
+            if (prev.back === reach.back && prev.on === reach.on && prev.middle === middle) return prev
+            if (prev.back !== reach.back || prev.on !== reach.on) focused.current = document.activeElement
+            return { ...reach, middle }
+          })
         },
       }
     }

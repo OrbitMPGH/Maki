@@ -393,6 +393,7 @@ public class TorrentImportService(
             .Where(c => c.SeriesId == series.Id)
             .ToListAsync(ct))
             .Where(c => importLanguage is null || SourceLanguages.Same(ChapterFileLanguage.Of(c), importLanguage))
+            .OrderBy(c => c.Number ?? decimal.MaxValue)
             .ToList();
         var existingFiles = await db.ChapterFiles
             .Where(f => f.SeriesId == series.Id)
@@ -1486,6 +1487,8 @@ public class TorrentImportService(
             chapters = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
         }
 
+        // Read before the next filter: a chapter on another volume still says how the series is numbered.
+        var allowed = chapters;
         if (volumeFileIds is { Count: > 0 })
         {
             chapters = chapters.Where(c => c.ChapterFileId is not { } fileId || !volumeFileIds.Contains(fileId)).ToList();
@@ -1509,7 +1512,8 @@ public class TorrentImportService(
         var end = parsed.VolumeEnd ?? parsed.Volume;
         var contained = parsed.Contents(VolumeChapterScanner.ChaptersInNames(pages), chapters.Select(c => c.Number)).ToHashSet();
         bool InRange(Chapter c) => c.Volume >= parsed.Volume && c.Volume <= end;
-        var listsContents = VolumeChapterScanner.ListsContents(contained, chapters.Where(InRange).Select(c => c.Number));
+        var listsContents = VolumeChapterScanner.ListsContents(
+            contained, allowed.Where(InRange).Select(c => c.Number), allowed.Select(c => c.Number));
         return chapters
             .Where(c => (c.Number is { } n && contained.Contains(n)) ||
                         (InRange(c) && (c.ChapterFileId is null

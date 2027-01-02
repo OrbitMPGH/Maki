@@ -1241,17 +1241,17 @@ public class CbzLinkService(
         else if (parsed.IsVolume)
         {
             var end = parsed.VolumeEnd ?? parsed.Volume;
-            var inRange = chapters
-                .Where(c => c.Volume >= parsed.Volume && c.Volume <= end
-                            && ChapterFileLanguage.Allows(ChapterFileLanguage.ForVolume(languages), c))
-                .ToList();
+            var volumeLanguages = ChapterFileLanguage.ForVolume(languages);
+            var allowed = chapters.Where(c => ChapterFileLanguage.Allows(volumeLanguages, c)).ToList();
+            var inRange = allowed.Where(c => c.Volume >= parsed.Volume && c.Volume <= end).ToList();
             if (inRange.Count == 0)
             {
                 return [];
             }
 
             HashSet<decimal> markers = [.. parsed.Contents(filePath is null ? [] : Markers(filePath), chapters.Select(c => c.Number))];
-            var listsContents = VolumeChapterScanner.ListsContents(markers, inRange.Select(c => c.Number));
+            var listsContents = VolumeChapterScanner.ListsContents(
+                markers, inRange.Select(c => c.Number), allowed.Select(c => c.Number));
             targets = inRange
                 .Where(c => c.ChapterFileId != chapterFileId && VolumeMayTake(c, volumeFileIds, replaceExisting, displaceable))
                 .Where(c => (c.Number is { } number && markers.Contains(number)) ||

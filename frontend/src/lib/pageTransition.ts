@@ -58,11 +58,11 @@ let settle: ((key?: string) => void) | null = null
 let navToken = 0
 let activeTransition: ViewTransition | null = null
 
-let lastClick: { target: Element; at: number } | null = null
+let lastClick: { target: WeakRef<Element>; at: number } | null = null
 document.addEventListener(
   'click',
   (e) => {
-    lastClick = e.target instanceof Element ? { target: e.target, at: performance.now() } : null
+    lastClick = e.target instanceof Element ? { target: new WeakRef(e.target), at: performance.now() } : null
   },
   true,
 )
@@ -75,7 +75,7 @@ interface CoverSnapshot {
   title: string
 }
 
-let rememberedCover: { id: string; snapshot: CoverSnapshot; at: number } | null = null
+let rememberedCover: { id: string; snapshot: CoverSnapshot; at: number; timer: number } | null = null
 
 let nameOf: (id: number) => string | undefined = () => undefined
 /** Where a series' title is known before its page is there (main.tsx). */
@@ -110,7 +110,17 @@ function snapshotCover(id: string, el: HTMLElement): CoverSnapshot | null {
 export function rememberCoverFlight(id: number | string, el: HTMLElement | null) {
   if (!el) return
   const snapshot = snapshotCover(String(id), coverIn(el) ?? el)
-  if (snapshot) rememberedCover = { id: String(id), snapshot, at: performance.now() }
+  if (!snapshot) return
+  if (rememberedCover) window.clearTimeout(rememberedCover.timer)
+  const entry = {
+    id: String(id),
+    snapshot,
+    at: performance.now(),
+    timer: window.setTimeout(() => {
+      if (rememberedCover === entry) rememberedCover = null
+    }, 1000),
+  }
+  rememberedCover = entry
 }
 
 /** Whether a cover was just remembered, so a window that closes leaves it to the page change. */
@@ -136,6 +146,7 @@ export function rememberCoverNear(id: number | string, anchor: Element | null) {
 function consumeRememberedCover(id: string): CoverSnapshot | null {
   const entry = rememberedCover
   rememberedCover = null
+  if (entry) window.clearTimeout(entry.timer)
   if (!entry || entry.id !== id || performance.now() - entry.at > 1000) return null
   const { el } = entry.snapshot
   return el.isConnected && onScreen(el) ? (snapshotCover(id, el) ?? entry.snapshot) : entry.snapshot
@@ -194,7 +205,16 @@ function heroPoster(): HTMLImageElement | null {
 }
 
 /** What was pressed within the last second. */
-export const pressedElement = () => (lastClick && performance.now() - lastClick.at < 1000 ? lastClick.target : null)
+export const pressedElement = () => {
+  if (!lastClick) return null
+  if (performance.now() - lastClick.at >= 1000) {
+    lastClick = null
+    return null
+  }
+  const el = lastClick.target.deref() ?? null
+  if (!el || !el.isConnected) return null
+  return el
+}
 
 /**
  * The cover to grow from when leaving for `/series/id`: the one just clicked, or the cover for that

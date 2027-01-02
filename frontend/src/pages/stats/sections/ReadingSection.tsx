@@ -90,8 +90,9 @@ export default function ReadingSection({
     userId,
     previous !== null,
   )
-  const { data: insights, isPending: insightsPending } = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
-  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const readTrackingAllowed = activity?.readTrackingAvailable !== false
+  const { data: insights, isPending: insightsPending } = useStatsInsights(range.from, range.to, userId, readTrackingAllowed)
+  const standingQuery = useStatsStanding(userId, readTrackingAllowed)
   const { data: standing } = standingQuery
 
   const activityPhase = listState(activityQuery)

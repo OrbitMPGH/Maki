@@ -229,6 +229,27 @@ public class FileRelinkPlannerTests : IDisposable
         Assert.False(single.Superseded);
     }
 
+    /// <summary>An omnibus's volume 3 is not the source's: its pages name the chapters it has.</summary>
+    [Fact]
+    public async Task A_volume_numbered_through_the_series_gains_no_chapter_of_the_sources_volume()
+    {
+        var seriesId = SeedSeries(s => s.Status = SeriesStatus.Ongoing);
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.AddRange(new[] { 22.1m, 31m, 32m }.Select(n => new Chapter
+            {
+                SeriesId = seriesId, Number = n, Volume = n < 31 ? 3 : 4, Language = "en"
+            }));
+            db.SaveChanges();
+        }
+
+        WriteSeriesFile("Series v03.cbz", ["Series - c031 - p001.png", "Series - c032 - p001.png"]);
+
+        var plan = await PlanAsync(seriesId);
+
+        Assert.Equal(["31", "32"], Assert.Single(plan.Files).Chapters);
+    }
+
     /// <summary>Pages marking 1-4 are evidence the volume lacks 5, whatever it is linked to today.</summary>
     [Fact]
     public async Task Page_markers_do_not_vouch_for_a_guessed_link_they_leave_out()

@@ -593,7 +593,8 @@ public class FileRelinkPlanner(
         // An English volume does not cover the Spanish row of the same chapter.
         var allowed = chapters.Where(c => ChapterFileLanguage.Allows(languages, c)).ToList();
         candidate.ListsContents = VolumeChapterScanner.ListsContents(markers,
-            allowed.Where(c => c.Volume >= start && c.Volume <= end).Select(c => c.Number));
+            allowed.Where(c => c.Volume >= start && c.Volume <= end).Select(c => c.Number),
+            allowed.Select(c => c.Number));
         foreach (var chapter in allowed)
         {
             if (chapter.Number is { } number && markers.Contains(number))

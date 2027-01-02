@@ -500,6 +500,28 @@ public class TorrentImportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Plan_lists_a_files_chapters_in_number_order_when_only_some_have_a_file()
+    {
+        var (series, item) = SeedLibrary();
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = 7, Volume = 1, Language = "en" });
+            db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = 8, Volume = 1, Language = "en" });
+            db.SaveChanges();
+            // A migrated database reads a series through its file index, which puts chapters without a file
+            // first. The test database prefers the number index, which would hide a missing sort.
+            db.Database.ExecuteSqlRaw("DROP INDEX \"IX_Chapters_SeriesId_Number_Volume_Language\"");
+        }
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6, 7, 8);
+
+        var plan = await Service().PlanAsync(item, series, _downloads, CancellationToken.None);
+
+        var file = Assert.Single(plan.Files);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8"], file.Chapters);
+        Assert.Equal(["7", "8"], file.NewChapters);
+    }
+
+    [Fact]
     public async Task Plan_for_a_partial_volume_lists_only_the_files_its_pages_replace()
     {
         var (series, item) = SeedLibrary();

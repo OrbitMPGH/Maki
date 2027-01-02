@@ -32,17 +32,18 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   const activityQuery = useActivityStats(range.from, range.to, userId)
   const { data: activity } = activityQuery
+  const readTrackingAllowed = activity?.readTrackingAvailable !== false
   const insightsQuery = useStatsInsights(
     range.from,
     range.to,
     userId,
-    !!activity?.readTrackingAvailable,
+    readTrackingAllowed,
   )
   const { data: insights } = insightsQuery
-  const { data: standing } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const { data: standing } = useStatsStanding(userId, readTrackingAllowed)
   const { data: summary } = useProgressSummary(userId)
   const progressOn = summary?.enabled === true
-  const { data: heatmap } = useReadingHeatmap(userId, progressOn)
+  const { data: heatmap } = useReadingHeatmap(userId, summary?.enabled !== false)
 
   const insight = useMemo(() => {
     const rhythm = insights?.rhythm
