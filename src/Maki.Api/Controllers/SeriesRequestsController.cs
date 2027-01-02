@@ -358,8 +358,8 @@ public class SeriesRequestsController(
             return NotFound();
         }
 
-        var claimedAt = DateTime.UtcNow;
-        var staleBefore = claimedAt - ApprovalClaimLifetime;
+        var claim = new ApprovalClaim(id, DateTime.UtcNow);
+        var staleBefore = claim.At - ApprovalClaimLifetime;
         var anyRange = body.Seen is null;
         var (seenStart, seenEnd) = (body.Seen?.ChapterStart, body.Seen?.ChapterEnd);
         var claimed = await db.SeriesRequests.IgnoreQueryFilters()
@@ -369,7 +369,7 @@ public class SeriesRequestsController(
             .Where(r => anyRange || (r.ChapterStart == seenStart && r.ChapterEnd == seenEnd))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(r => r.Status, SeriesRequestStatus.Processing)
-                .SetProperty(r => r.ApprovalClaimedAtUtc, claimedAt), ct);
+                .SetProperty(r => r.ApprovalClaimedAtUtc, claim.At), ct);
         if (claimed != 1)
         {
             // The claim is the guard now, so it has to answer both questions the old
@@ -413,13 +413,13 @@ public class SeriesRequestsController(
                     if (result.Error is SeriesCreationError.ArchivedInLibrary && result.ExistingSeriesId is int archivedId
                         && await db.Series.AnyAsync(s => s.Id == archivedId, ct))
                     {
-                        await ReleaseClaimAsync(request);
+                        await ReleaseClaimAsync(request, claim.At);
                         return this.ArchivedExists(localizer, archivedId);
                     }
 
                     if (result.Error is not (SeriesCreationError.AlreadyInLibrary or SeriesCreationError.ArchivedInLibrary))
                     {
-                        await ReleaseClaimAsync(request);
+                        await ReleaseClaimAsync(request, claim.At);
                         return result.Error switch
                         {
                             SeriesCreationError.RootFolderNotFound => this.Fail(localizer, body.RootFolderId is null
@@ -450,7 +450,7 @@ public class SeriesRequestsController(
                         request.SeriesId = existingSeriesId;
                         request.Title = result.ExistingSeriesTitle ?? request.Title;
                     }
-                    return await ResolveAsAlreadyPresentAsync(request, ct);
+                    return await ResolveAsAlreadyPresentAsync(request, claim, ct);
                 }
 
                 request.SeriesId = result.Series.Id;
@@ -470,7 +470,7 @@ public class SeriesRequestsController(
             {
                 // A chapters request whose series was deleted since: nothing to queue, so approving
                 // it would only tell the requester their chapters are on the way.
-                await ReleaseClaimAsync(request);
+                await ReleaseClaimAsync(request, claim.At);
                 return this.Conflict(localizer, "error.requests.seriesGone");
             }
 
@@ -479,7 +479,7 @@ public class SeriesRequestsController(
             // Unfiltered, or a series outside the caller's root folders reads as active.
             if (await db.Series.IgnoreQueryFilters().AnyAsync(s => s.Id == seriesId && s.ArchivedAt != null, ct))
             {
-                await ReleaseClaimAsync(request);
+                await ReleaseClaimAsync(request, claim.At);
                 // Like Add: the id only goes to a caller who can open the series.
                 return await db.Series.AnyAsync(s => s.Id == seriesId, ct)
                     ? this.ArchivedExists(localizer, seriesId)
@@ -487,30 +487,87 @@ public class SeriesRequestsController(
             }
 
             queued = await QueueRangeAsync(
-                seriesId, request.Title, request.ChapterStart, request.ChapterEnd, request.UserId, ct);
+                seriesId, request.Title, request.ChapterStart, request.ChapterEnd, request.UserId, claim, ct);
 
-            request.Status = SeriesRequestStatus.Approved;
-            request.ApprovalClaimedAtUtc = null;
-            request.ReturnsAt = null;
-            request.QueuedCount = queued;
-            request.ResolvedAt = DateTime.UtcNow;
-            request.ResolvedByUserId = currentUser.UserId;
-            request.ResolutionNote = Trimmed(body.Note);
-            await db.SaveChangesAsync(ct);
+            if (!await CompleteAsync(request, claim, queued, Trimmed(body.Note), ct))
+            {
+                return await ResolveClaimConflictAsync(id, ct);
+            }
         }
         catch (Exception ex)
         {
-            // Only the save above clears the claim, so any throw here (including cancellation, e.g.
+            // Only the write above clears the claim, so any throw here (including cancellation, e.g.
             // an admin closing the tab mid-approval) must release it or the request stays stuck
             // reading Processing, refusing Reject, Delete and retried approvals until it expires.
             logger.LogWarning(ex, "Releasing the approval claim on request {Id} after a failure", request.Id);
-            await ReleaseClaimAsync(request);
+            await ReleaseClaimAsync(request, claim.At);
             throw;
         }
 
         await NotifyResolvedAsync(request, approved: true, queued, ct);
 
         return Ok((await ToDtosAsync([request], ct))[0]);
+    }
+
+    /// <summary>The claim one approval holds on its request. A newer one on the row means somebody else took it over.</summary>
+    private sealed class ApprovalClaim(int requestId, DateTime at)
+    {
+        public int RequestId { get; } = requestId;
+        public DateTime At { get; set; } = at;
+    }
+
+    /// <summary>How old a claim may get before the approval holding it renews it.</summary>
+    private static readonly TimeSpan ApprovalClaimRenewal = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Renews the claim of an approval that takes long, so its request is not opened again under it. False once
+    /// somebody else has it, or has answered the request.
+    /// </summary>
+    private async Task<bool> HoldAsync(ApprovalClaim claim, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        if (now - claim.At < ApprovalClaimRenewal)
+        {
+            return true;
+        }
+
+        var held = claim.At;
+        if (await db.SeriesRequests.IgnoreQueryFilters()
+                .Where(r => r.Id == claim.RequestId && r.Status == SeriesRequestStatus.Processing && r.ApprovalClaimedAtUtc == held)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.ApprovalClaimedAtUtc, now), ct) != 1)
+        {
+            return false;
+        }
+
+        claim.At = now;
+        return true;
+    }
+
+    /// <summary>Approves the request while <paramref name="claim"/> still holds it. Nobody is told here.</summary>
+    private async Task<bool> CompleteAsync(
+        SeriesRequest request, ApprovalClaim claim, int queued, string? note, CancellationToken ct)
+    {
+        var held = claim.At;
+        var written = await db.SeriesRequests.IgnoreQueryFilters()
+            .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing && r.ApprovalClaimedAtUtc == held)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(r => r.Status, SeriesRequestStatus.Approved)
+                .SetProperty(r => r.ApprovalClaimedAtUtc, (DateTime?)null)
+                .SetProperty(r => r.ReturnsAt, (DateTime?)null)
+                .SetProperty(r => r.SeriesId, request.SeriesId)
+                .SetProperty(r => r.Title, request.Title)
+                .SetProperty(r => r.QueuedCount, queued)
+                .SetProperty(r => r.ResolvedAt, DateTime.UtcNow)
+                .SetProperty(r => r.ResolvedByUserId, currentUser.UserId)
+                .SetProperty(r => r.ResolutionNote, note), ct) == 1;
+        // The entity still has what it held before, and a later save would write that.
+        await db.Entry(request).ReloadAsync(CancellationToken.None);
+        if (!written)
+        {
+            logger.LogWarning("Request {Id} was answered by somebody else while its approval was running", request.Id);
+        }
+
+        return written;
     }
 
     /// <summary>
@@ -546,7 +603,7 @@ public class SeriesRequestsController(
         foreach (var request in stale)
         {
             logger.LogInformation("The approval of request {Id} never ended; it waits for an answer again", request.Id);
-            await ReleaseClaimAsync(request, staleBefore);
+            await ReleaseClaimAsync(request, request.ApprovalClaimedAtUtc!.Value);
         }
     }
 
@@ -574,14 +631,14 @@ public class SeriesRequestsController(
     /// instead of sitting Processing until the stale window expires.
     /// </para>
     /// </summary>
-    /// <param name="claimedBefore">Leaves a claim another admin has taken since.</param>
-    private async Task ReleaseClaimAsync(SeriesRequest request, DateTime? claimedBefore = null)
+    /// <param name="claimedAt">The claim to release. One that somebody else has taken since stays.</param>
+    private async Task ReleaseClaimAsync(SeriesRequest request, DateTime claimedAt)
     {
         try
         {
             await db.SeriesRequests.IgnoreQueryFilters()
                 .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing &&
-                            (claimedBefore == null || r.ApprovalClaimedAtUtc < claimedBefore))
+                            r.ApprovalClaimedAtUtc == claimedAt)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(r => r.Status, SeriesRequestStatus.Pending)
                     .SetProperty(r => r.ApprovalClaimedAtUtc, (DateTime?)null)
@@ -593,7 +650,7 @@ public class SeriesRequestsController(
             logger.LogWarning(ex,
                 "Request {Id} could not be released to Pending, a duplicate is already pending; rejecting it instead",
                 request.Id);
-            await ResolveAsDuplicateAsync(request);
+            await ResolveAsDuplicateAsync(request, claimedAt);
         }
         catch (Exception ex)
         {
@@ -606,7 +663,7 @@ public class SeriesRequestsController(
     /// leaving it stranded. Best effort like <see cref="ReleaseClaimAsync"/>: a failure here still
     /// has the stale window as its backstop.
     /// </summary>
-    private async Task ResolveAsDuplicateAsync(SeriesRequest request)
+    private async Task ResolveAsDuplicateAsync(SeriesRequest request, DateTime claimedAt)
     {
         try
         {
@@ -614,7 +671,8 @@ public class SeriesRequestsController(
                 await locales.ResolveAsync(request.UserId, CancellationToken.None),
                 "error.requests.alreadyPending");
             await db.SeriesRequests.IgnoreQueryFilters()
-                .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing)
+                .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing &&
+                            r.ApprovalClaimedAtUtc == claimedAt)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(r => r.Status, SeriesRequestStatus.Rejected)
                     .SetProperty(r => r.ApprovalClaimedAtUtc, (DateTime?)null)
@@ -860,7 +918,8 @@ public class SeriesRequestsController(
     /// download is on the requester's behalf, and they are who the outcome should reach.
     /// </param>
     private async Task<int> QueueRangeAsync(
-        int seriesId, string title, decimal? start, decimal? end, int requesterId, CancellationToken ct)
+        int seriesId, string title, decimal? start, decimal? end, int requesterId, ApprovalClaim claim,
+        CancellationToken ct)
     {
         var candidates = await db.Chapters
             .IgnoreQueryFilters()
@@ -876,6 +935,11 @@ public class SeriesRequestsController(
         var queuedItemIds = new List<int>();
         foreach (var chapterId in wanted)
         {
+            if (!await HoldAsync(claim, ct))
+            {
+                break;
+            }
+
             try
             {
                 if (await downloadQueue.EnqueueChapterAsync(
@@ -914,21 +978,18 @@ public class SeriesRequestsController(
         return (start is null || n >= start) && (end is null || n <= end);
     }
 
-    private async Task<IActionResult> ResolveAsAlreadyPresentAsync(SeriesRequest request, CancellationToken ct)
+    private async Task<IActionResult> ResolveAsAlreadyPresentAsync(SeriesRequest request, ApprovalClaim claim, CancellationToken ct)
     {
-        request.Status = SeriesRequestStatus.Approved;
-        request.ApprovalClaimedAtUtc = null;
-        request.ReturnsAt = null;
-        request.QueuedCount = 0;
-        request.ResolvedAt = DateTime.UtcNow;
-        request.ResolvedByUserId = currentUser.UserId;
         // Rendered now, in the requester's own language, rather than carrying a key: ResolutionNote
         // is also where an admin's free-text rejection note lives, and the requests page and the
         // inbox notification both show it verbatim (see NotifyResolved). A stored key would have
         // nowhere to fall back to for that free-text case.
-        request.ResolutionNote = localizer.GetFor(
+        var note = localizer.GetFor(
             await locales.ResolveAsync(request.UserId, ct), "error.requests.alreadyInLibrary");
-        await db.SaveChangesAsync(ct);
+        if (!await CompleteAsync(request, claim, queued: 0, note, ct))
+        {
+            return await ResolveClaimConflictAsync(request.Id, ct);
+        }
 
         await NotifyResolvedAsync(request, approved: true, queued: 0, ct);
 

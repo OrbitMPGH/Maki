@@ -40,18 +40,24 @@ public class SeriesRequestsControllerTests : IDisposable
     // seeded, letting EnqueueChapterAsync's resolve-at-enqueue-time lookup actually match them.
     private readonly List<decimal> _fakeChapterNumbers = [];
 
+    /// <summary>Runs in the middle of an approval, while it asks the source for the chapters it queues.</summary>
+    private Action? _whileListing;
+
     public SeriesRequestsControllerTests()
     {
         var fakeSource = new FakeSource
         {
             Name = "fake",
             OnListChapters = _ =>
-            [
+            {
+                _whileListing?.Invoke();
+                return [
                 .. _fakeChapterNumbers.Select(n =>
                     new SourceChapter("fake", "s", n.ToString(), n.ToString(), n, null, null, "en", null)),
                 // Covers the unbounded-request tests, which also queue a numberless one-shot.
                 new SourceChapter("fake", "s", "oneshot", null, null, null, null, "en", null)
-            ]
+                ];
+            }
         };
         var resolver = Sources.Resolver(new SourceRegistry([fakeSource]));
         _queue = new DownloadQueueService(_db.ScopeFactory(), new StoppedClock(T0), resolver, NullLogger<DownloadQueueService>.Instance);
@@ -691,6 +697,50 @@ public class SeriesRequestsControllerTests : IDisposable
 
         Assert.Equal(status, Assert.Single(Body<List<SeriesRequestDto>>(await AsAdmin().List("pending"))).Status);
         Assert.Equal(status == "Pending", await AsAdmin().Reject(created.Id, new RejectSeriesRequestBody(null), default) is OkObjectResult);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_approval_that_lost_its_request_to_another_answer_changes_nothing(bool fails)
+    {
+        var seriesId = SeedSeriesWithChapters(1);
+        var created = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("Chapters", SeriesId: seriesId, ChapterStart: 1, ChapterEnd: 1), default));
+        using var cancel = new CancellationTokenSource();
+        _whileListing = () =>
+        {
+            _whileListing = null;
+            using var db = _db.NewContext();
+            db.SeriesRequests.IgnoreQueryFilters().Where(r => r.Id == created.Id)
+                .ExecuteUpdate(s => s.SetProperty(r => r.ApprovalClaimedAtUtc, DateTime.UtcNow.AddMinutes(-31)));
+            Assert.Single(Body<List<SeriesRequestDto>>(AsAdmin().List("pending").GetAwaiter().GetResult()), r => r.Status == "Pending");
+            if (fails)
+            {
+                // Another approval has it now, which the failure of this one must leave alone.
+                db.SeriesRequests.IgnoreQueryFilters().Where(r => r.Id == created.Id).ExecuteUpdate(s => s
+                    .SetProperty(r => r.Status, SeriesRequestStatus.Processing).SetProperty(r => r.ApprovalClaimedAtUtc, DateTime.UtcNow));
+                cancel.Cancel();
+                return;
+            }
+
+            Assert.IsType<OkObjectResult>(AsAdmin().Reject(created.Id, new RejectSeriesRequestBody("No"), default).GetAwaiter().GetResult());
+        };
+
+        var approval = AsAdmin().Approve(created.Id, new ApproveSeriesRequestBody(), cancel.Token);
+
+        using var check = _db.NewContext();
+        if (fails)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => approval);
+            Assert.Equal(SeriesRequestStatus.Processing, check.SeriesRequests.IgnoreQueryFilters().Single(r => r.Id == created.Id).Status);
+            return;
+        }
+
+        Assert.IsType<ConflictObjectResult>(await approval);
+        var row = check.SeriesRequests.IgnoreQueryFilters().Single(r => r.Id == created.Id);
+        Assert.Equal((SeriesRequestStatus.Rejected, "No"), (row.Status, row.ResolutionNote));
+        Assert.DoesNotContain(_inbox.Raised, r => r.Type == InboxEventType.RequestApproved);
     }
 
     [Fact]
