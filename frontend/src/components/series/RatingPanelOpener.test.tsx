@@ -184,11 +184,12 @@ describe('RatingPanelOpener lazy loading', () => {
   })
 
   it('shows a load failure toast and succeeds on retry', async () => {
+    // A pointer an earlier file left over the button preloads the panel as it appears, so start again unloaded.
+    panelControl.reset()
     panelControl.failCount = 99
     const trigger = host.querySelector<HTMLButtonElement>('button')!
     await act(async () => trigger.click())
 
-    // React holds the loading state for 300 ms first, which a busy CI machine can stretch past the default second.
     await vi.waitFor(() => {
       expect(toastSpy.show).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -196,7 +197,7 @@ describe('RatingPanelOpener lazy loading', () => {
           message: expect.stringContaining("didn't load"),
         }),
       )
-    }, { timeout: 5000 })
+    })
     await vi.waitFor(() => expect(document.querySelector('.mantine-Popover-dropdown')).toBeNull())
 
     // Retry succeeds and opens the rating panel.
