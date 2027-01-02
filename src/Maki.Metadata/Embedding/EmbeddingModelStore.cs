@@ -60,7 +60,7 @@ public class EmbeddingModelStore(
     /// Ensures all files are present, downloading whichever is missing or truncated. A damaged vocabulary
     /// is fetched again too, asked for once per process.
     /// </summary>
-    public async Task EnsureAsync(CancellationToken ct = default)
+    public virtual async Task EnsureAsync(CancellationToken ct = default)
     {
         if (!IsPresent() || _checkedVocab != options.VocabPath)
         {

@@ -270,4 +270,205 @@ public class WatermarkNetTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void AddFlat_marks_changed_pixels_on_flat_ground_and_skips_textured_ground()
+    {
+        // Dirty the current thread's stack first to ensure stackalloc spans are zeroed before accumulation.
+        static void DirtyStack()
+        {
+            Span<long> junk = stackalloc long[512];
+            junk.Fill(0x5555_5555_5555_5555L);
+            if (junk[0] == 0)
+            {
+                throw new InvalidOperationException();
+            }
+        }
+
+        static void Verify(int width, int height)
+        {
+            var rgb = new byte[width * height * 3];
+            var splitX = width / 2;
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    // Left half is flat grey (200); right half is high-contrast checkerboard (20 vs 235).
+                    var value = x < splitX ? (byte)200 : ((x + y) & 1) == 0 ? (byte)20 : (byte)235;
+                    var i = (y * width + x) * 3;
+                    rgb[i] = value;
+                    rgb[i + 1] = value;
+                    rgb[i + 2] = value;
+                }
+            }
+
+            var region = new WatermarkNet.Region(0, 0, width, height, [new WatermarkSpot(new WatermarkBox(0, 0, width, height))]);
+            var changed = new bool[width * height];
+            var hidden = new bool[width * height];
+
+            // Mark interior pixels well away from the flat/textured boundary as changed, plus leave one flat pixel unchanged.
+            var flatChanged = (height / 2) * width + Math.Min(20, splitX / 2);
+            var flatUnchanged = (height / 2) * width + Math.Min(24, splitX / 2 + 2);
+            var texturedChanged = (height / 2) * width + splitX + Math.Min(20, (width - splitX) / 2);
+            changed[flatChanged] = true;
+            changed[texturedChanged] = true;
+
+            DirtyStack();
+            WatermarkNet.AddFlat(rgb, width, region, changed, hidden);
+
+            Assert.True(hidden[flatChanged], $"Expected flat changed pixel to be marked hidden for {width}x{height}");
+            Assert.False(hidden[flatUnchanged], $"Expected unchanged flat pixel to stay false for {width}x{height}");
+            Assert.False(hidden[texturedChanged], $"Expected textured changed pixel to stay false for {width}x{height}");
+        }
+
+        // Cover both the stackalloc path (w <= 512) and the heap path (w > 512).
+        Verify(width: 96, height: 64);
+        Verify(width: 600, height: 64);
+    }
+
+    [Fact]
+    public void Pooled_restore_scratch_buffers_keep_output_bit_identical_and_reduce_allocations()
+    {
+        using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        var mark = Marks[1];
+
+        // Warm the ONNX sessions first so session load allocations do not distort the pool comparison.
+        byte[] expectedOutput;
+        using (var warmup = Raster.DecodeNative(Page("2")))
+        {
+            Assert.True(net.Restore(warmup.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+            expectedOutput = warmup.WritableSpan.ToArray();
+        }
+
+        // Drop only the scratch pools while keeping ONNX sessions warm, then measure cold-pool vs warm-pool restore.
+        net.ClearScratchForTest();
+        using var coldPage = Raster.DecodeNative(Page("2"));
+        var coldBefore = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(net.Restore(coldPage.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+        var coldPoolAlloc = GC.GetAllocatedBytesForCurrentThread() - coldBefore;
+        Assert.Equal(expectedOutput, coldPage.WritableSpan.ToArray());
+
+        using var warmPage = Raster.DecodeNative(Page("2"));
+        var warmBefore = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(net.Restore(warmPage.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+        var warmPoolAlloc = GC.GetAllocatedBytesForCurrentThread() - warmBefore;
+        Assert.Equal(expectedOutput, warmPage.WritableSpan.ToArray());
+        Assert.True(warmPoolAlloc < coldPoolAlloc, $"Expected warm pooled allocations ({warmPoolAlloc}) < cold-pool ({coldPoolAlloc})");
+
+        Assert.True(net.ReleaseIfIdle(TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void Pooled_restore_isolates_dirty_buffers_across_known_ink_large_and_tiled_restores()
+    {
+        // Build a synthetic > 1 MP page with a known-ink mark (exercises RestoreInParts and known-ink paths).
+        const int bigW = 1300, bigH = 1200;
+        var bigPage = new byte[bigW * bigH * 3];
+        var bigColour = new byte[bigPage.Length];
+        var bigOpacity = new byte[bigW * bigH];
+        for (var i = 0; i < bigOpacity.Length; i++)
+        {
+            var (y, x) = Math.DivRem(i, bigW);
+            var bg = (byte)(150 + 60 * y / bigH);
+            bigPage.AsSpan(3 * i, 3).Fill(bg);
+            if ((x / 60 + y / 40) % 3 == 0 && y % 40 < 26)
+            {
+                bigOpacity[i] = 90;
+                bigColour.AsSpan(3 * i, 3).Fill(70);
+                for (var c = 0; c < 3; c++)
+                {
+                    bigPage[3 * i + c] = (byte)Math.Round(bigPage[3 * i + c] * (1 - bigOpacity[i] / 255f) + bigColour[3 * i + c]);
+                }
+            }
+        }
+
+        var bigInk = new WatermarkInk(bigW, bigH, bigColour, bigOpacity);
+        var bigSpot = new WatermarkSpot(new WatermarkBox(0, 0, bigW, bigH), bigInk, 0, 0);
+
+        // Fresh reference outputs for both the >1 MP tiled known-ink page and the smaller target page.
+        var bigExpected = bigPage.ToArray();
+        using (var freshBig = new WatermarkNet(NullLogger<WatermarkNet>.Instance))
+        {
+            Assert.True(freshBig.Restore(bigExpected, bigW, bigH, [bigSpot]));
+        }
+
+        byte[] smallExpected;
+        using (var freshSmall = new WatermarkNet(NullLogger<WatermarkNet>.Instance))
+        using (var freshTarget = Raster.DecodeNative(Page("2")))
+        {
+            Assert.True(freshSmall.Restore(freshTarget.WritableSpan, W, H, [new WatermarkSpot(Marks[1])]));
+            smallExpected = freshTarget.WritableSpan.ToArray();
+        }
+
+        // Dirty one pooled instance with the >1 MP known-ink RestoreInParts pass, then run both the smaller
+        // target page and a second >1 MP RestoreInParts pass on the same instance; every pixel must match.
+        using var pooled = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        var bigPass1 = bigPage.ToArray();
+        Assert.True(pooled.Restore(bigPass1, bigW, bigH, [bigSpot]));
+        Assert.Equal(bigExpected, bigPass1);
+
+        using (var smallAfterBig = Raster.DecodeNative(Page("2")))
+        {
+            Assert.True(pooled.Restore(smallAfterBig.WritableSpan, W, H, [new WatermarkSpot(Marks[1])]));
+            Assert.Equal(smallExpected, smallAfterBig.WritableSpan.ToArray());
+        }
+
+        var bigPass2 = bigPage.ToArray();
+        Assert.True(pooled.Restore(bigPass2, bigW, bigH, [bigSpot]));
+        Assert.Equal(bigExpected, bigPass2);
+    }
+
+    [Fact]
+    public async Task Concurrent_restore_sure_and_release_if_idle_never_race_or_corrupt_output()
+    {
+        using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance);
+        var page2Bytes = Page("2");
+        var mark = Marks[1];
+
+        byte[] expectedRestore;
+        using (var baseline = Raster.DecodeNative(page2Bytes))
+        {
+            Assert.True(net.Restore(baseline.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+            expectedRestore = baseline.WritableSpan.ToArray();
+        }
+
+        using var cts = new CancellationTokenSource();
+        var releaser = Task.Run(() =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                net.ReleaseIfIdle(TimeSpan.Zero);
+                Thread.Yield();
+            }
+        });
+
+        var workers = new Task[]
+        {
+            Task.Run(() =>
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    using var p = Raster.DecodeNative(page2Bytes);
+                    Assert.True(net.Restore(p.WritableSpan, W, H, [new WatermarkSpot(mark)]));
+                    Assert.Equal(expectedRestore, p.WritableSpan.ToArray());
+                }
+            }),
+            Task.Run(() =>
+            {
+                for (var i = 0; i < 8; i++)
+                {
+                    using var p = Raster.DecodeNative(page2Bytes);
+                    Assert.True(net.Sure(p, mark) > WatermarkFilter.Sure);
+                }
+            })
+        };
+
+        await Task.WhenAll(workers);
+        await cts.CancelAsync();
+        await releaser;
+
+        // After all active users exit, idle release drops the scratch pool cleanly.
+        net.ReleaseIfIdle(TimeSpan.Zero);
+        Assert.False(net.ReleaseIfIdle(TimeSpan.Zero));
+    }
 }

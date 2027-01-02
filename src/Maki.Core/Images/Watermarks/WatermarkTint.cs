@@ -21,10 +21,15 @@ public static class WatermarkTint
     /// Corrects <paramref name="painted"/> in place where <paramref name="on"/> is set. Both pictures are RGB, three
     /// values a pixel, of the hole's box with <see cref="Rim"/> pixels round it.
     /// </summary>
-    public static void Match(float[] painted, byte[] page, bool[] on, int width, int height)
+    public static void Match(float[] painted, byte[] page, bool[] on, int width, int height) =>
+        Match(painted.AsSpan(), page, on, width, height);
+
+    /// <inheritdoc cref="Match(float[], byte[], bool[], int, int)"/>
+    public static void Match(Span<float> painted, ReadOnlySpan<byte> page, ReadOnlySpan<bool> on, int width, int height)
     {
-        var values = new float[3 * on.Length];
-        var weights = new float[on.Length];
+        var pixelCount = width * height;
+        var values = new float[3 * pixelCount];
+        var weights = new float[pixelCount];
         var known = 0;
         Span<float> inside = stackalloc float[3];
         Span<float> outside = stackalloc float[3];
@@ -33,7 +38,7 @@ public static class WatermarkTint
             for (var x = 0; x < width; x++)
             {
                 var at = y * width + x;
-                if (!on[at] || !AtRim(x, y))
+                if (!on[at] || !AtRim(on, x, y, width, height))
                 {
                     continue;
                 }
@@ -86,16 +91,17 @@ public static class WatermarkTint
         }
 
         var shift = Spread(values, weights, width, height);
-        for (var i = 0; i < painted.Length; i++)
+        var channels = 3 * pixelCount;
+        for (var i = 0; i < channels; i++)
         {
             painted[i] += on[i / 3] ? shift[i] : 0;
         }
 
-        bool AtRim(int x, int y)
+        static bool AtRim(ReadOnlySpan<bool> mask, int x, int y, int width, int height)
         {
             for (var row = Math.Max(0, y - 1); row < Math.Min(height, y + 2); row++)
             {
-                if (on.AsSpan(row * width + Math.Max(0, x - 1), Math.Min(width, x + 2) - Math.Max(0, x - 1)).Contains(false))
+                if (mask.Slice(row * width + Math.Max(0, x - 1), Math.Min(width, x + 2) - Math.Max(0, x - 1)).Contains(false))
                 {
                     return true;
                 }
