@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMediaQuery } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -7,6 +7,8 @@ import { IconLayoutGrid, IconPhotoScan, IconX } from '../../lib/icons'
 import { type LastPagesDto, useLastPages, useReadingMap } from '../../api/reader'
 import type { HomeReadingItem } from '../../api/hooks'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary, notifyLazyLoadFailed } from '../LazyOverlay'
 import { ListError, listState } from '../ui/ListState'
 import { serverChapterLabel } from '../../format'
 import {
@@ -20,11 +22,15 @@ import {
   useBoxWidth,
 } from '../series/ChapterMap'
 import { CELL_STATES, CELL_WORDS } from '../series/SeriesChapterMap'
-import { EnlargeLastPagesChip, LastPagesEnlarged, useLastPagesSurface } from '../series/LastPagesEnlarged'
+import { EnlargeLastPagesChip, useLastPagesSurface } from '../series/lastPagesSurface'
 import { LastPageTiles } from '../series/LastPagesStrip'
 import { LastPagesWindow } from '../series/LastPagesWindow'
 import { chapterShare, type HomeHeroPanel, isMatureRating, useHomeHeroPanel } from '../series/heroViews'
 import { ReturnText } from './returnMove'
+
+const LazyLastPagesEnlarged = retryableLazy(() =>
+  import('../series/LastPagesEnlarged').then((m) => ({ default: m.LastPagesEnlarged })),
+)
 
 /** How long a panel takes to fade out before the card lets go of it. */
 const CLOSE_MS = 180
@@ -145,6 +151,7 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
   const { item, panel, closing } = views
   const rating = views.mature ? (item.contentRating ?? null) : null
   const surface = useLastPagesSurface(item.seriesId, rating)
+  const [enlargedAttempt, setEnlargedAttempt] = useState(0)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
@@ -171,7 +178,11 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
               </span>
               <div className="hhead-actions">
                 {surface.revealed && (
-                  <EnlargeLastPagesChip buttonRef={surface.enlargeBtnRef} onClick={surface.openEnlarged} />
+                  <EnlargeLastPagesChip
+                    buttonRef={surface.enlargeBtnRef}
+                    onPreload={LazyLastPagesEnlarged.preload}
+                    onClick={surface.openEnlarged}
+                  />
                 )}
                 <CloseChip onClose={() => views.close()} />
               </div>
@@ -199,12 +210,24 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
               />
             )}
             {surface.enlarged && !closing && (
-              <LastPagesEnlarged
-                data={views.pages}
-                next={null}
-                originRef={surface.originRef}
-                onClose={surface.closeEnlarged}
-              />
+              <LazyBoundary
+                key={enlargedAttempt}
+                onError={() => {
+                  LazyLastPagesEnlarged.reset()
+                  notifyLazyLoadFailed()
+                  setEnlargedAttempt((n) => n + 1)
+                  surface.closeEnlarged()
+                }}
+              >
+                <Suspense fallback={null}>
+                  <LazyLastPagesEnlarged
+                    data={views.pages}
+                    next={null}
+                    originRef={surface.originRef}
+                    onClose={surface.closeEnlarged}
+                  />
+                </Suspense>
+              </LazyBoundary>
             )}
           </div>
         )}

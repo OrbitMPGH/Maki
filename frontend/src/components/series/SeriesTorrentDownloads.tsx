@@ -4,13 +4,21 @@ import { Link } from 'react-router-dom'
 import { Trans } from '@lingui/react/macro'
 import type { QueueItemDto } from '../../api/types'
 import { queueCoversText, queueErrorMessage } from '../../api/queue'
+import { ensureCatalogGroup } from '../../i18n'
 import { useLabel } from '../../i18n-context'
 import { IconDownload } from '../../lib/icons'
-import { ImportReviewModal } from '../ImportReviewModal'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyWindow } from '../LazyOverlay'
 import { Callout, type CalloutTone } from '../ui/Callout'
 import { StatusDot } from '../ui/StatusDot'
 import { isQueueActive, needsImportReview, queueStatusVisual, statusToken } from '../ui/status'
 import { ProgressBar } from '../ui/ProgressBar'
+
+const LazyImportReviewModal = retryableLazy(() =>
+  Promise.all([import('../ImportReviewModal'), ensureCatalogGroup('activity').catch(() => {})]).then(([m]) => ({
+    default: m.ImportReviewModal,
+  })),
+)
 
 /**
  * The series' torrent grabs, which have no chapter row to show their state on. One slim banner
@@ -87,7 +95,11 @@ export function SeriesTorrentDownloads({
           </Callout>
         )
       })}
-      <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
+      <LazyWindow>
+        {reviewing !== null && (
+          <LazyImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
+        )}
+      </LazyWindow>
     </Stack>
   )
 }

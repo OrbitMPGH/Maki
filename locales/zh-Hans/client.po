@@ -1372,7 +1372,7 @@ msgid "{0, plural, one {Removed # chapter} other {Removed # chapters}}"
 msgstr "{0, plural, other {已移除 # 个章节}}"
 
 #. placeholder {0}: result.removedChapters
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{0, plural, one {Removed # unsupported chapter} other {Removed # unsupported chapters}}"
 msgstr "{0, plural, other {已移除 # 个不受支持的章节}}"
@@ -3360,7 +3360,7 @@ msgstr "{failed, plural, other {# 个失败}}"
 msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
 msgstr "{failed, plural, other {无法将 # 部作品加入待读清单。}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{failedCount, plural, one {# could not be deleted} other {# could not be deleted}}"
 msgstr "{failedCount, plural, other {# 个无法删除}}"
@@ -3970,7 +3970,7 @@ msgstr "{itemTimeoutMinutes, plural, other {每项 # 分钟}}"
 msgid "{kb} KB"
 msgstr "{kb} KB"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{kept, plural, one {# file left unlinked} other {# files left unlinked}}"
 msgstr "{kept, plural, other {剩余 # 个未关联文件}}"
@@ -4581,12 +4581,12 @@ msgstr "{missingCount, plural, other {下载 {name} 中缺失的 # 章}}"
 msgid "{missingCount, plural, one {The file listed for this series is missing from disk.} other {All # files listed for this series are missing from disk.}}"
 msgstr "{missingCount, plural, other {此系列列出的 # 个文件都已不在磁盘上。}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{missingSnapshotNames} must record a chapter snapshot before Maki can safely clean the list. Later source removals use the stored snapshots and make no source requests."
 msgstr "{missingSnapshotNames} 必须先记录章节快照，Maki 才能安全清理列表。之后移除来源时会使用已保存的快照，不会请求来源。"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {# wanted chapter is missing} other {# wanted chapters are missing}}"
 msgstr "{missingWanted, plural, other {# 个想要的章节缺失}}"
@@ -4597,12 +4597,12 @@ msgstr "{missingWanted, plural, other {# 个想要的章节缺失}}"
 msgid "{missingWanted, plural, one {# wanted} other {# wanted}}"
 msgstr "{missingWanted, plural, other {想要 # 个}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {Download # chapter} other {Download # chapters}}"
 msgstr "{missingWanted, plural, other {下载 # 个章节}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
 msgstr "{missingWanted, plural, other {要下载 # 个想要的章节吗？}}"
@@ -4748,12 +4748,12 @@ msgstr "{n, plural, other {在 {BINGE} 及以上的日子里读了 # 个章节�
 msgid "{n, plural, one {# chapter on days of fewer than {BINGE}.} other {# chapters on days of fewer than {BINGE}.}}"
 msgstr "{n, plural, other {在少于 {BINGE} 的日子里读了 # 个章节。}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# chapter only {removingSourceName} lists} other {# chapters only {removingSourceName} lists}}"
 msgstr "{n, plural, other {仅 {removingSourceName} 列出的 # 个章节}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# chapter stays} other {# chapters stay}}"
 msgstr "{n, plural, other {# 个章节会保留}}"
@@ -4764,7 +4764,7 @@ msgstr "{n, plural, other {# 个章节会保留}}"
 msgid "{n, plural, one {# chapter} other {# chapters}}"
 msgstr "{n, plural, other {# 章}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# file becomes unlinked} other {# files become unlinked}}"
 msgstr "{n, plural, other {# 个文件将变为未关联}}"
@@ -4814,7 +4814,7 @@ msgstr "{n, plural, other {# 个文件没有页面}}"
 msgid "{n, plural, one {# file has page names in no clear order} other {# files have page names in no clear order}}"
 msgstr "{n, plural, other {# 个文件的页面名称顺序不明确}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# file is deleted} other {# files are deleted}}"
 msgstr "{n, plural, other {# 个文件将被删除}}"
@@ -5189,7 +5189,7 @@ msgstr "磁盘上 {onDisk}"
 msgid "{other, plural, one {# completed} other {# completed}}"
 msgstr "{other, plural, other {另有 # 个已完成}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{otherMappings, plural, one {From {seriesTitle}, # other source stays} other {From {seriesTitle}, # other sources stay}}"
 msgstr "{otherMappings, plural, other {来自 {seriesTitle} 的 # 个其他来源会保留}}"
@@ -6300,7 +6300,7 @@ msgid "{skipped, plural, one {# skipped} other {# skipped}}"
 msgstr "{skipped, plural, other {# 个已跳过}}"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{skippedHardlinks, plural, one {# hardlinked file skipped} other {# hardlinked files skipped}}"
 msgstr "{skippedHardlinks, plural, other {已跳过 # 个硬链接文件}}"
@@ -7050,7 +7050,7 @@ msgstr "{unusedName} 未被使用。"
 msgid "{unwantedCount, plural, one {# hidden} other {# hidden}}"
 msgstr "{unwantedCount, plural, other {已隐藏 # 个}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
 msgstr "{updated, plural, other {已更新 # 个文件}}"
@@ -7101,7 +7101,7 @@ msgstr "{updated, plural, other {已更新 # 条记录}}"
 msgid "{updatedFiles, plural, one {# file updated} other {# files updated}}"
 msgstr "{updatedFiles, plural, other {已更新 # 个文件}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{updatedText}, {skippedText}"
 msgstr "{updatedText}，{skippedText}"
@@ -9396,7 +9396,7 @@ msgstr "主要通过文字和图片叙述的电子游戏，常有选择分支。
 msgid "A voice actor for anime, games or drama CDs."
 msgstr "为动画、游戏或广播剧配音的声优。"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "A volume release for this series is waiting for your answer. Grabbing it instead may bring these chapters in one download."
 msgstr "此系列的卷发布正在等待你的确认。改为抓取它，可能会用一次下载带来这些章节。"
@@ -9712,7 +9712,7 @@ msgstr "确认"
 msgid "Acknowledged"
 msgstr "已确认"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Action"
 msgstr "动作"
@@ -10176,7 +10176,7 @@ msgstr "结束时前进到下一章"
 msgid "Advanced"
 msgstr "高级"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Adventure"
 msgstr "冒险"
@@ -10258,7 +10258,7 @@ msgctxt "log levels"
 msgid "All"
 msgstr "全部"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgctxt "monitor mode"
 msgid "All"
@@ -10313,7 +10313,7 @@ msgid "all chapters"
 msgstr "所有章节"
 
 #: src/api/requests.ts
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "All chapters"
 msgstr "所有章节"
@@ -12329,7 +12329,7 @@ msgstr "在浏览器设置中已为 Maki 屏蔽。请在那里允许通知，然
 msgid "Blocked groups"
 msgstr "已屏蔽的组"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Blocked while a download for this series is in flight, unless Maki isn't touching the files itself."
 msgstr "此系列有下载正在进行时会被阻止，除非 Maki 本身不会操作这些文件。"
@@ -12449,7 +12449,7 @@ msgstr "热门系列中的后 {pct}"
 msgid "Bottom {percent}% of a page"
 msgstr "页面底部 {percent}%"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Boys Love"
 msgstr "耽美"
@@ -12762,7 +12762,7 @@ msgstr "无法登录"
 #: src/pages/ImportPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/requests/SayNo.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -12782,7 +12782,7 @@ msgstr "取消操作"
 msgid "Cancel scan"
 msgstr "取消扫描"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/ui/status.tsx
 #: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/shared.ts
@@ -13382,7 +13382,7 @@ msgstr "章节范围"
 msgid "Chapter records, Wanted flags and reading history"
 msgstr "章节记录、“想要”标记和阅读历史"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Chapter snapshots refreshed"
 msgstr "章节快照已刷新"
@@ -13497,7 +13497,7 @@ msgstr "正在下载的章节会继续完成。已交给下载客户端的种子
 msgid "Chapters already listed keep their own setting."
 msgstr "已列出的章节保留各自的设置。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Chapters and files stay as they are."
 msgstr "章节和文件保持不变。"
@@ -13577,7 +13577,7 @@ msgstr "{runTitle} 的章节"
 msgid "Chapters of {seriesTitle}"
 msgstr "{seriesTitle} 的章节"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Chapters only {removingSourceName} lists"
 msgstr "仅 {removingSourceName} 列出的章节"
@@ -13592,17 +13592,17 @@ msgstr "每个系列的章节数"
 msgid "Chapters read from it: {reads}"
 msgstr "从此文件读取的章节：{reads}"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
 msgstr "从现在起发布的章节会被标记为想要，并在你阅读位置之前逐批加入队列。"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Chapters released from now on are wanted, except specials."
 msgstr "从现在起发布的章节都会被标记为想要，特别篇除外。"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Chapters released from now on aren't wanted."
 msgstr "从现在起发布的章节不会被标记为想要。"
@@ -14231,11 +14231,11 @@ msgstr "客户端密钥"
 #: src/components/series/ChapterMap.tsx
 #: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/MetadataHistoryModal.tsx
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/SourceCompareModal.tsx
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/components/ui/DetailPane.tsx
 #: src/lib/toast.tsx
@@ -14419,7 +14419,7 @@ msgstr "色盲配色与半透明表面"
 msgid "Columns"
 msgstr "列"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Comedy"
 msgstr "喜剧"
@@ -14585,7 +14585,7 @@ msgstr "已完结，超过 150 章"
 msgid "Complete, up to 50 chapters"
 msgstr "已完结，不超过 50 章"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/ImportListsSection.tsx
 #: src/components/ui/status.tsx
 #: src/pages/activity/QueueHistory.tsx
@@ -15911,7 +15911,7 @@ msgid "Couldn't search for releases"
 msgstr "无法搜索发布"
 
 #: src/components/import/ImportMatchFinder.tsx
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Couldn't search for that title"
 msgstr "无法搜索该作品"
@@ -16845,7 +16845,7 @@ msgid "Descending"
 msgstr "降序"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Destination root folder"
 msgstr "目标根文件夹"
@@ -17242,7 +17242,7 @@ msgstr "下移"
 
 #: src/components/palette/askedRows.ts
 #: src/pages/requests/DecidePanel.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
 msgid "Download"
@@ -17396,7 +17396,7 @@ msgstr "下载 JSON"
 msgid "Download next"
 msgstr "接下来下载"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Download next chapters"
 msgstr "下载后续章节"
@@ -17722,7 +17722,7 @@ msgstr "拖动板块可移动，选中后可进行修改。"
 msgid "Drag your favourite first and save to set this series' download order."
 msgstr "将你最喜欢的拖到最前，然后保存，以设置此系列的下载顺序。"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Drama"
 msgstr "剧情"
@@ -17926,7 +17926,7 @@ msgstr "由资料库本身获得，而非你的阅读。"
 msgid "Earned by the library itself, so everyone on this instance shares them."
 msgstr "由资料库本身获得，因此此实例上的所有人共享这些成就。"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Ecchi"
 msgstr "Ecchi"
@@ -17948,7 +17948,7 @@ msgstr "编辑"
 
 #. placeholder {0}: ownerOfHost.displayName
 #. placeholder {0}: site.hostTaken.displayName
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Edit {0}"
@@ -18260,7 +18260,7 @@ msgid "Enjoyment"
 msgstr "趣味"
 
 #: src/components/MarkChaptersModal.tsx
-#: src/components/series/LastPagesEnlarged.tsx
+#: src/components/series/lastPagesSurface.tsx
 #, fuzzy
 msgid "Enlarge"
 msgstr "放大"
@@ -18270,7 +18270,7 @@ msgstr "放大"
 msgid "Enlarge {name}"
 msgstr "放大 {name}"
 
-#: src/components/series/LastPagesEnlarged.tsx
+#: src/components/series/lastPagesSurface.tsx
 #, fuzzy
 msgid "Enlarge last pages"
 msgstr "放大最后几页"
@@ -18413,7 +18413,7 @@ msgstr "这里的每个章节都已设置组。"
 msgid "Every chapter is already on the best file available."
 msgstr "每个章节都已关联到当前可用的最佳文件。"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Every chapter released from now on is wanted."
 msgstr "从现在起发布的每个章节都会被标记为想要。"
@@ -18647,12 +18647,12 @@ msgstr "所有能看到此系列的人"
 msgid "Everyone's read history goes too. This can't be undone."
 msgstr "所有人的阅读历史也会一并删除。此操作无法撤销。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Everyone's reading progress and bookmarks stay."
 msgstr "所有人的阅读进度和书签会保留。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Everyone's reading progress, bookmarks and notes go too. This can't be undone."
 msgstr "所有人的阅读进度、书签和笔记也会一并删除。此操作无法撤销。"
@@ -19021,7 +19021,7 @@ msgstr "粉丝向："
 msgid "Fans of {title}"
 msgstr "{title} 的粉丝"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Fantasy"
 msgstr "奇幻"
@@ -19250,7 +19250,7 @@ msgstr "文件大小（MB），小于"
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/series/SeriesHeader.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy
@@ -19278,7 +19278,7 @@ msgstr "文件与来源"
 msgid "Files are damaged"
 msgstr "文件已损坏"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Files are deleted"
 msgstr "文件将被删除"
@@ -19288,7 +19288,7 @@ msgstr "文件将被删除"
 msgid "Files are missing"
 msgstr "文件缺失"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Files become unlinked"
 msgstr "文件将变为未关联"
@@ -20147,7 +20147,7 @@ msgstr "来自 {label}"
 msgid "from {previous}"
 msgstr "来自 {previous}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "From {seriesTitle}, its only source"
 msgstr "来自 {seriesTitle}，它的唯一来源"
@@ -20437,7 +20437,7 @@ msgstr "巨型机器人故事，机器人是有真实局限的普通机械。"
 msgid "Giant robots, usually piloted from inside."
 msgstr "巨型机器人，通常由驾驶员在内部操纵。"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Girls Love"
 msgstr "百合"
@@ -20975,7 +20975,7 @@ msgstr "已硬链接，导入后移除"
 msgid "Hardlinked, removed after seeding"
 msgstr "已硬链接，做种完成后移除"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Harem"
 msgstr "后宫"
@@ -21110,7 +21110,7 @@ msgstr "此处"
 msgid "Hero"
 msgstr "主视觉"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/ui/status.tsx
 #: src/pages/stats/labels.ts
 #, fuzzy
@@ -21375,7 +21375,7 @@ msgstr "数值越大，通知越频繁。"
 msgid "Highest share of readers like you"
 msgstr "与你相似的读者中读完比例最高"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Historical"
 msgstr "历史"
@@ -21445,7 +21445,7 @@ msgstr "首页区块, 推荐栏, 继续阅读, 最近添加, 区块顺序, 编�
 msgid "Home server"
 msgstr "家庭服务器"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Horror"
 msgstr "恐怖"
@@ -21501,7 +21501,7 @@ msgstr "添加方式"
 msgid "How long have you got?"
 msgstr "你有多少时间？"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "How many"
 msgstr "数量"
@@ -22502,7 +22502,7 @@ msgstr "iPhone 和 iPad 只会向添加到主屏幕的应用推送通知。请�
 msgid "Is this it?"
 msgstr "是这个吗？"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Isekai"
 msgstr "异世界"
@@ -22634,7 +22634,7 @@ msgstr "意大利语"
 msgid "Its chapter numbers don't match this series"
 msgstr "它的章节编号与此系列不匹配"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Its chapters and files stay as they are, and Maki won't link it again on its own."
 msgstr "其章节和文件保持不变，Maki 不会自行再次关联它。"
@@ -22736,7 +22736,7 @@ msgstr "任务"
 msgid "Jobs"
 msgstr "任务"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Josei"
 msgstr "女性向"
@@ -22793,7 +22793,7 @@ msgid "just now"
 msgstr "刚刚"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Just point the series at the new root folder, I already moved the files"
 msgstr "只需将系列指向新的根文件夹，文件我已经移动好了"
@@ -23004,7 +23004,7 @@ msgstr "保持现有关联"
 msgid "Kept for later"
 msgstr "已留待以后"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Kept out of your trackers, Rewind, stats and reading history."
 msgstr "不计入你的追踪器、回顾、统计和阅读历史。"
@@ -23856,7 +23856,7 @@ msgstr "将 {chapterPhrase} 与文件关联"
 msgid "Link {displayName}"
 msgstr "关联 {displayName}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Link a source"
 msgstr "关联来源"
@@ -23977,7 +23977,7 @@ msgstr "已关联，但没有启用任何内容"
 msgid "Linking a file to {title} failed"
 msgstr "将文件关联到 {title} 失败"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Linking and listing chapters…"
 msgstr "正在关联并列出章节…"
@@ -23987,7 +23987,7 @@ msgstr "正在关联并列出章节…"
 msgid "Linking files"
 msgstr "正在关联文件"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Linking it by hand undoes that."
 msgstr "手动关联即可撤销此设置。"
@@ -24429,13 +24429,13 @@ msgid "Main group"
 msgstr "主组"
 
 #. Monitor mode that skips specials
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Main only"
 msgstr "仅 Main"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Main only, no specials"
 msgstr "仅 Main，无特殊章节"
@@ -24787,7 +24787,7 @@ msgstr "Maki 不会自行在此网站上查找系列。你需要在系列页面�
 msgid "Maki won't grab this release on its own. You can still grab it here."
 msgstr "Maki 不会自行抓取此发布。你仍可以在这里抓取。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Maki won't link it again on its own"
 msgstr "Maki 不会自行再次关联它"
@@ -24869,7 +24869,7 @@ msgid "manga"
 msgstr "漫画"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -24955,7 +24955,7 @@ msgid "MangaUpdates"
 msgstr "MangaUpdates"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -24963,7 +24963,7 @@ msgid "Manhua"
 msgstr "中文漫画"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -25145,7 +25145,7 @@ msgstr "发送到 Kavita 的标记"
 msgid "Marks taken from Kavita"
 msgstr "从 Kavita 获取的标记"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Martial Arts"
 msgstr "武术"
@@ -25394,7 +25394,7 @@ msgstr "正在测量此服务器上哪个引擎更快。"
 msgid "Measuring…"
 msgstr "正在测量…"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Mecha"
 msgstr "机甲"
@@ -25980,7 +25980,7 @@ msgstr "动效位于“外观”下"
 
 #: src/components/layout/SectionSettings.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
 msgid "Move"
@@ -26075,7 +26075,7 @@ msgstr "下移第 {position} 条规则"
 msgid "Move rule {position} up"
 msgstr "上移第 {position} 条规则"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Move series"
 msgstr "移动系列"
@@ -26086,7 +26086,7 @@ msgid "Move the files instead of copying them"
 msgstr "移动文件，而非复制"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Move the files on disk to the new root folder"
 msgstr "将磁盘上的文件移动到新的根文件夹"
@@ -26219,7 +26219,7 @@ msgstr "我的评分上限"
 msgid "MyAnimeList"
 msgstr "MyAnimeList"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Mystery"
 msgstr "悬疑"
@@ -26986,7 +26986,7 @@ msgstr "尚未记录任何更改。"
 msgid "No changes yet"
 msgstr "尚无更改"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No chapter goes"
 msgstr "没有章节会被删除"
@@ -27026,7 +27026,7 @@ msgstr "没有章节从它读取"
 msgid "No chapter reads from this file, so there is nothing to download in its place."
 msgstr "没有章节从此文件读取，因此无需下载替代文件。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No chapter stays"
 msgstr "没有章节会保留"
@@ -27200,7 +27200,7 @@ msgstr "页数不减少，保留未知文件"
 msgid "No fewer pages, unknown files replaced"
 msgstr "页数不减少，替换未知文件"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No file changes"
 msgstr "没有文件变化"
@@ -27527,7 +27527,7 @@ msgstr "没有其他文件对应 {lower}。无需比较：导入会采用此压�
 msgid "No other languages"
 msgstr "没有其他语言"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No other source lists any of them."
 msgstr "没有其他来源列出其中任何一个。"
@@ -27624,7 +27624,7 @@ msgstr "没有请求修复或删除"
 msgid "No repositories yet"
 msgstr "尚无仓库"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "No results."
 msgstr "没有结果。"
@@ -27988,7 +27988,7 @@ msgstr "没有一个等到第二次。点击一个，看看它是怎么结束的
 msgid "Nobody got a second one. Tap one to see how it ended."
 msgstr "没有一个等到第二次。点按一个，看看它是怎么结束的。"
 
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Nobody has reviewed this yet"
 msgstr "还没有人评价过此作品"
@@ -28001,7 +28001,7 @@ msgid "none"
 msgstr "无"
 
 #: src/components/ChapterMapParts.tsx
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -29372,7 +29372,7 @@ msgstr "冷门程度：隐藏宝藏（+{obscurityDisplay}）"
 msgid "Obscurity: mainstream ({obscurityDisplay})"
 msgstr "冷门程度：主流（{obscurityDisplay}）"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "OEL"
 msgstr "OEL"
@@ -29725,7 +29725,7 @@ msgstr "每周漏掉一天不会受到影响，今天也永远不会中断连续
 msgid "One more to get a suggestion"
 msgstr "再评一项即可获得建议"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "One refresh required"
 msgstr "需要刷新一次"
@@ -29945,12 +29945,12 @@ msgstr "只会尝试此来源。不会退回到其他来源，因此请求会失
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "只有在 Maki 位于 TLS 之后时才开启此项。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Only unlink"
 msgstr "仅取消关联"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Only unlink {removingSourceName}?"
 msgstr "仅取消关联 {removingSourceName}？"
@@ -30261,7 +30261,7 @@ msgstr "打开系列：{0}"
 msgid "Open settings"
 msgstr "打开设置"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Open source page"
 msgstr "打开来源页面"
@@ -30307,7 +30307,7 @@ msgstr "打开日志"
 msgid "Open the page of the series on {site} and copy its address."
 msgstr "在 {site} 上打开系列页面，并复制其地址。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Open the page to check it's the right series"
 msgstr "打开页面以确认这是正确的系列"
@@ -30500,7 +30500,7 @@ msgid "Originality"
 msgstr "原创性"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/TagBuckets.tsx
 #: src/pages/discover/RecommendedTab.tsx
 #: src/pages/health/FileMap.tsx
@@ -30509,7 +30509,7 @@ msgstr "原创性"
 msgid "Other"
 msgstr "其他"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Other chapters stay"
 msgstr "其他章节保留"
@@ -30596,7 +30596,7 @@ msgid "Overview"
 msgstr "概览"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Overwrites existing embedded titles with the current chapter title format."
 msgstr "用当前的章节标题格式覆盖已嵌入的标题。"
@@ -31231,7 +31231,7 @@ msgid "Pick a path and a series"
 msgstr "选择路径和系列"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Pick a root folder"
 msgstr "选择根文件夹"
@@ -31841,7 +31841,7 @@ msgstr "代理已停止运行"
 msgid "proxy, vpn, blocked, ip, http proxy, access denied"
 msgstr "代理, vpn, 被屏蔽, ip, http 代理, 拒绝访问"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Psychological"
 msgstr "心理"
@@ -32252,7 +32252,7 @@ msgstr "评分 {rating}/10"
 
 #: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderChapterEnd.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/series/useSeriesRating.ts
 #, fuzzy
@@ -32342,7 +32342,7 @@ msgid "Re-estimate"
 msgstr "重新估算"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Re-triggers a Kavita scan of both locations either way."
 msgstr "无论如何都会重新触发 Kavita 对两个位置的扫描。"
@@ -32578,12 +32578,12 @@ msgstr "在其他地方读过漫画"
 msgid "Read marks every chapter that has a file. It isn't logged as reading, so Rewind and your reading days stay as they are."
 msgstr "标记为已读会把所有有文件的章节标为已读。这不会记为阅读，因此 Maki Rewind 和你的阅读天数保持不变。"
 
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Read more on AniList"
 msgstr "在 AniList 上了解更多"
 
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Read more on MyAnimeList"
 msgstr "在 MyAnimeList 上查看更多"
@@ -32839,12 +32839,12 @@ msgstr "阅读应用"
 msgid "Reading apps (OPDS)"
 msgstr "阅读应用（OPDS）"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Reading counts in your stats and goes to your trackers."
 msgstr "阅读会计入你的统计，并同步到你的追踪器。"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Reading counts in your stats but isn't sent to your trackers."
 msgstr "阅读会计入你的统计，但不会同步到追踪器。"
@@ -33320,8 +33320,8 @@ msgstr "刷新"
 msgid "Refresh all"
 msgstr "全部刷新"
 
+#: src/components/RemoveSourceDialogs.tsx
 #: src/components/series/SeriesActionsMenu.tsx
-#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Refresh chapters"
 msgstr "刷新章节"
@@ -33566,7 +33566,7 @@ msgstr "做种者较少的发布不会被自动抓取或批准。你仍可以从
 msgid "Releases you dismiss, and torrents that stall or disappear, are listed here."
 msgstr "你忽略的发布，以及停滞或消失的种子，会列在这里。"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Releasing"
 msgstr "发布中"
@@ -33672,7 +33672,7 @@ msgstr "从优先组中移除 {name}"
 msgid "Remove {pickName}"
 msgstr "移除 {pickName}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Remove {removingSourceName}?"
 msgstr "移除 {removingSourceName}？"
@@ -33717,7 +33717,7 @@ msgstr "从待读清单中移除 {title}"
 msgid "Remove aggregator watermarks"
 msgstr "去除聚合站水印"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Remove and clean up"
 msgstr "移除并清理"
@@ -33882,7 +33882,7 @@ msgstr "要移除 {editName} 的单点登录吗？"
 msgid "Remove some saved chapters and try again."
 msgstr "请移除部分已保存的章节后重试。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Remove source only"
 msgstr "仅移除来源"
@@ -34171,7 +34171,7 @@ msgid "Replace codes"
 msgstr "替换恢复码"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Replace existing chapter titles"
 msgstr "替换现有章节标题"
@@ -34266,7 +34266,7 @@ msgstr "请求 {title}"
 msgid "Request chapters"
 msgstr "请求章节"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Request chapters of {seriesTitle}"
 msgstr "请求 {seriesTitle} 的章节"
@@ -34340,7 +34340,7 @@ msgstr "已请求 {requested}。{verifying} 个目前只完成索引的内容会
 msgid "Requested {title}"
 msgstr "已请求 {title}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Requested, an admin will see it on the Requests page"
 msgstr "已请求，管理员会在请求页面看到它"
@@ -35013,6 +35013,7 @@ msgstr "审核更新"
 
 #: src/components/discover/DiscoverReviews.tsx
 #: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Reviews"
 msgstr "评论"
@@ -35063,7 +35064,7 @@ msgstr "rewind, 月, 每月, 年度回顾, 回顾, 通知"
 msgid "Rewinds"
 msgstr "Rewind"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped."
 msgstr "重写此系列每个 CBZ 中的 ComicInfo.xml。硬链接的归档会被跳过。"
@@ -35120,7 +35121,7 @@ msgstr "圆环"
 msgid "Roll again"
 msgstr "再抽一次"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Romance"
 msgstr "恋爱"
@@ -36052,7 +36053,7 @@ msgstr "计划任务会自动运行。<0>在健康页面查看</0>"
 msgid "Scheduled work is paused"
 msgstr "计划任务已暂停"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "School Life"
 msgstr "校园生活"
@@ -36062,7 +36063,7 @@ msgstr "校园生活"
 msgid "School romance, no adult cast"
 msgstr "校园恋爱，不含成年人"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Sci-Fi"
 msgstr "科幻"
@@ -36341,7 +36342,7 @@ msgstr "搜索失败"
 msgid "Search file paths"
 msgstr "搜索文件路径"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Search for"
@@ -36401,7 +36402,7 @@ msgstr "搜索模式"
 msgid "Search or jump to…"
 msgstr "搜索或跳转到……"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Search or paste a series URL"
 msgstr "搜索或粘贴系列 URL"
@@ -36665,7 +36666,7 @@ msgstr "在其他地方看过"
 msgid "Seen: {media}"
 msgstr "看过：{media}"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Seinen"
 msgstr "青年向"
@@ -36809,7 +36810,7 @@ msgstr "将阅读标记发送到 Kavita"
 msgid "Send reading progress to AniList, MyAnimeList, Kitsu, MangaBaka or MangaUpdates."
 msgstr "将阅读进度同步到 AniList、MyAnimeList、Kitsu、MangaBaka 或 MangaUpdates。"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Send request"
 msgstr "发送请求"
@@ -37031,7 +37032,7 @@ msgstr "已打过此标签的系列会保留该标签。此操作无法撤销。
 msgid "Series Maki keeps checking for new chapters."
 msgstr "Maki 会持续检查新章节的系列。"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Series moved"
 msgstr "系列已移动"
@@ -37381,7 +37382,7 @@ msgid "Set up the Kavita connection above to pick libraries."
 msgstr "先在上方设置 Kavita 连接，然后选择图书馆。"
 
 #: src/components/CatalogueLinkAnswer.tsx
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Set up this site as a source"
 msgstr "将此网站设置为来源"
@@ -37766,12 +37767,12 @@ msgstr "待读清单路线（{count}）"
 msgid "Shortlisted"
 msgstr "已加入待读清单"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Shoujo"
 msgstr "少女向"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Shounen"
 msgstr "少年向"
@@ -38553,7 +38554,7 @@ msgstr "跳过所有你标记为「保留原图」的系列。"
 msgid "Skips scanlator credit and recruitment pages at the start and end."
 msgstr "跳过开头和结尾的汉化署名页与招募页。"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Slice of Life"
 msgstr "日常"
@@ -38621,7 +38622,7 @@ msgid "smart"
 msgstr "智能"
 
 #: src/components/CatalogueSearchField.tsx
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Smart"
@@ -38866,6 +38867,7 @@ msgstr "按最接近的匹配排序"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/CoverPicker.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/activity/QueueHistory.tsx
@@ -38932,7 +38934,7 @@ msgstr "来源优先级已更新"
 msgid "Source proxy"
 msgstr "来源代理"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Source removed without cleanup"
 msgstr "来源已移除但未清理"
@@ -39112,7 +39114,7 @@ msgstr "剧透："
 msgid "Spoiler: {description}"
 msgstr "剧透：{description}"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Sports"
 msgstr "体育"
@@ -39700,7 +39702,7 @@ msgstr "建议 <0>{suggested}</0>"
 msgid "Super"
 msgstr "Super"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Supernatural"
 msgstr "超自然"
@@ -41927,7 +41929,7 @@ msgstr "它们会被永久丢失。"
 msgid "They are still on this device. Reload the page, or remove and save them again once you're back online."
 msgstr "它们仍在此设备上。请刷新页面，或在恢复联网后删除并重新保存。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "They stay in the Files tab."
 msgstr "它们会保留在“文件”标签页中。"
@@ -41937,7 +41939,7 @@ msgstr "它们会保留在“文件”标签页中。"
 msgid "They stay on disk."
 msgstr "它们会保留在磁盘上。"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "They switch to another source where one lists them."
 msgstr "如果有其他来源列出它们，则会切换到该来源。"
@@ -42372,7 +42374,7 @@ msgstr "每页线程数"
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
 msgstr "线程数、引擎和设备之后可以在高级设置中手动更改。"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Thriller"
 msgstr "惊悚"
@@ -42919,7 +42921,7 @@ msgstr "日本传统点心。"
 msgid "Traditional Japanese theatre with stylised acting, bold makeup and lavish costumes."
 msgstr "日本传统戏剧，表演风格程式化，妆容醒目，服饰华丽。"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Tragedy"
 msgstr "悲剧"
@@ -43750,7 +43752,7 @@ msgid "Upcoming"
 msgstr "即将更新"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Update"
 msgstr "更新"
@@ -43779,7 +43781,7 @@ msgid "Update available: {latestVersion}"
 msgstr "有可用更新：{latestVersion}"
 
 #: src/components/series/SeriesActionsMenu.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Update ComicInfo"
 msgstr "更新 ComicInfo"

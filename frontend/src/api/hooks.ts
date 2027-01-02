@@ -1950,11 +1950,10 @@ export function useRecommendationDetail(id: string | null, inlineError = false, 
   })
 }
 
-/** Reviews for a series, fetched lazily when the card or drawer opens. */
-export function useSeriesReviews(ids: ReviewIds, enabled = true) {
+function seriesReviewsQueryOptions(ids: ReviewIds) {
   const { malId, aniListId, kitsuId } = ids
-  return useQuery({
-    queryKey: ['series-reviews', malId, aniListId, kitsuId],
+  return {
+    queryKey: ['series-reviews', malId, aniListId, kitsuId] as const,
     queryFn: () => {
       const query = new URLSearchParams()
       if (malId != null) query.set('malId', String(malId))
@@ -1962,8 +1961,21 @@ export function useSeriesReviews(ids: ReviewIds, enabled = true) {
       if (kitsuId != null) query.set('kitsuId', String(kitsuId))
       return api<SeriesReviews>(`/recommendations/reviews?${query}`)
     },
-    enabled: enabled && hasReviewIds(ids),
     staleTime: 30 * 60 * 1000,
+  }
+}
+
+/** Warms the reviews query in parallel with loading the lazy modal chunk. */
+export function prefetchSeriesReviews(queryClient: ReturnType<typeof useQueryClient>, ids: ReviewIds) {
+  if (!hasReviewIds(ids)) return
+  void queryClient.prefetchQuery(seriesReviewsQueryOptions(ids))
+}
+
+/** Reviews for a series, fetched lazily when the card or drawer opens. */
+export function useSeriesReviews(ids: ReviewIds, enabled = true) {
+  return useQuery({
+    ...seriesReviewsQueryOptions(ids),
+    enabled: enabled && hasReviewIds(ids),
     retry: false,
   })
 }

@@ -4,7 +4,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { IconFolder, IconTag, type Icon } from '../../lib/icons'
 import type { RootFolder, SeriesDto, TagDto } from '../../api/types'
 import { seriesStatusVisual } from '../ui/status'
-import { TYPE_LABELS, TYPE_OPTIONS } from '../CatalogueFilters'
+import { TYPE_LABELS, TYPE_OPTIONS } from '../catalogueLabels'
 
 export const GROUP_BY_VALUES = ['none', 'status', 'tag', 'rootFolder', 'type'] as const
 export type GroupBy = (typeof GROUP_BY_VALUES)[number]

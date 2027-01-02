@@ -46,6 +46,9 @@ import { STOP_HINTS, STOP_LABELS } from '../pageconversion/labels'
 import { DrillPanes } from '../ui/DrillPanes'
 import { StatusDot } from '../ui/StatusDot'
 import type { SeriesPrepareAhead } from '../../api/types'
+import { INCOGNITO_HELP, MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from './seriesActionLabels'
+
+export { INCOGNITO_HELP, MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT }
 
 /** Sentinel for "Instance default" in the profile RadioGroup, which only carries strings. */
 const INSTANCE_DEFAULT = ''
@@ -56,40 +59,11 @@ const PREPARE_COUNTS = [1, 2, 3, 5, 10, 20]
 /** The series endpoint names a fixed quality the way the enum does: "Balanced". */
 const stopMode = (stop: PageConversionStop) => stop.charAt(0).toUpperCase() + stop.slice(1)
 
-/** Mirrors the labels the old monitor Select carried, so the toast after a change still matches. */
-export const MONITOR_OPTIONS = [
-    { value: 'All', label: msg`All chapters` },
-    { value: 'Smart', label: msg`Smart` },
-    { value: 'MainOnly', label: msg`Main only, no specials` },
-    { value: 'None', label: msg`None` },
-] as const
-
-// Short names for the segmented controls, where the full labels don't fit four across.
-export const MONITOR_SHORT: Record<string, MessageDescriptor> = {
-    All: msg({ message: 'All', context: 'monitor mode' }),
-    Smart: msg`Smart`,
-    MainOnly: msg({ message: 'Main only', comment: 'Monitor mode that skips specials' }),
-    None: msg`None`,
-}
-
-export const MONITOR_HELP: Record<string, MessageDescriptor> = {
-    All: msg`Every chapter released from now on is wanted.`,
-    Smart: msg`Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading.`,
-    MainOnly: msg`Chapters released from now on are wanted, except specials.`,
-    None: msg`Chapters released from now on aren't wanted.`,
-}
-
 const NOTIFY_SHORT: Record<SeriesNotificationMode, MessageDescriptor> = {
     Default: msg`Default`,
     All: msg({ message: 'All', context: 'notify about every chapter' }),
     Reading: msg({ message: 'Reading', comment: 'Notify only while the user is partway through the series' }),
     Muted: msg`Muted`,
-}
-
-export const INCOGNITO_HELP: Record<string, MessageDescriptor> = {
-    Off: msg`Reading counts in your stats and goes to your trackers.`,
-    ScrobbleOnly: msg`Reading counts in your stats but isn't sent to your trackers.`,
-    Full: msg`Kept out of your trackers, Rewind, stats and reading history.`,
 }
 
 type Page =
@@ -121,59 +95,7 @@ const PARENT: Record<Page, Page> = {
  * Picking a value returns to the group, so the new value shows next to the setting. The
  * Automation settings are segmented controls on their group's page, one tap each.
  */
-export function SeriesActionsMenu({
-                                      monitorMode,
-                                      incognito,
-                                      notificationMode,
-                                      upgradeProfileId,
-                                      upgradeProfiles,
-                                      readFileCleanup,
-                                      readFileCleanupActive,
-                                      pageConversion,
-                                      canSetPageConversion,
-                                      canEdit,
-                                      canCleanUpReadFiles,
-                                      canScanUpgrades,
-                                      scanningUpgrades,
-                                      searchingVolumes,
-                                      refreshingChapters = false,
-                                      refreshingMetadata = false,
-                                      rescanning = false,
-                                      onRefreshChapters,
-                                      onRefreshMetadata,
-                                      onEditMetadata,
-                                      onLinkMetadata,
-                                      onRescan,
-                                      onMove,
-                                      onRename,
-                                      onUpdateComicInfo,
-                                      onSetMonitor,
-                                      onSetIncognito,
-                                      onSetNotify,
-                                      onSetUpgradeProfile,
-                                      onSetReadFileCleanup,
-                                      onSetPageConversion,
-                                      onUndoConversion,
-                                      onScanUpgrades,
-                                      onSearchVolumes,
-                                      canArchive,
-                                      archived,
-                                      sourceToolsDisabledReason = null,
-                                      onArchive,
-                                      onRestore,
-                                      canRemove,
-                                      onRemove,
-                                      offlineSaved,
-                                      onSaveUnreadOffline,
-                                      onRemoveOffline,
-                                      prepareAhead,
-                                      onSetPrepareAhead,
-                                      onScanlationGroups,
-                                      onStopReread,
-                                      onSearchReleases,
-                                      onRequestChapters,
-                                      title,
-                                  }: {
+export interface SeriesActionsMenuProps {
     monitorMode: string
     incognito: string
     notificationMode: string
@@ -245,11 +167,79 @@ export function SeriesActionsMenu({
     onRequestChapters?: () => void
     /** The series, as the title of the sheet on a phone. */
     title?: string
-}) {
-    const [opened, setOpened] = useState(false)
+}
+
+export interface SeriesActionsMenuContentProps extends SeriesActionsMenuProps {
+    opened: boolean
+    onClose: () => void
+}
+
+export function SeriesActionsMenuContent({
+                                      monitorMode,
+                                      incognito,
+                                      notificationMode,
+                                      upgradeProfileId,
+                                      upgradeProfiles,
+                                      readFileCleanup,
+                                      readFileCleanupActive,
+                                      pageConversion,
+                                      canSetPageConversion,
+                                      canEdit,
+                                      canCleanUpReadFiles,
+                                      canScanUpgrades,
+                                      scanningUpgrades,
+                                      searchingVolumes,
+                                      refreshingChapters = false,
+                                      refreshingMetadata = false,
+                                      rescanning = false,
+                                      onRefreshChapters,
+                                      onRefreshMetadata,
+                                      onEditMetadata,
+                                      onLinkMetadata,
+                                      onRescan,
+                                      onMove,
+                                      onRename,
+                                      onUpdateComicInfo,
+                                      onSetMonitor,
+                                      onSetIncognito,
+                                      onSetNotify,
+                                      onSetUpgradeProfile,
+                                      onSetReadFileCleanup,
+                                      onSetPageConversion,
+                                      onUndoConversion,
+                                      onScanUpgrades,
+                                      onSearchVolumes,
+                                      canArchive,
+                                      archived,
+                                      sourceToolsDisabledReason = null,
+                                      onArchive,
+                                      onRestore,
+                                      canRemove,
+                                      onRemove,
+                                      offlineSaved,
+                                      onSaveUnreadOffline,
+                                      onRemoveOffline,
+                                      prepareAhead,
+                                      onSetPrepareAhead,
+                                      onScanlationGroups,
+                                      onStopReread,
+                                      onSearchReleases,
+                                      onRequestChapters,
+                                      opened,
+                                      onClose,
+                                  }: SeriesActionsMenuContentProps) {
     const [page, setPage] = useState<Page>('root')
-    const dropdownRef = useRef<HTMLDivElement>(null)
+    const [wasOpened, setWasOpened] = useState(opened)
+    if (opened !== wasOpened) {
+        setWasOpened(opened)
+        if (opened) setPage('root')
+    }
+    const contentRef = useRef<HTMLDivElement>(null)
+    const dropdownOf = () => contentRef.current?.closest<HTMLElement>('[data-menu-dropdown]') ?? null
     const cameFrom = useRef<Page | null>(null)
+    useEffect(() => {
+        if (!opened) cameFrom.current = null
+    }, [opened])
     const { t } = useLingui()
     const renderLabel = useLabel()
     const incognitoOptions = useIncognitoOptions()
@@ -293,8 +283,30 @@ export function SeriesActionsMenu({
     // The clicked row unmounts with its page; without moving focus the arrow keys stop working. A
     // pointer user gets the dropdown itself, so no focus ring lands on a row they never keyed to.
     const viaKeyboard = useRef(false)
+    const navRef = useRef({ page, go })
+    navRef.current = { page, go }
     useEffect(() => {
-        const root = dropdownRef.current
+        const root = dropdownOf()
+        if (!root) return
+        const onPointerDown = () => {
+            viaKeyboard.current = false
+        }
+        const onKeyDown = (e: globalThis.KeyboardEvent) => {
+            viaKeyboard.current = true
+            if (e.key === 'ArrowLeft' && navRef.current.page !== 'root') {
+                e.preventDefault()
+                navRef.current.go(parentOf(navRef.current.page))
+            }
+        }
+        root.addEventListener('pointerdown', onPointerDown)
+        root.addEventListener('keydown', onKeyDown)
+        return () => {
+            root.removeEventListener('pointerdown', onPointerDown)
+            root.removeEventListener('keydown', onKeyDown)
+        }
+    }, [])
+    useEffect(() => {
+        const root = dropdownOf()
         if (cameFrom.current === null || !root) return
         if (!viaKeyboard.current) return root.focus({ preventScroll: true })
         // The page sliding out is still in the dropdown, so look only in the one arriving.
@@ -443,7 +455,7 @@ export function SeriesActionsMenu({
             return
         }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-        const pane = dropdownRef.current?.querySelector('[data-drill-pane]:not([inert])')
+        const pane = dropdownOf()?.querySelector('[data-drill-pane]:not([inert])')
         if (!pane?.querySelector('.series-actions-field')) return
         const stops = Array.from(
             pane.querySelectorAll<HTMLElement>('[data-menu-item]:not([data-disabled]), .series-actions-field:not([data-disabled])'),
@@ -481,7 +493,7 @@ export function SeriesActionsMenu({
             leftSection={<IconUsers size={16} />}
             closeMenuOnClick={false}
             onClick={() => {
-                setOpened(false)
+                onClose()
                 onScanlationGroups()
             }}
         >
@@ -571,7 +583,7 @@ export function SeriesActionsMenu({
                                 leftSection={archived ? <IconArchiveOff size={16} /> : <IconArchive size={16} />}
                                 closeMenuOnClick={false}
                                 onClick={() => {
-                                    setOpened(false)
+                                    onClose()
                                     if (archived) onRestore()
                                     else onArchive()
                                 }}
@@ -586,7 +598,7 @@ export function SeriesActionsMenu({
                                 leftSection={<IconTrash size={16} />}
                                 closeMenuOnClick={false}
                                 onClick={() => {
-                                    setOpened(false)
+                                    onClose()
                                     onRemove()
                                 }}
                             >
@@ -804,21 +816,26 @@ export function SeriesActionsMenu({
     }
 
     return (
+        <div ref={contentRef} onKeyDownCapture={stepThroughFields}>
+            <DrillPanes page={page} depth={depthOf(page)} bleed={6}>
+                {content()}
+            </DrillPanes>
+        </div>
+    )
+}
+
+export function SeriesActionsMenu(props: SeriesActionsMenuProps) {
+    const [opened, setOpened] = useState(false)
+    return (
         // Capped at the screen edge with an inner scroll, for phones held sideways.
         <Menu
-            sheetTitle={title}
+            sheetTitle={props.title}
             position="bottom-end"
             width={304}
             withinPortal
             shadow="md"
             opened={opened}
-            onChange={(next) => {
-                if (next) {
-                    cameFrom.current = null
-                    setPage('root')
-                }
-                setOpened(next)
-            }}
+            onChange={setOpened}
             middlewares={{ flip: { fallbackStrategy: 'bestFit' }, shift: true, size: { padding: 8 } }}
             classNames={{ dropdown: 'series-actions menu-dropdown-scroll' }}
         >
@@ -833,24 +850,8 @@ export function SeriesActionsMenu({
                 />
             </Menu.Target>
 
-            <Menu.Dropdown
-                ref={dropdownRef}
-                onPointerDown={() => {
-                    viaKeyboard.current = false
-                }}
-                onKeyDown={(e) => {
-                    viaKeyboard.current = true
-                    if (e.key === 'ArrowLeft' && page !== 'root') {
-                        e.preventDefault()
-                        go(parentOf(page))
-                    }
-                }}
-            >
-                <div onKeyDownCapture={stepThroughFields}>
-                    <DrillPanes page={page} depth={depthOf(page)} bleed={6}>
-                        {content()}
-                    </DrillPanes>
-                </div>
+            <Menu.Dropdown>
+                <SeriesActionsMenuContent {...props} opened={opened} onClose={() => setOpened(false)} />
             </Menu.Dropdown>
         </Menu>
     )

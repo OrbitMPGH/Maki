@@ -1,7 +1,7 @@
 import { i18n } from '@lingui/core'
 import { t } from '@lingui/core/macro'
 import { Trans } from '@lingui/react/macro'
-import { GENRE_LABELS } from '../../../components/CatalogueFilters'
+import { GENRE_LABELS } from '../../../components/catalogueLabels'
 import { formatPercent } from '../../../format'
 import { MOVE, clamp, mix, mixRgb, rnd } from '../flight/math'
 import { F, H, O, RY, W, Z, paint } from '../flight/pieces'

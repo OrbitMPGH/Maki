@@ -12,7 +12,7 @@ import { useAnimeSignals, useSetAnimeSignalsEnabled, useSetAnimeSignalsStrength 
 import { useMutateSignalOverride, useSignalOverrides } from '../../api/recommendationFeedback'
 import { formatDateTime, formatDecimal, formatFixedDecimal, formatPercent } from '../../format'
 import type { AnimeGenrePull } from '../../api/animeSignals'
-import { GENRE_LABELS } from '../../components/CatalogueFilters'
+import { GENRE_LABELS } from '../../components/catalogueLabels'
 import { useLabel } from '../../i18n-context'
 import { Thumb } from '../../components/ui/Thumb'
 import { Callout } from '../../components/ui/Callout'

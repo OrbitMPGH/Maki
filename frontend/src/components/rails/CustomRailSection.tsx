@@ -41,7 +41,7 @@ import {
 } from '../../api/customRails'
 import { useReadTracking } from '../../api/reader'
 import type { SeriesDto } from '../../api/types'
-import { filtersFromSpec } from '../CatalogueFilters'
+import { filtersFromSpec } from '../catalogueLabels'
 import { activeSeries } from '../../lib/series'
 import { CoverCard } from '../ui/CoverCard'
 import type { OpenItem } from '../ui/DiscoverRail'

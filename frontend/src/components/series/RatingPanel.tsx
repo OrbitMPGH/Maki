@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ActionIcon, Button, Divider, Group, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -14,10 +14,15 @@ import { currentSession } from '../../api/client'
 import { breakdownScore, parseRating, roundRating, RATING_STEP } from '../../lib/rating'
 import { RATING_WORDS, ratingWordFor } from '../../lib/ratingWords'
 import { IconCheck, IconChevronDown, IconListDetails, IconMinus, IconPencil, IconPlus, IconX } from '../../lib/icons'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary, notifyLazyLoadFailed } from '../LazyOverlay'
 import { DrillBack, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { DrillPanes } from '../ui/DrillPanes'
-import { RatingCategoriesEditor } from '../settings/RatingCategoriesModal'
 import { RatingWordGrid } from './RatingWordGrid'
+
+const LazyRatingCategoriesEditor = retryableLazy(() =>
+  import('../settings/RatingCategoriesModal').then((m) => ({ default: m.RatingCategoriesEditor })),
+)
 
 const BREAKDOWN_SAVE_DELAY_MS = 400
 
@@ -161,17 +166,7 @@ function MiniScale({ value }: { value: number }) {
  * Controlled: `onChange` is the host's idea of setting the rating, so the archive dialog can hold it.
  * Without `breakdown` (a list that has no category scores loaded) the categories are left out.
  */
-export function RatingPanel({
-  seriesId,
-  value,
-  soFar = false,
-  finished,
-  breakdown,
-  onChange,
-  onClear,
-  canEditCategories = false,
-  immediate = false,
-}: {
+export interface RatingPanelProps {
   seriesId: number
   value: number | null
   soFar?: boolean
@@ -190,7 +185,19 @@ export function RatingPanel({
    * score (the archive dialog), so its own confirm button never reads a stale one.
    */
   immediate?: boolean
-}) {
+}
+
+export function RatingPanel({
+  seriesId,
+  value,
+  soFar = false,
+  finished,
+  breakdown,
+  onChange,
+  onClear,
+  canEditCategories = false,
+  immediate = false,
+}: RatingPanelProps) {
   const { t, i18n } = useLingui()
   const { settings } = useRatingSettings()
   const { precision, format } = useRatingFormat()
@@ -201,6 +208,7 @@ export function RatingPanel({
   const { draft, change, commit, forget } = useRatingDraft(value, onChange, immediate, typed)
   const [cleared, setCleared] = useState(false)
   const [typing, setTyping] = useState<string | null>(null)
+  const [categoriesAttempt, setCategoriesAttempt] = useState(0)
   const typeButton = useRef<HTMLButtonElement>(null)
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const decimal = precision === 'decimal'
@@ -451,7 +459,10 @@ export function RatingPanel({
           icon={IconPencil}
           label={<Trans>Edit categories</Trans>}
           value={<Trans>{of} on</Trans>}
-          onClick={() => pages.open('categories')}
+          onClick={() => {
+            LazyRatingCategoriesEditor.preload()
+            pages.open('categories')
+          }}
         />
       )}
     </>
@@ -460,7 +471,19 @@ export function RatingPanel({
   const categoriesPage = (
     <>
       <DrillBack ref={pages.backRef} title={<Trans>Edit categories</Trans>} onBack={pages.back} />
-      <RatingCategoriesEditor />
+      <LazyBoundary
+        key={categoriesAttempt}
+        onError={() => {
+          LazyRatingCategoriesEditor.reset()
+          notifyLazyLoadFailed()
+          setCategoriesAttempt((n) => n + 1)
+          pages.back()
+        }}
+      >
+        <Suspense fallback={null}>
+          <LazyRatingCategoriesEditor />
+        </Suspense>
+      </LazyBoundary>
     </>
   )
 

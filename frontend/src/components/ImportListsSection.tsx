@@ -29,7 +29,7 @@ import { Callout } from './ui/Callout'
 import { relativeTime } from './ui/time'
 import { useLabel } from '../i18n-context'
 import { useAuth } from '../auth/AuthProvider'
-import { MONITOR_OPTIONS } from './series/SeriesActionsMenu'
+import { MONITOR_OPTIONS } from './series/seriesActionLabels'
 import {
   useIgnoreImportListSkip,
   useImportLists,

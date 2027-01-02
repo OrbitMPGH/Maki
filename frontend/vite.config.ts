@@ -276,8 +276,8 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             minSize: 30_000,
             groups: [
-              // Coalesce icons shared across multiple chunks into one cached chunk while letting
-              // single-route icons stay inlined in their own lazy route chunk.
+              // Keep boot icons in one tiny initial chunk; lazy-only shared icons stay out of boot.
+              { name: 'icons-boot', test: /^\0maki-icon:/, tags: ['$initial'], minSize: 0, priority: 16 },
               { name: 'icons-shared', test: /^\0maki-icon:/, minShareCount: 2, minSize: 0, priority: 15 },
               {
                 name: 'vendor-react',
@@ -294,13 +294,23 @@ export default defineConfig(({ mode }) => {
                 test: /[\\/]node_modules[\\/]@microsoft[\\/]signalr[\\/]/,
                 priority: 25,
               },
-              // Keep boot-shared app modules in one cached chunk without dragging heavy
-              // lazy-page-only code (Settings, Stats, Activity, Series, Discover, Reader) into boot.
+              // Keep boot-shared app modules in one cached chunk. Tagging with `$initial` guarantees
+              // modules reachable only from lazy routes can never leak into the eager boot graph.
               {
                 name: 'app-core',
-                test: /[\\/]src[\\/](?!pages[\\/](?:stats|settings|reader|activity|health|series|discover[\\/](?:DiscoverPage|BrowseTab|browseSections|RecommendedTab)|ImportPage|ScrobblePage)|components[\\/](?:settings|upgrades|ImportReviewModal|discover|series|notes|NotificationsSection|ImportListsSection|ConnectionSettingsCard|SeriesFilesSection|ManageSourcesModal|SourceMappingsSection|SourceCompareModal|RelinkFilesModal|SetupWizard|pageconversion|ui[\\/](?:WorkColumns|DetailPane|WideCard|RailEndCard|railPairs))|api[\\/](?:stats|upgrades|sources|pageConversion|recommendations|importLists|requests|inbox|push|scrobble|health|backup|logs|reader|following|shortlist|customRails|releases|animeResume|ratings|seriesReadingStats)|lib[\\/](?:enhance|glossary|sitting|useListKeys|warmChapter|warmRead)|styles[\\/])/,
+                test: /[\\/]src[\\/]/,
+                tags: ['$initial'],
+                minShareCount: 2,
+                priority: 12,
+              },
+              // Coalesce lightweight UI/lib primitives shared across shell pages so they compress
+              // together without fragmenting route preloads or riding into the reader chunk.
+              {
+                name: 'pages-shared',
+                test: /[\\/]src[\\/](?:components[\\/](?:ui[\\/](?:SelectionBar|Rail|PageBar|TabStage|CoverCard|FigureStrip|ListToolbar|PageHeader|viewPrefs|TagChip|SearchInput|SectionHeader|SkeletonSwap|TableSkeleton|RailSkeleton|ScoreInline|OverflowButton|Panel|PanelTitle|SurfaceFrame|StatusDot|hiddenPicks|seriesNotifications)|ListControls|SectionErrorBoundary|BinNote|PermanentDeleteFallback|PosterSkeletons|SelectCards|MetadataSiteIcon|LuckyButton|catalogueLabels)|lib[\\/](?:selection|rovingFocus|reorder|listFormat|useWindowedRows|lucky|readingMetrics|synopsis|leadTags|fuzzySearch|series)|api[\\/](?:titles|recycleBin|seriesMetadata)|sourceIcons)\.tsx?$/,
                 minShareCount: 3,
-                priority: 10,
+                minSize: 10_000,
+                priority: 8,
               },
             ],
           },

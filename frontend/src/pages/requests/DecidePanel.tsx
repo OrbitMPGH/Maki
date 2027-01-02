@@ -16,7 +16,7 @@ import {
 } from '../../api/requests'
 import { useRootFolderRoute, useRootFolderRules } from '../../api/rootFolderRules'
 import { RestoreArchivedButton } from '../../components/discover/ArchivedRestore'
-import { MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '../../components/series/SeriesActionsMenu'
+import { MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from '../../components/series/seriesActionLabels'
 import { Callout } from '../../components/ui/Callout'
 import { DrillPanes } from '../../components/ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillField, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'

@@ -15,7 +15,7 @@ import { SeriesLine } from '../ui/SeriesLine'
 import { Thumb } from '../ui/Thumb'
 import { LightBadge } from '../series/lightMantine'
 import { okButtonVars } from '../ui/status'
-import { MONITOR_OPTIONS } from '../series/SeriesActionsMenu'
+import { MONITOR_OPTIONS } from '../series/seriesActionLabels'
 import { ImportMatchFinder } from './ImportMatchFinder'
 import {
   MATCHED_BY_LABELS,

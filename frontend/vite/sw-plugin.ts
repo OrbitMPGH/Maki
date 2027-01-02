@@ -2,10 +2,9 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { build, type Plugin } from 'vite'
+import { OFFLINE_ROUTE } from './offline-routes.ts'
 
 const SHELL_FILES = ['index.html', 'manifest.webmanifest', 'favicon.svg']
-const OFFLINE_ROUTE =
-  /[\\/]src[\\/](?:pages[\\/](?:(?:HomePage|LibraryPage)|series[\\/]SeriesDetailPage|reader[\\/](?:ReaderPage|ReaderSettings))|components[\\/](?:SeriesFilesSection|notes[\\/](?:NotesPanel|NotesDropdown)|library[\\/](?:LibraryTable|LibraryFilterPanel)))\.tsx$/
 const CORE_LATIN_FONT = /^(?:onest-latin-wght|bricolage-grotesque-latin-title)-normal-[^.]+\.woff2$/
 
 function list(dir: string): string[] {

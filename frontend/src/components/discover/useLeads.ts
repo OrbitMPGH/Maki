@@ -3,7 +3,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import type { RecommendationItem } from '../../api/hooks'
 import { useLabel } from '../../i18n-context'
 import { leadTags, type LeadMemory } from '../../lib/leadTags'
-import { GENRE_LABELS } from '../CatalogueFilters'
+import { GENRE_LABELS } from '../catalogueLabels'
 
 const NONE: LeadMemory = { shown: [], leads: new Map() }
 

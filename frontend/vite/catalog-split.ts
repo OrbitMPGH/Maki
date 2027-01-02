@@ -95,6 +95,8 @@ function sliceForOrigin(file: string): CatalogSlice {
     norm.startsWith('src/pages/series/') ||
     norm === 'src/components/SourceMappingsSection.tsx' ||
     norm === 'src/components/SourceCompareModal.tsx' ||
+    norm === 'src/components/SourceLinkModal.tsx' ||
+    norm === 'src/components/RemoveSourceDialogs.tsx' ||
     norm === 'src/components/RelinkFilesModal.tsx' ||
     norm === 'src/components/ManageSourcesModal.tsx' ||
     norm === 'src/components/SeriesFilesSection.tsx'

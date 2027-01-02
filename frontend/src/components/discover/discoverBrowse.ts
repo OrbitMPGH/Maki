@@ -1,7 +1,7 @@
 import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
 import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '../../api/hooks'
-import { GENRE_LABELS } from '../CatalogueFilters'
+import { GENRE_LABELS } from '../catalogueLabels'
 import { useLabel } from '../../i18n-context'
 
 /** The theme a side-interest rail is about: the one tag or genre its filter holds. */

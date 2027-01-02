@@ -3,13 +3,10 @@ import { Center, VisuallyHidden } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { t as now } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { invalidateKeys } from '../../api/apiHelpers'
 import { ApiError, isOfflineUnavailable } from '../../api/client'
-import { useDismissRatingCheckpoint, useRatingCheckpoint, useSetProvisionalRating } from '../../api/hooks'
 import { useChapterNotes } from '../../api/notes'
-import { useRatingFormat } from '../../api/ratings'
 import {
   manifestServedOffline,
   prefetchReaderCredits,
@@ -22,7 +19,7 @@ import {
   type ReaderManifest,
 } from '../../api/reader'
 import { useSeriesOutlook } from '../../api/releases'
-import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
+import { LazyBoundary, notifyLazyLoadFailed } from '../../components/LazyOverlay'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { serverChapterLabel } from '../../format'
 import { useAuth } from '../../auth/AuthProvider'
@@ -38,7 +35,6 @@ import { useStableActions } from '../../lib/useStableActions'
 import { isAdaptiveDebugEnabled } from './adaptiveDebug'
 import type { AutoScrollControls, BarBookmark, BarEnhance, BarNotes, BarPlace, BarSettings, BarTools, BarZoom } from './barParts'
 import ChapterBanner from './ChapterBanner'
-import ChapterEnd from './ChapterEnd'
 import { CREDITS_MIN_PAGES, clampToWindow, creditWindow, tailCut, type PageWindow } from './creditWindow'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { cropRegion, peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
@@ -85,6 +81,7 @@ import { useWakeLock } from './useWakeLock'
 export { setCreditsWaitMsForTest } from './useResume'
 
 const LazyAdaptiveDebugHud = retryableLazy(() => import('./AdaptiveDebugHud'))
+const LazyReaderChapterEnd = retryableLazy(() => import('./ReaderChapterEnd'))
 
 const ZOOM_STEP = 0.25
 const ZOOM_MAX = 4
@@ -234,6 +231,14 @@ export default function ReaderPage() {
   const [notesLoaded, setNotesLoaded] = useState(false)
   if (notesOpen && !notesLoaded) setNotesLoaded(true)
   const endMounted = useLinger(atEnd, pacedMs(DUR.fast))
+  const [endReadyFor, setEndReadyFor] = useState<number | null>(null)
+  const [endAttempt, setEndAttempt] = useState(0)
+  if (!atEnd && endReadyFor !== null) setEndReadyFor(null)
+  const endReady = atEnd && endChapter === manifest?.chapterId && endReadyFor === manifest?.chapterId
+  const onEndReady = useCallback(() => {
+    chapterVisit.lastTransitionRef.current = Date.now()
+    setEndReadyFor(chapterId)
+  }, [chapterId, chapterVisit.lastTransitionRef])
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [autoScroll, setAutoScroll] = useState(false)
   const [autoScrollLevel, setAutoScrollLevel] = useAutoScrollLevel()
@@ -682,6 +687,9 @@ export default function ReaderPage() {
   // needs no list) and, with no next chapter, when the next one is likely.
   useChapterNotes(manifest?.chapterId ?? 0, nearEnd && (manifest?.noteCount ?? 0) > 0)
   useSeriesOutlook(manifest?.seriesId ?? 0, nearEnd && manifest != null && manifest.nextChapterId === null)
+  useEffect(() => {
+    if (nearEnd) LazyReaderChapterEnd.preload()
+  }, [nearEnd])
   useWarmChapter(
     aheadId,
     resumedFor === manifest?.chapterId && nearEnd && prefs.preload > 0 && !joined.runsOn,
@@ -902,6 +910,7 @@ export default function ReaderPage() {
     stop,
     autoAdvance: prefs.autoNextChapter,
     hideCredits: prefs.hideCredits,
+    endReady,
     holdPlace,
     hideBars,
   })
@@ -937,7 +946,7 @@ export default function ReaderPage() {
   const next = useCallback(() => {
     // On the end screen the forward key is the "second press" it asks for.
     if (atEnd) {
-      if (settling()) return
+      if (!endReady || settling()) return
       openFromEnd(stop?.chapterId ?? null)
       return
     }
@@ -957,6 +966,7 @@ export default function ReaderPage() {
     else reachEnd()
   }, [
     atEnd,
+    endReady,
     stop,
     openFromEnd,
     spreads,
@@ -1120,13 +1130,6 @@ export default function ReaderPage() {
     onOutside: notesOpen && !phoneSheet ? closeNotes : null,
   })
 
-  // Only on the end screen: the server arms a checkpoint from the completing write, so there is
-  // nothing to ask while the chapter is still open. Incognito reading writes nothing to arm one.
-  const { data: checkpoint } = useRatingCheckpoint(manifest?.seriesId, chapterId, atEnd && !incognito)
-  const setSoFar = useSetProvisionalRating()
-  const { format: formatRating } = useRatingFormat()
-  const dismissCheckpoint = useDismissRatingCheckpoint()
-
   // The manifest's read count is a snapshot from when the chapter opened, so finishing this one on
   // screen is added here, on the same condition the server uses. Incognito writes nothing.
   const readingCounted =
@@ -1266,10 +1269,10 @@ export default function ReaderPage() {
   // A failure has something of its own to show, and a chapter without pages has none to wait for.
   useEffect(() => {
     // The end screen of a chapter whose only page never got drawn takes the place of that page.
-    const ended = atEnd && endChapter === chapterId
+    const ended = atEnd && endReady && endChapter === chapterId
     const undrawn = urls.length === 0
     if (isError || ended || (chapterOpen && !guessing && undrawn)) releasePicture()
-  }, [isError, atEnd, endChapter, chapterId, chapterOpen, guessing, urls.length, releasePicture])
+  }, [isError, atEnd, endReady, endChapter, chapterId, chapterOpen, guessing, urls.length, releasePicture])
   // One card from the moment the chapter is asked for: it says it is loading, then which chapter this is.
   const banner = opening ? (
     <ChapterBanner
@@ -1421,7 +1424,7 @@ export default function ReaderPage() {
         held={held}
         rtl={prefs.direction === 'rtl'}
         surface={
-          atEnd
+          atEnd && endReady
             ? null
             : {
                 ref: setSurface,
@@ -1517,37 +1520,35 @@ export default function ReaderPage() {
       />
 
       {endMounted && endChapter === manifest.chapterId && (
-        <ChapterEnd
-          key={`end-${manifest.chapterId}`}
-          manifest={manifest}
-          readingCounted={readingCounted}
-          rtl={prefs.direction === 'rtl'}
-          leaving={!atEnd}
-          onNext={openFromEnd}
-          early={endEarly}
-          onStay={() => setAtEnd(false)}
-          onOpenNotes={() => setNotesOpen(true)}
-          ratingPrompt={
-            checkpoint?.checkpoint && (
-              <RatingCheckpointPrompt
-                checkpoint={checkpoint.checkpoint}
-                soFar={checkpoint.provisionalRating}
-                onRate={(value) =>
-                  setSoFar.mutate(
-                    { seriesId: manifest.seriesId, rating: value },
-                    {
-                      onSuccess: () => {
-                        const rating = formatRating(value)
-                        notifications.show({ color: 'var(--ok)', message: now`Rated ${rating}/10 so far` })
-                      },
-                    },
-                  )
-                }
-                onDismiss={() => dismissCheckpoint.mutate(manifest.seriesId)}
-              />
-            )
-          }
-        />
+        <LazyBoundary
+          key={endAttempt}
+          onError={() => {
+            LazyReaderChapterEnd.reset()
+            notifyLazyLoadFailed()
+            chapterVisit.lastTransitionRef.current = 0
+            setEndAttempt((n) => n + 1)
+            setEndReadyFor(null)
+            setAtEnd(false)
+          }}
+        >
+          <Suspense fallback={null}>
+            <LazyReaderChapterEnd
+              key={`end-${manifest.chapterId}`}
+              manifest={manifest}
+              chapterId={chapterId}
+              atEnd={atEnd}
+              incognito={incognito}
+              readingCounted={readingCounted}
+              rtl={prefs.direction === 'rtl'}
+              leaving={!atEnd}
+              onReady={onEndReady}
+              onNext={openFromEnd}
+              early={endEarly}
+              onStay={() => setAtEnd(false)}
+              onOpenNotes={() => setNotesOpen(true)}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       <ServerEnhanceStatus
         phase={enhancePhase}

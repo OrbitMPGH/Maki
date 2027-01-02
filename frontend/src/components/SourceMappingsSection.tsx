@@ -1,5 +1,4 @@
-import { errorText } from '../api/errorText'
-import { memo, Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { memo, Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
@@ -9,7 +8,6 @@ import {
   Loader,
   MultiSelect,
   Popover,
-  Select,
   Skeleton,
   Stack,
   Switch,
@@ -27,39 +25,29 @@ import {
   IconChevronUp,
   IconColumns,
   IconDotsVertical,
-  IconFileZip,
   IconGripVertical,
   IconRuler,
   IconSortAscendingNumbers,
-  IconExternalLink,
   IconLink,
-  IconLinkOff,
   IconPencil,
   IconPlugConnected,
   IconPower,
-  IconRefresh,
   IconTrash,
   IconWand,
 } from '../lib/icons'
-import { useDebouncedValue, useTimeout } from '@mantine/hooks'
+import { useTimeout } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
-import { forget, markOf, willLeave } from '../lib/reflow'
+import { markOf, willLeave } from '../lib/reflow'
 import { notifications } from '../lib/toast'
 import {
   useAutoMatchSources,
   useCreateMapping,
-  useDeleteMapping,
   useDismissNearMiss,
-  useRefreshSourceSnapshots,
-  useRemoveMapping,
-  useSourceMappingRemoval,
-  useResolveSourceUrl,
   useSourceMappings,
   useSourceMatchFailures,
   useSourceMatchProgress,
   useSourceNearMisses,
   useSources,
-  useSourceSearch,
   useReorderMappings,
   useUpdateMapping,
   type SourceOrderMode,
@@ -67,7 +55,6 @@ import {
 import { FoldCheckProgress, MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
 import type { LocalizedTitle, SourceMappingDto } from '../api/types'
 import { useDirectReleases, volumesText } from '../api/directReleases'
-import { englishSearchTitles } from '../api/titles'
 import {
   QUALITY_TIER_COLOR,
   QUALITY_TIER_LABELS,
@@ -77,53 +64,41 @@ import {
   type QualityTierName,
   type SourceQualityDto,
 } from '../api/upgrades'
-import { offersPermanentDelete } from '../api/recycleBin'
 import { useAuth } from '../auth/AuthProvider'
-import { LazyWindow } from './LazyOverlay'
+import { LazyBoundary, LazyWindow, notifyLazyLoadFailed } from './LazyOverlay'
 import { usePhoneWidth } from '../lib/phoneWidth'
 import { formatDateTime, formatDecimal, formatRecentDate } from '../format'
-import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
-import { ListError } from './ui/ListState'
 import { Menu } from './ui/Menu'
 import { MetaList } from './ui/MetaList'
-import { Modal } from './ui/Modal'
-import { ConfirmDialog, type ConfirmItem } from './ui/ConfirmDialog'
-import { BinNote } from './BinNote'
-import { PermanentDeleteFallback } from './PermanentDeleteFallback'
-import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { Note } from './ui/Note'
 import { OverflowButton } from './ui/OverflowButton'
 import { Panel } from './ui/Panel'
 import { Reflow } from './ui/Reflow'
-import { SearchInput } from './ui/SearchInput'
 import { StatusDot } from './ui/StatusDot'
 import { SeriesLine } from './ui/SeriesLine'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
-import { SOURCE_ICONS, SourceIcon, sourceHost } from '../sourceIcons'
+import { SOURCE_ICONS } from '../sourceIcons'
 import { invalidateKeys } from '../api/apiHelpers'
-import { ApiError } from '../api/client'
-import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
 import { retryableLazy } from '../lib/retryableLazy'
-import { ensureCatalogGroup } from '../i18n'
 
 const LazySourceCompareModal = retryableLazy(() =>
   import('./SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })),
 )
-
-const LazyManageSourcesModal = retryableLazy(() =>
-  Promise.all([import('../pages/settings/ManageSourcesModal'), ensureCatalogGroup('settings')]).then(([m]) => ({
-    default: m.ManageSourcesModal,
-  })),
+const LazySourceLinkModal = retryableLazy(() =>
+  import('./SourceLinkModal').then((m) => ({ default: m.SourceLinkModal })),
+)
+const LazyRemoveSourceDialogs = retryableLazy(() =>
+  import('./RemoveSourceDialogs').then((m) => ({ default: m.RemoveSourceDialogs })),
 )
 import { useSourceLabel } from '../sourceLabels'
 import { SourceReleases } from './SourceReleases'
 import { MonoValue } from './ui/MonoValue'
 import { PanelTitle } from './ui/PanelTitle'
-import { MODAL_SIZE } from './ui/modalSizes'
 import { Callout } from './ui/Callout'
 import { DrillChoices } from './ui/DrillPanel'
 import { LightBadge } from './series/lightMantine'
@@ -170,7 +145,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   /** Pairs from `Series.numberingClash`, so each row involved can say which side of a clash it is on. */
   numberingClashes?: NumberingClashPair[]
 }) {
-  const { data: mappings, isFetching: mappingsFetching } = useSourceMappings(seriesId)
+  const { data: mappings, isFetching: mappingsFetching, isError: mappingsError } = useSourceMappings(seriesId)
   const { data: sourceOrder } = useSourceOrder(seriesId)
   const setOrderMode = useSetSourceOrderMode(seriesId)
   const measureSources = useMeasureSources(seriesId)
@@ -218,11 +193,8 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const dismissNearMiss = useDismissNearMiss(seriesId)
   const queryClient = useQueryClient()
   const updateMapping = useUpdateMapping()
-  const deleteMapping = useDeleteMapping()
-  const removeMapping = useRemoveMapping()
   const createMapping = useCreateMapping()
   const autoMatch = useAutoMatchSources()
-  const refreshSnapshots = useRefreshSourceSnapshots()
   const { can } = useAuth()
   const { data: directReleases } = useDirectReleases(seriesId, can('DownloadChapters'))
 
@@ -236,41 +208,11 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const [orderOpen, setOrderOpen] = useState(false)
   const hintId = useId()
   const phone = usePhoneWidth()
-  const [sourceName, setSourceName] = useState<string | null>(null)
-  const [query, setQuery] = useState(seriesTitle)
-  const otherEnglishTitles = useMemo(() => englishSearchTitles(altTitles, seriesTitle), [altTitles, seriesTitle])
   const [removing, setRemoving] = useState<SourceMappingDto | null>(null)
+  const [removeLoaded, setRemoveLoaded] = useState(false)
+  const [removeAttempt, setRemoveAttempt] = useState(0)
+  if (removing !== null && !removeLoaded) setRemoveLoaded(true)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
-  const removingSourceName = removing ? sourceLabel(removing.sourceName) : undefined
-  const [deleteFiles, setDeleteFiles] = useState(false)
-  const [binRefused, setBinRefused] = useState(false)
-  const [fallbackOpen, setFallbackOpen] = useState(false)
-  const [debounced] = useDebouncedValue(query, 400)
-  // A pasted URL bypasses search: the backend maps it to a source + series id.
-  const pastedUrl = /^https?:\/\//i.test(debounced.trim()) ? debounced.trim() : ''
-  const {
-    data: results,
-    isFetching,
-    error: searchError,
-    refetch: searchAgain,
-  } = useSourceSearch(
-    sourceName ?? '',
-    pastedUrl ? '' : debounced,
-  )
-  const {
-    data: resolved,
-    isFetching: resolving,
-    error: resolveError,
-  } = useResolveSourceUrl(pastedUrl)
-  // No source knows the pasted address: an admin can set the site up as a custom source right here,
-  // or fix the one that already reads that host but whose series template didn't match.
-  const [setupSite, setSetupSite] = useState<WizardRequest | null>(null)
-  const searching = (isFetching && !results?.length) || (resolving && !resolved)
-  const unrecognised = resolveError instanceof ApiError && resolveError.code === 'error.search.noSourceRecognizesUrl'
-  const pastedHost = pastedUrl ? sourceHost(pastedUrl) : null
-  const ownerOfHost = pastedHost
-    ? sources?.find((s) => s.custom && sourceHost(s.baseUrl) === pastedHost) ?? null
-    : null
 
   // A source switched off in Settings can't be linked, and its existing mappings here are
   // inert: their own on/off state is kept and shown read-only rather than being rewritten.
@@ -399,14 +341,6 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
     prevPendingRef.current = currentPending
   }, [orderedMappings, pendingRows])
 
-  const removingSource = removing?.sourceName
-  useEffect(() => {
-    if (!removingSource) return
-    const listed = [`source:${removingSource}`, `source-details:${removingSource}`]
-    if (removeMapping.isPending) willLeave(...listed)
-    else if (removeMapping.isError) forget(...listed)
-  }, [removingSource, removeMapping.isPending, removeMapping.isError])
-
   // Both switches, as everywhere else: a mapping is only live if its own toggle is on *and* the
   // source isn't switched off globally. Comparing one source against nothing proves nothing.
   const comparable =
@@ -416,119 +350,6 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       .filter((m) => m.enabled && !sourceDisabled(m.sourceName))
       .map((m, i) => [m.id, i + 1]),
   )
-  const missingSnapshots =
-    mappings?.filter(
-      (m) =>
-        m.id !== removing?.id &&
-        m.enabled &&
-        !sourceDisabled(m.sourceName) &&
-        !m.chapterSnapshotAt,
-    ) ?? []
-  const removal = useSourceMappingRemoval(removing ? { id: removing.id, seriesId } : null)
-  const otherMappings = (mappings?.length ?? 1) - 1
-  const missingSnapshotNames = missingSnapshots.map((m) => sourceLabel(m.sourceName)).join(', ')
-
-  /** What removing `removing` does, counted by the server from the same plan the removal follows. */
-  const removalItems = (): ConfirmItem[] => {
-    const counted = removal.data
-    // A 409 says a refresh comes first, and any failure leaves the lines without numbers.
-    const count = (n: number | undefined) =>
-      removal.isPending && missingSnapshots.length === 0 ? ('counting' as const) : n
-    const files = counted?.detachedFiles
-    const lines: ConfirmItem[] = []
-    if (counted?.removedChapters === 0) {
-      lines.push({ effect: 'stays', label: t`No chapter goes`, note: t`Everyone's reading progress and bookmarks stay.` })
-    } else {
-      lines.push({
-        effect: 'goes',
-        count: count(counted?.removedChapters),
-        label: (n) =>
-          n === undefined
-            ? t`Chapters only ${removingSourceName} lists`
-            : plural(n, {
-                one: `# chapter only ${removingSourceName} lists`,
-                other: `# chapters only ${removingSourceName} lists`,
-              }),
-        note: t`Everyone's reading progress, bookmarks and notes go too. This can't be undone.`,
-      })
-    }
-    if (counted?.retainedChapters === 0) {
-      lines.push({ effect: 'note', label: t`No chapter stays`, note: t`No other source lists any of them.` })
-    } else {
-      lines.push({
-        effect: 'stays',
-        count: count(counted?.retainedChapters),
-        label: (n) =>
-          n === undefined ? t`Other chapters stay` : plural(n, { one: '# chapter stays', other: '# chapters stay' }),
-        note: t`They switch to another source where one lists them.`,
-      })
-    }
-    const unlinked = (n: number | undefined) =>
-      n === undefined ? t`Files become unlinked` : plural(n, { one: '# file becomes unlinked', other: '# files become unlinked' })
-    if (files === 0) {
-      lines.push({ effect: 'stays', label: t`No file changes` })
-    } else if (!can('DeleteSeries')) {
-      lines.push({ effect: 'stays', count: count(files), label: unlinked, note: t`They stay in the Files tab.` })
-    } else {
-      lines.push({
-        effect: 'choice',
-        icon: IconFileZip,
-        count: count(files),
-        label: (n) =>
-          !deleteFiles
-            ? unlinked(n)
-            : n === undefined
-              ? t`Files are deleted`
-              : plural(n, { one: '# file is deleted', other: '# files are deleted' }),
-        note: !deleteFiles ? t`They stay in the Files tab.` : <BinNote refused={binRefused} one={files === 1} />,
-        choice: { value: deleteFiles ? 'delete' : 'keep', onChange: (value) => setDeleteFiles(value === 'delete') },
-      })
-    }
-    lines.push({
-      effect: 'note',
-      icon: IconLinkOff,
-      label: t`Maki won't link it again on its own`,
-      note: t`Linking it by hand undoes that.`,
-    })
-    return lines
-  }
-  const removeWithCleanup = (permanent = false) =>
-    removing &&
-    removeMapping.mutate(
-      { id: removing.id, seriesId, deleteFiles, permanent },
-      {
-        onSuccess: (result) => {
-          const kept = result.detachedFiles - result.deletedFiles
-          const failedCount = result.failedFileDeletions
-          const chaptersMsg = plural(result.removedChapters, {
-            one: 'Removed # unsupported chapter',
-            other: 'Removed # unsupported chapters',
-          })
-          const filesMsg =
-            kept > 0
-              ? plural(kept, {
-                  one: '# file left unlinked',
-                  other: '# files left unlinked',
-                })
-              : null
-          const failuresMsg =
-            failedCount > 0
-              ? plural(failedCount, {
-                  one: '# could not be deleted',
-                  other: '# could not be deleted',
-                })
-              : null
-          notifications.show({
-            message: [chaptersMsg, filesMsg, failuresMsg].filter(Boolean).join('; '),
-            color: failedCount > 0 ? 'var(--warn)' : 'var(--ok)',
-          })
-          setRemoving(null)
-        },
-        onError: (error) => {
-          if (offersPermanentDelete(error)) setBinRefused(true)
-        },
-      },
-    )
 
   const orderValue = sourceOrder?.seriesMode ?? 'default'
   const orderOptions = [
@@ -553,8 +374,6 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const headActions = useRef<HTMLDivElement>(null)
   const fold = useRowFold(headActions, 2, `${orderLabel}|${i18n.locale}`, !phone, headRow)
   const openLink = () => {
-    setSourceName(unmappedSources?.[0]?.name ?? null)
-    setQuery(seriesTitle)
     setModalOpen(true)
   }
   const matchNow = () =>
@@ -851,7 +670,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       )}
 
       {(mappings?.length ?? 0) === 0 && pendingRows.length === 0 ? (
-        !matching && !mappingsFetching && (
+        !matching && !mappingsFetching && !mappingsError && mappings !== undefined && (
           <EmptyState compact mood="asleep" title={t`No sources linked. Chapters cannot be synced or downloaded.`} />
         )
       ) : (
@@ -896,8 +715,6 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
               const detailsId = `${hintId}-details-${m.id}`
               const askRemove = () => {
                 setRemoving(m)
-                setDeleteFiles(false)
-                setBinRefused(false)
               }
               const languages = (
                 <MappingLanguages
@@ -1308,245 +1125,42 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
         </Stack>
       )}
 
-      <LazyWindow>
-        {removing !== null && !fallbackOpen && (
-        <ConfirmDialog
-          opened
-          onClose={() => setRemoving(null)}
-          title={t`Remove ${removingSourceName}?`}
-          media={<SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
-          context={
-            otherMappings > 0 ? (
-              <Plural
-                value={otherMappings}
-                one={`From ${seriesTitle}, # other source stays`}
-                other={`From ${seriesTitle}, # other sources stay`}
-              />
-            ) : (
-              <Trans>From {seriesTitle}, its only source</Trans>
-            )
-          }
-          items={removalItems()}
-          confirmLabel={<Trans>Remove and clean up</Trans>}
-          confirmDisabled={missingSnapshots.length > 0 || (binRefused && deleteFiles)}
-          loading={removeMapping.isPending}
-          onConfirm={() => removeWithCleanup()}
-          alternative={{
-            label: <Trans>Only unlink</Trans>,
-            note: <Trans>Chapters and files stay as they are.</Trans>,
-            onClick: () => {
-              // Coming back from the second window starts over, not with the last choice.
-              setDeleteFiles(false)
-              setBinRefused(false)
-              setFallbackOpen(true)
-            },
+      {removeLoaded && (
+        <LazyBoundary
+          key={removeAttempt}
+          onError={() => {
+            LazyRemoveSourceDialogs.reset()
+            notifyLazyLoadFailed()
+            setRemoveLoaded(false)
+            setRemoving(null)
+            setRemoveAttempt((n) => n + 1)
           }}
         >
-          {missingSnapshots.length > 0 && (
-            <ModalNote tone="warn">
-              <Stack gap="xs" align="flex-start">
-                <Text size="sm" fw={600}>
-                  <Trans>One refresh required</Trans>
-                </Text>
-                <Text size="sm">
-                  <Trans>
-                    {missingSnapshotNames} must record a chapter snapshot before Maki can safely
-                    clean the list. Later source removals use the stored snapshots and make no
-                    source requests.
-                  </Trans>
-                </Text>
-                <Button
-                  size="xs"
-                  variant="light"
-                  leftSection={<IconRefresh size={16} />}
-                  loading={refreshSnapshots.isPending}
-                  onClick={() => {
-                    if (!removing) return
-                    refreshSnapshots.mutate({ seriesId, excludeMappingId: removing.id }, {
-                      onSuccess: () =>
-                        notifications.show({
-                          message: now`Chapter snapshots refreshed`,
-                          color: 'var(--ok)',
-                        }),
-                    })
-                  }}
-                >
-                  <Trans>Refresh chapters</Trans>
-                </Button>
-              </Stack>
-            </ModalNote>
-          )}
-          {binRefused && deleteFiles && (
-            <PermanentDeleteFallback loading={removeMapping.isPending} onConfirm={() => removeWithCleanup(true)} />
-          )}
-        </ConfirmDialog>
-        )}
-      </LazyWindow>
-
-      <LazyWindow>
-        {fallbackOpen && (
-        <ConfirmDialog
-          opened
-          onClose={() => setFallbackOpen(false)}
-          title={t`Only unlink ${removingSourceName}?`}
-          media={removing && <SourceIcon name={removing.sourceName} label={removingSourceName} size={40} />}
-          description={
-            <Trans>Its chapters and files stay as they are, and Maki won't link it again on its own.</Trans>
-          }
-          confirmLabel={<Trans>Remove source only</Trans>}
-          loading={deleteMapping.isPending}
-          onConfirm={() =>
-            removing &&
-            deleteMapping.mutate(
-              { id: removing.id, seriesId },
-              {
-                onSuccess: () => {
-                  notifications.show({
-                    message: now`Source removed without cleanup`,
-                    color: 'var(--warn)',
-                  })
-                  setFallbackOpen(false)
-                  setRemoving(null)
-                },
-              },
-            )
-          }
-        />
-        )}
-      </LazyWindow>
+          <Suspense fallback={null}>
+            <LazyRemoveSourceDialogs
+              seriesId={seriesId}
+              seriesTitle={seriesTitle}
+              removing={removing}
+              mappings={mappings}
+              sourceDisabled={sourceDisabled}
+              onClose={() => setRemoving(null)}
+            />
+          </Suspense>
+        </LazyBoundary>
+      )}
 
       <LazyWindow>
         {modalOpen && (
-        <Modal
-          opened
-          onClose={() => setModalOpen(false)}
-          title={<ModalHeading title={t`Link a source`} />}
-          size={MODAL_SIZE.default}
-        >
-          <Stack>
-            <Group grow>
-              <Select
-                label={t`Source`}
-                data={
-                  unmappedSources?.map((s) => ({ value: s.name, label: s.displayName })) ?? []
-                }
-                value={sourceName}
-                onChange={setSourceName}
-              />
-              <SearchInput
-                label={t`Search or paste a series URL`}
-                value={query}
-                onClear={() => setQuery('')}
-                onChange={(e) => setQuery(e.currentTarget.value)}
-              />
-            </Group>
-            {otherEnglishTitles.length > 0 && (
-              <Group gap={6} wrap="wrap">
-                <Text size="xs" c="var(--ink-3)"><Trans>Search for</Trans></Text>
-                {[seriesTitle, ...otherEnglishTitles].map((title) => (
-                  <Button
-                    key={title}
-                    size="compact-xs"
-                    variant={query.trim() === title ? 'light' : 'default'}
-                    onClick={() => setQuery(title)}
-                    maw="100%"
-                  >
-                    <Text span size="xs" truncate>{title}</Text>
-                  </Button>
-                ))}
-              </Group>
-            )}
-            <Stack gap="xs" aria-busy={searching || undefined}>
-              {/* Framed like the results and as many as a search usually brings, so the dialog is at
-                  its full height before they land. */}
-              {searching &&
-                Array.from({ length: 6 }, (_, i) => (
-                  <Panel key={i} p="xs" aria-hidden>
-                    <Group wrap="nowrap">
-                      <Skeleton w={48} h={72} radius="var(--radius-thumb)" />
-                      <Stack gap={6} style={{ flex: 1 }}>
-                        <Skeleton height={12} width="60%" radius="sm" />
-                        <Skeleton height={10} width="85%" radius="sm" />
-                      </Stack>
-                    </Group>
-                  </Panel>
-                ))}
-              {pastedUrl && resolved && (
-                <Panel p="xs">
-                  <SeriesLine
-                    size="lg"
-                    data-card="xs"
-                    title={resolved.title}
-                    coverUrl={resolved.coverUrl ?? undefined}
-                    onOpen={() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url)}
-                    meta={[resolved.url]}
-                    pills={<LightBadge color="var(--neutral)">{resolved.displayName}</LightBadge>}
-                  />
-                </Panel>
-              )}
-              {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
-              {pastedUrl && unrecognised && can('Admin') && (
-                <Group>
-                  {ownerOfHost?.custom ? (
-                    <Button
-                      size="xs"
-                      variant="default"
-                      leftSection={<IconPencil size={16} />}
-                      onClick={() => setSetupSite({ editId: ownerOfHost.custom!.id })}
-                    >
-                      <Trans>Edit {ownerOfHost.displayName}</Trans>
-                    </Button>
-                  ) : (
-                    <Button size="xs" variant="default" onClick={() => setSetupSite({ setupUrl: pastedUrl })}>
-                      <Trans>Set up this site as a source</Trans>
-                    </Button>
-                  )}
-                </Group>
-              )}
-              {!searching && !pastedUrl && !results && searchError && (
-                <ListError title={t`Couldn't search for that title`} error={searchError} onRetry={searchAgain} />
-              )}
-              {!searching && !pastedUrl && results?.map((r) => (
-                <Panel key={r.sourceSeriesId} p="xs">
-                  <SeriesLine
-                    size="lg"
-                    data-card="xs"
-                    title={r.title}
-                    coverUrl={r.coverUrl ?? undefined}
-                    onOpen={() => sourceName && link(sourceName, r.sourceSeriesId, r.url)}
-                    meta={[r.url]}
-                    end={
-                      r.url && (
-                        <HoverTooltip label={t`Open the page to check it's the right series`}>
-                          <ActionIcon
-                            component="a"
-                            href={r.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            variant="subtle"
-                            aria-label={t`Open source page`}
-                          >
-                            <IconExternalLink size={16} />
-                          </ActionIcon>
-                        </HoverTooltip>
-                      )
-                    }
-                  />
-                </Panel>
-              ))}
-              {sourceName && debounced.trim().length > 1 && results?.length === 0 && !isFetching && (
-                <EmptyState compact mood="asleep" title={t`No results.`} />
-              )}
-            </Stack>
-          </Stack>
-          <ModalFooter
-            status={createMapping.isPending ? <Trans>Linking and listing chapters…</Trans> : undefined}
-          >
-            <Button variant="default" onClick={() => setModalOpen(false)}>
-              <Trans>Close</Trans>
-            </Button>
-          </ModalFooter>
-        </Modal>
+          <LazySourceLinkModal
+            opened
+            onClose={() => setModalOpen(false)}
+            seriesTitle={seriesTitle}
+            altTitles={altTitles}
+            sources={sources}
+            unmappedSources={unmappedSources}
+            linking={createMapping.isPending}
+            onLink={link}
+          />
         )}
       </LazyWindow>
 
@@ -1556,18 +1170,6 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
             seriesId={seriesId}
             opened
             onClose={() => setCompareOpen(false)}
-          />
-        )}
-      </LazyWindow>
-      <LazyWindow>
-        {can('Admin') && setupSite !== null && (
-          <LazyManageSourcesModal
-            opened
-            onClose={() => setSetupSite(null)}
-            wizard={setupSite}
-            closeWithWizard
-            // The failed resolve is asked again, so the Link a source modal offers the new source.
-            onCustomSaved={() => void queryClient.invalidateQueries({ queryKey: ['resolve-source', pastedUrl] })}
           />
         )}
       </LazyWindow>
