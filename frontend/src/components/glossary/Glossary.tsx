@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactElement, type ReactNode, type Ref } from 'react'
 import { Popover } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -14,14 +14,25 @@ const LANGUAGE: Record<GlossaryLanguage, MessageDescriptor> = {
   zh: msg`Chinese`,
 }
 
+/** Words on a card before no related one is added, so a card stays short enough to be read. */
+const MAX_WITH_RELATED = 3
+
 /** The hover card: each word with its original script, language and meaning, then its counterpart. */
-export function GlossaryCard({ entries, note }: { entries: readonly GlossaryEntry[]; note?: string | null }) {
+export function GlossaryCard({
+  entries,
+  note,
+  ref,
+}: {
+  entries: readonly GlossaryEntry[]
+  note?: string | null
+  ref?: Ref<HTMLDivElement>
+}) {
   const label = useLabel()
   const shown = new Set(entries.map((e) => e.term))
   const pairs: GlossaryEntry[] = []
   for (const entry of entries) {
     const pair = entry.pair ? glossaryEntry(entry.pair) : undefined
-    if (pair && !shown.has(pair.term)) {
+    if (pair && !shown.has(pair.term) && shown.size < MAX_WITH_RELATED) {
       shown.add(pair.term)
       pairs.push(pair)
     }
@@ -32,18 +43,18 @@ export function GlossaryCard({ entries, note }: { entries: readonly GlossaryEntr
       <div className="gloss-head">
         <span className="gloss-term">{entry.term}</span>
         {entry.script && (
-          <span className="gloss-script" lang={entry.lang === 'zh' ? 'zh-Hans' : entry.lang}>
+          <span className="gloss-script" lang={entry.lang === 'zh' ? 'zh-Hans' : (entry.lang ?? undefined)}>
             {entry.script}
           </span>
         )}
-        <span className="gloss-lang">{label(LANGUAGE[entry.lang])}</span>
+        {entry.lang && <span className="gloss-lang">{label(LANGUAGE[entry.lang])}</span>}
       </div>
       <p className="gloss-def">{label(entry.definition)}</p>
     </div>
   )
 
   return (
-    <div className="gloss-card">
+    <div className="gloss-card" ref={ref}>
       {note && <p className="gloss-note">{note}</p>}
       {entries.map((e) => block(e))}
       {pairs.map((e) => block(e, true))}
@@ -63,8 +74,8 @@ const CLOSE_DELAY = 150
 /**
  * Wraps something that carries glossary words in the hover card. A mouse opens it on hover and it
  * stays open while the pointer is over the word or the card, so a long card can be read at any
- * zoom. A tap, Enter or Space toggles it, keyboard focus opens it, Escape and a click elsewhere close
- * it. Screen readers get the meanings as the element's description.
+ * zoom. A tap, Enter or Space toggles it, keyboard focus opens it, the up and down arrows scroll it,
+ * Escape and a click elsewhere close it. Screen readers get the meanings as the element's description.
  */
 export function GlossaryTip({
   entries,
@@ -81,6 +92,7 @@ export function GlossaryTip({
   const [opened, setOpened] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   const pointer = useRef('mouse')
+  const card = useRef<HTMLDivElement>(null)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   const later = (open: boolean, delay: number) => {
@@ -135,6 +147,12 @@ export function GlossaryTip({
             } else if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault()
               now(!opened)
+            } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && opened) {
+              // Focus stays on the word, so the arrows scroll a card too long for the window.
+              const el = card.current
+              if (!el || el.scrollHeight <= el.clientHeight) return
+              e.preventDefault()
+              el.scrollBy({ top: e.key === 'ArrowDown' ? 40 : -40 })
             }
           }}
         >
@@ -145,7 +163,7 @@ export function GlossaryTip({
         </span>
       </Popover.Target>
       <Popover.Dropdown {...hover} maw={340}>
-        <GlossaryCard entries={entries} note={note} />
+        <GlossaryCard entries={entries} note={note} ref={card} />
       </Popover.Dropdown>
     </Popover>
   )

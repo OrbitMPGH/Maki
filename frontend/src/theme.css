@@ -7268,6 +7268,12 @@ button.tag-chip.site-chip:hover {
   background: color-mix(in srgb, var(--surface-raised) 88%, #ffffff);
   box-shadow: var(--shadow-object);
 }
+/* Under half the window, so a long card always fits above or below its word. */
+.gloss-pop .gloss-card {
+  max-height: 42dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .gloss-pop .mantine-Popover-arrow {
   border-color: inherit;
   background: inherit;
