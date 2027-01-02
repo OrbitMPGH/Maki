@@ -532,7 +532,7 @@ export const SHOTS = [
   {
     name: 'settings/manage-sources-flaresolverr',
     path: '/settings?s=sources',
-    steps: [{ wait: 1500 }, { click: 'Manage sources' }, { waitFor: '.mantine-Modal-content' }, { type: 'Flame', into: '[aria-label="Search sources"]' }, { wait: 800 }],
+    steps: [{ wait: 1500 }, { click: 'Manage sources' }, { waitFor: '.mantine-Modal-content' }, { type: 'MangaFire', into: '[aria-label="Search sources"]' }, { wait: 800 }],
     capture: { css: '.mantine-Modal-content' },
     pad: 0,
   },
