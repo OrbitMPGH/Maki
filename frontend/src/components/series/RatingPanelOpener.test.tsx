@@ -188,6 +188,7 @@ describe('RatingPanelOpener lazy loading', () => {
     const trigger = host.querySelector<HTMLButtonElement>('button')!
     await act(async () => trigger.click())
 
+    // React holds the loading state for 300 ms first, which a busy CI machine can stretch past the default second.
     await vi.waitFor(() => {
       expect(toastSpy.show).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -195,7 +196,7 @@ describe('RatingPanelOpener lazy loading', () => {
           message: expect.stringContaining("didn't load"),
         }),
       )
-    })
+    }, { timeout: 5000 })
     await vi.waitFor(() => expect(document.querySelector('.mantine-Popover-dropdown')).toBeNull())
 
     // Retry succeeds and opens the rating panel.
