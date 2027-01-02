@@ -19,6 +19,16 @@ export function isDiscoverAvailable(meta: Pick<MetadataSettings, 'dumpPresent'> 
   return Boolean(meta?.dumpPresent)
 }
 
+export function readRememberedStartPageTarget(): StartPageTarget | null {
+  try {
+    const saved = localStorage.getItem(START_ROUTE_KEY)
+    if (saved === '/home' || saved === '/library' || saved === '/discover') return saved
+  } catch {
+    // Storage unavailable; caller falls back to the default landing route.
+  }
+  return null
+}
+
 export function rememberStartPageTarget(target: StartPageTarget): void {
   try {
     localStorage.setItem(START_ROUTE_KEY, target)

@@ -260,3 +260,18 @@ it('hides what a kept body drew outside itself along with it', async () => {
   await finish()
   expect(drawn()!.getClientRects()).not.toHaveLength(0)
 })
+
+it('holds opacity 0 before cancelling fade-out animations and clears it when a kept body returns', async () => {
+  await show(<TabStage value="a" keep><p>a</p></TabStage>)
+  await show(<TabStage value="b" keep><p>b</p></TabStage>)
+  const old = host.querySelector<HTMLElement>('[data-tab-body="gone"]')!
+  expect(old.textContent).toBe('a')
+  await finish()
+  expect(old.style.opacity).toBe('0')
+
+  await show(<TabStage value="a" keep><p>a</p></TabStage>)
+  await finish()
+  const active = host.querySelector<HTMLElement>('[data-tab-body="here"]')!
+  expect(active.textContent).toBe('a')
+  expect(active.style.opacity).toBe('')
+})

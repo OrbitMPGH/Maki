@@ -758,12 +758,18 @@ export function LayoutEditSurface({
     leave()
   })
 
-  // Covers and rails arrive after the frame does; keep each cut height in step with its content.
+  // Covers and rails arrive after the frame does; keep each cut height in step with its content
+  // only while edit mode is active so idle pages do not hold ResizeObservers on every section.
   const observer = useRef<ResizeObserver | null>(null)
   useLayoutEffect(() => {
+    if (!editActive) {
+      observer.current?.disconnect()
+      return
+    }
     observer.current ??= new ResizeObserver(() => {
       if (editRef.current && !anim.current && !dragRef.current) restHeights()
     })
+    observer.current.disconnect()
     for (const el of frameEls()) {
       const { inner } = partsOf(el)
       if (inner) observer.current.observe(inner)

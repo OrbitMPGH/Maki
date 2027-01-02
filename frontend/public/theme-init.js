@@ -117,7 +117,7 @@
     var signedOut = false
     try {
       signedOut = localStorage.getItem('maki-signed-in') === '0'
-      if (path === '/') {
+      if (path === '/' && !signedOut) {
         var savedStart = localStorage.getItem('maki-start-route')
         if (savedStart === '/home' || savedStart === '/library' || savedStart === '/discover') {
           effectivePath = savedStart
@@ -127,10 +127,10 @@
     var seriesMatch = /^\/series\/(\d+)\/?$/.exec(effectivePath)
     var readerMatch = /^\/read\/(\d+)\/?$/.exec(effectivePath)
     var routeMeta = document.querySelector('meta[name="maki-routes"]')
-    if (routeMeta) {
+    if (routeMeta && !signedOut) {
       var routes = JSON.parse(routeMeta.getAttribute('content') || '{}')
       var routeHrefs =
-        effectivePath === '/home' || effectivePath === '/home/'
+        effectivePath === '/' || effectivePath === '/home' || effectivePath === '/home/'
           ? routes.home
           : effectivePath === '/library' ||
               effectivePath === '/library/' ||

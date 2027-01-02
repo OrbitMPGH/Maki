@@ -431,13 +431,20 @@
   padding: 0;
   border-bottom: 0;
 }
+.series-files-table {
+  /* useFileTableWindow keeps rows anchored as measured heights settle. */
+  overflow-anchor: none;
+}
 .chapter-table tbody tr.chapter-virtual-spacer,
-.chapter-table tbody tr.chapter-virtual-spacer:hover {
+.chapter-table tbody tr.chapter-virtual-spacer:hover,
+.series-files-table tbody tr.chapter-virtual-spacer,
+.series-files-table tbody tr.chapter-virtual-spacer:hover {
   background-color: transparent !important;
   pointer-events: none;
   transition: none;
 }
-.chapter-table tbody tr.chapter-virtual-spacer > td {
+.chapter-table tbody tr.chapter-virtual-spacer > td,
+.series-files-table tbody tr.chapter-virtual-spacer > td {
   height: auto;
   padding: 0 !important;
   border-bottom: 0 !important;
@@ -835,6 +842,16 @@
     order: 2;
     flex-basis: 100%;
     height: 0;
+  }
+  .series-files-table tbody tr.chapter-virtual-spacer {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+    box-shadow: none;
+  }
+  .series-files-table tbody tr.chapter-virtual-spacer::before,
+  .series-files-table tbody tr.chapter-virtual-spacer > td {
+    display: none;
   }
   .series-files-table tbody td {
     display: block;

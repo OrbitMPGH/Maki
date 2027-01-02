@@ -79,9 +79,10 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
   const { t } = useLingui()
   const activityQuery = useActivityStats(range.from, range.to, userId)
   const { data: activity } = activityQuery
-  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const readTrackingAllowed = activity?.readTrackingAvailable !== false
+  const standingQuery = useStatsStanding(userId, readTrackingAllowed)
   const { data: standing } = standingQuery
-  const { data: library } = useLibraryComposition(!!activity?.readTrackingAvailable)
+  const { data: library } = useLibraryComposition(readTrackingAllowed)
   const { dropped, drop } = useDropQuietSeries(standing?.behaviour.abandoned)
 
   const activityPhase = listState(activityQuery)

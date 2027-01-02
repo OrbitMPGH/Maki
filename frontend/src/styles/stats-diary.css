@@ -1,8 +1,5 @@
 /* Stats by the day and the hour: the charts over time, the year grid, the hours, the feed. */
 
-.stats-chart .recharts-cartesian-axis-tick text {
-  font-size: var(--type-micro);
-}
 /* The chart tooltip is a popover surface like Menu and Popover, not Mantine's stock paper. */
 [data-mantine-color-scheme] .mantine-ChartTooltip-tooltip {
   padding: 8px 10px;
@@ -66,6 +63,13 @@
 }
 .timeline-tapped .bar-tip-covers {
   grid-template-columns: repeat(3, minmax(0, 96px));
+}
+.stats-chart [data-growth-col]:focus {
+  outline: none;
+}
+.stats-chart [data-growth-col]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
