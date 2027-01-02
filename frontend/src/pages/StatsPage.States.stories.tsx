@@ -13,6 +13,7 @@ import {
   standingHandler,
   yearsHandler,
 } from '../../.storybook/mocks/insights'
+import { fullYear } from '../../.storybook/mocks/rewind'
 import { seriesById } from '../../.storybook/mocks/shared'
 import { clearTabState } from '../lib/pageState'
 import StatsPage from './StatsPage'
@@ -36,6 +37,46 @@ export const RewindOpens: Story = {
     await userEvent.click(play)
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByRole('dialog', { name: '2026 Rewind' })).toBeVisible()
+    await userEvent.click(await body.findByRole('button', { name: 'Close Rewind' }))
+  },
+}
+
+/** 2 January, with series added last year and nothing read in it: Rewind plays this year instead. */
+export const RewindPassesOverAnEmptyYear: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/rewind'), ({ request }) => {
+        const year = Number(new URL(request.url).searchParams.get('year'))
+        return HttpResponse.json({ ...fullYear(year), ...(year === 2026 ? { reads: [] } : {}) })
+      }),
+      yearsHandler([2026, 2027]),
+      ...statsPageBase(),
+    ],
+  },
+  beforeEach: () => {
+    clearTabState()
+    const Shifted = globalThis.Date
+    const offset = new Shifted(2027, 0, 2, 12).getTime() - Shifted.now()
+    globalThis.Date = class extends Shifted {
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(Shifted.now() + offset)
+        else super(...(args as [number]))
+      }
+      static now() {
+        return Shifted.now() + offset
+      }
+    } as DateConstructor
+    return () => {
+      globalThis.Date = Shifted
+    }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const play = await canvas.findByRole('button', { name: 'Play Rewind' })
+    await waitFor(() => expect(play).toBeEnabled())
+    await userEvent.click(play)
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('dialog', { name: '2027 Rewind' })).toBeVisible()
+    await expect(body.queryByText('You read nothing in 2026')).toBeNull()
     await userEvent.click(await body.findByRole('button', { name: 'Close Rewind' }))
   },
 }

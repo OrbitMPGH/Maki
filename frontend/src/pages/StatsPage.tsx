@@ -170,7 +170,10 @@ export default function StatsPage() {
   const [rewindWanted, setRewindWanted] = useState(false)
   const [rewindReady, setRewindReady] = useState(false)
   const playRef = useRef<HTMLButtonElement>(null)
-  const rewindYear = preset === 'year' ? year : yearToPlay(years)
+  // The list of years counts additions too, so the year that just ended can turn out to have nothing to play.
+  const [emptyYear, setEmptyYear] = useState<number | null>(null)
+  const rewindYear = preset === 'year' ? year : yearToPlay(years?.filter((y) => y !== emptyYear))
+  const passesOver = preset !== 'year' && rewindYear !== currentYear && years?.includes(currentYear) === true
   const {
     data: rewind,
     isLoadingError: rewindFailed,
@@ -181,7 +184,8 @@ export default function StatsPage() {
     setRewindWanted(false)
     setRewindReady(false)
   }
-  if (rewindWanted && (rewindFailed || nothingRead)) closeRewind()
+  if (rewindWanted && nothingRead && passesOver) setEmptyYear(rewindYear)
+  else if (rewindWanted && (rewindFailed || nothingRead)) closeRewind()
   const saveRewind = useSaveRewindCard()
 
   // Subscribe to the active window's queries (deduplicated with Reading/Rhythm/Taste sections) so
@@ -321,7 +325,7 @@ export default function StatsPage() {
                     setRewindWanted(true)
                     if (rewind) return
                     const { data } = await refetchRewind()
-                    if (data?.reads.length === 0) notifications.show({ message: t`You read nothing in ${rewindYear}` })
+                    if (data?.reads.length === 0 && !passesOver) notifications.show({ message: t`You read nothing in ${rewindYear}` })
                   },
                 },
               ]
