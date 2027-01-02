@@ -3,7 +3,6 @@ import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { Skeleton, Stack, Text } from '@mantine/core'
 import { BinNote } from '../../components/BinNote'
-import { EditChaptersModal } from '../../components/EditChaptersModal'
 import { LazyWindow } from '../../components/LazyOverlay'
 import { PermanentDeleteFallback } from '../../components/PermanentDeleteFallback'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
@@ -14,6 +13,9 @@ import type { ChapterPicks, ChapterSelection } from './useChapterPicks'
 import type { SeriesPage } from './useSeriesPage'
 import type { SeriesWindowsState } from './useSeriesWindows'
 
+const LazyEditChaptersModal = retryableLazy(() =>
+  import('../../components/EditChaptersModal').then((m) => ({ default: m.EditChaptersModal })),
+)
 const LazyLinkChaptersModal = retryableLazy(() =>
   import('../../components/LinkChaptersModal').then((m) => ({ default: m.LinkChaptersModal })),
 )
@@ -190,15 +192,19 @@ export function ChapterWindows({
         )}
       </LazyWindow>
 
-      <EditChaptersModal
-          chapters={editChapters}
-          seriesChapters={chapters ?? []}
-          opened={editChapterIds !== null}
-          onClose={() => {
-            windows.close('editChapters')
-            if (selectMode) exitSelectMode()
-          }}
-      />
+      <LazyWindow>
+        {editChapterIds !== null && (
+          <LazyEditChaptersModal
+            chapters={editChapters}
+            seriesChapters={chapters ?? []}
+            opened
+            onClose={() => {
+              windows.close('editChapters')
+              if (selectMode) exitSelectMode()
+            }}
+          />
+        )}
+      </LazyWindow>
 
       <LazyWindow>
         {linkChapterIds !== null && (

@@ -93,7 +93,7 @@ import {
   type Icon,
 } from '../lib/icons'
 import { useIncognitoOptions } from '../components/ui/incognito'
-import { INCOGNITO_HELP } from '../components/series/SeriesActionsMenu'
+import { INCOGNITO_HELP } from '../components/series/seriesActionLabels'
 import { PAGE_CONVERSION_STOPS } from '../api/pageConversion'
 import { STOP_HINTS, STOP_LABELS } from '../components/pageconversion/labels'
 import { forget, willLeave, willReturn } from '../lib/reflow'

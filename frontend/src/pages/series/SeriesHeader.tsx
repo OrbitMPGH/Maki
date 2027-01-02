@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useRef } from 'react'
+import { type RefObject, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
@@ -25,6 +25,7 @@ import {
 import { noteCountsKey } from '../../api/notes'
 import type { ChapterDto, SeriesDto } from '../../api/types'
 import { isVolumeSearchStarted, useRunUpgradeScan, useVolumeSearch, volumeSearchResultText } from '../../api/upgrades'
+import { LazyBoundary } from '../../components/LazyOverlay'
 import { AfterThisPanel } from '../../components/series/AfterThisPanel'
 import { ArchivedBanner } from '../../components/series/ArchivedBanner'
 import { ArchiveHint } from '../../components/series/ArchiveHint'
@@ -34,7 +35,7 @@ import { RateHint } from '../../components/series/RateHint'
 import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
 import { RatingPanelOpener } from '../../components/series/RatingPanelOpener'
 import { SwapText } from '../../components/series/ReadMove'
-import { SeriesActionsMenu } from '../../components/series/SeriesActionsMenu'
+import type { SeriesActionsMenuProps } from '../../components/series/SeriesActionsMenu'
 import type { HandedCover } from '../../components/series/HeroPoster'
 import { SeriesHero } from '../../components/series/SeriesHero'
 import { LastPagesPanel, LastPagesSegment } from '../../components/series/SeriesLastPages'
@@ -44,9 +45,11 @@ import { SeriesTorrentDownloads } from '../../components/series/SeriesTorrentDow
 import { useRowFold } from '../../components/series/useRowFold'
 import { useIncognitoOptions } from '../../components/ui/incognito'
 import { Menu } from '../../components/ui/Menu'
+import { OverflowButton } from '../../components/ui/OverflowButton'
 import { useSeriesNotificationOptions } from '../../components/ui/seriesNotifications'
 import { useLabel } from '../../i18n-context'
 import { isProvisional, ratesProvisionally, shownRating } from '../../lib/rating'
+import { retryableLazy, useLoaded } from '../../lib/retryableLazy'
 import { IconBook, IconChevronDown, IconDownload, IconSearch, IconSend, IconStar } from '../../lib/icons'
 import { saveUnreadOffline } from '../../pwa/offlineChapters'
 import { LazySeriesFilesSection, notify, TOOLTIP_EVENTS } from './shared'
@@ -54,6 +57,42 @@ import type { SeriesActions } from './useSeriesActions'
 import type { SeriesPage } from './useSeriesPage'
 import type { SeriesRating } from './useSeriesRating'
 import type { SeriesWindowsState } from './useSeriesWindows'
+
+const LazySeriesActionsMenu = retryableLazy(() =>
+  import('../../components/series/SeriesActionsMenu').then((m) => ({ default: m.SeriesActionsMenu })),
+)
+
+/** Renders the overflow trigger immediately and loads the drill-down menu on first press. */
+function SeriesActionsMenuButton(props: SeriesActionsMenuProps) {
+  const [wanted, setWanted] = useState(false)
+  const [loaded, failed] = useLoaded(LazySeriesActionsMenu, wanted)
+  const trigger = (
+    <OverflowButton
+      size={42}
+      radius="md"
+      style={{
+        background: 'color-mix(in srgb, var(--app-bg) 45%, transparent)',
+        border: '1px solid var(--border-strong)',
+      }}
+      onPointerEnter={LazySeriesActionsMenu.preload}
+      onFocus={LazySeriesActionsMenu.preload}
+      onClick={() => setWanted(true)}
+    />
+  )
+  if (!loaded) return trigger
+  return (
+    <LazyBoundary
+      onError={() => {
+        failed()
+        setWanted(false)
+      }}
+    >
+      <Suspense fallback={trigger}>
+        <LazySeriesActionsMenu {...props} initialOpened />
+      </Suspense>
+    </LazyBoundary>
+  )
+}
 
 /**
  * Mirrors the monitor-mode Select's own labels, for the toast after a change.
@@ -454,7 +493,7 @@ export function SeriesHeader({
                 </Button>
                 </HoverTooltip>
             )}
-            <SeriesActionsMenu
+            <SeriesActionsMenuButton
                 title={series.displayTitle}
                 onStopReread={reading.ending?.state === 'again' ? stopReadingAgain : undefined}
                 onSearchReleases={finished && canDownload ? () => windows.open('releases') : undefined}

@@ -3,13 +3,10 @@ import { Center, VisuallyHidden } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { t as now } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { invalidateKeys } from '../../api/apiHelpers'
 import { ApiError, isOfflineUnavailable } from '../../api/client'
-import { useDismissRatingCheckpoint, useRatingCheckpoint, useSetProvisionalRating } from '../../api/hooks'
 import { useChapterNotes } from '../../api/notes'
-import { useRatingFormat } from '../../api/ratings'
 import {
   manifestServedOffline,
   prefetchReaderCredits,
@@ -22,7 +19,7 @@ import {
   type ReaderManifest,
 } from '../../api/reader'
 import { useSeriesOutlook } from '../../api/releases'
-import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
+import { LazyBoundary } from '../../components/LazyOverlay'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { serverChapterLabel } from '../../format'
 import { useAuth } from '../../auth/AuthProvider'
@@ -38,11 +35,9 @@ import { useStableActions } from '../../lib/useStableActions'
 import { isAdaptiveDebugEnabled } from './adaptiveDebug'
 import type { AutoScrollControls, BarBookmark, BarEnhance, BarNotes, BarPlace, BarSettings, BarTools, BarZoom } from './barParts'
 import ChapterBanner from './ChapterBanner'
-import ChapterEnd from './ChapterEnd'
 import { CREDITS_MIN_PAGES, clampToWindow, creditWindow, tailCut, type PageWindow } from './creditWindow'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { cropRegion, peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
-import PageStrip from './PageStrip'
 import { saveSeriesPageWidth, seriesPageWidth, sizedByPixels } from './pageWidth'
 import { usePairStarts } from './pairShift'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
@@ -52,9 +47,7 @@ import ReaderStage from './ReaderStage'
 import ReaderToolbar from './ReaderToolbar'
 import RecapSkip from './RecapSkip'
 import ServerEnhanceStatus, { useEnhancePhase } from './ServerEnhanceStatus'
-import ShortcutSheet from './ShortcutSheet'
 import { liveStripOffset, STRIP_BOTTOM_EPSILON, useSettledOffset, useStripOffset } from './stripPosition'
-import TapZoneOverlay from './TapZoneOverlay'
 import type { StripPart } from './stripParts'
 import { UnreadableChapter } from './UnreadableChapter'
 import { useAutoScroll, useAutoScrollLevel } from './useAutoScroll'
@@ -85,6 +78,10 @@ import { useWakeLock } from './useWakeLock'
 export { setCreditsWaitMsForTest } from './useResume'
 
 const LazyAdaptiveDebugHud = retryableLazy(() => import('./AdaptiveDebugHud'))
+const LazyReaderChapterEnd = retryableLazy(() => import('./ReaderChapterEnd'))
+const LazyShortcutSheet = retryableLazy(() => import('./ShortcutSheet'))
+const LazyPageStrip = retryableLazy(() => import('./PageStrip'))
+const LazyTapZoneOverlay = retryableLazy(() => import('./TapZoneOverlay'))
 
 const ZOOM_STEP = 0.25
 const ZOOM_MAX = 4
@@ -225,6 +222,7 @@ export default function ReaderPage() {
   const zoomAnimate = useRef(false)
   const [incognito, setIncognito] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const shortcutsMounted = useLinger(shortcutsOpen, pacedMs(DUR.fast))
   const [chaptersOpen, setChaptersOpen] = useState(false)
   const [tapZonesShown, setTapZonesShown] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
@@ -682,6 +680,12 @@ export default function ReaderPage() {
   // needs no list) and, with no next chapter, when the next one is likely.
   useChapterNotes(manifest?.chapterId ?? 0, nearEnd && (manifest?.noteCount ?? 0) > 0)
   useSeriesOutlook(manifest?.seriesId ?? 0, nearEnd && manifest != null && manifest.nextChapterId === null)
+  useEffect(() => {
+    if (nearEnd) LazyReaderChapterEnd.preload()
+  }, [nearEnd])
+  useEffect(() => {
+    if (chrome) LazyPageStrip.preload()
+  }, [chrome])
   useWarmChapter(
     aheadId,
     resumedFor === manifest?.chapterId && nearEnd && prefs.preload > 0 && !joined.runsOn,
@@ -1120,13 +1124,6 @@ export default function ReaderPage() {
     onOutside: notesOpen && !phoneSheet ? closeNotes : null,
   })
 
-  // Only on the end screen: the server arms a checkpoint from the completing write, so there is
-  // nothing to ask while the chapter is still open. Incognito reading writes nothing to arm one.
-  const { data: checkpoint } = useRatingCheckpoint(manifest?.seriesId, chapterId, atEnd && !incognito)
-  const setSoFar = useSetProvisionalRating()
-  const { format: formatRating } = useRatingFormat()
-  const dismissCheckpoint = useDismissRatingCheckpoint()
-
   // The manifest's read count is a snapshot from when the chapter opened, so finishing this one on
   // screen is added here, on the same condition the server uses. Incognito writes nothing.
   const readingCounted =
@@ -1397,7 +1394,13 @@ export default function ReaderPage() {
       data-cursor-idle={cursorIdle || undefined}
       style={{ background: ground.background }}
     >
-      {tapZonesShown && <TapZoneOverlay prefs={prefs} vertical={mode === 'vertical'} />}
+      {tapZonesShown && (
+        <LazyBoundary onError={() => { LazyTapZoneOverlay.reset(); setTapZonesShown(false) }}>
+          <Suspense fallback={null}>
+            <LazyTapZoneOverlay prefs={prefs} vertical={mode === 'vertical'} />
+          </Suspense>
+        </LazyBoundary>
+      )}
       <ReaderToolbar
         manifest={manifest}
         prefs={view}
@@ -1517,37 +1520,24 @@ export default function ReaderPage() {
       />
 
       {endMounted && endChapter === manifest.chapterId && (
-        <ChapterEnd
-          key={`end-${manifest.chapterId}`}
-          manifest={manifest}
-          readingCounted={readingCounted}
-          rtl={prefs.direction === 'rtl'}
-          leaving={!atEnd}
-          onNext={openFromEnd}
-          early={endEarly}
-          onStay={() => setAtEnd(false)}
-          onOpenNotes={() => setNotesOpen(true)}
-          ratingPrompt={
-            checkpoint?.checkpoint && (
-              <RatingCheckpointPrompt
-                checkpoint={checkpoint.checkpoint}
-                soFar={checkpoint.provisionalRating}
-                onRate={(value) =>
-                  setSoFar.mutate(
-                    { seriesId: manifest.seriesId, rating: value },
-                    {
-                      onSuccess: () => {
-                        const rating = formatRating(value)
-                        notifications.show({ color: 'var(--ok)', message: now`Rated ${rating}/10 so far` })
-                      },
-                    },
-                  )
-                }
-                onDismiss={() => dismissCheckpoint.mutate(manifest.seriesId)}
-              />
-            )
-          }
-        />
+        <LazyBoundary onError={() => { LazyReaderChapterEnd.reset(); setAtEnd(false) }}>
+          <Suspense fallback={null}>
+            <LazyReaderChapterEnd
+              key={`end-${manifest.chapterId}`}
+              manifest={manifest}
+              chapterId={chapterId}
+              atEnd={atEnd}
+              incognito={incognito}
+              readingCounted={readingCounted}
+              rtl={prefs.direction === 'rtl'}
+              leaving={!atEnd}
+              onNext={openFromEnd}
+              early={endEarly}
+              onStay={() => setAtEnd(false)}
+              onOpenNotes={() => setNotesOpen(true)}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       <ServerEnhanceStatus
         phase={enhancePhase}
@@ -1581,16 +1571,20 @@ export default function ReaderPage() {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setStripHeld(false)
           }}
         >
-          <PageStrip
-            urls={thumbs}
-            first={first}
-            last={last}
-            page={page}
-            bookmarks={bookmarkedPages}
-            notedPages={notedPageSet}
-            onSelect={seekToPage}
-            rtl={prefs.direction === 'rtl'}
-          />
+          <LazyBoundary onError={() => { LazyPageStrip.reset(); setStripOpen(false) }}>
+            <Suspense fallback={null}>
+              <LazyPageStrip
+                urls={thumbs}
+                first={first}
+                last={last}
+                page={page}
+                bookmarks={bookmarkedPages}
+                notedPages={notedPageSet}
+                onSelect={seekToPage}
+                rtl={prefs.direction === 'rtl'}
+              />
+            </Suspense>
+          </LazyBoundary>
         </div>
       )}
 
@@ -1598,7 +1592,13 @@ export default function ReaderPage() {
           would remount it (replaying the flash) every time the end-of-chapter prompt is dismissed. */}
       {banner}
 
-      <ShortcutSheet opened={shortcutsOpen} rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
+      {shortcutsMounted && (
+        <LazyBoundary onError={() => { LazyShortcutSheet.reset(); setShortcutsOpen(false) }}>
+          <Suspense fallback={null}>
+            <LazyShortcutSheet opened={shortcutsOpen} rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
+          </Suspense>
+        </LazyBoundary>
+      )}
 
       {notes(manifest, false)}
 

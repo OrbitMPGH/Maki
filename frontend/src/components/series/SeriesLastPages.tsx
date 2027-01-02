@@ -1,13 +1,19 @@
-import { useRef, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconChevronUp, IconPhotoScan } from '../../lib/icons'
 import { useLastPages } from '../../api/reader'
+import { retryableLazy } from '../../lib/retryableLazy'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { LazyBoundary } from '../LazyOverlay'
 import { isMatureRating, lastPagesHintDue, useLastPagesOpen } from './heroViews'
-import { EnlargeLastPagesChip, LastPagesEnlarged, useLastPagesSurface } from './LastPagesEnlarged'
+import { EnlargeLastPagesChip, useLastPagesSurface } from './lastPagesSurface'
 import { LastPageTiles, LastPagesWhere } from './LastPagesStrip'
 import { LastPagesWindow } from './LastPagesWindow'
+
+const LazyLastPagesEnlarged = retryableLazy(() =>
+  import('./LastPagesEnlarged').then((m) => ({ default: m.LastPagesEnlarged })),
+)
 
 /**
  * The series page's Last pages: a segment joined to the Read button that opens a strip of the last
@@ -117,7 +123,11 @@ export function LastPagesPanel({
         </span>
         <div className="dstrip-actions">
           {surface.revealed && (
-            <EnlargeLastPagesChip buttonRef={surface.enlargeBtnRef} onClick={surface.openEnlarged} />
+            <EnlargeLastPagesChip
+              buttonRef={surface.enlargeBtnRef}
+              onPreload={LazyLastPagesEnlarged.preload}
+              onClick={surface.openEnlarged}
+            />
           )}
           <button type="button" className="m-chip quiet" aria-label={t`Hide last pages`} onClick={state.close}>
             <IconChevronUp size={13} aria-hidden />
@@ -148,12 +158,21 @@ export function LastPagesPanel({
         />
       )}
       {surface.enlarged && state.open && (
-        <LastPagesEnlarged
-          data={state.data}
-          next={next}
-          originRef={surface.originRef}
-          onClose={surface.closeEnlarged}
-        />
+        <LazyBoundary
+          onError={() => {
+            LazyLastPagesEnlarged.reset()
+            surface.closeEnlarged()
+          }}
+        >
+          <Suspense fallback={null}>
+            <LazyLastPagesEnlarged
+              data={state.data}
+              next={next}
+              originRef={surface.originRef}
+              onClose={surface.closeEnlarged}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
     </div>
   )

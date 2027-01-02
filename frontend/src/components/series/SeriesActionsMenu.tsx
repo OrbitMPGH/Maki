@@ -46,6 +46,9 @@ import { STOP_HINTS, STOP_LABELS } from '../pageconversion/labels'
 import { DrillPanes } from '../ui/DrillPanes'
 import { StatusDot } from '../ui/StatusDot'
 import type { SeriesPrepareAhead } from '../../api/types'
+import { INCOGNITO_HELP, MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT } from './seriesActionLabels'
+
+export { INCOGNITO_HELP, MONITOR_HELP, MONITOR_OPTIONS, MONITOR_SHORT }
 
 /** Sentinel for "Instance default" in the profile RadioGroup, which only carries strings. */
 const INSTANCE_DEFAULT = ''
@@ -56,40 +59,11 @@ const PREPARE_COUNTS = [1, 2, 3, 5, 10, 20]
 /** The series endpoint names a fixed quality the way the enum does: "Balanced". */
 const stopMode = (stop: PageConversionStop) => stop.charAt(0).toUpperCase() + stop.slice(1)
 
-/** Mirrors the labels the old monitor Select carried, so the toast after a change still matches. */
-export const MONITOR_OPTIONS = [
-    { value: 'All', label: msg`All chapters` },
-    { value: 'Smart', label: msg`Smart` },
-    { value: 'MainOnly', label: msg`Main only, no specials` },
-    { value: 'None', label: msg`None` },
-] as const
-
-// Short names for the segmented controls, where the full labels don't fit four across.
-export const MONITOR_SHORT: Record<string, MessageDescriptor> = {
-    All: msg({ message: 'All', context: 'monitor mode' }),
-    Smart: msg`Smart`,
-    MainOnly: msg({ message: 'Main only', comment: 'Monitor mode that skips specials' }),
-    None: msg`None`,
-}
-
-export const MONITOR_HELP: Record<string, MessageDescriptor> = {
-    All: msg`Every chapter released from now on is wanted.`,
-    Smart: msg`Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading.`,
-    MainOnly: msg`Chapters released from now on are wanted, except specials.`,
-    None: msg`Chapters released from now on aren't wanted.`,
-}
-
 const NOTIFY_SHORT: Record<SeriesNotificationMode, MessageDescriptor> = {
     Default: msg`Default`,
     All: msg({ message: 'All', context: 'notify about every chapter' }),
     Reading: msg({ message: 'Reading', comment: 'Notify only while the user is partway through the series' }),
     Muted: msg`Muted`,
-}
-
-export const INCOGNITO_HELP: Record<string, MessageDescriptor> = {
-    Off: msg`Reading counts in your stats and goes to your trackers.`,
-    ScrobbleOnly: msg`Reading counts in your stats but isn't sent to your trackers.`,
-    Full: msg`Kept out of your trackers, Rewind, stats and reading history.`,
 }
 
 type Page =
@@ -121,59 +95,7 @@ const PARENT: Record<Page, Page> = {
  * Picking a value returns to the group, so the new value shows next to the setting. The
  * Automation settings are segmented controls on their group's page, one tap each.
  */
-export function SeriesActionsMenu({
-                                      monitorMode,
-                                      incognito,
-                                      notificationMode,
-                                      upgradeProfileId,
-                                      upgradeProfiles,
-                                      readFileCleanup,
-                                      readFileCleanupActive,
-                                      pageConversion,
-                                      canSetPageConversion,
-                                      canEdit,
-                                      canCleanUpReadFiles,
-                                      canScanUpgrades,
-                                      scanningUpgrades,
-                                      searchingVolumes,
-                                      refreshingChapters = false,
-                                      refreshingMetadata = false,
-                                      rescanning = false,
-                                      onRefreshChapters,
-                                      onRefreshMetadata,
-                                      onEditMetadata,
-                                      onLinkMetadata,
-                                      onRescan,
-                                      onMove,
-                                      onRename,
-                                      onUpdateComicInfo,
-                                      onSetMonitor,
-                                      onSetIncognito,
-                                      onSetNotify,
-                                      onSetUpgradeProfile,
-                                      onSetReadFileCleanup,
-                                      onSetPageConversion,
-                                      onUndoConversion,
-                                      onScanUpgrades,
-                                      onSearchVolumes,
-                                      canArchive,
-                                      archived,
-                                      sourceToolsDisabledReason = null,
-                                      onArchive,
-                                      onRestore,
-                                      canRemove,
-                                      onRemove,
-                                      offlineSaved,
-                                      onSaveUnreadOffline,
-                                      onRemoveOffline,
-                                      prepareAhead,
-                                      onSetPrepareAhead,
-                                      onScanlationGroups,
-                                      onStopReread,
-                                      onSearchReleases,
-                                      onRequestChapters,
-                                      title,
-                                  }: {
+export interface SeriesActionsMenuProps {
     monitorMode: string
     incognito: string
     notificationMode: string
@@ -245,8 +167,70 @@ export function SeriesActionsMenu({
     onRequestChapters?: () => void
     /** The series, as the title of the sheet on a phone. */
     title?: string
-}) {
+    /** Opens the menu right after mount when loaded lazily from the trigger click. */
+    initialOpened?: boolean
+}
+
+export function SeriesActionsMenu({
+                                      monitorMode,
+                                      incognito,
+                                      notificationMode,
+                                      upgradeProfileId,
+                                      upgradeProfiles,
+                                      readFileCleanup,
+                                      readFileCleanupActive,
+                                      pageConversion,
+                                      canSetPageConversion,
+                                      canEdit,
+                                      canCleanUpReadFiles,
+                                      canScanUpgrades,
+                                      scanningUpgrades,
+                                      searchingVolumes,
+                                      refreshingChapters = false,
+                                      refreshingMetadata = false,
+                                      rescanning = false,
+                                      onRefreshChapters,
+                                      onRefreshMetadata,
+                                      onEditMetadata,
+                                      onLinkMetadata,
+                                      onRescan,
+                                      onMove,
+                                      onRename,
+                                      onUpdateComicInfo,
+                                      onSetMonitor,
+                                      onSetIncognito,
+                                      onSetNotify,
+                                      onSetUpgradeProfile,
+                                      onSetReadFileCleanup,
+                                      onSetPageConversion,
+                                      onUndoConversion,
+                                      onScanUpgrades,
+                                      onSearchVolumes,
+                                      canArchive,
+                                      archived,
+                                      sourceToolsDisabledReason = null,
+                                      onArchive,
+                                      onRestore,
+                                      canRemove,
+                                      onRemove,
+                                      offlineSaved,
+                                      onSaveUnreadOffline,
+                                      onRemoveOffline,
+                                      prepareAhead,
+                                      onSetPrepareAhead,
+                                      onScanlationGroups,
+                                      onStopReread,
+                                      onSearchReleases,
+                                      onRequestChapters,
+                                      title,
+                                      initialOpened = false,
+                                  }: SeriesActionsMenuProps) {
     const [opened, setOpened] = useState(false)
+    useEffect(() => {
+        if (!initialOpened) return
+        const id = window.setTimeout(() => setOpened(true), 0)
+        return () => window.clearTimeout(id)
+    }, [initialOpened])
     const [page, setPage] = useState<Page>('root')
     const dropdownRef = useRef<HTMLDivElement>(null)
     const cameFrom = useRef<Page | null>(null)

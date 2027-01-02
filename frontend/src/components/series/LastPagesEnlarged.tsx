@@ -11,7 +11,7 @@ import {
 import { Link } from 'react-router-dom'
 import { FocusTrap, Portal } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconArrowsMaximize, IconBook, IconChevronLeft, IconChevronRight, IconPhotoScan, IconX } from '../../lib/icons'
+import { IconBook, IconChevronLeft, IconChevronRight, IconPhotoScan, IconX } from '../../lib/icons'
 import { pageUrlNow, readerPageHref, type LastPagesDto } from '../../api/reader'
 import { serverChapterLabel } from '../../format'
 import { reduceMotion } from '../../lib/a11yPrefs'
@@ -22,62 +22,10 @@ import { useModalHistory } from '../../lib/useModalHistory'
 import { LastPagesWhere } from './LastPagesStrip'
 import { LastPagesStripScroll, lastPagesResumeHref } from './LastPagesWindow'
 
+export { EnlargeLastPagesChip, useLastPagesSurface } from './lastPagesSurface'
+
 /** Breathing room under the Here line in the taller enlarged strip view. */
 const ENLARGED_TAIL = 96
-
-/**
- * Shared reveal and enlarge state for a Last pages surface (series page or Home). Keeps mature
- * reveal per visit and resets both whenever the series changes.
- */
-export function useLastPagesSurface(seriesId: number, rating: string | null) {
-  const [revealedSeries, setRevealedSeries] = useState<number | null>(null)
-  const [enlargedSeries, setEnlargedSeries] = useState<number | null>(null)
-  const originRef = useRef<HTMLDivElement | null>(null)
-  const enlargeBtnRef = useRef<HTMLButtonElement>(null)
-
-  const revealed = rating === null || revealedSeries === seriesId
-  const enlarged = revealed && enlargedSeries === seriesId
-
-  const reveal = useCallback(() => setRevealedSeries(seriesId), [seriesId])
-  const openEnlarged = useCallback(() => setEnlargedSeries(seriesId), [seriesId])
-  const closeEnlarged = useCallback((refocus = true) => {
-    setEnlargedSeries(null)
-    if (refocus) requestAnimationFrame(() => enlargeBtnRef.current?.focus())
-  }, [])
-
-  return {
-    revealed,
-    enlarged,
-    originRef,
-    enlargeBtnRef,
-    reveal,
-    openEnlarged,
-    closeEnlarged,
-  }
-}
-
-/** Quiet header chip to open the enlarged Last pages view, matching Hide and Close beside it. */
-export function EnlargeLastPagesChip({
-  buttonRef,
-  onClick,
-}: {
-  buttonRef?: RefObject<HTMLButtonElement | null>
-  onClick: () => void
-}) {
-  const { t } = useLingui()
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className="m-chip quiet"
-      aria-label={t`Enlarge last pages`}
-      onClick={onClick}
-    >
-      <IconArrowsMaximize size={13} aria-hidden />
-      <Trans>Enlarge</Trans>
-    </button>
-  )
-}
 
 interface ElementKeyframe {
   transform: string

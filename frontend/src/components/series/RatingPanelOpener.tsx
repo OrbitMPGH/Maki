@@ -1,15 +1,19 @@
-import { useState, type ReactNode } from 'react'
+import { Suspense, useState, type ReactNode } from 'react'
 import { Popover } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { usePhoneWidth } from '../../lib/phoneWidth'
-import { RatingPanel } from './RatingPanel'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary } from '../LazyOverlay'
+import type { RatingPanelProps } from './RatingPanel'
 import { ModalHeading } from '../ui/ModalShell'
 import { Drawer } from '../ui/Drawer'
 
 /** Fixed, so the panel never resizes (and moves) as its content changes. */
 const PANEL_WIDTH = 384
 
-type PanelProps = Parameters<typeof RatingPanel>[0]
+const LazyRatingPanel = retryableLazy(() =>
+  import('./RatingPanel').then((m) => ({ default: m.RatingPanel })),
+)
 
 /**
  * The rating panel under its trigger, as a popover on a wide screen and a bottom sheet on a phone.
@@ -21,15 +25,29 @@ export function RatingPanelOpener({
   zIndex,
 }: {
   target: (toggle: () => void, opened: boolean) => ReactNode
-  panel: PanelProps
+  panel: RatingPanelProps
   /** Above the default, for a trigger inside the reader, which sits over Mantine's own layers. */
   zIndex?: number
 }) {
   const { t } = useLingui()
   const phone = usePhoneWidth()
   const [opened, setOpened] = useState(false)
-  const toggle = () => setOpened((o) => !o)
-  const body = <RatingPanel {...panel} />
+  const toggle = () => {
+    LazyRatingPanel.preload()
+    setOpened((o) => !o)
+  }
+  const body = opened && (
+    <LazyBoundary
+      onError={() => {
+        LazyRatingPanel.reset()
+        setOpened(false)
+      }}
+    >
+      <Suspense fallback={null}>
+        <LazyRatingPanel {...panel} />
+      </Suspense>
+    </LazyBoundary>
+  )
 
   return phone ? (
     <>
