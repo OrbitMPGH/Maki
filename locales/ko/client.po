@@ -2262,8 +2262,9 @@ msgid "{convertedFiles, plural, one {# file converted so far, {saved} saved.} ot
 msgstr "{convertedFiles, plural, other {지금까지 파일 #개 변환됨, {saved} 절약.}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
-msgstr ""
+msgstr "{count, plural, =1 {이 챕터는 다운로드되지 않은 것으로 표시됩니다. 되돌릴 수 없습니다.} other {이 챕터들은 다운로드되지 않은 것으로 표시됩니다. 되돌릴 수 없습니다.}}"
 
 #: src/components/needsYou/describe.ts
 #, fuzzy
@@ -2485,8 +2486,9 @@ msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, other {페이지 #개}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
-msgstr ""
+msgstr "{count, plural, other {없어진 파일의 기록 #개}}"
 
 #: src/components/needsYou/useNeedsYouActions.tsx
 #, fuzzy
@@ -2661,12 +2663,14 @@ msgid "{count, plural, one {Better copies for # series} other {Better copies for
 msgstr "{count, plural, other {시리즈 #개의 더 나은 사본}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, one {Clear # record?} other {Clear # records?}}"
-msgstr ""
+msgstr "{count, plural, other {기록 #개를 지울까요?}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, one {Clear # record} other {Clear # records}}"
-msgstr ""
+msgstr "{count, plural, other {기록 #개 지우기}}"
 
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
@@ -3120,8 +3124,9 @@ msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}
 msgstr "{deletableCount, plural, other {보관 파일 #개 삭제}}"
 
 #: src/pages/health/useFilesTab.ts
+#, fuzzy
 msgid "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
-msgstr ""
+msgstr "{deleted, plural, other {기록 #개 지움}}"
 
 #: src/pages/health/useFilesTab.ts
 #, fuzzy
@@ -3449,7 +3454,7 @@ msgstr "{files, plural, other {파일 #개}}, 시리즈 없는 {folders, plural,
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
 msgid "{files, plural, one {Clear # record} other {Clear # records}}"
-msgstr "{files, plural, other {기록 #개 비우기}}"
+msgstr "{files, plural, other {기록 #개 지우기}}"
 
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
@@ -3497,8 +3502,9 @@ msgid "{finishedCount} read"
 msgstr "{finishedCount}개 읽음"
 
 #: src/components/series/ChapterTableRows.tsx
+#, fuzzy
 msgid "{finishedCount} read or watched"
-msgstr ""
+msgstr "{finishedCount}개 읽거나 시청함"
 
 #: src/pages/rewind/scenes/genre.tsx
 #, fuzzy
@@ -15432,8 +15438,9 @@ msgid "Couldn't load the files of this series"
 msgstr "이 시리즈의 파일을 불러오지 못했습니다"
 
 #: src/pages/health/HistoryTab.tsx
+#, fuzzy
 msgid "Couldn't load the history"
-msgstr ""
+msgstr "기록을 불러오지 못했습니다"
 
 #: src/components/import/IgnoredFoldersModal.tsx
 #, fuzzy
@@ -15521,8 +15528,9 @@ msgid "Couldn't load the release outlook"
 msgstr "릴리스 전망을 불러오지 못했습니다"
 
 #: src/pages/health/RepairsTab.tsx
+#, fuzzy
 msgid "Couldn't load the repairs"
-msgstr ""
+msgstr "복구 항목을 불러오지 못했습니다"
 
 #: src/components/settings/RootFolderRows.tsx
 #, fuzzy

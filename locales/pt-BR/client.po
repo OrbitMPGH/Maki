@@ -2262,8 +2262,9 @@ msgid "{convertedFiles, plural, one {# file converted so far, {saved} saved.} ot
 msgstr "{convertedFiles, plural, one {# arquivo convertido até agora, {saved} economizados.} many {# arquivos convertidos até agora, {saved} economizados.} other {# arquivos convertidos até agora, {saved} economizados.}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, =1 {Its chapters show as not downloaded. This can't be undone.} other {Their chapters show as not downloaded. This can't be undone.}}"
-msgstr ""
+msgstr "{count, plural, =1 {Os capítulos dele aparecem como não baixados. Isso não pode ser desfeito.} one {Os capítulos dele aparecem como não baixados. Isso não pode ser desfeito.} many {Os capítulos deles aparecem como não baixados. Isso não pode ser desfeito.} other {Os capítulos deles aparecem como não baixados. Isso não pode ser desfeito.}}"
 
 #: src/components/needsYou/describe.ts
 #, fuzzy
@@ -2485,8 +2486,9 @@ msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, one {# página} many {# páginas} other {# páginas}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, one {# record of a file that is gone} other {# records of files that are gone}}"
-msgstr ""
+msgstr "{count, plural, one {# registro de um arquivo que não existe mais} many {# registros de arquivos que não existem mais} other {# registros de arquivos que não existem mais}}"
 
 #: src/components/needsYou/useNeedsYouActions.tsx
 #, fuzzy
@@ -2661,12 +2663,14 @@ msgid "{count, plural, one {Better copies for # series} other {Better copies for
 msgstr "{count, plural, one {Cópias melhores para # série} many {Cópias melhores para # séries} other {Cópias melhores para # séries}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, one {Clear # record?} other {Clear # records?}}"
-msgstr ""
+msgstr "{count, plural, one {Limpar # registro?} many {Limpar # registros?} other {Limpar # registros?}}"
 
 #: src/pages/health/BulkDeleteModal.tsx
+#, fuzzy
 msgid "{count, plural, one {Clear # record} other {Clear # records}}"
-msgstr ""
+msgstr "{count, plural, one {Limpar # registro} many {Limpar # registros} other {Limpar # registros}}"
 
 #: src/pages/health/SeriesRows.tsx
 #, fuzzy
@@ -3120,8 +3124,9 @@ msgid "{deletableCount, plural, one {Delete # archive} other {Delete # archives}
 msgstr "{deletableCount, plural, one {Excluir # arquivo} many {Excluir # arquivos} other {Excluir # arquivos}}"
 
 #: src/pages/health/useFilesTab.ts
+#, fuzzy
 msgid "{deleted, plural, one {Cleared # record} other {Cleared # records}}"
-msgstr ""
+msgstr "{deleted, plural, one {# registro limpo} many {# registros limpos} other {# registros limpos}}"
 
 #: src/pages/health/useFilesTab.ts
 #, fuzzy
@@ -3497,8 +3502,9 @@ msgid "{finishedCount} read"
 msgstr "{finishedCount} lidos"
 
 #: src/components/series/ChapterTableRows.tsx
+#, fuzzy
 msgid "{finishedCount} read or watched"
-msgstr ""
+msgstr "{finishedCount} lidos ou assistidos"
 
 #: src/pages/rewind/scenes/genre.tsx
 #, fuzzy
@@ -15432,8 +15438,9 @@ msgid "Couldn't load the files of this series"
 msgstr "Não foi possível carregar os arquivos desta série"
 
 #: src/pages/health/HistoryTab.tsx
+#, fuzzy
 msgid "Couldn't load the history"
-msgstr ""
+msgstr "Não foi possível carregar o histórico"
 
 #: src/components/import/IgnoredFoldersModal.tsx
 #, fuzzy
@@ -15521,8 +15528,9 @@ msgid "Couldn't load the release outlook"
 msgstr "Não foi possível carregar a previsão de lançamentos"
 
 #: src/pages/health/RepairsTab.tsx
+#, fuzzy
 msgid "Couldn't load the repairs"
-msgstr ""
+msgstr "Não foi possível carregar os reparos"
 
 #: src/components/settings/RootFolderRows.tsx
 #, fuzzy
