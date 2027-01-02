@@ -5,7 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { IconPlayerPlay, IconUser } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
 import { notifications } from '../lib/toast'
-import { useRewind, useSaveRewindCard } from '../api/rewind'
+import { useRewind, useSaveRewindCard, yearToPlay } from '../api/rewind'
 import { useStatsInsights } from '../api/stats'
 import { useUsers } from '../api/auth'
 import { useAuth } from '../auth/AuthProvider'
@@ -166,11 +166,11 @@ export default function StatsPage() {
   )
 
   // Rewind plays a calendar year, never the page's range: "the last 90 days" is not a retrospective.
-  // It follows the year drill-down when that is what is on screen, and the current year otherwise.
+  // It follows the year drill-down when that is what is on screen.
   const [rewindWanted, setRewindWanted] = useState(false)
   const [rewindReady, setRewindReady] = useState(false)
   const playRef = useRef<HTMLButtonElement>(null)
-  const rewindYear = preset === 'year' ? year : currentYear
+  const rewindYear = preset === 'year' ? year : yearToPlay(years)
   const {
     data: rewind,
     isLoadingError: rewindFailed,

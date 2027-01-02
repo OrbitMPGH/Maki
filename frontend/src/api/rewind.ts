@@ -122,6 +122,12 @@ export function rewindSeason(today = new Date()): boolean {
   return today.getMonth() === 11 ? day >= 20 : today.getMonth() === 0 && day <= 15
 }
 
+/** The year Play Rewind means: the one that just ended while Home still offers it, unless nothing was read in it. */
+export function yearToPlay(years: readonly number[] | undefined, today = new Date()): number {
+  const year = today.getFullYear()
+  return rewindSeason(today) && today.getMonth() === 0 && years?.includes(year - 1) !== false ? year - 1 : year
+}
+
 export function useRewindCard(enabled = true) {
   return useApiQuery<RewindCardDto>(
     REWIND_CARD_KEY,
