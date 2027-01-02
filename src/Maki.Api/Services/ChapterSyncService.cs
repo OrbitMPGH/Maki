@@ -156,6 +156,20 @@ public partial class ChapterSyncService(
         using var prefetchCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var stopPrefetch = new CancelOnDispose(prefetchCts);
         var prefetched = PrefetchListings(liveMappings, depth, prefetchCts.Token);
+        // Before the first source is matched, since another one may list the seasons too and take the row.
+        foreach (var mapping in liveMappings.Where(m => prefetched.ContainsKey(m.Id)))
+        {
+            try
+            {
+                var early = await prefetched[mapping.Id].Listing;
+                await PlaceFilesBySeasonAsync(existing, [.. early.Chapters.Select(ChapterIdentity.Labelled)], mapping, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogDebug(ex, "{Source} could not be listed ahead", mapping.SourceName);
+            }
+        }
+
         foreach (var mapping in liveMappings)
         {
             var source = sourceRegistry.Find(mapping.SourceName);
@@ -242,6 +256,7 @@ public partial class ChapterSyncService(
                 }
 
                 sourceChapters = [.. folded.Chapters];
+                await PlaceFilesBySeasonAsync(existing, sourceChapters, mapping, ct);
                 var claims = EditedClaims(existing, sourceChapters, mapping.Id);
 
                 // A free window shows only the newest few of a long series, so its jump is not a made-up number.
@@ -1195,6 +1210,69 @@ public partial class ChapterSyncService(
         }
 
         return chapter;
+    }
+
+    /// <summary>
+    /// Gives a chapter stored without a volume the season its file was downloaded from, now that the source's
+    /// seasons are told apart. By number alone it would become season 1's, with another season's pages in it.
+    /// The file names its upload. One downloaded before files did is the newest season out at the time, if the
+    /// link shows that this source's newest was the one taken. Reads and notes stay with the file.
+    /// </summary>
+    private async Task PlaceFilesBySeasonAsync(
+        List<Chapter> existing, IReadOnlyList<SourceChapter> listed, SourceMapping mapping, CancellationToken ct)
+    {
+        var seasons = listed
+            .Where(c => c.Number is not null && c.Volume is not null)
+            .GroupBy(c => (c.Number!.Value, SourceLanguages.Canonical(c.Language)))
+            .Where(g => g.Select(c => c.Volume).Distinct().Count() > 1)
+            .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Volume).ToList());
+        if (seasons.Count == 0)
+        {
+            return;
+        }
+
+        var rows = existing
+            .Where(c => c is { Number: not null, Volume: null, EditedAt: null, ChapterFileId: not null })
+            .Select(c => (Chapter: c, Uploads: seasons.GetValueOrDefault((c.Number!.Value, SourceLanguages.Canonical(c.Language)))))
+            .Where(x => x.Uploads is not null)
+            .ToList();
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var fileIds = rows.Select(x => x.Chapter.ChapterFileId!.Value).ToList();
+        var files = await db.ChapterFiles.AsNoTracking()
+            .Where(f => fileIds.Contains(f.Id) && f.SourceName != null)
+            .Select(f => new { f.Id, f.SourceName, f.SourceChapterId, f.DateAdded })
+            .ToDictionaryAsync(f => f.Id, ct);
+        foreach (var (chapter, uploads) in rows)
+        {
+            if (!files.TryGetValue(chapter.ChapterFileId!.Value, out var file) ||
+                !string.Equals(file.SourceName, mapping.SourceName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            SourceChapter? from;
+            if (!string.IsNullOrEmpty(file.SourceChapterId))
+            {
+                from = uploads!.FirstOrDefault(u => u.SourceChapterId == file.SourceChapterId);
+            }
+            else
+            {
+                var linked = chapter.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mapping.Id)?.SourceChapterId;
+                from = uploads!.Any(u => u.ReleaseDate is null) || uploads![^1].SourceChapterId != linked
+                    ? null
+                    : uploads.LastOrDefault(u => u.ReleaseDate <= file.DateAdded);
+            }
+
+            if (from is not null && !existing.Any(c => !ReferenceEquals(c, chapter) && c.Number == chapter.Number &&
+                                                       c.Volume == from.Volume && SourceLanguages.Same(c.Language, chapter.Language)))
+            {
+                chapter.Volume = from.Volume;
+            }
+        }
     }
 
     /// <summary>
