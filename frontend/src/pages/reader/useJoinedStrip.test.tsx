@@ -73,6 +73,7 @@ let recaps: Record<number, unknown>
 let gone: Record<number, unknown>
 /** While set, a position written for this chapter waits. */
 let stuck: { chapter: number; until: Promise<void> } | null
+let credits: Promise<unknown> | null
 let path: string
 let root: Root
 let host: HTMLDivElement
@@ -86,6 +87,7 @@ beforeEach(() => {
   recaps = {}
   gone = {}
   stuck = null
+  credits = null
   seen.bank = 0
   seen.broken.clear()
   seen.short.clear()
@@ -103,6 +105,7 @@ beforeEach(() => {
     }
     if (rest === '/recap') return json(recaps[Number(id)] ?? { page: null, offset: null })
     if (rest === '/bookmarks') return json([])
+    if (rest === '/credits' && credits) return json(await credits)
     if (!rest && gone[Number(id)]) return json(gone[Number(id)], 404)
     if (!rest && manifests[Number(id)]) return json(manifests[Number(id)])
     return json({}, 404)
@@ -233,6 +236,46 @@ describe('a chapter whose end never showed', () => {
     await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
     await rest(100)
     expect(completing(5)).toEqual([])
+  })
+})
+
+describe('the last page of a chapter', () => {
+  it('is another one once credit pages are found, and has to be shown itself', async () => {
+    let found!: (answer: unknown) => void
+    credits = new Promise((resolve) => (found = resolve))
+    manifests[5] = chapter(5, { resumePage: 2 }, { autoNextChapter: false, hideCredits: true })
+    await openReader(5, `Page 3 of ${PAGES}`)
+    await until(() => expect(image(5, PAGES - 1).dataset.loaded).toBe('true'))
+    await until(() => expect(image(5, PAGES - 2).dataset.loaded).toBe('true'))
+    delete image(5, PAGES - 2).dataset.loaded
+    await middleOn(5, 3)
+    await act(async () => found({ headPages: 0, headOffset: 0, tailPages: 1, tailOffset: 0, pageVersion: manifests[5].pageVersion }))
+    await until(() => expect(badge()).toBe(`Page 4 of ${PAGES - 1}`))
+    await press('End')
+    await rest(200)
+    await press('End')
+    await rest(400)
+    expect(completing(5)).toEqual([])
+    await act(async () => void image(5, PAGES - 2).dispatchEvent(new Event('load')))
+    await until(() => expect(completing(5)).not.toEqual([]))
+  })
+
+  it('stays read when the layout changes to Continuous behind the warning about a missing chapter', async () => {
+    manifests[5] = chapter(
+      5,
+      { pageCount: 1, pageSizes: [[80, 200]], nextChapterId: 7, nextChapterLabel: 'Ch.7', nextChapterNumber: 7 },
+      { mode: 'single' },
+    )
+    const click = (button: Element | null | undefined) => act(async () => void button!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await openReader(5, 'Page 1 of 1')
+    await rest(900)
+    await click(host.querySelector('button[aria-label^="Next chapter"]'))
+    await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
+    await press('3')
+    await rest(900)
+    await click([...host.querySelectorAll('.reader-end button')].find((button) => button.textContent?.includes('Ch. 7')))
+    await until(() => expect(path).toBe('/read/7'))
+    await until(() => expect(completing(5, 1)).not.toEqual([]))
   })
 })
 
