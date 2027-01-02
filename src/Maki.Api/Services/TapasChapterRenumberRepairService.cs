@@ -1,4 +1,7 @@
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Inbox;
+using Maki.Core.Notifications;
 using Maki.Data;
 using Maki.Sources.Common;
 using Maki.Sources.Tapas;
@@ -17,7 +20,11 @@ namespace Maki.Api.Services;
 /// reading the source now lists. An extra becomes a one-shot under its title. Files, reads and wanted flags
 /// stay with their rows. A series is left alone when another source lists its chapters too, when a file on it did
 /// not come from Tapas, when the user edited or folded chapters of it, and when a new number is already
-/// taken by a chapter Tapas does not list.
+/// taken by a chapter Tapas does not list. The admins are told in the inbox.
+/// </para>
+/// <para>
+/// The files keep the old numbers in their names and ComicInfo, which is what Kavita reads, so with Kavita set
+/// up such a series exchanges no reading progress with it until they are rewritten (<see cref="KavitaNumberHold"/>).
 /// </para>
 /// <para>
 /// Marker-gated in AppConfig like <see cref="BaoziChapterRenumberRepairService"/>, and runs at startup
@@ -26,12 +33,13 @@ namespace Maki.Api.Services;
 /// </summary>
 public class TapasChapterRenumberRepairService(
     MakiDbContext db,
-    ILogger<TapasChapterRenumberRepairService> logger)
+    ILogger<TapasChapterRenumberRepairService> logger,
+    InboxService? inbox = null)
 {
     public const string MarkerKey = "library.tapasChapterRenumberRepairDone";
 
     /// <summary><see cref="TapasSource.Name"/>.</summary>
-    private const string TapasSourceName = "tapas";
+    internal const string TapasSourceName = "tapas";
 
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
@@ -57,8 +65,13 @@ public class TapasChapterRenumberRepairService(
             .ToListAsync(ct);
 
         var renumbered = 0;
-        var skipped = 0;
+        var skippedSeriesIds = new List<int>();
+        var heldSeriesIds = new List<int>();
+        var oldNamesSeriesIds = new List<int>();
         var renumberedSeriesIds = new List<int>();
+
+        var kavita = await db.AppConfig.CountAsync(
+            c => (c.Key == SettingKeys.KavitaUrl || c.Key == SettingKeys.KavitaApiKey) && c.Value != null && c.Value.Trim() != "", ct) == 2;
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var group in mappings.GroupBy(m => m.SeriesId))
@@ -98,12 +111,14 @@ public class TapasChapterRenumberRepairService(
                 : await ReasonToSkipAsync(mapping.SeriesId, chapters, listed, numbers, ct);
             if (reason is not null)
             {
-                skipped++;
+                skippedSeriesIds.Add(mapping.SeriesId);
                 logger.LogWarning(
                     "Tapas chapter renumber repair skipped series {SeriesId}: {Reason}. Its chapters move to their new numbers with the next refresh, so check that its files still match",
                     mapping.SeriesId, reason);
                 continue;
             }
+
+            var before = chapters.ToDictionary(c => c.Id, c => c.Number);
 
             // As the source lists them, "Notice" and "Notice (2)": two one-shots of one title count as the same chapter.
             var titles = EpisodeTitles.DistinctUnnumbered(
@@ -128,7 +143,7 @@ public class TapasChapterRenumberRepairService(
             // A chapter Tapas took down keeps its place in the old list as its number. Above the new ones, a later
             // episode would be taken for it.
             foreach (var gone in chapters.Where(c => !labels.ContainsKey(c.Id) && c.Number > numbers.Max() &&
-                                                     c.ChapterFile?.SourceName == TapasSourceName))
+                                                     (c.ChapterFile is null || c.ChapterFile.SourceName == TapasSourceName)))
             {
                 gone.Number = null;
                 gone.IsOneShot = true;
@@ -136,7 +151,26 @@ public class TapasChapterRenumberRepairService(
                 renumbered++;
             }
 
+            var highest = await MoveMarksAsync(mapping.SeriesId, before, chapters, ct);
             renumberedSeriesIds.Add(mapping.SeriesId);
+            if (!chapters.Any(c => c.ChapterFile is not null && c.Number != before[c.Id]))
+            {
+                continue;
+            }
+
+            if (!kavita)
+            {
+                oldNamesSeriesIds.Add(mapping.SeriesId);
+            }
+            else
+            {
+                heldSeriesIds.Add(mapping.SeriesId);
+                db.AppConfig.Add(KavitaNumberHold.For(mapping.SeriesId));
+                if (highest is { } old)
+                {
+                    db.AppConfig.Add(KavitaNumberHold.OldReads(mapping.SeriesId, old));
+                }
+            }
         }
 
         db.AppConfig.Add(new AppConfigEntry { Key = MarkerKey, Value = DateTime.UtcNow.ToString("O") });
@@ -146,11 +180,91 @@ public class TapasChapterRenumberRepairService(
         if (renumberedSeriesIds.Count > 0)
         {
             logger.LogInformation(
-                "Tapas chapter renumber repair: files and ComicInfo still carry the old numbers in series {SeriesIds}; run Rename on them",
+                "Tapas chapter renumber repair: files and ComicInfo still carry the old numbers in series {SeriesIds}; run Rename files, then Update ComicInfo on them",
                 string.Join(", ", renumberedSeriesIds));
         }
 
-        return (renumbered, renumberedSeriesIds.Count, skipped);
+        if (inbox is not null)
+        {
+            foreach (var id in skippedSeriesIds)
+            {
+                await TellAsync("inbox.tapas.notRenumbered", id);
+            }
+
+            foreach (var id in heldSeriesIds)
+            {
+                await TellAsync("inbox.tapas.kavitaPaused", id);
+            }
+
+            foreach (var id in oldNamesSeriesIds)
+            {
+                await TellAsync("inbox.tapas.renumbered", id);
+            }
+        }
+
+        return (renumbered, renumberedSeriesIds.Count, skippedSeriesIds.Count);
+
+        Task TellAsync(string key, int seriesId) => inbox.RaiseAsync(
+            InboxEventType.HealthIssue,
+            new InboxMessage(key, Level: NotificationLevel.Warning, SeriesId: seriesId, Url: $"/series/{seriesId}"),
+            InboxAudience.Admins, ct);
+    }
+
+    /// <summary>
+    /// Moves each reader's highest chapter read to the new number of the chapter it stood on. A mark above every
+    /// chapter they finished came from somewhere else and stays.
+    /// <para>
+    /// Kavita keeps its read marks by number and a tracker its count, so both go on calling a new chapter read
+    /// when the one that had its number was. Marked unread here, neither import touches it, until the reader is
+    /// past the old numbers in Kavita (<see cref="ExternalReadSyncService"/>).
+    /// </para>
+    /// </summary>
+    /// <returns>The highest old number anyone had finished.</returns>
+    private async Task<decimal?> MoveMarksAsync(
+        int seriesId, Dictionary<int, decimal?> before, List<Chapter> chapters, CancellationToken ct)
+    {
+        var after = chapters.ToDictionary(c => c.Id, c => c.Number);
+        var rows = (await db.ChapterProgress.IgnoreQueryFilters()
+                .Where(p => p.SeriesId == seriesId && p.Completed)
+                .Select(p => new { p.UserId, p.ChapterId, p.UpdatedAt })
+                .ToListAsync(ct))
+            .Where(p => before.ContainsKey(p.ChapterId))
+            .ToList();
+        var lastRead = rows.GroupBy(p => p.UserId).ToDictionary(g => g.Key, g => g.Max(p => p.UpdatedAt));
+        var finished = rows.ToLookup(p => p.UserId, p => p.ChapterId);
+        var moved = new HashSet<int>();
+        foreach (var state in await db.ReadingStates.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId).ToListAsync(ct))
+        {
+            var old = (double)(finished[state.UserId].Max(id => before[id]) ?? 0);
+            var now = (double)(finished[state.UserId].Max(id => after[id]) ?? 0);
+            if (state.MaxChapter == old || (state.MaxChapter < old && state.MaxChapter > now))
+            {
+                moved.Add(state.UserId);
+                state.MaxChapter = now;
+                state.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        var touched = (await db.ChapterProgress.IgnoreQueryFilters()
+                .Where(p => p.SeriesId == seriesId).Select(p => new { p.UserId, p.ChapterId }).ToListAsync(ct))
+            .Select(p => (p.UserId, p.ChapterId)).ToHashSet();
+        foreach (var reader in finished.Where(r => moved.Contains(r.Key)))
+        {
+            // Up to the highest: a tracker's count also covers an extra they skipped, whose number another chapter has now.
+            var highest = reader.Max(id => before[id]);
+            var now = DateTime.UtcNow;
+            db.ChapterProgress.AddRange(chapters
+                .Where(c => c.Number is not null && c.Number != before[c.Id] && c.Number <= highest &&
+                            !touched.Contains((reader.Key, c.Id)))
+                .Select(c => new ChapterProgress
+                {
+                    UserId = reader.Key, SeriesId = seriesId, ChapterId = c.Id, UnreadAt = now, StartedAt = now,
+                    // Not now: Home and the OPDS and Komga lists would take the series for one just read.
+                    UpdatedAt = lastRead[reader.Key]
+                }));
+        }
+
+        return finished.SelectMany(r => r).Max(id => before[id]);
     }
 
     private async Task<string?> ReasonToSkipAsync(

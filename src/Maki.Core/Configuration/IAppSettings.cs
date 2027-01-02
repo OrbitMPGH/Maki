@@ -354,6 +354,15 @@ public static class SettingKeys
     /// </summary>
     public const string UiRewind = "ui.rewind";
 
+    /// <summary>The years and months whose Rewind a reader played, as "2026,2026-11", so the shelf in Stats stops calling them new.</summary>
+    public const string UiRewindPlayed = "ui.rewindplayed";
+
+    /// <summary>
+    /// The last month and year the inbox was told about, as JSON. Its own row, because the job writes it while
+    /// the reader may be saving <see cref="UiRewindPlayed"/>. See <c>RewindReadyJob</c>.
+    /// </summary>
+    public const string UiRewindTold = "ui.rewindtold";
+
     /// <summary>
     /// Which supplementary rails the series page shows, as a <see cref="SeriesSectionsSpec"/> JSON
     /// blob. Unset = both on.
@@ -363,6 +372,12 @@ public static class SettingKeys
     /// </para>
     /// </summary>
     public const string UiSeriesSections = "ui.seriessections";
+
+    /// <summary>
+    /// How this person likes the chapter list drawn, as a <see cref="ChapterViewSpec"/> JSON blob.
+    /// Unset = a plain list with every volume open and every chapter in it.
+    /// </summary>
+    public const string UiChapterView = "ui.chapterview";
 
     /// <summary>
     /// Which language the UI prefers series titles in: an ordered comma-separated list of codes
@@ -789,6 +804,13 @@ public static class SettingKeys
 
     /// <summary>`generatedAt` of the installed prebuilt index; how freshness is judged.</summary>
     public const string RecommendationsPrebuiltGeneratedAt = "recommendations.prebuiltgeneratedat";
+
+    /// <summary>
+    /// Companion key for an artifact installer's <c>*GeneratedAt</c> setting: records when the
+    /// manifest was last checked, the manifest URL checked, and its ETag so restarts within the
+    /// freshness window skip redundant outbound manifest requests.
+    /// </summary>
+    public static string ArtifactManifestCheckKey(string generatedAtKey) => $"{generatedAtKey}.check";
 
     /// <summary>
     /// Which embedding model to use: "base" (the only selectable tier) or "off". "large" was

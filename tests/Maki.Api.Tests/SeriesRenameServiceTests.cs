@@ -1,8 +1,10 @@
-﻿using Maki.Api.Services;
+﻿using Maki.Api.Configuration;
+using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Naming;
+using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -32,7 +34,7 @@ public class SeriesRenameServiceTests : IDisposable
         }
     }
 
-    private SeriesRenameService Service()
+    private SeriesRenameService Service(MakiDbContext? db = null, AppPaths? paths = null)
     {
         var scans = new KavitaScanService(
             new KavitaClient(new StubHttpClientFactory("{}")),
@@ -41,11 +43,12 @@ public class SeriesRenameServiceTests : IDisposable
             NullLogger<KavitaScanService>.Instance);
 
         return new SeriesRenameService(
-            _db.NewContext(),
+            db ?? _db.NewContext(),
             new NamingService(_settings),
             scans,
             new TestLocalizer(),
-            NullLogger<SeriesRenameService>.Instance);
+            NullLogger<SeriesRenameService>.Instance,
+            paths: paths);
     }
 
     /// <summary>Seeds a series with one chapter per number, and a real file on disk for each.</summary>
@@ -905,5 +908,59 @@ public class SeriesRenameServiceTests : IDisposable
         var row = check.ChapterFiles.Single(f => f.Id == looseId);
         Assert.Equal(Path.Combine("Berserk (1989)", "Berserk - Extra 1.cbz"), row.RelativePath);
         Assert.False(row.NamedByMaki);
+    }
+
+    [Theory]
+    [InlineData("Berserk")]
+    [InlineData("Old Berserk")]
+    public async Task A_rename_that_is_not_saved_puts_the_folder_and_the_files_back(string folder)
+    {
+        var seriesId = SeedSeries("Berserk", folder, 1989, (1, null, "en"), (2, null, "en"));
+        using (var db = _db.NewContext())
+        {
+            // The two hold each other's names, so one has to step aside first.
+            var files = db.ChapterFiles.OrderBy(f => f.Id).ToList();
+            (files[0].RelativePath, files[1].RelativePath) = (files[1].RelativePath, files[0].RelativePath);
+            db.SaveChanges();
+            File.WriteAllText(Path.Combine(_root, files[0].RelativePath), "one");
+        }
+
+        _settings.Set(SettingKeys.LibrarySeriesFolderFormat, "{Series Title}");
+        var paths = new AppPaths(_root + "-config");
+        using var cut = new CutOff(paths, db => db.ChangeTracker.Entries<ChapterFile>().Any(e => e.State == EntityState.Modified), _root);
+        try
+        {
+            await cut.AssertUndoneAsync(_db, db => Service(db, paths).RenameAsync(seriesId, CancellationToken.None));
+
+            var result = await Service(paths: paths).RenameAsync(seriesId, CancellationToken.None);
+
+            Assert.True(result.Applied);
+            Assert.Empty(result.Warnings);
+            Assert.Empty(cut.Notes);
+            Assert.True(Directory.Exists(Path.Combine(_root, "Berserk")));
+        }
+        finally
+        {
+            Directory.Delete(paths.ConfigDir, recursive: true);
+        }
+    }
+
+    /// <summary>A name near the limit could be saved, and then neither renamed nor replaced.</summary>
+    [Fact]
+    public void Temporary_names_stay_within_what_a_folder_takes()
+    {
+        var longName = Path.Combine(_root, new string('x', 249) + ".cbz");
+        foreach (var temporary in new[]
+                 {
+                     SeriesRenameService.StagedName(longName), SeriesRenameService.HalfwayName(longName), UpgradeTrash.StagedName(longName),
+                 })
+        {
+            Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(Path.GetFileName(temporary)), 1, 255);
+            Assert.Equal(_root, Path.GetDirectoryName(temporary));
+        }
+
+        Assert.StartsWith(".", Path.GetFileName(UpgradeTrash.StagedName(longName)));
+        Assert.EndsWith(".maki-replace", UpgradeTrash.StagedName(longName));
+        Assert.Equal(Path.Combine(_root, ".1.cbz.maki-replace"), UpgradeTrash.StagedName(Path.Combine(_root, "1.cbz")));
     }
 }

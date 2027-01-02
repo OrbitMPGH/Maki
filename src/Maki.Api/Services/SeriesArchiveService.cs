@@ -138,7 +138,7 @@ public class SeriesArchiveService(
             EvictCaches(files);
         }
 
-        await NotifyArchivedAsync(series, removeFiles, permanent);
+        await NotifyArchivedAsync(series, result, removeFiles, permanent);
         return result;
     }
 
@@ -173,6 +173,9 @@ public class SeriesArchiveService(
         series.ArchivedByUserId = userId;
         await db.SaveChangesAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateScopeDependent();
         return cancelled;
     }
 
@@ -283,6 +286,9 @@ public class SeriesArchiveService(
         var result = new SeriesArchiveResult(SeriesArchiveStatus.Ok);
         ClearArchive(series);
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateScopeDependent();
 
         if (redownloadRemoved)
         {
@@ -391,7 +397,13 @@ public class SeriesArchiveService(
             .Where(s => s.SeriesId == series.Id)
             .Select(s => s.ArchiveHintDismissedAt)
             .FirstOrDefaultAsync(ct);
-        if (dismissed != null)
+        return dismissed is null && await FinishedByAllAsync(db, series, ct);
+    }
+
+    /// <summary><see cref="FinishedHintAsync"/> whether or not the caller dismissed the hint.</summary>
+    public static async Task<bool> FinishedByAllAsync(MakiDbContext db, Series series, CancellationToken ct)
+    {
+        if (series.Status != SeriesStatus.Completed || series.ArchivedAt != null)
         {
             return false;
         }
@@ -437,7 +449,9 @@ public class SeriesArchiveService(
 
         if (permanent)
         {
-            return null;
+            return RootAvailability.IsStalled(series.RootFolder.Path) || !LibraryPaths.RootListable(series.RootFolder.Path)
+                ? SeriesArchiveResult.BinRefused(RecycleBinService.RootUnavailableKey)
+                : null;
         }
 
         var targets = files
@@ -527,7 +541,7 @@ public class SeriesArchiveService(
         ReaderPageCache.Evict(paths, files.Select(f => f.Id));
     }
 
-    private async Task NotifyArchivedAsync(Series series, bool removeFiles, bool permanent)
+    private async Task NotifyArchivedAsync(Series series, SeriesArchiveResult result, bool removeFiles, bool permanent)
     {
         try
         {
@@ -538,7 +552,9 @@ public class SeriesArchiveService(
                 Body: catalog.GetFor(locale, "notify.series.archived.body", new
                 {
                     series = series.Title,
-                    files = !removeFiles ? "kept" : permanent ? "deleted" : "binned",
+                    files = !removeFiles || (result.FilesFailed > 0 && result.FilesDeleted == 0) ? "kept"
+                        : result.FilesFailed > 0 ? "partly"
+                        : permanent ? "deleted" : "binned",
                 }),
                 SeriesTitle: series.Title,
                 SeriesId: series.Id,

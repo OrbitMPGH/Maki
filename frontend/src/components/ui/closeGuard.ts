@@ -24,10 +24,14 @@ const textOf = (el: HTMLElement) =>
 /** Per window, what each field held when it was first focused. */
 const held = new WeakMap<HTMLElement, Map<HTMLElement, string>>()
 
+/** Marks an element that tracks its own, so the window around it asks for that text too. */
+const TRACKS = 'data-tracks-typing'
+
 /** Remembers what each text field held when it was first focused. Attach once to the content. */
 export function trackTyping(content: HTMLElement): () => void {
   const fields = new Map<HTMLElement, string>()
   held.set(content, fields)
+  content.setAttribute(TRACKS, '')
   const onFocus = (event: FocusEvent) => {
     const el = event.target
     if (el instanceof HTMLElement && !fields.has(el) && counts(el)) fields.set(el, textOf(el))
@@ -35,7 +39,9 @@ export function trackTyping(content: HTMLElement): () => void {
   content.addEventListener('focusin', onFocus)
   return () => {
     content.removeEventListener('focusin', onFocus)
-    if (held.get(content) === fields) held.delete(content)
+    if (held.get(content) !== fields) return
+    held.delete(content)
+    content.removeAttribute(TRACKS)
   }
 }
 
@@ -47,10 +53,11 @@ export function forgetTyping(content: HTMLElement | null) {
 /** Whether closing would lose typed text. `known` wins when the window tells. */
 export function wouldLose(content: HTMLElement | null, known: boolean | undefined): boolean {
   if (known !== undefined) return known
-  const fields = content && held.get(content)
-  if (!fields) return false
-  for (const [el, before] of fields) {
-    if (content.contains(el) && counts(el) && textOf(el) !== before) return true
+  if (!content) return false
+  for (const tracker of [content, ...content.querySelectorAll<HTMLElement>(`[${TRACKS}]`)]) {
+    for (const [el, before] of held.get(tracker) ?? []) {
+      if (content.contains(el) && counts(el) && textOf(el) !== before) return true
+    }
   }
   return false
 }

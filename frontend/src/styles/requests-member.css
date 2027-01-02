@@ -1,0 +1,233 @@
+/* --- A member's Requests page: ask, then follow what was asked for ------- */
+.request-ask {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xl);
+}
+.request-ask-form {
+  flex: 1;
+  min-width: 0;
+}
+.request-ask-title {
+  margin: 0 0 var(--mantine-spacing-sm);
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-section);
+  font-weight: var(--fw-bold);
+  line-height: 1.25;
+}
+.request-picks {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+.request-picks-label {
+  max-width: 12ch;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+.request-pick {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-thumb);
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+.request-pick:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.request-yours {
+  margin-top: var(--mantine-spacing-xl);
+}
+.request-yours > .section-header {
+  margin-bottom: var(--mantine-spacing-sm);
+}
+.request-frame {
+  container: request-list / inline-size;
+}
+/* The columns are the list's, so the tracks line up whatever the button at the end says. */
+.request-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(130px, auto);
+  column-gap: var(--mantine-spacing-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.request-mine {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-areas: 'line state end';
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 14px var(--mantine-spacing-md);
+}
+.request-mine + .request-mine {
+  border-top: 1px solid var(--border);
+}
+.request-mine > .series-line {
+  grid-area: line;
+}
+.request-mine .thumb[data-size='lg'] {
+  --thumb-w: 56px;
+}
+.request-mine-more {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+.request-mine-more[data-note] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.request-mine-state {
+  grid-area: state;
+  min-width: 0;
+}
+.request-mine-end {
+  display: flex;
+  grid-area: end;
+  justify-content: flex-end;
+}
+/* The word, not the edge of the button nobody sees, ends with the column. */
+.request-mine-end > [data-variant='subtle'] {
+  margin-inline: calc(var(--button-padding-x, var(--button-padding-x-sm)) * -1);
+}
+
+/* A dot per step, with the way to the next one beside it and its word below. */
+.request-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(4.5em, auto);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.request-track > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 5px;
+  padding-inline-end: 5px;
+}
+.request-track-dot {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  transition:
+    background-color var(--dur-base) var(--ease-move),
+    border-color var(--dur-base) var(--ease-move);
+}
+.request-track > li[data-state='now'] > .request-track-dot {
+  border-color: var(--info);
+}
+.request-track > li[data-state='done'] > .request-track-dot {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--ok-on);
+}
+.request-track-label {
+  grid-column: 1 / -1;
+  justify-self: start;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+.request-track > li[aria-current] > .request-track-label,
+.request-track-now {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.request-track-now {
+  display: none;
+  margin-top: 6px;
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+
+.request-answer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink-3);
+}
+.request-answer > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.request-answer-title {
+  display: block;
+  color: var(--ink);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.request-answer-text {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* Narrow: the track goes under the title, and only the step it is at keeps its word. */
+@container request-list (width < 760px) {
+  .request-mine {
+    grid-template:
+      'line line' auto
+      'state end' auto / minmax(0, 1fr) auto;
+    gap: 12px var(--mantine-spacing-md);
+  }
+  .request-track {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+  .request-track-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .request-track > li {
+    position: relative;
+  }
+  .request-track > li:last-child {
+    padding-inline-end: 0;
+  }
+  .request-track-now {
+    display: block;
+  }
+}
+@container request-list (width < 300px) {
+  .request-mine {
+    grid-template: 'line' auto 'state' auto 'end' auto / minmax(0, 1fr);
+  }
+  .request-mine-end {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 47.9375em) {
+  .request-ask {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--mantine-spacing-md);
+  }
+}

@@ -58,4 +58,12 @@ public static class ReadCounts
     /// </summary>
     public static IQueryable<ChapterProgress> SeenFor(MakiDbContext db, int userId) =>
         db.ChapterProgress.IgnoreQueryFilters().Where(p => p.UserId == userId && p.Completed);
+
+    /// <summary>
+    /// The rows that say somebody read something: a finished chapter or a page past the first. Marking
+    /// unread and ticking off as watched write a row too, with the time of the click, so a list of what
+    /// was read last has to leave them out before it takes the newest rows.
+    /// </summary>
+    public static IQueryable<ChapterProgress> WhereReading(this IQueryable<ChapterProgress> progress) =>
+        progress.Where(p => !p.Watched && (p.Completed || (p.UnreadAt == null && p.PageIndex > 0)));
 }

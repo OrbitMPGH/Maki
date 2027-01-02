@@ -43,13 +43,17 @@
   (shortcut A, speed with [ and ]) scrolls on its own, pausing while a finger is down or the
   toolbar is up. The page bar has one segment per page, lit up to the page
   on screen; hovering a segment shows that page's thumbnail, and clicking or dragging jumps to it.
+- **An ending, and reading again.** A completed series you have read to the end shows the time it
+  took and names up to three series to go on with. **Read again** starts a second reading that Home,
+  the reader, Komga and OPDS apps follow, without losing a read mark.
 - **Reading profiles.** Per-user defaults for page fit, direction, and mode by series type, with
   per-series overrides on top.
 - **Home.** Opens on one large card for the series you read last, with the rest of **Continue
   reading** in a **Next up** tray under it, and a **Your last five weeks** card with reading days,
   streak and goal progress. Continue reading lists every series with something left to read, most
   recently read first, whether you stopped part-way through a chapter or between two.
-  **Recently added**, **You might like** and the other rails follow. Every part can be reordered or switched off per user in the layout editor.
+  **Next up** can show only what you have nearly caught up with or left a while ago, and put the
+  second group on hold in one press. **Recently added**, **You might like** and the other rails follow. Every part can be reordered or switched off per user in the layout editor.
 - **Scrobbling.** Sends read progress to AniList, MyAnimeList, Kitsu, MangaBaka, and
   MangaUpdates, whether the reading happened in Maki, over OPDS, in KOReader, or in Kavita. Your lists on those trackers can also be
   imported into the library from Settings.
@@ -57,7 +61,7 @@
   to add its library. Entries are matched by tracker ids, then by title, with a review table for
   fixes. Categories become tags and read chapters are marked read.
 - **Anime tie-in.** For a series with an anime adaptation, Maki can start you at the chapter where
-  the anime ended.
+  the anime ended. Home shows the season, that chapter and how far into the manga it is.
 - **OPDS server.** OPDS 1.2 with page streaming (OPDS-PSE), so Panels, Chunky, KOReader, and
   Mihon read straight from Maki. Off by default. Each user's feed URL carries its own rotatable
   token, and pages streamed this way count as read.

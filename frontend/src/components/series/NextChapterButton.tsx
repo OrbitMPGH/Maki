@@ -3,7 +3,6 @@ import { Button } from '@mantine/core'
 import { IconArrowDown, IconArrowUp } from '../../lib/icons'
 import { pageBottomEdge, useBottomEdgePx, useBottomEdgeReader } from '../../lib/pageEdges'
 import { onPageScroll, pageViewportHeight } from '../../lib/pageScroll'
-import type { ChapterPlace } from './nextChapterRow'
 
 type Side = 'above' | 'below'
 
@@ -15,20 +14,18 @@ export function NextChapterButton({
   label,
   table,
   head,
-  page,
-  place,
+  index,
   onGo,
 }: {
   label: string
   table: HTMLElement | null
   /** The pinned toolbar, which covers the rows under it. */
   head: HTMLElement | null
-  page: number
-  place: ChapterPlace
+  /** The row the chapter is in. */
+  index: number
   onGo: () => void
 }) {
   const [side, setSide] = useState<Side | null>(null)
-  const { page: rowPage, index } = place
   const button = useRef<HTMLDivElement>(null)
   useBottomEdgeReader(button)
   // Looks again when something at the bottom comes or goes, since that can cover the row.
@@ -42,7 +39,6 @@ export function NextChapterButton({
       const bottom = pageViewportHeight() - (button.current ? pageBottomEdge(button.current) : 0)
       // A strip of the table at either end of the window is not enough to offer it.
       if (box.bottom < top + 96 || box.top > bottom - 96) return null
-      if (rowPage !== page) return rowPage < page ? 'above' : 'below'
       const row = table.querySelector<HTMLElement>(`tr[data-row-idx="${index}"]`)
       if (!row) {
         const first = table.querySelector<HTMLElement>('tr[data-row-idx]:not(.chapter-volume-row)')
@@ -64,13 +60,17 @@ export function NextChapterButton({
     window.addEventListener('resize', schedule, { passive: true })
     const observer = new ResizeObserver(schedule)
     observer.observe(table)
+    // The rows near the window are drawn a moment after a jump, with no scroll or resize of their own.
+    const rows = new MutationObserver(schedule)
+    rows.observe(table, { childList: true, subtree: true, attributeFilter: ['data-covered', 'data-row-idx'] })
     return () => {
       unlisten()
       window.removeEventListener('resize', schedule)
       observer.disconnect()
+      rows.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [table, head, page, rowPage, index, edge])
+  }, [table, head, index, edge])
 
   // Kept while it fades out, so the arrow doesn't turn on the way.
   const [shownSide, setShownSide] = useState<Side>('below')

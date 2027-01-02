@@ -66,9 +66,9 @@ export const Phone: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     const range = await canvas.findByRole('button', { name: /^Time range/ })
-    await expect(range).toHaveTextContent('30d')
+    await waitFor(() => expect(range).toHaveTextContent(/Maki.*30d/))
     await expect(canvas.queryByRole('radio', { name: '30 days' })).toBeNull()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toBeEnabled())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Rewind' })).toBeEnabled())
 
     await userEvent.click(range)
     await userEvent.click(await body.findByRole('menuitemradio', { name: 'Year' }))
@@ -78,7 +78,7 @@ export const Phone: Story = {
     await userEvent.click(range)
     await userEvent.click(await body.findByRole('menuitemradio', { name: 'Rin' }))
     await waitFor(() => expect(range).toHaveTextContent('Rin'))
-    await expect(canvas.queryByRole('button', { name: 'Play Rewind' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Rewind' })).toBeNull()
   },
 }
 

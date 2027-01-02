@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { INBOX_CATEGORIES, type InboxEventType, type InboxItem } from '../api/inbox'
+import type { InboxItem } from '../api/inbox'
 
 /** Small news of one kind, drawn as one line. Its rows and every count stay what they were. */
 export interface InboxFold {
@@ -73,22 +73,3 @@ export function useOpenFolds() {
 /** The one Read that is filled: the first chapter from the top that is still unread. */
 export const firstToRead = (items: InboxItem[]): number | null =>
   items.find((item) => item.readChapterId != null && !item.read)?.id ?? null
-
-/** The bell's filters. */
-export type BellView = 'to-read' | 'library' | 'server'
-
-export const BELL_VIEWS: readonly BellView[] = ['to-read', 'library', 'server']
-
-const typesOf = (id: string) => new Set<InboxEventType>(INBOX_CATEGORIES.find((c) => c.id === id)?.types ?? [])
-const SYSTEM = typesOf('system')
-const REQUESTS = typesOf('requests')
-
-/** Null is a row that only stands under All. `decides`: this person answers requests. */
-export function bellViewOf(item: InboxItem, decides: boolean): BellView | null {
-  if (item.readChapterId != null) return 'to-read'
-  if (SYSTEM.has(item.type) || (decides && REQUESTS.has(item.type))) return 'server'
-  return item.seriesId != null ? 'library' : null
-}
-
-/** What `?show=` on the notifications page takes for each of the bell's filters. */
-export const PAGE_VIEW: Record<BellView, string> = { 'to-read': 'to-read', library: 'library', server: 'system' }

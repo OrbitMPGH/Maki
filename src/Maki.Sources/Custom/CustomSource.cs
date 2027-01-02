@@ -205,7 +205,10 @@ public sealed partial class CustomSource : ISource
             var description = CustomExtractor.PageField(series.Description, page) ?? Meta(page, "og:description");
             return new SourceSeriesDetail(
                 sourceSeriesId, title, url.AbsoluteUri, Resolve(page.Url, cover)?.AbsoluteUri, description,
-                CustomSourceEnums.Status(CustomExtractor.PageField(series.Status, page)));
+                CustomSourceEnums.Status(CustomExtractor.PageField(series.Status, page)),
+                SourceCredits.Of(
+                    SourceCredits.Split(CustomExtractor.PageField(series.Author, page)),
+                    SourceCredits.Split(CustomExtractor.PageField(series.Artist, page))));
         });
     }
 

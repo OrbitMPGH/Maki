@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { A11Y_DEFAULTS } from '../../lib/a11yPrefs'
 import { i18n } from '../../i18n'
-import { contrastSummary, controlsSummary, motionSummary, notificationSummary, seriesPageSummary, textSummary } from './preferenceSummaries'
+import { colourSummary, controlsSummary, fontSummary, motionSummary, notificationSummary, seriesPageSummary } from './preferenceSummaries'
 import {
   askChoice,
   askSettings,
@@ -34,12 +34,11 @@ describe('the closed rows of Preferences', () => {
   })
 
   it('name every accessibility choice that is not the default', () => {
-    expect(textSummary(A11Y_DEFAULTS)).toBe('100%')
-    expect(textSummary({ ...A11Y_DEFAULTS, textScale: 150, readableFont: true, wideSpacing: true })).toBe('150%, readable font, and wider spacing')
-    expect(contrastSummary(A11Y_DEFAULTS)).toBe('Match system')
-    expect(contrastSummary({ ...A11Y_DEFAULTS, contrast: 'off' })).toBe('High contrast off')
-    expect(contrastSummary({ ...A11Y_DEFAULTS, contrast: 'on', palette: 'blueyellow', transparency: 'reduce' })).toBe(
-      'High contrast, Blue-yellow palette, and Less transparency',
+    expect(fontSummary(A11Y_DEFAULTS)).toBe('Standard')
+    expect(fontSummary({ ...A11Y_DEFAULTS, readableFont: true, wideSpacing: true })).toBe('Readable font and Wider text spacing')
+    expect(colourSummary(A11Y_DEFAULTS)).toBe('Standard')
+    expect(colourSummary({ ...A11Y_DEFAULTS, palette: 'blueyellow', transparency: 'reduce' })).toBe(
+      'Blue-yellow palette and Less transparency',
     )
     expect(controlsSummary(A11Y_DEFAULTS)).toBe('Standard')
     expect(controlsSummary({ ...A11Y_DEFAULTS, underlineLinks: true, toastTiming: 'longer' })).toBe('Underlined links and Popups stay longer')

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Maki.Core.Releases;
 
 namespace Maki.Api.Dtos;
@@ -28,6 +29,21 @@ public record ReleaseOutlookDto(
     bool Refreshing,
     RefreshTier RefreshTier,
     DateTime? LastCheckAt,
-    DateTime? NextCheckAt);
+    DateTime? NextCheckAt)
+{
+    /// <summary>The last release days the estimate worked from, oldest first. Only for a single series.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ReleaseDayDto>? Releases { get; init; }
+
+    /// <summary>The year MangaBaka says the series ended. Only for a single, finished series.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EndYear { get; init; }
+}
+
+/// <summary>One day on which chapters came out.</summary>
+/// <param name="At">The latest release of that day.</param>
+/// <param name="Label">The highest chapter number of the day, or null when none of them has one.</param>
+/// <param name="Chapters">How many chapters, the same number in two languages counted once.</param>
+public record ReleaseDayDto(DateTime At, string? Label, int Chapters);
 
 public record UpcomingSeriesDto(int SeriesId, string Title, string? CoverUrl, ReleaseOutlookDto Outlook);

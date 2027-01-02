@@ -19,7 +19,7 @@ const status = (more: object = {}) =>
   http.get(api('/system/status'), () => HttpResponse.json({ version: '0.32.0', startTime: daysAgo(12), ...more }))
 const at = (search: string, ...handlers: HttpHandler[]) => ({
   router: { path: '/settings', initialEntries: [`/settings?${search}`] },
-  msw: settingsMsw(...handlers, status(), http.get(api('/system/health'), () => HttpResponse.json([]))),
+  msw: settingsMsw(...handlers, status(), http.get(api('/needs-you/summary'), () => HttpResponse.json({ count: 0, worst: null, health: 0, healthBlocked: false }))),
 })
 
 const meta = {
@@ -88,17 +88,12 @@ export const DesktopWithUpdate: Story = {
       HttpResponse.json([{ ...backups[0], manifest: { ...backups[0].manifest, createdUtc: daysAgo(21) } }]),
     ),
     http.get(api('/rootfolder'), () => HttpResponse.json([{ ...rootFolders[1], freeSpace: 3 * 1024 ** 3 }])),
-    http.get(api('/system/health'), () =>
-      HttpResponse.json([
-        { type: 'disk', severity: 'error', message: 'The drive is nearly full.' },
-        { type: 'backup', severity: 'warning', message: 'The last backup is 21 days old.' },
-      ]),
-    ),
+    http.get(api('/needs-you/summary'), () => HttpResponse.json({ count: 3, worst: null, health: 2, healthBlocked: true })),
   ),
   play: async ({ canvas }) => {
     await expect(await rowOf(canvas, 'Updates 0.33.0 is available')).toBeVisible()
     await expect(await rowOf(canvas, 'Network This computer only')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: /Server issues.*2|2.*Server issues|Show health/ })).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: /^2\s*Health\s*things need you\s*, Show health$/ })).toBeVisible()
   },
 }
 

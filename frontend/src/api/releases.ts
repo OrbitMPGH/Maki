@@ -32,6 +32,18 @@ export interface ReleaseOutlookDto {
   refreshTier: RefreshTier
   lastCheckAt: string | null
   nextCheckAt: string | null
+  /** The last release days, oldest first, at most 24. Only from the single series' own answer. */
+  releases?: ReleaseDayDto[]
+  /** The year a finished series ended, when MangaBaka knows it. Only from the single series' own answer. */
+  endYear?: number
+}
+
+/** One day on which chapters came out. */
+export interface ReleaseDayDto {
+  at: string
+  /** The highest chapter number of the day. */
+  label: string | null
+  chapters: number
 }
 
 export interface UpcomingSeriesDto {

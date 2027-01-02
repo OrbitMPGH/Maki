@@ -35,6 +35,7 @@ public class DynastySourceTests
     {
         var detail = await WithSeries().GetSeriesAsync("citrus");
 
+        Assert.Equal(["Saburouta"], detail.Authors!);
         Assert.Equal("Citrus", detail.Title);
         Assert.Equal("Completed", detail.Status);
         Assert.Equal(
@@ -209,5 +210,33 @@ public class DynastySourceTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(
             new SourceChapter("dynasty", "citrus", "citrus_ch01", "Chapter 1", 1m, 1, null, "en", null)));
+    }
+
+    [Fact]
+    public async Task ListChapters_reads_the_scanlator_tags_as_the_group()
+    {
+        var chapters = await WithSeries().ListChaptersAsync("citrus");
+
+        Assert.Equal("Yuri Project", chapters.Single(c => c.SourceChapterId == "citrus_ch01").Group);
+        Assert.Contains(chapters, c => c.Group == "Chaosteam");
+    }
+
+    [Fact]
+    public async Task ListChapters_keeps_same_titled_specials_of_two_groups_apart_and_joins_a_shared_credit()
+    {
+        var source = SourceFor(new()
+        {
+            ["series/x.json"] = """
+                {"type":"Series","taggings":[
+                  {"title":"Extra","permalink":"x_a","tags":[{"type":"Scanlator","name":"A"},{"type":"Scanlator","name":"B"}]},
+                  {"title":"Extra","permalink":"x_b","tags":[{"type":"Scanlator","name":"C"},{"type":"Author","name":"D"}]},
+                  {"title":"Chapter 1","permalink":"x_1","tags":[]}]}
+                """
+        });
+
+        var chapters = await source.ListChaptersAsync("x");
+
+        Assert.Equal(["A, B", "C", null], new[] { "x_a", "x_b", "x_1" }.Select(id => chapters.Single(c => c.SourceChapterId == id).Group));
+        Assert.Equal(["Extra", "Extra (2)"], chapters.Where(c => c.Number is null).Select(c => c.Title));
     }
 }

@@ -21,6 +21,7 @@ import {
 } from '../../api/hooks'
 import { useNeedsYou } from '../../api/needsYou'
 import { formatTime } from '../../format'
+import { entriesWaiting } from '../../lib/importLists'
 import { useDrillPages } from '../../components/ui/DrillPanel'
 import { MetadataSiteIcon } from '../../components/MetadataSiteIcon'
 import { TimeAgo } from '../../components/ui/TimeAgo'
@@ -153,8 +154,6 @@ export function ScrobbleSection() {
 
   const row = (service: string, label: string, needsApp: boolean, fields: ReactNode) => {
     const connection = conn(service)
-    // Often an email address, so it shows in the open row and not in the list.
-    const name = connection?.connected && connection.username
     return (
       <SettingsRow
         key={service}
@@ -166,7 +165,6 @@ export function ScrobbleSection() {
         opened={open === service}
         onToggle={() => setOpen((current) => (current === service ? null : service))}
       >
-        {name && <SettingsHelp>{t`Signed in as ${name}`}</SettingsHelp>}
         {fields}
         <TrackerSyncControls service={service} label={label} connection={connection} />
       </SettingsRow>
@@ -434,6 +432,7 @@ function useTrackerText() {
       return t`The site is refusing calls. Maki tries again ${when}.`
     }
     if (connection.connected) {
+      const name = connection.username
       const syncing = [
         connection.syncReading && t`Scrobbles reading`,
         connection.importProgress && t`Imports progress`,
@@ -441,7 +440,7 @@ function useTrackerText() {
         connection.animeList && connection.animeSignals && t`Anime steers recommendations`,
         connection.mangaList && t`Manga list steers recommendations`,
       ]
-      return <MetaList inline items={syncing.some(Boolean) ? syncing : [t`Nothing syncs`]} />
+      return <MetaList inline items={[name && t`Signed in as ${name}`, ...(syncing.some(Boolean) ? syncing : [t`Nothing syncs`])]} />
     }
     if (!connection.configured) {
       if (!isAdmin) return t`An admin has to set this tracker up first.`
@@ -597,6 +596,24 @@ export function ImportListSettingsSection() {
   return can('Admin') ? <ImportListSettingsAdmin /> : <ImportListSettingsMember />
 }
 
+/** With the entries that wait for an answer, which they do with the lists off too. */
+function ImportListsState({ children }: { children: ReactNode }) {
+  const waiting = entriesWaiting(useImportLists().data)
+  return (
+    <MetaList
+      inline
+      items={[
+        waiting > 0 && (
+          <span key="waiting" className="settings-value" data-tone="warn">
+            <Plural value={waiting} one="# waits for a decision" other="# wait for a decision" />
+          </span>
+        ),
+        <span key="state">{children}</span>,
+      ]}
+    />
+  )
+}
+
 function ImportListSettingsMember() {
   const query = useImportLists()
   return (
@@ -608,8 +625,15 @@ function ImportListSettingsMember() {
         <SettingsSummary query={query}>
           {() => {
             const on = query.data!.trackers.filter((tr) => tr.connected && tr.prefs.enabled).length
-            if (query.data!.enabled === false || on === 0) return <Trans>Off</Trans>
-            return <Plural value={on} one="From # tracker" other="From # trackers" />
+            return (
+              <ImportListsState>
+                {query.data!.enabled === false || on === 0 ? (
+                  <Trans>Off</Trans>
+                ) : (
+                  <Plural value={on} one="From # tracker" other="From # trackers" />
+                )}
+              </ImportListsState>
+            )
           }}
         </SettingsSummary>
       }
@@ -642,10 +666,12 @@ function ImportListSettingsAdmin() {
         <SettingsSummary query={query}>
           {() => {
             const { enabled: on, intervalMinutes } = query.data!
-            if (!on) return t`Off`
-            return intervalMinutes % 60 === 0
-              ? plural(intervalMinutes / 60, { 1: 'On, every hour', other: 'On, every # hours' })
-              : plural(intervalMinutes, { 1: 'On, every minute', other: 'On, every # minutes' })
+            const state = !on
+              ? t`Off`
+              : intervalMinutes % 60 === 0
+                ? plural(intervalMinutes / 60, { 1: 'On, every hour', other: 'On, every # hours' })
+                : plural(intervalMinutes, { 1: 'On, every minute', other: 'On, every # minutes' })
+            return <ImportListsState>{state}</ImportListsState>
           }}
         </SettingsSummary>
       }
@@ -716,12 +742,15 @@ function KavitaOwnerField({
   const options = (users ?? [])
     .filter((u) => !u.disabled && !u.pendingSetup)
     .map((u) => ({ value: String(u.id), label: u.displayName || u.userName }))
+  const gone =
+    value === undefined && users != null && bound?.userId != null && !options.some((o) => o.value === String(bound.userId))
 
   return (
     <Select
       mt="md"
       maw={420}
       label={t`Attribute Kavita's reading to`}
+      error={gone && t`The chosen account was deleted or disabled. Choose another one to exchange reading progress again.`}
       description={t`Only this account can import from Kavita or push reads back.`}
       placeholder={t`Lowest-numbered admin`}
       clearable

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { fullYear, smallYear } from '../../.storybook/mocks/rewind'
+import { i18n } from '@lingui/core'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fullYear, oneMonth, smallYear } from '../../.storybook/mocks/rewind'
 import type { RewindDto } from '../api/rewind'
 import { PAGES, pagesOf } from '../pages/rewind/pages'
 import { runRace } from '../pages/rewind/race'
@@ -10,6 +11,8 @@ import { readYear } from '../pages/rewind/year'
 const MOST = 5200
 const year = (reads: RewindDto['reads'], over: Partial<RewindDto> = {}) =>
   readYear({ ...fullYear(), reads, ...over }, MOST)
+
+beforeEach(() => i18n.loadAndActivate({ locale: 'en', messages: {} }))
 
 describe('readYear', () => {
   it('ranks series by chapters and puts the one read first ahead on a tie', () => {
@@ -129,6 +132,24 @@ describe('pagesOf', () => {
   })
 })
 
+describe('a month', () => {
+  const month = (reads: RewindDto['reads']) => readYear({ ...oneMonth(11), reads }, MOST)
+
+  it('has six pages at most, and none about what kind of reader somebody is', () => {
+    expect(pagesOf(readYear(oneMonth(4), MOST))).toEqual(['hello', 'hours', 'days', 'tower', 'win', 'bye'])
+  })
+
+  it('leaves out the days in a row and the biggest day when there is nothing to them', () => {
+    const scattered: RewindDto['reads'] = [3, 9, 14, 27].map((d) => [0, d, 600, 3])
+    expect(pagesOf(month(scattered))).toEqual(['hello', 'hours', 'win', 'bye'])
+  })
+
+  it('covers its own days', () => {
+    const y = readYear(oneMonth(4), MOST)
+    expect([y.month, y.days, y.months.length]).toEqual([4, 30, 1])
+  })
+})
+
 describe('runRace', () => {
   const y = readYear(fullYear(), MOST)
   const race = runRace(y)
@@ -170,6 +191,36 @@ describe('buildWall', () => {
     const places = new Set(Array.from(wall.col, (c, i) => `${c},${wall.row[i]}`))
     expect(places.size).toBe(wall.cols * wall.rows)
     expect(wall.col).toHaveLength(wall.chapters + 1 + wall.fillers.length)
+  })
+
+  const rowsOf = (wall: ReturnType<typeof buildWall>) => {
+    const { left, top, wide, rows } = wall.lettering
+    const cells = new Set(Array.from(wall.col, (c, i) => (wall.now[i] ? `${c - left},${wall.row[i] - top}` : '')))
+    return Array.from({ length: rows }, (_, r) => Array.from({ length: wide }, (_, c) => (cells.has(`${c},${r}`) ? '#' : '.')).join(''))
+  }
+
+  it('writes a month by its short name, in the middle, and never turns it over', () => {
+    const wall = buildWall(readYear(oneMonth(11), MOST), false)
+    const { left, wide, count } = wall.lettering
+    expect([count, wide, left]).toEqual([3, 23, 13])
+    expect(rowsOf(wall)[0]).toBe('###..## .#####. ###.###'.replaceAll(' ', '.'))
+    expect(wall.next).toEqual(wall.now)
+  })
+
+  it('writes the number of the month where the names need other letters', () => {
+    i18n.loadAndActivate({ locale: 'ja', messages: {} })
+    const wall = buildWall(readYear(oneMonth(4), MOST), true)
+    expect(wall.lettering.count).toBe(2)
+    expect(rowsOf(wall)[0]).toBe('.####. ...###'.replaceAll(' ', '.'))
+  })
+
+  it.each([false, true])('gives the ninja something to look over at the end of every month (narrow: %s)', (narrow) => {
+    for (let m = 1; m <= 12; m++) {
+      const wall = buildWall(readYear(oneMonth(m), MOST), narrow)
+      const { count, cols, gap, perch } = wall.lettering
+      const at = (count - 1) * (cols + gap) + perch
+      expect(rowsOf(wall)[0][Math.floor(at)] + rowsOf(wall)[0][Math.ceil(at)]).toBe('##')
+    }
   })
 
   it('writes the year and the next one with covers that can be seen', () => {

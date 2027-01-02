@@ -38,7 +38,7 @@ export default function AddSeriesPage() {
         scope="discover"
         seededQuery={searchParams.get('q')}
         seededBrowse={seed}
-        placeholder={t`Search by title, description, or by feel`}
+        placeholder={t`Search by title, by feel, or paste a link`}
       />
     </>
   )

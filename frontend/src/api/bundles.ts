@@ -9,7 +9,7 @@ import { SERIES_LOOKUP_KEY, type SeriesLookupRow } from './seriesLookup'
 import {
   ANNOUNCEMENTS_KEY,
   DUMP_PROGRESS_KEY,
-  HEALTH_KEY,
+  HOME_POPULAR_KEY,
   HOME_RAIL_LIMIT,
   METADATA_SETTINGS_KEY,
   QUEUE_PAUSE_KEY,
@@ -39,7 +39,8 @@ import {
   seriesDetailKey,
   seriesFilesSummaryKey,
   seriesQueueKey,
-  seriesRelatedKey,
+  type SeriesAfter,
+  seriesAfterKey,
   seriesScrobbleKey,
   seriesSimilarKey,
   sourceMappingsKey,
@@ -59,6 +60,7 @@ import { type LastPagesDto, READER_USED_KEY, lastPagesKey, readerContinueKey } f
 import { PENDING_REQUEST_COUNT_KEY } from './requests'
 import { HOME_FROM_ANIME_KEY, seriesAnimeResumeKey } from './animeResume'
 import { RATING_SETTINGS_KEY } from './ratings'
+import { seriesStoryKey } from './seriesStory'
 import { UPGRADE_PROFILES_KEY, sourceOrderKey, upgradeScanStatusKey } from './upgrades'
 import { seriesOutlookKey } from './releases'
 import { REWIND_CARD_KEY, type RewindCardDto } from './rewind'
@@ -107,7 +109,6 @@ interface BootstrapPayload {
   rootFolders?: unknown
   seriesLookup?: SeriesLookupRow[]
   customRails?: CustomRail[]
-  health?: unknown
   pendingRequests?: unknown
 }
 
@@ -172,9 +173,11 @@ interface SeriesPagePayload {
   conversionHistory?: unknown
   animeResume?: unknown
   providerDetail?: MangaBakaDetail | null
-  related?: unknown
+  story?: unknown
   similar?: unknown
   chapterSummary?: SeriesChapterSummary | null
+  /** Null on a series that isn't finished, or with nothing to suggest after it. */
+  after?: SeriesAfter | null
 }
 
 const preloadedImages = new Set<string>()
@@ -309,7 +312,6 @@ function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: numb
   }
   if (data.me.isAdmin) {
     seedIfPresent(qc, DUMP_PROGRESS_KEY, data.dumpProgress, now, startedAt)
-    seedIfPresent(qc, HEALTH_KEY, data.health, now, startedAt)
     if (!data.me.singleUser) {
       seedIfPresent(qc, PENDING_REQUEST_COUNT_KEY, data.pendingRequests, now, startedAt)
     }
@@ -330,7 +332,7 @@ function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: nu
   }
   seedIfPresent(qc, homeRecentlyAddedKey(HOME_RAIL_LIMIT), data.recentlyAdded, now, startedAt)
   seedIfPresent(qc, HOME_FROM_ANIME_KEY, data.fromAnime, now, startedAt)
-  seedIfPresent(qc, discoverRailsKey(0, 'popular'), data.popular, now, startedAt)
+  seedIfPresent(qc, HOME_POPULAR_KEY, data.popular, now, startedAt)
   if (data.recommended) {
     const infinite: InfiniteData<RecommendationsResult, { page: number; poolVersion: string | undefined; cursor: number | undefined }> = {
       pages: [data.recommended],
@@ -414,9 +416,10 @@ function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayl
   if (data.series.mangaBakaId != null && data.providerDetail) {
     seedDirect(qc, recommendationDetailKey(String(data.series.mangaBakaId)), data.providerDetail, now, startedAt)
   }
-  seedIfPresent(qc, seriesRelatedKey(seriesId), data.related, now, startedAt)
+  seedIfPresent(qc, seriesStoryKey(seriesId), data.story, now, startedAt)
   seedIfPresent(qc, seriesSimilarKey(seriesId), data.similar, now, startedAt)
   seedIfPresent(qc, seriesChapterSummaryKey(seriesId), data.chapterSummary, now, startedAt)
+  if (data.after !== undefined) seedDirect(qc, seriesAfterKey(seriesId), data.after, now, startedAt)
   qc.setQueryData(['series-page-bundle', seriesId], true, { updatedAt: now })
   preloadHeroImage(data.series.coverUrl)
 }

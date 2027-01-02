@@ -37,6 +37,11 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
 
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(30);
 
+    /// <summary>
+    /// Asked for a turn before a build, or null when another heavy build has it: then a later search asks again.
+    /// </summary>
+    public Func<IDisposable?> EnterBuild { get; init; } = static () => BuildTurn.Free;
+
     private readonly object _gate = new();
     private Task _build = Task.CompletedTask;
     private DateTime _retryAtUtc = DateTime.MinValue;
@@ -189,10 +194,16 @@ public class SynopsisIndex(MangaBakaDumpOptions dumpOptions, ILogger<SynopsisInd
                 return;
             }
 
+            if (EnterBuild() is not { } turn)
+            {
+                return;
+            }
+
             stamp = string.Create(CultureInfo.InvariantCulture, $"{stamp}|{included}");
 
             _build = Task.Run(() =>
             {
+                using var building = turn;
                 try
                 {
                     Build(stamp, include);

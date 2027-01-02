@@ -104,6 +104,39 @@ describe('InstantSaver', () => {
     expect(saver.state.phase).toBe('idle')
   })
 
+  // The daily scan has a switch on two cards, and the server moves the start page when Home is turned off.
+  it('follows the stored value when something else puts the first value back', async () => {
+    const { saver, calls, save, shown, sent } = setup(false)
+    const stored = (value: boolean) => {
+      saver.options = { ...saver.options, value }
+    }
+    saver.change(true)
+    await calls[0].ok()
+    expect(shown()).toBe(true)
+    stored(false)
+    expect(shown()).toBe(false)
+    // Nothing is left to undo, so Undo only puts itself away.
+    saver.undo()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(saver.state).toMatchObject({ phase: 'idle', canUndo: false })
+    // The choice shown before can be made again.
+    saver.change(true)
+    expect(sent()).toEqual([true, true])
+  })
+
+  it('keeps the choice until the stored value has caught up with the save', async () => {
+    const answers: (() => void)[] = []
+    const { saver, shown } = setup('a', { save: () => new Promise<void>((resolve) => answers.push(resolve)) })
+    saver.change('b')
+    answers[0]()
+    await vi.advanceTimersByTimeAsync(0)
+    saver.options = { ...saver.options }
+    expect(shown()).toBe('b')
+    saver.options = { ...saver.options, value: 'b' }
+    saver.undo()
+    expect(shown()).toBe('a')
+  })
+
   it('puts the old value back when the save fails, stays, and tries again', async () => {
     const { saver, calls, settled, shown, sent } = setup('a')
     saver.change('b')

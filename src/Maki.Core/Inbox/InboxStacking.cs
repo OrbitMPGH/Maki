@@ -23,13 +23,14 @@ public static class InboxStacking
 
     /// <summary>
     /// Each of these names one thing (a file in the trash, a release to review, a replaced volume, a
-    /// reply, a new work, a status it moved to), so folding two would leave only the newer one.
+    /// reply, a new work, a status it moved to, a month's Rewind), so folding two would leave only the newer one.
     /// </summary>
     private static readonly HashSet<InboxEventType> OnePerItem =
     [
         InboxEventType.AchievementUnlocked, InboxEventType.LevelUp, InboxEventType.UpgradeRestoreFailed,
         InboxEventType.TorrentProposalPending, InboxEventType.VolumeUpgraded, InboxEventType.NoteReply,
         InboxEventType.NewRelatedWork, InboxEventType.SeriesStatusChanged,
+        InboxEventType.RewindReady,
     ];
 
     private static readonly HashSet<string> OnePerItemKeys = new(StringComparer.Ordinal) { "inbox.import.awaiting" };

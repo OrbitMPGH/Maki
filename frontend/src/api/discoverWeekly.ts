@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiPost } from './apiHelpers'
 import { api, currentSession } from './client'
 import type { RecommendationItem } from './hooks'
@@ -225,4 +225,20 @@ export function useSeenCard<T extends Element>(providerId: string | undefined, e
     return () => unwatch(el)
   }, [providerId, enabled])
   return ref
+}
+
+/** The reason Discover Weekly gave for a title opened from it, from the week it was pressed in. */
+export function weeklyReasonFor(
+  client: QueryClient,
+  source: { savedFrom: string; savedFromDetail?: string | null } | undefined,
+  providerId: string | undefined,
+): WeeklyReason | null {
+  if (!providerId || source?.savedFrom !== 'rail:weekly' || !source.savedFromDetail) return null
+  const week = source.savedFromDetail
+  for (const key of [discoverWeeklyKey(null), discoverWeeklyKey(week)]) {
+    const issue = client.getQueryData<WeeklyIssue>(key)
+    const pick = issue?.week === week ? issue.picks.find((p) => p.item.providerId === providerId) : undefined
+    if (pick) return pick.reason
+  }
+  return null
 }

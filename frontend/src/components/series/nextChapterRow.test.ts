@@ -3,7 +3,7 @@ import type { ChapterDto } from '../../api/types'
 import type { AnimeSpan } from '../../lib/animeCoverage'
 import type { RenderedRow } from './ChapterTableBody'
 import { offeredFilters } from './chapterTable'
-import { openingChapter, openPage, placeOfChapter } from './nextChapterRow'
+import { openingChapter, rowOfChapter } from './nextChapterRow'
 
 const chapter = (id: number) => ({ id, number: id }) as ChapterDto
 const row = (id: number): RenderedRow => ({ kind: 'chapter', key: `chapter:${id}`, chapter: chapter(id) })
@@ -20,23 +20,22 @@ const season = (...ids: number[]): RenderedRow => ({
   rows: ids.map(chapter),
 })
 
-const pages = [[row(1), row(2)], [row(3), row(4)], [season(5, 6), volume(true, 7, 8)]]
+const rows = [row(1), row(2), row(3), row(4), season(5, 6), volume(true, 7, 8)]
 const reading = { next: 4 as number | null, started: true, named: false, restored: false }
-const opens = (from: Partial<typeof reading>, chosen: number | null = null) =>
-  openPage(chosen, pages, openingChapter({ ...reading, ...from }))
+const opens = (from: Partial<typeof reading>) => rowOfChapter(rows, openingChapter({ ...reading, ...from }))
 
 describe('where the chapter table opens', () => {
-  it('opens on the page with the next chapter', () => {
-    expect(opens({})).toBe(2)
+  it('opens at the next chapter', () => {
+    expect(opens({})).toBe(3)
   })
 
-  it('counts a folded season and a collapsed volume as holding their chapters', () => {
-    expect(placeOfChapter(pages, 6)).toEqual({ page: 3, index: 0 })
-    expect(placeOfChapter(pages, 8)).toEqual({ page: 3, index: 1 })
+  it('counts a folded season and a closed volume as holding their chapters', () => {
+    expect(rowOfChapter(rows, 6)).toBe(4)
+    expect(rowOfChapter(rows, 8)).toBe(5)
   })
 
   it('finds the row of an open volume rather than its heading', () => {
-    expect(placeOfChapter([[volume(false, 1, 2), row(1), row(2)]], 2)).toEqual({ page: 1, index: 2 })
+    expect(rowOfChapter([volume(false, 1, 2), row(1), row(2)], 2)).toBe(2)
   })
 
   it.each<[string, Partial<typeof reading>]>([
@@ -46,12 +45,7 @@ describe('where the chapter table opens', () => {
     ['the page leads to a chapter of its own', { named: true }],
     ['Back brings a scroll place', { restored: true }],
   ])('opens at the start when %s', (_, from) => {
-    expect(opens(from)).toBe(1)
-  })
-
-  it('leaves the page the reader is on', () => {
-    expect(opens({}, 1)).toBe(1)
-    expect(opens({}, 3)).toBe(3)
+    expect(opens(from)).toBeNull()
   })
 })
 

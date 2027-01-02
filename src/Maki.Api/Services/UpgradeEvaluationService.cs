@@ -92,6 +92,7 @@ public sealed class UpgradeEvaluator
         ConversionSavedBytes = file.OriginalImageFormat is null ? null : file.ConversionSavedBytes,
         CheckedWith = file.ConversionCheckedAtUtc is null ? null : file.CheckedWith,
         SplitPageCount = file.SplitPageCount,
+        ChapterMarks = file.ChapterMarks,
         Score = score,
         ReleaseName = file.ReleaseName,
         ReleaseHash = file.ReleaseHash
@@ -350,6 +351,209 @@ public class UpgradeEvaluationService(
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// What <paramref name="draft"/> would do to the files of the series that use the stored profile
+    /// <paramref name="id"/>. When none does, or it isn't stored yet, to those that follow the default, as if it
+    /// were that. Judges each file as <see cref="CutoffUnmetAsync"/> does. Saves nothing.
+    /// </summary>
+    public async Task<UpgradePreviewDto> PreviewAsync(UpgradeProfile draft, int? id, CancellationToken ct)
+    {
+        var known = await db.UpgradeProfiles.Select(p => p.Id).ToListAsync(ct);
+        var defaultId = ParseId(await db.AppConfig
+            .Where(c => c.Key == SettingKeys.UpgradesDefaultProfileId)
+            .Select(c => c.Value)
+            .FirstOrDefaultAsync(ct));
+        var followers = db.Series.Where(s => s.UpgradeProfileId == null || !known.Contains(s.UpgradeProfileId.Value));
+        var users = id is not { } own
+            ? db.Series.Where(_ => false)
+            : defaultId == own
+                ? db.Series.Where(s =>
+                    s.UpgradeProfileId == own || s.UpgradeProfileId == null || !known.Contains(s.UpgradeProfileId.Value))
+                : db.Series.Where(s => s.UpgradeProfileId == own);
+        var series = await LoadSeriesAsync(users, ct);
+        var seriesCount = series.Count;
+        var scope = seriesCount > 0 ? users : followers;
+        if (seriesCount == 0)
+        {
+            series = await LoadSeriesAsync(followers, ct);
+        }
+
+        var evaluator = new UpgradeEvaluator(draft, await db.QualityFormats.AsNoTracking().ToListAsync(ct), quality);
+        var files = await PreviewFilesAsync(scope, seriesCount > 0 ? id : null, defaultId, ct);
+
+        int goodEnough = 0, kept = 0, trusted = 0, unmeasured = 0;
+        var toGo = new List<(PreviewFile File, QualityScore Score)>();
+        foreach (var file in files.Where(f => series.ContainsKey(f.SeriesId)))
+        {
+            if (file.File.Trusted)
+            {
+                trusted++;
+            }
+            else if (evaluator.Evaluate(file.File, file.Language) is not { } result)
+            {
+                unmeasured++;
+            }
+            else if (result.CutoffMet)
+            {
+                goodEnough++;
+            }
+            else if (file.File.Tier == QualityTier.Unknown && !draft.AllowReplacingUnknown)
+            {
+                kept++;
+            }
+            else
+            {
+                toGo.Add((file, result.Score));
+            }
+        }
+
+        var perTier = files.GroupBy(f => f.File.Tier).ToDictionary(g => g.Key, g => g.Count());
+        return new UpgradePreviewDto(
+            seriesCount,
+            [.. draft.Tiers.Select(t => new UpgradePreviewTierDto(QualityNames.Tier(t.Tier), perTier.GetValueOrDefault(t.Tier)))],
+            goodEnough,
+            toGo.Count,
+            kept,
+            trusted,
+            unmeasured,
+            [.. Examples(toGo, series).Select(e => Example(draft, series[e.File.SeriesId], e.File, e.Score))]);
+    }
+
+    private sealed record PreviewSeries(string Title, string SortTitle, string? CoverPath, DateTime? LastMetadataRefresh);
+
+    /// <param name="File">Only what a score is made of.</param>
+    private sealed record PreviewFile(
+        int ChapterId, decimal? Number, string? Title, string? Language, int SeriesId, ChapterFile File);
+
+    private static Task<Dictionary<int, PreviewSeries>> LoadSeriesAsync(IQueryable<Series> series, CancellationToken ct) =>
+        series.AsNoTracking()
+            .Select(s => new { s.Id, Label = new PreviewSeries(s.Title, s.SortTitle, s.CoverPath, s.LastMetadataRefresh) })
+            .ToDictionaryAsync(s => s.Id, s => s.Label, ct);
+
+    /// <summary>
+    /// One entry per file of these series, labelled with the lowest-numbered chapter it backs. Kept as long as a
+    /// cutoff-unmet list: the same files are asked about after every change of a profile that is being edited.
+    /// </summary>
+    private async Task<List<PreviewFile>> PreviewFilesAsync(
+        IQueryable<Series> scope, int? id, int? defaultId, CancellationToken ct)
+    {
+        var query = db.Chapters.AsNoTracking()
+            .Where(c => c.ChapterFileId != null && scope.Any(s => s.Id == c.SeriesId));
+        if (cache is null)
+        {
+            return await LoadPreviewFilesAsync(query, ct);
+        }
+
+        var stamp = await query
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Count = g.Count(),
+                Files = g.Max(c => c.ChapterFileId),
+                Measured = g.Max(c => c.ChapterFile!.MeasuredAtUtc),
+                Unmeasured = g.Count(c => c.ChapterFile!.MeasuredAtUtc == null),
+                Trusted = g.Count(c => c.ChapterFile!.Trusted),
+                Series = g.Sum(c => (long)c.SeriesId),
+            })
+            .FirstOrDefaultAsync(ct);
+        var key = (Kind: "upgrade-preview", db.Scope.UserId, db.Scope.Unrestricted, db.Scope.AllRootFolders, id, defaultId, stamp);
+        if (cache.TryGetValue(key, out List<PreviewFile>? hit) && hit is not null)
+        {
+            return hit;
+        }
+
+        var files = await LoadPreviewFilesAsync(query, ct);
+        cache.Set(key, files, CutoffCacheFor);
+        return files;
+    }
+
+    private static async Task<List<PreviewFile>> LoadPreviewFilesAsync(IQueryable<Chapter> query, CancellationToken ct)
+    {
+        var chapters = await query
+            .Select(c => new PreviewFile(c.Id, c.Number, c.Title, c.Language, c.SeriesId, new ChapterFile
+            {
+                Id = c.ChapterFile!.Id,
+                RelativePath = c.ChapterFile.RelativePath,
+                Size = c.ChapterFile.Size,
+                SourceName = c.ChapterFile.SourceName,
+                ReleaseName = c.ChapterFile.ReleaseName,
+                Tier = c.ChapterFile.Tier,
+                Group = c.ChapterFile.Group,
+                PageCount = c.ChapterFile.PageCount,
+                MedianWidth = c.ChapterFile.MedianWidth,
+                MedianHeight = c.ChapterFile.MedianHeight,
+                UpscaleFactor = c.ChapterFile.UpscaleFactor,
+                ImageFormat = c.ChapterFile.ImageFormat,
+                OriginalImageFormat = c.ChapterFile.OriginalImageFormat,
+                ConversionSavedBytes = c.ChapterFile.ConversionSavedBytes,
+                MeasuredAtUtc = c.ChapterFile.MeasuredAtUtc,
+                Trusted = c.ChapterFile.Trusted
+            }))
+            .ToListAsync(ct);
+        return
+        [
+            .. chapters
+                .GroupBy(c => c.File.Id)
+                .Select(g => g.OrderBy(c => c.Number is null).ThenBy(c => c.Number).ThenBy(c => c.ChapterId).First())
+        ];
+    }
+
+    private const int ExampleCount = 3;
+
+    /// <summary>From as many kinds and series as there are, the same ones every time.</summary>
+    private static List<(PreviewFile File, QualityScore Score)> Examples(
+        List<(PreviewFile File, QualityScore Score)> files, Dictionary<int, PreviewSeries> series)
+    {
+        var ordered = files
+            .OrderBy(f => series[f.File.SeriesId].SortTitle, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(f => f.File.SeriesId)
+            .ThenBy(f => f.File.Number is null)
+            .ThenBy(f => f.File.Number)
+            .ThenBy(f => f.File.File.Id)
+            .ToList();
+        var picked = new List<(PreviewFile File, QualityScore Score)>();
+        foreach (var kinds in new[] { true, false })
+        {
+            foreach (var file in ordered)
+            {
+                if (picked.Count == ExampleCount)
+                {
+                    return picked;
+                }
+
+                if (picked.All(p => p.File.SeriesId != file.File.SeriesId && (!kinds || p.Score.Tier != file.Score.Tier)))
+                {
+                    picked.Add(file);
+                }
+            }
+        }
+
+        return picked;
+    }
+
+    private static UpgradePreviewExampleDto Example(
+        UpgradeProfile profile, PreviewSeries series, PreviewFile file, QualityScore score)
+    {
+        // Already of a kind that is good enough, so only its score is short.
+        var byScore = QualityScorer.Rank(profile, score.Tier) >= QualityScorer.Rank(profile, profile.Cutoff);
+        return new UpgradePreviewExampleDto(
+            file.SeriesId,
+            series.Title,
+            SeriesDto.CoverUrlFor(file.SeriesId, series.CoverPath, series.LastMetadataRefresh),
+            file.Number,
+            file.Title,
+            QualityNames.Tier(score.Tier),
+            byScore ? null : QualityNames.Tier(LowestGoodEnough(profile)),
+            score.Score);
+    }
+
+    /// <summary>The last kind above the line: the lowest-listed allowed one that ranks with the cutoff.</summary>
+    private static QualityTier LowestGoodEnough(UpgradeProfile profile)
+    {
+        var rank = QualityScorer.Rank(profile, profile.Cutoff);
+        return profile.Tiers.Last(t => t.Allowed && QualityScorer.Rank(profile, t.Tier) == rank).Tier;
     }
 
     public static int? ParseId(string? value) =>

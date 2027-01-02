@@ -1,7 +1,8 @@
 import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
-import { chapterLabel, formatTimeSpent } from '../format'
+import { chapterLabel, formatDateTime, formatTime, formatTimeSpent } from '../format'
 import type { MessageDescriptor } from '@lingui/core'
+import type { QueueRangeDto } from './queueSeries'
 import type { QueueFailureGroupDto, QueueItemDto, QueueOrigin, QueuePauseDto, QueueSummaryDto } from './types'
 import { upgradeReasonLabel } from './upgrades'
 
@@ -64,6 +65,12 @@ export function queueEtaSpan(seconds: number): string {
   const minutes = seconds / 60
   const step = minutes < 10 ? 1 : minutes < 60 ? 5 : 15
   return formatTimeSpent(Math.max(step, Math.round(minutes / step) * step) * 60)
+}
+
+/** "14:00" for a time later today, the date and time for anything further out. */
+export function untilText(until: string): string {
+  const date = new Date(until)
+  return date.toDateString() === new Date().toDateString() ? formatTime(date) : formatDateTime(date)
 }
 
 /** A newer server can send an origin this build has no case for; treat it as 'unknown' rather than crash. */
@@ -201,8 +208,40 @@ export function queueProgressText(item: QueueItemDto): string | null {
 
 /** "In place of 5 chapters" for a volume Maki took on its own, or null. */
 export function queueCoversText(item: QueueItemDto): string | null {
-  const count = item.coveredChapterIds?.length ?? 0
+  return queueInPlaceOfText(item.coveredChapterIds?.length ?? 0)
+}
+
+/** "In place of 5 chapters", or null for none. */
+export function queueInPlaceOfText(count: number): string | null {
   return count === 0 ? null : plural(count, { one: 'In place of # chapter', other: 'In place of # chapters' })
+}
+
+/** "Ch. 42–129", "Ch. 1–4, 7, 9.5" or, with some left out, "Ch. 1–4, 7 and more". Null without a numbered chapter. */
+export function queueRangesText(ranges: readonly QueueRangeDto[], more: number): string | null {
+  if (ranges.length === 0) return null
+  const chapters = ranges.map(({ from, to }) => (from === to ? String(from) : `${from}–${to}`)).join(', ')
+  return more > 0 ? now`Ch. ${chapters} and more` : now`Ch. ${chapters}`
+}
+
+/** What a series has in the queue or had finished: its volumes or chapters, or what names the only thing there is. */
+export function queueRunText(run: {
+  ranges: readonly QueueRangeDto[]
+  moreRanges: number
+  chapters: number
+  chapterTitle: string | null
+  releases?: number
+  releaseTitle: string | null
+  volumes?: readonly QueueRangeDto[]
+}): string {
+  if (run.volumes?.length) {
+    const range = run.volumes.map(({ from, to }) => (from === to ? String(from) : `${from}–${to}`)).join(', ')
+    return now`Vol. ${range}`
+  }
+  const ranges = queueRangesText(run.ranges, run.moreRanges)
+  if (ranges) return ranges
+  if (run.chapters === 0 && run.releaseTitle) return run.releaseTitle
+  if (run.chapters === 0) return plural(run.releases ?? 1, { one: '# release', other: '# releases' })
+  return run.chapterTitle ?? now`One-shot`
 }
 
 /**

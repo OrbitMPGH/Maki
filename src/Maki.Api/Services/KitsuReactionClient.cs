@@ -35,6 +35,15 @@ public class KitsuReactionClient(IHttpClientFactory httpClientFactory, ILogger<K
         return reactions;
     }
 
+    /// <summary>The id behind the name in a Kitsu page's address, or null when it has no such series. Throws when Kitsu can't be asked.</summary>
+    public async Task<string?> FindMangaIdAsync(string slug, CancellationToken ct = default)
+    {
+        var json = await httpClientFactory.CreateClient(HttpClientName).GetStringAsync(
+            $"manga?filter[slug]={Uri.EscapeDataString(slug)}&fields[manga]=slug", ct);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("data").EnumerateArray().Select(e => String(e, "id")).FirstOrDefault();
+    }
+
     private async Task<IReadOnlyList<MangaReview>?> FetchAsync(int kitsuId, CancellationToken ct)
     {
         try

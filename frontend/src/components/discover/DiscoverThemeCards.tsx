@@ -1,9 +1,11 @@
+import { useRef } from 'react'
 import { Button } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { DiscoverRail, RecommendationItem } from '../../api/hooks'
 import { sectionSource } from '../../api/shortlist'
 import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
 import { PanelTitle } from '../ui/PanelTitle'
+import { Reflow } from '../ui/Reflow'
 import { formatNumber } from '../../format'
 import { DiscoverSeedStrip } from './DiscoverSeedStrip'
 import { themeOf } from './discoverBrowse'
@@ -51,21 +53,39 @@ export function DiscoverThemeCards({
             {rail.seedIds && rail.seedIds.length > 0 && (
               <DiscoverSeedStrip seedIds={rail.seedIds} label={t`From your library`} />
             )}
-            <div className="discover-theme-grid">
-              {rail.items.slice(0, SHOWN).map((item) => (
-                <RecommendationCard
-                  key={item.providerId}
-                  item={item}
-                  inLibrarySeriesId={seriesIdFor(item)}
-                  onOpen={onOpen}
-                  reasonOverride={null}
-                  savedFrom={sectionSource('sideinterests')}
-                />
-              ))}
-            </div>
+            <ThemePosters items={rail.items} seriesIdFor={seriesIdFor} onOpen={onOpen} />
           </section>
         )
       })}
+    </div>
+  )
+}
+
+function ThemePosters({
+  items,
+  seriesIdFor,
+  onOpen,
+}: {
+  items: RecommendationItem[]
+  seriesIdFor: (item: RecommendationItem) => number | null
+  onOpen: OpenItem
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={ref} className="discover-theme-grid">
+      <Reflow within={ref} kind="card">
+        {items.slice(0, SHOWN).map((item) => (
+          <RecommendationCard
+            key={item.providerId}
+            item={item}
+            inLibrarySeriesId={seriesIdFor(item)}
+            onOpen={onOpen}
+            reasonOverride={null}
+            savedFrom={sectionSource('sideinterests')}
+            reflow
+          />
+        ))}
+      </Reflow>
     </div>
   )
 }

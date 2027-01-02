@@ -1,0 +1,244 @@
+/* The Mark chapters window: the volume's chapters beside its pages. */
+.marks {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  height: min(66dvh, 720px);
+}
+/* The scroll box holds the grid: as one element, its rows would shrink to fit instead of scrolling. */
+.marks-scroll {
+  min-height: 0;
+  flex: 1;
+  margin: -3px;
+  padding: 3px;
+  overflow: hidden auto;
+}
+.marks-side,
+.marks-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+.marks-tools {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+}
+/* The rows' own negative margin would be cut off by the scroll box. */
+.marks-list {
+  min-height: 0;
+  margin-inline: -10px;
+  padding-inline: 10px;
+  overflow: hidden auto;
+}
+.marks-chapter {
+  display: flex;
+  min-width: 0;
+  min-height: 28px;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+}
+.marks-number,
+.marks-start {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.marks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+}
+.marks-prompt b {
+  color: var(--ink-hi);
+}
+.marks-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+}
+.marks-page {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-surface);
+  background: var(--surface-sunken);
+}
+.marks-page-pick {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.marks-page-pick:focus-visible {
+  outline-offset: -2px;
+}
+.marks-page-enlarge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: var(--mantine-radius-xs);
+  background: rgba(13, 13, 13, 0.88);
+  color: #e9ecef;
+}
+@media (hover: hover) {
+  .marks-page-enlarge {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-move);
+  }
+  .marks-page:is(:hover, :focus-within) .marks-page-enlarge {
+    opacity: 1;
+  }
+}
+.marks-page img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.marks-page[data-start] {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.marks-page[data-unsure] {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 2px var(--warn);
+}
+.marks-page-n,
+.marks-page-chapter {
+  position: absolute;
+  left: 4px;
+  max-width: calc(100% - 8px);
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-xs);
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Fixed colours: the pills lie on the page image, which is the same on every theme. */
+.marks-page-n {
+  bottom: 4px;
+  background: rgba(13, 13, 13, 0.88);
+  color: #e9ecef;
+}
+.marks-page-chapter {
+  top: 4px;
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.marks-page[data-unsure] .marks-page-chapter {
+  background: var(--warn);
+  color: #0d0d0d;
+}
+@media (hover: hover) {
+  .marks-page:hover:not([data-start]) {
+    border-color: var(--ink-3);
+  }
+}
+@media (max-width: 47.9375em) {
+  .marks {
+    /* What the window's title and footer leave. */
+    height: calc(100dvh - 232px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--mantine-spacing-sm);
+  }
+  .marks-pages {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+}
+
+/* One page at nearly the size of the window: a slim bar, the rest is the page. */
+.marks-view {
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+}
+.marks-view .marks-view-header {
+  min-height: 0;
+  flex: none;
+  padding-block: 8px;
+}
+.marks-view-title {
+  flex: 1;
+  min-width: 0;
+}
+.marks-view-bar,
+.marks-view-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+.marks-view-bar {
+  justify-content: space-between;
+  padding-inline-end: var(--mantine-spacing-sm);
+}
+.marks-view-chapter {
+  width: 160px;
+}
+.marks-view-here {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.marks-view .marks-view-body {
+  min-height: 0;
+  flex: 1;
+  padding: 0;
+}
+.marks-view-stage {
+  position: relative;
+  height: 100%;
+  outline: none;
+  background: var(--surface-sunken);
+}
+.marks-view-page {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* Each side of the stage turns the page, clear of the page itself on a wide window. */
+.marks-view-step {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  width: 22%;
+  align-items: center;
+  padding-inline: 12px;
+}
+.marks-view-step[data-side='left'] {
+  left: 0;
+}
+.marks-view-step[data-side='right'] {
+  right: 0;
+  justify-content: flex-end;
+}
+.marks-view-step svg {
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border-radius: 50%;
+  background: rgba(13, 13, 13, 0.7);
+  color: #e9ecef;
+}
+.marks-view-step:disabled {
+  opacity: 0;
+}

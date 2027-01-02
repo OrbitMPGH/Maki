@@ -1,6 +1,9 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
@@ -12,8 +15,8 @@ namespace Maki.Sources.MangaDex;
 /// Page URLs come from the at-home network and expire after ~15 minutes,
 /// so GetPagesAsync must be called at download time.
 /// </summary>
-public class MangaDexSource(IHttpClientFactory httpClientFactory)
-    : IScanlationGroupSource, IChapterVolumeSource, IPublisherNumberingSource
+public partial class MangaDexSource(IHttpClientFactory httpClientFactory)
+    : IScanlationGroupSource, IChapterVolumeSource, IPublisherNumberingSource, IVolumeCoverSource
 {
     public const string HttpClientName = "source-mangadex";
 
@@ -61,7 +64,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
         var response = await Client.GetFromJsonAsync<MdEntityResponse<MdManga>>(
-            $"manga/{sourceSeriesId}?includes[]=cover_art", ct)
+            $"manga/{sourceSeriesId}?includes[]=cover_art&includes[]=author&includes[]=artist", ct)
             ?? throw new InvalidOperationException($"MangaDex returned no data for {sourceSeriesId}");
 
         var m = response.Data ?? throw new InvalidOperationException($"MangaDex manga {sourceSeriesId} not found");
@@ -71,7 +74,9 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
             $"{BaseUrl}/title/{m.Id}",
             CoverUrlFor(m),
             PickLocalized(m.Attributes.Description),
-            m.Attributes.Status);
+            m.Attributes.Status,
+            SourceCredits.Of(m.Relationships.Where(r => r.Type is "author" or "artist").Select(r => r.Attributes?.Name)),
+            ExternalIdsFor(m));
     }
 
     /// <summary>
@@ -122,7 +127,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
                     $"manga/{sourceSeriesId}/feed?limit={FeedPageSize}&offset={offset}" +
                     languageQuery +
                     $"&order[chapter]={order}&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic" +
-                    "&includes[]=scanlation_group&includes[]=user",
+                    "&includes[]=scanlation_group&includes[]=user&includeFuturePublishAt=0",
                     ct);
 
                 if (response is null)
@@ -153,7 +158,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
 
                 // Skip chapters with no pages on MangaDex: hosted off-site (externalUrl)
                 // or delisted (isUnavailable, common for licensed titles).
-                if (!string.IsNullOrEmpty(c.Attributes.ExternalUrl) || c.Attributes.IsUnavailable)
+                if (IsOffSite(c.Attributes) || c.Attributes.IsUnavailable)
                 {
                     // An official release hosted off-site still says how the publisher numbers it.
                     if (!string.IsNullOrEmpty(c.Attributes.ExternalUrl) && IsOfficial(c) &&
@@ -173,7 +178,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
                     c.Attributes.Chapter,
                     parsed.Number,
                     parsed.Volume,
-                    c.Attributes.Title,
+                    Decode(c.Attributes.Title),
                     c.Attributes.TranslatedLanguage ?? languages[0],
                     c.Attributes.PublishAt,
                     $"{BaseUrl}/chapter/{c.Id}",
@@ -236,6 +241,15 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
             return true;
         }
     }
+
+    /// <summary>
+    /// A link to another site and no pages here. A single page is the notice a taken-down chapter was
+    /// replaced with, unless nothing has changed since it went up.
+    /// </summary>
+    private static bool IsOffSite(MdChapterAttributes chapter) =>
+        !string.IsNullOrEmpty(chapter.ExternalUrl) &&
+        (chapter.Pages <= 0 ||
+         (chapter.Pages == 1 && (chapter.UpdatedAt is null || chapter.UpdatedAt != chapter.ReadableAt)));
 
     private static bool IsOfficial(MdChapter chapter) =>
         chapter.Relationships.Any(r => r.Type == "scanlation_group" && r.Attributes?.Official == true);
@@ -394,6 +408,12 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     }
 
     /// <summary>
+    /// The group old uploads without one were moved to. It is no group, and as one it would join
+    /// every such upload into the same release.
+    /// </summary>
+    private const string NoGroupId = "00e03853-1b96-4f41-9542-c71b8692033b";
+
+    /// <summary>
     /// Scanlation group name(s) of the upload, joined with ", " when a chapter carries more than
     /// one (a joint release). An upload without a group is known by its uploader's name, or every such
     /// upload would look the same. Null when it names neither.
@@ -401,7 +421,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     private static string? GroupFor(MdChapter chapter)
     {
         var names = chapter.Relationships
-            .Where(r => r.Type == "scanlation_group")
+            .Where(r => r.Type == "scanlation_group" && r.Id != NoGroupId)
             .Select(r => r.Attributes?.Name)
             .Where(n => !string.IsNullOrEmpty(n))
             .ToList();
@@ -425,22 +445,65 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     {
         if (attributes.Title.TryGetValue("en", out var en))
         {
-            return en;
+            return Decode(en);
         }
 
         var alt = attributes.AltTitles.FirstOrDefault(t => t.ContainsKey("en"));
         if (alt != null)
         {
-            return alt["en"];
+            return Decode(alt["en"]);
         }
 
-        return attributes.Title.Values.FirstOrDefault() ?? "Unknown";
+        return Decode(attributes.Title.Values.FirstOrDefault()) ?? "Unknown";
     }
+
+    /// <summary>Old entries still hold HTML entities ("&amp;amp;", "&amp;hearts;").</summary>
+    [return: NotNullIfNotNull(nameof(text))]
+    private static string? Decode(string? text) => WebUtility.HtmlDecode(text);
 
     private static string? PickLocalized(Dictionary<string, string> localized)
     {
-        return localized.TryGetValue("en", out var en) ? en : localized.Values.FirstOrDefault();
+        return Decode(localized.TryGetValue("en", out var en) ? en : localized.Values.FirstOrDefault());
     }
+
+    /// <summary>The list endpoint takes 100 at most; ten pages is more volumes in more languages than any series has.</summary>
+    private const int CoverPageSize = 100;
+    private const int MaxCoverPages = 10;
+
+    public async Task<IReadOnlyList<SourceVolumeCover>> ListVolumeCoversAsync(
+        string sourceSeriesId, CancellationToken ct = default)
+    {
+        var covers = new List<SourceVolumeCover>();
+        for (var page = 0; page < MaxCoverPages; page++)
+        {
+            var response = await Client.GetFromJsonAsync<MdCollectionResponse<MdCover>>(
+                $"cover?manga[]={Uri.EscapeDataString(sourceSeriesId)}&limit={CoverPageSize}&offset={page * CoverPageSize}&order[volume]=asc",
+                ct);
+            if (response is null || response.Data.Count == 0)
+            {
+                break;
+            }
+
+            covers.AddRange(response.Data
+                .Select(c => c.Attributes)
+                .Where(a => !string.IsNullOrWhiteSpace(a.Volume) && a.FileName is not null)
+                .Select(a => new SourceVolumeCover(a.Volume!, a.Locale ?? "", a.FileName!)));
+            if ((page + 1) * CoverPageSize >= response.Total)
+            {
+                break;
+            }
+        }
+
+        return covers;
+    }
+
+    public Uri? VolumeCoverUrl(string sourceSeriesId, string fileName) =>
+        Guid.TryParseExact(sourceSeriesId, "D", out var id) && CoverFileName().IsMatch(fileName)
+            ? new Uri($"https://uploads.mangadex.org/covers/{id:D}/{fileName}.256.jpg")
+            : null;
+
+    [GeneratedRegex(@"\A[A-Za-z0-9-]{1,64}\.(jpg|jpeg|png|gif|webp)\z")]
+    private static partial Regex CoverFileName();
 
     private string? CoverUrlFor(MdManga manga)
     {

@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse, type HttpHandler } from 'msw'
+import { http, type HttpHandler } from 'msw'
 import { layerHandlers } from '../../.storybook/mocks/shell/use'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
+import { needsYouWith, otherKinds } from '../../.storybook/mocks/operations/needsYou'
 import { inboxHandlers, inboxItems, longInbox, newsItems } from '../../.storybook/mocks/shell/inbox'
 import type { InboxItem } from '../api/inbox'
 import { NotificationBell } from './NotificationBell'
@@ -43,23 +44,21 @@ export const Open: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible())
     await expect(await body.findByText('Download failed: Iron Petal Academy')).toBeVisible()
-    await expect(await body.findByRole('button', { name: 'Show all' })).toBeVisible()
+    await expect(await body.findByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/notifications')
   },
 }
 
 // An unlock carries its badge the way a chapter row carries its cover; a row without one keeps the trophy.
 export const AchievementBadge: Story = {
   beforeEach: withInbox(
-    inboxItems.map((i) =>
-      i.type === 'achievementUnlocked' ? { ...i, badge: { icon: 'owl', tier: 3 } } : i,
-    ),
+    inboxItems.filter((i) => i.type === 'achievementUnlocked').map((i) => ({ ...i, badge: { icon: 'owl', tier: 3 } })),
   ),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Notifications' }))
     const body = within(canvasElement.ownerDocument.body)
     const title = await body.findByText('Achievement unlocked: Night Owl')
     const row = title.closest('.inbox-row') as HTMLElement
-    await expect(row.querySelector('.mantine-ThemeIcon-root')).not.toBeNull()
+    await expect(row.querySelector('.badge-filling')).not.toBeNull()
   },
 }
 
@@ -68,65 +67,71 @@ const openBell = async ({ canvas, canvasElement, userEvent }: Parameters<NonNull
   return within(canvasElement.ownerDocument.body)
 }
 
-export const Chips: Story = {
+const folder = otherKinds.find((entry) => entry.kind === 'folder-offline')!
+
+/** The number on the bell is the number of rows over "Earlier". What is stuck stands on Health and in the top bar. */
+export const NewThenEarlier: Story = {
+  beforeEach: withInbox(newsItems, needsYouWith([folder])),
+  play: async (context) => {
+    const body = await openBell(context)
+    const fresh = within(await body.findByRole('region', { name: 'New' }))
+    await expect(body.getByText('5 new')).toBeVisible()
+    await expect(fresh.getAllByText('Unread')).toHaveLength(5)
+    await expect(fresh.getByRole('link', { name: 'Read Lanterns Over Kasumi' })).toHaveAttribute('href', '/read/4201')
+    await expect(fresh.getByText('Chapter 89: The source answered 403.')).toBeVisible()
+    await expect(fresh.getByText('Download failed')).toBeVisible()
+    const earlier = within(body.getByRole('region', { name: 'Earlier' }))
+    await expect(earlier.queryByText('Unread')).toBeNull()
+    await expect(earlier.getByText('Backup taken')).toBeVisible()
+    await expect(body.queryByRole('region', { name: 'Needs you' })).toBeNull()
+  },
+}
+
+/** Read moves a row under "Earlier" and takes one off the bell. */
+export const ReadingOne: Story = {
   beforeEach: withInbox(newsItems),
   play: async (context) => {
     const body = await openBell(context)
-    const chips = within(await body.findByRole('group', { name: 'Filter notifications' }))
-    await expect(chips.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'To read3', 'Library5', 'Server1'])
-    await context.userEvent.click(chips.getByRole('button', { name: /^To read/ }))
-    await waitFor(() => expect(body.queryByText('Backup taken')).toBeNull())
-    await expect(body.getAllByRole('link', { name: /^Read / })).toHaveLength(3)
+    const link = await body.findByRole('link', { name: 'Read Lanterns Over Kasumi' })
+    link.addEventListener('click', (event) => event.preventDefault(), { once: true })
+    await context.userEvent.click(link)
+    await expect(await context.canvas.findByRole('button', { name: 'Notifications, 4 unread' })).toBeVisible()
   },
 }
 
-/** Filters with nothing in them aren't there. */
-export const OnlyServerNews: Story = {
-  beforeEach: withInbox(newsItems.filter((i) => i.type === 'backupFinished')),
+/** More unread than one page holds: the older ones come in place, and nothing read stands before them. */
+export const MoreThanAPage: Story = {
+  beforeEach: withInbox(longInbox.slice(0, 20).map((i) => ({ ...i, read: false }))),
   play: async (context) => {
     const body = await openBell(context)
-    const chips = within(await body.findByRole('group', { name: 'Filter notifications' }))
-    await expect(chips.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'Server1'])
+    const fresh = within(await body.findByRole('region', { name: 'New' }))
+    await expect(fresh.getAllByText('Unread')).toHaveLength(12)
+    await context.userEvent.click(body.getByRole('button', { name: 'Show more' }))
+    await waitFor(() => expect(fresh.getAllByText('Unread')).toHaveLength(20))
+    await expect(body.queryByRole('button', { name: 'Show more' })).toBeNull()
   },
 }
 
-export const NothingToFilter: Story = {
-  beforeEach: withInbox(newsItems.filter((i) => i.type === 'achievementUnlocked')),
+/** The read ones start past the first page, and still stand under "Earlier" once every unread one is there. */
+export const EarlierBelowAPage: Story = {
+  beforeEach: withInbox(longInbox.slice(0, 20).map((i, at) => ({ ...i, read: at >= 13 }))),
   play: async (context) => {
     const body = await openBell(context)
-    await expect(await body.findByText('Achievement unlocked')).toBeVisible()
-    await expect(body.queryByRole('group', { name: 'Filter notifications' })).toBeNull()
+    await context.userEvent.click(await body.findByRole('button', { name: 'Show more' }))
+    await expect(await body.findByRole('region', { name: 'Earlier' })).toBeInTheDocument()
   },
 }
 
-/** The only chapter to read was read in another tab: its filter goes, and the bell shows everything. */
-export const ReadMeanwhile: Story = {
-  beforeEach: layerHandlers(() => {
-    const [first, ...others] = newsItems.filter((i) => i.id === 220 || i.readChapterId == null)
-    let asked = 0
-    return [
-      http.get(api('/inbox'), () =>
-        HttpResponse.json({
-          items: [{ ...first, readChapterId: asked++ === 0 ? first.readChapterId : null, read: asked > 1 }, ...others],
-          unread: 3,
-          nextCursor: null,
-        }),
-      ),
-      ...inboxHandlers(newsItems),
-    ]
-  }),
-  play: async (context) => {
-    const body = await openBell(context)
-    await context.userEvent.click(await body.findByRole('button', { name: /^To read/ }))
-    await waitFor(() => expect(body.queryByText('Backup taken')).toBeNull())
-    // Closed and opened again, which asks again.
-    await context.userEvent.click(context.canvas.getByRole('button', { name: /^Notifications/ }))
-    await waitFor(() => expect(body.queryByRole('group', { name: 'Filter notifications' })).toBeNull())
-    await context.userEvent.click(context.canvas.getByRole('button', { name: /^Notifications/ }))
-    await expect(await body.findByText('Backup taken')).toBeVisible()
-    await expect(body.queryByRole('link', { name: /^Read / })).toBeNull()
-    await expect(body.queryByRole('button', { name: /^To read/ })).toBeNull()
-  },
+export const OnAPhone: Story = {
+  ...NewThenEarlier,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 'calc(100vw - 32px)', display: 'flex', justifyContent: 'flex-end' }}>
+        <Story />
+      </div>
+    ),
+  ],
 }
 
 export const ManyUnread: Story = {

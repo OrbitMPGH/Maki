@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom'
 import type { SeriesDto } from '../../api/types'
 import { seriesDownloadStateVisual, seriesProgressVisual, seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
 import { coverSrcSet, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../lib/thumbhash'
 import { useLabel } from '../../i18n-context'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -84,9 +85,10 @@ export const CoverCard = memo(function CoverCard({
     series,
     readTracking,
   )
-  // The "Series cards" setting moves reading from the ring round the disc onto the bar. With nothing
-  // tracking reading the bar has nothing to add, so it stays a download bar.
-  const readsOnBar = progressMode === 'reading' && total > 0 && read !== null
+  // The "Series cards" setting moves reading from the ring round the disc onto the bar. That goes for
+  // every cover, started or not, so one library never mixes the two bars. With nothing tracking
+  // reading at all, they all stay download bars.
+  const readsOnBar = progressMode === 'reading' && readTracking && total > 0
   const { newChapterCount = 0 } = series
   // No total at all means no source has listed a chapter yet; "0 of ?" left that to be guessed.
   // With the "N new" pill beside it the long form ran out of room ("30 of ..."), so it goes compact.
@@ -147,7 +149,7 @@ export const CoverCard = memo(function CoverCard({
           kind="read"
           value={read ?? 0}
           max={readTotal}
-          rest={nothingWanted ? 0 : Math.min(unread ?? 0, have)}
+          rest={nothingWanted ? 0 : Math.min(unread ?? readable, have)}
           className="cover-bar"
         />
       ) : (
@@ -179,7 +181,7 @@ export const CoverCard = memo(function CoverCard({
         }
       }}
     >
-      <div className="cover-poster">
+      <div className="cover-poster" style={coverWaitStyle(series.coverUrl)}>
         {series.coverUrl ? (
           <img
             {...coverReveal}

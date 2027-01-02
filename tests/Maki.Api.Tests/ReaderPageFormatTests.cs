@@ -170,6 +170,29 @@ public sealed class ReaderPageFormatTests : IDisposable
         Assert.Equal("", controller.Response.Headers.Vary.ToString());
     }
 
+    /// <summary>For finding where chapters start: the whole file's pages, wherever its chapters are cut.</summary>
+    [Fact]
+    public async Task A_page_is_served_by_its_position_in_the_file()
+    {
+        var pages = Enumerable.Range(1, 3).Select(i => new Raster(60 + i, 48, bands: 3).EncodeJpeg(80)).ToArray();
+        SeedChapter(("001.jpg", pages[0]), ("002.jpg", pages[1]), ("003.jpg", pages[2]));
+        using var db = _db.NewContext();
+        var file = db.ChapterFiles.Single();
+        file.ChapterMarks = "3|1:0,2:1";
+        db.SaveChanges();
+        var files = new ChapterMarksService(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), null!, null!,
+            NullLogger<ChapterMarksService>.Instance);
+
+        var controller = Controller(db);
+        var sent = Assert.IsType<FileStreamResult>(await controller.FilePage(file.Id, 2, files, default));
+        using var bytes = new MemoryStream();
+        await sent.FileStream.CopyToAsync(bytes);
+
+        Assert.Equal(pages[2], bytes.ToArray());
+        Assert.IsType<NotFoundResult>(await controller.FilePage(file.Id, 3, files, default));
+        Assert.IsType<NotFoundResult>(await controller.FilePage(file.Id + 1, 0, files, default));
+    }
+
     [Fact]
     public async Task A_page_that_does_not_decode_is_sent_as_stored()
     {

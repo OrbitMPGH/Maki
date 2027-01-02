@@ -143,11 +143,12 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - The series page and the Discover modal are the model for the rest of the app: cover hero, big Bricolage title, poster, progress.
 - Normal left sidebar or top bar. No vertical spine tabs, no vertical side text.
 - Work pages (Activity, Health, Import, Notifications, Requests, Scrobble) and Stats are 100rem wide and centred. Settings and Page conversion are 72rem, centred: wider put a setting too far from its button. Home, Library, Discover and the creator page use the full window.
-- Work pages get a side column that folds under the main one when narrow, and a details panel beside the list instead of a dialog (decided). The series page still has no details panel.
+- Activity, Health's Overview and Scrobble have a side column that folds under the main one when narrow. Activity's history and Health's files open a details panel beside the list instead of a dialog, a sheet on a phone. Import and Requests have neither yet. The series page has no details panel.
 - Large titles are narrower and tighter as they grow: Bricolage's size axis does it, so set a size and never a width.
 - One slim bar, 48 px, stays at the top once a long page is scrolled. On a phone a page header is one row: title, icons, at most one filled button, the rest under "...".
-- On a phone a bottom bar holds Home, Library, Discover, Search and Menu, with a strip for the last chapter above it. The rest stands as tiles in the Menu sheet; there is no drawer. Dialogs and menus open as one kind of sheet with a grip, a title and 48 px rows or buttons.
+- On a phone a bottom bar holds Home, Library, Discover, Search and Menu, with a strip for the last chapter above it in Library and Discover. The rest stands as tiles in the Menu sheet; there is no drawer. Dialogs and menus open as one kind of sheet with a grip, a title and 48 px rows or buttons.
 - A notification about a series: cover, the series as the title, the news and the time under it, Read at the end.
+- The bell holds only messages, one row each, and its number is the number of new rows. No Needs you block and no row of bare covers in it (2026-12-30).
 
 **Surfaces and depth**
 - No glass, no `backdrop-filter`, no glows, no radial wash behind a hero. Anything floating is opaque; selection is a flat ring or fill.
@@ -160,7 +161,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 **Colour and life**
 - Refine, don't strip. Removing colour, icons and section icons "lost a lot of life". The accent stays on section icons and should reach plenty of places, not only primary buttons.
 - Figure deltas: up green, down red. Thumbs up and down keep green and red even at zero.
-- A bar's colour says what it measures: read is the accent, on disk green, wanted a paler amber behind it, working blue, a share neutral. Its length is the number, never relative to the best row.
+- A bar's colour says what it measures: read is the accent, on disk green, wanted a paler amber behind it, working blue, a share neutral, except in the accent under Your shelf and Biggest on disk. Its length is the number, never relative to the best row.
 - Chapter tags: Next up pink, Recently added white, forecasts in Upcoming blue.
 - Table pills stay pills; values-as-plain-text was reverted.
 
@@ -177,6 +178,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Catalogue search is one full-width field with the Smart / Describe / Title selector set into its trailing end, the same place in every mode; Describe grows the field downward with Find series inside it (2026-12-21).
 - One toolbar with fixed places (search, filters, then count, sort, view, "...") and one selection bar at the bottom. The toolbar stays while selecting, and the bar says how many picks a filter hides.
 - One settings row for every control. Switches, short choices and order save at once with Saved and Undo beside them; text, numbers and passwords wait for Save in their own card, whose heading names them.
+- Ctrl K is for getting around with the keyboard: pages first with nothing typed, and Enter on a series opens it. Read is there as the second button, never the one already chosen.
 - "Show all" opens a full list, "Show more" unfolds text or adds rows in place, "View and add" opens the window of a series you don't have. Never "See all".
 - The Home hero's bar shows only inside a chapter. The pill says "114 left" in every state, never "37 of 151 read".
 - A message about missing content under content of the same kind (reviews) is a tinted `Callout`, never plain text: it read as part of the review above.
@@ -186,6 +188,7 @@ Each of these was shown to the owner and decided. Don't re-propose the rejected 
 - Rebuildable single items go with an Undo toast; the user's own writing asks to confirm; a delete names what can't be undone.
 - A confirm with several consequences lists them as "goes", "stays" and "your choice", not as prose (decided).
 - Problems that need the reader's action stand in one "Needs you" group on the work pages, the worst one also in the top bar. Nobody gets a row they can't act on (decided).
+- Passing into another chapter has to be plain to see: in Continuous a break as wide as the screen with the chapter's name in large type.
 - Lists: skeleton, then danger `Callout` with Retry on failure, then `EmptyState` only when the list is truly empty.
 
 ## 5. Before handing a mockup over

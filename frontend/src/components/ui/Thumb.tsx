@@ -1,6 +1,6 @@
 import type { CSSProperties, HTMLAttributes } from 'react'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
+import { coverBlur, thumbHashStyle } from '../../lib/thumbhash'
 import { useImageReveal } from '../../lib/useImageReveal'
 
 export type ThumbSize = 'sm' | 'md' | 'lg'
@@ -11,7 +11,7 @@ type ThumbProps = HTMLAttributes<HTMLSpanElement> & {
   size?: ThumbSize
   /** Overrides the size's width, in px; the 2:3 ratio and the size's radius stay. */
   width?: number
-  /** Drawn blurred behind the cover until it loads. */
+  /** Drawn blurred behind a catalogue cover until it loads. An own cover's address carries its own. */
   thumbHash?: string | null
 }
 
@@ -22,7 +22,7 @@ type ThumbProps = HTMLAttributes<HTMLSpanElement> & {
 export function Thumb({ src, alt = '', size = 'md', width, thumbHash, className, style, children, ...rest }: ThumbProps) {
   const resolved = smallCoverUrl(src)
   const reveal = useImageReveal(resolved)
-  const hashStyle = resolved ? thumbHashStyle(thumbHash) : undefined
+  const hashStyle = resolved ? thumbHashStyle(thumbHash ?? coverBlur(src)) : undefined
   const sized =
     width != null || hashStyle
       ? ({ ...hashStyle, ...(width != null ? { '--thumb-w': `${width}px` } : null), ...style } as CSSProperties)

@@ -37,7 +37,7 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
     /// </summary>
     internal const string Generation = "g8";
 
-    [GeneratedRegex(@"^(\d+)-(\d+)(?:-w[0-9a-f]+)?-(\d+)\.([a-z0-9-]+)\.g8\.(webp|jxl|jpg)$")]
+    [GeneratedRegex(@"^(\d+)-(\d+)(?:" + ReaderPageOrder.Mark + @")?(?:-w[0-9a-f]+)?-(\d+)\.([a-z0-9-]+)\.g8\.(webp|jxl|jpg)$")]
     internal static partial Regex FileName();
 
     public string Root { get; } = Path.GetFullPath(Path.Combine(paths.CacheDir, "upscale"));

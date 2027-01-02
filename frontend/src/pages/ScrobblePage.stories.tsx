@@ -3,6 +3,8 @@ import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, minutesAgo, neverResolve } from '../../.storybook/mocks/api'
 import {
+  scrobbleStanding,
+  scrobbleStandingEmpty,
   scrobbleStatus,
   scrobbleStatusBackedOff,
   scrobbleStatusDisconnected,
@@ -21,58 +23,85 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+const card = async (canvas: Parameters<NonNullable<Story['play']>>[0]['canvas'], name: string) =>
+  within(await canvas.findByRole('listitem', { name }))
+
 export const Default: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByRole('heading', { name: 'Scrobble' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Needs review' })).toBeVisible()
-    await expect(await canvas.findByRole('columnheader', { name: /Trackers$/ })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Recent syncs' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Activity log' })).toBeVisible()
-    await expect(await canvas.findByText('Not updated')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /^AniList\W+Connected$/ }))
-    await expect(await within(canvasElement.ownerDocument.body).findByText('maki_reads')).toBeVisible()
+    const anilist = await card(canvas, 'AniList')
+    await expect(await anilist.findByText('In step')).toBeVisible()
+    await expect(anilist.getByText('86 of 86')).toBeVisible()
+    await expect(anilist.getByText('maki_reads')).toBeVisible()
+    await expect(await (await card(canvas, 'MyAnimeList')).findByText('2 not found')).toBeVisible()
+    await expect(await (await card(canvas, 'Kitsu')).findByText('1 not updated')).toBeVisible()
+    await expect(await (await card(canvas, 'MangaBaka')).findByText('3 to send')).toBeVisible()
+    const off = await card(canvas, 'MangaUpdates')
+    await expect(await off.findByText('Reading sync is off')).toBeVisible()
+    await expect(off.queryByText(/ of /)).toBeNull()
+    await expect(await (await card(canvas, 'Kavita')).findByText('69 series you read there go to your trackers')).toBeVisible()
+    await expect(canvas.getByRole('heading', { name: 'Needs review' })).toBeVisible()
+    await expect(canvas.getByRole('heading', { name: 'Lately sent' })).toBeVisible()
+    await expect(canvas.getByRole('heading', { name: 'Syncs' })).toBeVisible()
+    // Every tracker is connected.
+    await expect(canvas.queryByRole('list', { name: 'Also works with' })).toBeNull()
+
+    await userEvent.click(anilist.getByRole('button', { name: 'Actions for AniList' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('menuitem', { name: 'Open tracker settings' })).toBeVisible()
+    await expect(body.getByRole('menuitem', { name: 'Disconnect' })).toBeVisible()
   },
 }
 
 /**
- * Six trackers across five series: the result most trackers share is one line with a count, and a
- * tracker that lags or failed is listed under it with what differs.
+ * A row carries the icons of the trackers in step, and pale ones where nothing went. One that lags or failed
+ * stands only on its own line under the row, with what differs.
  */
-export const RecentSyncsGroupedByResult: Story = {
+export const LatelySent: Story = {
   play: async ({ canvas, userEvent }) => {
-    const table = (await canvas.findByRole('columnheader', { name: /^Result/ })).closest('table')!
+    const table = (await canvas.findByRole('columnheader', { name: /^Sent/ })).closest('table')!
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(6))
-    const [lanterns, summer, ironPetal, clockwork, ninth] = within(table).getAllByRole('row').slice(1).map((r) => within(r))
-    await expect(lanterns.getByText('4 trackers')).toBeVisible()
+    const [lanterns, summer, ironPetal, clockwork] = within(table).getAllByRole('row').slice(1).map((r) => within(r))
     await expect(lanterns.getByRole('img', { name: 'MangaUpdates' })).toBeVisible()
+    await expect(lanterns.getAllByRole('img', { name: /Kitsu/ })).toHaveLength(1)
     await expect(lanterns.getByText('Not updated')).toBeVisible()
     await expect(lanterns.queryByText(/Kitsu answered 429: slow down./)).toBeNull()
     await userEvent.click(lanterns.getByRole('button', { name: 'Details' }))
     await expect(await lanterns.findByText(/Kitsu answered 429: slow down./)).toBeVisible()
-    await expect(summer.getByText('All 5 trackers')).toBeVisible()
+    await expect(summer.getAllByRole('img')).toHaveLength(5)
+    await expect(summer.queryByRole('img', { name: /^Not sent to/ })).toBeNull()
     await expect(summer.queryByRole('listitem')).toBeNull()
-    await expect(ironPetal.getByText('2 trackers')).toBeVisible()
     await expect(ironPetal.getByText('2 behind')).toBeVisible()
     await expect(ironPetal.getAllByRole('listitem')).toHaveLength(1)
-    await expect(clockwork.getByText('MyAnimeList')).toBeVisible()
-    await expect(ninth.getByText('Both trackers')).toBeVisible()
+    await expect(clockwork.getAllByRole('img', { name: /^Not sent to/ })).toHaveLength(4)
   },
 }
 
-/** One tracker connected, one waiting for sign-in, one rejecting the saved details, two not set up. */
+/** On a phone a tracker is one line, and its account, count and last send open under it. */
+export const Phone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, userEvent }) => {
+    const anilist = await card(canvas, 'AniList')
+    const line = await anilist.findByRole('button', { name: /AniList.*In step/ })
+    await expect(line).toHaveAttribute('aria-expanded', 'false')
+    await expect(await anilist.findByText('86 of 86')).not.toBeVisible()
+    await userEvent.click(line)
+    await waitFor(() => expect(anilist.getByText('86 of 86')).toBeVisible())
+    await expect(anilist.getByText('maki_reads')).toBeVisible()
+  },
+}
+
+/** One tracker connected, one never signed in, one refusing the saved details, two not set up. */
 export const MixedConnections: Story = {
   parameters: { msw: scrobbleHandlers(scrobbleStatusMixed) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /\W+Not connected$/ })).toHaveLength(2))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /\W+Not set up$/ })).toHaveLength(2))
-    await userEvent.click(await canvas.findByRole('button', { name: /^MyAnimeList\W+Not connected$/ }))
-    await expect(await body.findByText('Not connected yet.')).toBeVisible()
-    await expect(await body.findByRole('button', { name: 'Connect' })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /^Kitsu\W+Not connected$/ }))
-    await expect(await body.findByText("Can't sign in with the saved details.")).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: /^AniList\W+Connected$/ }))
-    await expect(await body.findByRole('button', { name: 'Disconnect' })).toBeVisible()
+  play: async ({ canvas }) => {
+    await expect(await (await card(canvas, 'Kitsu')).findByText("Can't sign in")).toBeVisible()
+    const others = within(await canvas.findByRole('list', { name: 'Also works with' }))
+    await expect(others.getAllByRole('listitem')).toHaveLength(3)
+    await expect(others.getByRole('button', { name: 'Connect MyAnimeList' })).toBeVisible()
+    await expect(others.getByRole('link', { name: 'Connect MangaBaka' })).toHaveAttribute('href', '/settings?tab=integrations&s=scrobbling')
+    await expect(others.getByRole('link', { name: 'Connect Kavita' })).toHaveAttribute('href', '/settings?tab=integrations&s=kavita')
   },
 }
 
@@ -96,39 +125,70 @@ export const SignedOutTracker: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^MyAnimeList\W+Not connected$/ }))
+    const mal = await card(canvas, 'MyAnimeList')
+    await expect(await mal.findByText('Signed out')).toBeVisible()
+    await expect(await mal.findByText('2 series wait')).toBeVisible()
+    await userEvent.click(mal.getByRole('button', { name: 'Actions for MyAnimeList' }))
     const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByRole('button', { name: 'Connect' })).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Disconnect' }))
+    await expect(await body.findByRole('menuitem', { name: 'Sign in again' })).toBeVisible()
+    await userEvent.click(body.getByRole('menuitem', { name: 'Disconnect' }))
     await waitFor(() => expect(disconnected).toHaveBeenCalledOnce())
   },
 }
 
-/** A rate limited tracker says when it will be tried again, measured from the instant the server sent. */
+/** A rate limited tracker says until when, measured from the instant the server sent. */
 export const TrackerBackedOff: Story = {
-  parameters: { msw: scrobbleHandlers(scrobbleStatusBackedOff) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Kitsu\W+Not connected$/ }))
-    await expect(await within(canvasElement.ownerDocument.body).findByText(/^Rate limited\. Retrying in \d+ hours\.$/)).toBeVisible()
+  parameters: {
+    msw: scrobbleHandlers(scrobbleStatusBackedOff, {
+      ...scrobbleStanding,
+      trackers: scrobbleStanding.trackers.map((s) => (s.service === 'kitsu' ? { ...s, failed: 0, toSend: 1 } : s)),
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(await (await card(canvas, 'Kitsu')).findByText(/^Busy until \d+:\d+/)).toBeVisible()
   },
 }
 
-/** With no tracker there is nothing to sync, and without Kavita nothing to match. */
+/** Without a tracker the page starts with what there is to connect, and has no empty lists under it. */
 export const NothingConnected: Story = {
-  parameters: { msw: scrobbleHandlers(scrobbleStatusDisconnected) },
+  parameters: { msw: scrobbleHandlers(scrobbleStatusDisconnected, scrobbleStandingEmpty) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No syncs yet.')).toBeVisible()
-    await expect(await canvas.findByText('No activity yet.')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Connect a tracker and Maki sends it what you read' })).toBeVisible()
+    await expect(canvas.getAllByRole('link', { name: /^Connect / })).toHaveLength(6)
     await expect(canvas.queryByRole('button', { name: 'Sync now' })).toBeNull()
     await expect(canvas.queryByRole('heading', { name: 'Needs review' })).toBeNull()
+    await expect(canvas.queryByRole('heading', { name: 'Lately sent' })).toBeNull()
   },
 }
 
 export const Quiet: Story = {
-  parameters: { msw: scrobbleHandlers(scrobbleStatusQuiet) },
+  parameters: { msw: scrobbleHandlers(scrobbleStatusQuiet, scrobbleStandingEmpty) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing needs review')).toBeVisible()
     await expect(await canvas.findByText('No syncs yet.')).toBeVisible()
+    await expect(await (await card(canvas, 'AniList')).findByText('Nothing to send yet')).toBeVisible()
+    await expect(canvas.getAllByText('Nothing sent yet').at(-1)).toBeVisible()
+    await expect(canvas.queryByRole('heading', { name: 'Needs review' })).toBeNull()
+  },
+}
+
+/** What the last syncs sent, and today's log behind a button. */
+export const SyncsAndTheLog: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByRole('img', { name: '24 syncs sent 27 updates.' })).toBeVisible()
+    await expect(canvas.getByText('Every 30 minutes')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Open the log' }))
+    const log = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Sync log' }))
+    await expect(await log.findByText('Sync started.')).toBeVisible()
+  },
+}
+
+/** The counts fail: the cards still say who is connected, and claim nothing more. */
+export const CountsFailed: Story = {
+  parameters: { msw: [http.get(api('/scrobble/standing'), () => failWith(500)), ...scrobbleHandlers()] },
+  play: async ({ canvas }) => {
+    await expect(await (await card(canvas, 'AniList')).findByText('maki_reads')).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load what was sent", {}, { timeout: 5000 })).toBeVisible()
+    await expect(canvas.queryByText('In step')).toBeNull()
   },
 }
 
@@ -239,26 +299,21 @@ export const OAuthConnectedIgnoresUnknownText: Story = {
   },
 }
 
-/** A non-admin cannot set trackers up, so a tracker that is not set up says who can. */
+/** A non-admin cannot set trackers up, so one that is not set up says who can. */
 export const ReaderView: Story = {
   parameters: { auth: 'reader', msw: scrobbleHandlers(scrobbleStatusMixed) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const [unset] = await canvas.findAllByRole('button', { name: /\W+Not set up$/ })
-    await userEvent.click(unset)
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByText('Not set up yet. An admin can add it in Settings.')).toBeVisible()
-    await expect(body.queryByRole('link', { name: 'Set up in Settings' })).toBeNull()
+  play: async ({ canvas }) => {
+    const others = within(await canvas.findByRole('list', { name: 'Also works with' }))
+    await expect(others.getByText('An admin has to set it up')).toBeVisible()
+    await expect(others.queryByRole('link', { name: 'Connect Kavita' })).toBeNull()
     await expect(canvas.queryByRole('link', { name: 'Set up trackers' })).toBeNull()
   },
 }
 
 export const AdminSeesSetupLinks: Story = {
   parameters: { msw: scrobbleHandlers(scrobbleStatusMixed) },
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: 'Set up trackers' })).toBeVisible()
-    const [unset] = await canvas.findAllByRole('button', { name: /\W+Not set up$/ })
-    await userEvent.click(unset)
-    await expect(await within(canvasElement.ownerDocument.body).findByRole('link', { name: 'Set up in Settings' })).toBeVisible()
   },
 }
 

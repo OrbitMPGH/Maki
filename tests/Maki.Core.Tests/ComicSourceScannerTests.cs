@@ -379,6 +379,33 @@ public class ComicSourceScannerTests : IDisposable
         Assert.True(File.Exists(At("Disguised Ch.2.cbt")));
     }
 
+    [Fact]
+    public void Repacking_in_place_gets_past_what_a_killed_run_left()
+    {
+        var path = WriteTar("Disguised Ch.3.cbz", ("001.jpg", Page("first")));
+        var partial = Maki.Core.Naming.FileNameSanitizer.PartialPath(path);
+        File.WriteAllText(partial, "half");
+
+        Assert.True(ComicSourceConverter.RepackMislabelled(path));
+
+        Assert.Equal(["001.jpg"], CbzReader.PageNames(path));
+        Assert.False(File.Exists(partial));
+    }
+
+    [Fact]
+    public void Repacking_in_place_leaves_the_original_alone_until_the_new_file_is_built()
+    {
+        var path = WriteTar("Disguised Ch.4.cbz", ("001.jpg", Page("first")));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        var before = File.ReadAllBytes(path);
+
+        Assert.Throws<OperationCanceledException>(() => ComicSourceConverter.RepackMislabelled(path, cancelled.Token));
+
+        Assert.Equal(before, File.ReadAllBytes(path));
+        Assert.Equal([path], Directory.GetFiles(_root));
+    }
+
     [Theory]
     [InlineData(new byte[] { 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0x00, 0x04 }, ".cb7")]
     [InlineData(new byte[] { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00 }, ".cbr")]

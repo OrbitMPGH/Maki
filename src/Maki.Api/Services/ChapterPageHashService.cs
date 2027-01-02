@@ -74,15 +74,19 @@ public static class PageHashStore
     /// not fetch the chapter again for it.
     /// </summary>
     /// <param name="uploadedAt">The link's upload time when the pages were fetched; hashes of an upload replaced since are dropped.</param>
-    public static Task StoreAsync(
+    public static async Task StoreAsync(
         MakiDbContext db, int mappingId, string sourceChapterId, DateTime? uploadedAt, PageEvidence evidence, CancellationToken ct)
     {
         var pages = ChapterPageMatch.Format(evidence.Pages);
         var strip = evidence.Strip is { } windows ? ChapterPageMatch.FormatStrip([.. windows]) : string.Empty;
-        return db.ChapterSourceLinks
+        var updated = await db.ChapterSourceLinks
             .Where(l => l.SourceMappingId == mappingId && l.SourceChapterId == sourceChapterId &&
                         (uploadedAt == null || l.ReleaseDate == uploadedAt))
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.PageHashes, pages).SetProperty(l => l.StripHashes, strip), ct);
+        if (updated > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
+        }
     }
 
     /// <summary>

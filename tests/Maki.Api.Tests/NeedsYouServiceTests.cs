@@ -608,6 +608,8 @@ public sealed class NeedsYouServiceTests : IDisposable
 
         Assert.Equal([("file-problem:corrupt", 2), ("file-problem:missing", 1)], entries.Select(e => (e.Id, e.Count)));
         Assert.All(entries, e => Assert.Equal("Berserk", Assert.Single(e.Examples).Title));
+        // The list opens on the files the row counted.
+        Assert.Equal(["/health?tab=files&kind=corrupt", "/health?tab=files&kind=missing"], entries.Select(e => e.Actions[0].Args["path"]));
     }
 
     [Fact]
@@ -642,6 +644,9 @@ public sealed class NeedsYouServiceTests : IDisposable
         Seed(Request("Newer", SeriesRequestStatus.Pending, 1), Request("Oldest", SeriesRequestStatus.Pending, 9),
             Request("Cut short", SeriesRequestStatus.Processing, 5, Now.AddHours(-2)),
             Request("Being approved", SeriesRequestStatus.Processing, 5, Now), Request("Done", SeriesRequestStatus.Approved, 20));
+        var later = Request("Kept for later", SeriesRequestStatus.Pending, 30);
+        later.ReturnsAt = Now.AddDays(1);
+        Seed(later);
 
         var entry = Assert.Single(await ListAsync());
 
@@ -865,6 +870,7 @@ public sealed class NeedsYouServiceTests : IDisposable
             entries.Select(e => e.Id));
         var summary = await Service().SummaryAsync();
         Assert.Equal((5, entries[0].Id), (summary.Count, summary.Worst?.Id));
+        Assert.Equal((4, true), (summary.Health, summary.HealthBlocked));
         Assert.Equal(["download-failed"], (await Service().ListAsync("activity")).Select(e => e.Kind));
         Assert.Empty(await Service().ListAsync("nowhere"));
     }

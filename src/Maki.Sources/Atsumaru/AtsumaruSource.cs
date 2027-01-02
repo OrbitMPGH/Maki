@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Maki.Core.Http;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -36,11 +37,17 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
     /// </summary>
     private const string SearchFields = "title,englishTitle,otherNames";
 
+    /// <summary>More of one group's chapters than this on one day is a series being imported, not chapters coming out.</summary>
+    private const int MaxReleasesPerDay = 3;
+
     public string Name => "atsumaru";
     public string DisplayName => "Atsumaru";
     public string BaseUrl => "https://atsu.moe";
     public SourceCapabilities Capabilities => SourceCapabilities.None;
     public SourceContent Content => SourceContent.Manga | SourceContent.Manhwa | SourceContent.Manhua;
+
+    /// <summary>The day a chapter reached this mirror, which can be long after it came out.</summary>
+    public bool ReleaseDatesAreReliable => false;
 
     private HttpClient Client => httpClientFactory.CreateClient(HttpClientName);
 
@@ -116,13 +123,13 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
-        // manga/info carries the same chapter array the series page shows but tags each row with
-        // its scanlation group (scanId), which is what makes picking between duplicates possible.
-        var root = await JsonRead.GetAsync(Client, $"manga/info?mangaId={Uri.EscapeDataString(sourceSeriesId)}", ct);
+        // manga/allChapters tags each row with its scanlation group (scanlationMangaId), which is what
+        // makes picking between duplicates possible. manga/info lists the same rows without dates.
+        var root = await JsonRead.GetAsync(Client, $"manga/allChapters?mangaId={Uri.EscapeDataString(sourceSeriesId)}", ct);
         if (!root.TryGetArray("chapters", out var rows))
         {
             throw new InvalidOperationException(
-                $"Atsumaru manga/info for {sourceSeriesId} has a missing or non-array 'chapters'");
+                $"Atsumaru manga/allChapters for {sourceSeriesId} has a missing or non-array 'chapters'");
         }
 
         var listed = new List<ListedChapter>();
@@ -144,10 +151,19 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
                 numberEl.GetDecimal(),
                 numberEl.GetRawText(),
                 JsonRead.Property(row, "title"),
-                JsonRead.Property(row, "scanId") ?? string.Empty,
+                JsonRead.Property(row, "scanlationMangaId") ?? string.Empty,
                 row.TryGetProperty("pageCount", out var pagesEl) && pagesEl.ValueKind == JsonValueKind.Number &&
-                pagesEl.TryGetInt32(out var pages) && pages > 0 ? pages : null));
+                pagesEl.TryGetInt32(out var pages) && pages > 0 ? pages : null,
+                row.Int64OrNull("createdAt") is { } created ? Core.UnixTime.FromMilliseconds(created)?.UtcDateTime : null));
         }
+
+        // A series added in one go gives its whole back catalogue the day of the import.
+        var importDays = listed
+            .Where(c => c.CreatedAt is not null)
+            .GroupBy(c => (c.ScanId, c.CreatedAt!.Value.Date))
+            .Where(g => g.Count() > MaxReleasesPerDay)
+            .Select(g => g.Key)
+            .ToHashSet();
 
         // Every group's chapters arrive in one array, so most numbers appear several times.
         // Prefer the group that covers the most of the series and break ties on the id, so the
@@ -169,7 +185,7 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
                 Title: string.IsNullOrWhiteSpace(c.Title) ? null : c.Title,
                 // Atsumaru hosts English scans only and states no language per chapter.
                 Language: "en",
-                ReleaseDate: null,
+                ReleaseDate: c.CreatedAt is { } created && !importDays.Contains((c.ScanId, created.Date)) ? created : null,
                 Url: $"{BaseUrl}/read/{sourceSeriesId}/{c.Id}",
                 PageCount: c.PageCount),
             group => group
@@ -200,6 +216,14 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
             ["Referer"] = $"{BaseUrl}/",
             ["User-Agent"] = BrowserUserAgent.Value,
         };
+        // Past its chapter limit the site answers with one promo image instead of the chapter.
+        if (pageArray.GetArrayLength() == 1 &&
+            JsonRead.Property(pageArray[0], "image")?.StartsWith("/static/promo/", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            throw new RateLimitException(
+                $"Atsumaru served a promo image instead of chapter {chapter.SourceChapterId}: its chapter limit is reached");
+        }
+
         var pages = new List<PageRequest>();
         foreach (var page in pageArray
                      .EnumerateArray()
@@ -267,5 +291,5 @@ public class AtsumaruSource(IHttpClientFactory httpClientFactory) : ISource
     }
 
     /// <summary>A chapter row as listed, before duplicates across scanlation groups are resolved.</summary>
-    private record ListedChapter(string Id, decimal Number, string NumberRaw, string? Title, string ScanId, int? PageCount);
+    private record ListedChapter(string Id, decimal Number, string NumberRaw, string? Title, string ScanId, int? PageCount, DateTime? CreatedAt);
 }

@@ -1,5 +1,6 @@
 using Jeffijoe.MessageFormat;
 using Maki.Api.Localization;
+using Maki.Core.Inbox;
 using Maki.Core.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -35,6 +36,7 @@ public class InboxRendererTests
         { "inbox.libraryImport.finished", new { imported = 3, failed = 0 } },
         { "inbox.libraryImport.finishedWithErrors", new { imported = 3, failed = 2 } },
         { "inbox.request.submitted", new { user = "alice", title = "Berserk" } },
+        { "inbox.request.returned", new { user = "alice", title = "Berserk" } },
         { "inbox.request.edited", new { title = "Berserk", range = "1-20" } },
         { "inbox.request.approvedQueued", new { title = "Berserk", queued = 4 } },
         { "inbox.request.approvedInLibrary", new { title = "Berserk", queued = 0 } },
@@ -42,6 +44,9 @@ public class InboxRendererTests
         { "inbox.chapters.available", new { count = 2 } },
         { "inbox.chapters.queued", new { count = 1 } },
         { "inbox.chapters.delisted", new { count = 2 } },
+        { "inbox.tapas.notRenumbered", new { } },
+        { "inbox.tapas.kavitaPaused", new { } },
+        { "inbox.tapas.renumbered", new { } },
         { "inbox.backup.preUpgrade", new { name = "maki-2026.db", count = 3 } },
         { "inbox.achievement.unlocked", new { achievement = "reader", tier = 3 } },
         { "inbox.levelUp", new { level = 4, previous = 3 } },
@@ -66,7 +71,23 @@ public class InboxRendererTests
         { "inbox.series.statusChanged", new { from = "ongoing", to = "completed" } },
         { "inbox.noteReply", new { userName = "Ana", hasName = "yes", chapter = "Ch.12" } },
         { "inbox.noteReply", new { userName = "", hasName = "no", chapter = "Ch.12" } },
+        { "inbox.rewind", new { month = 11, count = 279, unit = "chapters" } },
+        { "inbox.rewind", new { period = "2026", count = 1200, unit = "both" } },
     };
+
+    [Fact]
+    public void A_finished_month_is_named_in_the_readers_language_and_a_year_as_it_is_written()
+    {
+        var month = new { month = 11, count = 1, unit = "chapters" };
+
+        Assert.Equal(("Your November is ready", "1 chapter, and a lot of Berserk."), Render("inbox.rewind", month, "Berserk"));
+        // No series to name, or one that has left the library since.
+        Assert.Equal("1 chapter.", Render("inbox.rewind", month, seriesTitle: null).Body);
+        Assert.Equal(("Your 2026 is ready", "3 volumes."),
+            Render("inbox.rewind", new { period = "2026", count = 3, unit = "volumes" }, seriesTitle: null));
+        Assert.Contains("november", Renderer.Render(
+            "sv", "inbox.rewind", InboxRenderer.Serialize(InboxMessage.Args(month)), "", "", null).Title, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void A_reply_from_someone_unnamed_reads_as_another_reader()

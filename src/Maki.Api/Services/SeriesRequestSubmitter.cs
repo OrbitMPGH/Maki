@@ -1,3 +1,5 @@
+using System.Data;
+using System.Globalization;
 using Maki.Api.Hubs;
 using Maki.Api.Localization;
 using Maki.Core.Entities;
@@ -18,8 +20,9 @@ public enum SeriesRequestSubmitError
     ContentRatingTooHigh,
 }
 
+/// <param name="Joined">Somebody had asked for this already: <paramref name="Request"/> is theirs, with this person added.</param>
 public record SeriesRequestSubmitResult(
-    SeriesRequest? Request, SeriesRequestSubmitError? Error, int? ExistingSeriesId = null);
+    SeriesRequest? Request, SeriesRequestSubmitError? Error, int? ExistingSeriesId = null, bool Joined = false);
 
 /// <summary>
 /// Files a <see cref="SeriesRequest"/> and tells the admins about it. Shared by
@@ -57,15 +60,7 @@ public class SeriesRequestSubmitter(
 
         if (metadata.MangaBakaId is int mangaBakaId)
         {
-            // IgnoreQueryFilters: the library is shared, and "already there" is true regardless of
-            // whether this user has been granted its root folder.
-            var existing = await db.Series
-                .IgnoreQueryFilters()
-                .Where(s => s.MangaBakaId == mangaBakaId)
-                .Select(s => (int?)s.Id)
-                .FirstOrDefaultAsync(ct);
-
-            if (existing is not null)
+            if (await ExistingSeriesAsync(mangaBakaId, ct) is { } existing)
             {
                 return new(null, SeriesRequestSubmitError.SeriesAlreadyExists, existing);
             }
@@ -78,9 +73,89 @@ public class SeriesRequestSubmitter(
         return null;
     }
 
+    // IgnoreQueryFilters: the library is shared, and "already there" is true regardless of whether this
+    // user has been granted its root folder.
+    private Task<int?> ExistingSeriesAsync(long mangaBakaId, CancellationToken ct) => db.Series
+        .IgnoreQueryFilters()
+        .Where(s => s.MangaBakaId == mangaBakaId)
+        .Select(s => (int?)s.Id)
+        .FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// As <see cref="SubmitAsync"/>, except that a request for the same thing by somebody else gets this
+    /// person added to it instead of a second row beside it.
+    /// <para>
+    /// The transaction takes SQLite's write lock before the first read, so two people who ask at once end
+    /// up on one request, and nobody joins one that was answered or taken back in the meantime.
+    /// </para>
+    /// </summary>
+    public async Task<SeriesRequestSubmitResult> SubmitOrJoinAsync(
+        SeriesRequest request, string userName, CancellationToken ct)
+    {
+        SeriesRequest? theirs;
+        await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
+        {
+            // Pending before one that is being approved, then the oldest: there can be doubles from
+            // before people could join.
+            var open = await Identical(db.SeriesRequests.IgnoreQueryFilters().AsNoTracking(), request)
+                .OrderBy(r => r.Status == SeriesRequestStatus.Pending ? 0 : 1).ThenBy(r => r.Id)
+                .Select(r => new { Request = r, Mine = r.People.Any(p => p.UserId == request.UserId) })
+                .ToListAsync(ct);
+            if (open.Any(r => r.Mine))
+            {
+                return new(null, SeriesRequestSubmitError.AlreadyPending);
+            }
+
+            theirs = open.FirstOrDefault()?.Request;
+            if (theirs is null)
+            {
+                // Approved since the caller looked: a new request would wait for something that is here.
+                if (request.Kind == SeriesRequestKind.NewSeries &&
+                    long.TryParse(request.MetadataProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
+                    await ExistingSeriesAsync(id, ct) is { } existing)
+                {
+                    return new(null, SeriesRequestSubmitError.SeriesAlreadyExists, existing);
+                }
+
+                db.SeriesRequests.Add(request);
+            }
+            else
+            {
+                db.SeriesRequestPeople.Add(new SeriesRequestPerson
+                {
+                    RequestId = theirs.Id, UserId = request.UserId, Note = request.Note, Created = request.Created,
+                });
+            }
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        if (theirs is null)
+        {
+            await AnnounceAsync(request, userName, ct);
+            return new(request, null);
+        }
+
+        // No message to the admins: they have one about this request, and it is still waiting.
+        logger.LogInformation("{User} joined the request for '{Title}'", userName, theirs.Title);
+        await SeriesRequestPeople.TellAsync(db, events, theirs.Id, logger);
+        return new(theirs, null, Joined: true);
+    }
+
+    /// <summary>The open requests for exactly what <paramref name="wanted"/> asks for.</summary>
+    private static IQueryable<SeriesRequest> Identical(IQueryable<SeriesRequest> requests, SeriesRequest wanted) =>
+        requests.Where(r =>
+            (r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing) &&
+            r.Kind == wanted.Kind &&
+            r.MetadataProviderId == wanted.MetadataProviderId &&
+            r.SeriesId == wanted.SeriesId &&
+            r.ChapterStart == wanted.ChapterStart &&
+            r.ChapterEnd == wanted.ChapterEnd);
+
     /// <summary>
     /// Saves a filled request unless an identical one is already pending. "Already pending" is read
-    /// through the context's query filter, as the controller always did: a requester's own rows, or
+    /// through the context's query filter, as the controller always did: the requests somebody is on, or
     /// every user's for an admin or a background scope.
     /// <para>
     /// The upfront check narrows the common case, but two submits landing at the same instant can
@@ -100,15 +175,7 @@ public class SeriesRequestSubmitter(
     {
         // A second identical pending (or in-flight) request is noise in the admin queue, not a
         // stronger signal.
-        var duplicate = await db.SeriesRequests.AnyAsync(r =>
-            (r.Status == SeriesRequestStatus.Pending || r.Status == SeriesRequestStatus.Processing) &&
-            r.Kind == request.Kind &&
-            r.MetadataProviderId == request.MetadataProviderId &&
-            r.SeriesId == request.SeriesId &&
-            r.ChapterStart == request.ChapterStart &&
-            r.ChapterEnd == request.ChapterEnd, ct);
-
-        if (duplicate)
+        if (await Identical(db.SeriesRequests, request).AnyAsync(ct))
         {
             return new(null, SeriesRequestSubmitError.AlreadyPending);
         }
@@ -120,17 +187,28 @@ public class SeriesRequestSubmitter(
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
         {
+            foreach (var person in request.People.ToList())
+            {
+                db.Entry(person).State = EntityState.Detached;
+            }
+
             db.Entry(request).State = EntityState.Detached;
             return new(null, SeriesRequestSubmitError.AlreadyPending);
         }
 
+        await AnnounceAsync(request, userName, ct);
+        return new(request, null);
+    }
+
+    private async Task AnnounceAsync(SeriesRequest request, string userName, CancellationToken ct)
+    {
         logger.LogInformation("{User} requested {Kind} '{Title}'", userName, request.Kind, request.Title);
 
         await events.SeriesRequested(request.Id, request.Title, userName);
         inbox.Raise(InboxEventType.RequestSubmitted, new InboxMessage(
                 Key: "inbox.request.submitted",
                 Params: InboxMessage.Args(new { user = userName, title = request.Title }),
-                Url: "/requests"),
+                Url: Controllers.SeriesRequestsController.PageOf(request.Id)),
             InboxAudience.Admins);
 
         var locale = await locales.DefaultAsync(ct);
@@ -148,8 +226,6 @@ public class SeriesRequestSubmitter(
             SeriesTitle: request.Title,
             SeriesId: request.SeriesId,
             Url: "/requests"));
-
-        return new(request, null);
     }
 
     /// <summary>Which shape a chapter range takes, as a select key for <c>notify.request.submitted.body</c>.</summary>

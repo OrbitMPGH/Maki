@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
@@ -34,7 +35,8 @@ public class ChapterFoldService(
     IAppSettings settings,
     TimeProvider time,
     ILogger<ChapterFoldService> logger,
-    VolumeFirstDeferrals? deferrals = null)
+    VolumeFirstDeferrals? deferrals = null,
+    AppPaths? paths = null)
 {
     public const string ConfirmedReason = "pagesMatch";
 
@@ -71,6 +73,11 @@ public class ChapterFoldService(
                 logger.LogWarning(ex, "Could not fold the chapters of series {SeriesId}", series.Key);
                 db.ChangeTracker.Clear();
             }
+        }
+
+        if (folded > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
         }
 
         return folded;
@@ -126,6 +133,11 @@ public class ChapterFoldService(
         if (folded > 0 && series.NumberingClash is not null)
         {
             await NarrowClashAsync(series, ct);
+        }
+
+        if (folded > 0)
+        {
+            ChapterFoldPreviewService.Invalidate();
         }
 
         return folded;
@@ -427,8 +439,8 @@ public class ChapterFoldService(
                        Neighbours(chapters, whole) is { Count: > 0 } beside && Getting(beside[0]);
         // Parts waiting for a volume release: the whole takes their place, or nothing would queue it afterwards.
         var held = joined is null && deferrals?.For(series.Id) is { } waiting && rows.Any(r => waiting.Contains(r.Id));
-        var placed = false;
-        var committing = false;
+        var committed = false;
+        using var journal = MoveJournal.Begin(paths, MoveCommit.FileRecorded, series.Id, series.RootFolder is { } folder ? [folder] : [], logger);
         try
         {
             // The folds go first for the write lock, as in FoldAsync.
@@ -490,19 +502,21 @@ public class ChapterFoldService(
             // Last before the commit, so a crash has the least room to leave the joined file beside its parts.
             if (joined is not null)
             {
+                journal.Moving(joined.TempPath, joined.FinalPath);
                 Directory.CreateDirectory(Path.GetDirectoryName(joined.FinalPath)!);
                 File.Move(joined.TempPath, joined.FinalPath, overwrite: false);
-                placed = true;
             }
 
-            committing = true;
             await transaction.CommitAsync(CancellationToken.None);
+            committed = true;
+            journal.Settled();
         }
         finally
         {
-            if (joined is not null && !committing)
+            // A commit can fail and still have been written, so the rows decide whether the joined file stays.
+            if (joined is not null && !committed && (!journal.HasMoves || await journal.SettleAsync(db)))
             {
-                joiner.Discard(placed ? joined.FinalPath : joined.TempPath);
+                joiner.Discard(joined.TempPath);
             }
         }
 

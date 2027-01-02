@@ -11,8 +11,8 @@ namespace Maki.Sources.Toonily;
 /// 2026-09-26 (every probed page answered 200 to a plain client), so every GET goes through
 /// <see cref="IHtmlFetcher"/> (direct with cached clearance first, FlareSolverr on a miss). Search
 /// is a POST to Madara's admin-ajax endpoint, sent through <see cref="IHtmlFetcher.FetchAsync"/>
-/// with the <c>toonily-mature</c> cookie so mature titles show up on either path (direct or
-/// FlareSolverr). The GET search is kept only as a fallback if that POST ever throws, carrying the
+/// with the <c>toonily-mature</c> cookie. On 2026-12-27 that endpoint listed mature titles without
+/// it too; the GET search has needed it. The GET search is kept only as a fallback if that POST ever throws, carrying the
 /// same cookie. Series id is the slug path segment (<c>secret-class-38c3e37a</c>); chapter id is
 /// the chapter slug (<c>chapter-242</c>).
 /// </summary>
@@ -138,7 +138,8 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/serie/{seriesId}/",
             info.CoverUrl,
             info.Description,
-            MapStatus(info.Status));
+            MapStatus(info.Status),
+            info.Authors);
     }
 
     /// <summary>"OnGoing" -> Ongoing, "Completed"/"Ended" -> Completed, anything else -> null.</summary>
@@ -203,10 +204,9 @@ public partial class ToonilySource(IHtmlFetcher htmlFetcher) : ISource
 
         // An unnumbered chapter's identity is IsOneShot + Language + Title, in Normalize and
         // ChapterIdentity alike, so two differently-named unnumbered entries need distinct
-        // Titles or they alias each other. A numbered chapter's name carries nothing beyond the
-        // number worth keeping, so Title stays null there. A name with no number at all is the
-        // chapter's title, and the number is then read from the URL.
-        var title = parsed.Number is null ? item.Name : null;
+        // Titles or they alias each other. A numbered chapter's title is what follows the number. A name
+        // with no number at all is the chapter's title, and the number is then read from the URL.
+        var title = parsed.Number is null ? item.Name : ChapterSubtitle.Of(item.Name);
         parsed = parsed.OrSlugNumber(item.Href);
 
         return new SourceChapter(

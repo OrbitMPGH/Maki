@@ -51,6 +51,8 @@ function sliceForOrigin(file: string): CatalogSlice {
   if (
     norm === 'src/pages/SettingsPage.tsx' ||
     norm.startsWith('src/pages/settings/') ||
+    // The search window lists every setting, so it loads this slice with its own code.
+    norm.startsWith('src/components/palette/') ||
     (norm.startsWith('src/components/settings/') &&
       norm !== 'src/components/settings/RatingCategoriesModal.tsx' &&
       norm !== 'src/components/settings/SaveButton.tsx') ||
@@ -69,14 +71,13 @@ function sliceForOrigin(file: string): CatalogSlice {
       norm !== 'src/pages/stats/ReadingHeatmap.tsx' &&
       norm !== 'src/pages/stats/StatsRange.ts' &&
       norm !== 'src/pages/stats/AchievementBadge.tsx' &&
-      norm !== 'src/pages/stats/AchievementGrid.tsx' &&
       norm !== 'src/pages/stats/StatsSection.tsx' &&
       norm !== 'src/pages/stats/SeriesLink.tsx' &&
       norm !== 'src/pages/stats/sections/ProgressSection.tsx')
   ) {
     return 'stats'
   }
-  if (norm === 'src/pages/HealthPage.tsx' || norm.startsWith('src/components/health/')) {
+  if (norm.startsWith('src/pages/health/') || norm.startsWith('src/components/health/')) {
     return 'health'
   }
   if (
@@ -87,14 +88,11 @@ function sliceForOrigin(file: string): CatalogSlice {
   ) {
     return 'ops'
   }
-  if (
-    norm === 'src/pages/DiscoverPage.tsx' ||
-    (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx')
-  ) {
+  if (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx') {
     return 'discover'
   }
   if (
-    norm === 'src/pages/SeriesDetailPage.tsx' ||
+    norm.startsWith('src/pages/series/') ||
     norm === 'src/components/SourceMappingsSection.tsx' ||
     norm === 'src/components/SourceCompareModal.tsx' ||
     norm === 'src/components/RelinkFilesModal.tsx' ||
@@ -112,7 +110,7 @@ function sliceForOrigin(file: string): CatalogSlice {
     return 'reader'
   }
   if (
-    norm === 'src/pages/ActivityPage.tsx' ||
+    norm.startsWith('src/pages/activity/') ||
     norm === 'src/components/ImportReviewModal.tsx'
   ) {
     return 'activity'

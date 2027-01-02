@@ -43,7 +43,7 @@ Paths in this document are relative to `C:/Users/Orbit/Documents/GitHub/Maki`. E
 | `src/Maki.Api/Controllers/SeriesController.cs` | `Add` calls shared creation; `Delete` removes shared library state globally. The Lab must not present deletion as a private “unsave” operation |
 | `src/Maki.Api/Services/SeriesCreationService.cs` | `CreateAsync` is the reusable add path; add explicit nullable user attribution and origin to the same persistence save as the created series |
 | `src/Maki.Api/Controllers/SeriesRequestsController.cs` | `Approve` runs as an admin while `request.UserId` identifies the requester; pass attribution explicitly and handle transaction/retry boundaries |
-| `frontend/src/App.tsx` and `frontend/src/pages/DiscoverPage.tsx` | `/discover/:tab?` routes the `taste` tab to `TasteTab`; extend this route rather than introducing another top-level page |
+| `frontend/src/App.tsx` and `frontend/src/pages/discover/DiscoverPage.tsx` | `/discover/:tab?` routes the `taste` tab to `TasteTab`; extend this route rather than introducing another top-level page |
 | `frontend/src/pages/discover/TasteTab.tsx` | `TasteTab`, `BehaviourSection`, `CompositionCard`, `CreatorsCard`, `TagsCard`; reuse `useTasteProfile(view)`, `useTasteInsights(view)`, and `useReadingBehaviour()` |
 | `frontend/src/components/ui/DiscoverRail.tsx` | `RecommendationCard`, `EngineCard`, `reasonFor`, `engineWhy`; preserve existing card navigation and structured recommendation reasons |
 | `frontend/src/components/discover/DiscoverDetailModal.tsx` | Shared detail surface; add optional recommendation context so valid recommendations expose feedback actions without enabling them on synthetic activity items |

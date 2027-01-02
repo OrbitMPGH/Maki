@@ -132,6 +132,8 @@ public static class HttpRequestLogPolicy
         if (value is not null && path.StartsWithSegments("/api/v1/reader/chapter"))
             return value.Contains("/page/", StringComparison.Ordinal) || value.Contains("/thumb/", StringComparison.Ordinal);
 
-        return false;
+        // One per card of a volume shelf; the series id sits in the middle here too.
+        return value is not null && path.StartsWithSegments("/api/v1/series") &&
+               value.Contains("/volume-cover/", StringComparison.Ordinal);
     }
 }

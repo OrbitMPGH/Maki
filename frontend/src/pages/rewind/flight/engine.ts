@@ -143,6 +143,11 @@ export class Engine {
     this.gl = null
   }
 
+  /** Whether a drawing made now comes out: a lost context draws nothing and says nothing. */
+  get drawing(): boolean {
+    return this.gl !== null && !this.gl.isContextLost()
+  }
+
   private readonly lost = (e: Event) => {
     e.preventDefault()
     this.gl = null
@@ -171,7 +176,12 @@ export class Engine {
       [gl.FRAGMENT_SHADER, FRAGMENT],
     ] as const) {
       const shader = gl.createShader(type)
-      if (!shader) throw new Error('Could not create a shader')
+      if (!shader) {
+        if (!gl.isContextLost()) throw new Error('Could not create a shader')
+        // Lost again already: the browser says so once more when it is back.
+        this.gl = null
+        return
+      }
       gl.shaderSource(shader, source)
       gl.compileShader(shader)
       gl.attachShader(program, shader)

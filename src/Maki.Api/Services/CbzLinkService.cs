@@ -1,4 +1,5 @@
 ﻿using Maki.Core.ComicInfo;
+using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Import;
@@ -25,7 +26,8 @@ public class CbzLinkService(
     MakiDbContext db, SourceRegistry sources, KavitaScanService kavitaScans,
     StatsEventService stats, ReaderArchiveCache archives, SourceAvailability sourceAvailability,
     ChapterFileQualityService quality, IAppSettings settings, ILogger<CbzLinkService> logger,
-    ChapterFromFilesService? fromFiles = null, RewritingSeries? rewriting = null, IHostApplicationLifetime? lifetime = null)
+    ChapterFromFilesService? fromFiles = null, RewritingSeries? rewriting = null, IHostApplicationLifetime? lifetime = null,
+    AppPaths? paths = null)
 {
     /// <param name="files">Absolute paths of CBZ files, already inside the series folder.</param>
     /// <param name="seriesDir">Absolute path of the series folder (for relative paths).</param>
@@ -116,6 +118,7 @@ public class CbzLinkService(
                 chapterFile.MeasuredAtUtc = null;
                 chapterFile.ResetConversion();
                 chapterFile.ForgetUpscaleCheck();
+                chapterFile.ChapterMarks = null;
             }
 
             chapterFile.Size = size;
@@ -309,6 +312,31 @@ public class CbzLinkService(
         return (existing, created);
     }
 
+    private static readonly TimeSpan LeftoverAge = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Deletes the half-written archives a killed Maki left beside the files it was building
+    /// (<see cref="FileNameSanitizer.PartialPath"/>, <see cref="UpgradeTrash.ReplaceFile(string, string)"/>).
+    /// </summary>
+    private void DeleteLeftovers(IEnumerable<string> files)
+    {
+        foreach (var file in files.Where(f => f.EndsWith(".cbz.partial", StringComparison.OrdinalIgnoreCase) ||
+                                              f.EndsWith(".maki-replace", StringComparison.Ordinal)))
+        {
+            try
+            {
+                if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow - LeftoverAge)
+                {
+                    File.Delete(file);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not delete {File}", file);
+            }
+        }
+    }
+
     /// <summary>
     /// Reconciles a series' ChapterFile records with the folder on disk:
     /// removes records for deleted files, adopts files that appeared outside
@@ -319,6 +347,10 @@ public class CbzLinkService(
     {
         _ = series.RootFolder ?? throw new InvalidOperationException("Series has no root folder loaded");
         using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
+
+        // First, since it can move the series back: files a cut-off move or rename left elsewhere read as deleted here.
+        // While one waits for its share, no row is let go of.
+        var settled = paths is null || await MoveJournal.RecoverSeriesAsync(db, paths, series.Id, logger, ct);
 
         // The caller read the series before the lock, so a move that held it first has changed the
         // root or folder since. Listing the old place would read every file as deleted.
@@ -343,7 +375,7 @@ public class CbzLinkService(
         // An unmounted share looks exactly like every file having been deleted, so a missing root
         // changes nothing, and step 1 below keeps the rows of any folder it could not list.
         var folders = await SeriesFolders.ForAsync(db, series, ct);
-        if (!Directory.Exists(rootPath))
+        if (!await RootAvailability.IsOnlineAsync(rootPath, holdsFiles: false, ct))
         {
             logger.LogWarning("Skipping rescan of '{Title}': root folder {Root} is not reachable",
                 series.Title, rootPath);
@@ -359,7 +391,7 @@ public class CbzLinkService(
 
         // An empty root is usually an unmounted share's mount point, so a folder missing from it
         // says nothing. Under a root that lists anything, a missing folder was deleted or renamed.
-        var rootListable = LibraryPaths.RootListable(rootPath);
+        var rootListable = await RootAvailability.IsOnlineAsync(rootPath, holdsFiles: true, ct);
         // Folders that could not be listed: what they hold is unknown, so none of it counts as deleted.
         var unlisted = new List<string>();
         var onDisk = new List<(string SeriesDir, string AbsolutePath, string RelativePath)>();
@@ -385,15 +417,17 @@ public class CbzLinkService(
 
             try
             {
-                onDisk.AddRange(LibraryPaths.EnumerateFilesNoLinks(
+                var found = LibraryPaths.EnumerateFilesNoLinks(
                         seriesDir, child => !LibraryPaths.IsSystemFolder(child), (child, ex) =>
                         {
                             logger.LogWarning(ex, "Rescan of '{Title}' could not read {Folder}", series.Title, child);
                             unlisted.Add(child + Path.DirectorySeparatorChar);
                         })
+                    .ToList();
+                DeleteLeftovers(found);
+                onDisk.AddRange(found
                     .Where(ComicFile.IsComic)
-                    .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f))))
-                    .ToList());
+                    .Select(f => (seriesDir, f, Path.Combine(folder, Path.GetRelativePath(seriesDir, f)))));
                 readableFolders.Add(folder);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -441,6 +475,7 @@ public class CbzLinkService(
 
                 known.ReplacedAtUtc = now;
                 known.Size = size;
+                known.ChapterMarks = null;
                 known.PageCount = null;
                 known.MeasuredAtUtc = null;
                 known.ResetConversion();
@@ -473,7 +508,7 @@ public class CbzLinkService(
         }
 
         var removed = 0;
-        foreach (var dbFile in dbFiles.Where(Gone).ToList())
+        foreach (var dbFile in dbFiles.Where(f => settled && Gone(f)).ToList())
         {
             foreach (var chapter in chapters.Where(c => c.ChapterFileId == dbFile.Id))
             {
@@ -1100,7 +1135,9 @@ public class CbzLinkService(
                 continue;
             }
 
-            var released = held.Where(c => !markers.Contains(c.Number!.Value)).ToList();
+            // A chapter somebody marked a start for is in there, whatever the page names call it.
+            var marked = ChapterMarks.Parse(file.ChapterMarks)?.Starts.Select(s => s.Chapter).ToHashSet() ?? [];
+            var released = held.Where(c => !markers.Contains(c.Number!.Value) && !marked.Contains(c.Number!.Value)).ToList();
             foreach (var chapter in released)
             {
                 chapter.ChapterFileId = null;

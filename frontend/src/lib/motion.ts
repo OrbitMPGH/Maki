@@ -38,8 +38,9 @@ export const NO_TRANSITION = { duration: 0 } as const
 /**
  * Page changes (lib/pageTransition.ts): the new page's rise, and a cover flying into the poster. The
  * rise runs alongside the view-transition cross-fade (`--dur-medium` in theme.css), so it matches it.
+ * `leave` is the old page dimming at the press of a cover, before the new page fades in over it.
  */
-export const PAGE = { rise: DUR.medium, coverFlight: DUR.flight } as const
+export const PAGE = { rise: DUR.medium, leave: 0.09, coverFlight: DUR.flight } as const
 
 /**
  * Rewind and the Discover hero stage a page or a backdrop rather than answer a click, so they run

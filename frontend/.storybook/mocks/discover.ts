@@ -18,6 +18,7 @@ import type { MetadataSearchResult, RootFolder, SeriesDto } from '../../src/api/
 import { DEFAULT_PREFS } from '../../src/pages/reader/prefs'
 import { api, cover, failWith, hoursAgo } from './api'
 import { librarySeries } from './home/fixtures'
+import { bareRequest } from './operations/requests'
 import {
   animeSignals,
   catalogueItem,
@@ -291,6 +292,7 @@ const librarySettings: LibrarySettings = {
 }
 
 const pendingRequest = (body: CreateSeriesRequestBody): SeriesRequest => ({
+  ...bareRequest,
   id: 700,
   kind: body.kind,
   status: 'Pending',
@@ -333,6 +335,7 @@ export const discoverPageHandlers: HttpHandler[] = [
   http.get(api('/rootfolder'), () => HttpResponse.json(rootFolders)),
   http.get(api('/settings/library'), () => HttpResponse.json(librarySettings)),
   http.get(api('/upgrade-profiles'), () => HttpResponse.json([])),
+  http.get(api('/requests/asked'), () => HttpResponse.json([])),
   http.get(api('/requests'), () => HttpResponse.json([])),
   http.post(api('/requests'), async ({ request }) =>
     HttpResponse.json(pendingRequest((await request.json()) as CreateSeriesRequestBody)),

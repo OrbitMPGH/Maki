@@ -145,6 +145,7 @@ public partial class ChapterSyncService(
         var withheld = new HashSet<int>();
         var retired = new HashSet<int>();
         var strays = new HashSet<int>();
+        var notices = new HashSet<int>();
         var groups = liveMappings.Any(m => sourceRegistry.Find(m.SourceName) is IScanlationGroupSource)
             ? await ScanlationGroupSettings.ForSeriesAsync(appSettings, series, ct)
             : ScanlationGroupPreference.None;
@@ -174,7 +175,7 @@ public partial class ChapterSyncService(
             }
 
             (string Id, string Url)? movedFrom = null;
-            Dictionary<int, string>? fileGroups = null;
+            Dictionary<int, FileUpload>? fileGroups = null;
             var addedHere = new List<Chapter>();
             try
             {
@@ -204,7 +205,7 @@ public partial class ChapterSyncService(
                 var sourceChapters = listedChapters;
                 // A folder holding only volume archives lists no chapters and is still a real answer.
                 var releasesOnly = listing.Releases is { Complete: true, Files.Count: > 0 };
-                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0 && !releasesOnly)
+                if (sourceChapters.Count == 0 && mapping.ChapterLinks.Count > 0 && !releasesOnly && listing.Notices is not { Count: > 0 })
                 {
                     // A challenge page or a changed layout parses to nothing. Replacing the snapshot
                     // with that would drop every link and cache the empty listing, so downloads then
@@ -300,6 +301,17 @@ public partial class ChapterSyncService(
                     }
                 }
 
+                if (listing.Notices is { Count: > 0 } posted)
+                {
+                    logger.LogInformation("Left out {Count} notice(s) from {Source} in series {SeriesId}: {Titles}",
+                        posted.Count, mapping.SourceName, seriesId, string.Join("; ", posted.Select(n => n.Title)));
+                    var noticeIds = posted.Select(n => n.SourceChapterId).ToHashSet(StringComparer.Ordinal);
+                    var stored = mapping.ChapterLinks.Where(l => l.ChapterId != 0 && noticeIds.Contains(l.SourceChapterId))
+                        .Select(l => l.ChapterId).ToList();
+                    withheld.UnionWith(stored);
+                    notices.UnionWith(stored);
+                }
+
                 var releases = listing.Releases is null
                     ? null
                     : await db.SourceReleases.Where(r => r.SourceMappingId == mapping.Id).ToListAsync(ct);
@@ -320,7 +332,7 @@ public partial class ChapterSyncService(
                                 ?? (sc.Number is null ? null : index.FirstMatch(sc, existing, skip: held))
                                 ?? MovedVolume(sc, mapping, snapshotLinks)
                                 ?? UntitledOneShot(index.Unnumbered, sc, mapping);
-                    if (claim is null && PromotableOneShot(index.Unnumbered, sc) is { } unnumbered &&
+                    if (claim is null && (PromotableOneShot(index.Unnumbered, sc, mapping, listedIds) ?? OwnOneShot(index.Unnumbered, sc, mapping)) is { } unnumbered &&
                         (match is null || await reads.CanMergeAsync(match, unnumbered, ct)))
                     {
                         // Stored as a one-shot titled by its label back when the parser could not
@@ -345,7 +357,8 @@ public partial class ChapterSyncService(
                         {
                             match.Volume ??= sc.Volume;
                             var incomingTitle = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title);
-                            if (ChapterTitles.IsJunk(match.Number, match.IsOneShot, match.Title))
+                            if (ChapterTitles.IsJunk(match.Number, match.IsOneShot, match.Title) ||
+                                IsDecoded(match.Title, incomingTitle))
                             {
                                 match.Title = incomingTitle;
                             }
@@ -486,7 +499,8 @@ public partial class ChapterSyncService(
 
         await DropUnlistedLockedAsync(seriesId, existing, reads, ct);
         await DropRetiredVolumesAsync(seriesId, existing, retired, reads, ct);
-        await DropStraysAsync(seriesId, existing, strays, reads, ct);
+        await DropLeftOutAsync(seriesId, existing, strays, "numbered too far past the end", reads, ct);
+        await DropLeftOutAsync(seriesId, existing, notices, "that are only notices", reads, ct);
         var delistedWithFiles = MarkDelisted(existing, enabledMappings, listedBefore, withheld);
 
         // Flag (or clear) cross-source numbering clashes. A clash is always
@@ -527,6 +541,9 @@ public partial class ChapterSyncService(
         {
             await db.SaveChangesAsync(ct);
         }
+
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
 
         foreach (var (mappingId, newIdByOld) in queueRepoints)
         {
@@ -896,6 +913,8 @@ public partial class ChapterSyncService(
         ISource source, string sourceSeriesId, string? languageFilter, CancellationToken ct) =>
         source is IArchiveReleaseSource archives
             ? await archives.ListWithReleasesAsync(sourceSeriesId, languageFilter, ct)
+            : source is INoticeSource posting
+            ? await posting.ListWithNoticesAsync(sourceSeriesId, languageFilter, ct)
             : new ChapterListing(await source.ListChaptersAsync(sourceSeriesId, languageFilter, ct), Complete: true);
 
     internal static KnownChapters KnownChaptersOf(SourceMapping mapping) =>
@@ -923,6 +942,7 @@ public partial class ChapterSyncService(
         series.LastCheckAt = now;
         series.NextCheckAt = now + plan.Interval;
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
     }
 
     /// <summary>
@@ -946,7 +966,7 @@ public partial class ChapterSyncService(
     /// Set for a source that <see cref="ISource.ReplacesUploadsInPlace"/>: collects the links that name
     /// another upload now, by a new id or by a new upload time under the old one.
     /// </param>
-    private Dictionary<int, string> ReplaceSnapshot(
+    private Dictionary<int, FileUpload> ReplaceSnapshot(
         SourceMapping mapping,
         IReadOnlyDictionary<Chapter, SourceChapter> snapshot,
         string? groupFallback,
@@ -956,7 +976,7 @@ public partial class ChapterSyncService(
         List<(int ChapterId, int MappingId)>? replacedUploads = null)
     {
         var arrivals = new List<ChapterSourceLink>();
-        var fileGroups = new Dictionary<int, string>();
+        var fileGroups = new Dictionary<int, FileUpload>();
         var current = mapping.ChapterLinks.ToDictionary(l => l.ChapterId);
         var retainedChapterIds = snapshot.Keys.Where(c => c.Id != 0).Select(c => c.Id).ToHashSet();
 
@@ -981,6 +1001,7 @@ public partial class ChapterSyncService(
             }
 
             var sameUpload = link.SourceChapterId == sourceChapter.SourceChapterId;
+            var otherUpload = !sameUpload && !string.IsNullOrEmpty(link.SourceChapterId);
             if (replacedUploads is not null)
             {
                 sameUpload = sameUpload && (link.ReleaseDate is not { } uploaded ||
@@ -1005,7 +1026,7 @@ public partial class ChapterSyncService(
             link.Parts = foldedParts?.GetValueOrDefault(sourceChapter.SourceChapterId);
             if (chapter.ChapterFileId is { } fileId && link.Group is { } group)
             {
-                fileGroups.TryAdd(fileId, group);
+                fileGroups.TryAdd(fileId, new FileUpload(group, link.SourceChapterId, otherUpload));
             }
         }
 
@@ -1023,10 +1044,11 @@ public partial class ChapterSyncService(
 
     /// <summary>
     /// A file downloaded before its link recorded a group has none of its own. Fills it in from
-    /// the link, for files that came from this same source only.
+    /// the link, for files that came from this same source only, and not from another upload than
+    /// the one the link names now.
     /// </summary>
     private async Task BackfillFileGroupsAsync(
-        string sourceName, Dictionary<int, string> fileGroups, CancellationToken ct)
+        string sourceName, Dictionary<int, FileUpload> fileGroups, CancellationToken ct)
     {
         if (fileGroups.Count == 0)
         {
@@ -1037,26 +1059,67 @@ public partial class ChapterSyncService(
         var files = await db.ChapterFiles
             .Where(f => ids.Contains(f.Id) && f.SourceName == sourceName && f.Group == null)
             .ToListAsync(ct);
-        foreach (var file in files.Where(f => f.Group is null))
+        foreach (var file in files)
         {
-            file.Group = fileGroups[file.Id];
+            var upload = fileGroups[file.Id];
+            if (file.SourceChapterId is { } from ? from == upload.SourceChapterId : !upload.Replaced)
+            {
+                file.Group = upload.Group;
+            }
         }
     }
 
+    /// <summary>What a chapter's link names after a sync. <c>Replaced</c>: it named another upload before.</summary>
+    private sealed record FileUpload(string Group, string SourceChapterId, bool Replaced);
+
     /// <summary>
-    /// A one-shot stored under this listing's label as its title, now that the label parses to a
-    /// number. Promoting it keeps its file and reads rather than adding a second row beside it.
+    /// The one-shot this same upload made under the title it still has, for a source whose titles hold more
+    /// than the label ("第6章 - The Crossing"), which <see cref="PromotableOneShot"/> compares.
     /// </summary>
-    /// <param name="unnumbered">The series' chapters with no number, in sync order.</param>
-    internal static Chapter? PromotableOneShot(IReadOnlyList<Chapter> unnumbered, SourceChapter sc) =>
-        sc.Number is null || string.IsNullOrWhiteSpace(sc.NumberRaw)
+    private static Chapter? OwnOneShot(IReadOnlyList<Chapter> unnumbered, SourceChapter sc, SourceMapping mapping) =>
+        sc.Number is null || sc.SourceChapterId.Length == 0 || string.IsNullOrWhiteSpace(sc.Title)
             ? null
             : unnumbered.FirstOrDefault(c =>
-                c.Number is null &&
-                c.IsOneShot &&
-                c.EditedAt is null &&
+                c.Number is null && c.IsOneShot && c.EditedAt is null &&
                 SourceLanguages.Same(c.Language, sc.Language) &&
-                string.Equals(c.Title?.Trim(), sc.NumberRaw.Trim(), StringComparison.OrdinalIgnoreCase));
+                string.Equals(c.Title?.Trim(), sc.Title.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                c.SourceLinks.Any(l => l.SourceMappingId == mapping.Id && l.SourceChapterId == sc.SourceChapterId));
+
+    /// <summary>The stored title is the listed one with its HTML entities still in it.</summary>
+    private static bool IsDecoded(string? stored, string? listed) =>
+        stored is not null && listed is not null && stored != listed && WebUtility.HtmlDecode(stored).Trim() == listed;
+
+    /// <summary>
+    /// A one-shot stored under this listing's label as its title, now that the label parses to a
+    /// number. Promoting it keeps its file and reads rather than adding a second row beside it. Several
+    /// listings can share a label ("(1r0n)", then "(1r0n) (2)"), so the row this upload made comes first
+    /// and one that another listed chapter of this mapping made is never taken.
+    /// </summary>
+    /// <param name="unnumbered">The series' chapters with no number, in sync order.</param>
+    private static Chapter? PromotableOneShot(
+        IReadOnlyList<Chapter> unnumbered, SourceChapter sc, SourceMapping mapping, IReadOnlySet<string> listedIds)
+    {
+        if (sc.Number is null || string.IsNullOrWhiteSpace(sc.NumberRaw))
+        {
+            return null;
+        }
+
+        var label = sc.NumberRaw.Trim();
+        string? LinkedId(Chapter c) => c.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mapping.Id)?.SourceChapterId;
+        bool Titled(Chapter c, string? title) =>
+            c.Number is null &&
+            c.IsOneShot &&
+            c.EditedAt is null &&
+            SourceLanguages.Same(c.Language, sc.Language) &&
+            string.Equals(title, label, StringComparison.OrdinalIgnoreCase);
+
+        return unnumbered.FirstOrDefault(c =>
+                   sc.SourceChapterId.Length > 0 && LinkedId(c) == sc.SourceChapterId &&
+                   (Titled(c, c.Title?.Trim()) || Titled(c, RepeatSuffix().Replace(c.Title?.Trim() ?? "", ""))))
+               ?? unnumbered.FirstOrDefault(c =>
+                   Titled(c, c.Title?.Trim()) &&
+                   (LinkedId(c) is not { Length: > 0 } id || id == sc.SourceChapterId || !listedIds.Contains(id)));
+    }
 
     /// <summary>
     /// A one-shot stored before untitled chapters took their label as a title. Adopting it keeps its
@@ -1091,7 +1154,8 @@ public partial class ChapterSyncService(
     {
         sc = ChapterIdentity.Labelled(sc);
         string? LinkedId(Chapter c) => c.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mapping.Id)?.SourceChapterId;
-        static string Base(string? title) => RepeatSuffix().Replace(title?.Trim() ?? "", "");
+        // Decoded, for rows stored before their source decoded its titles.
+        static string Base(string? title) => RepeatSuffix().Replace(WebUtility.HtmlDecode(title)?.Trim() ?? "", "");
 
         var open = unnumbered
             .Where(c => !taken.ContainsKey(c) && !held.Contains(c) && c.IsOneShot && SourceLanguages.Same(c.Language, sc.Language))
@@ -1436,26 +1500,26 @@ public partial class ChapterSyncService(
     }
 
     /// <summary>
-    /// Rows synced before the stray limit left their numbers out (<see cref="StrayChapters"/>). One with a
+    /// Rows synced before the stray limit left their numbers out (<see cref="StrayChapters"/>), or before their
+    /// source told notices from chapters (<see cref="INoticeSource"/>). One with a
     /// file, a removed file, a reader or a live download stays, and so does one another source links.
     /// </summary>
-    private async Task DropStraysAsync(
-        int seriesId, List<Chapter> existing, HashSet<int> strays, ReadRows reads, CancellationToken ct)
+    private async Task DropLeftOutAsync(
+        int seriesId, List<Chapter> existing, HashSet<int> leftOut, string why, ReadRows reads, CancellationToken ct)
     {
-        if (strays.Count == 0)
+        if (leftOut.Count == 0)
         {
             return;
         }
 
         var candidates = WithoutDetectChanges(() => existing
-            .Where(c => strays.Contains(c.Id) && c.EditedAt is null &&
+            .Where(c => leftOut.Contains(c.Id) && c.EditedAt is null &&
                         c.ChapterFileId is null && c.FileRemovedAt is null && c.SourceLinks.All(IsDeleted))
             .ToList());
         var dropped = await DropUntouchedAsync(existing, candidates, reads, ct);
         if (dropped > 0)
         {
-            logger.LogInformation("Removed {Count} chapter(s) numbered too far past the end of series {SeriesId}",
-                dropped, seriesId);
+            logger.LogInformation("Removed {Count} chapter(s) {Why} from series {SeriesId}", dropped, why, seriesId);
         }
     }
 

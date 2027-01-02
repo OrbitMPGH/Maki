@@ -56,6 +56,7 @@ public class CustomSourceHealthJob(
         }
 
         await monitor.RecordAsync(Prefix, checks, keep, ct);
+        SeriesPageSharedCache.InvalidateSources();
     }
 
     private async Task<HealthMonitor.ExternalCheck> CheckAsync(ISource source, string id, CancellationToken ct)

@@ -50,13 +50,17 @@ public sealed partial class CustomSource
         var status = doc.QuerySelectorAll(".imptdt, .tsinfo .imptdt, .infotable tr")
             .FirstOrDefault(e => e.TextContent.Contains("Status", StringComparison.OrdinalIgnoreCase))
             ?.QuerySelector("i, a, td:last-child")?.TextContent;
+        string? Info(string label) => Clean(doc.QuerySelectorAll(".imptdt, .infotable tr, .fmed")
+            .FirstOrDefault(e => e.TextContent.Trim().StartsWith(label, StringComparison.OrdinalIgnoreCase))
+            ?.QuerySelector("i, a, td:last-child, span")?.TextContent);
         return new SourceSeriesDetail(
             seriesId,
             Clean(doc.QuerySelector("h1.entry-title")?.TextContent) ?? Meta(page, "og:title") ?? seriesId,
             url.AbsoluteUri,
             Resolve(page.Url, MadaraParser.ImageUrl(doc.QuerySelector(".thumb img, .infomanga img")) ?? Meta(page, "og:image"))?.AbsoluteUri,
             Clean(doc.QuerySelector("div.entry-content[itemprop='description'], .desc, .entry-content")?.TextContent) ?? Meta(page, "og:description"),
-            CustomSourceEnums.Status(Clean(status)));
+            CustomSourceEnums.Status(Clean(status)),
+            SourceCredits.Of(SourceCredits.Split(Info("Author")), SourceCredits.Split(Info("Artist"))));
     }
 
     private async Task<IReadOnlyList<ListedChapter>> ThemesiaEntriesAsync(string seriesId, CancellationToken ct)

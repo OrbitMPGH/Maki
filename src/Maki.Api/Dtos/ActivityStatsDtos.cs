@@ -37,14 +37,16 @@ public record ActivityTimelinePointDto(
     /// <summary>Zero for a Kavita-only history, same caveat as <see cref="ActivityTotalsDto.ReadingSeconds"/>.</summary>
     int ReadingSeconds);
 
-public record ActivitySeriesStatDto(int? SeriesId, string Title, int Count, string? CoverUrl);
+/// <param name="Seconds">Time read in the same window, 0 when none was recorded.</param>
+public record ActivitySeriesStatDto(int? SeriesId, string Title, int Count, string? CoverUrl, int Seconds = 0);
 
 /// <summary>
 /// Time spent on one series. Kept apart from <see cref="ActivitySeriesStatDto"/> rather than
 /// bolted onto it: the two rank differently (a long webtoon binge beats a slim volume on
 /// chapters and loses on minutes) and only one of them can be built from Kavita's numbers.
 /// </summary>
-public record ActivitySeriesTimeDto(int? SeriesId, string Title, int Seconds, string? CoverUrl);
+/// <param name="Count">Chapters and volumes finished in the same window.</param>
+public record ActivitySeriesTimeDto(int? SeriesId, string Title, int Seconds, string? CoverUrl, int Count = 0);
 
 public record ActivityWeightedNameDto(string Name, int Weight);
 

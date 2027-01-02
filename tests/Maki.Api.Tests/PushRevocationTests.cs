@@ -70,7 +70,8 @@ public sealed class PushRevocationTests : IDisposable
         return new(new TestLocalizer(), db, users, new AdminGuard(db),
             new TestCurrentUser(adminId, "admin"), new AuthEventLogger(db, _clock), _clock,
             NullLogger<UsersController>.Instance, new OidcRuntimeOptions(), new NoopHubContext(),
-            new UserSnapshotCache(new MemoryCache(new MemoryCacheOptions())), new TestSignInManager(users), alerts)
+            new UserSnapshotCache(new MemoryCache(new MemoryCacheOptions())), new TestSignInManager(users),
+            new KavitaUserResolver(_db.ScopeFactory(), new SettingsService(_db.ScopeFactory())), alerts)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

@@ -14,12 +14,12 @@ import { Thumb } from '../ui/Thumb'
 import { useFoldOnScroll } from './useFoldOnScroll'
 import '../../styles/phone-bar.css'
 
-/** Home shows the same chapter larger, and nobody reads from Settings. "/" is on its way to a page. */
-const NOT_ON = ['/home', '/settings']
-const offered = (pathname: string) => pathname !== '/' && !NOT_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+/** Where people look for something to read. Home shows the same chapter larger, a series has a button of its own. */
+const ON = ['/library', '/discover']
+const offered = (pathname: string) => ON.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
-/** The chapter to go on with, or null on that series' own page and when it can't be opened. */
-function useLastChapter(pathname: string): HomeReadingItem | null {
+/** The chapter to go on with, or null when it can't be opened. */
+function useLastChapter(): HomeReadingItem | null {
   // list-state: no chapter to show, or no answer, is no strip
   const { data } = useHomeReading(undefined, true, true)
   const offline = useConnectivity() === 'offline'
@@ -27,8 +27,6 @@ function useLastChapter(pathname: string): HomeReadingItem | null {
 
   const item = data?.continueReading[0]
   if (!item) return null
-  // That series' own page has its own button.
-  if (pathname === `/series/${item.seriesId}` || pathname.startsWith(`/series/${item.seriesId}/`)) return null
   if (offline) {
     const state = records.get(item.chapterId)?.state
     if ((state !== 'saved' && state !== 'stale') || !workerControlsPage()) return null
@@ -42,19 +40,19 @@ function BottomEdge({ dock }: { dock: RefObject<HTMLElement | null> }) {
 }
 
 /**
- * The chapter read last, standing on the phone bar on every page but its own. It folds away while the
- * page scrolls down. The page keeps room for it all the same (`data-last-chapter`), so folding moves nothing.
+ * The chapter read last, standing on the phone bar in Library and Discover. It folds away while the page
+ * scrolls down. The page keeps room for it all the same (`data-last-chapter`), so folding moves nothing.
  */
 export function LastChapterStrip() {
   const { pathname } = useLocation()
   // A phone on its side, or a window shared with another app: the rows need the room.
   const tall = useMediaQuery('(min-height: 30rem)', true, { getInitialValueInEffect: false })
-  // Its own component, so that on Home only Home reads the list.
-  return offered(pathname) && tall && <LastChapter pathname={pathname} />
+  // Its own component, so that only those two pages read the list for it.
+  return offered(pathname) && tall && <LastChapter />
 }
 
-function LastChapter({ pathname }: { pathname: string }) {
-  const item = useLastChapter(pathname)
+function LastChapter() {
+  const item = useLastChapter()
   const here = item !== null
   useLayoutEffect(() => {
     if (!here) return

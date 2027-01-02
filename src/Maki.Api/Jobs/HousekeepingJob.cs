@@ -55,10 +55,10 @@ public class HousekeepingJob(
 
     /// <summary>
     /// Deletes the tmp leftovers older than a day (aside copies after <see cref="AsideRetention"/>) that no
-    /// live queue row names. False when cancelled.
+    /// live queue row names, nor an operation that has not finished (<see cref="MoveJournal.Names"/>). False when cancelled.
     /// </summary>
     internal static bool SweepTmp(string tmpDir, IReadOnlySet<string> liveTmp, DateTime now, ILogger logger,
-        CancellationToken ct)
+        CancellationToken ct, AppPaths? paths = null)
     {
         if (!Directory.Exists(tmpDir))
         {
@@ -81,7 +81,8 @@ public class HousekeepingJob(
                 try
                 {
                     if (File.GetLastWriteTimeUtc(file) < cutoff &&
-                        !liveTmp.Contains(Path.GetFileName(file).Split('.')[0]))
+                        !liveTmp.Contains(Path.GetFileName(file).Split('.')[0]) &&
+                        (paths is null || !MoveJournal.Names(paths, file)))
                     {
                         File.Delete(file);
                     }
@@ -213,7 +214,7 @@ public class HousekeepingJob(
             .ToHashSet();
         foreach (var rootPath in await db.RootFolders.IgnoreQueryFilters().Select(r => r.Path).ToListAsync(ct))
         {
-            if (!SweepTmp(Path.Combine(rootPath, ".maki", "tmp"), liveTmp, DateTime.UtcNow, logger, ct))
+            if (!SweepTmp(Path.Combine(rootPath, ".maki", "tmp"), liveTmp, DateTime.UtcNow, logger, ct, paths))
             {
                 return;
             }
@@ -287,6 +288,8 @@ public class HousekeepingJob(
 
             ReaderPageCache.Trim(paths.ReaderCacheDir);
         }
+
+        VolumeCoverService.Sweep(paths);
 
         // Credit edge strips: a file whose edge key no stored answer names, a week after it was written,
         // and any strip of an older strip version.
@@ -558,7 +561,7 @@ public class HousekeepingJob(
     }
 
     private static readonly System.Text.RegularExpressions.Regex ReaderCacheName =
-        new(@"^(\d+)-(\d+)-\d+(\.full)?\.(?:jpg|webp)$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"^(\d+)-(\d+)(?:" + ReaderPageOrder.Mark + @")?-\d+(\.full)?\.(?:jpg|webp)$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
     /// Keeps the renders of the file's current version: its size and the newest write-time stamp

@@ -92,12 +92,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     /// The applied migrations only a newer version can have written, oldest first. One that sorts before the
     /// newest known one came from a branch that was dropped, which says nothing about the version.
     /// </summary>
-    internal static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known)
-    {
-        var newest = known.Max(StringComparer.OrdinalIgnoreCase);
-        return applied.Where(id => StringComparer.OrdinalIgnoreCase.Compare(id, newest) > 0)
-            .Order(StringComparer.OrdinalIgnoreCase).ToList();
-    }
+    internal static List<string> NewerMigrations(IEnumerable<string> applied, IEnumerable<string> known) =>
+        StartupMigrations.NewerMigrations(applied, known);
 
     private static bool IsOffline(string? paramsJson) => HealthParams(paramsJson).GetValueOrDefault("offline") is true;
 
@@ -374,7 +370,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     running ? "health.check.schedulerRunning" : "health.check.schedulerPaused");
                 var reachable = await db.Database.CanConnectAsync(ct);
                 var newer = reachable
-                    ? NewerMigrations(await db.Database.GetAppliedMigrationsAsync(ct), db.Database.GetMigrations())
+                    ? StartupMigrations.NewerMigrations(await db.Database.GetAppliedMigrationsAsync(ct), db.Database.GetMigrations())
                     : [];
                 // Startup keeps running on a database a newer build wrote, so this row is the warning admins see.
                 if (newer.Count > 0)
@@ -423,6 +419,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             catch { }
             await CheckSuwayomiAsync();
             var lookAgain = false;
+            var recovered = false;
             foreach (var check in checks)
             {
                 var row = old.FirstOrDefault(r => r.Id == check.Id);
@@ -430,6 +427,17 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 // A folder that is back: what its last scan called missing was only out of reach.
                 if (check.Id.StartsWith(RootCheckPrefix, StringComparison.Ordinal) && IsOffline(row.ParamsJson) && !IsOffline(check.ParamsJson))
                 {
+                    if (!recovered)
+                    {
+                        recovered = true;
+                        // A move or a swap cut off while this share was away is settled before anybody rescans or scans it.
+                        var logger = services.GetService<ILogger<MoveJournal>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<MoveJournal>.Instance;
+                        try { await MoveJournal.RecoverAsync(db, paths, logger, ct); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not recover interrupted file moves"); }
+                        try { await SwapJournal.RecoverAsync(db, paths, logger, ct); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not recover interrupted file swaps"); }
+                    }
+
                     var rootId = int.Parse(check.Id.AsSpan(RootCheckPrefix.Length), System.Globalization.CultureInfo.InvariantCulture);
                     // With automatic scanning off only the files on hold are looked at, or the page would
                     // offer to clear the records of files that are back.
@@ -577,6 +585,11 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
                 var ok = false;
                 try { ok = await ping(url, secret, timeout.Token).WaitAsync(timeout.Token); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { }
+                if (ok && name == "Kavita" && await services.GetRequiredService<KavitaUserResolver>().ChosenAccountGoneAsync(ct))
+                {
+                    Add(name, "connections", "warning", "health.check.kavitaAccountGone", null, link);
+                    return;
+                }
                 Add(name, "connections", ok ? "healthy" : "error",
                     ok ? "health.check.connected" : "health.check.connectionFailed",
                     new { service }, link, true);

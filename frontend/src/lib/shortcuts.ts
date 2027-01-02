@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiPut, useApiQuery } from '../api/apiHelpers'
 import { currentSession } from '../api/client'
+import { useTabState } from './tabStage'
 
 /**
  * Every rebindable key in the app, its default keys, and how a key press becomes a stored string.
@@ -53,6 +54,7 @@ export const SHORTCUT_ACTIONS = [
   { id: 'reader.zoomOut', group: 'layout', label: msg`Zoom out`, keys: ['-'] },
   { id: 'reader.zoomReset', group: 'layout', label: msg`Reset zoom`, keys: ['0'] },
   { id: 'reader.fullscreen', group: 'other', label: msg`Full screen`, keys: ['f'] },
+  { id: 'reader.chapters', group: 'other', label: msg`Chapter list`, keys: ['l'] },
   { id: 'reader.thumbnails', group: 'other', label: msg`Page thumbnails`, keys: ['t'] },
   { id: 'reader.bookmark', group: 'other', label: msg`Bookmark this page`, keys: ['b'] },
   { id: 'reader.previousBookmark', group: 'other', label: msg`Previous bookmark`, keys: [',', '<'] },
@@ -359,8 +361,9 @@ export function useShortcut(id: ShortcutActionId, handler: () => void, { inField
   const keys = useShortcutBindings()[id]
   const latest = useRef(handler)
   latest.current = handler
+  const here = useTabState() === 'here'
   useEffect(() => {
-    if (keys.length === 0) return
+    if (keys.length === 0 || !here) return
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return
       const combo = comboFromEvent(event)
@@ -372,5 +375,5 @@ export function useShortcut(id: ShortcutActionId, handler: () => void, { inField
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [inFields, keys])
+  }, [here, inFields, keys])
 }

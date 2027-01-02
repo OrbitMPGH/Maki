@@ -20,6 +20,9 @@ public static class SeriesLocks
     public static Task<IDisposable> SeriesAsync(int seriesId, CancellationToken ct) =>
         Series.AcquireAsync(seriesId, ct);
 
+    /// <summary>The series' lock, or null while anybody holds it or waits for it.</summary>
+    public static IDisposable? TrySeries(int seriesId) => Series.TryAcquire(seriesId);
+
     /// <summary>The holder of a series lock plus everyone waiting for it, for tests that need a race to line up.</summary>
     internal static int SeriesUsers(int seriesId) => Series.Users(seriesId);
 
@@ -95,6 +98,22 @@ internal sealed class KeyedAsyncLock<TKey> where TKey : notnull
         }
 
         return new Releaser(this, key, entry);
+    }
+
+    public IDisposable? TryAcquire(TKey key)
+    {
+        lock (_entries)
+        {
+            if (_entries.ContainsKey(key))
+            {
+                return null;
+            }
+
+            var entry = new Entry { Users = 1 };
+            entry.Gate.Wait(0);
+            _entries[key] = entry;
+            return new Releaser(this, key, entry);
+        }
     }
 
     public int Users(TKey key)

@@ -462,6 +462,43 @@ public sealed class SeriesArchiveTests : IDisposable
         Assert.NotNull(db.Chapters.Single(c => c.Id == chapterId).FileRemovedAt);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Archive_counts_a_file_it_could_not_remove_and_does_not_announce_it_as_gone(bool permanent)
+    {
+        var seriesId = SeedSeries();
+        var (_, path) = SeedChapter(seriesId, 1m);
+        // Its folder is not there, as on a share that is half back: the root lists, the series does not.
+        Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        File.WriteAllText(Path.Combine(_tmp, "other.txt"), "x");
+
+        var result = await ArchiveAsync(seriesId, removeFiles: true, permanent: permanent);
+
+        Assert.Equal((true, 0, 1), (result.Succeeded, result.FilesDeleted, result.FilesFailed));
+        Assert.Contains("files=kept", Assert.Single(_notifications.Sent).Message.Body);
+    }
+
+    [Fact]
+    public async Task Archive_for_good_is_refused_while_the_root_folder_lists_nothing()
+    {
+        var seriesId = SeedSeries();
+        SeedChapter(seriesId, 1m);
+        // An empty mount point, as a share that dropped off leaves it.
+        var mount = Directory.CreateDirectory(Path.Combine(_tmp, "mount")).FullName;
+        using (var db = _db.NewContext())
+        {
+            db.RootFolders.Single(r => r.Id == db.Series.Single(s => s.Id == seriesId).RootFolderId).Path = mount;
+            db.SaveChanges();
+        }
+
+        var result = await ArchiveAsync(seriesId, removeFiles: true, permanent: true);
+
+        Assert.Equal(SeriesArchiveStatus.BinRefused, result.Status);
+        Assert.Null(Load(seriesId).ArchivedAt);
+        Assert.Empty(_notifications.Sent);
+    }
+
     [Fact]
     public async Task RemoveFiles_clears_the_files_of_a_series_archived_with_them_kept()
     {

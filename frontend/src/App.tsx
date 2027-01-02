@@ -5,11 +5,10 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
 } from './lib/icons'
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   useAnnouncements,
-  useHealth,
   useMetadataSettings,
   useSetupStatus,
   useUiSettings,
@@ -26,6 +25,7 @@ import { LazyBoundary, LazyOverlay } from './components/LazyOverlay'
 import { retryableLazy } from './lib/retryableLazy'
 import { IconBrandMark } from './components/IconBrandMark'
 import { NeedsYouPill } from './components/needsYou/NeedsYouPill'
+import { useNeedsYouSummary } from './api/needsYou'
 import { NotificationBell } from './components/NotificationBell'
 import { ActivityButton } from './components/ActivityButton'
 import MetadataDumpProgress from './components/MetadataDumpProgress'
@@ -36,6 +36,7 @@ import type { NavBadges } from './components/layout/PhoneMenu'
 import { UserMenu } from './components/UserMenu'
 import { NavHistoryProvider, ScrollMemory } from './lib/navHistory'
 import { TipLayer } from './components/ui/TipLayer'
+import { CardMenuHost } from './components/discover/CardMenuHost'
 import { EmptyState } from './components/ui/EmptyState'
 import { DelayedLoader } from './components/ui/DelayedLoader'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
@@ -46,7 +47,8 @@ import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, READING_PATHS, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
-import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
+import { useNavMark } from './lib/navMark'
+import { lazyRoute, preloadRoutes, preloadRoutesOnIntent, whenIdle } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
@@ -105,9 +107,10 @@ const SourceDiscoveryAnnouncementModal = retryableLazy(() => import('./component
 const SeriesDetailPage = lazyRoute(
   () =>
     Promise.all([
-      import('./pages/SeriesDetailPage'),
+      import('./pages/series/SeriesDetailPage'),
       import('./styles/series.css'),
       import('./styles/hero-views.css'),
+      import('./styles/series-phone.css'),
       ensureCatalogGroup('series').catch(() => {}),
       ensureCatalogGroup('glossary').catch(() => {}),
       ensureCatalogGroup('ops').catch(() => {}),
@@ -126,18 +129,18 @@ const CreatorPage = lazyRoute(
 const ActivityPage = lazyRoute(
   () =>
     Promise.all([
-      import('./pages/ActivityPage'),
+      import('./pages/activity/ActivityPage'),
       import('./styles/activity.css'),
       ensureCatalogGroup('activity').catch(() => {}),
     ]).then(([m]) => m),
   '/activity',
   { idle: 'later' },
 )
-const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
+const RequestsPage = lazyRoute(() => import('./pages/requests/RequestsPage'), '/requests')
 const DiscoverPage = lazyRoute(
   () =>
     Promise.all([
-      import('./pages/DiscoverPage'),
+      import('./pages/discover/DiscoverPage'),
       ensureCatalogGroup('discover'),
       ensureCatalogGroup('glossary'),
     ]).then(([m]) => m),
@@ -169,7 +172,7 @@ const SettingsPage = lazyRoute(
   { idle: 'later' },
 )
 const HealthPage = lazyRoute(
-  () => Promise.all([import('./pages/HealthPage'), ensureCatalogGroup('health')]).then(([m]) => m),
+  () => Promise.all([import('./pages/health/HealthPage'), ensureCatalogGroup('health')]).then(([m]) => m),
   '/health',
   { idle: 'later' },
 )
@@ -259,8 +262,10 @@ function NavLinks({
 }) {
   const { pathname } = useLocation()
   const { _ } = useLinguiReact()
+  const { list, mark } = useNavMark(pathname, sections.flatMap((s) => s.items.map((item) => item.path)).join())
   return (
-    <Stack gap={22} className="nav-sections">
+    <Stack gap={22} className="nav-sections" ref={list}>
+      <span className="nav-mark" ref={mark} aria-hidden />
       {sections.map((section) => (
         <Stack key={section.label.id} gap={2}>
           <Text className="nav-section-label" mb={2}>
@@ -306,6 +311,7 @@ function App() {
         <AuthGate />
         {/* Above the reader/shell split, so the sign-in page and the reader get the same tips. */}
         <TipLayer />
+        <CardMenuHost />
       </NavHistoryProvider>
     </AuthProvider>
   )
@@ -351,6 +357,7 @@ function AuthGate() {
   return (
     <DocumentTitleProvider>
       <LiveEvents />
+      <ChapterWarmUp />
       <OfflineSync />
       <SoFarSyncAskDialog />
       <DocumentTitle />
@@ -405,6 +412,28 @@ function MetadataGate({ children }: { children: ReactNode }) {
 
 function LiveEvents() {
   useLiveEvents()
+  return null
+}
+
+/** Starts loading a chapter as its Read button is pointed at, in the reader's own chapter list too. */
+function ChapterWarmUp() {
+  useEffect(() => {
+    let stop = () => {}
+    let left = false
+    const cancel = whenIdle(() => {
+      import('./lib/warmRead').then(
+        ({ warmReadOnIntent }) => {
+          if (!left) stop = warmReadOnIntent()
+        },
+        () => {},
+      )
+    })
+    return () => {
+      left = true
+      cancel()
+      stop()
+    }
+  }, [])
   return null
 }
 
@@ -585,13 +614,18 @@ function AppShellRoutes() {
   const quickItems = allItems.filter((i) => READING_PATHS.includes(i.path))
   const { _ } = useLinguiReact()
   const { data: pendingRequests } = usePendingRequestCount(isAdmin && !singleUser)
-  const { data: health } = useHealth(isAdmin)
-  const healthIssues = health?.length ?? 0
-  const healthTone = health?.some((h) => h.severity === 'error') ? 'danger' : 'warn'
-  const badges: NavBadges = {
-    '/requests': { count: pendingRequests?.count ?? 0 },
-    '/health': { count: healthIssues, tone: healthTone },
-  }
+  // The number Health opens on.
+  const { data: needsYou } = useNeedsYouSummary()
+  const healthIssues = needsYou?.health ?? 0
+  const healthTone = needsYou?.healthBlocked ? 'danger' : 'warn'
+  const waitingRequests = pendingRequests?.count ?? 0
+  const badges = useMemo(
+    (): NavBadges => ({
+      '/requests': { count: waitingRequests },
+      '/health': { count: healthIssues, tone: healthTone },
+    }),
+    [waitingRequests, healthIssues, healthTone],
+  )
   const [paletteOpened, { open: openPalette, close: closePalette }] = useDisclosure(false)
   useShortcut('app.search', openPalette, { inFields: true })
   const [paletteWords, setPaletteWords] = useState('')
@@ -920,7 +954,13 @@ function AppShellRoutes() {
         }}
       >
         {(committed) => (
-          <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} startWith={paletteWords} onClose={closePalette} />
+          <CommandPaletteModal
+            navItems={allItems}
+            waiting={badges}
+            opened={committed && paletteOpened}
+            startWith={paletteWords}
+            onClose={closePalette}
+          />
         )}
       </LazyOverlay>
 

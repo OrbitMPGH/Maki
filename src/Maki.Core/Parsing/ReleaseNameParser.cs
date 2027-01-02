@@ -148,9 +148,14 @@ public static partial class ReleaseNameParser
     [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:issue[\s_]*#?|#)([0-9]+(?:\.[0-9]+)?)(?![\p{L}\p{N}.])", RegexOptions.IgnoreCase)]
     private static partial Regex IssuePattern();
 
-    // "My #1 Fan v05": words on both sides and no dash, so the number belongs to the title in front of the volume.
-    [GeneratedRegex(@"^[^#]*[\p{L}\p{N}][\s_]+#[0-9]+[\s_]+\p{L}[^-]*$")]
+    // "My #1 Fan v05", "My #1 Fan - v05": words on both sides and no other dash, so the number belongs to the
+    // title in front of the volume or the padded chapter number.
+    [GeneratedRegex(@"^[^#]*[\p{L}\p{N}][\s_]+#[1-9][0-9]*[\s_]+\p{L}[^-]*(?:-[\s_]*)?$")]
     private static partial Regex TitleIssue();
+
+    // "My #1 Fan 012". Padded only: "Batman #7 Part 2" is issue 7.
+    [GeneratedRegex(@"[\s_]0[0-9]+(?:\.[0-9]+)?[a-c]?\s*$")]
+    private static partial Regex PaddedEnd();
 
     // The letter of a split chapter: "10a", "Ch. 153b", "397bis". Never the "x1" of "c006-014x1".
     [GeneratedRegex(@"^(?:([a-eA-E])|(bis))(?![\p{L}\p{N}])")]
@@ -512,7 +517,10 @@ public static partial class ReleaseNameParser
     [GeneratedRegex(@"^[\s_]+-[\s_]")]
     private static partial Regex DashNext();
 
-    [GeneratedRegex(@"^chapter", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^[\s_]*v[2-9][\s_]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex BareVersion();
+
+    [GeneratedRegex(@"^(?:chapter|(episode))", RegexOptions.IgnoreCase)]
     private static partial Regex SpelledOut();
 
     [GeneratedRegex(@"\p{L}[\p{L}'’]*")]
@@ -522,7 +530,9 @@ public static partial class ReleaseNameParser
     /// The first chapter marker, unless it is part of the title: "Re:ZERO, Chapter 4 The Sanctuary and the
     /// Witch of Greed Ch.10" is chapter 10, and with "Vol.1" at the end it is a volume. Told by the word
     /// spelled out, then at least three words, then another marker. With a dash behind the number the words
-    /// are the chapter's own title: "Berserk Chapter 12 - The Black Swordsman v2".
+    /// are the chapter's own title: "Berserk Chapter 12 - The Black Swordsman v2". An episode with any
+    /// words between it and a volume belongs to the title, dash or not: "Umineko Episode 1 - Legend of the Golden Witch v01".
+    /// Only an unpadded "v2" is a corrected scan of the episode, under the same rule as for a chapter: "Episode 110 Finale v2".
     /// </summary>
     /// <param name="titleOnly">The name's only chapter marker belongs to the title.</param>
     private static Match? ChapterMarker(string text, NameParsingProfile profile, out bool titleOnly)
@@ -531,13 +541,17 @@ public static partial class ReleaseNameParser
         var chapters = profile.ChapterMatches(text);
         if (chapters.Count == 0) return null;
         var first = chapters[0];
-        if (!SpelledOut().IsMatch(first.Value)) return first;
+        var spelled = SpelledOut().Match(first.Value);
+        if (!spelled.Success) return first;
 
         var after = first.Index + first.Length;
-        bool InTitle(Match next) => next.Index > after && Word().Count(text[after..next.Index]) >= 3;
+        bool InTitle(Match next, int words = 3) => next.Index > after && Word().Count(text[after..next.Index]) >= words;
         var ownTitle = DashNext().IsMatch(text[after..]);
         if (chapters.Skip(1).FirstOrDefault(m => InTitle(m) && !(ownTitle && SpelledOut().IsMatch(m.Value))) is { } own) return own;
-        titleOnly = !ownTitle && chapters.Count == 1 && profile.VolumeMatches(text) is [.., var volume] && InTitle(volume);
+        titleOnly = chapters.Count == 1 && profile.VolumeMatches(text) is [.., var volume] &&
+                    (spelled.Groups[1].Success && !BareVersion().IsMatch(volume.Value)
+                        ? InTitle(volume, words: 1)
+                        : !ownTitle && InTitle(volume));
         return titleOnly ? null : first;
     }
 
@@ -570,7 +584,7 @@ public static partial class ReleaseNameParser
         }
 
         if (!titleOnly && IssuePattern().Match(stripped) is { Success: true } issue && !SideNumber().IsMatch(stripped) &&
-            !(volume is not null && TitleIssue().IsMatch(stripped[..volume.Index])) &&
+            !((volume ?? PaddedEnd().Match(stripped)) is { Success: true } own && TitleIssue().IsMatch(stripped[..own.Index])) &&
             (volume is null || issue.Index >= volume.Index + volume.Length || issue.Index + issue.Length <= volume.Index) &&
             TryDecimal(issue.Groups[1].Value) is { } issueNumber)
         {

@@ -4,6 +4,19 @@ namespace Maki.Core.Tests;
 
 public class KomgaNumberingTests
 {
+    // Volume 1 has twelve chapters and a 12.5, of which only two are on disk.
+    [Fact]
+    public void Numbers_that_start_over_in_each_volume_go_on_from_the_volume_before()
+    {
+        var numbers = KomgaNumbering.Continued(
+            [(1m, 1), (2m, 1), (0m, 2), (1m, 2), (2m, 2), (1m, null), (null, null)],
+            new Dictionary<int, decimal> { [1] = 12.5m, [2] = 10m });
+
+        Assert.Equal([1m, 2m, null, 13m, 14m, 23m, null], numbers);
+        Assert.Equal([1, 2, 3, 13, 14, 23, 24], KomgaNumbering.NumberSorts(numbers));
+        Assert.Equal([0m, 1m], KomgaNumbering.Continued([(0m, null), (1m, 1)], new Dictionary<int, decimal> { [1] = 12m }));
+    }
+
     [Fact]
     public void A_number_mihon_kept_as_a_32_bit_float_still_reaches_its_own_chapter()
     {

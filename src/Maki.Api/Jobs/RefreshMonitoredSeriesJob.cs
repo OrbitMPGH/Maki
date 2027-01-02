@@ -212,7 +212,8 @@ public class RefreshMonitoredSeriesJob(
     /// Only the scheduled pass lists newest-first sources partially; recovery and restore walk it all.
     /// </summary>
     internal async Task RefreshSeriesAsync(
-        int seriesId, CancellationToken ct, ChapterListingDepth depth = ChapterListingDepth.Full)
+        int seriesId, CancellationToken ct, ChapterListingDepth depth = ChapterListingDepth.Full,
+        IReadOnlyCollection<int>? mappingIds = null)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -226,7 +227,9 @@ public class RefreshMonitoredSeriesJob(
 
         var chapterSync = scope.ServiceProvider.GetRequiredService<ChapterSyncService>();
 
-        var newChapterIds = await chapterSync.SyncSeriesAsync(seriesId, depth, ct);
+        var newChapterIds = mappingIds is null
+            ? await chapterSync.SyncSeriesAsync(seriesId, depth, ct)
+            : await chapterSync.SyncMappingsAsync(seriesId, mappingIds, ct);
         await QueueNewChaptersAsync(scope.ServiceProvider, db, seriesId, newChapterIds, ct);
     }
 
@@ -416,6 +419,13 @@ public class RefreshMonitoredSeriesJob(
     /// instead of slipping to the third.
     /// </summary>
     private static readonly TimeSpan DueSlack = Tick / 2;
+
+    /// <summary>The trigger of the job's schedule (Program.cs).</summary>
+    internal const string TriggerName = "refresh-monitored";
+
+    /// <summary>The first run, counted from the next one on, that checks a series due at <paramref name="dueAt"/>.</summary>
+    internal static DateTime FirstRunFor(DateTime dueAt, DateTime nextRun) =>
+        dueAt <= nextRun + DueSlack ? nextRun : nextRun + Tick * Math.Ceiling((dueAt - DueSlack - nextRun) / Tick);
 
     /// <summary>
     /// <see cref="RefreshableSeriesIdsAsync"/> narrowed to series whose <see cref="Series.NextCheckAt"/>

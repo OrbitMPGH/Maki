@@ -311,6 +311,14 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+.weekly-title > button {
+  all: unset;
+  cursor: pointer;
+}
+.weekly-title > button:focus-visible {
+  border-radius: var(--radius-2xs);
+  outline: 2px solid var(--focus-ring);
+}
 .weekly-pills,
 .weekly-chips,
 .weekly-actions {
@@ -443,18 +451,235 @@
     --spine-max: 110px;
   }
 }
-@container (max-width: 560px) {
-  .weekly-actions {
-    width: 100%;
-  }
-  .weekly-actions .weekly-primary {
-    flex: 1 1 100%;
-    height: 44px;
-  }
-  .weekly-actions > :not(.weekly-primary) {
-    flex: 1;
-    height: 42px;
-  }
+/* ---------------------------------------------------------------- the stage on a phone */
+
+/* No card around it: the covers run to both edges of the screen. */
+.weekly-stage[data-swipe] {
+  /* The rest of the screen: the week's heading, the dots, the words and the buttons, with the room
+     between them. `svh`, so nothing moves while Safari's bars fold away. */
+  --face-h: clamp(
+    240px,
+    100svh - var(--app-shell-header-offset, 58px) - var(--phone-bar-h, 0px) - 26.75rem - var(--week-row, 0px),
+    420px
+  );
+  --face-w: calc(var(--face-h) * 2 / 3);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* An earlier week has a row more over the covers, for the way back. */
+.weekly:has(.weekly-now) .weekly-stage[data-swipe] {
+  --week-row: 2.25rem;
+}
+
+/* `overscroll-behavior` stays as it is: a swipe that starts at the first cover is the browser's own way back. */
+.weekly-track {
+  display: flex;
+  gap: 14px;
+  margin-inline: calc(var(--page-gutter-start, 1rem) * -1) calc(var(--page-gutter-end, 1rem) * -1);
+  padding-block: 4px 18px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.weekly-track::-webkit-scrollbar {
+  display: none;
+}
+/* What it takes to have the first and the last cover in the middle. */
+.weekly-track::before,
+.weekly-track::after {
+  content: '';
+  flex: 0 0 calc((100% - var(--face-w)) / 2 - 14px);
+}
+
+.weekly-face {
+  position: relative;
+  flex: none;
+  width: var(--face-w);
+  height: var(--face-h);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-cover);
+  background-color: var(--surface-2);
+  background-size: cover;
+  box-shadow: var(--shadow-cover);
+  cursor: pointer;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+.weekly-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.weekly-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--cover-rim);
+  pointer-events: none;
+}
+.weekly-face:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.weekly-face .weekly-spine-flag {
+  top: 8px;
+  right: 8px;
+  left: auto;
+  margin: 0;
+}
+.weekly-face-owned {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: var(--ok);
+  color: var(--ok-on);
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+}
+
+.weekly-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: -8px;
+}
+.weekly-dots button {
+  display: grid;
+  place-items: center;
+  width: var(--control-height-min);
+  height: var(--control-height-min);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.weekly-dots button::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-4);
+  transition: background-color var(--dur-fast) var(--ease-move);
+}
+.weekly-dots button[aria-current]::before {
+  background: var(--brand);
+}
+.weekly-dots button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+/* A line of reason, two of title, the author, the facts and two lines of plot, whatever this week needs,
+   so the skeleton and nearly every other week are as tall. */
+.weekly-words {
+  display: grid;
+  min-height: calc(
+    1.3 * var(--type-subhead) + 2.2 * var(--type-section-title) + 1.4 * var(--type-meta) + 1.6 * var(--type-figure) +
+      2.9 * var(--type-body) + 32px
+  );
+  margin-top: 4px;
+}
+.weekly-word {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: center;
+  /* No fade on the way out: two titles would lie over each other. */
+  visibility: hidden;
+}
+.weekly-word[data-shown] {
+  visibility: visible;
+}
+.weekly-word[data-shown] > * {
+  animation:
+    mv-rise var(--dur-medium) var(--ease) backwards,
+    mv-fade var(--dur-medium) var(--ease-move) backwards;
+}
+.weekly-word .weekly-why > span,
+.weekly-word .weekly-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.weekly-word .weekly-title {
+  line-height: 1.1;
+}
+.weekly-word .weekly-why svg {
+  margin-block: 0;
+  margin-inline-end: 6px;
+  vertical-align: -3px;
+}
+.weekly-word .weekly-meta {
+  justify-content: center;
+}
+.weekly-word .weekly-chips {
+  justify-content: center;
+}
+.weekly-word .weekly-blurb {
+  font-size: var(--type-body);
+  line-height: 1.45;
+  text-wrap: pretty;
+  -webkit-line-clamp: 2;
+}
+/* Close under the title it belongs to. */
+.weekly-author {
+  margin-top: -4px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.4;
+}
+.weekly-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: var(--fw-semibold);
+}
+
+.weekly-swipe-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.weekly-swipe-actions .weekly-primary {
+  flex: 1;
+  min-width: 0;
+}
+.weekly-swipe-actions .mantine-ActionIcon-root {
+  --ai-size: var(--control-height-md);
+  width: 52px;
+}
+
+.weekly-stage[data-swipe] .weekly-foot {
+  margin-top: 14px;
+  padding: 11px 0 0;
+}
+
+/* Without the card, the empty stage shows where the cover will be. */
+.weekly-stage-skeleton .weekly-stage[data-swipe] > .weekly-track,
+.weekly-stage-skeleton .weekly-face:first-child {
+  visibility: visible;
+}
+.weekly-stage-skeleton .weekly-face:not(:first-child),
+.weekly-stage-skeleton .weekly-face > * {
+  visibility: hidden;
 }
 
 /* ---------------------------------------------------------------- empty states */

@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { StripEnd } from './stripParts'
+
+/** Closer than this to an edge, in pixels, is at it. */
+export const STRIP_BOTTOM_EPSILON = 2
 
 /** Where the continuous strip is scrolled to, measured by ContinuousView on scroll. */
 export interface StripPlace {
@@ -15,6 +19,8 @@ export interface StripPlace {
 /** A strip scroll position pinned to a rendered page so layout changes below it do not shift it. */
 export interface StripAnchor {
   page: number
+  /** The page's URL, which still finds it once the chapter above has gone from the strip. */
+  src?: string
   fraction: number
   height: number
   clipHeight: number
@@ -35,6 +41,8 @@ export interface StripTracker {
   framedTarget: ((from: number, direction: 1 | -1, max: number) => number | undefined) | null
   anchorAt: ((y: number) => StripAnchor | null) | null
   resolveAnchor: ((anchor: StripAnchor) => number | null) | null
+  /** What stands at the end of the present chapter. Null while no strip is mounted. */
+  end: (() => StripEnd) | null
 }
 
 export function createStripTracker(): StripTracker {
@@ -63,6 +71,7 @@ export function createStripTracker(): StripTracker {
     framedTarget: null,
     anchorAt: null,
     resolveAnchor: null,
+    end: null,
   }
 }
 

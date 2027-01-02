@@ -143,6 +143,17 @@ public sealed class KavitaMetadataPushTests : IDisposable
     }
 
     [Fact]
+    public async Task The_first_push_drops_the_links_an_earlier_match_left_and_keeps_the_rest()
+    {
+        Change(s => s.MangaBakaId = 50);
+        _kavita.Metadata["webLinks"] =
+            "https://mangabaka.org/77,https://anilist.co/manga/77,https://myanimelist.net/manga/77,https://example.org/x";
+        await Push();
+        Assert.Equal("https://mangabaka.org/50,https://anilist.co/manga/5,https://example.org/x",
+            _kavita.Metadata["webLinks"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Completed_in_kavita_is_not_turned_back_into_ended()
     {
         Change(s => s.Status = SeriesStatus.Completed);

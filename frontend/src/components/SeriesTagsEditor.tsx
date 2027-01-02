@@ -3,6 +3,7 @@ import { TagsInput } from '@mantine/core'
 import { errorText } from '../api/errorText'
 import { Note } from './ui/Note'
 import { PanelTitle } from './ui/PanelTitle'
+import { useAuth } from '../auth/AuthProvider'
 import { useCreateTag, useSetSeriesTags, useTags } from '../api/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 
@@ -13,6 +14,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
  */
 export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagIds: number[] }) {
   const { t } = useLingui()
+  const canEdit = useAuth().can('ManageTags')
   const { data: tags } = useTags()
   const createTag = useCreateTag({ silent: true })
   const setSeriesTags = useSetSeriesTags()
@@ -62,9 +64,11 @@ export function SeriesTagsEditor({ seriesId, tagIds }: { seriesId: number; tagId
               <span>{tag.label}</span>
             </span>
           ))}
-          <button type="button" className="tag-more" onClick={() => setEditing(true)}>
-            {assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}
-          </button>
+          {canEdit && (
+            <button type="button" className="tag-more" onClick={() => setEditing(true)}>
+              {assigned.length > 0 ? <Trans>Edit</Trans> : <Trans>+ Add tags</Trans>}
+            </button>
+          )}
         </div>
         {failure && (
           <Note tone="danger" role="alert" mt>

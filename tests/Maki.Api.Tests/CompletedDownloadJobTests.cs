@@ -456,6 +456,8 @@ public class CompletedDownloadJobTests : IDisposable
             using (var db = _db.NewContext())
             {
                 db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 1, Volume = 1, Language = "en" });
+                // One that exists: an import waits for a root folder that is away.
+                db.RootFolders.Single().Path = Path.GetTempPath();
                 db.SaveChanges();
             }
 
@@ -842,6 +844,12 @@ public class CompletedDownloadJobTests : IDisposable
         var download = EmptyDownload();
         try
         {
+            using (var db = _db.NewContext())
+            {
+                db.RootFolders.Single().Path = Path.GetTempPath();
+                db.SaveChanges();
+            }
+
             var id = SeedItem(QueueStatus.Queued, "abc123", DateTime.UtcNow.AddHours(-1), contentPath: download);
 
             await RunAsync();

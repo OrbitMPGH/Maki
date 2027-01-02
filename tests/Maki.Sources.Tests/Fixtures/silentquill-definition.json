@@ -21,7 +21,9 @@
     "url": "/series/{seriesId}/",
     "title": { "css": "h1" },
     "cover": { "css": "meta[property='og:image']", "attr": "content" },
-    "description": { "css": "meta[name='description']", "attr": "content" }
+    "description": { "css": "meta[name='description']", "attr": "content" },
+    "author": { "css": "div:has(> h1) + p", "regex": "^(.+?)(?: · art by .+)?$" },
+    "artist": { "css": "div:has(> h1) + p", "regex": " · art by (.+)$" }
   },
 
   "chapters": {

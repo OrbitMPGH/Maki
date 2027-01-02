@@ -1,9 +1,12 @@
 using System.IO.Compression;
+using Maki.Api.Controllers;
 using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Reading;
+using Maki.Core.Security;
 using Maki.Data;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -568,6 +571,244 @@ public class FileRelinkPlannerTests : IDisposable
         var plan = await PlanAsync(seriesId);
 
         Assert.Empty(plan.Files);
+        Assert.Equal(new RelinkProblem(RelinkProblem.OutsideLibrary, Path.Combine("..", "Outside")), plan.Problem);
+    }
+
+    /// <summary>One chapter on a file that has a record and, unless told otherwise, is on disk.</summary>
+    private int SeedLinked(bool onDisk = true)
+    {
+        var seriesId = SeedSeries();
+        using var db = _db.NewContext();
+        var file = AddFile(db, seriesId, "Series Ch.1.cbz");
+        db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, Language = "en", ChapterFileId = file.Id });
+        db.SaveChanges();
+        if (onDisk)
+        {
+            WriteSeriesFile("Series Ch.1.cbz");
+        }
+
+        return seriesId;
+    }
+
+    private async Task AssertNoPlanAsync(int seriesId, string reason, string? folder)
+    {
+        var plan = await PlanAsync(seriesId);
+        Assert.Equal(new RelinkProblem(reason, folder), plan.Problem);
+        Assert.Empty(plan.Files);
+        Assert.Empty(plan.Chapters);
+
+        var result = await ApplyAsync(seriesId);
+        Assert.Equal(plan.Problem, result.Problem);
+        Assert.Equal(0, result.Moved);
+        using var check = _db.NewContext();
+        Assert.All(check.Chapters.Where(c => c.SeriesId == seriesId), c => Assert.NotNull(c.ChapterFileId));
+    }
+
+    [Fact]
+    public Task No_plan_when_the_library_folder_is_gone() =>
+        AssertNoPlanAsync(SeedLinked(onDisk: false), RelinkProblem.LibraryOffline, _root);
+
+    /// <summary>An unmounted share is often an empty folder, where every file reads as gone.</summary>
+    [Fact]
+    public Task No_plan_when_the_library_folder_lists_nothing()
+    {
+        Directory.CreateDirectory(_root);
+        return AssertNoPlanAsync(SeedLinked(onDisk: false), RelinkProblem.LibraryOffline, _root);
+    }
+
+    [Fact]
+    public Task No_plan_when_the_series_folder_is_gone()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "Another series"));
+        return AssertNoPlanAsync(SeedLinked(onDisk: false), RelinkProblem.FolderGone, "Series");
+    }
+
+    [Fact]
+    public Task No_plan_when_the_series_folder_holds_no_comics()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "Series"));
+        File.WriteAllText(Path.Combine(_root, "Series", "notes.txt"), "");
+        return AssertNoPlanAsync(SeedLinked(onDisk: false), RelinkProblem.NoComics, "Series");
+    }
+
+    [Fact]
+    public async Task No_plan_when_the_series_folder_is_a_link()
+    {
+        var target = Path.Combine(_root, "elsewhere");
+        WriteCbz(Path.Combine(target, "Series Ch.1.cbz"), ["001.png"]);
+        var link = Path.Combine(_root, "Series");
+        if (!HealthDuplicateTests.MakeDirectoryLink(link, target))
+        {
+            return;
+        }
+
+        await AssertNoPlanAsync(SeedLinked(onDisk: false), RelinkProblem.OutsideLibrary, "Series");
+        Directory.Delete(link);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task No_plan_when_a_folder_may_not_be_read(bool below)
+    {
+        var seriesId = SeedLinked();
+        var locked = Path.Combine(_root, "Series");
+        if (below)
+        {
+            locked = Path.Combine(locked, "Season 2");
+            Directory.CreateDirectory(locked);
+        }
+
+        using var denied = Maki.Core.Tests.DeniedFolder.TryCreate(locked);
+        if (denied is null)
+        {
+            return;
+        }
+
+        await AssertNoPlanAsync(seriesId, RelinkProblem.Unreadable, Path.GetRelativePath(_root, locked));
+    }
+
+    /// <summary>The library folder answers, so a folder that is gone is gone; the plan says so and works with the rest.</summary>
+    [Fact]
+    public async Task One_of_several_folders_gone_leaves_a_plan_that_names_it()
+    {
+        var seriesId = SeedLinked();
+        int kept;
+        using (var db = _db.NewContext())
+        {
+            var gone = new ChapterFile
+            {
+                SeriesId = seriesId, RelativePath = Path.Combine("Old folder", "Series Ch.2.cbz"), SourceName = "import",
+                DateAdded = DateTime.UtcNow
+            };
+            db.ChapterFiles.Add(gone);
+            db.SaveChanges();
+            kept = gone.Id;
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 2, Language = "en", ChapterFileId = kept });
+            db.SaveChanges();
+        }
+
+        var plan = await PlanAsync(seriesId);
+
+        Assert.Null(plan.Problem);
+        Assert.Equal(["Old folder"], plan.EmptyFolders);
+        Assert.Equal(["unchanged", "missing"], plan.Chapters.Select(c => c.State));
+
+        await ApplyAsync(seriesId);
+        using var check = _db.NewContext();
+        Assert.Equal(kept, check.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 2).ChapterFileId);
+    }
+
+    [Fact]
+    public async Task One_of_several_folders_that_may_not_be_read_leaves_no_plan()
+    {
+        var seriesId = SeedLinked();
+        using (var db = _db.NewContext())
+        {
+            db.ChapterFiles.Add(new ChapterFile
+            {
+                SeriesId = seriesId, RelativePath = Path.Combine("Old folder", "Series Ch.2.cbz"), SourceName = "import",
+                DateAdded = DateTime.UtcNow
+            });
+            db.SaveChanges();
+        }
+
+        var old = Path.Combine(_root, "Old folder");
+        Directory.CreateDirectory(old);
+        using var denied = Maki.Core.Tests.DeniedFolder.TryCreate(old);
+        if (denied is null)
+        {
+            return;
+        }
+
+        Assert.Equal(new RelinkProblem(RelinkProblem.Unreadable, "Old folder"), (await PlanAsync(seriesId)).Problem);
+    }
+
+    /// <summary>An import that keeps its folder leaves the series' own one unused until the first download.</summary>
+    [Fact]
+    public async Task A_series_folder_never_used_is_not_reported_while_another_one_holds_the_files()
+    {
+        var seriesId = SeedLinked();
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == seriesId).FolderName = "Series (2026)";
+            db.SaveChanges();
+        }
+
+        var plan = await PlanAsync(seriesId);
+
+        Assert.Null(plan.Problem);
+        Assert.Empty(plan.EmptyFolders);
+    }
+
+    [Fact]
+    public async Task Only_an_admin_is_told_the_library_folders_own_path()
+    {
+        var seriesId = SeedLinked(onDisk: false);
+
+        Assert.Equal(_root, (await Plan(MakiPermission.Admin)).Problem!.Folder);
+        Assert.Equal(new RelinkProblem(RelinkProblem.LibraryOffline, null), (await Plan(MakiPermission.EditMetadata)).Problem);
+
+        async Task<RelinkPlan> Plan(MakiPermission permissions)
+        {
+            using var db = _db.NewContext();
+            var result = await Controller(db, new TestCurrentUser(1, permissions: permissions))
+                .RelinkPlan(seriesId, new SeriesController.RelinkPlanRequest(null, null), CancellationToken.None);
+            return Assert.IsType<RelinkPlan>(Assert.IsType<OkObjectResult>(result).Value);
+        }
+    }
+
+    [Fact]
+    public async Task A_member_without_the_folder_gets_neither_a_plan_nor_a_reason()
+    {
+        var seriesId = SeedLinked();
+        var member = _db.SeedUser("member", MakiPermission.EditMetadata, allRootFolders: false);
+        using var db = _db.NewContext(member, allRootFolders: false);
+        var controller = Controller(db, new TestCurrentUser(member, permissions: MakiPermission.EditMetadata, allRootFolders: false));
+
+        Assert.IsType<NotFoundResult>(
+            await controller.RelinkPlan(seriesId, new SeriesController.RelinkPlanRequest(null, null), CancellationToken.None));
+    }
+
+    private SeriesController Controller(MakiDbContext db, ICurrentUser user) => new(
+        localizer: new TestLocalizer(),
+        db: db,
+        coverService: null!,
+        chapterSyncService: null!,
+        cbzLinkService: null!,
+        relinkPlanner: Planner(db),
+        seriesCreation: null!,
+        seriesRename: null!,
+        metadataRefresh: null!,
+        downloads: null!,
+        appSettings: null!,
+        kavitaScans: null!,
+        scrobbler: null!,
+        stats: null!,
+        mangaBakaStore: null!,
+        similarSeries: null!,
+        recommendationFeedback: null!,
+        readingProfiles: null!,
+        readingTimeEstimates: null!,
+        sourceAvailability: null!,
+        currentUser: user,
+        userSettings: null!,
+        notifications: null!,
+        locales: null!,
+        logger: NullLogger<SeriesController>.Instance);
+
+    [Fact]
+    public async Task A_superseded_file_the_recycle_bin_cannot_take_keeps_its_row()
+    {
+        var (seriesId, _, singlePath) = SeedSupersededSingle();
+        File.WriteAllText(Path.Combine(_root, UpgradeTrash.FolderName), "in the way");
+
+        var result = await ApplyAsync(seriesId, deleteSuperseded: true, confirmedSuperseded: [singlePath]);
+
+        Assert.Equal((0, 1), (result.Deleted, result.Failed));
+        Assert.True(File.Exists(Path.Combine(_root, singlePath)));
+        using var check = _db.NewContext();
+        Assert.Single(check.ChapterFiles, f => f.RelativePath == singlePath);
     }
 
     [Fact]

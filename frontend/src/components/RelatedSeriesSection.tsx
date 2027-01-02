@@ -1,64 +1,104 @@
-import { memo, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Link } from 'react-router-dom'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { IconAffiliate } from '../lib/icons'
-import { useLingui } from '@lingui/react/macro'
-import { msg } from '@lingui/core/macro'
-import type { MessageDescriptor } from '@lingui/core'
 import {
   useRootFolders,
+  useSeriesDetail,
   useSeriesIdLookup,
-  useSeriesRelated,
   useUiSettings,
   type RecommendationItem,
 } from '../api/hooks'
-import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
-import { DiscoverRailRow } from './ui/DiscoverRail'
+import { STORY_RELATIONS, useSeriesStory, type SeriesStoryItem } from '../api/seriesStory'
 import { SERIES_SOURCE } from '../api/shortlist'
+import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
+import { LightBadge } from './series/lightMantine'
+import { Rail } from './ui/Rail'
+import { useWideCards } from './ui/railPairs'
 import { SectionHeader } from './ui/SectionHeader'
-
-/** How each card relates to this series. The rail is this series' own, so the label skips its name. */
-const RELATION_LABELS: Record<string, MessageDescriptor> = {
-  Sequel: msg`Sequel`,
-  Prequel: msg`Prequel`,
-  'Spin-off': msg`Spin-off`,
-  'Side story': msg`Side story`,
-  'Main story': msg`Main story`,
-}
+import { CatalogueWideCard, ReadFoot, WideCard, WideCards, wideCover } from './ui/WideCard'
 
 /**
- * Sequels/prequels/spin-offs/side stories of this series that aren't already in the library,
- * for easy adding per the backlog item. Reuses Discover's rail + detail-modal add flow so the
- * card look and the Add affordance stay one thing, not two.
+ * The works MangaBaka links to this series. With a prequel, a sequel or a main story they are the
+ * whole story in reading order, this series in its place; with side stories and spin-offs alone
+ * there is no order to show, so the row keeps to those, and one or two of them share a row with the
+ * rail that follows (`SeriesRails`).
  *
  * Hideable from Settings, along with its sibling SimilarSeriesSection; the setting also gates the
- * query, so a hidden rail costs no request.
+ * query, so a hidden row costs no request.
  */
 export const RelatedSeriesSection = memo(function RelatedSeriesSection({ seriesId }: { seriesId: number }) {
   const { data: ui } = useUiSettings()
-  // `!== false` rather than a truthiness check: while the settings query is in flight the rail should
+  // `!== false` rather than a truthiness check: while the settings query is in flight the row should
   // behave as it will once it lands (on, the default) instead of mounting a moment later.
   const enabled = ui?.seriesSections?.related !== false
-  const { data: related } = useSeriesRelated(seriesId, enabled)
+  const { data: story } = useSeriesStory(seriesId, enabled)
   const { data: rootFolders } = useRootFolders()
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
+  const hereRef = useRef<HTMLDivElement>(null)
   const { t, i18n } = useLingui()
 
-  if (!enabled || !related || related.length === 0) return null
-  const relationOf = (item: RecommendationItem) => {
-    const label = item.relationKind ? RELATION_LABELS[item.relationKind] : undefined
-    return label ? i18n._(label) : null
-  }
+  const items = story?.whole ? story.items : (story?.items.filter((item) => !item.here) ?? [])
+  const shown = enabled && items.length > 0
+  const wide = useWideCards(items.length) && !story?.whole
+  const coverWidth = wide ? wideCover(items.length) : undefined
+
+  // A long story starts at the series you are on, not at a prequel far before it. Only the rail moves.
+  useLayoutEffect(() => {
+    const here = hereRef.current
+    const rail = here?.closest<HTMLElement>('.discover-rail')
+    if (!here || !rail) return
+    const card = here.getBoundingClientRect()
+    const box = rail.getBoundingClientRect()
+    rail.scrollBy({ left: (card.left + card.right - box.left - box.right) / 2, behavior: 'instant' })
+  }, [shown])
+
+  if (!shown && !detailItem) return null
+
+  const cards: ReactNode = items.map((item) =>
+    item.here ? (
+      <HereCard key="here" ref={hereRef} seriesId={seriesId} item={item} />
+    ) : item.item ? (
+      <CatalogueWideCard
+        key={item.item.providerId}
+        kicker={i18n._(STORY_RELATIONS[item.relation])}
+        item={item.item}
+        coverWidth={coverWidth}
+        savedFrom={SERIES_SOURCE}
+        offer
+        onOpen={setDetailItem}
+      />
+    ) : (
+      <WideCard
+        key={item.seriesId}
+        kicker={i18n._(STORY_RELATIONS[item.relation])}
+        cover={item.coverUrl}
+        coverWidth={coverWidth}
+        title={
+          <Link className="wide-card-open" to={`/series/${item.seriesId}`}>
+            {item.title}
+          </Link>
+        }
+        foot={<ReadFoot read={item.read ?? 0} readable={item.readable ?? 0} />}
+      />
+    ),
+  )
 
   return (
     <>
-      <SectionHeader icon={IconAffiliate} title={t`Related series`} />
-      <DiscoverRailRow
-        items={related}
-        seriesIdFor={seriesIdFor}
-        onOpen={setDetailItem}
-        savedFrom={SERIES_SOURCE}
-        reasonOf={relationOf}
-      />
+      {shown && (
+        <>
+          <SectionHeader icon={IconAffiliate} title={story?.whole ? t`The whole story` : t`Related series`} />
+          {wide ? (
+            <WideCards>{cards}</WideCards>
+          ) : (
+            <Rail className="story-rail" role="list">
+              {cards}
+            </Rail>
+          )}
+        </>
+      )}
 
       <LazyDiscoverDetailModal
         item={detailItem}
@@ -71,3 +111,30 @@ export const RelatedSeriesSection = memo(function RelatedSeriesSection({ seriesI
     </>
   )
 })
+
+/** This series. Its figures come from the page, so they follow a chapter marked read below the row. */
+function HereCard({ seriesId, item, ref }: { seriesId: number; item: SeriesStoryItem; ref: Ref<HTMLDivElement> }) {
+  const { i18n } = useLingui()
+  const { data: series } = useSeriesDetail(seriesId)
+  return (
+    <WideCard
+      ref={ref}
+      here
+      kicker={i18n._(STORY_RELATIONS[item.relation])}
+      cover={series?.coverUrl ?? item.coverUrl}
+      title={series?.displayTitle ?? item.title}
+      badge={
+        <LightBadge color="var(--brand)">
+          <Trans>You are here</Trans>
+        </LightBadge>
+      }
+      foot={
+        <ReadFoot
+          read={series?.progressRead ?? item.read ?? 0}
+          readable={series?.progressReadable ?? item.readable ?? 0}
+        />
+      }
+    />
+  )
+}
+

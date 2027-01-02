@@ -55,6 +55,10 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        if (await KavitaNumberHold.HoldsAsync(db, seriesId, ct))
+        {
+            return 0;
+        }
 
         var chapters = await db.Chapters
             .Where(c => c.SeriesId == seriesId)
@@ -79,15 +83,24 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
             .ToListAsync(ct);
         var byChapter = existing.ToDictionary(p => p.ChapterId);
 
+        // After a renumbering Kavita's marks can belong to the chapters that had the numbers before, so one the reader
+        // has not finished here counts once Kavita has them past the old numbers.
+        var mayBeOld = existing.Any(p => !p.Completed) &&
+                       await KavitaNumberHold.MayBeOldAsync(db, seriesId, read.MaxChapter, ct);
         var now = DateTime.UtcNow;
         var changed = 0;
         foreach (var chapterId in targets)
         {
             if (byChapter.TryGetValue(chapterId, out var row))
             {
-                if (row.Completed || row.UnreadAt is not null)
+                if (row.Completed || mayBeOld || (row.UnreadAt is not null && !StartedUnread(row)))
                 {
                     continue;
+                }
+
+                if (row.UnreadAt is not null)
+                {
+                    (row.UnreadAt, row.BulkMarked, row.External) = (null, true, true);
                 }
 
                 // An in-progress chapter finished in Kavita: complete it but keep the position, so
@@ -121,6 +134,9 @@ public class ExternalReadSyncService(IServiceScopeFactory scopeFactory)
         await db.SaveChangesAsync(ct);
         return changed;
     }
+
+    /// <summary>Only <see cref="TapasChapterRenumberRepairService"/> writes a row that starts out unread.</summary>
+    private static bool StartedUnread(ChapterProgress row) => row.UnreadAt == row.StartedAt;
 
     /// <summary>Whether the file is a volume archive (no chapter number in its name) for a volume Kavita reports as read.</summary>
     private static bool InReadVolume(KavitaProgress.SeriesProgress read, string relativePath)

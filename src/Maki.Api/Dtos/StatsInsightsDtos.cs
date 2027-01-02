@@ -28,7 +28,7 @@ public record RhythmDto(
     int? BusiestWeekday,
     double? WeekendShare);
 
-/// <param name="LongestStartedAt">UTC, like <see cref="MidwaySeriesDto.LastReadAt"/>.</param>
+/// <param name="LongestStartedAt">UTC.</param>
 /// <param name="PerWeek">Sittings per seven days of the window.</param>
 public record SittingsDto(
     int Count,

@@ -80,7 +80,7 @@ public static class HealthDuplicates
     public static Task<int> ResolveLonelyAsync(MakiDbContext db, IReadOnlyCollection<string>? hashes, CancellationToken ct)
     {
         var files = db.HealthFiles.Where(f => !f.Removed && f.ContentHash != null);
-        if (hashes != null) files = files.Where(f => hashes.Contains(f.ContentHash!));
+        if (hashes != null) files = files.Where(f => EF.Parameter(hashes).Contains(f.ContentHash!));
         var lonely = files.Where(f => !db.HealthFiles.Any(o => o.Id != f.Id && !o.Removed && o.ContentHash == f.ContentHash));
         return db.HealthFindings
             .Where(x => x.Kind == "duplicate" && x.State != "resolved" && lonely.Any(f => f.Id == x.FileId))

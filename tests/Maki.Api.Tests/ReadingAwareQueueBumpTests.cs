@@ -98,6 +98,33 @@ public class ReadingAwareQueueBumpTests : IDisposable
     }
 
     [Fact]
+    public async Task Where_the_numbers_start_over_the_next_volume_follows()
+    {
+        var series = SeedSeries();
+        int[] rows;
+        int last;
+        using (var db = _db.NewContext())
+        {
+            Chapter Of(int volume, int number, bool onDisk = false) => new()
+            {
+                SeriesId = series, Volume = volume, Number = number, Language = "en",
+                ChapterFile = onDisk ? new ChapterFile { SeriesId = series, RelativePath = $"{volume}-{number}.cbz" } : null,
+            };
+            var first = new[] { Of(1, 1, true), Of(1, 2, true), Of(1, 3, true) };
+            var second = new[] { Of(2, 1), Of(2, 2), Of(2, 3) };
+            db.Chapters.AddRange([.. first, .. second]);
+            db.SaveChanges();
+            (last, rows) = (first[2].Id, [.. second.Select(c => c.Id)]);
+        }
+
+        var foreign = Queue(_db.SeedSeries(), SeedChapters(_db.SeedSeries(), 1)[1], 0);
+        var queued = rows.Select((id, i) => Queue(series, id, 10 + i)).ToList();
+
+        Assert.Equal(3, await Bump().BumpAsync(series, last, default));
+        Assert.Equal([.. queued, foreign], Dispatch());
+    }
+
+    [Fact]
     public async Task Reading_the_second_to_last_downloaded_chapter_also_bumps()
     {
         var series = SeedSeries();

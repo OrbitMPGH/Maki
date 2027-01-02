@@ -260,7 +260,7 @@ public sealed class KavitaReadImportTests : IDisposable
 
     // ---- RunAsync: a series whose volume fetch fails ----
 
-    private sealed class KavitaFakeHandler : HttpMessageHandler
+    private sealed class KavitaFakeHandler(string? volumes) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -278,6 +278,11 @@ public sealed class KavitaReadImportTests : IDisposable
 
             if (path.Contains("Series/volumes"))
             {
+                if (volumes is not null)
+                {
+                    return Json(HttpStatusCode.OK, volumes);
+                }
+
                 // Simulates a Kavita call that fails mid-import, e.g. a timeout on one series.
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
             }
@@ -297,10 +302,10 @@ public sealed class KavitaReadImportTests : IDisposable
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private KavitaReadImportService BuildService(IServiceScopeFactory scopeFactory)
+    private KavitaReadImportService BuildService(IServiceScopeFactory scopeFactory, string? volumes = null)
     {
         var settings = new SettingsService(scopeFactory);
-        var kavita = new KavitaClient(new FakeHttpClientFactory(new KavitaFakeHandler()));
+        var kavita = new KavitaClient(new FakeHttpClientFactory(new KavitaFakeHandler(volumes)));
         return new KavitaReadImportService(
             scopeFactory,
             settings,
@@ -328,6 +333,38 @@ public sealed class KavitaReadImportTests : IDisposable
         Assert.Equal(0, result.SeriesUnmatched);
         Assert.Equal(1, result.SeriesFailed);
         Assert.Equal(["Imported Series"], result.FailedTitles);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_series_whose_files_carry_old_numbers_is_not_imported(bool held)
+    {
+        _db.SeedUser("admin", MakiPermission.Admin);
+        var seriesId = Seed((2m, true));
+        _db.SetConfig(("kavita.url", "http://kavita.test"), ("kavita.apikey", "secret"));
+        if (held)
+        {
+            using var seed = _db.NewContext();
+            seed.AppConfig.Add(KavitaNumberHold.For(seriesId));
+            seed.SaveChanges();
+        }
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped(_ => _db.NewContext());
+        services.AddSingleton<ReadingProgressGate>();
+        services.AddScoped<ReadingProgressService>();
+        using var provider = services.BuildServiceProvider();
+        var service = BuildService(provider.GetRequiredService<IServiceScopeFactory>(),
+            """[{"id":1,"number":1,"maxNumber":1,"pages":20,"pagesRead":20,"chapters":[{"number":2,"maxNumber":2,"pages":20,"pagesRead":20,"isSpecial":false}]}]""");
+        Assert.True(service.Start());
+        await Wait.UntilAsync(() => !service.State.Running, "the import never finished");
+
+        Assert.Null(service.State.RawError);
+        Assert.Equal(held ? 0 : 1, service.State.Result!.ChaptersMarked);
+        using var db = _db.NewContext();
+        Assert.Equal(held ? [] : [2.0], db.ReadingStates.Select(s => s.MaxChapter).ToList());
     }
 
     [Fact]

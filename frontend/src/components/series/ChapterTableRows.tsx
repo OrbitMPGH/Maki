@@ -1,4 +1,4 @@
-import { memo, startTransition, Suspense, useEffect, useId, useMemo, useState } from 'react'
+import { memo, startTransition, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -46,7 +46,9 @@ import { chapterLabel as houseChapterLabel, chapterRangeLabel, formatCalendarDat
 import type { OfflineChapter } from '../../pwa/contract'
 import type { SaveProgress } from '../../pwa/offlineChapters'
 import type { AnimeMarker, AnimeRange, AnimeSpan } from '../../lib/animeCoverage'
+import { DUR, pacedMs } from '../../lib/motion'
 import { onPressKey, pressable } from '../../lib/pressable'
+import { useLinger } from '../../pages/reader/useLinger'
 import type { PickChapter } from '../SourceCompareModal'
 import { MetaList } from '../ui/MetaList'
 import { Menu } from '../ui/Menu'
@@ -54,6 +56,7 @@ import { queueStatusVisual } from '../ui/status'
 import { FileQualityBadge } from './FileQualityBadge'
 import { HoverTooltip } from './HoverTooltip'
 import { LightActionIcon, LightBadge, LightCheckbox, LightGroup, LightSwitch, LightTd, LightText, LightTr } from './lightMantine'
+import { pressEye, rowMarked } from './markMovement'
 import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
 import { Tooltip } from '../ui/Tooltip'
@@ -123,7 +126,7 @@ export type ChapterRowActions = {
   saveOffline: (id: number) => void
   removeOffline: (id: number) => void
   openNotes: (id: number) => void
-  /** The chapters "Mark read up to here" would change: up to this number, with a file, not read. */
+  /** The chapters "Mark read up to here" would change: up to this one, with a file, not read. */
   unreadUpTo: (id: number) => number[]
   markRead: (ids: number[]) => void
   toggleSpanFold: (key: string) => void
@@ -170,6 +173,47 @@ function ReadUpToHereItem({ chapterId, actions }: { chapterId: number; actions: 
       >
         <Trans>Mark read up to here</Trans>
       </Menu.Item>
+  )
+}
+
+/** Stays for its fade when the next chapter is another one. */
+function NextTag({ next }: { next: boolean }) {
+  const drawn = useLinger(next, pacedMs(DUR.fast))
+  if (!drawn) return null
+  return (
+      <LightBadge
+          color="var(--brand)"
+          className={next ? 'chapter-label chapter-next-tag' : 'chapter-label chapter-next-tag mv-fade-out'}
+          data-gone={next ? undefined : ''}
+          aria-hidden={!next || undefined}
+      >
+        <Trans context="chapter">Next</Trans>
+      </LightBadge>
+  )
+}
+
+/** What the Chapter column says before its anime pills. */
+export function ChapterName({ chapter: c, next }: { chapter: ChapterDto; next: boolean }) {
+  const { t } = useLingui()
+  const { fileVolume } = c
+  return (
+      <LightGroup gap={6} wrap="nowrap">
+        {c.fileVolume !== null && !c.isOneShot && c.number !== null && (
+            <span className="chapter-lead-slot">
+              <LightBadge color="var(--volume)" className="chapter-label" data-tip={t`Contained in a volume/compilation file`}>
+                <Trans>Vol. {fileVolume}</Trans>
+              </LightBadge>
+            </span>
+        )}
+        <LightText fw={600} className="chapter-label chapter-number">
+          {c.isOneShot || c.number === null
+              ? chapterLabel(c)
+              : c.fileVolume !== null
+                  ? houseChapterLabel(c.number)
+                  : chapterLabel(c)}
+        </LightText>
+        <NextTag next={next} />
+      </LightGroup>
   )
 }
 
@@ -247,13 +291,19 @@ export const ChapterRow = memo(function ChapterRow({
 }: ChapterRowProps) {
   const { t } = useLingui()
   const chapterLbl = chapterLabel(c)
-  const fileVolume = c.fileVolume
   const { read, inProgress, external, watched } = readStateOf(rowProgress)
   const pageIndex = rowProgress ? rowProgress.pageIndex + 1 : null
   const pageCount = rowProgress ? rowProgress.pageCount : null
   const removing = c.hasFile && c.fileDeleteDueAt !== null
+  const row = useRef<HTMLTableRowElement>(null)
+  const wasRead = useRef(read)
+  useLayoutEffect(() => {
+    if (read && !wasRead.current && row.current) rowMarked(row.current)
+    wasRead.current = read
+  }, [read])
   return (
       <LightTr
+          ref={row}
           data-row-idx={rowIndex}
           data-muted={c.wanted || c.hasFile || c.fileAutoRemoved ? undefined : ''}
           className={[
@@ -295,27 +345,7 @@ export const ChapterRow = memo(function ChapterRow({
             the season lines run down that slot, and a label free to grow into it on the
             other 200 rows would have the line drawn straight through it. */}
         <LightTd className={hasAnimeMarkers ? 'chapter-cell' : undefined} data-chapter-number={c.number ?? undefined}>
-          <LightGroup gap={6} wrap="nowrap">
-            {c.fileVolume !== null && !c.isOneShot && c.number !== null && (
-                <span className="chapter-lead-slot">
-                  <LightBadge color="var(--volume)" className="chapter-label" data-tip={t`Contained in a volume/compilation file`}>
-                    <Trans>Vol. {fileVolume}</Trans>
-                  </LightBadge>
-                </span>
-            )}
-            <LightText fw={600} className="chapter-label chapter-number">
-              {c.isOneShot || c.number === null
-                  ? chapterLabel(c)
-                  : c.fileVolume !== null
-                      ? houseChapterLabel(c.number)
-                      : chapterLabel(c)}
-            </LightText>
-            {next && (
-                <LightBadge color="var(--brand)" className="chapter-label">
-                  <Trans context="chapter">Next</Trans>
-                </LightBadge>
-            )}
-          </LightGroup>
+          <ChapterName chapter={c} next={next} />
           {hasAnimeMarkers && c.number !== null && markers && markers.length > 0 && (
               <div className="chapter-span-markers">
                 {markers.map((marker, i) => {
@@ -539,6 +569,7 @@ export const ChapterRow = memo(function ChapterRow({
                     }
                 >
                   <LightBadge
+                      className="chapter-read-tag"
                       color={watched ? 'var(--anime)' : 'var(--brand)'}
                       leftSection={
                         watched ? <IconDeviceTv size={12} /> : <IconEyeCheck size={12} />
@@ -581,6 +612,7 @@ export const ChapterRow = memo(function ChapterRow({
                     data-row-action={read ? undefined : ''}
                     data-tip={read ? t`Mark unread` : t`Mark read`}
                     loading={readPending}
+                    onClickCapture={(e) => pressEye(e.currentTarget)}
                     onClick={() => actions.setRead(c.id, !read)}
                     aria-label={t`Toggle read state of ${chapterLbl}`}
                 >
@@ -967,7 +999,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
   )
 })
 
-type VolumeStripKind = 'read' | 'watched' | 'downloaded' | 'active' | 'missing' | 'failed' | 'none' | 'removed' | 'unwanted'
+export type VolumeStripKind = 'read' | 'watched' | 'downloaded' | 'active' | 'missing' | 'failed' | 'none' | 'removed' | 'unwanted'
 const VOLUME_STRIP_ORDER: VolumeStripKind[] = [
   'read', 'watched', 'downloaded', 'active', 'missing', 'failed', 'none', 'removed', 'unwanted',
 ]
@@ -975,7 +1007,7 @@ const VOLUME_STRIP_ORDER: VolumeStripKind[] = [
 const VOLUME_STRIP_SEGMENT_LIMIT = 30
 
 /** One mark per chapter, coloured like its status pill. The counts beside it carry the same facts as text. */
-function VolumeStrip({ kinds }: { kinds: VolumeStripKind[] }) {
+export function VolumeStrip({ kinds }: { kinds: VolumeStripKind[] }) {
   if (kinds.length <= VOLUME_STRIP_SEGMENT_LIMIT) {
     return (
         <span className="volume-strip" aria-hidden>
@@ -997,6 +1029,10 @@ function VolumeStrip({ kinds }: { kinds: VolumeStripKind[] }) {
 type ChapterVolumeRowProps = {
   group: VolumeGroup
   collapsed: boolean
+  /** Folded because all of it is read or watched: one line that says so. */
+  done?: boolean
+  /** Rows stand as a phone's list, so that line is a short one. */
+  asList?: boolean
   readProgress: ReadonlyMap<number, ChapterProgressDto>
   /** Where each of the volume's chapters stands in the download queue, for the strip and the counts. */
   queueStates: ReadonlyMap<number, VolumeQueueState>
@@ -1032,6 +1068,8 @@ type ChapterVolumeRowProps = {
 export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   group,
   collapsed,
+  done = false,
+  asList = false,
   readProgress,
   queueStates,
   seasons,
@@ -1065,6 +1103,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   let notWantedCount = 0
   let removedCount = 0
   let wantedCount = 0
+  let finishedCount = 0
   let minNum = Infinity
   let maxNum = -Infinity
 
@@ -1080,6 +1119,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
     const st = readStateOf(readProgress.get(c.id))
     const isWatched = st.watched
     const isRead = isDownloaded && !isWatched && st.read
+    if (st.read) finishedCount++
     if (isWatched) watchedCount++
     if (isRead) readCount++
     const queued = queueStates.get(c.id)
@@ -1113,7 +1153,17 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   const toggle = () => actions.toggleVolume(key)
   const rangeId = useId()
 
-  const progress = (
+  const progress = done ? (
+      <span className="chapter-volume-done">
+        {asList
+            ? watchedCount === finishedCount ? t`${watchedCount} watched` : t`${finishedCount} read`
+            : watchedCount === finishedCount
+            ? plural(finishedCount, { one: '# chapter, watched', other: '# chapters, all watched' })
+            : watchedCount === 0
+                ? plural(finishedCount, { one: '# chapter, read', other: '# chapters, all read' })
+                : plural(finishedCount, { one: '# chapter, read or watched', other: '# chapters, all read or watched' })}
+      </span>
+  ) : (
       <div className="chapter-volume-progress-inner">
         <VolumeStrip kinds={kinds} />
         <MetaList
@@ -1151,6 +1201,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
       <LightTr
           data-row-idx={rowIndex}
           data-pinned-volume={pinned ? 'true' : undefined}
+          data-done={done || undefined}
           className="chapter-volume-row"
       >
         <LightTd onClick={(e) => e.stopPropagation()}>

@@ -128,7 +128,8 @@ public partial class MangaLivreSource(IHttpClientFactory httpClientFactory) : IS
         var description = doc.TextOf("div.summary__content p");
         var status = StatusOf(doc);
 
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manga/{sourceSeriesId}/", cover, description, status);
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/manga/{sourceSeriesId}/", cover, description, status,
+            MadaraParser.ParseAuthors(doc));
     }
 
     private static string? StatusOf(AngleSharp.Dom.IDocument doc)

@@ -1,3 +1,4 @@
+import '../../styles/reader'
 import { ActionIcon, Anchor, FocusTrap } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { IconX } from '../../lib/icons'

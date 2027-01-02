@@ -342,13 +342,15 @@ public static class LibraryPaths
     /// <summary>
     /// Whether a root folder that should hold files is there to act on: it exists and lists
     /// something. An unmounted share is often still a directory (an empty mount point), where every
-    /// file reads as gone.
+    /// file reads as gone. Maki's own folders do not count: one made while the share was away sits in
+    /// that mount point for good, and would make it pass for the library every time after.
     /// </summary>
     public static bool RootListable(string rootPath)
     {
         try
         {
-            return Directory.Exists(rootPath) && Directory.EnumerateFileSystemEntries(rootPath).Any();
+            return Directory.Exists(rootPath) &&
+                   Directory.EnumerateFileSystemEntries(rootPath).Any(e => Path.GetFileName(e) is not (".maki" or ".maki-trash"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

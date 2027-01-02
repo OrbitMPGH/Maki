@@ -4,10 +4,15 @@ import type {
   Analysis,
   DuplicateCopy,
   FileDetail,
+  FileGroup,
+  FileOperation,
+  HealthArea,
+  HealthAreas,
   HealthCheck,
   HideRequest,
   HealthFile,
   HealthFilesPage,
+  HealthFixed,
   MissingSummary,
   UnlinkedSummary,
   HealthFinding,
@@ -19,9 +24,15 @@ import type {
   OperationGroup,
   RunningWork,
   ScheduledJob,
+  SeriesFilesPage,
+  SeriesFilesRow,
+  SeriesMap,
+  SeriesMapFile,
   SourceFailures,
 } from '../../../src/api/health'
 import type { NeedsYouEntry } from '../../../src/api/needsYou'
+import { areaOf } from '../../../src/lib/healthAreas'
+import { isOpenIssue } from '../../../src/lib/healthHide'
 import { api, cover, daysAgo, daysAhead, hoursAgo, minutesAgo, NOW } from '../api'
 
 const check = (id: string, category: string, status: string, message: string, over: Partial<HealthCheck> = {}): HealthCheck => ({
@@ -116,11 +127,11 @@ export const needsEntries: NeedsYouEntry[] = [
 export function hidingHandlers(checks: HealthCheck[], entries: NeedsYouEntry[], sent: HideRequest[]) {
   let live = checks.map((c) => ({ ...c }))
   const idsOf = (entry: NeedsYouEntry) => (entry.facts.checkIds as string[] | undefined) ?? []
+  const listed = () => entries.filter((e) => idsOf(e).length === 0 || idsOf(e).some((id) => live.some((c) => c.id === id && !c.acknowledged)))
   return [
     http.get(api('/health'), () => HttpResponse.json(overview({ checks: live }))),
-    http.get(api('/needs-you'), () =>
-      HttpResponse.json(entries.filter((e) => idsOf(e).length === 0 || idsOf(e).some((id) => live.some((c) => c.id === id && !c.acknowledged)))),
-    ),
+    http.get(api('/needs-you'), () => HttpResponse.json(listed())),
+    http.get(api('/health/areas'), () => HttpResponse.json(areasFrom(live, listed()))),
     http.post(api('/health/checks/hide'), async ({ request }) => {
       const body = (await request.json()) as HideRequest
       sent.push(body)
@@ -156,6 +167,38 @@ export const overview = (over: Partial<HealthOverview> = {}): HealthOverview => 
   ],
   ...over,
 })
+
+/** The six areas as the server works them out from the same checks and entries. */
+export const areasFrom = (checks: HealthCheck[], entries: NeedsYouEntry[] = [], over: Partial<HealthAreas> = {}): HealthAreas => {
+  const open = checks.filter(isOpenIssue)
+  const figures: Omit<HealthArea, 'state'>[] = [
+    { id: 'library', figure: 'series', value: 214 },
+    { id: 'files', figure: 'files', value: 6200 },
+    { id: 'storage', figure: 'free', value: 311 * 1024 ** 3, name: '/library/manhwa' },
+    { id: 'connections', figure: 'answered', value: 3, total: 3 },
+    { id: 'downloads', figure: 'finished', value: 486 },
+    { id: 'jobs', figure: 'ranJobs', value: 47 },
+  ]
+  return {
+    checkedAt: minutesAgo(5),
+    nextCheckAt: new Date(NOW.getTime() + 10 * 60_000).toISOString(),
+    checking: false,
+    areas: figures.map((figure): HealthArea => {
+      const here = open.filter((c) => areaOf(c) === figure.id)
+      const problem = figure.id === 'files' && entries.some((e) => e.kind === 'file-problem')
+      if (problem) return { id: 'files', state: 'look', figure: 'openFiles', value: 12 }
+      return { ...figure, state: here.some((c) => c.status === 'error') ? 'broken' : here.length > 0 ? 'look' : 'fine' }
+    }),
+    needs: entries.map((e) => e.id),
+    openChecks: open.map((c) => c.id),
+    ...over,
+  }
+}
+
+export const fixedLately: HealthFixed[] = [
+  { id: 41, message: 'C:\\ has room again', at: daysAgo(2) },
+  { id: 38, message: 'Kitsu answers again', at: daysAgo(9) },
+]
 
 const finding = (id: number, fileId: number, kind: string, severity: string, message: string, state = 'open'): HealthFinding => ({
   id,
@@ -790,6 +833,104 @@ export const scheduledJobs: ScheduledJob[] = [
 /** Page images are served per archive; the shared generated page stands in for them. */
 const pageRedirect = (seed: string, n: string) => HttpResponse.redirect(`/mock/page/${encodeURIComponent(seed)}/${n}.svg`)
 
+const KIND_OF: Partial<Record<FileGroup, string>> = { damaged: 'corrupt' }
+/** One series' map: every chapter fine but the ones named. Ids are `first` plus the place. */
+const seriesMap = (id: number, title: string, first: number, chapters: number, trouble: Record<number, FileGroup>, offline = false): SeriesMap => ({
+  id,
+  title,
+  coverUrl: cover(title),
+  offline,
+  files: Array.from({ length: chapters }, (_, i): SeriesMapFile => {
+    const number = i + 1
+    const group = trouble[number] ?? 'fine'
+    return {
+      id: first + number,
+      version: `fv${first + number}`,
+      relativePath: `${title}/${title} - Ch.${number}.cbz`,
+      number,
+      numberEnd: number,
+      volume: null,
+      volumeEnd: null,
+      group,
+      listed: group !== 'fine',
+      linked: group !== 'unlinked',
+      spare: false,
+      importable: group === 'unlinked',
+      kinds: group === 'fine' ? [] : [KIND_OF[group] ?? group],
+      reviewed: false,
+    }
+  }),
+})
+const from = (first: number, last: number, group: FileGroup) =>
+  Object.fromEntries(Array.from({ length: last - first + 1 }, (_, i) => [first + i, group]))
+
+export const seriesMaps: SeriesMap[] = [
+  seriesMap(1, 'Lanterns Over Kasumi', 1000, 98, { ...from(41, 48, 'missing'), 12: 'damaged', 55: 'damaged', 77: 'damaged' }),
+  seriesMap(2, 'The Ninth Kitchen', 2000, 5, { 5: 'missing' }),
+  seriesMap(9, 'Ashen Crown Regression', 9000, 654, { ...from(120, 126, 'duplicate'), 301: 'duplicate', 302: 'sizeMismatch', 303: 'unreadable' }),
+  seriesMap(7, 'Clockwork Tea House', 7000, 64, from(36, 64, 'unlinked')),
+  seriesMap(13, 'Starlit Ferry', 13000, 6, from(2, 6, 'missing'), true),
+]
+
+const ORDER: FileGroup[] = ['missing', 'damaged', 'duplicate', 'unlinked', 'unreadable', 'sizeMismatch', 'other']
+export const seriesRow = ({ id, title, coverUrl, offline, files }: SeriesMap): SeriesFilesRow => {
+  const count = (...groups: FileGroup[]) => files.filter((f) => groups.includes(f.group)).length
+  const runs: SeriesFilesRow['runs'] = []
+  for (const { group, number } of files) {
+    const label = group === 'fine' ? null : String(number)
+    const last = runs.at(-1)
+    if (last?.group === group) Object.assign(last, { count: last.count + 1, last: label })
+    else runs.push({ group, count: 1, first: label, last: label })
+  }
+  const actions: SeriesFilesRow['actions'] = [
+    { kind: 'download' as const, count: count('missing', 'damaged') },
+    { kind: 'compare' as const, count: count('duplicate'), fileId: files.find((f) => f.group === 'duplicate')?.id },
+    { kind: 'import' as const, count: count('unlinked') },
+    { kind: 'records' as const, count: count('sizeMismatch') },
+    { kind: 'look' as const, count: count('unreadable'), fileId: files.find((f) => f.group === 'unreadable')?.id },
+  ].filter((action) => action.count > 0)
+  return {
+    id,
+    title,
+    coverUrl,
+    files: files.filter((f) => f.listed).length,
+    total: files.length,
+    groups: ORDER.map((group) => ({ group, count: count(group) })).filter((g) => g.count > 0),
+    runs,
+    offline,
+    actions: offline ? [] : actions,
+  }
+}
+
+export const seriesFilesPage = (maps: SeriesMap[], over: Partial<SeriesFilesPage> = {}): SeriesFilesPage => {
+  const items = maps.map(seriesRow)
+  const files = items.reduce((sum, row) => sum + row.files, 0) + (over.loose?.files ?? 0)
+  return { total: items.length, files, before: 0, items, loose: null, kinds: [], ...over }
+}
+
+export const looseFiles: SeriesFilesPage['loose'] = {
+  files: 28,
+  folders: 6,
+  names: ['Copper Moth', 'Sugar Days', 'Overgrown'],
+  groups: [{ group: 'unlinked', count: 28 }],
+}
+
+const mappedDetail = (id: number): FileDetail | undefined => {
+  const map = seriesMaps.find((m) => m.files.some((f) => f.id === id))
+  const mapped = map?.files.find((f) => f.id === id)
+  if (!map || !mapped) return undefined
+  const like = mapped.group === 'missing' ? fileDetails[4] : mapped.group === 'duplicate' ? keptDuplicateDetail : fileDetails[1]
+  const { relativePath, version, group } = mapped
+  const number = mapped.number ?? undefined
+  return {
+    ...like,
+    file: { ...like.file, id, seriesId: map.id, relativePath, version },
+    chapters: [{ id, number, wanted: true }],
+    findings: group === 'fine' ? [] : like.findings,
+    rootOffline: map.offline,
+  }
+}
+
 export const healthHandlers = [
   http.get(api('/health/running'), () => HttpResponse.json(idleWork)),
   http.post(api('/health/running/jobs/:id/stop'), () => new HttpResponse(null, { status: 204 })),
@@ -797,6 +938,8 @@ export const healthHandlers = [
   http.get(api('/health/scheduled'), () => HttpResponse.json(scheduledJobs)),
   http.post(api('/health/scheduled/:group/:name/run'), () => new HttpResponse(null, { status: 204 })),
   http.get(api('/health'), () => HttpResponse.json(overview())),
+  http.get(api('/health/areas'), () => HttpResponse.json(areasFrom(passingChecks))),
+  http.get(api('/health/fixed'), () => HttpResponse.json(fixedLately)),
   http.get(api('/health/files'), ({ request }) => {
     const params = new URL(request.url).searchParams
     const search = (params.get('search') ?? '').toLowerCase()
@@ -813,8 +956,42 @@ export const healthHandlers = [
     )
     return HttpResponse.json({ items, total: items.length })
   }),
+  http.get(api('/health/files/series'), ({ request }) => {
+    const params = new URL(request.url).searchParams
+    const search = (params.get('search') ?? '').toLowerCase()
+    const kind = params.get('kind')
+    const maps = seriesMaps.filter((m) => m.title.toLowerCase().includes(search) && (!kind || m.files.some((f) => f.kinds.includes(kind))))
+    const loose = !search && (!kind || kind === 'unlinked') ? looseFiles : null
+    return HttpResponse.json(
+      seriesFilesPage(maps, {
+        loose,
+        kinds: [
+          { kind: 'missing', count: 14 },
+          { kind: 'unlinked', count: 57 },
+        ],
+      }),
+    )
+  }),
+  http.get(api('/health/files/series/:id'), ({ params }) => HttpResponse.json(seriesMaps.find((m) => m.id === Number(params.id)) ?? seriesMaps[0])),
+  http.post(api('/health/files/series/:id/repairs'), ({ params }) =>
+    HttpResponse.json({
+      requested: seriesMaps.find((m) => m.id === Number(params.id))?.files.filter((f) => f.group === 'missing' || f.group === 'damaged').length ?? 0,
+      verifying: 0,
+      failures: [],
+    }),
+  ),
+  http.get(api('/health/files/:id/operation'), ({ params }) => {
+    const id = Number(params.id)
+    const series =
+      seriesMaps.find((m) => m.files.some((f) => f.id === id)) ??
+      seriesMaps.find((m) => healthFiles.find((f) => f.id === id)?.relativePath.startsWith(`${m.title}/`))
+    return HttpResponse.json({
+      operation: null,
+      series: series && { id: series.id, title: series.title, coverUrl: series.coverUrl },
+    } satisfies FileOperation)
+  }),
   http.get(api('/health/files/:id'), ({ params }) =>
-    HttpResponse.json(fileDetails[Number(params.id)] ?? fileDetails[1]),
+    HttpResponse.json(fileDetails[Number(params.id)] ?? mappedDetail(Number(params.id)) ?? fileDetails[1]),
   ),
   http.get(api('/health/files/:id/pages/:n'), ({ params }) => pageRedirect(`file-${params.id}`, String(params.n))),
   http.get(api('/health/operations'), () => HttpResponse.json(groupOperations(operations))),

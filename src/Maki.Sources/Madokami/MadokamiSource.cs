@@ -11,6 +11,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 using Microsoft.Extensions.Logging;
 using SharpCompress.Archives;
 
@@ -37,6 +38,12 @@ public partial class MadokamiSource(
     /// <summary>The site's reader: keeps its own cookies and follows no redirect, so a lapsed session is seen.</summary>
     public const string ReaderHttpClientName = "source-madokami-reader";
     public const string SourceName = "madokami";
+
+    /// <summary>The site answers 404 to a request beyond this many at once.</summary>
+    public const int MaxOpenRequests = 3;
+
+    /// <summary>One fewer, so downloads never keep a search or a chapter list waiting for a whole archive.</summary>
+    public const int MaxOpenArchives = MaxOpenRequests - 1;
 
     /// <summary>A volume archive is a few hundred MB; anything past this is not one chapter.</summary>
     internal const long MaxArchiveBytes = 2L * 1024 * 1024 * 1024;
@@ -157,7 +164,8 @@ public partial class MadokamiSource(
                      scanned.Equals("Yes", StringComparison.OrdinalIgnoreCase)
             ? "Completed"
             : null;
-        return new SourceSeriesDetail(sourceSeriesId, title, UrlFor(sourceSeriesId), Absolute(cover), Status: status);
+        return new SourceSeriesDetail(sourceSeriesId, title, UrlFor(sourceSeriesId), Absolute(cover), Status: status,
+            Authors: info is null ? null : SourceCredits.Of(SourceCredits.TextsOf(info, "[itemprop=author]")));
     }
 
     /// <summary>The series panel links its MangaUpdates entry.</summary>
@@ -765,6 +773,10 @@ public partial class MadokamiSource(
         : Uri.TryCreate(new Uri(BaseUrl + "/"), src, out var uri) ? uri.ToString()
         : null;
 
+    /// <summary>
+    /// Null for a relative time such as "2 hours ago": read against the clock it would differ on every sync,
+    /// and a changed time means the archive was uploaded again (<see cref="ReplacesUploadsInPlace"/>).
+    /// </summary>
     private static DateTime? ParseTime(string text) =>
         DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)

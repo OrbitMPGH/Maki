@@ -463,6 +463,12 @@ export function TipLayer() {
     })
     ro.observe(c)
     ro.observe(shown.el)
+    // Focus handed on by `Reflow` lands on an item that is still sliding to its place.
+    for (const slide of shown.el.closest('[data-reflow]')?.getAnimations() ?? []) {
+      slide.finished.then(() => {
+        if (current.current === shown) layoutTip(b, c, shown)
+      }, () => {})
+    }
     return () => ro.disconnect()
   }, [shown])
 

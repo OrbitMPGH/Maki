@@ -160,10 +160,10 @@ export interface SettingsSectionDef {
 /** Account and Users & security have none: their cards stand on their own. */
 export const SETTINGS_SECTIONS: SettingsSectionDef[] = [
   { tab: 'preferences', id: 'look', title: msg`Look`, icon: IconPalette, device: true },
+  { tab: 'preferences', id: 'access', title: msg`Accessibility`, icon: IconUserCircle, device: true },
   { tab: 'preferences', id: 'covers', title: msg`Covers and pages`, icon: IconLayoutGrid },
   { tab: 'preferences', id: 'language', title: msg`Language and content`, icon: IconLanguage },
   { tab: 'preferences', id: 'alerts', title: msg`Notifications`, icon: IconBell },
-  { tab: 'preferences', id: 'access', title: msg`Accessibility`, icon: IconUserCircle, device: true },
   { tab: 'reading', id: 'profiles', title: msg`Reader profiles`, icon: IconBook },
   { tab: 'reading', id: 'goals', title: msg`Goals and progress`, icon: IconTarget },
   { tab: 'reading', id: 'rating', title: msg`Rating and status`, icon: IconStar },
@@ -444,6 +444,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     nested: true,
     keywords: msg({
       message: `discover weekly, weekly picks, new series, recommendations, monday, notification`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'rewind-notifications',
+    tab: 'preferences',
+    since: '0.43.0',
+    title: msg`A Rewind is ready`,
+    within: 'notification-prefs',
+    nested: true,
+    keywords: msg({
+      message: `rewind, month, monthly, year in review, recap, notification`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },
@@ -1476,27 +1488,6 @@ export function entryKeywords(entry: SettingsEntry, render: (m: MessageDescripto
     .split(',')
     .map((k) => k.trim().toLowerCase())
     .filter(Boolean)
-}
-
-/**
- * For the command palette (Settings itself uses `findSettings`). Substring match over the title, the
- * tab's own label and the keyword list, so "rtl", "cloudflare" and "reading" all land somewhere
- * sensible. Deliberately not fuzzy: a settings list this small gets noisier from fuzziness, not more useful.
- *
- * Takes a renderer rather than reading the descriptors itself, because it is a plain function and
- * cannot call a hook. Pass `_` from `useLingui()`, and key the caller's memo on `i18n.locale`.
- */
-export function matchesSettingsQuery(
-  entry: SettingsEntry,
-  query: string,
-  render: (m: MessageDescriptor) => string,
-): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return false
-  if (render(entry.title).toLowerCase().includes(q)) return true
-  if (entryKeywords(entry, render).some((k) => k.includes(q))) return true
-  const tab = SETTINGS_TABS.find((candidate) => candidate.key === entry.tab)
-  return tab ? render(tab.label).toLowerCase().includes(q) : false
 }
 
 /** Deep link the command palette hands to the router. */

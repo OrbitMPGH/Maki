@@ -27,9 +27,12 @@ const NEEDS: Partial<Record<PageId, (y: RewindYear) => boolean>> = {
   type: (y) => y.chapters >= 10,
 }
 
+/** A month is over in a minute: what somebody did in it, and not what kind of reader that makes them. */
+const MONTH_PAGES = new Set<PageId>(['hello', 'hours', 'days', 'tower', 'win', 'bye'])
+
 /** The pages this year has, in the order they are flown through: whichever of the two months comes first is seen first. */
 export function pagesOf(y: RewindYear): PageId[] {
-  const pages = PAGES.filter((id) => NEEDS[id]?.(y) ?? true)
+  const pages = PAGES.filter((id) => (y.month === null || MONTH_PAGES.has(id)) && (NEEDS[id]?.(y) ?? true))
   if (y.quiet && y.busy && y.busy.start < y.quiet.start) {
     const at = pages.indexOf('quiet')
     pages.splice(at, 2, 'busy', 'quiet')

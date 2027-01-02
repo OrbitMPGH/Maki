@@ -71,7 +71,7 @@ public class CoverAccentTests
             CoverAccent.FromRaster(gradient),
         ];
 
-        Assert.Equal(1, CoverAccent.Version);
+        Assert.Equal(2, CoverAccent.Version);
         Assert.Equal("#ea3b46 #0fa228 #5d77fc", string.Join(" ", colours));
     }
 

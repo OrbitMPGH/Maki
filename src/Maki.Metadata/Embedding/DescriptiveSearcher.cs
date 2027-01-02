@@ -87,6 +87,12 @@ public partial class DescriptiveSearcher(
 
     private const int MaxKeywords = 20;
 
+    /// <summary>
+    /// Exclusions are embedded in one batch, each padded to the longest, so without both limits one query could
+    /// take gigabytes. The word limit alone does not bound a term: "a-a-a-a" counts as one word.
+    /// </summary>
+    private const int MaxNegations = 12, MaxNegationLength = 60;
+
     /// <summary>How many of each signal's best matches are always read by the reranker.</summary>
     private const int LeadersPerChannel = 4;
 
@@ -237,15 +243,22 @@ public partial class DescriptiveSearcher(
         var negTerms = new List<string>();
         var seenNeg = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        void Exclude(string term)
+        {
+            if (term.Length is >= 3 and <= MaxNegationLength && negTerms.Count < MaxNegations && seenNeg.Add(term))
+            {
+                negTerms.Add(term);
+            }
+        }
+
         var wanted = UnwantedClauseRegex().Replace(raw, match =>
         {
             // "not someone who gets handed cheat powers" names what to leave out. "not another one where
             // every guy falls for her" does not, in a form a tag could match.
             var named = CleanExclusion(UnwantedClausePrefixRegex().Replace(match.Value.Trim(), string.Empty));
-            if (named.Length >= 3 && WordRegex().Matches(named).Count <= MaxNegationWords
-                && !NarrativeRegex().IsMatch(named) && seenNeg.Add(named))
+            if (WordRegex().Matches(named).Count <= MaxNegationWords && !NarrativeRegex().IsMatch(named))
             {
-                negTerms.Add(named);
+                Exclude(named);
             }
 
             return " ";
@@ -289,10 +302,7 @@ public partial class DescriptiveSearcher(
 
             foreach (var cleaned in parts)
             {
-                if (cleaned.Length >= 3 && seenNeg.Add(cleaned))
-                {
-                    negTerms.Add(cleaned);
-                }
+                Exclude(cleaned);
             }
 
             return " " + rest;
@@ -405,7 +415,8 @@ public partial class DescriptiveSearcher(
         }
 
         var request = SearchRequest.Parse(query, DateTime.UtcNow.Year);
-        if (await AnswerRequestAsync(query, request, filters, Math.Clamp(limit, 1, 200), ct) is { } answered)
+        var asked = new AskedTitles();
+        if (await AnswerRequestAsync(query, request, filters, Math.Clamp(limit, 1, 200), asked, ct) is { } answered)
         {
             return answered;
         }
@@ -413,7 +424,7 @@ public partial class DescriptiveSearcher(
         // Always the depth the description blends in, so the next page of a description ranks like the first.
         var blendable = string.Equals(ParseQuery(query).PositiveText, query, StringComparison.Ordinal);
         var smart = await semanticSearcher.SearchAsync(
-            query, filters, SmartBlendDepth, found => IsName(query, found), rankOthers: blendable, ct);
+            query, filters, SmartBlendDepth, found => IsName(query, found), rankOthers: blendable, ct, asked.Exact);
         if (!smart.Unavailable && !IsName(query, smart))
         {
             var described = await DescribeAsync(query, filters, limit, refine, blendable ? smart.RankedIds : null, ct);

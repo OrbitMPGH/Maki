@@ -64,7 +64,11 @@ public sealed class ScrobbleControllerMatchTests : IDisposable
 
         Assert.True(await Controller(1, service).SavedDetailsAsync(anilist, default));
         Assert.False(await Controller(2, service).SavedDetailsAsync(anilist, default));
-        Assert.Null(await Controller(1, service).SavedDetailsAsync(service.Trackers.Single(t => t.Name == "kitsu"), default));
+
+        var kitsu = service.Trackers.Single(t => t.Name == "kitsu");
+        _db.SetUserConfig(1, (SettingKeys.ScrobbleKitsuEmail, "reader@example.test"), (SettingKeys.ScrobbleKitsuPassword, "x"));
+        Assert.True(await Controller(1, service).SavedDetailsAsync(kitsu, default));
+        Assert.False(await Controller(2, service).SavedDetailsAsync(kitsu, default));
     }
 
     private sealed class NoHttpClientFactory : IHttpClientFactory

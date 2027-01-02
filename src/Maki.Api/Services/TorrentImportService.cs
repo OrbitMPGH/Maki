@@ -658,6 +658,12 @@ public class TorrentImportService(
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], SeriesArchivedKey);
         }
 
+        if (!await RootFolders.IsOnlineAsync(db, rootFolder, ct))
+        {
+            logger.LogWarning("Not importing '{Title}': root folder {Path} is not available", item.Title, rootFolder.Path);
+            return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], ChapterDownloadProcessor.RootFolderUnavailableKey);
+        }
+
         Directory.CreateDirectory(seriesDir);
 
         // Which file each chapter reads from before anything is linked, so the files this import
@@ -666,6 +672,18 @@ public class TorrentImportService(
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
             .Select(c => new BackedChapter(c.Id, c.Number, c.Language, c.ChapterFileId!.Value))
             .ToListAsync(ct);
+        var noteReplaced = paths is not null && mode == TorrentImportMode.Replace && item.Id > 0 && backedBefore.Count > 0;
+        var (historyGroup, replacedByTry) = noteReplaced ? KeepReplaced(fresh: false) : (Guid.NewGuid(), []);
+        if (noteReplaced && await db.UpgradeHistory.AnyAsync(h => h.GroupId == historyGroup && h.RevertedAtUtc != null, ct))
+        {
+            // The user undid what an earlier try replaced, and a group is reverted only once.
+            (historyGroup, replacedByTry) = KeepReplaced(fresh: true);
+        }
+
+        (Guid, Dictionary<int, int>) KeepReplaced(bool fresh) => ReplacedFilesNote.Keep(
+            paths!, item.Id, series.Id, item.QueuedAt, backedBefore.ToDictionary(b => b.ChapterId, b => b.FileId), fresh);
+
+        using var journal = MoveJournal.Begin(paths, MoveCommit.FileRecorded, series.Id, [rootFolder], logger);
         var earlier = direct is null ? null : await EarlierTryAsync(item, series, ct);
         var converted = (await db.ChapterFiles.AsNoTracking()
                 .Where(f => f.SeriesId == series.Id && f.OriginalImageFormat != null)
@@ -704,6 +722,7 @@ public class TorrentImportService(
                     {
                         ComicSourceConverter.RefuseLocked(source);
                         linkFallback ??= UpgradeTrash.HardlinksHoldUpCached(rootFolder.Path, logger);
+                        journal.Moving(source.Path, target);
                         MoveInto(source.Path, target, linkFallback.Value);
                         freshCopies++;
                     }
@@ -717,9 +736,14 @@ public class TorrentImportService(
                         freshCopies++;
                     }
                 }
-                catch (OperationCanceledException) when (direct is not null)
+                catch (OperationCanceledException)
                 {
-                    await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+                    await journal.PutBackAsync();
+                    if (direct is not null)
+                    {
+                        await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+                    }
+
                     throw;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -728,6 +752,7 @@ public class TorrentImportService(
                     // an import most likely to throw something unforeseen, and a named file in the
                     // outcome beats an unhandled failure inside the completed-download job.
                     if (ex is IOException or UnauthorizedAccessException) HealthWriteProbe.Shared.Expire();
+                    await journal.PutBackAsync();
                     if (direct is not null)
                     {
                         await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
@@ -778,8 +803,18 @@ public class TorrentImportService(
             await db.SaveChangesAsync(CancellationToken.None);
             if (mode == TorrentImportMode.Replace)
             {
-                (deleted, groupId) = await TrashSupersededAsync(series, rootFolder.Path, backedBefore, item,
-                    importedRows.Select(r => r.Id).ToHashSet(), CancellationToken.None);
+                var importedIds = importedRows.Select(r => r.Id).ToHashSet();
+                // A chapter already on one of these files was linked by a try that was cut off before the trash.
+                var before = backedBefore
+                    .Select(b => importedIds.Contains(b.FileId) && replacedByTry.TryGetValue(b.ChapterId, out var replaced)
+                        ? b with { FileId = replaced }
+                        : b)
+                    .ToList();
+                (deleted, groupId) = await TrashSupersededAsync(series, rootFolder, before, item, importedIds, historyGroup, CancellationToken.None);
+                if (noteReplaced)
+                {
+                    ReplacedFilesNote.Drop(paths!, item.Id, logger);
+                }
             }
         }
 
@@ -800,10 +835,16 @@ public class TorrentImportService(
                 buildChapters: direct is not null,
                 leaveRemoved: ReleaseInfoOf(item)?.RequestedChapterIds is not null,
                 afterLinks: SettleReplacedAsync);
+            journal.Settled();
         }
-        catch (Exception) when (direct is not null)
+        catch (Exception)
         {
-            await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+            await journal.SettleAsync(db);
+            if (direct is not null)
+            {
+                await DiscardUnrecordedAsync(series.Id, rootFolder.Path, placed);
+            }
+
             throw;
         }
 
@@ -1014,10 +1055,12 @@ public class TorrentImportService(
     /// them naming it, hence <c>LibraryPaths.Resolve</c> and the per-file failure handling. A move is
     /// a rename, so a hardlinked file keeps its bytes and the torrent keeps seeding.
     /// </summary>
+    /// <param name="groupId">The same for every try of an import: a revert of half the files would refuse the other half.</param>
     private async Task<(int Trashed, Guid? GroupId)> TrashSupersededAsync(
-        Series series, string rootPath, IReadOnlyList<BackedChapter> backedBefore, DownloadQueueItem item,
-        IReadOnlySet<int> importedFileIds, CancellationToken ct)
+        Series series, RootFolder rootFolder, IReadOnlyList<BackedChapter> backedBefore, DownloadQueueItem item,
+        IReadOnlySet<int> importedFileIds, Guid groupId, CancellationToken ct)
     {
+        async Task<Guid?> GroupAsync() => await db.UpgradeHistory.AnyAsync(h => h.GroupId == groupId, ct) ? groupId : null;
         var backedNow = await db.Chapters
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
             .Select(c => new { c.Id, FileId = c.ChapterFileId!.Value })
@@ -1027,15 +1070,16 @@ public class TorrentImportService(
         var superseded = backedBefore.Select(b => b.FileId).Distinct().Where(id => !nowFiles.Contains(id)).ToList();
         if (superseded.Count == 0)
         {
-            return (0, null);
+            return (0, await GroupAsync());
         }
 
         var rows = await db.ChapterFiles
             .Where(f => f.SeriesId == series.Id && superseded.Contains(f.Id))
             .ToListAsync(ct);
+        var rootPath = rootFolder.Path;
+        using var journal = MoveJournal.Begin(paths, MoveCommit.TrashRecorded, series.Id, [rootFolder], logger);
         var evaluator = await evaluation.ForSeriesAsync(series.Id, ct);
         var releaseInfo = ReleaseInfoOf(item);
-        var groupId = Guid.NewGuid();
         var now = DateTime.UtcNow;
         var afterByFile = new Dictionary<int, QualitySnapshot>();
 
@@ -1074,6 +1118,8 @@ public class TorrentImportService(
             var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootPath, series.Id,
                 row.Id.ToString(CultureInfo.InvariantCulture), Path.GetFileName(row.RelativePath), CancellationToken.None);
             var trashPath = LibraryPaths.Resolve(rootPath, trashRelative)!;
+            // Ahead of the rows: when the note cannot be written they must not be left for a later save to pick up.
+            journal.Moving(path, trashPath);
 
             var carried = await KoreaderDocumentIndexer.CarryAsync(db, row.Id, CancellationToken.None);
             var beforeScore = evaluator?.Evaluate(row, backed[0].Language) is { } current ? current.Score.Score : 0;
@@ -1129,7 +1175,8 @@ public class TorrentImportService(
             logger.LogInformation("Moved superseded file {Path} for '{Title}' to the trash", row.RelativePath, series.Title);
         }
 
-        return trashed > 0 ? (trashed, (Guid?)groupId) : (0, null);
+        journal.Settled();
+        return (trashed, await GroupAsync());
     }
 
     private async Task<QualitySnapshot> AfterSnapshotAsync(

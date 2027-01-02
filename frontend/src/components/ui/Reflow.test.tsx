@@ -78,6 +78,19 @@ it('leaves a change nobody made alone', async () => {
   expect(moving('d')).toBe(false)
 })
 
+it('fades in what fills the end once something has left, and only then', async () => {
+  await show(['a', 'b', 'c'])
+  await show(['a', 'b', 'c', 'd'])
+  expect(moving('d')).toBe(false)
+  await show(['a', 'b', 'c'])
+  willLeave(id('a'))
+  await show(['b', 'c', 'd'])
+  expect(getComputedStyle(item('d')).opacity).toBe('0')
+  await vi.waitFor(() => expect(moving('d')).toBe(false))
+  expect(getComputedStyle(item('d')).opacity).toBe('1')
+  await settled()
+})
+
 it('answers a mark once', async () => {
   willLeave(id('b'))
   await show(['a', 'c', 'd'])

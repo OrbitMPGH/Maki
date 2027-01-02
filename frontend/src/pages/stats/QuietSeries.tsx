@@ -1,85 +1,67 @@
-import { useState, type MouseEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Button, Collapse, Text } from '@mantine/core'
-import { Plural, Trans } from '@lingui/react/macro'
-import { Link, useNavigate } from 'react-router-dom'
-import { api } from '../../api/client'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { BehaviourSeries } from '../../api/hooks'
-import { readerContinueKey } from '../../api/reader'
 import { formatRecentDate } from '../../format'
-import { coverSrcSet } from '../../lib/coverSrcSet'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { IconBook } from '../../lib/icons'
+import { StatsCover } from './StatsCover'
+import { isPlainPress, useOpenNextChapter } from './useOpenNextChapter'
 
 /** Covers shown before "Show all": two rows on a wide screen. */
 const FIRST = 18
 
 function QuietCard({ item, onDrop }: { item: BehaviourSeries; onDrop?: (item: BehaviourSeries) => void }) {
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const { t } = useLingui()
+  const openNext = useOpenNextChapter()
   const { seriesId, title, coverUrl, lastReadAt } = item
   const date = lastReadAt ? formatRecentDate(lastReadAt) : ''
 
-  // The chapter is looked up on the press: this list is cached for longer than a resume point holds.
-  // Your own list only; the resume point is always the signed-in reader's.
-  const openChapter = async (e: MouseEvent) => {
-    if (!onDrop || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    e.preventDefault()
-    const at = await queryClient
-      .fetchQuery({
-        queryKey: readerContinueKey(seriesId),
-        queryFn: () => api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`),
-      })
-      .catch(() => null)
-    navigate(at ? `/read/${at.chapterId}` : `/series/${seriesId}`)
-  }
-
   return (
     <li className="stats-quiet-item">
-      <Link to={`/series/${seriesId}`} className="cover-card" onClick={(e) => void openChapter(e)}>
-        <div className="cover-poster" data-series-cover={seriesId}>
-          {coverUrl ? (
-            <img
-              {...fadeInImage}
-              src={coverUrl}
-              srcSet={coverSrcSet(coverUrl)}
-              sizes="160px"
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
-          ) : (
-            <div className="cover-placeholder" aria-hidden>
-              {title}
-            </div>
-          )}
-          <div className="cover-scrim" />
-          <div className="cover-meta">
-            <span className="cover-title" title={title}>
-              {title}
-            </span>
-            {date && (
-              <div className="cover-row">
-                <span>
-                  <Trans comment="On the cover of a series nobody has read for a while: the day it was last read">
-                    Since {date}
-                  </Trans>
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-      </Link>
+      <StatsCover
+        seriesId={seriesId}
+        title={title}
+        coverUrl={coverUrl}
+        to={`/series/${seriesId}`}
+        onClick={(e) => {
+          // Your own list only.
+          if (!onDrop || !isPlainPress(e)) return
+          e.preventDefault()
+          void openNext(seriesId)
+        }}
+        small={
+          date && (
+            <Trans comment="On the cover of a series nobody has read for a while: the day it was last read">
+              Since {date}
+            </Trans>
+          )
+        }
+      />
+      {onDrop && (
+        <Button
+          variant="default"
+          size="compact-sm"
+          fullWidth
+          mt={4}
+          leftSection={<IconBook size={16} />}
+          aria-label={t`Resume ${title}`}
+          onClick={() => void openNext(seriesId)}
+        >
+          <Trans>Resume</Trans>
+        </Button>
+      )}
       {onDrop && (
         <Button
           variant="subtle"
-          color="var(--ink-2)"
+          color="var(--ink-3)"
           size="compact-xs"
           fullWidth
+          data-drop
           onClick={(e) => {
             // The card is about to go: keep keyboard focus in the list.
             const card = e.currentTarget.closest('li')
             const next = card?.nextElementSibling ?? card?.previousElementSibling
-            next?.querySelector('button')?.focus({ preventScroll: true })
+            next?.querySelector<HTMLElement>('[data-drop]')?.focus({ preventScroll: true })
             onDrop(item)
           }}
         >

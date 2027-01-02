@@ -152,7 +152,7 @@ internal static class ScopedBundleRunner
             snapshot.AllRootFolders,
             snapshot.RootFolderIds,
             snapshot.MaxContentRating);
-        sp.GetRequiredService<DataScope>().SetUser(snapshot.UserId, snapshot.AllRootFolders);
+        sp.GetRequiredService<DataScope>().SetUser(snapshot.UserId, snapshot.AllRootFolders, snapshot.RootFolderIds);
         sp.GetRequiredService<RequestLocaleContext>().SetRequested(resolvedLocale, null);
     }
 

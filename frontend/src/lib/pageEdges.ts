@@ -25,6 +25,7 @@ const listeners = new Set<() => void>()
 let edge = 0
 let pageEdge = 0
 let phoneBar: 'none' | 'bar' | 'menu' = 'none'
+let covers = 0
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -122,6 +123,12 @@ export function useBottomEdgeOwner(owner: BottomEdgeOwner): boolean {
 
 const edgeNow = () => edge
 
+/** The part of the window where a page's content can be read, for an element anywhere in the page. */
+export function pageReadable(el: Element): { top: number; bottom: number } {
+  const phoneBarHeight = parseFloat(getComputedStyle(el).getPropertyValue('--phone-bar-h')) || 0
+  return { top: pageTopEdge(el), bottom: window.innerHeight - Math.max(phoneBarHeight, edge) }
+}
+
 /** The same height as a number, for the toasts, which take a string. */
 export function useBottomEdgePx(): number {
   return useSyncExternalStore(subscribe, edgeNow, edgeNow)
@@ -147,6 +154,25 @@ export function usePhoneBarHere(menuOpen: boolean): void {
 }
 
 const phoneBarNow = () => phoneBar
+
+/** This component lies over the whole window, its bars included, for as long as it is mounted. */
+export function useCoversWindow(): void {
+  useLayoutEffect(() => {
+    covers++
+    notify()
+    return () => {
+      covers--
+      notify()
+    }
+  }, [])
+}
+
+const isCovered = () => covers > 0
+
+/** Something lies over the bars, so what stands above it needs no room for them. */
+export function useWindowCovered(): boolean {
+  return useSyncExternalStore(subscribe, isCovered, isCovered)
+}
 
 /** For what stands outside the shell. `--phone-bar-h` alone says how high the bar is, not that there is one. */
 export function usePhoneBar(): 'none' | 'bar' | 'menu' {

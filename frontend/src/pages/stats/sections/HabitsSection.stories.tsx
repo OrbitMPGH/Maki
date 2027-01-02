@@ -28,7 +28,6 @@ export const Default: Story = {
     await expect(canvas.getAllByRole('button', { name: 'Mark as dropped' })).toHaveLength(3)
     await expect(await canvas.findByText('Where you stop')).toBeVisible()
     await expect(await canvas.findByText('Slowest pace')).toBeVisible()
-    await expect(await canvas.findByText('Backlog')).toBeVisible()
     await expect(await canvas.findByText('Median')).toBeVisible()
   },
 }
@@ -40,7 +39,6 @@ export const NewReader: Story = {
     await expect(await canvas.findByText('Where your 1 series stands')).toBeVisible()
     await expect(canvas.queryByText('Gone quiet')).toBeNull()
     await expect(canvas.queryByText('Where you stop')).toBeNull()
-    await expect(canvas.queryByText('Backlog')).toBeNull()
   },
 }
 

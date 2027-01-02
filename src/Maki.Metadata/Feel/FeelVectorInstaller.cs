@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Configuration;
 using Maki.Metadata.Embedding;
@@ -72,6 +71,8 @@ public class FeelVectorInstaller(
 
     private readonly SemaphoreSlim _installGate = new(1, 1);
 
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     public const int SupportedSchemaVersion = 1;
 
     /// <summary>Geometry/scoring format version this build supports (bumped when vector geometry changes).</summary>
@@ -108,17 +109,22 @@ public class FeelVectorInstaller(
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
-        FeelVectorManifest? manifest;
-        try
+        var hasLocal = options.HasArtifact && !index.LayerLoadFailed(options.ActivePath);
+        var fetch = await ArtifactManifestCheck.FetchAsync<FeelVectorManifest>(
+            client, settings, SettingKeys.RecommendationsFeelVectorsGeneratedAt, manifestUrl,
+            hasLocalArtifact: hasLocal, force, Time, ct);
+        if (fetch.Status is ArtifactManifestCheck.FetchStatus.SkippedFresh or ArtifactManifestCheck.FetchStatus.NotModified)
         {
-            var json = await client.GetStringAsync(manifestUrl, ct);
-            manifest = JsonSerializer.Deserialize<FeelVectorManifest>(json);
+            return new FeelVectorResult(false, "install.feelVectors.current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+
+        if (fetch.Status == ArtifactManifestCheck.FetchStatus.Unavailable)
         {
-            logger.LogDebug(ex, "Feel vector manifest unavailable at {Url}", manifestUrl);
+            logger.LogDebug(fetch.Error, "Feel vector manifest unavailable at {Url}", manifestUrl);
             return new FeelVectorResult(false, "install.feelVectors.manifestUnavailable");
         }
+
+        var manifest = fetch.Manifest;
 
         var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
         if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
@@ -150,6 +156,8 @@ public class FeelVectorInstaller(
 
         if (!force && !await IsNewerThanLocalAsync(manifest, ct))
         {
+            await ArtifactManifestCheck.RecordCheckedAsync(
+                settings, SettingKeys.RecommendationsFeelVectorsGeneratedAt, manifestUrl, fetch.ETag, Time, ct);
             return new FeelVectorResult(false, "install.feelVectors.current");
         }
 
@@ -191,10 +199,8 @@ public class FeelVectorInstaller(
                 await index.ReplaceLayerAsync(staging, options.DatabasePath, ct);
             }
 
-            await settings.SetAsync(
-                SettingKeys.RecommendationsFeelVectorsGeneratedAt,
-                (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
-                ct);
+            await ArtifactManifestCheck.RecordInstalledAsync(
+                settings, SettingKeys.RecommendationsFeelVectorsGeneratedAt, manifest.GeneratedAt, manifestUrl, fetch.ETag, Time, ct);
 
             logger.LogInformation("Installed feel vectors ({Items} series)", items);
             return new FeelVectorResult(true, "install.feelVectors.installed", items, new { items });

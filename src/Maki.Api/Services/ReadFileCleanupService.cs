@@ -12,7 +12,8 @@ namespace Maki.Api.Services;
 /// for itself (<see cref="Series.ReadFileCleanup"/>). Deletion goes through
 /// <see cref="ChapterFileDeletion"/>, so reads stay and nothing downloads the chapters again.
 /// <para>
-/// A chapter qualifies only when every user with progress in the series has completed it. A user
+/// A chapter qualifies only when every user with progress in the series has completed it, and again
+/// since they started over for one reading the series again. A user
 /// with no progress there at all doesn't hold anything back, and a series nobody has read has
 /// nothing to clean. A volume file goes only when every chapter on it qualifies.
 /// </para>
@@ -102,12 +103,17 @@ public class ReadFileCleanupService(
             {
                 p.UserId,
                 p.ChapterId,
+                p.CompletedAt,
                 LastRead = p.PageCount > 0 && p.PageIndex >= p.PageCount - 1 && p.UpdatedAt > p.CompletedAt!.Value
                     ? p.UpdatedAt
                     : p.CompletedAt!.Value,
             })
             .ToList();
         var finished = read.ToLookup(p => p.ChapterId);
+        var rereads = await db.UserSeriesStates.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SeriesId == seriesId && s.RereadStartedAt != null)
+            .Select(s => new { s.UserId, Start = s.RereadStartedAt!.Value })
+            .ToListAsync(ct);
 
         // Each reader's most recent finish, so they can look back at where they stopped. A bulk write
         // stamps its rows a few ticks apart in no useful order, so finishes inside the same second
@@ -133,7 +139,8 @@ public class ReadFileCleanupService(
             foreach (var chapter in file)
             {
                 var finishes = finished[chapter.Id].ToList();
-                if (kept.Contains(chapter.Id) || readers.Any(u => finishes.All(p => p.UserId != u)))
+                if (kept.Contains(chapter.Id) || readers.Any(u => finishes.All(p => p.UserId != u)) ||
+                    rereads.Any(r => !finishes.Any(p => p.UserId == r.UserId && RereadPass.Counts(p.CompletedAt, r.Start))))
                 {
                     fileDue = null;
                     break;

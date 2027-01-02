@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Naming;
 using Maki.Core.Paths;
 using Maki.Core.Security;
@@ -86,6 +87,9 @@ public class RecycleBinService(
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The one <see cref="Refusal"/> that deleting for good does not get around.</summary>
+    internal const string RootUnavailableKey = "error.series.rootUnavailable";
+
     public sealed record ChapterSnapshot(int Id, decimal? Number, int? Volume, string Language);
 
     public enum RestoreStatus
@@ -112,7 +116,7 @@ public class RecycleBinService(
 
     /// <summary>
     /// Null when <paramref name="absolutePaths"/> can go to the bin, otherwise the key saying why not:
-    /// the bin folder cannot be created, or a folder holding one of them is on another volume.
+    /// the root folder is not there, the bin folder cannot be created, or a folder holding one of them is on another volume.
     /// Probes with a throwaway file per folder rather than guessing from drive letters or mount
     /// tables, which are wrong under Docker bind mounts. A probe that fails for any other reason says
     /// nothing, and the real move will then find out on its own.
@@ -124,6 +128,12 @@ public class RecycleBinService(
         if (paths.Count == 0)
         {
             return null;
+        }
+
+        if (RootAvailability.IsStalled(rootPath) || !LibraryPaths.RootListable(rootPath))
+        {
+            logger.LogWarning("Not using the recycle bin in {Root}: the root folder is not reachable", rootPath);
+            return RootUnavailableKey;
         }
 
         try
@@ -601,7 +611,7 @@ public class RecycleBinService(
 
         try
         {
-            File.Delete(path);
+            ForceDelete.File(path);
             return true;
         }
         catch (DirectoryNotFoundException)

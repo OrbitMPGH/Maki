@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using Maki.Core.Io;
 using Maki.Core.Naming;
 using Maki.Core.Reading;
 using Maki.Core.Storage;
 using SharpCompress.Archives;
 using SharpCompress.Common;
+using SharpCompress.Readers;
 
 namespace Maki.Core.Import;
 
@@ -135,14 +137,14 @@ public static class ComicSourceConverter
             throw new IOException($"{Path.GetFileName(aside)} already exists");
         }
 
-        File.Move(source.Path, aside);
         try
         {
-            Pack(source with { Path = aside }, targetPath, ct);
+            // The original keeps its name until the CBZ is built, so a cut-off costs at most two renames.
+            Pack(source, targetPath, ct, beforePlace: () => File.Move(source.Path, aside));
         }
         catch
         {
-            if (!File.Exists(source.Path))
+            if (!File.Exists(source.Path) && File.Exists(aside))
             {
                 File.Move(aside, source.Path);
             }
@@ -200,13 +202,15 @@ public static class ComicSourceConverter
     /// record of which chapters the file holds. Images are stored uncompressed, as Maki's own
     /// downloads are — they are already compressed formats.
     /// </summary>
-    private static void Pack(ComicSource source, string targetPath, CancellationToken ct)
+    private static void Pack(ComicSource source, string targetPath, CancellationToken ct, Action? beforePlace = null)
     {
         var partialPath = FileNameSanitizer.PartialPath(targetPath);
         IDisposable? scratchWorkspace = null;
 
         try
         {
+            // One a killed run left: creating the archive refuses a name that is taken.
+            File.Delete(partialPath);
             if (source.Kind == ComicSourceKind.LooseImages)
             {
                 using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
@@ -272,6 +276,8 @@ public static class ComicSourceConverter
                 }
             }
 
+            RefuseWithoutPages(partialPath, source);
+            beforePlace?.Invoke();
             File.Move(partialPath, targetPath, overwrite: true);
         }
         catch
@@ -289,6 +295,28 @@ public static class ComicSourceConverter
         }
     }
 
+    /// <summary>Throws for a repack that copied no page: placed, it would replace a volume with an empty one.</summary>
+    private static void RefuseWithoutPages(string packed, ComicSource source)
+    {
+        using var archive = ZipFile.OpenRead(packed);
+        if (!archive.Entries.Any(e => CbzReader.IsImage(e.FullName)))
+        {
+            throw new InvalidDataException($"No pages of '{source.Name}' were found in {Path.GetFileName(source.Path)}");
+        }
+    }
+
+    /// <summary>
+    /// Opens an archive with the names <see cref="ComicSourceScanner"/> listed it by: a zip that does not say
+    /// its names are UTF-8 is read as <see cref="LegacyText.OpenZip"/> reads it.
+    /// </summary>
+    private static IArchive OpenArchive(string path) =>
+        ComicSourceScanner.IsZipContainer(path)
+            ? ArchiveFactory.OpenArchive(path, ReaderOptions.ForFilePath with
+            {
+                ArchiveEncoding = new ArchiveEncoding { Forced = LegacyText.ZipNames }
+            })
+            : ArchiveFactory.OpenArchive(path);
+
     /// <summary>
     /// Whether an archive SharpCompress failed on is worth handing to 7-Zip: not one that is locked or expands
     /// too far, and not one 7-Zip had first and gave up on.
@@ -301,7 +329,7 @@ public static class ComicSourceConverter
 
     private static void CopyImages(string archivePath, ZipArchive target, string? slice = null, CancellationToken ct = default)
     {
-        using var source = ArchiveFactory.OpenArchive(archivePath);
+        using var source = OpenArchive(archivePath);
         // Bounded as page conversion bounds the same untrusted input: a few MB of crafted archive
         // otherwise expanded into the series folder until the library volume was full.
         long expanded = 0;
@@ -394,7 +422,7 @@ public static class ComicSourceConverter
     /// </summary>
     internal static ExtractedEntryWorkspace ExtractEntry(string archivePath, string entryName, string targetPath)
     {
-        using var source = ArchiveFactory.OpenArchive(archivePath);
+        using var source = OpenArchive(archivePath);
         var entry = source.Entries.FirstOrDefault(
             e => string.Equals(e.Key, entryName, StringComparison.Ordinal))
             ?? throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");

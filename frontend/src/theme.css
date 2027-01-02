@@ -22,18 +22,20 @@
   --mantine-color-dimmed: var(--ink-3);
   --rating: #f5c518;
   --rating-on: #241c00;
-  --tier-1: #a1662f;
-  --tier-1-soft: color-mix(in srgb, var(--tier-1) 15%, transparent);
-  --tier-2: #9aa4ad;
-  --tier-2-soft: color-mix(in srgb, var(--tier-2) 15%, transparent);
-  --tier-3: #d4a017;
-  --tier-3-soft: color-mix(in srgb, var(--tier-3) 15%, transparent);
-  --tier-4: #cfe3ea;
-  --tier-4-soft: color-mix(in srgb, var(--tier-4) 15%, transparent);
-  --tier-5: #8fd3ff;
-  --tier-5-soft: color-mix(in srgb, var(--tier-5) 15%, transparent);
-  --tier-6: var(--brand);
-  --tier-6-soft: color-mix(in srgb, var(--tier-6) 15%, transparent);
+  /* A badge is a slice of maki. Food keeps its colour on every ground, so no theme
+     changes them: a filling is always the bright one, with a dark icon on it. */
+  --nori: #2a3d29;
+  --nori-track: #4d614a;
+  --rice: #f4ecd8;
+  --rice-grain: #cfc6b0;
+  --filling-1: #c07c3e;
+  --filling-2: #a9b3bc;
+  --filling-3: #dfa91c;
+  --filling-4: #cfe3ea;
+  --filling-5: #8fd3ff;
+  --filling-6: var(--brand);
+  --filling-on: #1d1a16;
+  --filling-6-on: var(--brand-on);
   --chart-1: var(--brand);
   --chart-2: #8fa3c7;
   --chart-3: #c79a6b;
@@ -283,12 +285,6 @@ html[dir='rtl'] {
   animation: mv-tint var(--dur-highlight) var(--ease-move);
 }
 @keyframes mv-fade {
-  from {
-    opacity: 0;
-  }
-}
-/* The same Fade under a second name: an element that swaps one for the other starts it again. */
-@keyframes mv-fade-again {
   from {
     opacity: 0;
   }
@@ -753,11 +749,6 @@ html[dir='rtl'] {
   --neutral: #606879;
   --neutral-on: #ffffff;
   --rating: #b8860b;
-  --tier-1: #7a4a1e;
-  --tier-2: #6b7480;
-  --tier-3: #8a6a0a;
-  --tier-4: #6b8794;
-  --tier-5: #2f7fb8;
   --chart-2: #4e6491;
   --chart-3: #8a5f33;
   --chart-4: #2f7a5d;
@@ -1095,7 +1086,12 @@ strong {
   transition-duration: var(--dur-slow), var(--dur-slow), var(--dur-slow), var(--dur-base);
   transition-timing-function: var(--ease), var(--ease-move), var(--ease-move), var(--ease-move);
 }
-.maki-toaster [data-sonner-toast] > .maki-toast {
+/* A bar below them that comes or goes. */
+.maki-toaster {
+  transition: bottom var(--dur-medium) var(--ease-move);
+}
+/* Sonner wraps a custom toast in [data-content] and [data-title], so nothing here selects it as a child. */
+.maki-toaster [data-sonner-toast] .maki-toast {
   width: 100%;
   transition: opacity var(--dur-base) var(--ease-move);
 }
@@ -1106,14 +1102,37 @@ strong {
     width: var(--width);
   }
 }
-/* A collapsed toast behind the front one keeps its card at the front one's height and hides its
-   content, as Sonner does for its own look, so the stack reads as a deck rather than overlapping text. */
-.maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] > .maki-toast {
+/* Behind the front toast a card is as tall as its place in the stack: the front one's height while
+   collapsed, its own when spread out. Its content hides while collapsed, as Sonner does for its own
+   look, so the stack reads as a deck. The front one has its height as a length too, or it would
+   jump instead of shrink when the next toast comes up; the minimum is for text that wraps anew. */
+.maki-toaster [data-sonner-toast][data-mounted='true'][data-front='true'] {
+  height: var(--initial-height);
+  min-height: min-content;
+}
+.maki-toaster [data-sonner-toast][data-front='false'] :is([data-content], [data-title], .maki-toast) {
   height: 100%;
+}
+.maki-toaster [data-sonner-toast][data-front='false'] .maki-toast {
   overflow: hidden;
 }
-.maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] > .maki-toast > * {
+.maki-toaster [data-sonner-toast] .maki-toast > :not(button) {
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+.maki-toaster [data-sonner-toast][data-expanded='false'][data-front='false'] .maki-toast > * {
   opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-move);
+}
+/* A phone's sheet has come up over it (lib/phoneSheets.ts). It comes back when the sheet goes. */
+.maki-toaster [data-sonner-toast] .maki-toast[data-behind] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    visibility 0s var(--dur-base);
+}
+.maki-toaster [data-sonner-toast]:has(.maki-toast[data-behind]) {
+  pointer-events: none;
 }
 /* What a toast on a phone keeps clear of below. */
 :root {
@@ -1143,7 +1162,7 @@ strong {
 /* Each cover past the first lies over the one before it. */
 .maki-undo-covers > .thumb + .thumb {
   margin-inline-start: -20px;
-  box-shadow: 0 0 0 2px var(--undo-ground);
+  box-shadow: 0 0 0 2px var(--undo-ground, var(--surface-2));
 }
 .maki-undo[data-failed] {
   --undo-tone: var(--danger);
@@ -1197,6 +1216,74 @@ strong {
 }
 .maki-undo-close {
   margin-inline-start: -6px;
+}
+/* An add, followed until it can be read (components/discover/followAdds.tsx). The words, the button and the bar
+   change in place, so the cover's height is the toast's and the ground takes the tone of the step. */
+.maki-follow {
+  position: relative;
+  overflow: hidden;
+  /* A line that wraps to two fits, so the toast is as tall at every step: 88px with its padding and
+     border. On the row and not the card, which has to shrink behind another toast. */
+  grid-template-rows: minmax(66px, auto);
+}
+.maki-toaster [data-sonner-toast] .maki-follow {
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    background-color var(--dur-medium) var(--ease-move),
+    border-color var(--dur-medium) var(--ease-move);
+}
+.maki-follow-swap {
+  display: grid;
+  min-width: 0;
+}
+.maki-follow-swap > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.maki-follow-text {
+  align-items: center;
+}
+.maki-follow-text .maki-undo-title {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A long name ends in dots. Why something failed is said in full. */
+.maki-follow-text .maki-undo-line:not([data-tone='danger']) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* On a phone the counts of several adds take the place of their names. */
+@media (max-width: 47.9375em) {
+  .maki-follow[data-many] .maki-undo-title {
+    white-space: normal;
+  }
+  .maki-follow[data-many] .maki-undo-line:not([data-tone='danger'], [data-tone='warn']) {
+    display: none;
+  }
+}
+.maki-follow-button {
+  justify-items: end;
+}
+.maki-undo-line[data-tone='info'] {
+  color: var(--info);
+}
+.maki-undo-line[data-tone='ok'] {
+  color: var(--ok);
+}
+.maki-undo-line[data-tone='warn'] {
+  color: var(--warn);
+}
+.maki-undo-line[data-tone='danger'] {
+  color: var(--danger-fg);
+}
+.maki-follow-bar {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  --bar-track: transparent;
 }
 .maki-undo-also {
   display: flex;
@@ -1379,8 +1466,9 @@ body::selection { background: var(--brand-glow); }
 }
 /* What stands at the top of a page: the app header, and the page bar on a page that has one. Everything
    pinned in a page, and every place a page scrolls to, reads this. It belongs to the page and stays the
-   same while scrolling, whether the bar shows or not. Registered so that script reads pixels
-   (pageTopEdge in lib/pageEdges.ts). */
+   same while scrolling, whether the bar shows or not, since a change restyles everything in the page. The
+   chapter list's toolbar and headings move up on their own while there is no bar (`data-bar-shown`).
+   Registered so that script reads pixels (pageTopEdge in lib/pageEdges.ts). */
 @property --page-top-edge {
   syntax: '<length>';
   inherits: true;
@@ -1459,6 +1547,28 @@ body,
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
+}
+/* Where each colour of a bucket ends in the chapter list's range bar (styles/series.css), so a read chapter
+   grows into it. */
+@property --range-read {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@property --range-watched {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@property --range-disk {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@property --range-missing {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
 }
 /* What an open keyboard covers of a sheet (components/ui/useWindowShell.tsx), written on that sheet alone. */
 @property --keyboard {
@@ -1544,22 +1654,33 @@ html[data-theme-transition]::view-transition-group(root) {
 html[data-page-settling] :is(.discover-rail, .series-row) {
   content-visibility: visible;
 }
-/* The cover a flight is about to land on, while the copy still waits where it started (hideLanding in
-   lib/pageTransition.ts). */
+/* Not in the page that is on its way out (linger), whose rows know their heights. */
+html[data-page-settling] [data-lingering] :is(.discover-rail, .series-row) {
+  content-visibility: auto;
+}
+/* The cover a flight left or is about to land on (takeOff and hideLanding in lib/pageTransition.ts). */
 html[data-cover-landing] img.series-hero-poster,
 img[data-cover-landing] {
   visibility: hidden;
 }
-/* The copy of a cover flying into the series poster or back into its card (lib/pageTransition.ts).
+/* The copy of a cover on its way into a poster or back into its card (lib/coverCopy.ts).
    z-index 1 keeps it over the page's content and under the top bar and sticky toolbars. */
 .cover-ghost {
-  position: absolute;
   z-index: 1;
   object-fit: cover;
   transform-origin: 0 0;
   box-shadow: var(--shadow-cover);
   pointer-events: none;
   will-change: transform;
+}
+.library-view-switch {
+  display: contents;
+}
+/* A list's old view while the new one fades in over it (lib/viewSwitch.ts), placed in the window. */
+.view-switch-old {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
 }
 /* The padding changes with the page (the rule above, the series hero's top), and Mantine animates
    it, so leaving Settings drew the next page wide and then squeezed it into its gutters. Only
@@ -1924,6 +2045,24 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   background: color-mix(in srgb, var(--brand) 13%, transparent);
   color: var(--ink-hi);
 }
+/* The sidebar's one mark (lib/navMark.ts) stands behind the open place's link and glides to the next. */
+.nav-sections {
+  position: relative;
+}
+.nav-mark {
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--brand) 13%, transparent);
+  pointer-events: none;
+}
+.nav-sections[data-marked] .nav-mark {
+  display: block;
+}
+.nav-sections[data-marked] .nav-link[data-active='true'] {
+  background: none;
+}
 /* A drawer list that runs past the footer fades out at its foot, so the rest reads as scrollable. */
 .nav-scroll {
   overflow-y: auto;
@@ -2197,59 +2336,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-size: var(--type-label);
   font-weight: var(--fw-semibold);
 }
-/* Autosize sizes its content to min-content, and a nowrap title then widened the list past a phone
-   screen with a sideways scrollbar. Titles truncate inside the panel instead. */
-.command-palette-list .mantine-ScrollArea-content {
-  min-width: 0 !important;
-}
-/* The keyboard's row has to stand out from a list of near-identical rows, so it takes the accent the
-   active nav link uses. */
-.command-palette-rows-wrap {
-  position: relative;
-}
-.command-palette-highlight {
-  position: absolute;
-  top: 0;
-  inset-inline: var(--mantine-spacing-xs);
-  border-radius: var(--radius-thumb);
-  background: color-mix(in srgb, var(--brand) 14%, transparent);
-  opacity: 0;
-  pointer-events: none;
-}
-.command-palette-highlight[data-animated] {
-  transition:
-    transform var(--dur-fast) var(--ease-move),
-    height var(--dur-fast) var(--ease-move),
-    opacity var(--dur-fast) var(--ease-move);
-}
-.command-palette-item {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-sm);
-  border-radius: var(--radius-thumb);
-  color: inherit;
-  text-decoration: none;
-}
-.command-palette-item svg {
-  transition: color var(--dur-fast) var(--ease-move);
-}
-.command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
-  background: color-mix(in srgb, var(--brand) 14%, transparent);
-}
-.command-palette-item[data-active='true'] svg {
-  color: var(--brand-fg);
-}
-/* The matched part of a result: accent text rather than a highlighter block, which would fight the
-   active row's tint. */
-.command-palette-item mark {
-  background: transparent;
-  color: var(--brand-fg);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
 
 /* One row of the bell, the activity menu or the notifications page: a series line that is the whole
    row, so it carries the row's own space. */
@@ -2278,6 +2364,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .inbox-time {
   color: var(--ink-4);
+}
+.inbox-failed {
+  color: var(--danger-fg);
+  font-weight: var(--fw-semibold);
 }
 /* What a series' status was and what it is now. */
 .inbox-status {
@@ -2336,12 +2426,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .inbox-fold-rows .swipe-row-front > .inbox-row {
   padding-inline-start: calc(44px + var(--mantine-spacing-md));
-}
-.inbox-bell-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 var(--mantine-spacing-sm) 8px;
 }
 /* On a phone the time goes under the text, which needs the width. Past the cover and its gap. */
 @media (max-width: 47.9375em) {
@@ -2726,6 +2810,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     color-mix(in srgb, var(--brand) 10%, var(--app-bg))
   );
 }
+/* A cover on its way, not a missing one: its blur is drawn over this. */
+.thumb:not([data-empty]) {
+  background: var(--surface-2);
+}
 .thumb[data-size='sm'] {
   --thumb-w: 24px;
   --thumb-r: var(--mantine-radius-xs);
@@ -2806,11 +2894,6 @@ a.series-title:hover {
     flex-basis: 100%;
   }
 }
-/* An announced release in a release outlook (components/releases). */
-.release-announced {
-  color: var(--info);
-}
-
 /* Drag handle on a header cell's trailing edge (lib/useColumnWidths.ts). The
    hit area straddles the border; the visible rule only shows on hover, focus
    or while dragging. */
@@ -2857,6 +2940,20 @@ body.column-resizing,
 body.column-resizing * {
   cursor: col-resize !important;
   user-select: none;
+}
+
+/* A badge without room for its slice: the filling alone (AchievementBadge). */
+.badge-filling {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--filling);
+  color: var(--on-filling);
+}
+.badge-filling[data-plain] {
+  background: var(--surface-hover);
+  color: var(--ink-3);
 }
 
 /* A badge or bare icon in place of a poster: as wide as the .thumb it stands in for. */
@@ -2998,13 +3095,14 @@ body.column-resizing * {
 .mantine-Pill-label {
   line-height: calc(var(--pill-height) - 2px);
 }
-/* Mantine puts white on any colour it was handed as a CSS variable; on warn that is 2.3:1. */
+/* Mantine puts white on any colour it was handed as a CSS variable; on warn that is 2.3:1. The pill is
+   painted in a ::before of its own, so a background here would sit under it. */
 .count-indicator[data-tone='warn'] > .mantine-Indicator-indicator {
-  background: var(--warn);
+  --indicator-color: var(--warn);
   color: var(--warn-on);
 }
 .count-indicator[data-tone='danger'] > .mantine-Indicator-indicator {
-  background: var(--danger);
+  --indicator-color: var(--danger);
   color: var(--danger-on);
 }
 
@@ -3077,7 +3175,8 @@ body.column-resizing * {
   height: 100%;
   aspect-ratio: 2 / 3;
   overflow: hidden;
-  background: linear-gradient(160deg, #1c2030, #10131b);
+  /* What a cover waits on: its own blur when the server sent one (`coverWaitStyle`), else its colour. */
+  background-color: color-mix(in srgb, var(--series-accent, var(--surface-2)) 24%, var(--surface-2));
 }
 /* `fadeInImage` and `FadeCover`: the ThumbHash sits on the frame behind the image, and the loaded
    image crosses over it slowly enough to read as one picture sharpening. Before `.cover-poster img`,
@@ -3152,18 +3251,6 @@ img[data-fade] {
     transparent 60%
   );
   pointer-events: none;
-}
-/* Catalogue covers have no tint to lift the shade, so they take a lighter one of the same shape. */
-.discover-card .cover-scrim {
-  background: linear-gradient(
-    to top,
-    rgba(6, 7, 11, 0.9) 0,
-    rgba(6, 7, 11, 0.72) 20%,
-    rgba(6, 7, 11, 0.55) 33%,
-    rgba(6, 7, 11, 0.33) 43%,
-    rgba(6, 7, 11, 0.12) 52%,
-    transparent 60%
-  );
 }
 /* A series with no cover gets the same brand tile as a cover that failed to load (lib/coverFallback.ts). */
 .cover-placeholder {
@@ -3294,13 +3381,6 @@ img[data-fade] {
     width: 20px;
     padding: 0;
     justify-content: center;
-  }
-  .discover-rating {
-    gap: 3px;
-    padding: 0 6px;
-  }
-  .discover-rating svg {
-    flex-shrink: 0;
   }
 }
 /* Read progress: a conic-gradient ring masked onto a pseudo-element over a dark disc, so it costs
@@ -3754,6 +3834,8 @@ img[data-fade] {
   max-width: min(260px, calc(100vw - 16px));
   padding: 5px 10px;
   overflow-wrap: break-word;
+  /* A `data-tip` can hold a second line. */
+  white-space: pre-line;
 }
 /* `data-tip-mono` (MonoValue): a path or hash, in the monospace face, allowed a wider bubble. */
 .tip[data-mono] .tip-body {
@@ -3797,58 +3879,6 @@ img[data-fade] {
   transform: translateY(var(--tip-arrow, 50%)) rotate(45deg);
 }
 
-/* --- Discover poster cards ---------------------------------------------- */
-.discover-card {
-  cursor: pointer;
-}
-/* Horizontal catalogue-browse rail: fixed-width posters scrolling sideways.
-   Containment goes on the rail, not on the cards inside it: a size-contained *flex item* in a
-   horizontal scroller measures wrong and shifts the rail as it scrolls, whereas the rail itself
-   is an ordinary block in the page's vertical flow, which is the axis worth skipping. The Discover
-   tab stacks a dozen rails, so at any scroll position all but two are off screen; with the
-   containment on the cards it was switched off (the old rule here) and every one of the ~240
-   posters stayed laid out, painted and image-decoded for as long as the tab was open.
-   No scroll-snap: WebKit re-snaps after layout, and a contained rail coming on screen (or posters
-   replacing skeletons) left iOS Safari's rails parked mid-row on first load.
-   The 6px gutter, cancelled by the negative margin, keeps the cards where they were but gives the
-   focus ring and Trending's rank badge room inside the scroller, which clips both. Scroll padding
-   lands a focused card clear of the edge fade. */
-.discover-rail {
-  --rail-fade-start: 0px;
-  --rail-fade-end: 0px;
-  display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  margin: -6px -6px -12px;
-  padding: 6px 6px 20px;
-  scroll-padding-inline: 30px calc(clamp(56px, 12vw, 104px) + 8px);
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  content-visibility: auto;
-  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio); the padding comes
-     on top of it. `auto` keeps the real measurement once a rail has been on screen; this is only the
-     first guess, so Discover's wider steps cost nothing more than a slightly stale one. */
-  contain-intrinsic-size: auto 225px;
-}
-.discover-rail-item {
-  flex: 0 0 auto;
-  width: var(--rail-item-w, 150px);
-}
-/* Undoes .cover-card's own containment: it is redundant inside a contained rail, and a
-   size-contained flex item is exactly what the rule above avoids. */
-.discover-rail-item .cover-card {
-  content-visibility: visible;
-}
-/* `Rail` sets these while the scroller overflows: each edge fades only when there is more to
-   scroll to on that side, so a rail that fits, or sits at its start, is never masked. */
-.discover-rail:hover {
-  scrollbar-color: var(--border-strong) transparent;
-}
-/* On a side with more to scroll, the 6px gutter is masked out too, so the cards stop at the content
-   edge and the fade ends there. A side at rest keeps the gutter for the focus ring and rank badge.
-   Both grow with the distance from that end (`--rail-left`/`--rail-right`, set by `Rail`), so the
-   first pixel of scroll doesn't snap the edge card from fully visible to half faded. */
 /* Used by the rail alone. Inherited, each write would restyle every card in it. */
 @property --rail-left {
   syntax: '*';
@@ -3873,48 +3903,6 @@ img[data-fade] {
 @property --rail-edge-end {
   syntax: '*';
   inherits: false;
-}
-.discover-rail[data-fade-start] {
-  --rail-fade-start: min(48px, var(--rail-left, 48px));
-  --rail-edge-start: min(6px, var(--rail-left, 6px));
-}
-/* The end fade is longer and eased, and clears fully before the edge: a short or shallow one left
-   the last card readable to its cut ("192 ne"), which looked clipped rather than continued. */
-.discover-rail[data-fade-end] {
-  --rail-fade-end: min(clamp(56px, 12vw, 104px), var(--rail-right, 104px));
-  --rail-edge-end: min(6px, var(--rail-right, 6px));
-}
-.discover-rail[data-fade-start],
-.discover-rail[data-fade-end] {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent var(--rail-edge-start, 0px),
-    #000 calc(var(--rail-edge-start, 0px) + var(--rail-fade-start)),
-    #000 calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end)),
-    rgb(0 0 0 / 0.25) calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.5),
-    transparent calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.15)
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent var(--rail-edge-start, 0px),
-    #000 calc(var(--rail-edge-start, 0px) + var(--rail-fade-start)),
-    #000 calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end)),
-    rgb(0 0 0 / 0.25) calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.5),
-    transparent calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.15)
-  );
-}
-.discover-card:has(.discover-card-action:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.discover-card-action {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-  background: transparent;
 }
 
 /* Home's glance: the last five weeks as a day grid, the streak and the window's totals, in one raised
@@ -4317,7 +4305,7 @@ img[data-fade] {
 
 /* Next up, joined to the foot of the hero card: the card gives up its bottom corners and the tray
    carries them, a step darker than the card so it reads as the card's lower deck, split from it by
-   a hairline. It keeps a real SectionHeader for the heading and the rail's arrows, set smaller here. */
+   a hairline. It keeps a real SectionHeader for the heading, set smaller here. */
 .continue-lead:has(> .continue-tray) > .continue-hero {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
@@ -4653,37 +4641,6 @@ img[data-fade] {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-/* Quick-add / owned cue, top-right of the poster. The poster's full-card button owns the action,
-   so this is a visual cue without a second focus stop. */
-.discover-corner {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  color: var(--ok-on);
-  background: var(--ok);
-  box-shadow: var(--shadow-chip);
-}
-/* In library: the accent with a check, so it never reads as a Library status disc. */
-.discover-corner[data-owned='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-}
-.discover-corner[data-add='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move);
-}
 /* A reading-rail card is its link plus a menu button beside it, not inside it. The wrapper owns
    the hover lift so pointing at the button doesn't drop the card out from under it. */
 .reading-card {
@@ -4741,11 +4698,6 @@ img[data-fade] {
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  /* The anime rail's unadded cards carry both the add hint and the menu in the top right. On touch
-     the menu sits in the meta row, so the hint keeps the corner. */
-  .reading-card > .discover-card .discover-corner[data-add='true'] {
-    right: 40px;
-  }
   .reading-card-menu {
     opacity: 0;
   }
@@ -4806,117 +4758,6 @@ img[data-fade] {
   .library-card:hover > .cover-card .cover-corner-right > .cover-badge-circle[data-dim] {
     opacity: 0.7;
   }
-}
-.discover-card:hover .discover-corner[data-add='true'],
-.discover-card:has(:focus-visible) .discover-corner[data-add='true'] {
-  opacity: 1;
-}
-@media (hover: none), (pointer: coarse) {
-  .discover-corner[data-add='true'] {
-    opacity: 1;
-  }
-}
-/* On the shortlist: the plus becomes the filled bookmark and stays, since it is a fact about the title. */
-.discover-corner[data-saved='true'] {
-  color: var(--brand-on);
-  background: var(--brand);
-}
-/* The one real control besides the poster button. It follows `.discover-card-action` in the DOM and
-   sits above that overlay, or the overlay would swallow the click. Drawn only where a pointer can
-   hover; a touch screen saves from the detail modal, where the button is large. Focus shows it too,
-   so it is reachable by keyboard everywhere else. */
-.discover-card-save {
-  position: absolute;
-  top: 8px;
-  right: 36px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  cursor: pointer;
-  color: #fff;
-  background: var(--on-art-scrim);
-  box-shadow: var(--shadow-chip);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move), color var(--dur-base) var(--ease-move);
-}
-.discover-card-save:hover {
-  background: var(--on-art-scrim-strong);
-}
-/* Saved: the corner badge already shows the bookmark, so the button sits on top of it instead of
-   beside it, turning the badge into the remove control on hover. */
-.discover-card-save[aria-pressed='true'] {
-  right: 8px;
-  color: var(--brand-on);
-  background: var(--brand);
-}
-.discover-card-save:focus-visible {
-  opacity: 1;
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .discover-card:hover .discover-card-save,
-  .discover-card:has(:focus-visible) .discover-card-save {
-    opacity: 1;
-  }
-}
-@media (hover: none), (pointer: coarse) {
-  .discover-card-save {
-    display: none;
-  }
-}
-.row-shortlist {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-chip);
-  cursor: pointer;
-  color: var(--ink-3);
-  background: transparent;
-  transition: color var(--dur-base) var(--ease-move), background var(--dur-base) var(--ease-move);
-}
-.row-shortlist:hover {
-  color: var(--ink-hi);
-  background: var(--surface-2);
-}
-.row-shortlist[aria-pressed='true'] {
-  color: var(--brand);
-}
-.row-shortlist:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-/* The catalogue list row: like `.discover-card-action`, one button covers the row and the save
-   button is a sibling above it. */
-.discover-row-action {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  cursor: pointer;
-  background: transparent;
-}
-.discover-row-action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.discover-row .row-shortlist {
-  position: relative;
-  z-index: 2;
 }
 /* --- Discover modal: the band, its figures and the action card ------------ */
 /* At modal scale the band caps the title at three lines, set smaller as it gets longer, so a
@@ -5415,9 +5256,6 @@ img[data-fade] {
   color: var(--rating-on);
   box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 3.5px var(--brand);
 }
-.reader-end .rating-scores {
-  --surface-hover: rgba(255, 255, 255, 0.08);
-}
 .rating-verdict {
   display: flex;
   align-items: baseline;
@@ -5728,348 +5566,11 @@ button.tag-chip.site-chip:hover {
 .discover-card-footer-note:empty {
   display: none;
 }
-/* MangaBaka's 0-100 score, shown out of 10, top-left. */
-.discover-rating {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 1;
-  gap: 3px;
-  padding: 0 6px 0 5px;
-  border-radius: var(--radius-chip);
-  letter-spacing: 0;
-  text-transform: none;
-  background: rgba(6, 7, 11, 0.62);
-}
-.discover-meta {
-  container: discover-meta / inline-size;
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 9px;
-  z-index: 1;
-}
-/* Status disc, word and year on the left, the chapter count right-aligned. The gap is wide enough
-   that a year and a count never read as one figure ("2019 203 ch."); the year drops out first. */
-.discover-sub {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 16px;
-  margin-top: 5px;
-  white-space: nowrap;
-  font-size: var(--type-label);
-  font-weight: var(--fw-regular);
-  line-height: 1.2;
-  color: var(--on-art-ink-2);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-}
-/* Wraps inside a one-line box, so a year with no room drops out whole instead of ellipsizing. */
-.discover-sub-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 5px;
-  min-width: 0;
-  height: 16px;
-  overflow: hidden;
-}
-.discover-sub-state {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.discover-sub-disc {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--tone);
-  color: var(--tone-on, #fff);
-  box-shadow: 0 0 0 1px rgba(6, 7, 11, 0.45);
-}
-.discover-sub-word {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 16px;
-}
-.discover-sub-year {
-  line-height: 16px;
-  color: var(--on-art-ink-3);
-}
-.discover-sub-year::before {
-  content: '';
-  display: inline-block;
-  width: 1px;
-  height: 0.9em;
-  margin-inline: 1px 6px;
-  vertical-align: -0.1em;
-  background: currentColor;
-  opacity: 0.5;
-}
-/* A rail-width card has no room for "Completed" beside the chapter count, so it reads like a
-   library cover: the disc alone, the word kept for screen readers. */
-@container discover-meta (width < 150px) {
-  .discover-sub-word {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .discover-sub-year::before {
-    content: none;
-  }
-}
-.discover-sub-chapters {
-  flex: none;
-}
-/* --- Engine rails: the rows the recommender produced ---------------------- */
-/* Wider items than a catalogue rail, and a footer under the poster instead of the scrim's single
-   clipped line: these rows are claims about the reader, so the grounds have to be readable. */
-.discover-rail[data-engine] {
-  /* Poster at the wider item (2/3) plus the footer and the scrollbar gutter. */
-  contain-intrinsic-size: auto 336px;
-}
-/* The footer's content differs per reason (a seed card has no chips), so the item stretches to the
-   row and the footer takes up the difference: every card in a row ends at the same line. */
-.discover-rail[data-engine] .discover-rail-item {
-  display: flex;
-  width: var(--rail-item-engine-w, 180px);
-}
-/* The poster keeps the 2/3 ratio; the card is poster + footer, so it cannot also be 2/3. */
-.engine-card {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  aspect-ratio: auto;
-  contain-intrinsic-size: auto 396px;
-}
-.engine-card .cover-poster {
-  height: auto;
-}
 .recommended-stream-sentinel {
   height: 1px;
 }
 .recommended-next-skeleton {
   margin-top: var(--mantine-spacing-md);
-}
-/* A minimum height so a row of cards lines up: the reason on up to two lines over its chips, or the
-   chips alone in a shorter footer. */
-.rail-skeleton-engine {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-.rail-skeleton-why {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  min-height: 76px;
-  padding: 8px 10px;
-}
-.engine-why {
-  container-type: inline-size;
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  min-height: 76px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--hairline);
-  background: var(--surface);
-}
-.engine-why:has(> .engine-why-chips:only-child),
-.engine-why:empty {
-  min-height: 42px;
-}
-.engine-why-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  line-height: 1.25;
-  color: var(--brand-fg, #b8c1ff);
-}
-.engine-why-line svg {
-  flex: none;
-  margin-top: 1px;
-}
-/* Two shapes of about the same height. A sentence reason (author, taste, the anonymous crowd) takes
-   two lines over the matched-tag chips. A reason naming one of the reader's series sits centred
-   beside its cover: the kind on its own line, so an ellipsis never eats it, then the series on up
-   to two lines, which together are exactly the cover's height; the chips go, since the seed
-   already says why the pick is here. */
-.engine-why-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  line-height: 15px;
-}
-.engine-why-seed-row {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--type-micro);
-  line-height: 1.25;
-}
-.engine-why-seed {
-  flex: none;
-  width: calc(3 * 1.25em * 2 / 3);
-  height: calc(3 * 1.25em);
-  border-radius: var(--mantine-radius-xs);
-  object-fit: cover;
-  box-shadow: 0 0 0 1px var(--hairline);
-}
-.engine-why-seed-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-}
-.engine-why-kind {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font-weight: var(--fw-semibold);
-  color: var(--brand-fg, #b8c1ff);
-}
-.engine-why-kind svg {
-  flex: none;
-}
-.engine-why-kind span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* In a five-column grid the cover leaves too little room for "Side story of", so the icon goes:
-   the label is what must never be cut, and the cover already sets the line apart. */
-@container (max-width: 170px) {
-  .engine-why-seed + .engine-why-seed-body .engine-why-kind svg {
-    display: none;
-  }
-}
-/* Quieter than the poster's own title, which is the pick; this is only the reason for it. */
-.engine-why-seed-title {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-weight: var(--fw-regular);
-  color: var(--ink-2);
-}
-/* One row of whole chips: a chip that does not fit wraps to a second row the height cuts off. */
-.engine-why-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: start;
-  gap: 4px;
-  font-size: var(--type-micro);
-  height: calc(1lh + 6px); /* The chip's text, vertical padding and borders. */
-  overflow: hidden;
-}
-.engine-why-chips > .tag-chip {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
-}
-.engine-why-chips > .tag-chip > .tag-chip-body {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The reason every card in a rail shares, said once above it instead of on each card. */
-.engine-rail-reason {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin: 0 0 var(--mantine-spacing-sm);
-  font-size: var(--type-label);
-  line-height: 1.3;
-  color: var(--ink-2);
-}
-.engine-rail-reason svg {
-  flex: none;
-  color: var(--brand-fg, #b8c1ff);
-}
-.engine-rail-reason img {
-  flex: none;
-  width: 20px;
-  height: 30px;
-  border-radius: var(--mantine-radius-xs);
-  object-fit: cover;
-  box-shadow: 0 0 0 1px var(--hairline);
-}
-.engine-rail-reason-text {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.discover-reason {
-  display: block;
-  font-size: var(--type-label);
-  font-weight: var(--fw-semibold);
-  line-height: 1.25;
-  color: var(--brand-fg-on-art);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-bottom: 3px;
-}
-
-/* --- Density ---------------------------------------------------------------
-   Discover's Compact / Default / Comfortable, applied to every card on the page at once: the
-   rails size from these variables, the catalogue grid from the shared column counts.
-
-   The scale sits one step above where it started. Discover's rows are the page's own picks, and
-   at the old widths a row of them read as thumbnails; Compact is the 150px item the rest of the
-   app still uses, Default is a step up from it, and Comfortable is a step above that again. The
-   rules below keep those old sizes as their fallbacks, so Home, the series page and the other
-   three surfaces that share `.discover-rail` are untouched. */
-.discover-density {
-  --rail-item-w: 188px;
-  --rail-item-engine-w: 226px;
-  --genre-tile-w: 300px;
-}
-.discover-density[data-density='compact'] {
-  --rail-item-w: 150px;
-  --rail-item-engine-w: 180px;
-  --genre-tile-w: 240px;
-}
-.discover-density[data-density='comfortable'] {
-  --rail-item-w: 235px;
-  --rail-item-engine-w: 282px;
-  --genre-tile-w: 375px;
-}
-/* On a phone every rail shows two whole cards and 24px of the third, whatever the density, so one
-   card never fills the screen. Next up keeps its own narrower card, which already fits that way. */
-@media (max-width: 47.9375em) {
-  .discover-rail > .discover-rail-item,
-  .discover-rail[data-engine] > .discover-rail-item {
-    width: min(calc((100% - 2 * 14px - 24px) / 2), 188px);
-  }
-  .continue-tray .discover-rail > .discover-rail-item {
-    width: var(--rail-item-w, 132px);
-  }
-  /* Short enough that the second card stays whole and the slice of the third still shows. */
-  .discover-rail[data-fade-end] {
-    --rail-fade-end: 28px;
-  }
 }
 
 
@@ -6508,8 +6009,9 @@ button.tag-chip.site-chip:hover {
 
 /* The series page band takes the cover's colour (`--hero-tint`, sampled by SeriesHero) into its
    ground and along its top edge, and its scrims fade to that ground, so the top and sides carry the
-   cover's hue. The bottom still ends on the page ground, so there is no step under the tabs. No
-   colour to sample leaves the plain ground. The Discover modal sets none of this. */
+   cover's hue. The bottom is masked away rather than painted in the page ground: while the ground
+   eases from the last page's colour (lib/coverTint.ts), a painted end stood out as a hard line under
+   the tabs. No colour to sample leaves the plain ground. The Discover modal sets none of this. */
 @property --hero-tint-dose {
   syntax: '<number>';
   inherits: true;
@@ -6518,7 +6020,13 @@ button.tag-chip.site-chip:hover {
 .app-main-hero .series-hero {
   --hero-scrim: color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(14% * var(--hero-tint-dose)), var(--app-bg));
   --hero-hairline: color-mix(in srgb, var(--hero-tint, var(--hairline)) calc(38% * var(--hero-tint-dose)), var(--hairline));
+  background: transparent;
+}
+.series-hero-ground {
+  position: absolute;
+  inset: 0;
   background: var(--hero-scrim);
+  mask-image: linear-gradient(180deg, black 34%, rgba(0, 0, 0, 0.4) 72%, transparent 100%);
 }
 /* The cover was sampled after the page came up: its colour eases in, as the ground's does. */
 .app-main-hero .series-hero[data-tint-late] {
@@ -6545,9 +6053,7 @@ button.tag-chip.site-chip:hover {
           180deg,
           color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(20% * var(--hero-tint-dose)), var(--app-bg)) 0%,
           color-mix(in srgb, color-mix(in oklab, var(--hero-tint, var(--app-bg)) calc(16% * var(--hero-tint-dose)), var(--app-bg)) 45%, transparent) 14%,
-          transparent 34%,
-          color-mix(in srgb, var(--app-bg) 60%, transparent) 72%,
-          var(--app-bg) 100%
+          transparent 34%
   );
 }
 
@@ -6586,29 +6092,25 @@ button.tag-chip.site-chip:hover {
     border-bottom: 1px solid var(--hairline);
   }
 }
-.series-tab-stage[data-tab-switched] > .series-body,
-.tab-stage[data-tab-switched] > .mantine-Tabs-panel {
-  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+/* TabStage: the old body and the new one in one cell, so the page keeps the taller one's height until
+   both are done. One that isn't on show yet takes no height, or a scroll bar could come and go for it. */
+.tab-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
 }
-.tab-panel-stage[data-tab-fade='a'] {
-  animation: mv-fade var(--dur-medium) var(--ease-move) backwards;
+.tab-body {
+  grid-area: 1 / 1;
+  min-width: 0;
 }
-.tab-panel-stage[data-tab-fade='b'] {
-  animation: mv-fade-again var(--dur-medium) var(--ease-move) backwards;
+.tab-stage > [data-tab-body='coming'],
+.tab-stage[data-alone] > [data-tab-body='gone'] {
+  height: 0;
+  min-height: 0 !important;
+  overflow: clip;
 }
-/* Firefox paints the frame after the switch only once the new tab's rows have rendered, about
-   60ms later; on --ease the fade was over by then and read as a cut. */
-@supports (-moz-appearance: none) {
-  .series-tab-stage[data-tab-switched] > .series-body,
-  .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
-  .tab-panel-stage[data-tab-fade] {
-    animation-timing-function: ease-out;
-  }
-}
-:root[data-reduce-motion] .series-tab-stage[data-tab-switched] > .series-body,
-:root[data-reduce-motion] .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
-:root[data-reduce-motion] .tab-panel-stage[data-tab-fade] {
-  animation: none;
+.tab-stage > [data-tab-body='coming'] {
+  opacity: 0;
 }
 
 .mantine-Spoiler-content {
@@ -6699,6 +6201,9 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   border-radius: var(--radius-hero);
 }
+.hero-poster-frame[data-own] {
+  align-self: flex-start;
+}
 .series-hero-poster {
   display: block;
   width: 224px;
@@ -6708,6 +6213,14 @@ button.tag-chip.site-chip:hover {
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 26px 58px -16px rgba(0, 0, 0, 0.9);
   flex-shrink: 0;
+  /* Always at the top of its row: a title taller than the poster used to push it down, away from
+     where the skeleton had it. */
+  align-self: flex-start;
+}
+/* While the series loads the slot is a box, not a picture. */
+.series-hero-poster[data-waiting] {
+  border-color: transparent;
+  box-shadow: none;
 }
 /* Anton is the only face that takes the distress. It is a poster face carrying the identity of the
    thing on screen, and a poster is printed; the text face has to stay legible at 12.5px and gets none of it.
@@ -7253,13 +6766,14 @@ button.tag-chip.site-chip:hover {
   gap: var(--mantine-spacing-lg);
   align-items: start;
 }
-/* Panels down the reading column: synopsis, then tags. */
+/* Panels down the reading column: synopsis, tags, then the facts when that leaves the window shorter
+   (`useGlanceColumn`). */
 .detail-main {
   display: grid;
   gap: var(--mantine-spacing-lg);
   align-content: start;
 }
-/* The second column: reviews, then the facts panel under them. Reading material, not controls -
+/* The second column: reviews, then the facts panel when it isn't in the first. Reading material, not controls -
    adding lives in the band now, so this column has no reason to follow the scroll. */
 .detail-aside {
   align-self: start;
@@ -7272,7 +6786,7 @@ button.tag-chip.site-chip:hover {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 /* At a glance: label beside value, read down like the series page's Metadata panel but without a
-   hairline per row, so eight facts stay a short block under the reviews. */
+   hairline per row, so eight facts stay a short block in either column. */
 .detail-records {
   display: grid;
   grid-template-columns: 7.5rem minmax(0, 1fr);
@@ -7286,6 +6800,38 @@ button.tag-chip.site-chip:hover {
 .detail-record > dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+/* At a glance in three lists: who made it, its dates and numbers, and its titles. Stacked they read as
+   one list; wide enough, the first two stand side by side with a rule between and the titles go below. */
+.glance-panel {
+  container-type: inline-size;
+}
+.glance-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+@container (min-width: 32rem) {
+  .glance-groups {
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    gap: 14px 20px;
+  }
+  .glance-groups > .detail-records {
+    grid-template-columns: 6.75rem minmax(0, 1fr);
+    align-content: start;
+  }
+  .glance-groups > .detail-records + .detail-records:not(.glance-titles) {
+    grid-template-columns: auto minmax(0, auto);
+    padding-inline-start: 20px;
+    border-inline-start: 1px solid var(--hairline);
+  }
+  .glance-groups > .glance-titles {
+    grid-column: 1 / -1;
+  }
+  .glance-groups > .detail-records + .glance-titles {
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
+  }
 }
 
 /* Reviews as rows split by a hairline, the way the panel's other lists read, not cards in a card. */
@@ -7334,6 +6880,9 @@ button.tag-chip.site-chip:hover {
 }
 .review-panel > * > * {
   margin-bottom: var(--mantine-spacing-lg);
+}
+.review-panel:last-child > * > * {
+  margin-bottom: 0;
 }
 .review-panel[data-empty] {
   grid-template-rows: 0fr;
@@ -7556,6 +7105,21 @@ button.tag-chip.site-chip:hover {
   .filter-bar[data-end] .filter-bar-end {
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+  /* The count of a search starts the line that ends with the view buttons. */
+  .filter-bar[data-end] .filter-bar-end:has(> .catalogue-results-count) {
+    flex: 1 1 100%;
+  }
+  /* What it says while it sorts is longer and takes two lines, so the covers below stay where they are. */
+  .filter-bar-end > .catalogue-results-count {
+    flex: 1 1 5rem;
+    min-width: 0;
+    line-height: 1.25;
+  }
+}
+@media (max-width: 21.9375em) {
+  .filter-bar-end > .catalogue-results-count {
+    font-size: var(--type-meta);
   }
 }
 /* A long value ellipsizes inside the row instead of running under the end icons. */
@@ -8518,66 +8082,147 @@ button.tag-chip.site-chip:hover {
 .series-tabs::-webkit-scrollbar {
   display: none;
 }
-/* lib/scrollFades.ts marks the edges with more content past them, so a clipped strip reads as
-   scrollable instead of cut off. A fade alone read as a label cut mid-word ("Short", "D"), so the
-   far end also gets a chevron: a sticky `::after` painted in the ink, and a matching chevron layer in
-   the mask that lets it through the faded edge. Both are drawn without a background, so the strip
-   works on any ground. The bottom 1px layer keeps a rail's hairline from fading with the labels. */
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+/* lib/scrollFades.ts marks the edges with more content past them and puts a `.strip-arrow` there. Under
+   the arrow the strip is masked away whole, so nothing can be pressed or guessed at beneath it, and beside
+   it the items fade out. The mask lets the arrow's disc through, and the bottom 1px, which keeps a rail's
+   hairline from fading with the labels. No ground is painted, so the strip works on any. */
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
   --strip-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m184.49 136.49l-80 80a12 12 0 0 1-17-17L159 128L87.51 56.49a12 12 0 1 1 17-17l80 80a12 12 0 0 1-.02 17'/%3E%3C/svg%3E");
+  --strip-disc: 24px;
+  --strip-rail: 1px;
+  --strip-fade: 1.5rem;
+  --strip-start-side: left;
+  --strip-end-side: right;
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip):is([data-fade-start], [data-fade-end]) {
-  --fade-start: 0px;
-  --fade-end: 0px;
-  mask:
-    linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%),
-    linear-gradient(#000, #000) bottom / 100% 1px no-repeat;
-}
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-start] {
-  --fade-start: 2rem;
-}
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
-  --fade-end: 3.5rem;
-  mask:
-    linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent calc(100% - 1.25rem)),
-    linear-gradient(#000, #000) bottom / 100% 1px no-repeat,
-    var(--strip-chevron) right calc(50% - var(--strip-cue-lift, 0px)) / 1rem 1rem no-repeat;
+[dir='rtl'] :is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+  --strip-start-side: right;
+  --strip-end-side: left;
 }
 /* On a phone the last tab is often half on screen, and a short fade still left "Sh" readable as a
-   cut word. A longer fade that is mostly gone by its middle and clear before the chevron. */
+   cut word. */
 @media (max-width: 47.9375em) {
-  :is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
-    --fade-end: 5rem;
-    mask:
-      linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), rgb(0 0 0 / 0.25) calc(100% - 3.25rem), transparent calc(100% - 1.75rem)),
-      linear-gradient(#000, #000) bottom / 100% 1px no-repeat,
-      var(--strip-chevron) right calc(50% - var(--strip-cue-lift, 0px)) / 1rem 1rem no-repeat;
+  :is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+    --strip-fade: 2.75rem;
   }
 }
-/* Always present so showing it never changes the scroll width; it takes no room (the negative margin
-   cancels its width) and only shows once the strip overflows. */
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)::after {
-  content: '';
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip):is([data-fade-start], [data-fade-end]) {
+  --zone-start: 0px;
+  --zone-end: 0px;
+  --fade-start: 0px;
+  --fade-end: 0px;
+  --disc-start: 0px;
+  --disc-end: 0px;
+  /* The focus stops clear of the arrows. */
+  scroll-padding-inline: 4rem;
+  mask:
+    linear-gradient(
+      to var(--strip-end-side),
+      transparent var(--zone-start),
+      rgb(0 0 0 / 0.25) calc(var(--zone-start) + var(--fade-start) * 0.45),
+      #000 calc(var(--zone-start) + var(--fade-start)),
+      #000 calc(100% - var(--zone-end) - var(--fade-end)),
+      rgb(0 0 0 / 0.25) calc(100% - var(--zone-end) - var(--fade-end) * 0.45),
+      transparent calc(100% - var(--zone-end))
+    ),
+    linear-gradient(#000, #000) bottom / 100% var(--strip-rail) no-repeat,
+    radial-gradient(circle closest-side, #000 calc(100% - 0.5px), transparent)
+      var(--strip-start-side) 4px top calc(50% - var(--strip-cue-lift, 0px)) / var(--disc-start) var(--disc-start)
+      no-repeat,
+    radial-gradient(circle closest-side, #000 calc(100% - 0.5px), transparent)
+      var(--strip-end-side) 4px top calc(50% - var(--strip-cue-lift, 0px)) / var(--disc-end) var(--disc-end) no-repeat;
+}
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-start] {
+  --zone-start: 2.25rem;
+  --fade-start: var(--strip-fade);
+  --disc-start: var(--strip-disc);
+}
+:is(.series-tabs, .stats-range, .stats-rail-links, .library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end] {
+  --zone-end: 2.25rem;
+  --fade-end: var(--strip-fade);
+  --disc-end: var(--strip-disc);
+}
+/* No hairline runs under chips, and the 1px would leave their own bottom border standing. */
+:is(.library-filter-strip, .discover-seeds-row, .discover-taste-chips, .chip-strip) {
+  --strip-rail: 0px;
+}
+/* As tall as the strip and pinned to its edge. Its margin takes its width and the strip's gap back, so it
+   needs no room and moves nothing when it shows. */
+.strip-arrow {
   position: sticky;
+  z-index: 1;
   inset-inline-end: 0;
-  flex: 0 0 1rem;
+  display: none;
+  flex: none;
+  order: 1;
   align-self: stretch;
-  margin-inline-start: -1rem;
-  margin-bottom: calc(2 * var(--strip-cue-lift, 0px));
-  background: var(--ink-2);
-  mask: var(--strip-chevron) center / 1rem 1rem no-repeat;
-  visibility: hidden;
-  pointer-events: none;
+  align-items: center;
+  width: 2.25rem;
+  margin: 0;
+  margin-inline-start: calc(-2.25rem - var(--strip-gap, 0px));
+  padding: 0 4px calc(2 * var(--strip-cue-lift, 0px));
+  border: 0;
+  background: none;
+  cursor: pointer;
+  animation: mv-fade var(--dur-base) var(--ease-move) backwards;
 }
-:is(.series-tabs, .stats-range, .stats-rail-links, .library-saved-filters, .discover-seeds-row, .discover-taste-chips, .chip-strip)[data-fade-end]::after {
-  visibility: visible;
+.strip-arrow[data-edge='start'] {
+  inset-inline: 0 auto;
+  order: -1;
+  margin-inline: 0 calc(-2.25rem - var(--strip-gap, 0px));
 }
-/* A tab's label sits above its underline padding; centre the chevron on the label, not the row. */
+[data-fade-start] > .strip-arrow[data-edge='start'],
+[data-fade-end] > .strip-arrow[data-edge='end'] {
+  display: grid;
+}
+.strip-arrow::before,
+.strip-arrow::after {
+  content: '';
+  grid-area: 1 / 1;
+  justify-self: end;
+  width: var(--strip-disc);
+  height: var(--strip-disc);
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.strip-arrow[data-edge='start']::before,
+.strip-arrow[data-edge='start']::after {
+  justify-self: start;
+}
+.strip-arrow::before {
+  transition: background-color var(--dur-base) var(--ease-move);
+}
+.strip-arrow:hover::before {
+  background: color-mix(in srgb, var(--ink-hi) 14%, var(--border-strong));
+}
+.strip-arrow::after {
+  background: var(--ink-hi);
+  mask: var(--strip-chevron) center / 0.875rem 0.875rem no-repeat;
+}
+.strip-arrow[data-edge='start']::after {
+  scale: -1 1;
+}
+[dir='rtl'] .strip-arrow[data-edge='start']::after {
+  scale: none;
+}
+[dir='rtl'] .strip-arrow[data-edge='end']::after {
+  scale: -1 1;
+}
+@media (forced-colors: active) {
+  .strip-arrow::before {
+    background: ButtonFace;
+  }
+  .strip-arrow::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}
+/* A tab's label sits above its underline padding; centre the arrow on the label, not the row. */
 .series-tabs {
   --strip-cue-lift: 6.5px;
 }
 .sub-tabs {
   --strip-cue-lift: 5px;
+  --strip-disc: 20px;
 }
 .series-tab {
   color: var(--ink-3);
@@ -8675,8 +8320,9 @@ button.tag-chip.site-chip:hover {
   .series-hero-tabs .page-tabs .series-tab {
     padding-top: 12px;
   }
-  .series-hero-tabs .series-tabs::after {
-    margin-top: 10px;
+  /* The 10px more above the label bring it down by half of that. */
+  .series-hero-tabs .series-tabs {
+    --strip-cue-lift: 1.5px;
   }
   :root .anime-coverage-raw-toggle {
     padding-block: 11px;
@@ -8719,9 +8365,6 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
-}
-.section-header-end:not(:has(> .section-header-action)):has(> .section-header-arrows:empty) {
-  display: none;
 }
 /* A status line in the action slot (Scrobble's sync times) wraps instead of pushing a phone page
    wider than the screen. */
@@ -8815,92 +8458,97 @@ button.tag-chip.site-chip:hover {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='m184.49 136.49l-80 80a12 12 0 0 1-17-17L159 128L87.51 56.49a12 12 0 1 1 17-17l80 80a12 12 0 0 1-.02 17'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-/* The slot `Rail` portals its prev/next buttons into. Empty for a rail that fits, or a header with
-   no rail under it, and then it takes no room. */
-.section-header-arrows {
-  display: flex;
-  flex-shrink: 0;
-  gap: 6px;
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-move);
-}
-.section-header-arrows:empty {
-  display: none;
-}
-.section-header-arrows[data-hover],
-.section-header-arrows:focus-within {
-  opacity: 1;
-}
-@media (hover: none) {
-  .section-header-arrows {
-    opacity: 1;
-  }
-}
-/* The arrows float over the end of the rule rather than reserve their width while hidden, so the
-   rule reaches the content edge (or the action) and only gives way while they show. Beside an action
-   they sit just before it, which keeps the action flush with the content edge on every header. */
-.section-header-end:not(:has(> .section-header-action)) {
-  position: absolute;
-  inset-inline-end: 0;
-  top: 50%;
-  translate: 0 -50%;
-}
-.section-header-end:has(> .section-header-action) {
+/* --- Rails: the buttons on their edges ------------------------------------------ */
+/* Not a block formatting context: the scroller's margins still collapse with its neighbours'. */
+.rail {
   position: relative;
 }
-.section-header-end:has(> .section-header-action) > .section-header-arrows {
-  position: absolute;
-  inset-inline-end: calc(100% + 10px);
-  top: 50%;
-  translate: 0 -50%;
-}
-.section-header-rule {
-  clip-path: inset(0 0 0 0);
-  transition: clip-path var(--dur-base) var(--ease-move);
-}
-/* Clipped rather than shortened, so the header never re-lays out under a passing pointer. */
-.section-header:has(> .section-header-end > .section-header-arrows:is([data-hover], :focus-within))
-  > .section-header-rule {
-  clip-path: inset(0 76px 0 0);
-}
-@media (hover: none) {
-  .section-header:has(> .section-header-end > .section-header-arrows:not(:empty)) > .section-header-rule {
-    clip-path: inset(0 76px 0 0);
-  }
-}
+/* A round button on each edge with more behind it, at the middle of the covers (`top` comes from
+   `Rail`). It lies above the fade and only as large as it looks, so a press beside it still reaches
+   the card. */
 .rail-arrow {
+  position: absolute;
+  z-index: 2;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
-  color: var(--ink-2);
+  color: var(--ink);
   box-shadow: var(--shadow-card);
   cursor: pointer;
+  opacity: 0;
+  /* Visible at once when an end opens up, or it can't take the focus from the other one. Third, for
+     the reduced-motion list. */
   transition:
+    opacity var(--dur-base) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move),
+    visibility 0s,
     color var(--dur-base) var(--ease-move),
-    border-color var(--dur-base) var(--ease-move),
     scale var(--dur-fast) var(--ease);
 }
-.rail-arrow:hover:not(:disabled) {
-  border-color: var(--border-strong);
+.rail-arrow[data-side='back'] {
+  inset-inline-start: -10px;
+}
+.rail-arrow[data-side='on'] {
+  inset-inline-end: -10px;
+}
+/* Over the rail or its heading, with at most one row between them. A heading further up belongs to
+   another rail. */
+.rail:is(:hover, :has(:focus-visible)) > .rail-arrow,
+.section-header:hover + .rail > .rail-arrow,
+.section-header:hover + * > .rail > .rail-arrow,
+.section-header:hover + :not(.rail) + .rail > .rail-arrow,
+.section-header:hover + :not(.rail) + * > .rail > .rail-arrow {
+  opacity: 1;
+}
+/* An end that was reached. It stays under the pointer until it has faded, so one press too many
+   doesn't open the cover behind it. */
+.rail > .rail-arrow[data-off] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-base) var(--ease-move),
+    background-color var(--dur-base) var(--ease-move),
+    visibility 0s var(--dur-slow);
+}
+.rail-arrow:hover {
+  background: var(--surface-2);
   color: var(--ink-hi);
 }
 .rail-arrow:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.rail-arrow:disabled {
-  opacity: 0.4;
-  cursor: default;
+[dir='rtl'] .rail-arrow > svg {
+  transform: scaleX(-1);
+}
+@media (hover: none) {
+  .rail-arrow {
+    display: none;
+  }
+}
+/* `data-fade-start` is the edge reading starts from, so the fades of `.discover-rail` turn around. */
+[dir='rtl'] .discover-rail:is([data-fade-start], [data-fade-end]) {
+  --rail-mask: linear-gradient(
+    to left,
+    transparent var(--rail-edge-start, 0px),
+    #000 calc(var(--rail-edge-start, 0px) + var(--rail-fade-start)),
+    #000 calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end)),
+    rgb(0 0 0 / 0.25) calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.5),
+    transparent calc(100% - var(--rail-edge-end, 0px) - var(--rail-fade-end) * 0.15)
+  );
+  -webkit-mask-image: var(--rail-mask);
+  mask-image: var(--rail-mask);
 }
 
 /* Below `xs` the title loses the shrinking contest to the rule and gets squeezed to nothing, so the
    rule drops out and the action moves under the title, right-aligned, only when both cannot share a
-   line. A phone swipes rails, so it skips the arrows and keeps the header to one row. */
+   line. */
 @media (max-width: 36em) {
   .section-header {
     flex-wrap: wrap;
@@ -8960,10 +8608,7 @@ button.tag-chip.site-chip:hover {
   .section-header-rule {
     display: none;
   }
-  .section-header-end,
-  .section-header-end:not(:has(> .section-header-action)) {
-    position: static;
-    translate: none;
+  .section-header-end {
     max-width: 100%;
     margin-left: auto;
   }
@@ -8975,22 +8620,11 @@ button.tag-chip.site-chip:hover {
   .section-header-end:has(> .section-header-action) {
     min-height: calc(var(--type-section-title) * 1.2);
   }
-  .section-header-end:has(> .section-header-action) > .section-header-arrows {
-    position: static;
-    translate: none;
-  }
   .section-header-action > .mantine-Button-root[data-variant='subtle']:last-child,
   .section-header-action > .mantine-Group-root > .mantine-Button-root[data-variant='subtle']:last-child {
     margin-inline-end: -6px;
   }
 }
-@media (max-width: 36em) and (hover: none) {
-  .section-header-arrows,
-  .section-header-end:not(:has(> .section-header-action)) {
-    display: none;
-  }
-}
-
 /* A label after the title, set by `SectionTagContext` (Home's catalogue rails in the tagged draft). */
 .section-header-tag {
   flex-shrink: 0;
@@ -9521,6 +9155,15 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
      margin that hides its leading hairline. Its wrapper steps clear instead, and the list keeps it. */
   .series-hero:not([data-compact]) .series-hero-row div:has(> .meta-list) {
     display: flow-root;
+  }
+  .series-hero:not([data-compact]) .hero-poster-frame[data-own] {
+    float: inline-start;
+    margin-block: 4px 8px;
+    margin-inline-end: 14px;
+    border-radius: var(--radius-cover);
+  }
+  .series-hero:not([data-compact]) .hero-poster-frame[data-own] > .series-hero-poster {
+    margin: 0;
   }
   .series-hero:not([data-compact]) .series-hero-poster {
     display: block;
@@ -10621,395 +10264,6 @@ button.upscale-device:focus-visible {
   color: var(--ink-3);
 }
 
-/* Thumbnail rail. Sits above the bottom bar and hides with the rest of the chrome. */
-.reader-strip-wrap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--reader-bottom-bar, 56px) + env(safe-area-inset-bottom, 0px));
-  z-index: 2;
-  opacity: 0;
-  transform: translateY(8px);
-  pointer-events: none;
-  transition:
-    opacity var(--dur-base) var(--ease-move),
-    transform var(--dur-base) var(--ease);
-  background: var(--reader-surface);
-  border-top: 1px solid var(--reader-border);
-}
-.reader-strip-wrap[data-visible='true'] {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-.reader-strip {
-  display: flex;
-  gap: 6px;
-  padding: 8px 12px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-}
-.reader-strip-item {
-  flex: 0 0 auto;
-  position: relative;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: var(--mantine-radius-xs);
-  background: none;
-  cursor: pointer;
-  line-height: 0;
-}
-.reader-strip-item[data-current='true'] {
-  border-color: var(--brand);
-}
-.reader-strip-item[data-bookmarked='true']::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-2xs);
-  background: var(--brand);
-}
-.reader-strip-item img {
-  display: block;
-  height: 96px;
-  width: auto;
-  /* A page's shape until it loads, so a lazy or failed thumbnail keeps its slot. */
-  aspect-ratio: auto 2 / 3;
-  border-radius: var(--radius-2xs);
-  background: var(--reader-border);
-}
-.reader-strip-item span {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  padding: 0 4px;
-  border-radius: var(--mantine-radius-xs);
-  font-size: var(--type-micro);
-  line-height: 1.4;
-  color: var(--reader-ink-2);
-  background: var(--reader-chip);
-}
-
-/* Chapter-change flash (a .reader-card). Sits below the top bar, safe area included, so it doesn't
-   collide with the chrome when that happens to be up. It never takes a pointer event: a tap
-   through it is a page turn. */
-.reader-chapter-banner {
-  position: absolute;
-  top: calc(56px + var(--safe-top) + 12px);
-  z-index: 3;
-  --from: -1;
-  animation:
-    mv-rise var(--dur-medium) var(--ease) backwards,
-    mv-fade var(--dur-medium) var(--ease-move) backwards,
-    mv-fade-out var(--dur-slow) var(--ease-move) calc(var(--dur-banner) - var(--dur-slow)) forwards;
-}
-/* It stays while the chapter loads. Without the attribute the fade out starts its wait, and the two
-   that brought the card in are not run again. */
-.reader-chapter-banner[data-opening] {
-  animation:
-    mv-rise var(--dur-medium) var(--ease) backwards,
-    mv-fade var(--dur-medium) var(--ease-move) backwards;
-}
-
-.reader-end {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: 24px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
-    max(16px, env(safe-area-inset-left));
-  overflow-x: hidden;
-  overflow-y: auto;
-  background-color: var(--reader-surface);
-  animation: mv-fade var(--dur-medium) var(--ease-move);
-  transition:
-    background-color var(--dur-slow) var(--ease-loop),
-    opacity var(--dur-fast) var(--ease-move);
-}
-.reader-end[data-leaving] {
-  opacity: 0;
-  pointer-events: none;
-  animation: none;
-}
-/* End of chapter: a flat wash of the cover's sampled colour, mixed the way the Cover ground mixes
-   its tint. Always into the reader's own dark, so no theme or reader ground can lighten it. */
-.reader-root .reader-end[data-tint] {
-  background-color: color-mix(in srgb, var(--reader-surface) 90%, var(--reader-end-tint));
-}
-.reader-end-body {
-  position: relative;
-  width: min(620px, 100%);
-  display: grid;
-  gap: 28px;
-  animation:
-    mv-rise var(--dur-medium) var(--ease) backwards,
-    mv-fade var(--dur-medium) var(--ease-move) backwards;
-}
-.reader-end-top {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-.reader-end-finished {
-  display: flex;
-  align-items: flex-end;
-  gap: 24px;
-}
-.reader-end-cover {
-  width: 112px;
-  aspect-ratio: 2 / 3;
-  flex-shrink: 0;
-  object-fit: cover;
-  border-radius: var(--radius-thumb);
-  border: 1px solid var(--reader-border-strong);
-  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.85);
-}
-.reader-end-heading {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-}
-.reader-end-eyebrow {
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-  color: var(--reader-ink-3);
-}
-.reader-end-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--type-display);
-  font-weight: var(--fw-bold);
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: var(--reader-ink);
-  overflow-wrap: anywhere;
-}
-.reader-end-series {
-  overflow: hidden;
-  color: var(--reader-ink-3);
-  font-size: var(--type-body);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.reader-end-meter {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  font-size: var(--type-micro);
-  color: var(--reader-ink-3);
-}
-.reader-end-meter-track {
-  --bar-track: var(--reader-border);
-  flex: 1;
-  max-width: 220px;
-}
-.reader-end-timeleft {
-  font-size: var(--type-micro);
-  color: var(--reader-ink-3);
-}
-.reader-end-next {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-  padding-top: 22px;
-  border-top: 1px solid var(--reader-border);
-}
-.reader-end-next-label {
-  font-family: var(--font-display);
-  font-size: var(--type-section-title);
-  font-weight: var(--fw-semibold);
-  letter-spacing: -0.01em;
-  color: var(--reader-ink);
-}
-.reader-end-note {
-  max-width: 46ch;
-  font-size: var(--type-body);
-  color: var(--reader-ink-3);
-}
-.reader-end-gap {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  max-width: 46ch;
-  margin-top: 4px;
-  font-size: var(--type-body);
-  line-height: 1.4;
-  color: var(--reader-ink);
-}
-/* The dark theme's amber: this screen stays dark in every theme, where a light theme's --warn is too dim. */
-.reader-end-gap svg {
-  flex: none;
-  margin-top: 1px;
-  color: #d6a327;
-}
-.reader-end-complete {
-  display: flex;
-  flex-direction: column;
-  margin-top: 14px;
-}
-.reader-end-quiet {
-  --button-color: var(--reader-ink-2);
-  --button-hover: var(--reader-border);
-}
-.reader-end-hint {
-  margin-top: 10px;
-  font-size: var(--type-micro);
-  color: var(--reader-ink-4);
-}
-@media (hover: none) {
-  .reader-end-hint {
-    display: none;
-  }
-}
-@media (max-width: 47.9375em) {
-  .reader-end-cover {
-    width: 84px;
-  }
-  .reader-end-finished {
-    gap: 16px;
-  }
-}
-
-.reader-shortcuts {
-  position: fixed;
-  inset: 0;
-  z-index: var(--reader-overlay-z-index);
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: var(--reader-scrim);
-  animation: mv-fade var(--dur-medium) var(--ease-move);
-  transition: opacity var(--dur-fast) var(--ease-move);
-}
-.reader-shortcuts[data-leaving] {
-  opacity: 0;
-  pointer-events: none;
-  animation: none;
-}
-/* The surface, border and radius of .reader-card. */
-.reader-shortcuts-panel {
-  width: min(800px, 100%);
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  padding: 20px 24px 24px;
-  border: 1px solid var(--reader-border);
-  border-radius: var(--radius-hero);
-  background: var(--reader-surface-2);
-  color: var(--reader-ink);
-  outline: none;
-  animation: mv-open var(--dur-medium) var(--ease);
-  transition: scale var(--dur-fast) var(--ease-move);
-}
-.reader-shortcuts[data-leaving] .reader-shortcuts-panel {
-  scale: var(--scale-open);
-  animation: none;
-}
-.reader-shortcuts-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--reader-border);
-}
-/* Ruled off like a dialog footer, so the link never reads as the last shortcut. */
-.reader-shortcuts-foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 12px;
-  border-top: 1px solid var(--reader-border);
-}
-.reader-shortcuts-foot .mantine-Anchor-root {
-  color: var(--brand-fg-on-art);
-}
-.reader-shortcuts-head h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--type-section);
-  font-weight: var(--fw-bold);
-  letter-spacing: -0.01em;
-}
-.reader-shortcuts-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  column-gap: 32px;
-}
-.reader-shortcuts-groups section {
-  margin-bottom: 20px;
-}
-.reader-shortcuts-groups h3 {
-  margin: 0 0 8px;
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-  color: var(--reader-ink-3);
-}
-.reader-shortcuts-groups dl {
-  margin: 0;
-}
-.reader-shortcuts-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 5px 0;
-  font-size: var(--type-meta);
-}
-.reader-shortcuts-row dt {
-  color: var(--reader-ink-2);
-}
-.reader-shortcuts-row dd {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  margin: 0;
-}
-.reader-shortcuts-none {
-  font-size: var(--type-micro);
-  color: var(--reader-ink-3);
-}
-.reader-shortcuts-row kbd {
-  min-width: 24px;
-  padding: 1px 7px;
-  border: 1px solid var(--reader-border-strong);
-  border-bottom-width: 2px;
-  border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.06);
-  font-family: inherit;
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  line-height: 1.6;
-  text-align: center;
-  color: var(--reader-ink);
-}
-@media (hover: none) {
-  .reader-shortcuts-button {
-    display: none;
-  }
-}
-
-.reader-page-badge {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  z-index: 2;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  font-size: var(--type-micro);
-  font-variant-numeric: tabular-nums;
-  color: var(--reader-ink-2);
-  background: var(--reader-chip);
-  pointer-events: none;
-  animation: mv-fade var(--dur-medium) var(--ease-move);
-}
-
 /* Reduced motion means no movement, not no change. Opacity and colour keep their authored fades;
    transform, translate, size and position cut. Durations map onto this list by position, so
    visibility sits third to keep the 0s slot the three-part fade-out rules give it. */
@@ -11237,6 +10491,8 @@ button.upscale-device:focus-visible {
    windowing hook can treat the body like the list: one fixed-height child per row. The frame
    scrolls sideways when the picked columns are wider than the page. */
 .library-table {
+  /* Holds the hidden texts of the far columns, which otherwise widen the page itself. */
+  position: relative;
   container: library-table / inline-size;
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -12113,21 +11369,11 @@ tr:hover .mono-value-copy {
 .sources-table tr[data-drop='after'] > td {
   box-shadow: inset 0 -2px 0 var(--brand);
 }
-/* Stacked on a phone: grip, source and its switch, then languages, quality and the row's actions
-   under the source name. */
+/* Stacked on a phone: grip, source, its switch and its menu (styles/series-phone.css). */
 @media (max-width: 47.9375em) {
   .sources-table {
     --stack-start: 1.75rem;
     --stack-end: 2.25rem;
-  }
-  .sources-table tbody td[data-stack='lead'] + td {
-    margin-inline-start: calc(var(--stack-start) + var(--stack-gap));
-  }
-  .sources-table tbody td.sources-row-actions {
-    margin-inline-start: auto;
-  }
-  .sources-table tbody td.sources-row-actions .mantine-Group-root {
-    flex-wrap: wrap;
   }
   .sources-table tr[data-drop] > td {
     box-shadow: none;
@@ -12213,6 +11459,21 @@ tr:hover .mono-value-copy {
 .figure-strip-hint {
   color: var(--ink-3);
   font-size: var(--type-micro);
+}
+/* A cell with a state: icon and label over the number, the state at the far end or under them. */
+.figure-strip-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-bottom: 6px;
+}
+.figure-strip-status > .figure-strip-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
 }
 /* The change against the previous window, as a chip beside the number rather than a line under it. */
 .figure-strip-value {
@@ -12430,6 +11691,9 @@ tr:hover .mono-value-copy {
   transition:
     grid-template-rows var(--dur-slow) var(--ease-move),
     opacity var(--dur-slow) var(--ease-move);
+}
+.figure-strip-reveal[data-still] {
+  transition: none;
 }
 .figure-strip-reveal > * {
   min-height: 0;
@@ -13401,18 +12665,26 @@ button.import-plan-folder-head:hover {
   width: 100%;
   opacity: 0.6;
 }
-/* Phone: the selector takes the field's first row and its segments share it. */
+/* Phone: the field has the row to itself, and the selector stands under it. */
 @media (max-width: 47.9375em) {
-  .catalogue-search-main {
-    flex-wrap: wrap;
+  .catalogue-search {
+    margin-bottom: 8px;
   }
   .catalogue-search-modes {
-    flex: 1 0 100%;
-    margin: 0 0 4px -7px;
+    width: fit-content;
+    margin-bottom: var(--mantine-spacing-sm);
+    border: 1px solid var(--border);
   }
   .catalogue-search-mode-option {
-    flex: 1 1 0;
-    height: 34px;
+    position: relative;
+    height: 30px;
+    padding-inline: 16px;
+  }
+  /* Taller for a finger than it is drawn. */
+  .catalogue-search-mode-option::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
   }
 }
 .describe-tropes-label {
@@ -13429,6 +12701,10 @@ button.import-plan-folder-head:hover {
 }
 .catalogue-results-line:empty {
   display: none;
+}
+/* A note about the search is a sentence, longer than a phone is wide. */
+.catalogue-results-line .tag-chip {
+  white-space: normal;
 }
 .catalogue-results-count,
 .catalogue-ranked-lower {
@@ -13486,6 +12762,10 @@ button.import-plan-folder-head:hover {
     position: absolute;
     inset: -7px 0;
   }
+}
+/* The chips wrap in one run with the buttons after them. */
+.library-filter-strip {
+  display: contents;
 }
 .library-saved-filters {
   min-height: 1.75rem;
@@ -13568,14 +12848,26 @@ button.import-plan-folder-head:hover {
   .library-toolbar .list-toolbar-below {
     display: none;
   }
-  /* One line that scrolls sideways, and gone entirely when it would hold only the tag gear: the
-     Filters drawer carries "Manage tags" too. */
+  /* One line: the chips scroll sideways, and Clear stands beside them. */
   .library-saved-filters {
     flex-wrap: nowrap;
+  }
+  .library-saved-filters > * {
+    flex-shrink: 0;
+  }
+  .library-saved-filters > .library-filter-strip {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+    min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .library-saved-filters > * {
+  .library-saved-filters > .library-filter-strip:empty {
+    display: none;
+  }
+  .library-filter-strip > * {
     flex-shrink: 0;
   }
 }
@@ -13583,6 +12875,7 @@ button.import-plan-folder-head:hover {
 /* --- series page (ported from redesignv2) --- */
 
 .series-detail-surface .series-detail-synopsis,
+.series-detail-surface .series-next-panel,
 .series-detail-surface .series-detail-source-panel,
 .series-detail-surface .series-detail-metadata-panel,
 .series-detail-surface .series-detail-reading-panel,
@@ -13647,6 +12940,10 @@ button.import-plan-folder-head:hover {
   margin-block: -12px;
   background: var(--app-bg);
 }
+/* The bar's room is only kept while the bar is there, so rows never show through above the toolbar. */
+.surface-frame[data-page-bar]:not([data-bar-shown]) .series-detail-chapter-head[data-sticky] {
+  top: var(--app-shell-header-offset, 0px);
+}
 .series-detail-chapter-table {
   overflow: clip;
 }
@@ -13681,6 +12978,17 @@ button.import-plan-folder-head:hover {
 }
 .relink-row.is-off {
   opacity: 0.55;
+}
+/* Name and basis in one line, what the file brings under them: side by side the name had 50 px. */
+@media (max-width: 36em) {
+  .relink-row:not(.import-review-row) {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .relink-row:not(.import-review-row) > :nth-child(3) {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
 }
 .relink-map {
   display: grid;
@@ -13861,6 +13169,9 @@ button.import-plan-folder-head:hover {
   outline-offset: 2px;
   border-radius: var(--radius-2xs);
 }
+.series-detail-source-panel {
+  scroll-margin-top: calc(var(--page-top-edge) + 16px);
+}
 .series-detail-files .file-table,
 .series-detail-source-panel .source-table,
 .series-detail-overview .scrobble-table {
@@ -13885,7 +13196,7 @@ button.import-plan-folder-head:hover {
   margin-inline-start: auto;
   padding-bottom: 12px;
 }
-.notifications-surface .tab-panel-stage {
+.notifications-surface .tab-stage {
   scroll-margin-top: calc(var(--page-top-edge) + 6px);
 }
 .notifications-feed {
@@ -14132,9 +13443,13 @@ button.import-plan-folder-head:hover {
 .modal-footer-status:has(> .confirm-alternative) {
   flex-basis: auto;
 }
-/* Its words line up with the text above, the hover ground reaching into the padding. */
 .confirm-alternative {
-  margin-inline: calc(var(--button-padding-x) * -1);
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+.confirm-alternative > .mantine-Button-root {
+  flex: none;
 }
 .confirm-footer-both {
   display: flex;
@@ -14948,8 +14263,9 @@ button.import-plan-folder-head:hover {
 /* Recent syncs: one row per series. The result most trackers share is one line with a row of
    tracker icons; trackers that differ or failed sit indented under it, so a second line always
    means a different outcome, never a wrap. A failure keeps the tracker's own reason in full. */
-.scrobble-recent-table thead th:nth-child(1) {
-  width: 24%;
+/* The result takes what its two columns need and the date its own width; the rest is the titles'. */
+.scrobble-recent-table thead th:nth-child(2) {
+  width: max(30rem, 45cqi);
 }
 /* The date takes its own width on one line; at a fixed 150px it broke before the time. */
 .scrobble-recent-table thead th:nth-child(3) {
@@ -14970,11 +14286,15 @@ button.import-plan-folder-head:hover {
 .scrobble-recent-panel {
   container: scrobble-recent / inline-size;
 }
-/* The result needs no more than about 50rem. Past that the room goes to the titles, so When stays
-   close to the trackers it dates. */
-@container scrobble-recent (width >= 80rem) {
-  .scrobble-recent-table thead th:nth-child(1) {
-    width: 42%;
+/* A cover is as tall as two lines, so a long title has both even beside the side column. */
+.work-columns[data-beside] > .work-columns-main .scrobble-recent-table.panel-table td > .series-line .series-title {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* Too narrow for the result's two columns, which go under each other. */
+@container scrobble-recent (width < 48rem) {
+  .scrobble-recent-table thead th:nth-child(2) {
+    width: 55%;
   }
 }
 @container scrobble-recent (width < 40rem) {
@@ -15011,7 +14331,7 @@ button.import-plan-folder-head:hover {
 }
 /* Stacks on the cell's own width rather than the viewport's, since the sidebar and the series
    column decide how much the result gets. */
-@container (max-width: 30rem) {
+@container (max-width: 27rem) {
   .scrobble-result {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 2px;
@@ -15075,6 +14395,14 @@ button.import-plan-folder-head:hover {
   border-radius: 50%;
   background: var(--surface-2);
 }
+/* It didn't go there. */
+.scrobble-mark[data-pale] {
+  background: none;
+}
+.scrobble-mark[data-pale] > .scrobble-tracker-icon {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
 .scrobble-result-detail-collapse {
   grid-column: 1 / -1;
 }
@@ -15089,11 +14417,6 @@ button.import-plan-folder-head:hover {
 .scrobble-tracker-icon {
   display: inline-flex;
   flex: none;
-}
-
-/* A text-only button under a card's text, pulled left by its own padding so the word lines up. */
-.scrobble-disconnect {
-  margin-inline-start: calc(var(--button-padding-x, 10px) * -1);
 }
 
 /* Activity log: one line per event, time then tracker then what happened. A warning or error is
@@ -15300,7 +14623,7 @@ button.import-plan-folder-head:hover {
   inset-inline-end: 20px;
   box-shadow: var(--shadow-object);
 }
-@media (max-width: 48em) {
+@media (max-width: 47.9375em) {
   .log-line-row {
     grid-template-columns: 6.5em 3em minmax(0, 1fr);
   }
@@ -15548,10 +14871,15 @@ button.import-plan-folder-head:hover {
   flex: 1 1 auto;
   min-height: 0;
 }
+.source-manager-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
 .source-manager-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
-  flex: 1 1 auto;
   min-height: 0;
 }
 .source-manager[data-narrow] .source-manager-body {
@@ -15890,10 +15218,6 @@ button.import-plan-folder-head:hover {
   .series-hero-actions > .mantine-ButtonGroup-group > .mantine-Button-root:first-child {
     flex: 1 1 auto;
   }
-}
-.status-mark {
-  display: inline-flex;
-  vertical-align: -0.2em;
 }
 .tag-chip.spoiler-tag:not([data-revealed]) {
   border-style: dashed;

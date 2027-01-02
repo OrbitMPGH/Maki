@@ -24,7 +24,7 @@ namespace Maki.Api.Services;
 /// settings are shared with the scan/metadata push, and series in Maki's own
 /// library match instantly via their stored MangaBaka/AniList/MAL cross-ids.
 /// </summary>
-public class ScrobbleService(
+public partial class ScrobbleService(
     IServiceScopeFactory scopeFactory,
     SettingsService settings,
     IUserSettingsStore userSettings,
@@ -599,6 +599,7 @@ public class ScrobbleService(
         var boundarySource = await volumeBoundaries.LoadAsync(userId, allRootFolders, matchedIds, ct);
         var coverage = liveCoverage?.Begin();
         var heldStatuses = await HeldStatusesAsync(userId, ct);
+        var (oldNumbers, adopted) = await OldNumbersAsync(userId, ct);
 
         int updates = 0, errors = 0, skipped = 0, noProgress = 0;
         var batcher = new WriteBatcher(userId, MaxBatchWait, logger, ct);
@@ -662,6 +663,18 @@ public class ScrobbleService(
             var localSeries = MatchLocal(libraryIndex, series);
             var progress = KavitaProgress.Compute(volumesRaw,
                 localSeries is null ? null : volumeBoundaries.For(boundarySource, localSeries.Id));
+            if (localSeries is not null && oldNumbers.Contains(localSeries.Id))
+            {
+                unread.Add(localSeries.Id);
+                if (!adopted.Contains(series.Id))
+                {
+                    continue;
+                }
+
+                // Only what Maki has recorded itself goes on to the trackers.
+                progress = KavitaProgress.Compute([]);
+            }
+
             var maxChapter = (decimal)progress.MaxChapter;
 
             if (localSeries is not null)
@@ -696,6 +709,12 @@ public class ScrobbleService(
             try
             {
                 using var scope = scopeFactory.CreateScope();
+                if (localSeries is not null)
+                {
+                    maxChapter = (decimal)await KavitaNumberHold.HighestReadAsync(
+                        scope.ServiceProvider.GetRequiredService<MakiDbContext>(), userId, localSeries.Id, progress.MaxChapter, ct);
+                }
+
                 var readingProgress = scope.ServiceProvider.GetRequiredService<ReadingProgressService>();
                 merged = await readingProgress.TrackKavitaAsync(
                     userId, series.Id, title, localSeries?.Id, (double)maxChapter, progress.MaxVolume, ct);
@@ -717,20 +736,11 @@ public class ScrobbleService(
             ScrobbleStatus? fallbackStatus = null;
             if (chapter <= 0 && volume <= 0)
             {
-                // A finished one-shot has no chapter mark by nature; the planner decides what it means.
-                if (!finished)
+                if (!finished && progress.ReadPages > 0)
                 {
-                    if (progress.ReadPages > 0)
-                    {
-                        noProgress++;
-                        logger.LogInformation("'{Title}': {Pages} pages read but no fully-read chapter/volume",
-                            title, progress.ReadPages);
-                    }
-
-                    if (!planToRead)
-                    {
-                        continue;
-                    }
+                    noProgress++;
+                    logger.LogInformation("'{Title}': {Pages} pages read but no fully-read chapter/volume",
+                        title, progress.ReadPages);
                 }
 
                 // nothing scrobbable yet — list the series as planning/reading
@@ -740,14 +750,9 @@ public class ScrobbleService(
                 }
             }
 
-            if (!pushEnabled)
-            {
-                continue;
-            }
-
-            // ScrobbleOnly/Full incognito: reading stats above (TrackKavitaAsync) already ran,
-            // this only withholds the tracker push.
-            if (localSeries is { Incognito: not IncognitoMode.Off })
+            // Reading stats above (TrackKavitaAsync) already ran, this only withholds the tracker push.
+            if (!pushEnabled || !SendsFromKavita(
+                    chapter, volume, finished, planToRead, localSeries is { Incognito: not IncognitoMode.Off }))
             {
                 continue;
             }
@@ -766,9 +771,8 @@ public class ScrobbleService(
                 }
 
                 var state = states.Kavita.GetValueOrDefault((series.Id, tracker.Name));
-                if (state is not null && string.IsNullOrEmpty(state.Error) &&
-                    state.Chapter >= (finished ? Math.Max(chapter, 1) : chapter) && state.Volume >= volume &&
-                    HeldSettled(state.Status, held))
+                if (state is not null &&
+                    Settled(state.Chapter, state.Volume, state.Status, state.Error, chapter, volume, finished, held))
                 {
                     skipped++;
                     continue;
@@ -914,6 +918,39 @@ public class ScrobbleService(
         Dictionary<int, bool>? oneShots = null, HashSet<string>? blocked = null)
     {
         blocked ??= new HashSet<string>(StringComparer.Ordinal);
+        var work = await NativeWorkAsync(userId, ownsKavita, oneShots, ct);
+
+        int updates = 0, errors = 0, skipped = 0;
+        var batcher = new WriteBatcher(userId, MaxBatchWait, logger, ct);
+        var pass = new NativePass(
+            trackers, blocked, batcher, new ReadingToggles(this, userId, trackers),
+            await LoadStatesAsync(userId, kavita: false, ct));
+
+        foreach (var item in work)
+        {
+            ct.ThrowIfCancellationRequested();
+            await batcher.FlushStaleAsync();
+            await PushNativeRowAsync(userId, item, pass, ct, Counters);
+        }
+
+        await batcher.FlushAsync();
+        return new PassCounts(updates, skipped, errors);
+
+        void Counters(bool wasUpdate, bool wasSkipped, bool wasError)
+        {
+            if (wasUpdate) updates++;
+            if (wasSkipped) skipped++;
+            if (wasError) errors++;
+        }
+    }
+
+    /// <summary>
+    /// What the reader pass has to say to the trackers for this user, before any of them is asked. The
+    /// Scrobble page counts from the same list (<see cref="StandingAsync"/>).
+    /// </summary>
+    private async Task<List<NativeWork>> NativeWorkAsync(
+        int userId, bool ownsKavita, Dictionary<int, bool>? oneShots, CancellationToken ct)
+    {
         List<NativeProgress> rows;
         List<NativeProgress> zeroProgress;
         HashSet<int> archived;
@@ -966,60 +1003,36 @@ public class ScrobbleService(
         oneShots ??= await FinishedOneShotsAsync(userId, await AllRootFoldersAsync(userId, ct), ct);
         var held = await HeldStatusesAsync(userId, ct);
 
-        int updates = 0, errors = 0, skipped = 0;
-        var batcher = new WriteBatcher(userId, MaxBatchWait, logger, ct);
-        var pass = new NativePass(
-            trackers, blocked, batcher, new ReadingToggles(this, userId, trackers),
-            await LoadStatesAsync(userId, kavita: false, ct));
-
+        var work = new List<NativeWork>(rows.Count);
         foreach (var row in rows)
         {
-            ct.ThrowIfCancellationRequested();
-            await batcher.FlushStaleAsync();
-            var chapter = (int)Math.Floor(row.MaxChapter);
-            var volume = (int)Math.Floor(row.MaxVolume);
             var finished = oneShots.TryGetValue(row.SeriesId, out var completedLocally);
-            await PushNativeRowAsync(userId, row, chapter, volume, null, pass, ct, Counters,
-                finished, completedLocally, held.GetValueOrDefault(row.SeriesId));
+            work.Add(new NativeWork(
+                row, (int)Math.Floor(row.MaxChapter), (int)Math.Floor(row.MaxVolume), null, finished, completedLocally,
+                held.GetValueOrDefault(row.SeriesId)));
         }
 
         // A one-shot never raises MaxChapter, so a finished one sits here with the unstarted series.
         var planToRead = await userSettings.GetAsync(userId, SettingKeys.ScrobblePlanToRead, ct) == "true";
         foreach (var row in zeroProgress)
         {
-            ct.ThrowIfCancellationRequested();
-            await batcher.FlushStaleAsync();
+            var finished = oneShots.TryGetValue(row.SeriesId, out var completedLocally);
             var planToReadRow = planToRead && !archived.Contains(row.SeriesId);
-            if (oneShots.TryGetValue(row.SeriesId, out var completedLocally))
+            if (finished || planToReadRow)
             {
-                await PushNativeRowAsync(
-                    userId, row, 0, 0, planToReadRow ? ScrobbleStatus.PlanToRead : null, pass, ct, Counters,
-                    finished: true, completedLocally);
-            }
-            else if (planToReadRow)
-            {
-                await PushNativeRowAsync(
-                    userId, row, 0, 0, ScrobbleStatus.PlanToRead, pass, ct, Counters);
+                work.Add(new NativeWork(
+                    row, 0, 0, planToReadRow ? ScrobbleStatus.PlanToRead : null, finished, completedLocally, null));
             }
         }
 
-        await batcher.FlushAsync();
-        return new PassCounts(updates, skipped, errors);
-
-        void Counters(bool wasUpdate, bool wasSkipped, bool wasError)
-        {
-            if (wasUpdate) updates++;
-            if (wasSkipped) skipped++;
-            if (wasError) errors++;
-        }
+        return work;
     }
 
     /// <summary>Pushes one native-pass row to every eligible tracker; reports outcomes via <paramref name="report"/>.</summary>
     private async Task PushNativeRowAsync(
-        int userId, NativeProgress row, int chapter, int volume, ScrobbleStatus? fallbackStatus,
-        NativePass pass, CancellationToken ct, Action<bool, bool, bool> report, bool finished = false,
-        bool completedLocally = false, ScrobbleStatus? held = null)
+        int userId, NativeWork work, NativePass pass, CancellationToken ct, Action<bool, bool, bool> report)
     {
+        var (row, chapter, volume, fallbackStatus, finished, completedLocally, held) = work;
         var (trackers, blocked, batcher, toggles, states) = pass;
         await toggles.RefreshAsync(ct);
         foreach (var tracker in trackers)
@@ -1029,35 +1042,20 @@ public class ScrobbleService(
                 continue;
             }
 
-            var remoteId = tracker.Name switch
-            {
-                "mal" => row.MalId?.ToString(),
-                "anilist" => row.AniListId?.ToString(),
-                "mangabaka" => row.MangaBakaId?.ToString(),
-                "kitsu" => row.KitsuId?.ToString(),
-                "mangaupdates" => row.MangaUpdatesId,
-                _ => null,
-            };
+            var remoteId = row.RemoteId(tracker.Name);
             if (string.IsNullOrEmpty(remoteId))
             {
                 continue;
             }
 
-            var state = states.Native.GetValueOrDefault((row.SeriesId, tracker.Name));
-            if (state?.RemoteId is { } pushedTo && pushedTo != remoteId)
-            {
-                // Matched to another entry since: what the old one has says nothing about the new one.
-                state = null;
-            }
-
+            var state = NativeStateFor(states, row.SeriesId, tracker.Name, remoteId);
             if (state?.Error == RemoteGonePrefix + remoteId)
             {
                 continue;
             }
 
-            if (state is not null && string.IsNullOrEmpty(state.Error) &&
-                state.Chapter >= (finished ? Math.Max(chapter, 1) : chapter) && state.Volume >= volume &&
-                HeldSettled(state.Status, held))
+            if (state is not null &&
+                Settled(state.Chapter, state.Volume, state.Status, state.Error, chapter, volume, finished, held))
             {
                 report(false, true, false);
                 continue;
@@ -1122,6 +1120,22 @@ public class ScrobbleService(
     }
 
     /// <summary>
+    /// The series <see cref="KavitaNumberHold"/> holds, and which Kavita series already have a reading state for them.
+    /// </summary>
+    private async Task<(HashSet<int> Held, HashSet<int> Adopted)> OldNumbersAsync(int userId, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var held = await KavitaNumberHold.HeldAsync(db, ct);
+        return (held, held.Count == 0
+            ? []
+            : (await db.ReadingStates
+                .Where(r => r.UserId == userId && r.KavitaSeriesId != null && r.SeriesId != null && held.Contains(r.SeriesId.Value))
+                .Select(r => r.KavitaSeriesId!.Value)
+                .ToListAsync(ct)).ToHashSet());
+    }
+
+    /// <summary>
     /// The series this reader holds at On hold, Dropped or Completed in Maki, as the tracker status each
     /// one is pushed as. Everything else is pushed from reading progress alone.
     /// </summary>
@@ -1152,9 +1166,51 @@ public class ScrobbleService(
     private static bool HeldSettled(string? recorded, ScrobbleStatus? held) =>
         held is not { } status || recorded == StatusName(status) || recorded == StatusName(ScrobbleStatus.Completed);
 
+    /// <summary>
+    /// Whether the Kavita pass has anything to tell the trackers about a series it read. A finished one-shot
+    /// has no chapter mark by nature; the planner decides what it means.
+    /// </summary>
+    private static bool SendsFromKavita(int chapter, int volume, bool finished, bool planToRead, bool incognito) =>
+        !incognito && (chapter > 0 || volume > 0 || finished || planToRead);
+
+    /// <summary>
+    /// Whether what a tracker was last sent already covers the present progress, so a sync leaves the
+    /// series alone and the Scrobble page counts it as in step.
+    /// </summary>
+    private static bool Settled(
+        int sentChapter, int sentVolume, string? sentStatus, string? error,
+        int chapter, int volume, bool finished, ScrobbleStatus? held) =>
+        string.IsNullOrEmpty(error) && sentChapter >= (finished ? Math.Max(chapter, 1) : chapter) &&
+        sentVolume >= volume && HeldSettled(sentStatus, held);
+
+    /// <summary>
+    /// The recorded state for the entry the series is matched to now. One for another entry says nothing
+    /// about this one.
+    /// </summary>
+    private static SeriesScrobbleState? NativeStateFor(PassStates states, int seriesId, string service, string remoteId)
+    {
+        var state = states.Native.GetValueOrDefault((seriesId, service));
+        return state?.RemoteId is { } pushedTo && pushedTo != remoteId ? null : state;
+    }
+
     private sealed record NativeProgress(
         int SeriesId, string Title, double MaxChapter, double MaxVolume,
-        int? MalId, int? AniListId, int? MangaBakaId, int? KitsuId, string? MangaUpdatesId);
+        int? MalId, int? AniListId, int? MangaBakaId, int? KitsuId, string? MangaUpdatesId)
+    {
+        public string? RemoteId(string service) => service switch
+        {
+            "mal" => MalId?.ToString(),
+            "anilist" => AniListId?.ToString(),
+            "mangabaka" => MangaBakaId?.ToString(),
+            "kitsu" => KitsuId?.ToString(),
+            "mangaupdates" => MangaUpdatesId,
+            _ => null,
+        };
+    }
+
+    private sealed record NativeWork(
+        NativeProgress Row, int Chapter, int Volume, ScrobbleStatus? Fallback, bool Finished, bool CompletedLocally,
+        ScrobbleStatus? Held);
 
     private sealed record NativePass(
         List<IScrobbleTracker> Trackers, HashSet<string> Blocked, WriteBatcher Batcher, ReadingToggles Toggles,

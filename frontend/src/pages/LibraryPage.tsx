@@ -47,6 +47,7 @@ import {
 import { slideTo } from '../lib/slideTo'
 import { activeSeries } from '../lib/series'
 import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
+import { usePhoneWidth } from '../lib/phoneWidth'
 import { afterPaint } from '../lib/afterPaint'
 import { shownRating } from '../lib/rating'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
@@ -137,7 +138,7 @@ import {
 import { useLibraryBundle } from '../api/bundles'
 import { useRatingFormat } from '../api/ratings'
 import { offersPermanentDelete } from '../api/recycleBin'
-import { filesLeftBehind } from '../lib/filesLeftBehind'
+import { archivedFilesLeft, filesLeftBehind, filesNotRemoved } from '../lib/filesLeftBehind'
 import { affectedKeys } from '../api/recommendationFeedback'
 import { useUpgradeProfiles } from '../api/upgrades'
 import { useReadTracking } from '../api/reader'
@@ -148,7 +149,7 @@ import { useLingui } from '@lingui/react'
 import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
+import type { ArchiveSeriesResponse, LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
 import { PosterSkeletons } from '../components/PosterSkeletons'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
@@ -174,6 +175,7 @@ import { ListToolbar } from '../components/ui/ListToolbar'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { LuckyButton } from '../components/LuckyButton'
 import { isUnfinished } from '../lib/lucky'
+import { switchView } from '../lib/viewSwitch'
 import { WINDOW_MIN_ITEMS } from '../components/ui/useWindowedRows'
 import { ArchivedSeriesCard, type ArchivedCardAction } from '../components/series/ArchivedSeriesCard'
 import { ArchivedList } from '../components/library/ArchivedList'
@@ -211,6 +213,10 @@ const LazyLibraryTableBody = retryableLazy(() =>
 const LazyLibraryTableRow = retryableLazy(() =>
   loadLibraryTable().then((m) => ({ default: m.LibraryTableRow })),
 )
+const TABLE_PARTS = [LazyLibraryTableFrame, LazyLibraryTableHeader, LazyLibraryTableBody, LazyLibraryTableRow]
+const warmTable = () => {
+  for (const part of TABLE_PARTS) part.preload()
+}
 const EMPTY_FACET_OPTIONS: FilterOption[] = []
 import {
   GROUP_BY_LABELS,
@@ -572,6 +578,7 @@ function LibraryBody({
   const renderLabel = useLabel()
   const { i18n, _ } = useLingui()
   const { t } = useLinguiMacro()
+  const phone = usePhoneWidth()
   const notificationOptions = useSeriesNotificationOptions()
   const [searchParams, setSearchParams] = useSearchParams()
   const { pathname, key: entryKey } = useLocation()
@@ -586,7 +593,14 @@ function LibraryBody({
   const shownView: ViewMode = archivedScope && viewMode === 'table' ? 'list' : viewMode
   const contentRef = useRef<HTMLDivElement>(null)
   const slide = (change: () => void) => slideTo(contentRef.current, change)
+  /** Pressed, but not drawn yet. */
+  const [comingView, setComingView] = useState<ViewMode | null>(null)
+  const chosenView = useRef<ViewMode | null>(null)
   const viewAnchorRef = useRef<{ seriesId: number; offset: number } | null>(null)
+  /** The series the last switch of the view had to keep in place. */
+  const [keptSeries, setKeptSeries] = useState<number | null>(null)
+  /** Told once the anchor stands where it will stay, so the new view can show. */
+  const viewPlacedRef = useRef(() => {})
   const captureViewAnchor = () => {
     if (pageScrollTop() <= 8) {
       viewAnchorRef.current = null
@@ -611,9 +625,32 @@ function LibraryBody({
   }
   const chooseView = (mode: ViewMode) => {
     const nextShown: ViewMode = archivedScope && mode === 'table' ? 'list' : mode
-    if (nextShown !== shownView) captureViewAnchor()
-    setViewMode(mode)
     writeStored(LS_VIEW, mode)
+    const show = () => {
+      if (chosenView.current !== mode) return
+      captureViewAnchor()
+      switchView(
+        contentRef.current,
+        () => {
+          setViewMode(mode)
+          setComingView(null)
+          setKeptSeries(viewAnchorRef.current?.seriesId ?? null)
+        },
+        () => (viewAnchorRef.current ? new Promise<void>((resolve) => (viewPlacedRef.current = resolve)) : null),
+      )
+    }
+    chosenView.current = mode
+    if (nextShown === shownView) {
+      setViewMode(mode)
+      setComingView(null)
+    } else {
+      // The button answers in this frame; drawing the other view takes a slow device about a second.
+      setComingView(mode)
+      const nextFrame = () => requestAnimationFrame(() => window.setTimeout(show))
+      // The old view stays until the table's code is there; if that fails, the table's own error says so.
+      if (nextShown === 'table') void Promise.all(TABLE_PARTS.map((part) => part.load())).then(nextFrame, nextFrame)
+      else nextFrame()
+    }
   }
   const [tableColumns, setTableColumns] = useState<LibraryColumn[]>(readLibraryColumns)
   const [columnsOpen, setColumnsOpen] = useState(false)
@@ -664,6 +701,7 @@ function LibraryBody({
   const { format: formatRating } = useRatingFormat(!libraryBundlePending)
   const canArchive = can('ArchiveSeries')
   const canDelete = can('DeleteSeries')
+  const canManageTags = can('ManageTags')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const luckyPool = useMemo(
@@ -1833,9 +1871,13 @@ function LibraryBody({
     removeArchivedFiles.mutate(
       { id: s.id, permanent },
       {
-        onSuccess: () => {
+        onSuccess: ({ failed }) => {
           setRemoveFilesAsk(null)
-          notifications.show({ color: 'var(--ok)', message: now`Files removed` })
+          notifications.show(
+            failed > 0
+              ? { color: 'var(--warn)', message: filesNotRemoved(failed) }
+              : { color: 'var(--ok)', message: now`Files removed` },
+          )
         },
         onError: (err) => {
           if (offersPermanentDelete(err)) setRemoveFilesAsk({ series: s, binRefused: true })
@@ -1845,13 +1887,20 @@ function LibraryBody({
 
   const removeFilesSelected = () => {
     setRemoveFilesAsk(null)
-    void runBulk('Remove files', (id) =>
-      (seriesById(id)?.chapterFileCount ?? 0) > 0
-        ? apiPost(`/series/${id}/archive/removefiles`, { permanent: false })
-        : Promise.resolve(),
-    ).then((left) => {
+    let failedFiles = 0
+    let failedSeries = 0
+    void runBulk('Remove files', async (id) => {
+      if ((seriesById(id)?.chapterFileCount ?? 0) === 0) return
+      const { failed } = await apiPost<ArchiveSeriesResponse>(`/series/${id}/archive/removefiles`, { permanent: false })
+      if (failed === 0) return
+      failedFiles += failed
+      failedSeries++
+      throw new Error(filesNotRemoved(failed))
+    }).then((left) => {
       invalidateArchiveSide()
       if (left.size > 0) setSelected(left)
+      // The bulk toast only names the first series' count.
+      if (failedSeries > 1) notifications.show({ color: 'var(--warn)', message: filesNotRemoved(failedFiles) })
     })
   }
 
@@ -1902,13 +1951,17 @@ function LibraryBody({
           const ok = archived.length
           const total = ids.length
           const firstError = refused[0]?.error ?? refused[0]?.code ?? ''
+          const failedFiles = results.reduce((n, r) => n + r.failed, 0)
+          if (failedFiles > 0) {
+            notifications.show({ color: 'var(--warn)', autoClose: 8000, message: archivedFilesLeft(failedFiles) })
+          }
           if (refused.length > 0) {
             notifications.show({
               color: 'var(--warn)',
               autoClose: 8000,
               message: now`${name}: ${ok}/${total} succeeded, first error: ${firstError}`,
             })
-          } else if (ok > 0) {
+          } else if (ok > 0 && failedFiles === 0) {
             if (removeFiles) {
               notifications.show({
                 color: 'var(--ok)',
@@ -1935,6 +1988,7 @@ function LibraryBody({
             })
           }
         },
+        onError: () => forget(...ids.map((id) => `series:${id}`)),
       },
     )
   }
@@ -2027,7 +2081,7 @@ function LibraryBody({
       icon: IconEye,
       run: () => setMonitorModalOpen(true),
     },
-    can('ManageTags') && {
+    canManageTags && {
       key: 'Tags',
       label: t`Tags`,
       icon: IconTag,
@@ -2300,11 +2354,14 @@ function LibraryBody({
     let raf = 0
     let renderedAttempts = 0
     const MAX_RENDERED_ATTEMPTS = 45
+    let held = 0
+    const HELD_FRAMES = 3
     const startedAt = performance.now()
     const MAX_WAIT_MS = 5000
 
     const stop = () => {
       cancelled = true
+      viewPlacedRef.current()
       cancelAnimationFrame(raf)
       window.removeEventListener('wheel', stop)
       window.removeEventListener('touchstart', stop)
@@ -2335,7 +2392,19 @@ function LibraryBody({
       const target = container.querySelector<HTMLElement>(`[data-series-id="${anchor.seriesId}"]`)
       if (target) {
         const delta = target.getBoundingClientRect().top - (anchorLine + anchor.offset)
-        if (Math.abs(delta) > 1) scrollPageTo(Math.max(0, pageScrollTop() + delta))
+        const off = Math.abs(delta) > 1
+        if (off) scrollPageTo(Math.max(0, pageScrollTop() + delta))
+        const filling = [...container.querySelectorAll('[data-filling]')]
+        held = off || filling.length > 0 ? 0 : held + 1
+        // Rows still to come below it won't move it.
+        const above = (el: Element) => !el.contains(target) && el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING
+        if (!off && !filling.some(above)) viewPlacedRef.current()
+        // Not on the first hit: the rest of the list may still be on its way, so the page can be too short
+        // to scroll that far, and rows above can still find their real height.
+        if (held < HELD_FRAMES && renderedAttempts++ < MAX_RENDERED_ATTEMPTS) {
+          raf = requestAnimationFrame(tryRestore)
+          return
+        }
         viewAnchorRef.current = null
         stop()
         return
@@ -2575,9 +2644,17 @@ function LibraryBody({
     )
   }
 
+  const keptAt = (items: SeriesDto[]) => (keptSeries === null || windowOn ? -1 : items.findIndex((s) => s.id === keptSeries))
+  const keptGroup = groups?.findIndex((group) => keptAt(group.items) >= 0) ?? -1
   const itemsBody =
     groups == null ? (
-      <WindowedItems items={visible} enabled={windowOn} inView={inView} reflow={shownView === 'grid' ? 'card' : 'row'}>
+      <WindowedItems
+        items={visible}
+        enabled={windowOn}
+        inView={inView}
+        upTo={keptAt(visible)}
+        reflow={shownView === 'grid' ? 'card' : 'row'}
+      >
         {(slice, innerRef, start) => renderItems(slice, innerRef, true, 2 + start)}
       </WindowedItems>
     ) : (
@@ -2598,6 +2675,8 @@ function LibraryBody({
                   items={group.items}
                   enabled={windowOn}
                   inView={inView}
+                  // A group above it is drawn whole, for it would push it down later.
+                  upTo={i < keptGroup ? group.items.length : keptAt(group.items)}
                   reflow={shownView === 'grid' ? 'card' : 'row'}
                 >
                   {(slice, innerRef, start) =>
@@ -2610,6 +2689,13 @@ function LibraryBody({
         })}
       </div>
     )
+
+  // On a phone it scrolls with the chips and leaves the room beside them to Clear.
+  const saveFilterButton = chipsActive && !archivedScope && shelf.kind !== 'saved' && (
+    <Button size="compact-xs" variant="subtle" leftSection={<IconDeviceFloppy size={16} />} onClick={askFilterName}>
+      <Trans>Save filter</Trans>
+    </Button>
+  )
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
@@ -2754,7 +2840,9 @@ function LibraryBody({
             }
             view={
               <>
-                <ViewModeToggle value={shownView} withTable={!archivedScope} onChange={chooseView} />
+                <span className="library-view-switch" onPointerOver={warmTable} onPointerDown={warmTable} onFocus={warmTable}>
+                  <ViewModeToggle value={comingView ?? shownView} withTable={!archivedScope} onChange={chooseView} />
+                </span>
                 {shownView === 'table' && (
                   <Tooltip label={t`Columns`}>
                     <ActionIcon
@@ -2783,6 +2871,8 @@ function LibraryBody({
                 {VIEW_MODES.filter((mode) => mode !== 'table' || !archivedScope).map((mode) => (
                   <Menu.Item
                     key={mode}
+                    onPointerDown={mode === 'table' ? warmTable : undefined}
+                    onFocus={mode === 'table' ? warmTable : undefined}
                     onClick={() => chooseView(mode)}
                     rightSection={shownView === mode ? <IconCheck size={16} /> : undefined}
                   >
@@ -2830,10 +2920,14 @@ function LibraryBody({
             }
             more={
               <>
-                <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => setTagManagerOpen(true)}>
-                  <Trans>Manage tags</Trans>
-                </Menu.Item>
-                <Menu.Divider />
+                {canManageTags && (
+                  <>
+                    <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => setTagManagerOpen(true)}>
+                      <Trans>Manage tags</Trans>
+                    </Menu.Item>
+                    <Menu.Divider />
+                  </>
+                )}
                 <DensityMenuItems
                   value={density}
                   onChange={(d) => {
@@ -2876,20 +2970,23 @@ function LibraryBody({
           gap="xs"
           wrap="wrap"
         >
-          {offlineSeries.size > 0 && (
-            <TagChip active={onDevice} aria-pressed={onDevice} onClick={() => slide(() => setOnDeviceOnly(!onDeviceOnly))}>
-              <Group gap={4} wrap="nowrap" component="span">
-                <IconDeviceMobileCheck size={13} />
-                <Trans>Saved on this device</Trans>
-              </Group>
-            </TagChip>
-          )}
-          {activeChips.map(({ key, label: filterLabel, onRemove }) => (
-            <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={() => slide(onRemove)}>
-              {filterLabel}
-              <IconX size={12} aria-hidden />
-            </TagChip>
-          ))}
+          <div className="library-filter-strip">
+            {offlineSeries.size > 0 && (
+              <TagChip active={onDevice} aria-pressed={onDevice} onClick={() => slide(() => setOnDeviceOnly(!onDeviceOnly))}>
+                <Group gap={4} wrap="nowrap" component="span">
+                  <IconDeviceMobileCheck size={13} />
+                  <Trans>Saved on this device</Trans>
+                </Group>
+              </TagChip>
+            )}
+            {activeChips.map(({ key, label: filterLabel, onRemove }) => (
+              <TagChip key={key} active aria-pressed={undefined} aria-label={t`Remove filter: ${filterLabel}`} onClick={() => slide(onRemove)}>
+                {filterLabel}
+                <IconX size={12} aria-hidden />
+              </TagChip>
+            ))}
+            {phone && saveFilterButton}
+          </div>
           {filtersActive && (
             <Button
               size="compact-xs"
@@ -2901,16 +2998,7 @@ function LibraryBody({
               <Trans>Clear</Trans>
             </Button>
           )}
-          {chipsActive && !archivedScope && shelf.kind !== 'saved' && (
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              leftSection={<IconDeviceFloppy size={16} />}
-              onClick={askFilterName}
-            >
-              <Trans>Save filter</Trans>
-            </Button>
-          )}
+          {!phone && saveFilterButton}
         </Group>
       )}
 
@@ -2929,10 +3017,14 @@ function LibraryBody({
               shownCount={shownCount}
               activeCount={activeFilterCount}
               onReset={() => slide(resetFilters)}
-              onManageTags={() => {
-                setFiltersOpen(false)
-                setTagManagerOpen(true)
-              }}
+              onManageTags={
+                canManageTags
+                  ? () => {
+                      setFiltersOpen(false)
+                      setTagManagerOpen(true)
+                    }
+                  : undefined
+              }
             />
           </Suspense>
         </LazyBoundary>

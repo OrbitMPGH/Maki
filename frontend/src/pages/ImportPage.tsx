@@ -11,7 +11,7 @@ import {
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { FilterMenuButton } from '../components/ListControls'
-import { useTabFade } from '../lib/useTabSwitch'
+import { useTabPress } from '../lib/tabStage'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -53,6 +53,7 @@ import { Thumb } from '../components/ui/Thumb'
 import { LightBadge } from '../components/series/lightMantine'
 import { okButtonVars } from '../components/ui/status'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { TabStage } from '../components/ui/TabStage'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { Tooltip } from '../components/ui/Tooltip'
 import { ProgressBar } from '../components/ui/ProgressBar'
@@ -182,7 +183,7 @@ export default function ImportPage() {
   const mihonMode = mihonAvailable && searchParams.get('mode') === MIHON_MODE
   const manualMode = searchParams.get('mode') === MANUAL_MODE
   const tab = mihonMode ? MIHON_MODE : manualMode ? MANUAL_MODE : 'folders'
-  const tabFade = useTabFade(tab)
+  const [marked, press] = useTabPress(tab)
 
   return (
     <SurfaceFrame className="import-surface" pageStyle="operational">
@@ -191,7 +192,7 @@ export default function ImportPage() {
         title={t`Import`}
       />
       <Tabs
-        value={tab}
+        value={marked}
         variant="unstyled"
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         onChange={(v) => {
@@ -199,7 +200,7 @@ export default function ImportPage() {
           if (v === MIHON_MODE || v === MANUAL_MODE) next.set('mode', v)
           else next.delete('mode')
           next.delete('path')
-          setSearchParams(next, { replace: true })
+          press(v ?? 'folders', () => setSearchParams(next, { replace: true }))
         }}
       >
         <Tabs.List>
@@ -217,7 +218,7 @@ export default function ImportPage() {
         </Tabs.List>
       </Tabs>
       <NeedsYouGroup area="import" />
-      <div className="tab-panel-stage" {...tabFade}>
+      <TabStage value={tab}>
         {mihonMode ? (
           <MihonImport />
         ) : manualMode ? (
@@ -225,7 +226,7 @@ export default function ImportPage() {
         ) : (
           <FolderImport />
         )}
-      </div>
+      </TabStage>
     </SurfaceFrame>
   )
 }

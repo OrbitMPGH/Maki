@@ -340,6 +340,13 @@ function check(entry: NeedsYouEntry): Words {
       }
     case 'health.check.incompleteConfig':
       return { icon: IconPlugConnected, title: t`${service} is only half set up`, reason: started, short: msg`Service half set up` }
+    case 'health.check.kavitaAccountGone':
+      return {
+        icon: IconPlugConnected,
+        title: t`Kavita's reading counts for nobody`,
+        reason: t`The account chosen for it was deleted or disabled.`,
+        short: msg`No Kavita account`,
+      }
     case 'health.check.notificationFailing':
       return { icon: IconBell, title: t`Notifications to ${service} don't arrive`, reason: started, short: msg`Notifications don't arrive` }
     case 'health.check.suwayomiSourceMissing':
@@ -714,11 +721,14 @@ export const KINDS: Record<NeedsYouKind, (entry: NeedsYouEntry, words: Context) 
       main: plural(entry.count, { 1: 'Match the series', other: 'Match # series' }),
     }
   },
-  'kavita-down': (entry) => ({
-    ...check(entry),
-    reason: t`What is read in Kavita doesn't reach the trackers.`,
-    short: msg`Kavita is down`,
-  }),
+  'kavita-down': (entry) =>
+    text(entry.facts.reason) === 'health.check.kavitaAccountGone'
+      ? check(entry)
+      : {
+          ...check(entry),
+          reason: t`What is read in Kavita doesn't reach the trackers.`,
+          short: msg`Kavita is down`,
+        },
 }
 
 /** The name of a button, or null for a call this page doesn't know: a newer server can have one. */

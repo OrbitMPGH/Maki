@@ -60,7 +60,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
             var match = MangaIdAttribute().Match(html);
             return match.Success ? match.Groups[1].Value : null;
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
             return null;
         }
@@ -68,7 +68,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
     {
-        using var response = await Client.PostAsJsonAsync("auth/search", new { query = title.Trim(), limit = 25 }, ct);
+        using var response = await Client.PostAsJsonAsync("auth/search", new { query = title.Trim(), limit = 50 }, ct);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         if (!document.RootElement.TryGetArray("results", out var rows))
@@ -197,6 +197,13 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
 
         // A row that does not say its language is left out rather than guessed as English.
         if (id is null || !IsNumeric(id) || string.IsNullOrEmpty(raw) || string.IsNullOrEmpty(language))
+        {
+            return null;
+        }
+
+        // A deleted chapter keeps its row with "url": false, and other types have no page images.
+        if (JsonRead.Property(row, "chapter_type") is { } type && type != "media" ||
+            row.TryGetProperty("url", out _) && string.IsNullOrEmpty(row.StringOrNull("url")))
         {
             return null;
         }

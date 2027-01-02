@@ -322,4 +322,23 @@ public class LibraryPathsTests
             Directory.Delete(outside, recursive: true);
         }
     }
+
+    [Fact]
+    public void Makis_own_folders_do_not_make_an_empty_mount_point_the_library()
+    {
+        var root = Directory.CreateTempSubdirectory("maki-listable-").FullName;
+        try
+        {
+            Assert.False(LibraryPaths.RootListable(root));
+            Directory.CreateDirectory(Path.Combine(root, ".maki", "tmp"));
+            Directory.CreateDirectory(Path.Combine(root, ".maki-trash", "bin"));
+            Assert.False(LibraryPaths.RootListable(root));
+            Directory.CreateDirectory(Path.Combine(root, "Berserk"));
+            Assert.True(LibraryPaths.RootListable(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

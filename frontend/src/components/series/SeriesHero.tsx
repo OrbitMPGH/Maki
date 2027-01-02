@@ -1,10 +1,11 @@
-import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState} from 'react'
-import { ActionIcon, Box, Group, Skeleton, Stack, Text, Title, VisuallyHidden } from '@mantine/core'
+import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
+import { ActionIcon, Box, Group, Skeleton, Stack, Text, Title, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconArrowLeft, IconBook, IconChartHistogram, IconCheck, IconChevronDown, IconCircleCheck, IconDownload, IconLayoutGrid } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import type { SeriesDto } from '../../api/types'
 import { seriesProgressVisual } from '../ui/status'
 import { HeroChips } from './HeroChips'
+import { HeroPoster, type HandedCover } from './HeroPoster'
 import { ChapterCountsInfo } from './ChapterCountsInfo'
 import { useReadTracking } from '../../api/reader'
 import { useChapters } from '../../api/hooks'
@@ -29,12 +30,41 @@ import { OfflineBanner } from '../OfflineBanner'
 import { SeriesChapterMap } from './SeriesChapterMap'
 import { useChapterMapOpen } from './heroViews'
 import { reduceMotion } from '../../lib/a11yPrefs'
-import { fadeInImage } from '../../lib/useImageReveal'
+import { usePhoneWidth } from '../../lib/phoneWidth'
 import { Tooltip } from '../ui/Tooltip'
 import { ProgressBar } from '../ui/ProgressBar'
+import { DUR, EASE_MOVE_CSS, pacedMs } from '../../lib/motion'
+import { FinishedFigures, ReadingSpans } from './FinishedPanel'
+import { ReadBar, SwapText } from './ReadMove'
+import type { ReadingShown } from './readingShown'
 
 /** Where the back link points for a series nobody navigated to: a bookmark, or a pasted link. */
 const LIBRARY_FALLBACK = { to: '/library', label: msg`Library` }
+
+/**
+ * Wherever you came from, not a fixed destination: reached from Discover with a panel full of
+ * filters, this walks back to that panel with the filters still on it. The library is only the
+ * fallback for a series opened cold, from a bookmark or a fresh tab.
+ */
+function HeroBack() {
+    const label = useLabel()
+    const back = useBackTarget(LIBRARY_FALLBACK)
+    return (
+        // Arrow inside the link, not beside it: the arrow is the part of this people aim at.
+        <Text
+            component={Link}
+            to={back.to}
+            onClick={back.onClick}
+            className="series-hero-back"
+            mb="md"
+            size="sm"
+            fw={600}
+        >
+            <IconArrowLeft size={16} />
+            {label(back.label)}
+        </Text>
+    )
+}
 
 /** A title's length in half-em units: CJK and full-width characters set about twice as wide as Latin ones. */
 function titleWidth(title: string) {
@@ -48,7 +78,7 @@ function titleWidth(title: string) {
  * tabs that sit under it.
  *
  * Deliberately presentational. `actions` and `tabs` arrive as nodes so every mutation, permission
- * check and modal stays in SeriesDetailPage, which is what keeps this file readable while the page
+ * check and modal stays in pages/series, which is what keeps this file readable while the page
  * it serves is not.
  *
  * The backdrop is the series' own poster filled to the band and lightly blurred, with a corner
@@ -69,7 +99,10 @@ export function SeriesHero({
                                progressFoot = null,
                                bundlePending = false,
                                map,
+                               onShowMissing,
                                strip,
+                               handed,
+                               reading,
                            }: {
     series: SeriesDto
     onRate: (value: number | null) => void
@@ -96,20 +129,23 @@ export function SeriesHero({
         continueAt: { chapterId: number; page: number } | null
         onShowChapter: (chapterId: number | null) => void
     }
+    /** Opens the Chapters tab on the chapters without a file, or on those whose file is gone. */
+    onShowMissing?: (filter: 'missing' | 'fileMissing') => void
     /** The Last pages strip under the title column; its toggle is the segment on the Read button. */
     strip?: { id: string; open: boolean; onClose: () => void; content: ReactNode }
+    /** What the page before this one showed of the series, until the real cover is there. */
+    handed?: HandedCover | null
+    /** The reading progress to draw, for the page that moves it. Without it the panel counts from `series`. */
+    reading?: ReadingShown
 }) {
     const { t } = useLingui()
+    const phone = usePhoneWidth()
     const readTracking = useReadTracking()
     const author = series.authorStory ?? series.authorArt
     const rating = shownRating(series)
     const soFar = isProvisional(series)
     const { data: chapterSummary, isPending: summaryPending } = useSeriesChapterSummary(series.id, !bundlePending)
     const { data: chapters } = useChapters(series.id, !bundlePending && !summaryPending && !chapterSummary)
-    // Wherever you came from, not a fixed destination: reached from Discover with a panel full of
-    // filters, this walks back to that panel with the filters still on it. The library is only the
-    // fallback for a series opened cold, from a bookmark or a fresh tab.
-    const back = useBackTarget(LIBRARY_FALLBACK)
     const label = useLabel()
     useCoverTint(series.coverUrl)
     // The band's own tint, on every ground: the Cover tint ground's --ground-tint is only set when
@@ -226,9 +262,38 @@ export function SeriesHero({
     // Reading counts what is downloaded, as the reader's own progress does, less chapters switched
     // off and not read; On disk below says how many are wanted, and the reader's tooltip how many
     // are in the series.
-    const haveCount = progress.readable
+    const haveCount = reading?.readable ?? progress.readable
     // A chapter read whose file has since gone is still read, but not among the downloaded ones.
-    const readCount = Math.min(readChapters ?? 0, haveCount)
+    const readCount = reading?.read ?? Math.min(readChapters ?? 0, haveCount)
+    const readBefore = reading?.from ?? null
+    const ending = reading?.ending ?? null
+    const stage = reading?.stage ?? 3
+    const finished = ending?.state === 'finished'
+    // The panel of a finished series, once the moment that leads to it is that far.
+    const finishedRows = finished && stage >= 2
+    const panelRef = useRef<HTMLDivElement>(null)
+    const heightBefore = useRef(0)
+    const growing = useRef<Animation | null>(null)
+    useLayoutEffect(() => {
+        const panel = panelRef.current
+        if (!reading?.finishing || !panel) {
+            heightBefore.current = 0
+            return
+        }
+        const running = growing.current?.playState === 'running'
+        const from = running ? panel.offsetHeight : heightBefore.current
+        growing.current?.cancel()
+        const height = panel.offsetHeight
+        heightBefore.current = height
+        if (from === 0 || from === height) return
+        growing.current = panel.animate(
+            [
+                { height: `${from}px`, overflow: 'clip' },
+                { height: `${height}px`, overflow: 'clip' },
+            ],
+            { duration: pacedMs(DUR.slide), easing: EASE_MOVE_CSS },
+        )
+    }, [reading?.finishing, stage])
     const { highest = 0, total: listed = 0, missing = 0 } = sourceGap ?? {}
     // Named as the Chapters tab names it, so both lines share one translated message.
     const fileMissingFilterCount = noFileCount
@@ -291,36 +356,18 @@ export function SeriesHero({
             data-tint-late={sampled?.late || undefined}
             data-pages={strip?.open || undefined}
         >
-            <HeroBackdrop coverUrl={series.coverUrl} fullCover />
+            <div className="series-hero-ground">
+                <HeroBackdrop coverUrl={series.coverUrl} fullCover />
+            </div>
 
             <div className="series-hero-body">
                 <OfflineBanner />
-                {/* Arrow inside the link, not beside it: the arrow is the part of this people aim at. */}
-                <Text
-                    component={Link}
-                    to={back.to}
-                    onClick={back.onClick}
-                    className="series-hero-back"
-                    mb="md"
-                    size="sm"
-                    fw={600}
-                >
-                    <IconArrowLeft size={16} />
-                    {label(back.label)}
-                </Text>
+                <HeroBack />
 
                 <Group className={"series-hero-content"}>
 
                     <Group align="flex-end" gap={32} wrap="nowrap" className="series-hero-row">
-                        {series.coverUrl && (
-                            <img
-                                {...fadeInImage}
-                                className="series-hero-poster"
-                                src={series.coverUrl}
-                                alt={series.displayTitle}
-                                fetchPriority="high"
-                            />
-                        )}
+                        <HeroPoster cover={series.coverUrl ?? null} title={series.displayTitle} handed={handed} />
 
                         <div className="hero-column hero-continue" style={{ flex: 1, minWidth: 0 }}>
                             <Title
@@ -416,11 +463,28 @@ export function SeriesHero({
                     )}
                     {/* Your state on the series, beside its identity the way the Discover modal puts the
                         add card: what you have read, what is on disk, and anything wrong with either. */}
-                    <Panel className="series-hero-aside series-progress" data-map={mapShown || undefined} data-map-entering={(mapShown && entering) || undefined}>
+                    <Panel
+                        ref={panelRef}
+                        className="series-hero-aside series-progress"
+                        data-map={mapShown || undefined}
+                        data-map-entering={(mapShown && entering) || undefined}
+                        data-ending={ending?.state}
+                        data-finishing={reading?.finishing || undefined}
+                    >
                         <div className="panel-title-row series-progress-head">
-                            <PanelTitle order={2} icon={IconChartHistogram}>
-                                <Trans>Progress</Trans>
-                            </PanelTitle>
+                            {finished ? (
+                                <PanelTitle key="finished" order={2} icon={IconCircleCheck}>
+                                    <Trans>Finished</Trans>
+                                </PanelTitle>
+                            ) : ending ? (
+                                <PanelTitle key="again" order={2} icon={IconBook}>
+                                    <Trans>Reading again</Trans>
+                                </PanelTitle>
+                            ) : (
+                                <PanelTitle key="progress" order={2} icon={IconChartHistogram}>
+                                    <Trans>Progress</Trans>
+                                </PanelTitle>
+                            )}
                             <span className="series-progress-tools">
                             {series.knownChapterCount > 0 && (
                                 <ChapterCountsInfo
@@ -475,7 +539,7 @@ export function SeriesHero({
                             data-bars-click={showMap || undefined}
                             onClick={showMap && !mapShown ? () => toggleMap(true) : undefined}
                         >
-                            {readTracking && readChapters != null && haveCount > 0 && (
+                            {(reading ? reading.read !== null : readTracking && readChapters != null) && haveCount > 0 && (
                                 <div className="hero-bar-row">
                                     <span className="hero-bar-label">
                                         <IconBook size={16} />
@@ -483,16 +547,26 @@ export function SeriesHero({
                                     </span>
                                     <span className="hero-bar-figures">
                                         <span className="hero-bar-value">
-                                            <Trans>
-                                                {readCount} /{' '}
+                                            {finishedRows ? (
                                                 <Plural value={haveCount} one="# chapter" other="# chapters" />
-                                            </Trans>
+                                            ) : (
+                                                <SwapText
+                                                    old={
+                                                        readBefore === null ? null : (
+                                                            <ReadCount readCount={readBefore} haveCount={haveCount} />
+                                                        )
+                                                    }
+                                                >
+                                                    <ReadCount readCount={readCount} haveCount={haveCount} />
+                                                </SwapText>
+                                            )}
                                         </span>
                                     </span>
-                                    <ProgressBar kind="read" value={readCount} max={haveCount} size={6} className="hero-bar" />
+                                    <ReadBar value={readCount} max={haveCount} from={readBefore} size={6} className="hero-bar" />
                                 </div>
                             )}
-                            <div className="hero-bar-row">
+                            {finishedRows && ending && <FinishedFigures ending={ending} />}
+                            {!finishedRows && <div className="hero-bar-row">
                                 <span className="hero-bar-label">
                                     <IconDownload size={16} />
                                     <Trans>On disk</Trans>
@@ -549,7 +623,7 @@ export function SeriesHero({
                                         />
                                     </span>
                                 )}
-                            </div>
+                            </div>}
                             {showMap && (
                                 <span className="bars-cue" aria-hidden>
                                     <Trans>Show chapter map</Trans>
@@ -580,12 +654,44 @@ export function SeriesHero({
                                         pulseKey={pulse}
                                         onShowChapter={map.onShowChapter}
                                     />
+                                    {removed > 0 && (
+                                        <p className="series-map-removed">
+                                            <Plural
+                                                value={removed}
+                                                one="# file deleted, not downloaded again"
+                                                other="# files deleted, not downloaded again"
+                                            />
+                                        </p>
+                                    )}
                                 </div>
+                            </div>
+                        )}
+                        {/* A phone's card leaves out the lines under the bars, except what waits on you. */}
+                        {phone && onShowMissing && !finishedRows && (missingWanted > 0 || noFileCount > 0) && (
+                            <div className="series-attention">
+                                {missingWanted > 0 && (
+                                    <UnstyledButton onClick={() => onShowMissing('missing')}>
+                                        <IconDownload size={16} aria-hidden />
+                                        <Plural value={missingWanted} one="# wanted" other="# wanted" />
+                                    </UnstyledButton>
+                                )}
+                                {noFileCount > 0 && (
+                                    <UnstyledButton onClick={() => onShowMissing('fileMissing')}>
+                                        <IconAlertTriangle size={16} aria-hidden />
+                                        <span>
+                                            <Plural
+                                                value={fileMissingFilterCount}
+                                                one="# chapter has no file on disk."
+                                                other="# chapters have no file on disk."
+                                            />
+                                        </span>
+                                    </UnstyledButton>
+                                )}
                             </div>
                         )}
                         {/* One line for everything wrong with the files, not a card: a one-chapter gap
                             was the loudest block on the page. The why of the gap is a hover or tap away. */}
-                        {(noFileCount > 0 || sourceGap) && (
+                        {!finishedRows && (noFileCount > 0 || sourceGap) && (
                             <Text component="div" size="xs" className="series-source-gap">
                                 <IconAlertTriangle size={16} aria-hidden />
                                 <span>
@@ -616,7 +722,7 @@ export function SeriesHero({
                                 </span>
                             </Text>
                         )}
-                        {progressFoot}
+                        {ending && (finishedRows || !finished) ? <ReadingSpans ending={ending} /> : progressFoot}
                     </Panel>
                     {/* After the panel, not inside the title column: once the panel stacks, the tabs
                         have to sit on the content they switch, not above the panel. */}
@@ -627,7 +733,15 @@ export function SeriesHero({
     )
 }
 
-/** The band's own shape while the series loads, so the page lands in place instead of jumping from a spinner. */
+function ReadCount({ readCount, haveCount }: { readCount: number; haveCount: number }) {
+    return (
+        <Trans>
+            {readCount} /{' '}
+            <Plural value={haveCount} one="# chapter" other="# chapters" />
+        </Trans>
+    )
+}
+
 /** The Downloads line. Its own component so its counts keep the names the catalogue knows them by. */
 function DownloadsCount({
     haveCount,
@@ -670,29 +784,51 @@ function DownloadsCount({
     )
 }
 
-export function SeriesHeroSkeleton() {
+/**
+ * The band's own shape while the series loads, so the page lands in place instead of jumping from a
+ * spinner. The way back and, when the last page handed them over, the cover and the title are there already.
+ */
+export function SeriesHeroSkeleton({ handed }: { handed?: HandedCover | null } = {}) {
     return (
-        <div aria-hidden>
+        <div>
         <Box className="series-hero" data-loading>
             <div className="series-hero-body">
                 <OfflineBanner />
-                <Skeleton h={14} w={84} mb="md" />
-                <Group className="series-hero-content">
+                <HeroBack />
+                <Group className="series-hero-content" aria-hidden={!handed?.title}>
                     <Group align="stretch" gap={32} wrap="nowrap" className="series-hero-row">
-                        <Skeleton className="series-hero-poster" radius="var(--radius-hero)" />
-                        <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-                            <Skeleton h={58} w="62%" mt="auto" />
+                        <HeroPoster cover={undefined} handed={handed} />
+                        <Stack gap={0} className="hero-column" style={{ flex: 1, minWidth: 0 }}>
+                            {handed?.title ? (
+                                <Title
+                                    order={1}
+                                    className="series-hero-title"
+                                    mt="auto"
+                                    data-length={titleWidth(handed.title) > 70 ? 'long' : undefined}
+                                    style={{ '--title-chars': titleWidth(handed.title) } as CSSProperties}
+                                >
+                                    {handed.title}
+                                </Title>
+                            ) : (
+                                <Skeleton h={58} w="62%" mt="auto" />
+                            )}
                             <Skeleton h={14} w="38%" mt="md" />
-                            <Group gap={8} mt="md">
+                            <Group gap={8} mt="md" className="hero-chips">
                                 {[84, 64, 72].map((w) => (
                                     <Skeleton key={w} h={28} w={w} radius="var(--radius-control)" />
                                 ))}
                             </Group>
-                            <Skeleton h={36} w={360} maw="100%" mt={20} radius="var(--radius-control)" />
+                            <Skeleton h={36} w={360} maw="100%" mt={20} radius="var(--radius-control)" visibleFrom="sm" />
+                            {/* Rating and status, Read, and the row of side actions, as a phone has them. */}
+                            <Box hiddenFrom="sm" style={{ clear: 'both' }}>
+                                {[46, 44, 42].map((h) => (
+                                    <Skeleton key={h} h={h} mt={h === 46 ? 14 : 8} radius="var(--radius-control)" />
+                                ))}
+                            </Box>
                         </Stack>
                     </Group>
                     <Panel className="series-hero-aside">
-                        <Skeleton h={16} w={110} />
+                        <Skeleton h={16} w={110} visibleFrom="sm" />
                         {[0, 1].map((i) => (
                             <div key={i}>
                                 <Group justify="space-between" mt="lg">
@@ -712,7 +848,7 @@ export function SeriesHeroSkeleton() {
                 </Group>
             </div>
         </Box>
-        <div className="series-tab-stage">
+        <div className="series-tab-stage" aria-hidden>
         <div className="series-body">
             <div className="series-split">
                 <Panel>

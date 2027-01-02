@@ -12,7 +12,7 @@ import type { ChapterDto } from '../../api/types'
 import { chapterLabel as houseChapterLabel } from '../../format'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { ListError, listState } from '../ui/ListState'
-import { chapterLabel, readStateOf } from './chapterTable'
+import { chapterLabel, numbersRestart, readStateOf, slotOf } from './chapterTable'
 import {
   CellActionLabel,
   CellPopover,
@@ -72,12 +72,6 @@ function shortNumber(c: ChapterDto): string {
   return '·'
 }
 
-/** Language copies of one chapter share this; null for a chapter that has no number to share. */
-function slotOf(c: ChapterDto): string | null {
-  if (c.number === null) return null
-  return c.number > 0 ? `${c.number}` : `${c.number}/${c.volume ?? ''}`
-}
-
 const isOnDisk = (c: ChapterDto) => c.hasFile && !c.fileMissing
 
 /**
@@ -119,10 +113,11 @@ export function SeriesChapterMap({
     const progress = new Map((progressRows ?? []).map((p) => [p.chapterId, p]))
     const word = (kind: CellKind) => i18n._(CELL_WORDS[kind])
     const isRead = (c: ChapterDto) => readStateOf(progress.get(c.id)).read
+    const byVolume = numbersRestart(chapters)
     const groups: ChapterDto[][] = []
     const bySlot = new Map<string, ChapterDto[]>()
     for (const c of chapters) {
-      const slot = slotOf(c)
+      const slot = slotOf(c, byVolume)
       const group = slot !== null ? bySlot.get(slot) : undefined
       if (group) {
         group.push(c)
@@ -148,8 +143,8 @@ export function SeriesChapterMap({
       else if (copies.some((x) => x.wanted)) kind = 'wanted'
       else kind = 'skipped'
       const number = c.number
-      // Without the volume, as Home's map and the Read button name a chapter.
-      const title = number !== null && !c.isOneShot ? houseChapterLabel(number) : chapterLabel(c)
+      // Without the volume, as Home's map and the Read button name a chapter, unless the number needs it.
+      const title = number !== null && !c.isOneShot ? houseChapterLabel(number, byVolume ? c.volume : null) : chapterLabel(c)
       const page = here && continueAt && continueAt.page > 0 ? continueAt.page + 1 : null
       const pages = progress.get(c.id)?.pageCount ?? 0
       const gone = kind === 'read' && !onDisk

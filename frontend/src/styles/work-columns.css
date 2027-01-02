@@ -1,0 +1,57 @@
+/* A page's main column and its side column (components/ui/WorkColumns.tsx). `data-beside` is on while both
+   fit. How wide the page has to be for that is the one container query below. */
+.work-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+.work-columns-measure {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  container-type: inline-size;
+}
+.work-columns-probe {
+  display: block;
+  width: 0;
+}
+@container (min-width: 75rem) {
+  .work-columns-probe {
+    width: 1px;
+  }
+}
+.work-columns-main,
+.work-columns-side {
+  min-width: 0;
+}
+.work-columns-side:empty,
+.work-columns-pane:empty {
+  display: none;
+}
+.work-columns[data-beside]:has(> .work-columns-side:not(:empty), > .work-columns-pane:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+.work-columns[data-beside] > :is(.work-columns-main, .work-columns-side, .work-columns-pane) {
+  grid-row: 1;
+}
+/* The pane stands in place of what is there, which stays as it was for when the pane closes. */
+.work-columns[data-beside]:has(> .work-columns-pane:not(:empty)) > .work-columns-side {
+  display: none;
+}
+
+/* The first heading starts level with the main column, and the rest one step closer in 24rem. */
+.work-columns-side > .section-header:first-child {
+  margin-top: 0;
+}
+.work-columns[data-beside] > .work-columns-side {
+  --section-space: 32px;
+}
+.work-columns[data-beside] > .work-columns-side .section-header-title {
+  font-size: var(--type-section);
+}
+/* A row stays as tall as it was when the side column takes some of its width. */
+.work-columns[data-beside] > .work-columns-main .panel-table td > .series-line .series-title {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}

@@ -43,7 +43,8 @@ public sealed partial class CustomSource
             url.AbsoluteUri,
             Resolve(page.Url, info.CoverUrl ?? Meta(page, "og:image"))?.AbsoluteUri,
             info.Description ?? Meta(page, "og:description"),
-            CustomSourceEnums.Status(info.Status));
+            CustomSourceEnums.Status(info.Status),
+            info.Authors);
     }
 
     private async Task<IReadOnlyList<ListedChapter>> MadaraEntriesAsync(string seriesId, CustomEngineOptions options, CancellationToken ct)

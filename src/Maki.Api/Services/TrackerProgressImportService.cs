@@ -1,4 +1,5 @@
 using Maki.Core.Entities;
+using Maki.Core.Parsing;
 using Maki.Core.Recommendations;
 using Maki.Core.Scrobbling;
 using Maki.Data;
@@ -166,9 +167,14 @@ public class TrackerProgressImportService(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
+        // Where the numbers start over in each volume, a tracker's "10" can mean any volume's chapter 10, or the
+        // tenth of them all, so nothing is taken from it.
+        var restarting = await SeriesFinishRule.RestartingAsync(db, seriesIds, ct);
+        var ids = seriesIds.Where(id => !restarting.Contains(id)).ToList();
+
         // Numbers are compared by the caller: EF's SQLite provider cannot compare decimals.
         return (await db.Chapters.IgnoreQueryFilters().AsNoTracking()
-                .Where(c => seriesIds.Contains(c.SeriesId) && c.Number != null &&
+                .Where(c => ids.Contains(c.SeriesId) && c.Number != null &&
                             !db.ChapterProgress.IgnoreQueryFilters().Any(p =>
                                 p.UserId == userId && p.ChapterId == c.Id && (p.Completed || p.UnreadAt != null)))
                 .Select(c => new { c.SeriesId, c.Id, Number = c.Number!.Value })

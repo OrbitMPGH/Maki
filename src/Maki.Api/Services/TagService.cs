@@ -37,6 +37,17 @@ public class TagService(MakiDbContext db)
         return id is null ? null : await db.Tags.FirstOrDefaultAsync(t => t.Id == id, ct);
     }
 
+    /// <summary>
+    /// Whether a tag other than <paramref name="id"/> has this label in any capitals. Not
+    /// <see cref="FindAsync"/>, which names one tag and may name this one while a twin exists.
+    /// </summary>
+    public async Task<bool> OtherHasLabelAsync(int id, string label, CancellationToken ct)
+    {
+        label = Normalize(label);
+        return (await db.Tags.AsNoTracking().Where(t => t.Id != id).Select(t => t.Label).ToListAsync(ct))
+            .Any(other => string.Equals(Normalize(other), label, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Finds the tag case-insensitively or creates it; a lost race re-reads the winner's row.</summary>
     public async Task<(Tag Tag, bool Created)> FindOrCreateAsync(string label, string? color, CancellationToken ct)
     {
@@ -52,6 +63,7 @@ public class TagService(MakiDbContext db)
         try
         {
             await db.SaveChangesAsync(ct);
+            SeriesPageSharedCache.InvalidateTags();
             return (tag, true);
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
@@ -81,6 +93,7 @@ public class TagService(MakiDbContext db)
             try
             {
                 await db.SaveChangesAsync(ct);
+                SeriesPageSharedCache.InvalidateTags();
                 return added.Count;
             }
             catch (DbUpdateException e) when (attempt == 0 && DbErrors.IsUniqueViolation(e))

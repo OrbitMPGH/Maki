@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Maki.Api.Auth;
 using Maki.Api.Controllers;
 using Maki.Api.Dtos;
+using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Security;
@@ -638,7 +639,8 @@ public sealed class AuthHardeningTests : IDisposable
         return new(new TestLocalizer(), db, userManager, new AdminGuard(db),
             new TestCurrentUser(adminId, "admin"), new AuthEventLogger(db, _clock), _clock,
             NullLogger<UsersController>.Instance, oidc ?? new OidcRuntimeOptions(), new NoopHubContext(),
-            new UserSnapshotCache(new MemoryCache(new MemoryCacheOptions())), new TestSignInManager(userManager))
+            new UserSnapshotCache(new MemoryCache(new MemoryCacheOptions())), new TestSignInManager(userManager),
+            new KavitaUserResolver(_db.ScopeFactory(), new SettingsService(_db.ScopeFactory())))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

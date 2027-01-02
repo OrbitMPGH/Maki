@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using Maki.Metadata.Embedding;
 
@@ -94,7 +95,13 @@ public sealed class SearchProfileIndex
         var dim = index.Dimensions;
         var dots = new PackedDots(queries, dim);
         var scores = NewRows(dots.Count, count);
-        var profileScores = NewRows(dots.Count, count);
+        // Rented: half a megabyte a query that nothing outside reads. A cancelled search just drops them.
+        var profileScores = new float[dots.Count][];
+        for (var q = 0; q < dots.Count; q++)
+        {
+            profileScores[q] = ArrayPool<float>.Shared.Rent(count);
+        }
+
         var rowToSlot = GetRowToSlotMap(index);
         var hasMatch = Dimensions == dim && Count > 0;
         var parallelOpts = new ParallelOptions { CancellationToken = ct };
@@ -138,6 +145,11 @@ public sealed class SearchProfileIndex
         if (hasMatch)
         {
             Parallel.For(0, dots.Count, parallelOpts, q => Align(scores[q], profileScores[q], rowToSlot, thinPenalty));
+        }
+
+        foreach (var rented in profileScores)
+        {
+            ArrayPool<float>.Shared.Return(rented);
         }
 
         return scores;

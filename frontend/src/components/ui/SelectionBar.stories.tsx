@@ -112,6 +112,8 @@ export const Phone: Story = {
     for (const button of within(bar).getAllByRole('button').filter((el) => !el.classList.contains('selection-bar-hidden'))) {
       await expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     }
+    // Nothing to guess: each action has its word under it.
+    for (const word of ['More', 'Remove']) await expect(within(bar).getByText(word)).toBeVisible()
     await pressInBar(canvasElement, userEvent, 'Refresh')
     await expect(args.actions[3].onRun).toHaveBeenCalledTimes(1)
   },

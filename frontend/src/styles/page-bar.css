@@ -138,11 +138,45 @@
   }
 }
 
+/* The chapter list of a series opened from a link, until its place is known (ChaptersOpening). */
+.surface-frame[data-opening] {
+  min-height: calc(100dvh - var(--app-shell-header-offset, 0px));
+}
+.surface-frame[data-opening] > :not(.chapters-opening) {
+  visibility: hidden;
+}
+.chapters-opening-list {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  height: calc(100dvh - var(--page-top-edge) - var(--phone-bar-h, 0px));
+  padding-top: 12px;
+  overflow: hidden;
+}
+.chapters-opening-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 49px;
+  padding-inline: var(--mantine-spacing-lg);
+}
+.chapters-opening-row + .chapters-opening-row {
+  border-top: 1px solid var(--hairline);
+}
+@media (max-width: 47.9375em) {
+  .chapters-opening-row {
+    height: 76px;
+  }
+}
+
 /* Where a tab chosen in the bar begins: right under it, with the page's own tabs just out of sight. */
-.surface-frame[data-page-bar] .mantine-Tabs-panel {
+.surface-frame[data-page-bar] :is(.mantine-Tabs-panel, .tab-body) {
   scroll-margin-top: calc(var(--page-top-edge) + 12px);
 }
-.surface-frame[data-page-bar] :is(.mantine-Tabs-panel, .series-tab-stage, .tab-panel-stage):focus {
+.surface-frame[data-page-bar] :is(.mantine-Tabs-panel, .series-tab-stage, .tab-stage, .tab-body):focus {
   outline: none;
 }
 .surface-frame[data-page-bar] .series-tab-stage {

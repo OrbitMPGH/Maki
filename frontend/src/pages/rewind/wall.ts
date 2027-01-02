@@ -1,9 +1,10 @@
+import { monthName } from '../../format'
 import { clamp, rnd } from './flight/math'
 import type { RewindYear } from './year'
 
 /**
- * The wall of covers: which cover hangs where, and which of them write the year. Columns are shifted
- * by half a cover close up, and stand level from far away, where the digits are read.
+ * The wall of covers: which cover hangs where, and which of them write the year or the month. Columns are
+ * shifted by half a cover close up, and stand level from far away, where the letters are read.
  */
 
 const COLS = 48
@@ -11,7 +12,8 @@ const ROWS = 28
 /** Where the ninja hangs: close enough to the middle to be found. */
 const NINJA_AT = 24
 
-const DIGITS = {
+/** The digits, and the letters the short month names of English, Spanish and Portuguese are made of. */
+const GLYPHS: Record<'wide' | 'narrow', Record<string, string>> = {
   wide: {
     0: '.#####. ####### ###.### ###.### ###.### ###.### ###.### ####### .#####.',
     1: '...###. ..####. .#####. ...###. ...###. ...###. ...###. .###### .######',
@@ -23,6 +25,27 @@ const DIGITS = {
     7: '####### ####### ....### ...###. ...###. ..###.. ..###.. .###... .###...',
     8: '.#####. ####### ###.### ###.### .#####. ###.### ###.### ####### .#####.',
     9: '.#####. ####### ###.### ###.### .###### ....### ###.### ####### .#####.',
+    A: '.#####. ####### ###.### ###.### ####### ####### ###.### ###.### ###.###',
+    B: '######. ####### ###.### ###.### ######. ###.### ###.### ####### ######.',
+    C: '.#####. ####### ###.### ###.... ###.... ###.... ###.### ####### .#####.',
+    D: '#####.. ######. ###.### ###.### ###.### ###.### ###.### ######. #####..',
+    E: '####### ####### ###.... ###.... ######. ###.... ###.... ####### #######',
+    F: '####### ####### ###.... ###.... ######. ######. ###.... ###.... ###....',
+    G: '.#####. ####### ###.### ###.... ##.#### ##.#### ###.### ####### .#####.',
+    I: '####### ####### ..###.. ..###.. ..###.. ..###.. ..###.. ####### #######',
+    J: '....### ....### ....### ....### ....### ....### ###.### ####### .#####.',
+    L: '###.... ###.... ###.... ###.... ###.... ###.... ###.... ####### #######',
+    M: '##...## ###.### ####### ####### ####### ##.#.## ##...## ##...## ##...##',
+    N: '###..## ###..## ####.## ####.## ####### ##.#### ##.#### ##..### ##..###',
+    O: '.#####. ####### ###.### ###.### ###.### ###.### ###.### ####### .#####.',
+    P: '######. ####### ###.### ###.### ####### ######. ###.... ###.... ###....',
+    R: '######. ####### ###.### ###.### ####### ######. ######. ###.### ###.###',
+    S: '.#####. ####### ###.### ###.... .#####. ....### ###.### ####### .#####.',
+    T: '####### ####### ..###.. ..###.. ..###.. ..###.. ..###.. ..###.. ..###..',
+    U: '###.### ###.### ###.### ###.### ###.### ###.### ###.### ####### .#####.',
+    V: '###.### ###.### ###.### ###.### ###.### .#####. .#####. ..###.. ...#...',
+    Y: '###.### ###.### ###.### .#####. .#####. ..###.. ..###.. ..###.. ..###..',
+    Z: '####### ####### ....### ...###. ..###.. .###... ###.... ####### #######',
   },
   narrow: {
     0: '.####. ###### ##..## ##..## ##..## ##..## ##..## ###### .####.',
@@ -35,19 +58,43 @@ const DIGITS = {
     7: '###### ###### ....## ...##. ...##. ..##.. ..##.. .##... .##...',
     8: '.####. ###### ##..## ##..## .####. ##..## ##..## ###### .####.',
     9: '.####. ###### ##..## ##..## .##### ....## ##..## ###### .####.',
+    A: '.####. ###### ##..## ##..## ###### ###### ##..## ##..## ##..##',
+    B: '#####. ###### ##..## ##..## #####. ##..## ##..## ###### #####.',
+    C: '.####. ###### ##..## ##.... ##.... ##.... ##..## ###### .####.',
+    D: '####.. #####. ##..## ##..## ##..## ##..## ##..## #####. ####..',
+    E: '###### ###### ##.... ##.... #####. ##.... ##.... ###### ######',
+    F: '###### ###### ##.... ##.... #####. #####. ##.... ##.... ##....',
+    G: '.####. ###### ##..## ##.... ##.### ##.### ##..## ###### .####.',
+    I: '###### ###### ..##.. ..##.. ..##.. ..##.. ..##.. ###### ######',
+    J: '....## ....## ....## ....## ....## ....## ##..## ###### .####.',
+    L: '##.... ##.... ##.... ##.... ##.... ##.... ##.... ###### ######',
+    M: '#....# ##..## ###### ###### ##..## ##..## ##..## ##..## ##..##',
+    N: '##..## ###.## ###.## ###### ###### ##.### ##.### ##..## ##..##',
+    O: '.####. ###### ##..## ##..## ##..## ##..## ##..## ###### .####.',
+    P: '#####. ###### ##..## ##..## ###### #####. ##.... ##.... ##....',
+    R: '#####. ###### ##..## ##..## ###### #####. ##.##. ##..## ##..##',
+    S: '.####. ###### ##..## ##.... .####. ....## ##..## ###### .####.',
+    T: '###### ###### ..##.. ..##.. ..##.. ..##.. ..##.. ..##.. ..##..',
+    U: '##..## ##..## ##..## ##..## ##..## ##..## ##..## ###### .####.',
+    V: '##..## ##..## ##..## ##..## ##..## ##..## .####. .####. ..##..',
+    Y: '##..## ##..## ##..## .####. .####. ..##.. ..##.. ..##.. ..##..',
+    Z: '###### ###### ....## ...##. ..##.. .##... ##.... ###### ######',
   },
-} as const
+}
 
-/** The four digits as places in the wall's grid. */
+/** The four digits, or the letters of a month, as places in the wall's grid. */
 export interface Lettering {
   left: number
   top: number
-  /** Covers per digit, and between two of them. */
+  /** How many there are, the covers per digit, and between two of them. */
+  count: number
   cols: number
   gap: number
   rows: number
-  /** Covers over all four. */
+  /** Covers over all of them. */
   wide: number
+  /** The column of the last one the ninja looks over. */
+  perch: number
 }
 
 export interface Wall {
@@ -62,23 +109,33 @@ export interface Wall {
   /** Which series each filler shows. */
   fillers: Int16Array
   lettering: Lettering
-  /** Which spots write the year, and which the next one. */
+  /** Which spots write the year, and which the next one. A month has no next one: both are the same. */
   now: Uint8Array
   next: Uint8Array
 }
 
-function letters(year: number, col: Int16Array, row: Int16Array, at: Lettering, narrow: boolean): Uint8Array {
-  const shapes = String(year)
-    .padStart(4, '0')
-    .slice(-4)
-    .split('')
-    .map((n) => DIGITS[narrow ? 'narrow' : 'wide'][Number(n) as 0].split(' '))
+/** "NOV" where all twelve can be written with the letters above, and otherwise the number of the month. */
+function monthWord(month: number): string {
+  const words = Array.from({ length: 12 }, (_, i) => monthName(i + 1, 'short').replace(/\.$/, '').toUpperCase())
+  const fits = words.every((word) => word.length > 1 && word.length <= 4 && [...word].every((c) => c >= 'A' && c in GLYPHS.wide))
+  return fits ? words[month - 1] : String(month).padStart(2, '0')
+}
+
+const shapesOf = (word: string, narrow: boolean) => [...word].map((c) => GLYPHS[narrow ? 'narrow' : 'wide'][c].split(' '))
+
+/** The middle of the last stretch of covers at the top of a letter: an L has nothing in the middle to look over. */
+function perchOf(shape: string[]): number {
+  const run = [...shape[0].matchAll(/#+/g)].pop()
+  return run ? run.index + (run[0].length - 1) / 2 : 0
+}
+
+function letters(shapes: string[][], col: Int16Array, row: Int16Array, at: Lettering): Uint8Array {
   return Uint8Array.from(col, (c, i) => {
     const x = c - at.left
     const y = row[i] - at.top
     const digit = Math.floor(x / (at.cols + at.gap))
     const a = x - digit * (at.cols + at.gap)
-    if (x < 0 || digit > 3 || a >= at.cols || y < 0 || y >= at.rows) return 0
+    if (x < 0 || digit >= shapes.length || a >= at.cols || y < 0 || y >= at.rows) return 0
     return +(shapes[digit][y][a] === '#')
   })
 }
@@ -152,14 +209,21 @@ export function buildWall(year: RewindYear, narrow: boolean): Wall {
   })
 
   const digit = narrow ? { cols: 6, gap: 1, rows: 9, drop: 3 } : { cols: 7, gap: 1, rows: 9, drop: 6 }
-  const wide = digit.cols * 4 + digit.gap * 3
+  const yearWord = (n: number) => String(n).padStart(4, '0').slice(-4)
+  const { month } = year
+  const now = shapesOf(month === null ? yearWord(year.year) : monthWord(month), narrow)
+  const next = month === null ? shapesOf(yearWord(year.year + 1), narrow) : now
+  const count = now.length
+  const wide = digit.cols * count + digit.gap * (count - 1)
   const lettering: Lettering = {
     left: Math.round((cols - wide) / 2),
     top: rows / 2 - digit.drop,
+    count,
     cols: digit.cols,
     gap: digit.gap,
     rows: digit.rows,
     wide,
+    perch: month === null ? (digit.cols - 1) / 2 : perchOf(now[count - 1]),
   }
   const wall: Wall = {
     cols,
@@ -170,8 +234,8 @@ export function buildWall(year: RewindYear, narrow: boolean): Wall {
     chapters,
     fillers,
     lettering,
-    now: letters(year.year, col, row, lettering, narrow),
-    next: letters(year.year + 1, col, row, lettering, narrow),
+    now: letters(now, col, row, lettering),
+    next: letters(next, col, row, lettering),
   }
   dress(wall, year)
   return wall
@@ -208,5 +272,5 @@ function dress(wall: Wall, year: RewindYear): void {
   }
 }
 
-/** How far along the four digits a column is, 0 at the first and 1 at the last. */
+/** How far along the digits a column is, 0 at the first and 1 at the last. */
 export const alongDigits = ({ left, wide }: Lettering, c: number): number => clamp((c - left) / wide, 0, 1)

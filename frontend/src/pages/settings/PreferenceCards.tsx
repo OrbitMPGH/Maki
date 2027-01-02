@@ -34,7 +34,7 @@ import {
   type ContentRating,
   type UiSettings,
 } from '../../api/hooks'
-import { AccentDots, GroundTiles } from '../../components/AppearancePicker'
+import { AccentSwatches, GroundTiles } from '../../components/AppearancePicker'
 import { SettingRow } from '../../components/settings/SettingRow'
 import { SettingSelect } from '../../components/settings/SettingControls'
 import { SettingsRows } from '../../components/settings/SettingsRow'
@@ -270,6 +270,7 @@ export function SeriesPageSection() {
         />
         <SettingRow
           label={t`Related series`}
+          hint={t`Called The whole story when there is a prequel, a sequel or a main story.`}
           cue={related.cue}
           disabled={!ui}
           control={<Switch checked={related.value} onChange={(e) => related.change(e.currentTarget.checked)} />}
@@ -408,7 +409,7 @@ export function AppearanceSection() {
               <GroundTiles strip />
             </div>
             <SettingsRows>
-              <SettingRow icon={IconPalette} label={t`Accent`} control={(props) => <AccentDots {...props} />} />
+              <SettingRow icon={IconPalette} label={t`Accent`} control={(props) => <AccentSwatches {...props} />} />
               <div className="settings-rows-group" {...motionMark}>
                 <SettingRow
                   ref={pages.rowRef('motion')}

@@ -43,7 +43,10 @@ public class NeedsYouService
     {
         var context = NewContext();
         var found = await CollectAsync(context, null, ct);
-        return new(found.Count, (await ResolveAsync(context, found.Take(1).ToList(), ct)).FirstOrDefault());
+        var health = found.Where(f => IsIn(f.Collector, NeedsYouArea.Health)).ToList();
+        return new(
+            found.Count, (await ResolveAsync(context, found.Take(1).ToList(), ct)).FirstOrDefault(),
+            health.Count, health.Any(f => f.Finding.Severity == NeedsYouSeverity.Blocked));
     }
 
     /// <summary>Every entry, worst first and then oldest first, or only those of one <see cref="NeedsYouArea"/>.</summary>
@@ -60,6 +63,8 @@ public class NeedsYouService
         public bool Narrowed => Actions.Count > 0 && !ReferenceEquals(Actions[0].Args, Finding.Actions[0].Args);
     }
 
+    private static bool IsIn(INeedsYouCollector collector, string area) => collector.Area == area || collector.AlsoIn == area;
+
     private NeedsYouContext NewContext(string? area = null) =>
         new(_db, _user, _userSettings, _trackers, _time.GetUtcNow().UtcDateTime) { WithWaiting = area == NeedsYouArea.Activity };
 
@@ -75,7 +80,7 @@ public class NeedsYouService
         foreach (var collector in _collectors)
         {
             // Before it reads anything, so nothing about it can reach a caller who could not act on it.
-            if ((area is not null && collector.Area != area && collector.AlsoIn != area) || !_user.Has(collector.Permission))
+            if ((area is not null && !IsIn(collector, area)) || !_user.Has(collector.Permission))
             {
                 continue;
             }

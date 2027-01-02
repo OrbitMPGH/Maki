@@ -313,9 +313,10 @@ public class OpdsCatalogService(
                 .Join(db.Chapters, p => p.ChapterId, c => c.Id, (_, c) => c.Language)
                 .FirstOrDefaultAsync(ct)
             : null;
+        var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, seriesId, ct);
         var ordered = all.GroupBy(c => c.Language)
             .OrderByDescending(g => g.Key == lastRead).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .SelectMany(g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id))
+            .SelectMany(g => ChapterOrder.Sort(g, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, byVolume))
             .ToList();
 
         var slice = ordered.Skip(page * ChapterPageSize).Take(ChapterPageSize).ToList();
@@ -390,6 +391,7 @@ public class OpdsCatalogService(
         var recent = await db.ChapterProgress
             .AsNoTracking()
             .OwnedByScopeUser(db)
+            .WhereReading()
             .Where(p => db.Series.Active().Any(s => s.Id == p.SeriesId))
             .Where(p => !db.UserSeriesStates.Any(s => s.SeriesId == p.SeriesId &&
                 (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)))
@@ -405,7 +407,7 @@ public class OpdsCatalogService(
             .Take(ShelfSize)
             .ToList();
 
-        var next = await continueReading.NextForAsync(seriesOrder.Select(x => x.SeriesId).ToList(), ct);
+        var next = await continueReading.NextForAsync(seriesOrder.Select(x => x.SeriesId).ToList(), ct, followPass: true);
         var chapterIds = seriesOrder
             .Select(x => next.GetValueOrDefault(x.SeriesId)?.ChapterId)
             .OfType<int>()

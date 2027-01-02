@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
+using Maki.Core.Parsing;
 using Maki.Core.Reading;
 using Maki.Core.Security;
 using Maki.Data;
@@ -38,7 +39,8 @@ public class ReaderService(
         long ArchiveStamp = 0,
         string? EdgeKey = null,
         IReadOnlyList<Maki.Core.Reading.PageEntry>? Entries = null,
-        QualityTier FileTier = QualityTier.Unknown)
+        QualityTier FileTier = QualityTier.Unknown,
+        string MarksTag = "")
     {
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
 
@@ -118,7 +120,7 @@ public class ReaderService(
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
+        var info = (await archives.GetAsync(file.Id, size, stamp, absolute, ct)).WithMarks(file.ChapterMarks);
         if (info.Pages.Count == 0)
         {
             return null;
@@ -126,12 +128,13 @@ public class ReaderService(
 
         var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
 
-        var pageSlice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
+        var marksTag = ChapterMarks.TagOf(file.ChapterMarks);
+        var pageSlice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp, marksTag);
         archives.SetPageSlice(chapterId, pageSlice, row.Series.Id, row.Series.RootFolderId, generation);
 
         return new ChapterSlice(
             row.Chapter, row.Series, file.Id, absolute, size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
-            info.Entries, file.Tier);
+            info.Entries, file.Tier, marksTag);
     }
 
     /// <summary>Just what serving one page or thumbnail needs: no Chapter or Series entity.</summary>
@@ -143,7 +146,8 @@ public class ReaderService(
         IReadOnlyList<string> Pages,
         int StartPage,
         int PageCount,
-        long ArchiveStamp = 0)
+        long ArchiveStamp = 0,
+        string MarksTag = "")
     {
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
     }
@@ -190,7 +194,7 @@ public class ReaderService(
                 c.Number,
                 File = c.ChapterFile == null
                     ? null
-                    : new { c.ChapterFile.Id, c.ChapterFile.RelativePath, c.ChapterFile.Size },
+                    : new { c.ChapterFile.Id, c.ChapterFile.RelativePath, c.ChapterFile.Size, c.ChapterFile.ChapterMarks },
                 RootFolderId = c.Series!.RootFolderId,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
@@ -209,14 +213,15 @@ public class ReaderService(
             return null;
         }
 
-        var info = await archives.GetAsync(file.Id, size, stamp, absolute, ct);
+        var info = (await archives.GetAsync(file.Id, size, stamp, absolute, ct)).WithMarks(file.ChapterMarks);
         if (info.Pages.Count == 0)
         {
             return null;
         }
 
         var (start, count) = SliceBounds(info, row.Number, row.SharesFile);
-        var slice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp);
+        var slice = new PageSlice(chapterId, file.Id, absolute, size, info.Pages, start, count, stamp,
+            ChapterMarks.TagOf(file.ChapterMarks));
         archives.SetPageSlice(chapterId, slice, row.SeriesId, row.RootFolderId, generation);
         return slice;
     }
@@ -277,7 +282,7 @@ public class ReaderService(
                 continue;
             }
 
-            var info = await archives.GetAsync(row.File.Id, size, stamp, absolute, ct);
+            var info = (await archives.GetAsync(row.File.Id, size, stamp, absolute, ct)).WithMarks(row.File.ChapterMarks);
             if (info.Pages.Count == 0)
             {
                 continue;
@@ -286,7 +291,7 @@ public class ReaderService(
             var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
             slices[row.Chapter.Id] = new ChapterSlice(
                 row.Chapter, row.Series, row.File.Id, absolute, size, info.Pages, start, count, stamp,
-                EdgeKeyOf(info, start, count), info.Entries);
+                EdgeKeyOf(info, start, count), info.Entries, MarksTag: ChapterMarks.TagOf(row.File.ChapterMarks));
         }
 
         return slices;
@@ -350,13 +355,14 @@ public class ReaderService(
                 // A check that skipped the file wrote nothing, so only a conversion vouches for the count.
                 ConvertedAtUtc = c.ChapterFile.OriginalImageFormat != null ? c.ChapterFile.ConversionCheckedAtUtc : null,
                 c.ChapterFile.ReplacedAtUtc,
+                c.ChapterFile.ChapterMarks,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
             .ToListAsync(ct);
 
         var slices = new Dictionary<int, FeedSlice>();
-        var misses = new List<(int Id, decimal? Number, int FileId, long Size, bool SharesFile, string Path, long Stamp)>();
+        var misses = new List<(int Id, decimal? Number, int FileId, long Size, bool SharesFile, string Path, long Stamp, string? Marks)>();
         foreach (var row in rows)
         {
             if (string.IsNullOrEmpty(row.RootPath) ||
@@ -370,14 +376,14 @@ public class ReaderService(
             // written since, is read.
             var stamp = info.LastWriteTimeUtc.Ticks;
             var recorded = Latest(row.DateAdded, row.MeasuredAtUtc, row.ConvertedAtUtc, row.ReplacedAtUtc);
-            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size &&
+            if (!row.SharesFile && row.ChapterMarks is null && row.Pages is > 0 and var pages && info.Length == row.Size &&
                 info.LastWriteTimeUtc <= recorded + FileTimeSlack)
             {
                 slices[row.Id] = new FeedSlice(row.FileId, absolute, row.Size, 0, pages, stamp);
             }
             else
             {
-                misses.Add((row.Id, row.Number, row.FileId, info.Length, row.SharesFile, absolute, stamp));
+                misses.Add((row.Id, row.Number, row.FileId, info.Length, row.SharesFile, absolute, stamp, row.ChapterMarks));
             }
         }
 
@@ -386,7 +392,7 @@ public class ReaderService(
             new ParallelOptions { MaxDegreeOfParallelism = FeedReadParallelism, CancellationToken = ct },
             async (miss, token) =>
             {
-                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Stamp, miss.Path, token);
+                var info = (await archives.GetAsync(miss.FileId, miss.Size, miss.Stamp, miss.Path, token)).WithMarks(miss.Marks);
                 if (info.Pages.Count > 0)
                 {
                     var (start, count) = SliceBounds(info, miss.Number, miss.SharesFile);
@@ -409,7 +415,7 @@ public class ReaderService(
     /// itself is not opened. A null version means the file cannot be read right now (an unmounted
     /// root, a failed stat): the chapter is still the caller's, so the device must keep its copy.
     /// </summary>
-    public async Task<List<(int ChapterId, int ChapterFileId, string? ArchiveVersion)>> ArchiveVersionsAsync(
+    public async Task<List<(int ChapterId, int ChapterFileId, string? ArchiveVersion, string MarksTag)>> ArchiveVersionsAsync(
         IReadOnlyCollection<int> chapterIds, CancellationToken ct)
     {
         if (chapterIds.Count == 0)
@@ -426,12 +432,13 @@ public class ReaderService(
                 FileId = c.ChapterFile!.Id,
                 c.ChapterFile.RelativePath,
                 c.ChapterFile.Size,
+                c.ChapterFile.ChapterMarks,
                 RootPath = c.Series!.RootFolder!.Path,
             })
             .ToListAsync(ct);
 
         var stamps = new Dictionary<int, long?>();
-        var versions = new List<(int, int, string?)>();
+        var versions = new List<(int, int, string?, string)>();
         foreach (var row in rows)
         {
             if (!stamps.TryGetValue(row.FileId, out var stamp))
@@ -442,7 +449,7 @@ public class ReaderService(
                 stamps[row.FileId] = stamp;
             }
 
-            versions.Add((row.Id, row.FileId, stamp is { } known ? ArchiveVersionOf(row.Size, known) : null));
+            versions.Add((row.Id, row.FileId, stamp is { } known ? ArchiveVersionOf(row.Size, known) : null, ChapterMarks.TagOf(row.ChapterMarks)));
         }
 
         return versions;
@@ -466,13 +473,13 @@ public class ReaderService(
     /// <summary>
     /// The page range a chapter occupies. A volume/compilation CBZ backs several chapters, and
     /// the only ground truth for where each begins is the chapter markers embedded in the page
-    /// names. When those markers don't name this chapter the whole archive is served rather than
+    /// names, or the marks somebody set by hand, which hold even when one chapter is left on the file. When those markers don't name this chapter the whole archive is served rather than
     /// a guessed range — showing extra pages is recoverable, silently skipping them is not.
     /// </summary>
     internal static (int Start, int Count) SliceBounds(
         ReaderArchiveCache.ArchiveInfo info, decimal? chapterNumber, bool sharesFile)
     {
-        if (!sharesFile || chapterNumber is not { } number || info.Boundaries.Count == 0)
+        if ((!sharesFile && !info.Marked) || chapterNumber is not { } number || info.Boundaries.Count == 0)
         {
             return (0, info.Pages.Count);
         }
@@ -534,7 +541,8 @@ public class ReaderService(
             .ToList();
         var samePages = await SamePagesAsync(chapter.Id, sharing, ct);
         var ordered = ChapterOrder.Sort(
-                siblings.Where(c => !samePages.Contains(c.Id)), c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id)
+                siblings.Where(c => !samePages.Contains(c.Id)), c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id,
+                await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct))
             .Select(c => c.Id)
             .ToList();
         var at = ordered.IndexOf(chapter.Id);
@@ -644,7 +652,8 @@ public class ReaderService(
             .Select(c => new { c.Id, c.Number, c.Volume, c.IsOneShot })
             .ToListAsync(ct);
 
-        return [.. ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id).Select(c => c.Id)];
+        var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, seriesId, ct);
+        return [.. ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.IsOneShot, c => c.Id, byVolume).Select(c => c.Id)];
     }
 
     /// <summary>
@@ -663,15 +672,18 @@ public class ReaderService(
     /// Where the reader opens: the saved page, or the start for a finished chapter. A position past
     /// the end belongs to an earlier, longer file that was since replaced; handing it back would
     /// open on page one while the write-back clamps it to the last page and marks the chapter read.
+    /// A finished chapter left partway in the pass that began at <paramref name="reread"/> resumes too.
     /// </summary>
-    public static int ResumePageFor(ChapterProgress? saved, int pageCount) =>
-        saved is null || saved.Completed || saved.PageIndex < 0 || saved.PageIndex >= pageCount
+    public static int ResumePageFor(ChapterProgress? saved, int pageCount, DateTime? reread = null) =>
+        saved is null || (saved.Completed && !RereadPass.IsPartRead(saved, reread)) || !IsPageInRange(saved.PageIndex, pageCount)
             ? 0
             : saved.PageIndex;
 
     /// <summary>How far down the resume page the strip opens, only where <see cref="ResumePageFor"/> keeps the saved page.</summary>
-    public static double ResumeOffsetFor(ChapterProgress? saved, int pageCount) =>
-        saved is { Completed: false } && IsPageInRange(saved.PageIndex, pageCount) ? ClampOffset(saved.PageOffset) : 0;
+    public static double ResumeOffsetFor(ChapterProgress? saved, int pageCount, DateTime? reread = null) =>
+        saved is not null && (!saved.Completed || RereadPass.IsPartRead(saved, reread)) && IsPageInRange(saved.PageIndex, pageCount)
+            ? ClampOffset(saved.PageOffset)
+            : 0;
 
     /// <summary>A reported offset within a page, as stored: a share from 0 to 1, and 0 for anything unusable.</summary>
     public static double ClampOffset(double? offset) =>
@@ -811,10 +823,21 @@ public class ReaderService(
         // Only the save that flipped the row gets here, and only once its write has committed.
         if (written.JustCompleted)
         {
-            var last = await CompleteSamePagesAsync(slice, written.At, CancellationToken.None);
+            var last = await CompleteSamePagesAsync(slice, written.At, written.Reread, CancellationToken.None);
             await OnChapterCompletedAsync(slice.Series, last, written.At, CancellationToken.None);
             await ArmRatingCheckpointAsync(slice.Series, last);
             prepareAhead?.Nudge();
+        }
+        else if (written.ReadAgain)
+        {
+            var last = await CompleteSamePagesAsync(slice, written.At, written.Reread, CancellationToken.None);
+            await OnChapterReadAgainAsync(slice.Series, last, written.At, CancellationToken.None);
+            prepareAhead?.Nudge();
+        }
+
+        if (written is { Reread: { } start } && (written.JustCompleted || written.ReadAgain))
+        {
+            await EndRereadAsync(chapter.SeriesId, start, CancellationToken.None);
         }
 
         return written.JustCompleted;
@@ -823,10 +846,11 @@ public class ReaderService(
     /// <summary>
     /// Reading a volume whose page names don't say where each chapter starts reads every chapter on it,
     /// so the others are finished with the one that was open. They are ticked off in bulk: one sitting,
-    /// one read counted. Returns the furthest chapter read. A failure costs the others their tick and
-    /// nothing else.
+    /// one read counted. In a pass begun at <paramref name="reread"/> the ones read before it are read
+    /// again with it and only their date moves. Returns the furthest chapter read. A failure costs the
+    /// others their tick and nothing else.
     /// </summary>
-    private async Task<Chapter> CompleteSamePagesAsync(ChapterSlice slice, DateTime at, CancellationToken ct)
+    private async Task<Chapter> CompleteSamePagesAsync(ChapterSlice slice, DateTime at, DateTime? reread, CancellationToken ct)
     {
         var chapter = slice.Chapter;
         if (!slice.IsWholeFile)
@@ -853,6 +877,12 @@ public class ReaderService(
                     row = new ChapterProgress { SeriesId = other.SeriesId, ChapterId = other.Id, StartedAt = at };
                     db.ChapterProgress.Add(row);
                 }
+                else if (row is { Completed: true, Watched: false } && reread is not null && at > reread &&
+                         !RereadPass.Counts(row.CompletedAt, reread))
+                {
+                    row.CompletedAt = at;
+                    continue;
+                }
                 else if (row is { Completed: true, Watched: false } || row.UpdatedAt > at)
                 {
                     continue;
@@ -870,8 +900,9 @@ public class ReaderService(
             }
 
             await db.SaveChangesAsync(ct);
+            var byVolume = await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct);
             return sharing.Where(c => same.Contains(c.Id)).Append(chapter)
-                .MaxBy(c => (c.Number ?? decimal.MinValue, c.Volume ?? int.MinValue))!;
+                .MaxBy(c => (VolumeNumbering.PartOf(c.Number, c.Volume, byVolume), c.Number ?? decimal.MinValue, c.Volume ?? int.MinValue))!;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -881,11 +912,13 @@ public class ReaderService(
         }
     }
 
-    private readonly record struct WrittenProgress(DateTime At, bool Stale, bool JustCompleted);
+    /// <param name="Reread">When the pass this finish belongs to began, or null outside one.</param>
+    /// <param name="ReadAgain">A chapter finished before that pass was finished again in it.</param>
+    private readonly record struct WrittenProgress(DateTime At, bool Stale, bool JustCompleted, DateTime? Reread, bool ReadAgain);
 
     /// <summary>
     /// Reads, changes and commits the progress row in one write transaction. Null when the op id was
-    /// already applied.
+    /// already applied, or the chapter starts moved under the slice.
     /// <para>
     /// BEGIN IMMEDIATE takes SQLite's write lock before the read, so two saves of one chapter (the
     /// reader's tab-hide flush next to a write still in flight) run one after the other: the second
@@ -901,6 +934,13 @@ public class ReaderService(
             : null;
 
         var chapter = slice.Chapter;
+        // Marked again since the slice was read: the page number belongs to the old cut.
+        var marks = await db.Chapters.Where(c => c.Id == chapter.Id).Select(c => c.ChapterFile!.ChapterMarks).FirstOrDefaultAsync(ct);
+        if (ChapterMarks.TagOf(marks) != slice.MarksTag)
+        {
+            return null;
+        }
+
         var row = await db.ChapterProgress.FirstOrDefaultAsync(p => p.ChapterId == chapter.Id, ct);
         if (row is not null && opId is not null && HasOpId(row, opId))
         {
@@ -914,6 +954,7 @@ public class ReaderService(
         // being read, so finishing it must fire the completion branch below and become a genuine
         // read. Once Watched clears, the flag is sticky again and a re-read emits nothing.
         var wasCompleted = row is { Completed: true, Watched: false };
+        var wasUnread = row?.UnreadAt is not null;
 
         if (row is null)
         {
@@ -972,15 +1013,18 @@ public class ReaderService(
 
         // Set here rather than left to MakiDbContext: a queued write dates the read to when it
         // happened, and a watched row's Completed never went false for the context to notice.
-        if (justCompleted)
+        var reread = applies && finishing ? await RereadPass.StartAsync(db, chapter.SeriesId, ct) : null;
+        var readAgain = wasCompleted && reread is not null && at > reread && !RereadPass.Counts(row.CompletedAt, reread);
+        if (justCompleted || readAgain)
         {
             row.CompletedAt = at;
         }
 
         // A one-shot has no number to raise the high-water mark to, so nothing absorbs a second
         // completion: CountedAt is the never-cleared token that it was counted once, and it commits
-        // with its event so no later completion (after a mark-unread) can count it again.
-        if (justCompleted && chapter.Number is null && row.CountedAt is null)
+        // with its event so no later completion (after a mark-unread) can count it again. The same goes for a
+        // chapter whose number comes back in the next volume, where the mark stands still.
+        if (justCompleted && row.CountedAt is null && (chapter.Number is null || await CountsAloneAsync(chapter, wasUnread, ct)))
         {
             db.StatsEvents.Add(await progress.UnnumberedReadEventAsync(UserId, slice.Series.Id, slice.Series.Title, at, ct,
                 Chapter.IsVolumeEntry(chapter) ? StatsEventType.VolumesRead : StatsEventType.ChaptersRead));
@@ -996,7 +1040,7 @@ public class ReaderService(
         // threshold assumes another report is coming. On the write that says the sitting is over,
         // none is: a chapter left unfinished would otherwise hold its last few minutes until it
         // was completed, which for an abandoned one is never.
-        if (justCompleted || time.Final || row.ReadSeconds - row.ReportedSeconds >= ReadingTimeFlushSeconds)
+        if (justCompleted || readAgain || time.Final || row.ReadSeconds - row.ReportedSeconds >= ReadingTimeFlushSeconds)
         {
             // A replay dates only its own seconds: whatever else is banked was read live, after `at`.
             StageReadingTime(row, slice.Series, at, clientTime is null ? null : reportedSeconds);
@@ -1009,7 +1053,35 @@ public class ReaderService(
             await transaction.CommitAsync(ct);
         }
 
-        return new WrittenProgress(at, stale, justCompleted);
+        return new WrittenProgress(at, stale, justCompleted, reread, readAgain);
+    }
+
+    /// <summary>
+    /// Whether a numbered chapter just finished is counted on its own: the numbers start over in each volume, and
+    /// it was not read in another language before.
+    /// </summary>
+    /// <param name="wasUnread">
+    /// It had been marked unread. In the first volume the mark may have counted it then, before a second volume was
+    /// listed or before chapters were counted this way, which left no <see cref="ChapterProgress.CountedAt"/>.
+    /// </param>
+    private async Task<bool> CountsAloneAsync(Chapter chapter, bool wasUnread, CancellationToken ct)
+    {
+        if (!await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct) ||
+            await db.ChapterProgress.AnyAsync(p => p.SeriesId == chapter.SeriesId && p.ChapterId != chapter.Id &&
+                ((p.Completed && !p.Watched) || p.CountedAt != null) &&
+                db.Chapters.Any(c => c.Id == p.ChapterId && c.Number == chapter.Number && c.Volume == chapter.Volume), ct))
+        {
+            return false;
+        }
+
+        if (!wasUnread ||
+            chapter.Volume != await db.Chapters.Where(c => c.SeriesId == chapter.SeriesId && c.Number != null).MinAsync(c => c.Volume, ct))
+        {
+            return true;
+        }
+
+        var mark = await db.ReadingStates.Where(s => s.SeriesId == chapter.SeriesId).MaxAsync(s => (double?)s.MaxChapter, ct);
+        return (double)chapter.Number!.Value > (mark ?? 0);
     }
 
     // Never fatal: a sitting is a side stat, so a failure here must not cost the progress write
@@ -1239,7 +1311,8 @@ public class ReaderService(
                 c.SeriesId,
                 c.Number,
                 MeasuredPages = c.ChapterFile!.SplitPageCount ?? c.ChapterFile.PageCount,
-                SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+                IsSlice = c.ChapterFile.ChapterMarks != null ||
+                          db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
             .ToListAsync(ct);
         if (chapters.Count == 0)
@@ -1254,7 +1327,7 @@ public class ReaderService(
 
         var needSlices = chapters
             .Where(c => !(existing.TryGetValue(c.Id, out var known) && known is { Completed: true, Watched: false }) &&
-                        (c.SharesFile || c.MeasuredPages is not > 0))
+                        (c.IsSlice || c.MeasuredPages is not > 0))
             .Select(c => c.Id)
             .ToList();
         var slices = await SlicesAsync(needSlices, ct);
@@ -1276,7 +1349,7 @@ public class ReaderService(
                 continue;
             }
 
-            var pageCount = !chapter.SharesFile && chapter.MeasuredPages is > 0 and var measured
+            var pageCount = !chapter.IsSlice && chapter.MeasuredPages is > 0 and var measured
                 ? measured
                 : slices.GetValueOrDefault(chapter.Id)?.PageCount;
             if (pageCount is not > 0)
@@ -1335,7 +1408,15 @@ public class ReaderService(
                 continue;
             }
 
-            kavitaPush.QueuePush(UserId, seriesId, marked);
+            // Only a caller that takes what was there before can undo the mark.
+            if (before is null)
+            {
+                kavitaPush.QueuePush(UserId, seriesId, marked);
+            }
+            else
+            {
+                kavitaPush.QueuePushAfterUndo(UserId, seriesId, marked);
+            }
         }
 
         foreach (var seriesId in changed)
@@ -1426,7 +1507,8 @@ public class ReaderService(
     /// as it was; time read that way stays when the rest is put back.
     /// <para>
     /// Not a read, so no event and no status change. The forward-only mark
-    /// (<see cref="ReadingState"/>) and what trackers and Kavita were told stay, as with mark-unread.
+    /// (<see cref="ReadingState"/>) and what trackers were told stay, as with mark-unread. Kavita is not told of
+    /// a mark until its Undo has gone (<see cref="KavitaProgressPusher.QueuePushAfterUndo"/>).
     /// </para>
     /// </summary>
     /// <returns>How many chapters were put back.</returns>
@@ -1511,12 +1593,50 @@ public class ReaderService(
                 return;
             }
 
-            await progress.TrackNativeAsync(UserId, series.Id, series.Title, maxChapter, maxVolume, ct, at);
+            await progress.TrackNativeAsync(UserId, series.Id, series.Title, maxChapter, maxVolume, ct, at,
+                counted: await SeriesFinishRule.NumbersRestartAsync(db, series.Id, ct));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogWarning(e, "Completion side effects failed for chapter {ChapterId}", chapter.Id);
             db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>
+    /// A chapter read before was finished again in a running pass. It was counted and pushed the first
+    /// time, so all that is left to ask is whether it closes the pass.
+    /// </summary>
+    private async Task OnChapterReadAgainAsync(Series series, Chapter chapter, DateTime at, CancellationToken ct)
+    {
+        if (chapter.Number is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (maxChapter, maxVolume) = await RecomputeMarksAsync(series.Id, ct);
+            await progress.TrackNativeAsync(UserId, series.Id, series.Title, maxChapter, maxVolume, ct, at,
+                counted: await SeriesFinishRule.NumbersRestartAsync(db, series.Id, ct));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not check whether chapter {ChapterId} closes a reread", chapter.Id);
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>A failure leaves the pass running, and the next chapter finished asks again.</summary>
+    private async Task EndRereadAsync(int seriesId, DateTime start, CancellationToken ct)
+    {
+        try
+        {
+            await RereadPass.EndIfReadAsync(db, seriesId, start, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not check whether series {SeriesId} is read again to its end", seriesId);
         }
     }
 

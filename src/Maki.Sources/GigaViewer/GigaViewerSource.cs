@@ -109,7 +109,8 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
 
         var cover = doc.AttrOf("meta[property='og:image']", "content");
 
-        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/episode/{sourceSeriesId}", cover, description);
+        return new SourceSeriesDetail(sourceSeriesId, title, $"{BaseUrl}/episode/{sourceSeriesId}", cover, description,
+            Authors: SourceCredits.Of(SourceCredits.Split(doc.TextOf(".series-header-author"))));
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
@@ -280,17 +281,19 @@ public abstract class GigaViewerSource(IHttpClientFactory httpClientFactory, Gig
             return null;
         }
 
-        var isFree = item.TryGetProperty("purchase_info", out var purchaseInfo) &&
-                     purchaseInfo.ValueKind == JsonValueKind.Object &&
-                     purchaseInfo.IsTrue("is_free");
-
-        if (!isFree)
+        var purchase = item.TryGetProperty("purchase_info", out var purchaseInfo) &&
+                       purchaseInfo.ValueKind == JsonValueKind.Object
+            ? purchaseInfo
+            : (JsonElement?)null;
+        var status = item.TryGetProperty("status", out var statusEl) && statusEl.ValueKind == JsonValueKind.Object
+            ? statusEl
+            : (JsonElement?)null;
+        if (purchase?.IsTrue("unavailable") == true || (site.NullStatusIsClosed && status is null))
         {
-            isFree = item.TryGetProperty("status", out var status) &&
-                     status.ValueKind == JsonValueKind.Object &&
-                     status.TryGetProperty("label", out var labelEl) &&
-                     labelEl.GetString() == "is_free";
+            return null;
         }
+
+        var isFree = purchase?.IsTrue("is_free") == true || status?.StringOrNull("label") == "is_free";
 
         if (!isFree)
         {

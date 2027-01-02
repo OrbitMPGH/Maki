@@ -246,10 +246,17 @@ public class LibraryImportDeferredLinkTests : IDisposable
         Assert.Equal([1m], linked);
     }
 
-    [Fact]
-    public async Task An_unreachable_root_keeps_the_marker_and_queues_the_link_again_later()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unreachable_root_keeps_the_marker_and_queues_the_link_again_later(bool emptyMountPoint)
     {
         var rootId = SeedRoot(Path.Combine(_root, "unmounted"));
+        if (emptyMountPoint)
+        {
+            Directory.CreateDirectory(Path.Combine(_root, "unmounted"));
+        }
+
         var seriesId = SeedOwedSeries(rootId, PendingImportLink.LinkAndComicInfo,
             Path.Combine("Chainsaw Man", "Chainsaw Man c001.cbz"));
         var retry = SourceMatchWorkerHostedService.UnreachableRetry;
@@ -316,5 +323,19 @@ public class LibraryImportDeferredLinkTests : IDisposable
             {
                 ProviderId = providerId, Title = "Chainsaw Man", MangaBakaId = 42,
             });
+    }
+
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(13, true)]
+    [InlineData(778, true)]
+    [InlineData(19, false)]
+    public void A_database_that_is_only_busy_or_full_does_not_give_up_on_the_link(int code, bool passing)
+    {
+        var sqlite = new Microsoft.Data.Sqlite.SqliteException("no", code);
+
+        Assert.Equal(passing, SourceMatchWorkerHostedService.IsPassing(sqlite));
+        Assert.Equal(passing, SourceMatchWorkerHostedService.IsPassing(new DbUpdateException("no", sqlite)));
+        Assert.False(SourceMatchWorkerHostedService.IsPassing(new InvalidOperationException()));
     }
 }

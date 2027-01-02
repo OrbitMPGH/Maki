@@ -293,6 +293,7 @@ export function NetworkSection() {
       id="network"
       title={<Trans>Network</Trans>}
       icon={IconWorld}
+      hint={t`Access, HTTPS and trusted proxies`}
       summary={
         <SettingsSummary query={hostQuery}>
           {() =>

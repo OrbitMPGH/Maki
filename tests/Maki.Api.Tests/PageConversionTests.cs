@@ -190,7 +190,7 @@ public abstract class PageConversionTestBase : IDisposable
         worker ??= new PageConversionWorker(_world.Db.ScopeFactory(), new SettingsService(_world.Db.ScopeFactory()),
             NullLogger<PageConversionWorker>.Instance) { DelayBetweenFiles = TimeSpan.Zero };
         return (new PageConversionUndoService(db, _world.Archives, kavita, worker, new PageConversionPlanService(db),
-            new TestLocalizer(), NullLogger<PageConversionUndoService>.Instance) { MoveFile = move }, kavita, worker);
+            new TestLocalizer(), NullLogger<PageConversionUndoService>.Instance, _world.Paths) { MoveFile = move }, kavita, worker);
     }
 
     protected void Stamp(int fileId, string? checkedWith, string? originalFormat = null)

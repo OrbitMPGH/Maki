@@ -8,6 +8,7 @@ import type { TasteShelfPick } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
 import { formatNumber } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
+import { coverWaitStyle } from '../../../lib/thumbhash'
 import { fadeInImage } from '../../../lib/useImageReveal'
 import { ProgressBar } from '../../../components/ui/ProgressBar'
 
@@ -16,7 +17,7 @@ import { ProgressBar } from '../../../components/ui/ProgressBar'
 function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: boolean }) {
   return (
     <Link to={`/series/${pick.seriesId}`} className="cover-card" aria-label={titled ? undefined : pick.title}>
-      <div className="cover-poster">
+      <div className="cover-poster" style={coverWaitStyle(pick.coverUrl)}>
         {pick.coverUrl ? (
           <img {...fadeInImage} src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
         ) : (
@@ -41,7 +42,7 @@ function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: bo
 function FitBar({ fit }: { fit: number }) {
   const { t } = useLingui()
   return (
-    <ProgressBar kind="share" value={fit * 100} size={4} label={t`How well it fits what you read`} className="taste-fit" />
+    <ProgressBar kind="read" value={fit * 100} size={4} label={t`How well it fits what you read`} className="taste-fit" />
   )
 }
 

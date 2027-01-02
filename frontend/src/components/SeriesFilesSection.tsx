@@ -5,6 +5,7 @@ import {
   IconFileTypePdf,
   IconFileUnknown,
   IconFileZip,
+  IconBookmarks,
   IconFolder,
   IconLink,
   IconLock,
@@ -37,6 +38,7 @@ import { Callout } from './ui/Callout'
 import { Panel } from './ui/Panel'
 import { useAuth } from '../auth/AuthProvider'
 import { LinkFileToChaptersModal } from './LinkFileToChaptersModal'
+import { MarkChaptersModal, type MarkedFile } from './MarkChaptersModal'
 import { RelinkFilesModal } from './RelinkFilesModal'
 import { SectionHeader } from './ui/SectionHeader'
 import { SelectionBar } from './ui/SelectionBar'
@@ -89,18 +91,23 @@ export function parsedElsewhere(file: SeriesFileDto): string | null {
 }
 
 const hasLinks = (file: SeriesFileDto) => file.mappedChapters.length > 0 || file.status === 'linked'
+/** A file whose chapters can start on different pages, and that Maki has a record of to keep them in. */
+const hasSeveralChapters = (file: SeriesFileDto) => file.quality !== null && file.mappedChapters.length > 1
 const MAPPED_TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
 // The fixed columns take 784px; this leaves the file name about 190px before the table scrolls.
 const FILE_TABLE_MIN_WIDTH = 974
 
-export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
+export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: number; onChangeFolder?: () => void }) {
   const { t } = useLingui()
   const isPhone = useMediaQuery('(max-width: 47.99em)') ?? false
   const renderLabel = useLabel()
   const { can } = useAuth()
   const canLink = can('EditMetadata')
   const canDownload = can('DownloadChapters')
+  const canDelete = can('DeleteSeries')
+  const hasRowActions = canLink || canDownload || canDelete
   const [linkFile, setLinkFile] = useState<SeriesFileDto | null>(null)
+  const [markFile, setMarkFile] = useState<MarkedFile | null>(null)
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -113,6 +120,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   // initial value is null, not undefined: React ignores an undefined one, so a cached listing would
   // render in the click's own pass again.
   const files = useDeferredValue(fetchedFiles ?? null, null)
+  const canMark = canLink && (files?.some(hasSeveralChapters) ?? false)
   const rendering = isLoading || (fetchedFiles !== undefined && files === null)
   const deleteFiles = useDeleteSeriesFiles(seriesId)
   const [binRefused, setBinRefused] = useState(false)
@@ -212,14 +220,15 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
         <Table.Th w={252}><Trans>Mapped to</Trans></Table.Th>
         <Table.Th w={84}><Trans>Size</Trans></Table.Th>
         <Table.Th w={172}><Trans>Quality</Trans></Table.Th>
-        {!selectMode && <Table.Th w={52 + (canLink ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
+        {!selectMode && hasRowActions && <Table.Th w={18 + (canDelete ? 34 : 0) + (canLink ? 34 : 0) + (canMark ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
       </Table.Tr>
     </Table.Thead>
   )
 
   // While the missing-files banner shows, its button is the one place Relink lives.
   const showRelink = !!files && files.length > 0 && !selectMode && canLink && !mostlyMissing
-  const showSelect = (files ? files.some((f) => f.onDisk) : (filesSummary?.count ?? 0) > 0) && !selectMode
+  // Delete is the one thing a selection can do.
+  const showSelect = canDelete && (files ? files.some((f) => f.onDisk) : (filesSummary?.count ?? 0) > 0) && !selectMode
   const relinkTip = t`Rebuild chapter links from the folder, volumes first`
 
   return (
@@ -511,7 +520,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                         <Table.Td className="files-cell-quality">
                           <FileQualityBadge quality={f.quality} />
                         </Table.Td>
-                        {!selectMode && (
+                        {!selectMode && hasRowActions && (
                           <Table.Td className="files-cell-actions">
                             <Group gap={2} wrap="nowrap" justify="flex-end">
                             {/* An unlinked file has its Link chapters button under Mapped to. */}
@@ -526,6 +535,20 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                   aria-label={t`Change linked chapters of ${fileName}`}
                                 >
                                   <IconLink size={19} />
+                                </ActionIcon>
+                              </Tooltip>
+                            )}
+                            {canLink && hasSeveralChapters(f) && (
+                              <Tooltip label={t`Mark chapters`}>
+                                <ActionIcon
+                                  variant="subtle"
+                                  color="var(--neutral)"
+                                  data-row-action=""
+                                  disabled={!f.onDisk}
+                                  onClick={() => setMarkFile({ fileId: f.quality!.fileId, fileName })}
+                                  aria-label={t`Mark where the chapters of ${fileName} start`}
+                                >
+                                  <IconBookmarks size={19} />
                                 </ActionIcon>
                               </Tooltip>
                             )}
@@ -553,23 +576,25 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                 </ActionIcon>
                               </Tooltip>
                             )}
-                            <LazyRowMenu
-                              ariaLabel={t`More actions for ${fileName}`}
-                              sheetTitle={fileName}
-                              renderDropdown={() => (
-                                <Menu.Item
-                                  color="var(--danger)"
-                                  leftSection={<IconTrash size={16} />}
-                                  disabled={!f.onDisk}
-                                  onClick={() => {
-                                    setSelected(new Set([f.relativePath]))
-                                    setConfirmOpen(true)
-                                  }}
-                                >
-                                  <Trans>Delete file</Trans>
-                                </Menu.Item>
-                              )}
-                            />
+                            {canDelete && (
+                              <LazyRowMenu
+                                ariaLabel={t`More actions for ${fileName}`}
+                                sheetTitle={fileName}
+                                renderDropdown={() => (
+                                  <Menu.Item
+                                    color="var(--danger)"
+                                    leftSection={<IconTrash size={16} />}
+                                    disabled={!f.onDisk}
+                                    onClick={() => {
+                                      setSelected(new Set([f.relativePath]))
+                                      setConfirmOpen(true)
+                                    }}
+                                  >
+                                    <Trans>Delete file</Trans>
+                                  </Menu.Item>
+                                )}
+                              />
+                            )}
                             </Group>
                           </Table.Td>
                         )}
@@ -640,7 +665,19 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
       ))}
 
       <LinkFileToChaptersModal seriesId={seriesId} file={linkFile} onClose={() => setLinkFile(null)} />
-      <RelinkFilesModal seriesId={seriesId} opened={relinkOpen} onClose={() => setRelinkOpen(false)} />
+      <MarkChaptersModal file={markFile} onClose={() => setMarkFile(null)} />
+      <RelinkFilesModal
+        seriesId={seriesId}
+        opened={relinkOpen}
+        onClose={() => setRelinkOpen(false)}
+        onChangeFolder={
+          onChangeFolder &&
+          (() => {
+            setRelinkOpen(false)
+            onChangeFolder()
+          })
+        }
+      />
     </div>
   )
 }

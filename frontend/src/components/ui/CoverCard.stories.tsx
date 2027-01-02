@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, neverResolve } from '../../../.storybook/mocks/api'
 import { librarySeries } from '../../../.storybook/mocks/home'
 import { setCardProgress } from '../../lib/cardProgress'
 import { CoverCard } from './CoverCard'
@@ -42,6 +42,19 @@ export const UnreadButNothingNew: Story = {
     await expect(canvas.queryByText(/new$/)).toBeNull()
     await expect(await canvas.findByText(/^\d+ of \d+$/)).toBeVisible()
     await expect(await canvas.findByRole('img', { name: /downloaded read$/ })).toHaveAttribute('data-read', 'part')
+  },
+}
+
+/** On its way: the blur its address carries, else its colour mixed into the surface. */
+export const Waiting: Story = {
+  parameters: { msw: [http.get(api('/mediacover/:id/:file'), () => neverResolve())] },
+  args: {
+    series: { ...lanterns, coverAccent: '#3f8f9b', coverUrl: '/api/v1/mediacover/1/cover.jpg?v=1#n_gJ3Qx4eHCIiIioiIhoeIhwhwiH' },
+  },
+  play: async ({ canvasElement }) => {
+    const poster = canvasElement.querySelector<HTMLElement>('.cover-poster')
+    await expect(poster?.style.backgroundImage).toMatch(/^url\("data:image\/png/)
+    await expect(poster?.querySelector('img')?.getAttribute('src')).not.toContain('data:')
   },
 }
 
@@ -120,6 +133,74 @@ export const ReadingBarNothingUnread: Story = {
     await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
     await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toMatch(/^42\.8/)
     await expect(card.querySelector('.cover-bar > .progress-bar-rest')).toBeNull()
+  },
+}
+
+/** Not started: the same bar with only its pale part, as long as what is on disk. No amber, no green. */
+export const ReadingBarNotStarted: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      readChapterCount: null,
+      progressTotal: 48,
+      progressHave: 24,
+      progressReadable: 24,
+      progressRead: null,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toBe('0%')
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-rest')?.style.width).toBe('50%')
+  },
+}
+
+/** Nothing on disk yet, so nothing to read: an empty track. */
+export const ReadingBarNothingOnDisk: Story = {
+  args: {
+    series: {
+      ...lanterns,
+      monitored: true,
+      chapterFileCount: 0,
+      newChapterCount: 0,
+      readChapterCount: null,
+      progressTotal: 48,
+      progressHave: 0,
+      progressReadable: 0,
+      progressRead: null,
+    },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await waitFor(() => expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'read'))
+    await expect(card.querySelector<HTMLElement>('.cover-bar > .progress-bar-fill')?.style.width).toBe('0%')
+    await expect(card.querySelector('.cover-bar > .progress-bar-rest')).toBeNull()
+  },
+}
+
+/** Bar is chosen but nothing tracks reading: every cover keeps its download bar. */
+export const ReadingBarWithoutTracking: Story = {
+  args: {
+    readTracking: false,
+    series: { ...lanterns, monitored: true, progressTotal: 48, progressHave: 24 },
+  },
+  beforeEach: () => {
+    setCardProgress('reading')
+    return () => setCardProgress('downloads')
+  },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole('link')
+    await expect(card.querySelector('.cover-bar')).toHaveAttribute('data-kind', 'disk')
   },
 }
 

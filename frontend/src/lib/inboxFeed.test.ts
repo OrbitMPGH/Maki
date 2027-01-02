@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxItem } from '../api/inbox'
-import { bellViewOf, firstToRead, foldInbox, isFold, looseTail } from './inboxFeed'
+import { firstToRead, foldInbox, isFold, looseTail } from './inboxFeed'
 
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
 
@@ -60,18 +60,4 @@ describe('looseTail', () => {
 it('fills Read on the first unread chapter only', () => {
   expect(firstToRead([row(4), row(3, { readChapterId: 9, read: true }), row(2, { readChapterId: 8 }), row(1, { readChapterId: 7 })])).toBe(2)
   expect(firstToRead([row(1, { readChapterId: 7, read: true })])).toBeNull()
-})
-
-describe('bellViewOf', () => {
-  it('puts a chapter under To read, other series under Library, the system under Server', () => {
-    expect(bellViewOf(row(1, { type: 'chapterDownloaded', readChapterId: 7 }), true)).toBe('to-read')
-    expect(bellViewOf(row(1, { type: 'chapterDownloaded' }), true)).toBe('library')
-    expect(bellViewOf(row(1, { type: 'backupFinished', seriesId: null }), true)).toBe('server')
-    expect(bellViewOf(row(1, { type: 'levelUp', seriesId: null }), true)).toBeNull()
-  })
-  it('counts requests as Server only for someone who decides them', () => {
-    expect(bellViewOf(row(1, { type: 'requestSubmitted' }), true)).toBe('server')
-    expect(bellViewOf(row(1, { type: 'requestApproved' }), false)).toBe('library')
-    expect(bellViewOf(row(1, { type: 'requestRejected', seriesId: null }), false)).toBeNull()
-  })
 })

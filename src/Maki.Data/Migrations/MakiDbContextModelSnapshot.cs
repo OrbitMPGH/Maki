@@ -334,6 +334,9 @@ namespace Maki.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ChapterMarks")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("CheckedWith")
                         .HasColumnType("TEXT");
 
@@ -2864,6 +2867,9 @@ namespace Maki.Data.Migrations
                     b.Property<int?>("ResolvedByUserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ReturnsAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("SeriesId")
                         .HasColumnType("INTEGER");
 
@@ -2893,6 +2899,27 @@ namespace Maki.Data.Migrations
                     b.HasIndex("UserId", "Created");
 
                     b.ToTable("SeriesRequests");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SeriesRequestPerson", b =>
+                {
+                    b.Property<int>("RequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Created")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("RequestId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SeriesRequestPeople", (string)null);
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.SeriesScrobbleState", b =>
@@ -4190,6 +4217,9 @@ namespace Maki.Data.Migrations
                     b.Property<int?>("ReadingProfileId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("RereadStartedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("SeriesId")
                         .HasColumnType("INTEGER");
 
@@ -4866,6 +4896,21 @@ namespace Maki.Data.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Maki.Core.Entities.SeriesRequestPerson", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.SeriesRequest", null)
+                        .WithMany("People")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Maki.Data.Identity.MakiUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Maki.Core.Entities.SeriesScrobbleState", b =>
                 {
                     b.HasOne("Maki.Core.Entities.Series", null)
@@ -5214,6 +5259,11 @@ namespace Maki.Data.Migrations
                     b.Navigation("Chapters");
 
                     b.Navigation("SourceMappings");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.SeriesRequest", b =>
+                {
+                    b.Navigation("People");
                 });
 
             modelBuilder.Entity("Maki.Core.Entities.SourceMapping", b =>

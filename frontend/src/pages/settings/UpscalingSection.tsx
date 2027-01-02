@@ -164,19 +164,29 @@ export function UpscalingSection() {
       icon={IconWand}
       summary={
         <SettingsSummary query={stateQuery}>
-          {() =>
-            !saved?.enabled ? (
-              <Trans>Off</Trans>
-            ) : !model ? (
-              <Trans>On</Trans>
+          {() => {
+            if (!saved?.enabled) return <Trans>Off</Trans>
+            const running = !model ? (
+              <Trans key="on">On</Trans>
             ) : others > 0 ? (
-              <Plural value={others} one={`${model} and # more on ${device}`} other={`${model} and # more on ${device}`} />
+              <Plural
+                key="on"
+                value={others}
+                one={`${model} and # more on ${device}`}
+                other={`${model} and # more on ${device}`}
+              />
             ) : (
-              <Trans>
+              <Trans key="on">
                 {model} on {device}
               </Trans>
             )
-          }
+            const noSetup = state?.setup && !setupDone && (
+              <span key="setup" className="settings-value" data-tone="warn">
+                <Trans>Not set up</Trans>
+              </span>
+            )
+            return noSetup ? <MetaList inline items={[noSetup, running]} /> : running
+          }}
         </SettingsSummary>
       }
       description={<Trans>Sharpens soft pages in the reader with models that run on this server.</Trans>}

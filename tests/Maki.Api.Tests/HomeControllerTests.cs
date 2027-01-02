@@ -104,6 +104,32 @@ public class HomeControllerTests : IDisposable
     private static IReadOnlyList<HomeRecentSeriesItem> Recent(IActionResult result) =>
         Assert.IsType<List<HomeRecentSeriesItem>>(Assert.IsType<OkObjectResult>(result).Value);
 
+    // One bulk "mark unread" writes up to 2,000 rows, as many as the scan reads.
+    [Fact]
+    public async Task Continue_survives_two_thousand_chapters_marked_unread()
+    {
+        var reading = _db.SeedSeries("Berserk");
+        var chapterId = SeedChapter(reading, 1);
+        SeedProgress(reading, chapterId, pageIndex: 5, completed: false, updatedAt: Base);
+        var cleared = _db.SeedSeries("Cleared");
+        using (var db = _db.NewContext())
+        {
+            var chapters = Enumerable.Range(1, 2000).Select(n => new Chapter { SeriesId = cleared, Number = n }).ToList();
+            db.Chapters.AddRange(chapters);
+            db.SaveChanges();
+            var later = Base.AddDays(1);
+            db.ChapterProgress.AddRange(chapters.Select(c => new ChapterProgress
+            {
+                UserId = 1, SeriesId = cleared, ChapterId = c.Id, StartedAt = later, UpdatedAt = later, UnreadAt = later,
+            }));
+            db.SaveChanges();
+        }
+
+        var response = Reading(await Controller().Reading(ct: CancellationToken.None));
+
+        Assert.Equal(chapterId, Assert.Single(response.ContinueReading).ChapterId);
+    }
+
     [Fact]
     public async Task Continue_returns_the_part_read_chapter_with_its_resume_page()
     {

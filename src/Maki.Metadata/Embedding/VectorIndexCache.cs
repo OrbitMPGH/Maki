@@ -91,6 +91,9 @@ public sealed class VectorIndexCache(
         failed.Record(failed.Observe(path));
     }
 
+    /// <summary>Test hook: marks a layer path as having failed to load.</summary>
+    internal void RecordLayerLoadFailureForTest(string path) => LayerFailed(path);
+
     /// <summary>Test hook: runs during <see cref="SwapDurableBaseAsync"/> right before emptying the overlay DB.</summary>
     internal Action? BeforeEmptyOverlayForTest { get; set; }
     private readonly SharedBuild<Loaded> _builds = new();

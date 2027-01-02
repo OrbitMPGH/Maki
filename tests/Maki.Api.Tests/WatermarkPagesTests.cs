@@ -20,6 +20,9 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
     /// <summary>The restorer cannot be used, as when its model is missing.</summary>
     public bool CannotRestore { get; init; }
 
+    /// <summary>How many more times the restorer works.</summary>
+    public int RestoresLeft { get; set; } = int.MaxValue;
+
     public int Pages;
 
     /// <summary>What the last page was cleaned of.</summary>
@@ -57,14 +60,20 @@ internal sealed class FakeWatermarkNet : IWatermarkNet
 
     public float Sure(NativeRaster page, WatermarkBox find) => Judged;
 
-    public bool ReleaseIfIdle(TimeSpan idleFor) => false;
+    public int Releases;
+
+    public bool ReleaseIfIdle(TimeSpan idleFor)
+    {
+        Interlocked.Increment(ref Releases);
+        return false;
+    }
 
     public (WatermarkInk Ink, int X, int Y)? Learn(WatermarkCutouts cutouts, CancellationToken ct) => null;
 
     public bool Restore(Span<byte> rgb, int width, int height, IReadOnlyList<WatermarkSpot> spots, int? pageHeight = null)
     {
         Spots = spots;
-        if (CannotRestore)
+        if (CannotRestore || RestoresLeft-- <= 0)
         {
             return false;
         }
@@ -212,6 +221,7 @@ public abstract class WatermarkPagesTestBase : IDisposable
             net ?? _net, archives, NullLogger<WatermarkScanWorker>.Instance, buildGate: buildGate)
         {
             QuietPoll = TimeSpan.FromMilliseconds(25),
+            HoldRelease = TimeSpan.FromMilliseconds(100),
             DropCache = dropCache ?? (_ => { }),
         };
     }
@@ -300,6 +310,53 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
     }
 
     [Fact]
+    public async Task A_share_that_is_away_costs_no_file_its_answer()
+    {
+        var (seriesId, root, files) = Library(chapters: 2, pagesEach: 3);
+        try
+        {
+            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+            var worker = Worker(archives);
+            await worker.ScanSeriesAsync(seriesId, default);
+            string[] Hits() { using var db = _db.NewContext(); return [.. db.WatermarkScans.OrderBy(r => r.ChapterFileId).Select(r => r.Hits)]; }
+            var before = Hits();
+            Assert.All(before, h => Assert.NotEqual("", h));
+
+            // A third file is due, which is what starts a pass over the series.
+            using (var db = _db.NewContext())
+            {
+                var added = new ChapterFile { SeriesId = seriesId, RelativePath = "S/c3.cbz", SourceName = "test", DateAdded = DateTime.UtcNow, Size = 5 };
+                db.ChapterFiles.Add(added);
+                db.SaveChanges();
+                db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 3, Language = "en", ChapterFileId = added.Id });
+                db.SaveChanges();
+            }
+
+            // Gone from a folder that is there: that file alone has no answer.
+            await worker.ScanSeriesAsync(seriesId, default);
+            Assert.Equal(before, Hits());
+
+            Directory.Move(root, root + "-away");
+            Directory.CreateDirectory(root);
+            archives.Invalidate(files[0].FileId);
+            archives.Invalidate(files[1].FileId);
+            await worker.ScanSeriesAsync(seriesId, default);
+            Assert.Equal(before, Hits());
+            Directory.Delete(root);
+            Directory.Move(root + "-away", root);
+
+            // One that is there and cannot be read is settled, or it would stay due.
+            File.WriteAllText(Path.Combine(root, "S", "c3.cbz"), "junk!");
+            await worker.ScanSeriesAsync(seriesId, default);
+            Assert.Equal([.. before, ""], Hits());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_file_no_chapter_reads_from_is_never_due()
     {
         var seriesId = _db.SeedSeries();
@@ -384,6 +441,22 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
 
         WatermarkScanWorker.Signal();
         Assert.Equal((2, 3), await worker.ProgressAsync(default));
+
+        // The settings page asks every few seconds, so what it shows of the marks is counted as seldom.
+        Assert.Equal((0, 0), await worker.MarkedAsync(default));
+        using (var db = _db.NewContext())
+        {
+            foreach (var row in db.WatermarkScans)
+            {
+                row.Hits = Mark;
+            }
+
+            db.SaveChanges();
+        }
+
+        Assert.Equal((0, 0), await worker.MarkedAsync(default));
+        WatermarkScanWorker.Signal();
+        Assert.Equal((1, 2), await worker.MarkedAsync(default));
     }
 
     [Fact]
@@ -405,8 +478,11 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
             }
 
             Assert.True(worker.Current.Holding);
-            await Task.Delay(300);
+            await Task.Delay(500);
             Assert.True(worker.Current.Holding);
+
+            // The networks go while it waits, once: a reader may be using them too.
+            Assert.Equal(1, _net.Releases);
             Assert.False(scan.IsCompleted);
             using (var db = _db.NewContext())
             {
@@ -666,6 +742,74 @@ public class WatermarkPagesTests : WatermarkPagesTestBase
     }
 
     [Fact]
+    public async Task Marks_are_only_held_while_the_switch_is_on()
+    {
+        var file = Seed(Mark);
+        var pages = await PagesAsync(enabled: false);
+        Assert.Equal(0, pages.MarkedFiles);
+
+        WatermarkScan row;
+        using (var db = _db.NewContext())
+        {
+            row = db.WatermarkScans.Single();
+        }
+
+        pages.Update(row);
+        Assert.Equal(0, pages.MarkedFiles);
+
+        await pages.ReloadAsync(default);
+        pages.SetEnabled(true);
+        Assert.StartsWith("-w", pages.Suffix(file, FileSize));
+
+        pages.SetEnabled(false);
+        Assert.Equal(0, pages.MarkedFiles);
+    }
+
+    [Fact]
+    public async Task A_file_searched_while_the_marks_are_read_keeps_its_new_answer()
+    {
+        var file = Seed(Mark);
+        WatermarkPages? pages = null;
+        var scopes = new HookedScopes(_db.ScopeFactory(), () => pages!.Update(new WatermarkScan
+        {
+            ChapterFileId = file, FileSize = FileSize, Version = WatermarkScanWorker.Version, Hits = "7:1:2:3:4", ScannedAtUtc = DateTime.UtcNow,
+        }));
+        pages = new WatermarkPages(scopes, new FakeAppSettings(), _net, NullLogger<WatermarkPages>.Instance);
+
+        await pages.ReloadAsync(default);
+        pages.SetEnabled(true);
+
+        Assert.True(pages.Applies(file, FileSize, 7));
+        Assert.False(pages.Applies(file, FileSize, 0));
+    }
+
+    private sealed class HookedScopes(IServiceScopeFactory inner, Action before) : IServiceScopeFactory
+    {
+        public IServiceScope CreateScope()
+        {
+            before();
+            return inner.CreateScope();
+        }
+    }
+
+    [Fact]
+    public async Task A_strip_of_which_one_mark_could_not_be_taken_out_is_served_as_it_is()
+    {
+        const int tall = 17000;
+        var file = Seed("0:310:300:40:10;0:310:9000:40:10");
+        var page = new Raster(Width, tall, FakeWatermarkNet.Art, 3);
+        Stamp(page, 310, 300);
+        Stamp(page, 310, 9000);
+        var pages = await PagesAsync(enabled: true);
+        var jpeg = page.EncodeJpeg(95);
+
+        _net.RestoresLeft = 1;
+        Assert.Null(await pages.CleanAsync(file, FileSize, 0, jpeg, default));
+        _net.RestoresLeft = 2;
+        Assert.NotNull(await pages.CleanAsync(file, FileSize, 0, jpeg, default));
+    }
+
+    [Fact]
     public async Task A_missing_model_leaves_every_file_unsearched()
     {
         var (seriesId, root, _) = Library(chapters: 1, pagesEach: 3);
@@ -765,6 +909,7 @@ public class WatermarkPagesScanTests : WatermarkPagesTestBase
         Assert.Null(await pages.CleanToNativeAsync(file, FileSize, 0, png, default));
 
         // An EXIF-rotated page (orientation 6 = 90 deg CW) is cleaned in stored coordinates then returned upright.
+        await pages.ReloadAsync(default);
         pages.SetEnabled(true);
         using var raw = NetVips.Image.NewFromMemory(marked.Pixels, Width, Height, 3, NetVips.Enums.BandFormat.Uchar);
         using var srgb = raw.Copy(interpretation: NetVips.Enums.Interpretation.Srgb);

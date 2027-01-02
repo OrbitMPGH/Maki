@@ -8,6 +8,7 @@ import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
 import { pacedMs } from '../lib/motion'
 import { useBottomEdgeReader } from '../lib/pageEdges'
 import { fadeInImage } from '../lib/useImageReveal'
+import { coverWaitStyle } from '../lib/thumbhash'
 import { Tooltip } from './ui/Tooltip'
 
 export interface LuckyCandidate {
@@ -128,7 +129,7 @@ export function LuckyButton({
 
   const dropdown = (
     <Popover.Dropdown className="lucky-roll" p="xs">
-      <div className="lucky-roll-cover">
+      <div className="lucky-roll-cover" style={coverWaitStyle(face?.coverUrl)}>
         {face?.coverUrl ? (
           <img {...fadeInImage} src={face.coverUrl} alt="" decoding="async" />
         ) : face ? (

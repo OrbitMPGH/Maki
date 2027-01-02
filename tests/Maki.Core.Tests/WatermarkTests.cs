@@ -236,6 +236,24 @@ public class WatermarkCopiesTests
     }
 
     /// <summary>Counts what is borrowed and what comes back.</summary>
+    [Fact]
+    public void Large_marks_are_learned_from_fewer_copies_and_the_largest_not_at_all()
+    {
+        static IEnumerable<WatermarkHit> Marks(int mark, int width, int height) => Enumerable.Range(0, 20)
+            .Select(page => new WatermarkHit(page, new WatermarkBox(10, 10, width, height, 0.8f), mark, 10, 10, 3000, 4000, page * 12));
+
+        var small = WatermarkCopies.Repeats([.. Marks(0, 300, 60)]);
+        Assert.Equal(12, Assert.Single(small).Copies.Count);
+
+        var repeats = WatermarkCopies.Repeats([.. Marks(0, 300, 60), .. Marks(1, 1800, 900), .. Marks(2, 2900, 3500)]);
+
+        // The third would take over 500 MB with three copies.
+        Assert.Equal([0, 1], repeats.Select(r => r.Mark));
+        Assert.Equal(small[0].Copies, repeats[0].Copies);
+        Assert.InRange(repeats[1].Copies.Count, WatermarkCopies.MinPages, 11);
+        Assert.InRange(repeats.Sum(r => r.Copies.Count * WatermarkCutouts.CopyBytes(r.Width, r.Height)), 1, WatermarkCopies.MostCopyBytes);
+    }
+
     private sealed class CountedPool : ArrayPool<float>
     {
         public int Lent { get; private set; }

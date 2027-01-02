@@ -30,6 +30,7 @@ public class ManhuaguiSourceTests
 
         var detail = await source.GetSeriesAsync("1128");
 
+        Assert.Equal(["尾田荣一郎"], detail.Authors!);
         Assert.Equal("ONE PIECE航海王", detail.Title);
         Assert.Equal("Ongoing", detail.Status);
         Assert.Equal("https://cf.mhgui.com/cpic/h/1128.jpg", detail.CoverUrl);
@@ -82,6 +83,19 @@ public class ManhuaguiSourceTests
         var chapter = Assert.Single(chapters);
         Assert.Equal("555111", chapter.SourceChapterId);
         Assert.Equal(5m, chapter.Number);
+    }
+
+    [Fact]
+    public async Task ListChapters_reads_section_headings_inside_the_audit_gated_viewstate()
+    {
+        var source = SourceFor(new() { ["/comic/99998/"] = FakeHttpClientFactory.Fixture("manhuagui-viewstate-sections.html") });
+
+        var chapters = await source.ListChaptersAsync("99998");
+
+        // The extras section is skipped here as on an open page.
+        Assert.Equal(["555111", "555200"], chapters.Select(c => c.SourceChapterId).Order());
+        Assert.Equal(5m, chapters.Single(c => c.SourceChapterId == "555111").Number);
+        Assert.Equal(1, chapters.Single(c => c.SourceChapterId == "555200").Volume);
     }
 
     [Fact]

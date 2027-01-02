@@ -214,7 +214,7 @@ public class ChapterFileMeasureServiceTests : IDisposable
 
         SeedFile(offlineSeries, Path.Combine("Offline", "Offline 001.cbz"));
         SeedFile(offlineSeries, Path.Combine("Offline", "Offline 002.cbz"));
-        Directory.CreateDirectory(_root);
+        Directory.CreateDirectory(Path.Combine(_root, "Series"));
 
         using (var db = _db.NewContext())
         {

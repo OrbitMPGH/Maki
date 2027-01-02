@@ -7,6 +7,11 @@ namespace Maki.Api.Configuration;
 /// <summary>What is looked at in the config folder at every start.</summary>
 public static class ConfigFolderChecks
 {
+    /// <summary>The rights of a folder no other user on the machine looks into.</summary>
+    internal const UnixFileMode OwnerAndGroup =
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+        UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute;
+
     private const UnixFileMode Others = UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
 
     /// <summary>

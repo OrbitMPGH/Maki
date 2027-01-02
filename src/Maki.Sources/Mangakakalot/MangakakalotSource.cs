@@ -81,9 +81,11 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
         var cover = doc.AttrOf("meta[property='og:image']", "content");
 
         // The info rows are a label span and a value span with styling classes only.
-        var statusText = doc.QuerySelectorAll("span")
-            .FirstOrDefault(span => span.TextContent.Trim().Equals("Status", StringComparison.OrdinalIgnoreCase))
+        string? Info(string label) => doc.QuerySelectorAll("span")
+            .FirstOrDefault(span => span.TextContent.Trim().Equals(label, StringComparison.OrdinalIgnoreCase))
             ?.NextElementSibling?.TextContent;
+
+        var statusText = Info("Status");
 
         var status = statusText switch
         {
@@ -98,7 +100,8 @@ public class MangakakalotSource(IHtmlFetcher htmlFetcher) : ISource
             $"{BaseUrl}/manga/{seriesId}",
             cover,
             doc.TextOf(".prose-summary") is { Length: > 0 } summary ? summary : null,
-            status);
+            status,
+            SourceCredits.Of(SourceCredits.Split(Info("Author"))));
     }
 
     // ── Chapters ──────────────────────────────────────────────────────

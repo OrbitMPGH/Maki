@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using Maki.Core.Http;
 using Maki.Core.Sources;
+using Maki.Sources.Common;
 using Maki.Sources.MangaTube;
 
 namespace Maki.Sources.Tests;
@@ -38,6 +40,7 @@ public class MangaTubeSourceTests
 
         var detail = await source.GetSeriesAsync("one_piece");
 
+        Assert.Equal(["Eiichiro Oda", "Oda Eiichiro"], detail.Authors!);
         Assert.Equal("One Piece", detail.Title);
         Assert.Equal("https://manga-tube.me/series/one_piece", detail.Url);
         // status: 0 on this (ongoing) title maps to null, not "Ongoing" - only 1/2 are known.
@@ -139,13 +142,12 @@ public class MangaTubeSourceTests
     [Fact]
     public async Task GetSeries_and_Search_throw_on_a_rate_limit_status()
     {
-        var handler = new StatusCodeHandler(HttpStatusCode.ServiceUnavailable, """{"success":false}""");
+        var handler = new StatusCodeHandler(HttpStatusCode.ServiceUnavailable, """{"success":false}""", TimeSpan.FromSeconds(42));
         var source = new MangaTubeSource(new SingleHandlerFactory(handler));
 
-        var seriesEx = await Assert.ThrowsAsync<HttpRequestException>(() => source.GetSeriesAsync("one_piece"));
-        var searchEx = await Assert.ThrowsAsync<HttpRequestException>(() => source.SearchAsync("one piece"));
-        Assert.True(RateLimitDetector.IsRateLimit(seriesEx, out _));
-        Assert.True(RateLimitDetector.IsRateLimit(searchEx, out _));
+        var seriesEx = await Assert.ThrowsAsync<RateLimitException>(() => source.GetSeriesAsync("one_piece"));
+        await Assert.ThrowsAsync<RateLimitException>(() => source.SearchAsync("one piece"));
+        Assert.Equal(TimeSpan.FromSeconds(42), seriesEx.RetryAfter);
     }
 
     [Fact]
@@ -215,7 +217,7 @@ public class MangaTubeSourceTests
     // ── Challenge solver ──────────────────────────────────────────────
 
     [Fact]
-    public async Task Session_solves_the_arithmetic_challenge_once_and_reuses_the_pass()
+    public async Task Session_solves_the_proof_of_work_once_and_reuses_the_pass()
     {
         var handler = new ChallengeHandler(
             challengeHtml: FakeHttpClientFactory.Fixture("mangatube-challenge.html"),
@@ -237,9 +239,8 @@ public class MangaTubeSourceTests
         Assert.Equal(1, handler.SolveAttempts);
         Assert.True(source.ChallengeState.Solved);
 
-        // mangatube-challenge.html carries arg1=d2, arg2=2ae, arg3=c (subtract):
-        // 0xd2 - 0x2ae = 210 - 686 = -476.
-        Assert.Equal("-476", handler.LastSolutionSubmitted);
+        // The first nonce whose hash starts with the 16 zero bits mangatube-challenge.html asks for.
+        Assert.Equal("65889", handler.LastSolutionSubmitted);
     }
 
     [Fact]
@@ -262,25 +263,24 @@ public class MangaTubeSourceTests
     }
 
     [Fact]
-    public void Solve_divides_and_formats_like_JavaScript_Number_toString()
+    public async Task A_challenge_that_asks_for_too_much_work_is_refused()
     {
-        // Sample values from the site's own challenge script.
-        var solution = MangaTubeSession.Solve(new MangaTubeChallenge("ea", "1c7", "a", "token"));
-        Assert.Equal("0.5142857142857142", solution);
+        var handler = new ChallengeHandler(
+            FakeHttpClientFactory.Fixture("mangatube-challenge.html").Replace("\"d\":16", "\"d\":32"), []);
+        var source = new MangaTubeSource(new SingleHandlerFactory(handler));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetSeriesAsync("one_piece"));
+
+        Assert.Equal(0, handler.SolveAttempts);
     }
 
     [Fact]
-    public void Solve_multiplies_and_formats_integral_results_without_a_decimal_point()
+    public async Task Proof_of_work_stops_when_it_is_cancelled()
     {
-        var solution = MangaTubeSession.Solve(new MangaTubeChallenge("4f", "379", "b", "token"));
-        Assert.Equal("70231", solution);
-    }
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
-    [Fact]
-    public void Solve_adds()
-    {
-        var solution = MangaTubeSession.Solve(new MangaTubeChallenge("d2", "2ae", "d", "token"));
-        Assert.Equal("896", solution);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => ProofOfWork.SolveAsync("a text no short search answers:", ProofOfWork.MaxBits, cancel.Token));
     }
 
     [Fact]
@@ -288,21 +288,23 @@ public class MangaTubeSourceTests
     {
         var challenge = MangaTubeSession.ParseChallenge(FakeHttpClientFactory.Fixture("mangatube-challenge.html"));
 
-        Assert.Equal("d2", challenge.Arg1);
-        Assert.Equal("2ae", challenge.Arg2);
-        Assert.Equal("c", challenge.Arg3);
-        Assert.Equal(64, challenge.Token.Length);
+        Assert.StartsWith("1798431048506.", challenge.Token);
+        Assert.Equal(16, challenge.ZeroBits);
     }
 
     /// <summary>Answers every request with a fixed status/body, for a series that is fully
     /// licence-blocked (both the chapters call and the page call 401 the same way).</summary>
-    private sealed class StatusCodeHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    private sealed class StatusCodeHandler(HttpStatusCode status, string body, TimeSpan? retryAfter = null) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            Task.FromResult(new HttpResponseMessage(status)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = new HttpResponseMessage(status)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
-            });
+            };
+            response.Headers.RetryAfter = retryAfter is { } wait ? new RetryConditionHeaderValue(wait) : null;
+            return Task.FromResult(response);
+        }
     }
 
     /// <summary>
@@ -323,6 +325,13 @@ public class MangaTubeSourceTests
         /// <summary>The server drops the current pass even though its stated expiry is years away.</summary>
         public void RevokeCurrentPass() => _passCookie = null;
 
+        private HttpResponseMessage Challenge()
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent(challengeHtml) };
+            response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromHours(1));
+            return response;
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -330,7 +339,7 @@ public class MangaTubeSourceTests
             if (request.Method == HttpMethod.Post && path == "/")
             {
                 SolveAttempts++;
-                LastSolutionSubmitted = request.Headers.GetValues("x-challange-arg4").Single();
+                LastSolutionSubmitted = request.Headers.GetValues("x-challange-nonce").Single();
                 _passCookie = $"__mtbpass=4102444800000:solved-{SolveAttempts}";
                 var response = new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -343,10 +352,7 @@ public class MangaTubeSourceTests
             if (request.Method == HttpMethod.Get && path == "/")
             {
                 ShellFetches++;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(challengeHtml)
-                });
+                return Task.FromResult(Challenge());
             }
 
             var hasPass = _passCookie is not null &&
@@ -354,10 +360,7 @@ public class MangaTubeSourceTests
                           cookies.Any(c => c.Contains(_passCookie, StringComparison.Ordinal));
             if (!hasPass)
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(challengeHtml)
-                });
+                return Task.FromResult(Challenge());
             }
 
             foreach (var (substring, body) in realResponsesByPathSubstring)

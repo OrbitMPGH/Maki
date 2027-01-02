@@ -1,6 +1,8 @@
+using System.Globalization;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Maki.Api.Services;
 
@@ -82,7 +84,8 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
     /// Settles what a metadata refresh applied to <paramref name="series"/> changed about its identity. A MangaBaka
     /// id the dump merged into one another series already holds is not adopted, since two series on one id is
     /// what linking refuses; when the identity did change, the activity rows are re-keyed so the series' stats do
-    /// not split in two. Run in the transaction that saves the refresh.
+    /// not split in two. A tracker id the refresh added or corrected replaces an automatic match even when the
+    /// identity stayed. Run in the transaction that saves the refresh, before the save.
     /// </summary>
     internal static async Task SettleRefreshAsync(
         MakiDbContext db, Series series, int? mangaBakaIdBefore, string keyBefore, CancellationToken ct)
@@ -96,8 +99,19 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
             series.MangaBakaId = mangaBakaIdBefore;
         }
 
-        await RekeyAsync(db, series, keyBefore, ct);
+        if (SeriesIdentity.For(series) != keyBefore)
+        {
+            await RekeyAsync(db, series, keyBefore, ct);
+        }
+        else if (TrackerIdChanged(db.Entry(series)))
+        {
+            await DropStaleMappingsAsync(db, series, anotherWork: false, ct);
+        }
     }
+
+    private static bool TrackerIdChanged(EntityEntry<Series> entry) =>
+        entry.Property(s => s.AniListId).IsModified || entry.Property(s => s.MalId).IsModified ||
+        entry.Property(s => s.KitsuId).IsModified || entry.Property(s => s.MangaUpdatesId).IsModified;
 
     private static async Task RekeyAsync(MakiDbContext db, Series series, string oldKey, CancellationToken ct)
     {
@@ -113,6 +127,58 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
         await db.ReadingSessions.IgnoreQueryFilters()
             .Where(r => r.SeriesId == series.Id && r.SeriesKey == oldKey)
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.SeriesKey, key), ct);
+        await DropStaleMappingsAsync(db, series, IsAnotherWork(oldKey, key), ct);
+    }
+
+    /// <summary>
+    /// Whether both keys are ids of the same provider, which then name two works. A series that only gained
+    /// an id, or was renamed without one, is still the same work.
+    /// </summary>
+    private static bool IsAnotherWork(string oldKey, string key)
+    {
+        var provider = key[..(key.IndexOf(':') + 1)];
+        return provider != "t:" && oldKey.StartsWith(provider, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Forgets every reader's automatic tracker match that names another entry than the series does now,
+    /// so the next pass takes the series' own id. A saved match wins over the series, and one guessed for
+    /// the old identity would stay in use. Where the series has no id for a tracker there is nothing to
+    /// compare, so that match goes only when the series became <paramref name="anotherWork"/>, and the next
+    /// pass searches again. What somebody matched or ignored by hand stays.
+    /// </summary>
+    private static async Task DropStaleMappingsAsync(
+        MakiDbContext db, Series series, bool anotherWork, CancellationToken ct)
+    {
+        var ids = new Dictionary<string, string?>
+        {
+            ["mangabaka"] = series.MangaBakaId?.ToString(CultureInfo.InvariantCulture),
+            ["anilist"] = series.AniListId?.ToString(CultureInfo.InvariantCulture),
+            ["mal"] = series.MalId?.ToString(CultureInfo.InvariantCulture),
+            ["kitsu"] = series.KitsuId?.ToString(CultureInfo.InvariantCulture),
+            ["mangaupdates"] = series.MangaUpdatesId,
+        };
+        var mappings = await db.ScrobbleMappings.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.Method != "manual" && m.Method != "ignored" && m.RemoteId != "" &&
+                        db.ReadingStates.IgnoreQueryFilters().Any(r =>
+                            r.UserId == m.UserId && r.SeriesId == series.Id && r.KavitaSeriesId == m.KavitaSeriesId))
+            .ToListAsync(ct);
+        foreach (var mapping in mappings)
+        {
+            var stale = ids.GetValueOrDefault(mapping.Service) is { Length: > 0 } id
+                ? !string.Equals(id, mapping.RemoteId, StringComparison.OrdinalIgnoreCase)
+                : anotherWork;
+            if (!stale)
+            {
+                continue;
+            }
+
+            await db.ScrobbleMappings.IgnoreQueryFilters().Where(m => m.Id == mapping.Id).ExecuteDeleteAsync(ct);
+            // What was pushed to the old entry says nothing about the new one.
+            await db.ScrobbleSyncStates.IgnoreQueryFilters()
+                .Where(s => s.UserId == mapping.UserId && s.KavitaSeriesId == mapping.KavitaSeriesId && s.Service == mapping.Service)
+                .ExecuteDeleteAsync(ct);
+        }
     }
 
     /// <summary>

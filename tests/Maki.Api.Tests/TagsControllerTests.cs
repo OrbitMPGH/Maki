@@ -262,4 +262,29 @@ public class TagsControllerTests : IDisposable
         Assert.IsType<BadRequestObjectResult>(
             await Controller().Update(other.Id, new UpdateTagRequest(second, null), CancellationToken.None));
     }
+
+    // SQLite's NOCASE leaves É and é apart, so an older version could store both. The search for one tag
+    // with the new label found the tag being renamed and never saw the twin.
+    [Fact]
+    public async Task A_tag_cannot_be_renamed_onto_a_twin_that_differs_only_in_capitals()
+    {
+        int lower, upper;
+        using (var db = _db.NewContext())
+        {
+            var first = new Tag { Label = "École", Color = "blue" };
+            var second = new Tag { Label = "école", Color = "red" };
+            db.Tags.AddRange(first, second);
+            await db.SaveChangesAsync();
+            (lower, upper) = (first.Id, second.Id);
+        }
+
+        foreach (var id in new[] { lower, upper })
+        {
+            Assert.IsType<BadRequestObjectResult>(
+                await Controller().Update(id, new UpdateTagRequest("ÉCOLE", null), CancellationToken.None));
+        }
+
+        using var read = _db.NewContext();
+        Assert.Equal(["École", "école"], (await read.Tags.Select(t => t.Label).ToListAsync()).Order(StringComparer.Ordinal));
+    }
 }

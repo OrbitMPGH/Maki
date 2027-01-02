@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Group } from '@mantine/core'
 import type { Icon } from '../../lib/icons'
 import { Note } from '../ui/Note'
+import { makeRoom } from './makeRoom'
 
 /**
  * The quiet line under the series tabs that asks one question (rate it, mark it completed, archive
@@ -14,6 +15,7 @@ export function SeriesHint({
   dismissLabel,
   onDismiss,
   below,
+  rising,
   children,
 }: {
   icon: Icon
@@ -21,10 +23,11 @@ export function SeriesHint({
   dismissLabel: string
   onDismiss: () => void
   below?: ReactNode
+  rising?: boolean
   children: ReactNode
 }) {
   return (
-    <div className="series-hint">
+    <div ref={rising ? makeRoom : undefined} className={rising ? 'series-hint mv-rise' : 'series-hint'}>
       <Note
         tone="neutral"
         icon={icon}

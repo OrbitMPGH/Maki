@@ -21,6 +21,8 @@ public class AntiforgeryIssueTests
     [InlineData("/api/v1/series")]
     [InlineData("/api/v1/reader/chapter/5")]
     [InlineData("/api/v1/creditgroups")]
+    [InlineData("/api/v1/series/3/volume-covers")]
+    [InlineData("/api/v1/series/3/volume-covers/sites")]
     public void JsonGetsKeepReissuing(string path)
     {
         Assert.True(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, IdentityConstants.ApplicationScheme)));
@@ -37,6 +39,7 @@ public class AntiforgeryIssueTests
     [InlineData("/api/v1/signin/mosaic.webp")]
     [InlineData("/api/v1/sourcemapping/compare/image")]
     [InlineData("/api/v1/preview/42/page/1")]
+    [InlineData("/api/v1/series/3/volume-cover/2")]
     public void ImageGetsSkipTheToken(string path)
     {
         Assert.False(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, IdentityConstants.ApplicationScheme)));

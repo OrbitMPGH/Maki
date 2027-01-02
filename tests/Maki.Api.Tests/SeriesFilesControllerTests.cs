@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Maki.Api.Configuration;
 using Maki.Api.Controllers;
 using Maki.Api.Services;
 using Maki.Core.Entities;
@@ -129,13 +130,14 @@ public sealed class SeriesFilesControllerTests : IDisposable
         Assert.Equal(toId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
     }
 
-    private SeriesMoveService MoveService(MakiDbContext db, Action<string, string>? moveFolder = null, Action<string>? deleteFolder = null) => new(db, new TestCurrentUser(1, permissions: MakiPermission.Admin),
+    private SeriesMoveService MoveService(MakiDbContext db, Action<string, string>? moveFolder = null, Action<string>? deleteFolder = null,
+        AppPaths? paths = null) => new(db, new TestCurrentUser(1, permissions: MakiPermission.Admin),
         new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), new FakeAppSettings(), _db.ScopeFactory(),
             NullLogger<KavitaScanService>.Instance),
-        NullLogger.Instance)
+        NullLogger.Instance, paths: paths)
     {
         MoveFolder = moveFolder ?? Directory.Move,
-        DeleteFolder = deleteFolder ?? (path => Directory.Delete(path, recursive: true))
+        DeleteFolder = deleteFolder ?? Maki.Core.Io.ForceDelete.Folder
     };
 
     /// <summary>A move over a network share can happen and still be reported as failed.</summary>
@@ -159,7 +161,7 @@ public sealed class SeriesFilesControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Move_that_half_happened_deletes_neither_side()
+    public async Task Move_that_happened_while_the_old_name_still_shows_keeps_the_files()
     {
         var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
         Directory.CreateDirectory(to);
@@ -174,8 +176,33 @@ public sealed class SeriesFilesControllerTests : IDisposable
 
         var result = await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
 
-        Assert.False(result.Succeeded);
+        Assert.True(result.Succeeded);
         Assert.True(File.Exists(Path.Combine(to, "Berserk", "Berserk Ch.1.cbz")));
+        using var check = _db.NewContext();
+        Assert.Equal(toId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
+    }
+
+    /// <summary>Another series moved to the same root, or an add, can take the name after the check that it is free.</summary>
+    [Fact]
+    public async Task Move_leaves_a_folder_alone_that_appears_at_the_destination_meanwhile()
+    {
+        var (seriesId, fromId, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        var theirs = Path.Combine(to, "Berserk", "Berserk Ch.1.cbz");
+        using var db = _db.NewContext(userId: 1);
+        var service = MoveService(db, (source, target) =>
+        {
+            Write(theirs);
+            Directory.Move(source, target);
+        });
+        var result = await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("cbz", File.ReadAllText(theirs));
+        Assert.Single(Directory.GetFiles(Path.Combine(to, "Berserk")));
+        Assert.True(File.Exists(Path.Combine(from, "Berserk", "Berserk Ch.1.cbz")));
+        using var check = _db.NewContext();
+        Assert.Equal(fromId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
     }
 
     [Theory]
@@ -201,6 +228,86 @@ public sealed class SeriesFilesControllerTests : IDisposable
         Assert.Equal(vanishes, result.Succeeded);
         Assert.Equal(vanishes, File.Exists(Path.Combine(to, "Berserk", "Berserk Ch.1.cbz")));
         Assert.Equal(!vanishes, File.Exists(Path.Combine(from, "Berserk", "Berserk Ch.1.cbz")));
+    }
+
+    [Fact]
+    public async Task Move_across_volumes_takes_a_read_only_file_along()
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        File.SetAttributes(Path.Combine(from, "Berserk", "Berserk Ch.1.cbz"), FileAttributes.ReadOnly);
+        using var db = _db.NewContext(userId: 1);
+
+        var result = await MoveService(db, (_, _) => throw new IOException("not the same device"))
+            .MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.False(Directory.Exists(Path.Combine(from, "Berserk")));
+        var moved = Path.Combine(to, "Berserk", "Berserk Ch.1.cbz");
+        Assert.True(File.Exists(moved));
+        File.SetAttributes(moved, FileAttributes.Normal);
+    }
+
+    [Theory]
+    [InlineData("whole", null)]
+    [InlineData("short", "deep")]
+    [InlineData("missing", "deep")]
+    [InlineData("gone", "1.cbz")]
+    public void A_copy_that_is_not_whole_is_seen_before_the_original_goes(string copy, string? found)
+    {
+        string original = Path.Combine(_temp, "original"), made = Path.Combine(_temp, "made");
+        Write(Path.Combine(original, "1.cbz"));
+        Write(Path.Combine(original, "deep", "2.cbz"));
+        if (copy != "gone")
+        {
+            Write(Path.Combine(made, "1.cbz"));
+            Directory.CreateDirectory(Path.Combine(made, "deep"));
+        }
+
+        if (copy is "whole" or "short")
+        {
+            File.WriteAllText(Path.Combine(made, "deep", "2.cbz"), copy == "whole" ? "cbz" : "c");
+        }
+
+        Assert.Equal(found, FolderMover.FirstMissing(original, made)?.Split(Path.DirectorySeparatorChar)[0]);
+    }
+
+    /// <summary>The note of the cut-off move would take the files back to the first root after this one had finished.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Move_settles_a_cut_off_move_of_the_series_first(bool online)
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        var paths = new AppPaths(Path.Combine(_temp, "config"));
+        using (var db = _db.NewContext(userId: 1))
+        {
+            var roots = db.RootFolders.ToList();
+            using var journal = MoveJournal.Begin(paths, MoveCommit.SeriesInRoot, seriesId, roots, NullLogger.Instance, toId);
+            journal.Moving(Path.Combine(from, "Berserk"), Path.Combine(to, "Berserk"), folder: true, copies: true);
+            Directory.Move(Path.Combine(from, "Berserk"), Path.Combine(to, "Berserk"));
+        }
+
+        var away = to + "-away";
+        if (!online)
+        {
+            Directory.Move(to, away);
+        }
+
+        using (var db = _db.NewContext(userId: 1))
+        {
+            var result = await MoveService(db, paths: paths).MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+            Assert.Equal(online, result.Succeeded);
+        }
+
+        using (var db = _db.NewContext(userId: 1))
+        {
+            await MoveJournal.RecoverAsync(db, paths, NullLogger.Instance, CancellationToken.None);
+        }
+
+        Assert.Equal(!online, Directory.EnumerateFiles(MoveJournal.Folder(paths)).Any());
+        Assert.True(File.Exists(Path.Combine(online ? to : away, "Berserk", "Berserk Ch.1.cbz")));
     }
 
     [Fact]
@@ -702,5 +809,45 @@ public sealed class SeriesFilesControllerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(to, "Berserk")));
         using var verify = _db.NewContext();
         Assert.Equal(fromId, verify.Series.Single(s => s.Id == seriesId).RootFolderId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_move_that_is_not_saved_puts_every_file_back(bool sameVolume)
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        var paths = new AppPaths(Path.Combine(_temp, "config"));
+        using var cut = new CutOff(paths, db => db.ChangeTracker.Entries<Series>().Any(e => e.State == EntityState.Modified), from, to);
+
+        await cut.AssertUndoneAsync(_db, async db =>
+        {
+            var service = MoveService(db, sameVolume ? null : (_, _) => throw new IOException("not the same device"), paths: paths);
+            Assert.False((await service.MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None)).Succeeded);
+        });
+
+        // Nothing is left in the way of the next try.
+        using var again = _db.NewContext(userId: 1);
+        Assert.True((await MoveService(again, paths: paths).MoveAsync(seriesId, toId, true, CancellationToken.None)).Succeeded);
+        Assert.Empty(cut.Notes);
+        Assert.True(File.Exists(Path.Combine(to, "Old Berserk", "Berserk Ch.2.cbz")));
+    }
+
+    [Theory]
+    [InlineData(true, "error.series.rootUnavailable")]
+    [InlineData(false, "error.series.destinationUnavailable")]
+    public async Task A_move_refuses_a_root_that_does_not_answer(bool source, string key)
+    {
+        var (seriesId, fromId, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        Directory.Delete(source ? from : to, recursive: true);
+        using var db = _db.NewContext(userId: 1);
+
+        var result = await MoveService(db).MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.Equal((SeriesMoveFailure.Conflict, key), (result.Failure, result.ErrorKey));
+        using var check = _db.NewContext();
+        Assert.Equal(fromId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
     }
 }

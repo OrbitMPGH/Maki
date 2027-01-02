@@ -67,6 +67,58 @@
 .continue-glance-below {
   margin-top: var(--mantine-spacing-md);
 }
+/* The squares of the glance open their day, and on a phone the row opens the week. The rest of the
+   card is in theme.css (`.reading-weeks`). */
+.reading-weeks-day[role='button'],
+.reading-weeks-grid[role='button'] {
+  cursor: pointer;
+}
+.reading-weeks-day[role='button']:hover {
+  box-shadow: inset 0 0 0 1.5px var(--ink-hi);
+}
+.reading-weeks-day[role='button']:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.reading-weeks-day[data-open][role='button'] {
+  box-shadow:
+    0 0 0 1px var(--surface-2),
+    0 0 0 2.5px var(--ink-hi);
+}
+/* Ten-pixel squares, and room for a finger over and under them. */
+.reading-weeks-grid[role='button'] {
+  position: relative;
+}
+.reading-weeks-grid[role='button']::after {
+  content: '';
+  position: absolute;
+  inset: -17px -4px;
+}
+.weeks-day-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-section);
+  font-weight: var(--fw-bold);
+  line-height: 1.25;
+}
+.weeks-day-title:focus {
+  outline: none;
+}
+.weeks-day-figures {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.weeks-day-series {
+  display: grid;
+  gap: 12px;
+  margin-block: 14px;
+}
+.weeks-day-time,
+.weeks-day-more {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
 .continue-hero-poster {
   position: relative;
   display: block;
@@ -498,5 +550,376 @@
       color-mix(in srgb, var(--surface) 70%, transparent) 58%,
       transparent 80%
     );
+  }
+}
+
+/* ── Next up's filters, on the heading's line under the hero and on one of their own beside it ── */
+.next-up-filters {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+.next-up-filters > .home-pill {
+  flex: none;
+  height: 26px;
+  white-space: nowrap;
+}
+.next-up-filter-count {
+  color: var(--ink-4);
+}
+.home-pill[aria-pressed='true'] > .next-up-filter-count {
+  color: var(--ink-2);
+}
+.continue-tray > .next-up-hold {
+  display: none;
+}
+.next-up > .next-up-filters {
+  flex: none;
+  padding-bottom: 8px;
+}
+.next-up > .next-up-hold {
+  flex: none;
+  margin: 6px 6px 6px 0;
+}
+/* One line that scrolls. The last pill can be pulled clear of the fade. */
+.next-up > .next-up-filters {
+  overflow-x: auto;
+  scrollbar-width: none;
+  --line-fade: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  padding-inline-end: 24px;
+  -webkit-mask-image: var(--line-fade);
+  mask-image: var(--line-fade);
+}
+[dir='rtl'] .next-up > .next-up-filters {
+  --line-fade: linear-gradient(to left, #000 calc(100% - 24px), transparent);
+}
+@media (max-width: 47.9375em) {
+  .continue-tray > .section-header {
+    flex-wrap: wrap;
+  }
+  .continue-tray > .section-header > .next-up-filters {
+    --line-fade: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    order: 1;
+    flex: 1 0 100%;
+    padding-inline-end: 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: var(--line-fade);
+    mask-image: var(--line-fade);
+  }
+  [dir='rtl'] .continue-tray > .section-header > .next-up-filters {
+    --line-fade: linear-gradient(to left, #000 calc(100% - 24px), transparent);
+  }
+  .next-up-filters > .home-pill {
+    height: 36px;
+    padding: 0 13px;
+  }
+  .continue-tray .next-up-hold-head {
+    display: none;
+  }
+  .continue-tray > .next-up-hold {
+    display: block;
+    width: 100%;
+    height: 40px;
+    margin-bottom: 8px;
+  }
+}
+
+/* ── Catch up: the button in Next up's heading and what it opens ── */
+.continue-tray .section-header-action {
+  gap: 8px;
+}
+.catch-up-button {
+  --button-height: 26px;
+  --button-padding-x: 10px;
+  flex: none;
+}
+.next-up-head > .catch-up-button {
+  align-self: center;
+  margin-inline-start: auto;
+}
+.catch-up-time {
+  margin-inline-start: 8px;
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+.next-up-head .catch-up-time {
+  display: none;
+}
+@media (max-width: 47.9375em) {
+  .catch-up-button {
+    --button-height: 36px;
+  }
+  /* The title gives way, so the button keeps its place beside it down to the narrowest phone. */
+  .continue-tray > .section-header:has(.catch-up-button) {
+    align-items: center;
+  }
+  .continue-tray > .section-header:has(.catch-up-button) > .section-header-lead {
+    flex-basis: 0;
+  }
+  .catch-up-time {
+    display: none;
+  }
+}
+/* No taller than the room beside its button (the popover sets that): only the list gives way. */
+.catch-up-dropdown {
+  display: flex;
+  flex-direction: column;
+}
+.catch-up {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.catch-up-title {
+  margin: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+}
+.catch-up-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.catch-up-list {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 60px;
+  max-height: 340px;
+  margin-inline: -6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.catch-up-row {
+  position: relative;
+  padding: 6px;
+}
+.catch-up-row[data-out] > :is(.thumb, .series-line-text),
+.catch-up-row[data-out] .catch-up-minutes {
+  opacity: 0.55;
+}
+.catch-up-row > .series-line-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.catch-up-minutes {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* While one is held the others make room, and it stays under the finger. */
+.catch-up-list[data-sorting] {
+  user-select: none;
+}
+.catch-up-list[data-sorting] > .catch-up-row:not([data-held]) {
+  transition: transform var(--dur-base) var(--ease-move);
+}
+.catch-up-row[data-held] {
+  z-index: 1;
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-object);
+}
+.catch-up-grip {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+}
+.catch-up-grip:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.catch-up-grip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.catch-up-row[data-held] .catch-up-grip {
+  cursor: grabbing;
+}
+.catch-up-foot {
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: 47.9375em) {
+  .catch-up-amounts > .home-pill {
+    height: 40px;
+    padding: 0 14px;
+  }
+  /* The sheet around it scrolls. */
+  .catch-up-list {
+    overflow: visible;
+    max-height: none;
+  }
+  .catch-up-grip {
+    width: 36px;
+    height: 48px;
+    margin-inline-start: -6px;
+  }
+  .catch-up-foot.modal-footer {
+    z-index: 2;
+    display: grid;
+    justify-content: stretch;
+    margin-top: 0;
+  }
+}
+
+/* The old words and the new ones in one place while they change over (`ReturnText`). */
+.return-text {
+  display: inline-grid;
+}
+.return-text > * {
+  grid-area: 1 / 1;
+}
+
+/* ── Continue from the anime: a ticket for each title ── */
+.anime-tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+.anime-ticket {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  gap: 14px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+.anime-ticket-cover,
+.anime-ticket-title {
+  all: unset;
+  cursor: pointer;
+}
+.anime-ticket-cover {
+  display: block;
+  flex: none;
+  height: 126px;
+}
+.anime-ticket-body {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  gap: 4px;
+}
+.anime-ticket-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.anime-ticket-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anime-ticket-title:hover {
+  color: var(--brand-fg);
+}
+.anime-ticket-title:focus-visible {
+  border-radius: var(--radius-2xs);
+  outline: 2px solid var(--focus-ring);
+}
+.anime-ticket-menu {
+  position: relative;
+  flex: none;
+  margin: -4px;
+  margin-inline-end: -6px;
+}
+.anime-ticket-menu-target {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.anime-ticket-season,
+.anime-ticket-start {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anime-ticket-start {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.anime-ticket-bar {
+  display: flex;
+  height: 8px;
+  gap: 3px;
+}
+.anime-ticket-bar > * {
+  border-radius: var(--radius-pill);
+  background: var(--anime);
+}
+.anime-ticket-bar > :last-child {
+  flex: 1;
+  background: color-mix(in srgb, var(--ink-3) 45%, transparent);
+}
+/* How much is left isn't known. */
+.anime-ticket-bar[data-open] > :last-child {
+  background: linear-gradient(to right, color-mix(in srgb, var(--ink-3) 45%, transparent), transparent);
+}
+[dir='rtl'] .anime-ticket-bar[data-open] > :last-child {
+  background: linear-gradient(to left, color-mix(in srgb, var(--ink-3) 45%, transparent), transparent);
+}
+.anime-ticket-foot {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 30px;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+}
+.anime-ticket-foot > .mantine-Button-root {
+  flex: none;
+  margin-inline-start: auto;
+}
+.anime-ticket-seen {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--anime);
+}
+/* Home's own six stand in whole rows. */
+@media (min-width: 75em) {
+  .anime-tickets[data-few] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 150em) {
+  .anime-tickets[data-few] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* One or two, beside another rail: one under the other. */
+.layout-frame[data-pair='first'] .anime-tickets[data-few] {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 47.9375em) {
+  .anime-tickets[data-few] > :nth-child(n + 4) {
+    display: none;
   }
 }

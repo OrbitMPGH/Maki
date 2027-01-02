@@ -124,6 +124,7 @@ export const RemoveCountsAgain: Story = {
     await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
     await userEvent.click(await body.findByRole('button', { name: 'Remove 6 downloads' }))
     await expect(await body.findByText('Other downloads have failed by now.')).toBeVisible()
+    await expect(body.getAllByText('Other downloads have failed by now.')).toHaveLength(1)
     await userEvent.click(await body.findByRole('button', { name: 'Remove 7 downloads' }))
     await expect(await body.findByText('Removed 7 failed downloads')).toBeVisible()
   },

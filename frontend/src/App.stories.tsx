@@ -6,20 +6,20 @@ import { metadataSettings, setupStatus, uiSettings } from '../.storybook/mocks/s
 import { onPhone } from '../.storybook/phone'
 import { expectPicked } from '../.storybook/selectionBar'
 import App from './App'
-import * as ActivityStories from './pages/ActivityPage.stories'
+import * as ActivityStories from './pages/activity/ActivityPage.stories'
 import * as AddSeriesStories from './pages/AddSeriesPage.stories'
 import * as CreatorStories from './pages/CreatorPage.stories'
-import * as DiscoverStories from './pages/DiscoverPage.stories'
-import * as HealthStories from './pages/HealthPage.stories'
+import * as DiscoverStories from './pages/discover/DiscoverPage.stories'
+import * as HealthStories from './pages/health/HealthPage.stories'
 import * as PageConversionStories from './pages/PageConversionWizardPage.stories'
 import * as HomeStories from './pages/HomePage.stories'
 import * as ImportStories from './pages/ImportPage.stories'
 import * as LibraryStories from './pages/LibraryPage.stories'
 import * as NotificationsStories from './pages/NotificationsPage.stories'
 import * as ReaderStories from './pages/reader/ReaderPage.stories'
-import * as RequestsStories from './pages/RequestsPage.stories'
+import * as RequestsStories from './pages/requests/RequestsPage.stories'
 import * as ScrobbleStories from './pages/ScrobblePage.stories'
-import * as SeriesStories from './pages/SeriesDetailPage.stories'
+import * as SeriesStories from './pages/series/SeriesDetailPage.stories'
 import * as SettingsStories from './pages/SettingsPage.stories'
 import * as StatsStories from './pages/StatsPage.stories'
 
@@ -162,7 +162,7 @@ export const GateLetsAdminsIntoSettings: Story = {
 export const GateLetsAdminsIntoHealth: Story = {
   ...mirror('/health', HealthStories, HealthStories.Healthy, dumpMissing),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('System checks')).toBeVisible()
+    await expect(await canvas.findByText('Everything works')).toBeVisible()
     await expect(canvas.queryByRole('heading', { name: gateHeading })).toBeNull()
   },
 }

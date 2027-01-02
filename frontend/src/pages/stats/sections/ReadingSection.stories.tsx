@@ -1,9 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
-import { http } from 'msw'
+import { expect, fn, waitFor } from 'storybook/test'
+import { http, HttpResponse } from 'msw'
 import '@mantine/charts/styles.css'
 import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
-import { activityHandler, insightsHandler, sectionProps, standingHandler } from '../../../../.storybook/mocks/insights'
+import {
+  activityFor,
+  activityHandler,
+  insightsHandler,
+  sectionProps,
+  standingFor,
+  standingHandler,
+} from '../../../../.storybook/mocks/insights'
+import { cover } from '../../../../.storybook/mocks/api'
+import { seriesById } from '../../../../.storybook/mocks/shared'
 import ReadingSection from './ReadingSection'
 
 const meta = {
@@ -30,6 +39,12 @@ export const Default: Story = {
     await expect(await canvas.findByText('Activity feed')).toBeVisible()
     await userEvent.click(await canvas.findByRole('radio', { name: 'Time' }))
     await waitFor(() => expect(canvas.getByRole('radio', { name: 'Time' })).toBeChecked())
+    // Three sittings of 28 minutes for the 1h 17m of the nearest one.
+    await expect(await canvas.findByText(/Three sittings/)).toBeVisible()
+    await expect(canvas.getAllByText(/^(Under two hours|Two to three hours|Longer)$/)).toHaveLength(3)
+    await expect(canvas.getByRole('radio', { name: 'By time' })).toBeChecked()
+    await userEvent.click(canvas.getByRole('radio', { name: 'By chapters' }))
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'By chapters' })).toBeChecked())
   },
 }
 
@@ -42,11 +57,90 @@ export const AllTime: Story = {
   },
 }
 
-export const NewReader: Story = {
+/** Under three reading days: the series read last and a window with more in it, in place of the panels. */
+export const QuietMonth: Story = {
+  args: { onRange: fn(), earliestYear: 2024 },
+  parameters: {
+    msw: [
+      http.get(api('/stats/activity'), ({ request }) => {
+        const params = new URL(request.url).searchParams
+        const from = params.get('from')!
+        const to = params.get('to')!
+        const wide = new Date(to).getTime() - new Date(from).getTime() > 100 * 86_400_000
+        return HttpResponse.json(activityFor(from, to, wide ? 'rich' : 'sparse'))
+      }),
+      insightsHandler('sparse'),
+      standingHandler('sparse'),
+    ],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(await canvas.findByText('A quiet month.')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: seriesById(5).title })).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: /^Continue/ })).toBeVisible()
+    await expect(canvas.queryByText('Day by day')).toBeNull()
+    await expect(canvas.queryByText('Most read')).toBeNull()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show 12 months' }))
+    await expect(args.onRange).toHaveBeenCalledWith('12m', undefined)
+  },
+}
+
+/** Somebody else's quiet month: the same panel, without the way into the reader. */
+export const QuietMonthOfAnother: Story = {
+  args: { userId: 2 },
   parameters: { msw: [activityHandler('sparse'), insightsHandler('sparse'), standingHandler('sparse')] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Day by day')).toBeVisible()
-    await expect(await canvas.findByText('Nothing sits half read right now.')).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: seriesById(5).title })).toBeVisible()
+    await expect(canvas.queryByRole('link', { name: /^Continue/ })).toBeNull()
+  },
+}
+
+export const NeverRead: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/activity'), ({ request }) => {
+        const params = new URL(request.url).searchParams
+        const off = activityFor(params.get('from')!, params.get('to')!, 'untracked')
+        return HttpResponse.json({ ...off, readTrackingAvailable: true })
+      }),
+      insightsHandler('sparse'),
+      http.get(api('/stats/standing'), () => {
+        const base = standingFor('sparse')
+        return HttpResponse.json({ ...base, lastRead: null, behaviour: { ...base.behaviour, chaptersRead: 0 } })
+      }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No reading tracked yet')).toBeVisible()
+  },
+}
+
+const withMost = (count: number) =>
+  http.get(api('/stats/activity'), ({ request }) => {
+    const params = new URL(request.url).searchParams
+    const rich = activityFor(params.get('from')!, params.get('to')!, 'rich')
+    const most = Array.from({ length: count }, (_, i) => ({
+      seriesId: i + 1,
+      title: seriesById(i + 1).title,
+      coverUrl: cover(i + 1),
+      count: 40 - i * 3,
+      seconds: 9000 - i * 700,
+    }))
+    return HttpResponse.json({ ...rich, topRead: most, topByTime: most, leastRead: [] })
+  })
+
+/** However few series were read, their covers leave no cell empty. */
+export const TwoSeriesRead: Story = { parameters: { msw: [withMost(2)] } }
+export const FiveSeriesRead: Story = { parameters: { msw: [withMost(5)] } }
+export const EightSeriesRead: Story = {
+  parameters: { msw: [withMost(8)] },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll('.what-read-most > li')).toHaveLength(8))
+    const shelf = canvasElement.querySelector('.what-read-most')!.getBoundingClientRect()
+    const area = [...canvasElement.querySelectorAll('.what-read-most > li')]
+      .map((li) => li.getBoundingClientRect())
+      .reduce((sum, box) => sum + box.width * box.height, 0)
+    // All of the shelf but the gaps between the covers.
+    await expect(area / (shelf.width * shelf.height)).toBeGreaterThan(0.85)
   },
 }
 
@@ -69,10 +163,10 @@ export const LoadFailed: Story = {
   },
 }
 
-export const MidwayFailed: Story = {
+export const FinishNextFailed: Story = {
   parameters: { msw: [http.get(api('/stats/standing'), () => failWith(500))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load series read mid-way")).toBeVisible()
-    await expect(canvas.queryByText('Nothing sits half read right now.')).toBeNull()
+    await expect(await canvas.findByText("Couldn't load what is left to finish")).toBeVisible()
+    await expect(await canvas.findByText('Most read')).toBeVisible()
   },
 }

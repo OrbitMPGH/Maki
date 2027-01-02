@@ -80,6 +80,7 @@ public class MangaPlusSourceTests
     {
         var detail = await WithDetail().GetSeriesAsync("100020");
 
+        Assert.Equal(["Eiichiro Oda"], detail.Authors!);
         Assert.Equal("One Piece", detail.Title);
         // Only the non-English editions are labelled in the description; English stays unmarked.
         Assert.StartsWith("As a child, Monkey D. Luffy", detail.Description);
@@ -151,17 +152,62 @@ public class MangaPlusSourceTests
     // Recorded off the viewer for Goodbye, Eri, a one-shot MANGA Plus lists only in the paid middle
     // stretch. It used to fail the download as "unexpected" on every retry instead of moving on.
     [Fact]
-    public async Task A_subscriber_only_chapter_reads_as_not_found_so_the_next_source_is_tried()
+    public async Task A_subscriber_only_chapter_reads_as_locked_so_the_next_source_is_tried()
     {
         var source = SourceFor(new()
         {
             ["manga_viewer"] = FakeHttpClientFactory.BinaryFixture("mangaplus-viewer-subscription.pb")
         });
 
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => source.GetPagesAsync(
+        var error = await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(
             new SourceChapter("mangaplus", "100188", "1013145", null, null, null, null, "en", null)));
 
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, error.StatusCode);
         Assert.Contains("Invalid user access(11302)", error.Message);
+    }
+
+    [Fact]
+    public async Task Search_carries_the_author()
+    {
+        Assert.Equal("Yu Hashimoto", Assert.Single(await WithCatalog().SearchAsync("2.5 Dimensional Seduction")).Author);
+    }
+
+    [Fact]
+    public async Task ListChapters_locks_the_subscriber_only_middle()
+    {
+        var source = WithDetail();
+
+        var chapters = await source.ListChaptersAsync("100020");
+
+        Assert.Equal([4m, 1188m], chapters.Where(c => c.Locked).Select(c => c.Number!.Value));
+        Assert.All(chapters, c => Assert.Null(c.UnlockAt));
+    }
+
+    [Fact]
+    public async Task GetPages_asks_the_v3_viewer_and_sends_its_token_with_every_page()
+    {
+        // Response{success{mangaViewer{pages{mangaPage{imageUrl,encryptionKey}},viewToken}}}
+        var page = Field(1, Field(1, [.. Text(1, "https://i/1.jpg"), .. Text(5, "ab12")]));
+        var factory = new FakeHttpClientFactory([], new()
+        {
+            ["manga_viewer_v3"] = Field(1, Field(10, [.. page, .. Text(19, "token123")]))
+        });
+
+        var pages = await new MangaPlusSource(factory).GetPagesAsync(
+            new SourceChapter("mangaplus", "100020", "1000486", "1", 1, null, null, "en", null));
+
+        var only = Assert.Single(pages.Pages);
+        Assert.Equal("https://i/1.jpg", only.Url);
+        Assert.Equal("ab12", only.XorKeyHex);
+        Assert.Equal("token123", only.Headers!["Plus-Vw-Token"]);
+
+        static byte[] Text(int number, string value) => Field(number, System.Text.Encoding.UTF8.GetBytes(value));
+
+        // A length-delimited protobuf field shorter than 128 bytes.
+        static byte[] Field(int number, byte[] body)
+        {
+            var tag = number << 3 | 2;
+            byte[] key = tag < 128 ? [(byte)tag] : [(byte)(tag & 127 | 128), (byte)(tag >> 7)];
+            return [.. key, (byte)body.Length, .. body];
+        }
     }
 }

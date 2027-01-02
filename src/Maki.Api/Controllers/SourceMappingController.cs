@@ -146,6 +146,9 @@ public class SourceMappingController(
         await SourceMappingRejections.ForgetForLinkAsync(
             db, sourceRegistry, request.SeriesId, sourceName, request.SourceSeriesId, ct);
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
 
         // Only the new mapping: the others keep their own schedule. An archived series does not
         // talk to its sources, and its restore refresh lists this one with the rest.
@@ -322,6 +325,11 @@ public class SourceMappingController(
             ? order
             : await sourceOrder.OrderAsync(db, seriesId, usable, ct, SourceOrderMode.Quality);
         var rest = mappings.Except(usable).OrderBy(m => m.Priority).ThenBy(m => m.Id);
+        var lastChapters = await db.ChapterSourceLinks.AsNoTracking()
+            .Where(l => l.Chapter!.SeriesId == seriesId && l.Chapter.Number != null)
+            .GroupBy(l => l.SourceMappingId)
+            .Select(g => new { g.Key, Last = g.Max(l => (double)l.Chapter!.Number!) })
+            .ToDictionaryAsync(g => g.Key, g => (decimal)g.Last, ct);
         return Ok(new SourceOrderDto(
             order.SeriesMode is { } own ? SourceOrderService.Name(own) : null,
             SourceOrderService.Name(order.DefaultMode),
@@ -334,7 +342,8 @@ public class SourceMappingController(
                 qualityOrder.Scores.GetValueOrDefault(m.Id)?.Tier
                 ?? QualityTierResolver.Resolve(sourceRegistry.Find(m.SourceName)?.Kind, null, string.Empty, false))),
             qualityOrder.Demoted.ToDictionary(d => d.Key, d => d.Value == SourceDemotion.Unreliable ? "unreliable" : "truncated"),
-            foldChecks.Snapshot(seriesId)));
+            foldChecks.Snapshot(seriesId),
+            lastChapters));
     }
 
     public record ScoutRequest(int SeriesId);
@@ -385,6 +394,9 @@ public class SourceMappingController(
 
         series.SourceOrderMode = mode;
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return NoContent();
     }
 
@@ -486,6 +498,7 @@ public class SourceMappingController(
         }
 
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
         return Ok(ranked.Select(id => byId[id]).ToList());
     }
 
@@ -546,6 +559,9 @@ public class SourceMappingController(
             }
         }
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return Ok(mapping);
     }
 
@@ -617,6 +633,9 @@ public class SourceMappingController(
             series.NumberingClash = NumberingClashDetector.WithoutSource(series.NumberingClash, mapping.SourceName);
         }
         await db.SaveChangesAsync(ct);
+        ChapterFoldPreviewService.Invalidate();
+        ReleaseOutlookService.Invalidate();
+        SeriesPageSharedCache.InvalidateSources();
         return NoContent();
     }
 }

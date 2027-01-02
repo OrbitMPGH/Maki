@@ -1,20 +1,35 @@
 import type { HubConnection } from '@microsoft/signalr'
 import { createElement, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useLocation } from 'react-router-dom'
+import { followedAddsNews } from '../lib/followedAdds'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
 import { whenIdle } from '../lib/routePreload'
 import { appHistory } from '../lib/pageTransition'
 import { apiPost, invalidateKeys } from './apiHelpers'
 import { api } from './client'
-import { inboxPrefsQuery, type InboxPush } from './inbox'
+import { inboxPrefsQuery, invalidateInbox, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
+import { createNeedsYouWatch } from './needsYouWatch'
 import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
+import { REQUEST_LISTS } from './requests'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 import { DIRECT_PROTOCOL } from './directReleases'
-import { patchQueuePage, patchSeriesQueueChapters, heldQueueRow, heldRowArrived, type SeriesQueueChapterDto } from './queuePatch'
+import {
+  heldQueueRow,
+  heldRowArrived,
+  patchQueuePage,
+  patchQueueSeriesPage,
+  patchQueueWaiting,
+  patchSeriesQueueChapters,
+  QUEUE_BY_SERIES_KEY,
+  QUEUE_WAITING_KEY,
+  type SeriesQueueChapterDto,
+} from './queuePatch'
+import type { QueueSeriesPageDto } from './queueSeries'
 
 let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
@@ -187,6 +202,20 @@ export function onHubEvent<T>(event: string, handler: (payload: T) => void): () 
   }
 }
 
+/** Calls `listener` each time the live connection comes up, after a loss too, until the returned function is called. */
+export function onHubUp(listener: () => void): () => void {
+  return watchConnected(() => {
+    if (connected) listener()
+  })
+}
+
+let isOldNews: (item: InboxPush) => boolean = () => false
+
+/** A toast that already says what an inbox push would say again. The push still counts under the bell. */
+export function quietInboxToast(check: (item: InboxPush) => boolean): void {
+  isOldNews = check
+}
+
 /** Subscribes to a single hub event while the calling component is mounted. */
 export function useHubEvent<T>(event: string, handler: (payload: T) => void) {
   const handlerRef = useRef(handler)
@@ -209,6 +238,8 @@ const SETTLED_AFTER_RESOLVE = new Set(['Queued', 'RateLimited', 'Waiting', 'Fail
 /** Subscribes the query cache to live queue/import events for the app's lifetime. */
 export function useLiveEvents() {
   const queryClient = useQueryClient()
+  const { pathname } = useLocation()
+  useEffect(() => followedAddsNews.path(pathname), [pathname])
 
   useEffect(() => {
     const seriesList = createSeriesListRefresher(queryClient)
@@ -216,11 +247,29 @@ export function useLiveEvents() {
     let historyTimer: ReturnType<typeof setTimeout> | null = null
     let queueTimer: ReturnType<typeof setTimeout> | null = null
     let needsYouTimer: ReturnType<typeof setTimeout> | null = null
+    const mayChangeNeedsYou = createNeedsYouWatch(queryClient)
     const scheduleQueueRefetch = () => {
       if (queueTimer !== null) return
       queueTimer = setTimeout(() => {
         queueTimer = null
         void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      }, 2000)
+    }
+    let bySeriesTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleBySeriesRefetch = () => {
+      if (bySeriesTimer !== null) return
+      bySeriesTimer = setTimeout(() => {
+        bySeriesTimer = null
+        invalidateKeys(queryClient, [QUEUE_BY_SERIES_KEY, QUEUE_WAITING_KEY])
+      }, 2000)
+    }
+    let healthTimer: ReturnType<typeof setTimeout> | null = null
+    // A search over many series ends one series at a time.
+    const scheduleHealthRefetch = () => {
+      if (healthTimer !== null) return
+      healthTimer = setTimeout(() => {
+        healthTimer = null
+        void queryClient.invalidateQueries({ queryKey: ['health-workspace'] })
       }, 2000)
     }
     let seriesTimer: ReturnType<typeof setTimeout> | null = null
@@ -291,11 +340,13 @@ export function useLiveEvents() {
       const ids = [...importedSeries]
       importedSeries.clear()
       for (const id of ids) {
-        invalidateKeys(queryClient, [['chapters', id], ['series-files', id], ['reader-continue', id], ['reader-ending', id]])
+        invalidateKeys(queryClient, [['chapters', id], ['series-files', id], ['volume-covers', id], ['reader-continue', id], ['reader-ending', id]])
       }
       if (ids.length > 0) {
         void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
       }
+      // How far each request is, for an open Requests page.
+      void queryClient.invalidateQueries(REQUEST_LISTS)
       seriesList.flush()
     }
     const scheduleSeriesRefresh = () => {
@@ -314,10 +365,12 @@ export function useLiveEvents() {
         ['queue-history'],
         ['queue-pause'],
         ['queue-eta'],
+        ['queue-idle'],
         ['inbox'],
         ['notes'],
         ['series'],
         ['series-files'],
+        ['volume-covers'],
         ['chapters'],
         ['reader-continue'],
         ['reader-ending'],
@@ -330,6 +383,7 @@ export function useLiveEvents() {
         ['sourcematch-progress'],
         ['requests'],
         ['needs-you'],
+        ['health-workspace'],
         ['home'],
         ['system', 'update'],
         ['settings', 'metadata'],
@@ -369,6 +423,10 @@ export function useLiveEvents() {
           queryKey: ['queue'],
           predicate: (q) => typeof q.queryKey[1] === 'number',
         }, patch)
+        queryClient.setQueryData<QueueSeriesPageDto>(QUEUE_BY_SERIES_KEY, (old) =>
+          patchQueueSeriesPage(old, item, scheduleBySeriesRefetch),
+        )
+        queryClient.setQueryData<QueueItemDto[]>([...QUEUE_WAITING_KEY, item.seriesId], (old) => patchQueueWaiting(old, item))
         const seriesKey = ['queue', 'series', item.seriesId]
         const shown = queryClient.getQueryData<QueueHistoryDto>(seriesKey)?.items?.find((q) => q.id === item.id)
         const kept = heldQueueRow(item, shown, queryClient.getQueryData<ChapterDto[]>(['chapters', item.seriesId]))
@@ -401,8 +459,7 @@ export function useLiveEvents() {
             void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
           }, 1000)
         }
-        // Progress never makes or settles something that needs a person; every other change may.
-        if (item.status !== 'Downloading' && needsYouTimer === null) {
+        if (mayChangeNeedsYou(item) && needsYouTimer === null) {
           needsYouTimer = setTimeout(() => {
             needsYouTimer = null
             void queryClient.invalidateQueries({ queryKey: ['needs-you'] })
@@ -413,7 +470,7 @@ export function useLiveEvents() {
       // Refetched rather than taken from the push: the paused series' titles are filtered to what this
       // viewer may see, and the push is one payload for every manager.
       listen(conn, 'queuePauseChanged', () => {
-        invalidateKeys(queryClient, ['queue-pause', 'queue-eta', 'needs-you'])
+        invalidateKeys(queryClient, ['queue-pause', 'queue-eta', QUEUE_BY_SERIES_KEY, 'needs-you'])
       })
 
       // Rows moved to the front for a reader nearing the end of a series. No row changed state, so
@@ -443,6 +500,8 @@ export function useLiveEvents() {
         void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
+        // Files offers a download in place of Find sources once a series has one.
+        scheduleHealthRefetch()
         // Keep the per-source pending rows on screen until the real mappings, source order, and
         // series row finish refetching, so the Sources table swaps cleanly instead of collapsing
         // to empty while the refetches are in flight.
@@ -548,6 +607,12 @@ export function useLiveEvents() {
         invalidateKeys(queryClient, ['requests', 'needs-you'])
       })
 
+      // A request was answered, changed, joined or left. For the people on it and the admins, and it
+      // says no more than that: the list has the rest.
+      listen(conn, 'requestChanged', () => {
+        invalidateKeys(queryClient, ['requests', 'needs-you'])
+      })
+
       // Addressed to one user's group, not a broadcast: this is somebody's own mail.
       listen(conn, 'inboxNotification', async (item: InboxPush) => {
         // The push carries the recipient's new unread count, so the badge updates without a
@@ -555,7 +620,7 @@ export function useLiveEvents() {
         // splicing a row into every cached filter combination is more ways to be wrong than it is
         // worth for a refetch of 25 rows.
         queryClient.setQueryData(['inbox', 'unread'], { count: item.unread })
-        void queryClient.invalidateQueries({ queryKey: ['inbox', 'feed'] })
+        invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'to-read']])
 
         // Read through the query client rather than a hook: this handler is registered once for
         // the app's lifetime and must not re-subscribe every time the preference changes. The
@@ -569,6 +634,7 @@ export function useLiveEvents() {
         // last page, and the reader is where somebody is when they land.
         const earned = item.type === 'achievementUnlocked' || item.type === 'levelUp'
         if (window.location.pathname.startsWith('/read/') && !earned) return
+        if (isOldNews(item)) return
 
         // A repeat folded into a stack arrives as a new row id, so the toast keys on the stack and one
         // still on screen updates in place. Raises push outside the server's write gate, so an older
@@ -592,11 +658,12 @@ export function useLiveEvents() {
                 ? undefined
                 : {
                     label: seriesTitle,
+                    chapterId: readChapterId,
                     onClick: () => {
                       // A repeat may have replaced the row since; then there is nothing left to mark.
                       void apiPost(`/inbox/${item.id}/read`)
                         .catch(() => {})
-                        .finally(() => invalidateKeys(queryClient, [['inbox', 'feed'], ['inbox', 'unread']]))
+                        .finally(() => invalidateInbox(queryClient))
                       appHistory.push(`/read/${readChapterId}`)
                     },
                   },
@@ -608,6 +675,7 @@ export function useLiveEvents() {
           title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
           message: item.body,
           color,
+          unasked: true,
         })
       })
     })
@@ -618,7 +686,9 @@ export function useLiveEvents() {
       if (summaryTimer !== null) clearTimeout(summaryTimer)
       if (historyTimer !== null) clearTimeout(historyTimer)
       if (queueTimer !== null) clearTimeout(queueTimer)
+      if (bySeriesTimer !== null) clearTimeout(bySeriesTimer)
       if (needsYouTimer !== null) clearTimeout(needsYouTimer)
+      if (healthTimer !== null) clearTimeout(healthTimer)
       if (seriesTimer !== null) clearTimeout(seriesTimer)
       unsubscribeCache()
       for (const timer of heldTimers.values()) clearTimeout(timer)

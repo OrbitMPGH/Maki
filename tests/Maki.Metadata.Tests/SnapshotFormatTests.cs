@@ -94,4 +94,113 @@ public sealed class SnapshotFormatTests : IDisposable
 
         Assert.Equal(("standings-1", "221C7123E9D86C09CC0C28FE0B1337797FA1EA39BF81976F2F8773CC62F02921"), (SnapshotFormats.Standings, Body(standings.SnapshotPath)));
     }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public async Task The_browse_rails_snapshot_matches_the_recorded_bytes()
+    {
+        SeedBrowseRails();
+        var store = new MangaBakaLocalStore(Options, NullLogger<MangaBakaLocalStore>.Instance);
+        var safeFilters = new RecommendationFilters(ContentRatings: ContentRating.Allowed(ContentRating.Safe));
+        var suggestiveFilters = new RecommendationFilters(ContentRatings: ContentRating.Allowed(ContentRating.Suggestive));
+
+        (BrowseFeed Feed, string Key, string Title)[] feeds =
+        [
+            (BrowseFeed.Trending, "trending", "discover.rail.trending"),
+            (BrowseFeed.Popular, "popular", "discover.rail.popular"),
+            (BrowseFeed.New, "new", "discover.rail.new"),
+            (BrowseFeed.TopRated, "top-rated", "discover.rail.topRated"),
+            (BrowseFeed.PopularManhwa, "popular-manhwa", "discover.rail.popularManhwa"),
+            (BrowseFeed.PopularManhua, "popular-manhua", "discover.rail.popularManhua"),
+        ];
+        string[] genres = ["Action", "Fantasy", "Romance"];
+
+        var rails = new List<SavedBrowseRail>();
+        foreach (var (feed, key, title) in feeds)
+        {
+            var safeItems = await store.GetBrowseAsync(feed, 10, filters: safeFilters);
+            Assert.NotEmpty(safeItems);
+            // Seed rows with id % 4 != 0 are above Safe and must stay out of Safe rails.
+            Assert.All(safeItems, item => Assert.Equal(0, long.Parse(item.ProviderId) % 4));
+            var slimSafe = safeItems.Select(i => i.SlimForWire(keepDescription: key == "trending")).ToList();
+            rails.Add(new SavedBrowseRail($"{key}-safe", title, feed.ToString(), null, slimSafe));
+        }
+
+        // Exercise a looser content-rating ceiling on the same dump so rows on both sides of the gate are pinned.
+        var suggestivePopular = await store.GetBrowseAsync(BrowseFeed.Popular, 10, filters: suggestiveFilters);
+        Assert.NotEmpty(suggestivePopular);
+        Assert.Contains(suggestivePopular, item => long.Parse(item.ProviderId) % 4 == 1);
+        Assert.DoesNotContain(suggestivePopular, item => long.Parse(item.ProviderId) % 4 is 2 or 3);
+        rails.Add(new SavedBrowseRail(
+            "popular-suggestive", "discover.rail.popular", BrowseFeed.Popular.ToString(), null,
+            suggestivePopular.Select(i => i.SlimForWire(keepDescription: false)).ToList()));
+
+        var byGenre = await store.GetGenreBrowseBatchAsync(genres, 10, safeFilters);
+        foreach (var genre in genres)
+        {
+            Assert.True(byGenre.TryGetValue(genre, out var items) && items.Count > 0, $"Missing genre rail {genre}");
+            Assert.All(items, item => Assert.Equal(0, long.Parse(item.ProviderId) % 4));
+            rails.Add(new SavedBrowseRail(
+                $"genre-{genre.ToLowerInvariant()}", "discover.rail.popularInGenre",
+                BrowseFeed.GenreSpotlight.ToString(), genre,
+                items.Select(i => i.SlimForWire(keepDescription: true)).ToList()));
+        }
+
+        var file = new BrowseRailFile(Options)
+        {
+            Time = new FixedTime(new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero)),
+        };
+        var stamp = file.CurrentStamp("format")!;
+        Assert.True(file.Save("format", stamp, rails));
+        try
+        {
+            Assert.Equal(("rails-1", "C484A98E69658B1D0345FCED0682FB5517DC382D990515ED93AD9711BD322E76"), (SnapshotFormats.Rails, Body(file.PathFor("format"))));
+        }
+        finally
+        {
+            File.Delete(file.PathFor("format"));
+        }
+    }
+
+    private void SeedBrowseRails()
+    {
+        string[] types = ["manga", "manhwa", "manhua"];
+        string[] ratings = ["safe", "suggestive", "erotica", "pornographic"];
+        string[] genreSets =
+        [
+            """["Action","Fantasy"]""",
+            """["Fantasy","Romance"]""",
+            """["Romance","Action"]""",
+        ];
+
+        using var batch = _db.BeginBatch();
+        for (var i = 1; i <= 120; i++)
+        {
+            var pop = i * 5;
+            var day = new DateOnly(2025, 1, 1).AddDays(i);
+            _db.AddSeries(
+                i,
+                $"Browse Title {i}",
+                state: "active",
+                description: $"Synopsis {i}",
+                year: 2020 + (i % 6),
+                status: i % 2 == 0 ? "completed" : "releasing",
+                type: types[i % types.Length],
+                contentRating: ratings[i % ratings.Length],
+                totalChapters: (i * 4).ToString(),
+                rating: 60 + (i % 35) + 0.5,
+                genresJson: genreSets[i % genreSets.Length],
+                coverUrl: $"https://cdn.example.test/cover-{i}.jpg",
+                popularity: pop,
+                popularityHistory1W: pop + 120 + (i % 7) * 30,
+                popularityHistory1Mo: pop + 200,
+                popularityHistory3Mo: i % 4 == 0 ? null : pop + 300,
+                publishedStartDate: i % 15 == 0 ? "2099-01-01" : day.ToString("yyyy-MM-dd"),
+                popularityType: i);
+        }
+    }
 }

@@ -3,10 +3,73 @@ import { Link } from 'react-router-dom'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSeriesLookup } from '../../api/seriesLookup'
-import { useSeries } from '../../api/hooks'
+import { useSeries, type RecommendationItem } from '../../api/hooks'
 import { formatNumber } from '../../format'
 import { IconX } from '../../lib/icons'
 import { fadeInImage } from '../../lib/useImageReveal'
+
+export interface Seed {
+  mangaBakaId: number
+  /** Null for a series that has left the library: it is known from the titles picked for it. */
+  seriesId: number | null
+  title: string
+  coverUrl: string | null
+  readChapterCount: number | null
+  chapterFileCount: number
+}
+
+/** The name and cover a pick carries of the series it was picked for. */
+function seedFromPicks(id: number, picks: readonly RecommendationItem[]): Seed | null {
+  const key = String(id)
+  for (const p of picks) {
+    const [title, coverUrl] =
+      p.becauseOfId === key
+        ? [p.becauseOfTitle, p.becauseOfThumbUrl]
+        : p.relatedToId === key
+          ? [p.relatedToTitle, p.relatedToThumbUrl]
+          : p.coReadWithId === key
+            ? [p.coReadWithTitle, p.coReadWithThumbUrl]
+            : []
+    if (title) return { mangaBakaId: id, seriesId: null, title, coverUrl: coverUrl ?? null, readChapterCount: null, chapterFileCount: 0 }
+  }
+  return null
+}
+
+const NONE: readonly RecommendationItem[] = []
+
+/**
+ * The series behind a personalised rail's MangaBaka ids, resolved against the library list every page
+ * already holds. One that left the library takes its name from `picks`; without those it is dropped.
+ * Undefined until that list is there.
+ */
+export function useSeeds(seedIds: readonly number[], picks = NONE): Seed[] | undefined {
+  const { data: lookup, isError } = useSeriesLookup()
+  // The full list only when another page already loaded it; disabled, it subscribes without fetching.
+  const { data: cachedLibrary } = useSeries(false)
+  return useMemo(() => {
+    if (!lookup && !isError) return undefined
+    const cachedById = cachedLibrary ? new Map(cachedLibrary.map((s) => [s.id, s])) : null
+    const byMangaBaka = new Map(
+      (lookup ?? [])
+        .filter((s) => !s.archived && s.mangaBakaId != null)
+        .map((s): [number, Seed] => {
+          const full = cachedById?.get(s.id)
+          return [
+            s.mangaBakaId as number,
+            {
+              mangaBakaId: s.mangaBakaId as number,
+              seriesId: s.id,
+              coverUrl: s.coverUrl,
+              title: s.displayTitle ?? full?.displayTitle ?? '',
+              readChapterCount: full?.readChapterCount ?? null,
+              chapterFileCount: full?.chapterFileCount ?? 0,
+            },
+          ]
+        }),
+    )
+    return seedIds.map((id) => byMangaBaka.get(id) ?? seedFromPicks(id, picks)).filter((s) => s != null)
+  }, [lookup, isError, cachedLibrary, seedIds, picks])
+}
 
 /**
  * The library series a personalised rail was built from, as the covers themselves.
@@ -19,9 +82,7 @@ import { fadeInImage } from '../../lib/useImageReveal'
  *
  * <p>
  * The rail carries MangaBaka ids, not series: the seeds come from the recommender, which has no
- * library rows in scope. They are resolved here against the library list every page already holds.
- * A seed that no longer resolves — removed from the library between the rail being cached and this
- * render — is dropped rather than shown as a gap.
+ * library rows in scope. `useSeeds` resolves them.
  * </p>
  */
 export function DiscoverSeedStrip({
@@ -29,6 +90,8 @@ export function DiscoverSeedStrip({
   label,
   selected,
   onSelect,
+  all,
+  picks,
 }: {
   seedIds: number[]
   label?: string
@@ -36,43 +99,32 @@ export function DiscoverSeedStrip({
   selected?: number | null
   /** Makes each seed a toggle that narrows the rail to it, instead of a link to the series. */
   onSelect?: (seedId: number | null) => void
+  /** With `onSelect`, puts a button for every seed together in front. */
+  all?: boolean
+  /** The rail's titles, which name a seed that has left the library. */
+  picks?: readonly RecommendationItem[]
 }) {
   const { t } = useLingui()
   const resolvedLabel = label ?? t`Because you read`
-  const { data: lookup } = useSeriesLookup()
-  // The full list only when another page already loaded it; disabled, it subscribes without fetching.
-  const { data: cachedLibrary } = useSeries(false)
+  const seeds = useSeeds(seedIds, picks)
 
-  const seeds = useMemo(() => {
-    if (!lookup) return []
-    const cachedById = cachedLibrary ? new Map(cachedLibrary.map((s) => [s.id, s])) : null
-    const byMangaBaka = new Map(
-      lookup
-        .filter((s) => !s.archived && s.mangaBakaId != null)
-        .map((s) => {
-          const full = cachedById?.get(s.id)
-          return [
-            s.mangaBakaId as number,
-            {
-              id: s.id,
-              mangaBakaId: s.mangaBakaId,
-              coverUrl: s.coverUrl,
-              displayTitle: s.displayTitle ?? full?.displayTitle ?? '',
-              readChapterCount: full?.readChapterCount ?? null,
-              chapterFileCount: full?.chapterFileCount ?? 0,
-            },
-          ] as const
-        }),
-    )
-    return seedIds.map((id) => byMangaBaka.get(id)).filter((s): s is NonNullable<typeof s> => s != null)
-  }, [lookup, cachedLibrary, seedIds])
-
-  if (seeds.length === 0) return null
+  if (!seeds?.length) return null
 
   return (
     <div className="discover-seeds">
       <span className="discover-seeds-label">{resolvedLabel}</span>
-      <div className="discover-seeds-row">
+      <div className="discover-seeds-row" data-many={seeds.length > 6 || undefined}>
+        {onSelect && all && (
+          <button
+            type="button"
+            className="discover-seed discover-seed-all"
+            data-selectable
+            aria-pressed={selected == null}
+            onClick={() => onSelect(null)}
+          >
+            {t`All`}
+          </button>
+        )}
         {seeds.map((s) => {
           const body = (
             <>
@@ -82,14 +134,14 @@ export function DiscoverSeedStrip({
                 <span className="discover-seed-blank" aria-hidden />
               )}
               <span className="discover-seed-body">
-                <span className="discover-seed-title">{s.displayTitle}</span>
+                <span className="discover-seed-title">{s.title}</span>
                 <span className="discover-seed-meta">{progressOf(s)}</span>
               </span>
             </>
           )
           if (!onSelect) {
             return (
-              <Link key={s.id} to={`/series/${s.id}`} className="discover-seed" data-tip={s.displayTitle}>
+              <Link key={s.mangaBakaId} to={`/series/${s.seriesId}`} className="discover-seed" data-tip={s.title}>
                 {body}
               </Link>
             )
@@ -97,13 +149,13 @@ export function DiscoverSeedStrip({
           const on = selected === s.mangaBakaId
           return (
             <button
-              key={s.id}
+              key={s.mangaBakaId}
               type="button"
               className="discover-seed"
               data-selectable
               aria-pressed={on}
-              data-tip={on ? t`Show picks from every series` : t`Only picks from ${s.displayTitle}`}
-              onClick={() => onSelect(on ? null : (s.mangaBakaId as number))}
+              data-tip={on ? t`Show picks from every series` : t`Only picks from ${s.title}`}
+              onClick={() => onSelect(on ? null : s.mangaBakaId)}
             >
               {body}
               {on && (

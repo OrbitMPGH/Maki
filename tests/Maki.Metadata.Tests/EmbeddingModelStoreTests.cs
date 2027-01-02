@@ -64,4 +64,8 @@ public class EmbeddingModelStoreTests : IDisposable
 
         Assert.True(Directory.Exists(retired));
     }
+
+    [Fact]
+    public void Texts_that_share_their_characters_do_not_share_an_answer() =>
+        Assert.NotEqual(TextEmbedder.BatchKey(["v", "a\0b"]), TextEmbedder.BatchKey(["v", "a", "b"]));
 }

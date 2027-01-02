@@ -1,6 +1,6 @@
 import { formatNumber } from '../../format'
 import type { BrandMood } from '../../components/IconBrandMark'
-import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { preferWebpCover, smallCoverUrl } from '../../lib/coverSrcSet'
 import type { Draw } from './card'
 import { drawBack, drawFront, drawStickers, planCard } from './card'
 import { fill, load, loadFonts, middle, ninjaTile, svgUrl, titleCard } from './covers'
@@ -139,19 +139,20 @@ export async function hangPictures(eng: Engine, order: Order, signal: AbortSigna
   const own = (i: number) => !shared || layers.lo.indexOf(layers.lo[i]) === layers.lo.lastIndexOf(layers.lo[i])
   const cover = async (i: number) => {
     const s = series[i]
+    const large = preferWebpCover(s.coverUrl)
     const hi = layers.hi.get(i)
     const plain = titleCard(s.title, pal.tints[i % pal.tints.length] ?? pal.brand, pal)
     if (!own(i)) {
       // Many series share these few, so they carry no title.
       if (layers.lo.indexOf(layers.lo[i]) === i) eng.picture(layers.lo[i], titleCard('', pal.tints[i % pal.tints.length] ?? pal.brand, pal))
     } else {
-      const url = hi === undefined || phone ? smallCoverUrl(s.coverUrl) : (s.coverUrl ?? undefined)
+      const url = hi === undefined || phone ? smallCoverUrl(s.coverUrl) : large
       const img = url ? await load(url).catch(() => null) : null
       stop()
       eng.picture(layers.lo[i], img ? fill(img) : plain)
     }
     if (hi === undefined) return
-    const img = s.coverUrl ? await load(s.coverUrl).catch(() => null) : null
+    const img = large ? await load(large).catch(() => null) : null
     stop()
     eng.picture(hi, img ? fill(img) : plain)
     if (img && i === 0) tone = coverTone(img)

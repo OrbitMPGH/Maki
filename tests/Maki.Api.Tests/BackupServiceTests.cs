@@ -181,6 +181,11 @@ public class BackupServiceTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(_paths.RestorePendingDir, "maki.db")));
         Assert.True(File.Exists(Path.Combine(_paths.RestorePendingDir, "config.json")));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(_paths.RestorePendingDir) &
+                (UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute));
+        }
     }
 
     [Fact]

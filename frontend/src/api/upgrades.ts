@@ -1,3 +1,4 @@
+import { useDebouncedValue } from '@mantine/hooks'
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
@@ -68,6 +69,33 @@ export interface UpgradeProfileDto {
 }
 
 export type UpgradeProfileInput = Omit<UpgradeProfileDto, 'id' | 'version' | 'seriesCount'>
+
+export interface UpgradePreviewExampleDto {
+  seriesId: number
+  seriesTitle: string
+  coverUrl: string | null
+  chapterNumber: number | null
+  chapterTitle: string | null
+  tier: QualityTierName
+  /** The kind that would do. Null when this one does and only the score is short. */
+  target: QualityTierName | null
+  score: number
+}
+
+/** What a profile would do to the files there are. The five counts are apart and add up to every file. */
+export interface UpgradePreviewDto {
+  /** 0 when nothing uses it: the files are then those of the series that follow the default. */
+  seriesCount: number
+  tiers: { tier: QualityTierName; files: number }[]
+  goodEnough: number
+  toGo: number
+  /** Not good enough, but of unknown kind and the profile leaves those alone. */
+  keptUnknown: number
+  /** Protected by hand. */
+  trusted: number
+  unmeasured: number
+  examples: UpgradePreviewExampleDto[]
+}
 
 export type FormatConditionType =
   | 'sourceIs'
@@ -614,6 +642,8 @@ export interface SourceOrderDto {
   tiers: Record<number, QualityTierName>
   /** Per mapping id that best quality first tries last whatever its score, and why. */
   demoted: Record<number, SourceDemotion>
+  /** Per mapping id, the highest chapter number it lists. Absent on an older server. */
+  lastChapters?: Record<number, number> | null
   /** Live progress of the post-match split-chapter fold check, or null. */
   foldCheck?: FoldCheckSnapshot | null
 }
@@ -747,6 +777,28 @@ export function useUpdateUpgradeProfile() {
 
 export function useDeleteUpgradeProfile() {
   return useUpgradeProfileMutation((id: number) => apiDelete(`/upgrade-profiles/${id}`))
+}
+
+const PREVIEW_AFTER_MS = 300
+
+/**
+ * What a profile would do before it is saved, asked once its rules have rested. `stale` while the numbers are
+ * still those of the rules before. Under `upgrades`, so whatever changes the files there are asks again.
+ */
+export function useUpgradePreview(id: number | null, { name: _, description: __, ...rules }: UpgradeProfileInput) {
+  const asked = JSON.stringify(rules)
+  const [rested] = useDebouncedValue(asked, PREVIEW_AFTER_MS)
+  const query = useQuery({
+    queryKey: ['upgrades', 'preview', id, rested],
+    queryFn: ({ signal }) =>
+      api<UpgradePreviewDto>(`/upgrade-profiles/preview${id === null ? '' : `?id=${id}`}`, {
+        method: 'POST',
+        body: rested,
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  })
+  return { ...query, stale: asked !== rested || query.isPlaceholderData }
 }
 
 export function useQualityFormats() {

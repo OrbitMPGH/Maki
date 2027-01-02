@@ -59,6 +59,7 @@ public class ManhwaWebSourceTests
     {
         var detail = await WithSeries().GetSeriesAsync("solo-leveling-ragnarok_1783909089054");
 
+        Assert.Equal(["DAUL (다울)"], detail.Authors!);
         Assert.Equal("solo-leveling-ragnarok_1783909089054", detail.SourceSeriesId);
         Assert.Equal("Solo Leveling: Ragnarok", detail.Title);
         Assert.Equal("https://manhwaweb.com/manhwa/solo-leveling-ragnarok_1783909089054", detail.Url);

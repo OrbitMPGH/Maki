@@ -9,10 +9,10 @@ namespace Maki.Core.Images;
 public static class CoverAccent
 {
     /// <summary>
-    /// Raise it when the same picture gives another colour: Maki.Api keeps finished colours on disk
+    /// Raise it when the same picture gives another colour or blur: Maki.Api keeps finished ones on disk
     /// under this number. <c>CoverAccentTests</c> fails when the arithmetic moves without it.
     /// </summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     private const int SampleWidth = 48;
     private const int HueBins = 24;
@@ -34,9 +34,18 @@ public static class CoverAccent
     /// <returns>A <c>#rrggbb</c> colour, or null when the cover has no hue to lend.</returns>
     public static string? FromImage(byte[] bytes)
     {
-        var small = ImageCodec.JpegThumbnail(bytes, SampleWidth, 85, enlarge: false);
-        return FromRaster(Raster.Decode(small, bands: 3));
+        return FromRaster(Sample(bytes));
     }
+
+    /// <summary>The accent and the blurred placeholder (<see cref="Maki.Core.Images.ThumbHash"/>), from one decode.</summary>
+    public static (string? Accent, string ThumbHash) Read(byte[] bytes)
+    {
+        var sample = Sample(bytes);
+        return (FromRaster(sample), ThumbHash.FromRaster(sample));
+    }
+
+    private static Raster Sample(byte[] bytes) =>
+        Raster.Decode(ImageCodec.JpegThumbnail(bytes, SampleWidth, 85, enlarge: false), bands: 3);
 
     public static string? FromRaster(Raster raster)
     {

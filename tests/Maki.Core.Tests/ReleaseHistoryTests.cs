@@ -21,6 +21,18 @@ public class ReleaseHistoryTests
     }
 
     [Fact]
+    public void Each_time_keeps_the_chapter_it_belongs_to()
+    {
+        List<ChapterSighting> sightings =
+        [
+            new(1, Now.AddDays(-10), Reliable: true, FirstSeenAt: Now.AddDays(-9)),
+            new(2, Now.AddDays(-3), Reliable: false, FirstSeenAt: null)
+        ];
+
+        Assert.Equal(new Dictionary<int, DateTime> { [1] = Now.AddDays(-10) }, ReleaseHistory.ReleaseTimesByChapter(sightings, Now));
+    }
+
+    [Fact]
     public void The_newest_chapter_prefers_trusted_times()
     {
         List<ChapterSighting> sightings =

@@ -1,222 +1,291 @@
+import '../styles/header-panels.css'
 import { useCallback, useMemo, useRef } from 'react'
-import { ActionIcon, Box, Button, Group, Popover, ScrollArea, Stack, Text, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Button, Loader, Popover, ScrollArea, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconAlertOctagon, IconCircleCheck, IconDownload } from '../lib/icons'
-import { Link, useNavigate } from 'react-router-dom'
+import { IconAlertOctagon, IconCircleCheck, IconDownload, IconPlayerPause, IconPlayerPlay } from '../lib/icons'
+import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { useQueue, useQueuePause, useQueueSummary } from '../api/hooks'
-import { queueDownloading, queueHold, queueItemLabel, queueProgressText } from '../api/queue'
-import type { QueueItemDto } from '../api/types'
+import { usePauseQueue, useQueue, useQueueEta, useQueuePause, useQueueSummary, useResumeQueue } from '../api/hooks'
+import { useNeedsYou, type NeedsYouEntry } from '../api/needsYou'
+import { queueDownloading, queueEtaText, queueHold, queueItemLabel, queueProgressText } from '../api/queue'
+import type { QueueItemDto, QueueSummaryDto } from '../api/types'
+import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
+import { downloadCount, stuckDownloads } from '../lib/downloadIcon'
 import { useSourceLabel } from '../sourceLabels'
+import { NeedsYouShort } from './needsYou/NeedsYouShort'
+import { useNeedsYouActions } from './needsYou/useNeedsYouActions'
 import { CountIndicator } from './ui/CountIndicator'
-import { isQueueActive, needsImportReview, queueStatusVisual } from './ui/status'
+import { isQueueActive, queueStatusVisual } from './ui/status'
 import { ListError, SkeletonRows } from './ui/ListState'
 import { Tooltip } from './ui/Tooltip'
 import { ProgressBar } from './ui/ProgressBar'
 import { SeriesLine } from './ui/SeriesLine'
 
 const WORKING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
-const MAX_ROWS = 8
+const MAX_ROWS = 4
 
 /**
- * The shell's Activity icon. With nothing in flight it is a plain link to `/activity`; while
- * something is downloading or waiting on an import decision it opens a dropdown of those items
- * instead, with the page one click further.
+ * The shell's Activity icon. An arc goes round it while something downloads, and it only counts what waits for
+ * this person. With nothing going on it is a plain link to `/activity`; otherwise it opens a panel with what is
+ * stuck and what runs, with the page one click further.
  */
 export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom-end' | 'top-start' }) {
   const { t } = useLingui()
-  const [opened, { open, close, toggle }] = useDisclosure(false)
+  const [opened, { open, close }] = useDisclosure(false)
   const triggerRef = useRef<HTMLDivElement>(null)
   const { data: summary } = useQueueSummary()
+  const manages = useAuth().can('ManageDownloadQueue')
+  const needs = useNeedsYou('activity', manages).data
+  const actions = useNeedsYouActions()
+  const paused = useQueuePause().data?.all != null
   const active = summary?.active ?? 0
   const downloading = queueDownloading(summary)
-  // A download waiting on an import decision outranks work in progress: progress finishes on its
-  // own, this does not, and the count is the only thing telling anyone it is there.
-  const review = summary?.awaitingImport ?? 0
-  const failed = summary?.failed ?? 0
-  const count = review > 0 ? review : downloading
-  const hasActivity = active > 0 || review > 0
+
+  // The pause has a button of its own in the panel's head.
+  const stuck = useMemo(
+    () => (needs ?? []).filter((entry) => !entry.retryAt && entry.kind !== 'downloads-paused'),
+    [needs],
+  )
+  const { failed, blocked, waiting } = stuckDownloads(stuck)
+  const { count, tone } = downloadCount({ failed, blocked, waiting })
+  const goingOn = active > 0 || stuck.length > 0 || paused
   // Once opened, keep the popover alive until dismissed so the last finishing download settles
   // gracefully into an empty state instead of slamming shut under the user's cursor.
-  const interactive = hasActivity || opened
+  const interactive = goingOn || opened
 
   const handleClose = useCallback(() => {
-    const restoreFocus = !hasActivity && triggerRef.current?.contains(document.activeElement)
+    const restoreFocus = !goingOn && triggerRef.current?.contains(document.activeElement)
     close()
     // When the button swaps back to a Link on dismiss, keep keyboard focus on the trigger.
     if (restoreFocus) {
       requestAnimationFrame(() => triggerRef.current?.querySelector<HTMLElement>('a, button')?.focus())
     }
-  }, [close, hasActivity])
+  }, [close, goingOn])
 
-  const accessibleName =
-    review > 0
-      ? plural(review, {
-          one: 'Activity, # download waiting for an import decision',
-          other: 'Activity, # downloads waiting for an import decision',
-        })
-      : downloading > 0
-        ? plural(downloading, {
-            one: 'Activity, # download in progress',
-            other: 'Activity, # downloads in progress',
-          })
-        : active > 0
-          ? plural(active, {
-              one: 'Activity, # download queued',
-              other: 'Activity, # downloads queued',
-            })
-          : t`Activity`
+  const problems = [
+    failed > 0 && plural(failed, { one: '# failed', other: '# failed' }),
+    blocked > 0 && plural(blocked, { one: '# is stuck', other: '# are stuck' }),
+    waiting > 0 && plural(waiting, { one: '# waits for a decision', other: '# wait for a decision' }),
+  ].filter((part) => part !== false)
+  const state =
+    problems.length > 0
+      ? problems.join(', ')
+      : paused
+        ? t`Downloads paused`
+        : downloading > 0
+          ? plural(downloading, { one: '# download in progress', other: '# downloads in progress' })
+          : active > 0
+            ? plural(active, { one: '# download queued', other: '# downloads queued' })
+            : null
+  const accessibleName = state ? t`Activity, ${state}` : t`Activity`
 
-  const icon = (
-    <Tooltip
-      label={
-        review > 0 ? (
-          <Plural value={review} one="# download waiting for an import decision"
-            other="# downloads waiting for an import decision" />
-        ) : downloading > 0 ? (
-          <Plural value={downloading} one="# download in progress" other="# downloads in progress" />
-        ) : active > 0 ? (
-          <Plural value={active} one="# download queued" other="# downloads queued" />
-        ) : (
-          <Trans>Activity</Trans>
-        )
-      }
-      disabled={opened}
-    >
-      <CountIndicator ref={triggerRef} count={count} tone={review > 0 ? 'warn' : 'brand'}>
-        {interactive ? (
-          <ActionIcon
-            variant="subtle"
-            color="var(--neutral)"
-            aria-label={accessibleName}
-            onClick={() => (opened ? handleClose() : toggle())}
-          >
-            <IconDownload size={19} />
-          </ActionIcon>
-        ) : (
-          <ActionIcon component={Link} to="/activity" variant="subtle" color="var(--neutral)" aria-label={accessibleName}>
-            <IconDownload size={19} />
-          </ActionIcon>
-        )}
-      </CountIndicator>
-    </Tooltip>
+  const glyph = (
+    <>
+      {paused ? <IconPlayerPause size={19} /> : <IconDownload size={19} />}
+      {downloading > 0 && (
+        <Loader type="oval" size="var(--activity-arc)" color="var(--info)" className="activity-arc mv-fade" aria-hidden />
+      )}
+    </>
   )
-
-  return (
-    <Popover
-      width={380}
-      position={position}
-      withArrow
-      // Same reason as the bell: the icon sits in the fixed sidebar and header.
-      floatingStrategy="fixed"
-      opened={opened}
-      onChange={(next) => (next ? open() : handleClose())}
-    >
-      <Popover.Target>{icon}</Popover.Target>
-      <Popover.Dropdown p={0} aria-labelledby={undefined} aria-label={t`Activity`}>
-        <ActivityDropdown downloading={downloading} failed={failed} onClose={handleClose} />
-      </Popover.Dropdown>
-    </Popover>
-  )
-}
-
-/** Its own component so the queue page and pause state are only fetched while the dropdown is open. */
-function ActivityDropdown({ downloading, failed, onClose }: { downloading: number; failed: number; onClose: () => void }) {
-  const { t } = useLingui()
-  const navigate = useNavigate()
-  const queueQuery = useQueue()
-  const { data: queue, isPending } = queueQuery
-  const pause = useQueuePause().data
-
-  const items = useMemo(() => {
-    const live = (queue?.items ?? []).filter((q) => isQueueActive(q.status) || needsImportReview(q.status))
-    const rank = (q: QueueItemDto) => (WORKING.has(q.status) ? 0 : needsImportReview(q.status) ? 1 : 2)
-    return [...live].sort((a, b) => rank(a) - rank(b))
-  }, [queue])
-  const shown = items.slice(0, MAX_ROWS)
-  const rest = items.length - shown.length
-
-  function go(path: string) {
-    onClose()
-    navigate(path)
-  }
 
   return (
     <>
-      <Group justify="space-between" px="sm" py={8} wrap="nowrap">
-        <Text fw={600} size="sm">
-          <Trans>Activity</Trans>
-        </Text>
-        {downloading > 0 && (
-          <Text size="xs" c="var(--ink-3)">
-            <Plural value={downloading} one="# in progress" other="# in progress" />
-          </Text>
-        )}
-      </Group>
-
-      {isPending ? (
-        <Box px="sm" pb="sm" aria-busy className="delayed-fallback">
-          <VisuallyHidden>
-            <Trans>Loading…</Trans>
-          </VisuallyHidden>
-          <SkeletonRows rows={3} height={48} gap={16} />
-        </Box>
-      ) : queueQuery.isError && !queue ? (
-        <Box px="sm" pb="sm">
-          <ListError
-            title={t`Couldn't load the queue`}
-            error={queueQuery.error}
-            onRetry={queueQuery.refetch}
-            retrying={queueQuery.isFetching}
+      <Popover
+        width={380}
+        position={position}
+        withArrow
+        // Same reason as the bell: the icon sits in the fixed sidebar and header.
+        floatingStrategy="fixed"
+        opened={opened}
+        onChange={(next) => (next ? open() : handleClose())}
+      >
+        <Popover.Target>
+          <Tooltip label={state ?? t`Activity`} disabled={opened}>
+            <CountIndicator ref={triggerRef} count={count} tone={tone}>
+              {interactive ? (
+                <ActionIcon
+                  variant="subtle"
+                  color="var(--neutral)"
+                  aria-label={accessibleName}
+                  onClick={() => (opened ? handleClose() : open())}
+                >
+                  {glyph}
+                </ActionIcon>
+              ) : (
+                <ActionIcon component={Link} to="/activity" variant="subtle" color="var(--neutral)" aria-label={accessibleName}>
+                  {glyph}
+                </ActionIcon>
+              )}
+            </CountIndicator>
+          </Tooltip>
+        </Popover.Target>
+        <Popover.Dropdown p={0} className="header-panel" aria-labelledby={undefined} aria-label={t`Activity`}>
+          <DownloadsPanel
+            summary={summary}
+            stuck={stuck}
+            paused={paused}
+            manages={manages}
+            actions={actions}
+            onClose={handleClose}
           />
-        </Box>
-      ) : shown.length === 0 ? (
-        <Stack align="center" gap={6} px="sm" py="lg" className="activity-settled">
-          {failed > 0 ? (
-            <>
-              <IconAlertOctagon size={22} color="var(--danger)" aria-hidden />
-              <Text size="xs" c="var(--danger)">
-                <Plural value={failed} one="# download failed" other="# downloads failed" />
-              </Text>
-            </>
-          ) : (
-            <>
-              <IconCircleCheck size={22} color="var(--ok)" aria-hidden />
-              <Text size="xs" c="var(--ink-3)">
-                <Trans>All downloads finished</Trans>
-              </Text>
-            </>
-          )}
-        </Stack>
-      ) : (
-        <ScrollArea.Autosize mah={380} type="auto">
-          <Stack gap={0}>
-            {shown.map((item) => (
-              <ActivityRow
-                key={item.id}
-                item={item}
-                held={queueHold(pause, item)}
-                onOpen={onClose}
-              />
-            ))}
-          </Stack>
-          {rest > 0 && (
-            <Text size="xs" c="var(--ink-3)" px="sm" pb={8}>
-              <Plural value={rest} one="and # more" other="and # more" />
-            </Text>
-          )}
-        </ScrollArea.Autosize>
-      )}
-
-      <Box px="sm" py={8} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
-        <Button size="xs" variant="light" fullWidth onClick={() => go('/activity')}>
-          <Trans>Open Activity</Trans>
-        </Button>
-      </Box>
+        </Popover.Dropdown>
+      </Popover>
+      {actions.windows}
     </>
   )
+}
+
+/** Its own component so the queue page and the time left are only fetched while the panel is open. */
+function DownloadsPanel({
+  summary,
+  stuck,
+  paused,
+  manages,
+  actions,
+  onClose,
+}: {
+  summary: QueueSummaryDto | undefined
+  stuck: NeedsYouEntry[]
+  paused: boolean
+  manages: boolean
+  actions: ReturnType<typeof useNeedsYouActions>
+  onClose: () => void
+}) {
+  const { t } = useLingui()
+  const active = summary?.active ?? 0
+  const queued = summary?.queued ?? 0
+  const failed = summary?.failed ?? 0
+  const downloading = queueDownloading(summary)
+  const queueQuery = useQueue()
+  const { data: queue, isPending } = queueQuery
+  const pause = useQueuePause().data
+  const eta = useQueueEta(active > 0).data
+  const left = active > 0 && eta && !eta.held && eta.queueSeconds != null ? queueEtaText(eta.queueSeconds) : null
+
+  const running = useMemo(() => {
+    const rank = (q: QueueItemDto) => (WORKING.has(q.status) ? 0 : 1)
+    return (queue?.items ?? [])
+      .filter((q) => isQueueActive(q.status) && q.status !== 'Queued')
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, MAX_ROWS)
+  }, [queue])
+  const settled = running.length === 0 && queued === 0 && stuck.length === 0
+
+  return (
+    <>
+      <div className="header-panel-head">
+        <span className="header-panel-title">
+          {paused ? (
+            <>
+              <Trans>Downloads paused</Trans>
+              {downloading > 0 && (
+                <span className="header-panel-note" data-under>
+                  <Plural value={downloading} one="# still finishing" other="# still finishing" />
+                </span>
+              )}
+            </>
+          ) : downloading > 0 ? (
+            <Plural value={downloading} one="# downloading" other="# downloading" />
+          ) : queued > 0 ? (
+            <Plural value={queued} one="# download queued" other="# downloads queued" />
+          ) : (
+            <Trans>Activity</Trans>
+          )}
+        </span>
+        {left && !paused && <span className="header-panel-note">{left}</span>}
+        {manages && (active > 0 || paused) && <PauseButton paused={paused} />}
+      </div>
+
+      <ScrollArea.Autosize mah="min(480px, calc(100dvh - 200px))" type="auto">
+        {stuck.length > 0 && <NeedsYouShort entries={stuck} actions={actions} onLeave={onClose} />}
+        {isPending ? (
+          <Box px="sm" pb="sm" aria-busy className="delayed-fallback">
+            <VisuallyHidden>
+              <Trans>Loading…</Trans>
+            </VisuallyHidden>
+            <SkeletonRows rows={2} height={48} gap={16} />
+          </Box>
+        ) : queueQuery.isError && !queue ? (
+          <Box px="sm" pb="sm">
+            <ListError
+              title={t`Couldn't load the queue`}
+              error={queueQuery.error}
+              onRetry={queueQuery.refetch}
+              retrying={queueQuery.isFetching}
+            />
+          </Box>
+        ) : settled ? (
+          <Stack align="center" gap={6} px="sm" py="lg" className="activity-settled">
+            {failed > 0 ? (
+              <>
+                <IconAlertOctagon size={22} color="var(--danger)" aria-hidden />
+                <Text size="xs" c="var(--danger)">
+                  <Plural value={failed} one="# download failed" other="# downloads failed" />
+                </Text>
+              </>
+            ) : (
+              <>
+                <IconCircleCheck size={22} color="var(--ok)" aria-hidden />
+                <Text size="xs" c="var(--ink-3)">
+                  <Trans>All downloads finished</Trans>
+                </Text>
+              </>
+            )}
+          </Stack>
+        ) : (
+          running.length > 0 && (
+            <Stack gap={0} className="header-panel-rows">
+              {running.map((item) => (
+                <ActivityRow key={item.id} item={item} held={queueHold(pause, item)} onOpen={onClose} />
+              ))}
+            </Stack>
+          )
+        )}
+      </ScrollArea.Autosize>
+
+      <div className="header-panel-foot">
+        <span className="header-panel-note">
+          <WaitingLine queued={queued} series={summary?.waitingSeries} after={running.length > 0} />
+        </span>
+        <Button component={Link} to="/activity" size="xs" variant="subtle" onClick={onClose}>
+          <Trans>Open Activity</Trans>
+        </Button>
+      </div>
+    </>
+  )
+}
+
+/** Everything, until somebody resumes. For a source or a time there is the page. */
+function PauseButton({ paused }: { paused: boolean }) {
+  const { t } = useLingui()
+  const pause = usePauseQueue()
+  const resume = useResumeQueue()
+  const label = paused ? t`Resume downloads` : t`Pause downloads`
+  return (
+    <Tooltip label={label}>
+      <ActionIcon
+        variant="subtle"
+        color="var(--neutral)"
+        aria-label={label}
+        loading={pause.isPending || resume.isPending}
+        onClick={() => (paused ? resume.mutate(undefined) : pause.mutate({}))}
+      >
+        {paused ? <IconPlayerPlay size={18} /> : <IconPlayerPause size={18} />}
+      </ActionIcon>
+    </Tooltip>
+  )
+}
+
+/** "Then 496 downloads from 5 series". */
+function WaitingLine({ queued, series, after }: { queued: number; series: number | undefined; after: boolean }) {
+  const { t } = useLingui()
+  if (queued === 0) return null
+  const downloads = plural(queued, { one: '# download', other: '# downloads' })
+  if (!series) return after ? t`Then ${downloads}` : t`${downloads} waiting`
+  const from = plural(series, { one: '# series', other: '# series' })
+  return after ? t`Then ${downloads} from ${from}` : t`${downloads} from ${from} waiting`
 }
 
 function ActivityRow({
@@ -232,11 +301,10 @@ function ActivityRow({
   const renderLabel = useLabel()
   const sourceLabel = useSourceLabel()
   const counted = WORKING.has(item.status) && item.pagesTotal > 0
-  const waiting = item.status === 'Queued' || item.status === 'RateLimited'
   const status =
-    waiting && held === 'paused'
+    item.status === 'RateLimited' && held === 'paused'
       ? t`Paused`
-      : waiting && held === 'disk'
+      : item.status === 'RateLimited' && held === 'disk'
         ? t`Waiting for disk space`
         : renderLabel(queueStatusVisual(item.status).label)
   const source = item.status === 'Resolving' ? null : sourceLabel(item.sourceName)
@@ -250,11 +318,7 @@ function ActivityRow({
       titleLines={1}
       coverUrl={item.seriesCoverUrl}
       meta={[queueItemLabel(item), source]}
-      keep={
-        !counted && (
-          <span style={{ color: needsImportReview(item.status) ? 'var(--warn)' : 'var(--ink-4)' }}>{status}</span>
-        )
-      }
+      keep={!counted && <span style={{ color: 'var(--ink-4)' }}>{status}</span>}
       bar={
         counted && (
           <ProgressBar

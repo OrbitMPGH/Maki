@@ -18,9 +18,9 @@ type Story = StoryObj<typeof meta>
 export const Text: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole('heading', { name: 'Accessibility' })).toBeVisible()
-    // Everything it found is on one page of the card, so that page is open.
-    await expect(await canvas.findByRole('button', { name: /^Back.*Text/ })).toBeVisible()
-    await expect(await canvas.findByText(/size$/)).toBeVisible()
+    // One match stands on the card, the other on a page whose row stays with it.
+    await expect(await canvas.findByRole('radiogroup', { name: /size$/ })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Font and spacing/ })).toBeVisible()
     await expect(canvas.queryByRole('button', { name: /^Controls/ })).toBeNull()
     await expect(await canvas.findByRole('tab', { name: /Preferences\s*2/ })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Show all of Accessibility' }))

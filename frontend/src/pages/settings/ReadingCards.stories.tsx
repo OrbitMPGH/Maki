@@ -202,7 +202,9 @@ export const OpdsFirstEnableShowsFeedUrlOnce: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('switch', { name: /^Enable the OPDS catalogue/ }))
+    const enable = await canvas.findByRole('switch', { name: /^Enable the OPDS catalogue/ })
+    await waitFor(() => expect(enable).toBeEnabled())
+    await userEvent.click(enable)
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(dialog).toBeVisible())
     await userEvent.type(await within(dialog).findByLabelText('Your password'), 'correct horse')
@@ -243,7 +245,9 @@ export const OpdsEnableWithRecentSso: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await canvas.findByRole('switch', { name: /^Enable the OPDS catalogue/ }))
+    const enable = await canvas.findByRole('switch', { name: /^Enable the OPDS catalogue/ })
+    await waitFor(() => expect(enable).toBeEnabled())
+    await userEvent.click(enable)
     const dialog = within(await body.findByRole('dialog'))
     await expect(await dialog.findByRole('button', { name: 'Enable' })).toBeVisible()
     await expect(dialog.queryByLabelText('Your password')).toBeNull()

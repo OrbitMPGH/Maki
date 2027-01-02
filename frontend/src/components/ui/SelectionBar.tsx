@@ -2,11 +2,12 @@ import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { Loader, Portal, UnstyledButton } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { IconChevronDown, IconTrash, IconX, type Icon } from '../../lib/icons'
+import { IconChevronDown, IconDotsVertical, IconTrash, IconX, type Icon } from '../../lib/icons'
 import { announce } from '../../lib/announce'
 import { DUR, pacedMs } from '../../lib/motion'
 import { useBottomEdge } from '../../lib/pageEdges'
-import { OverflowButton } from './OverflowButton'
+import { useTabState } from '../../lib/tabStage'
+import { OVERLAYS, TEXT_FIELDS } from './escapeClaims'
 import '../../styles/selection-bar.css'
 import { Menu } from './Menu'
 
@@ -28,6 +29,8 @@ export interface SelectionBarProps {
   /** Accessible name: "Selected series". */
   label: string
   count: number
+  /** Says the count where "# selected" doesn't fit: "1 series, 11 files". */
+  countLabel?: string
   /** Picks the list doesn't show. The words after the count, and a button when `onShowPicks` is given. */
   hidden?: number
   showingPicks?: boolean
@@ -55,10 +58,6 @@ export interface SelectionBarProps {
 }
 
 const IN_BAR = 4
-const OVERLAYS = '[role="dialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown'
-/** Where Escape belongs to the text. A tick box is an input too, but has no use for the key. */
-const TEXT_FIELDS =
-  'input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable="true"]'
 
 function BottomEdge({ dock }: { dock: RefObject<HTMLElement | null> }) {
   useBottomEdge('selection-bar', dock)
@@ -112,6 +111,7 @@ const BarContent = memo(
   function BarContent({
     label,
     count,
+    countLabel,
     hidden = 0,
     showingPicks,
     onShowPicks,
@@ -137,7 +137,7 @@ const BarContent = memo(
     const none = count === 0
     // One of the menu's actions is running: its own button isn't in the bar to show it.
     const menuLoading = [...actions.slice(IN_BAR), ...groups.flat()].some((action) => action.loading)
-    const countText = plural(count, { one: '# selected', other: '# selected' })
+    const countText = countLabel ?? plural(count, { one: '# selected', other: '# selected' })
     const hiddenText = plural(hidden, { one: '# hidden', other: '# hidden' })
 
     return (
@@ -227,16 +227,25 @@ const BarContent = memo(
                 }
               >
                 <Menu.Target>
-                  <OverflowButton
-                    className="selection-bar-more"
-                    size={32}
+                  <UnstyledButton
+                    className="selection-bar-button selection-bar-more"
                     // Nothing of its own to hold: it is only there while the width keeps actions out.
                     data-overflow-only={
                       actions.length <= IN_BAR && groups.length === 0 ? (last ? 'last' : actions.length) : undefined
                     }
-                    loading={menuLoading}
+                    aria-label={t`More actions`}
+                    aria-busy={menuLoading || undefined}
                     disabled={busy}
-                  />
+                  >
+                    {menuLoading ? (
+                      <Loader size={16} color="currentColor" aria-hidden />
+                    ) : (
+                      <IconDotsVertical size={19} aria-hidden />
+                    )}
+                    <span className="selection-bar-button-label">
+                      <Trans>More</Trans>
+                    </span>
+                  </UnstyledButton>
                 </Menu.Target>
                 <Menu.Dropdown>
                   {inMenu.map((action) => (
@@ -296,8 +305,11 @@ const BarContent = memo(
  *
  * Escape closes it, unless a text field, a window or a menu owns the key.
  */
-export function SelectionBar({ column = 'wide', escapeOff, ...content }: SelectionBarProps) {
-  const { open, count, hidden = 0, busy, onClose } = content
+export function SelectionBar({ column = 'wide', escapeOff, ...props }: SelectionBarProps) {
+  // The bar goes with its tab, before the tab's body has faded out.
+  const here = useTabState() === 'here'
+  const content = { ...props, open: props.open && here }
+  const { open, count, countLabel, hidden = 0, busy, onClose } = content
   const { t } = useLingui()
   const dock = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(open)
@@ -322,7 +334,7 @@ export function SelectionBar({ column = 'wide', escapeOff, ...content }: Selecti
   }, [open, escapeOff, busy, onClose])
 
   // Said once a run of quick changes has settled, and not when the mode starts with nothing picked.
-  const countText = plural(count, { one: '# selected', other: '# selected' })
+  const countText = countLabel ?? plural(count, { one: '# selected', other: '# selected' })
   const hiddenText = plural(hidden, { one: '# hidden', other: '# hidden' })
   const spoken = hidden > 0 ? t`${countText}, ${hiddenText}` : countText
   const said = useRef('')

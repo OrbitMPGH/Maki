@@ -413,8 +413,18 @@ export const SHOTS = [
 
   // Health
   { name: 'health/running-now', path: '/health', capture: { rail: 'Running now' } },
-  { name: 'health/system-checks', path: '/health', capture: { rail: 'System checks' } },
-  { name: 'health/scheduled-jobs', path: '/health', capture: { rail: 'Scheduled jobs' } },
+  {
+    name: 'health/system-checks',
+    path: '/health',
+    steps: [{ click: { css: '[data-all-checks]' } }, { wait: 600 }],
+    capture: { css: '.mantine-Modal-content' },
+  },
+  {
+    name: 'health/scheduled-jobs',
+    path: '/health',
+    steps: [{ click: { css: '.section-header-action button', text: 'All', nth: 1 } }, { wait: 600 }],
+    capture: { css: '.mantine-Modal-content' },
+  },
   { name: 'health/image-cache', path: '/health', capture: { rail: 'Image cache and backups' } },
 
   // Library
@@ -512,7 +522,7 @@ export const SHOTS = [
 
   { name: 'activity/dropdown', path: '/home', rewrites: QUEUE_BUSY, steps: [{ click: { css: '[aria-label^="Activity"]' } }, { waitFor: '.mantine-Popover-dropdown' }], capture: { css: '.mantine-Popover-dropdown' }, note: 'Faked queue' },
   { name: 'activity/pause-panel', path: '/activity', steps: [{ click: 'Pause downloads' }, { waitFor: '.mantine-Popover-dropdown' }], capture: { css: '.mantine-Popover-dropdown' } },
-  { name: 'activity/history-run', path: '/activity', steps: [{ click: { css: '.history-run-head' } }], capture: { rail: 'History' } },
+  { name: 'activity/history-run', path: '/activity', steps: [{ click: { css: '.activity-history-table [aria-expanded]' } }], capture: { rail: 'History' } },
 
   { name: 'health/scan-menu', path: '/health', steps: [{ click: 'Scan files' }, { waitFor: '.mantine-Menu-dropdown' }], capture: { css: '.mantine-Menu-dropdown' } },
 

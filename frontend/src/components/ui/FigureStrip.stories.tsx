@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor } from 'storybook/test'
 import { IconBrandMark } from '../IconBrandMark'
+import { IconAlertTriangle, IconBooks, IconCircleCheck, IconPlugConnected } from '../../lib/icons'
 import { FigureStrip, type Figure } from './FigureStrip'
 
 const meta = {
@@ -89,6 +90,35 @@ export const Links: Story = {
     await expect(link).toHaveAttribute('href', '/health')
     await expect(canvas.getAllByRole('link')).toHaveLength(2)
     await expect(canvas.queryByRole('button')).not.toBeInTheDocument()
+  },
+}
+
+/** Cells about parts of the app: the icon and label over the number, with a state at the far end. */
+export const States: Story = {
+  args: {
+    figures: [
+      {
+        label: 'Library',
+        value: 8,
+        hint: 'series without a source',
+        to: '/library',
+        action: 'Open library',
+        status: { icon: IconBooks, signal: { icon: IconAlertTriangle, label: 'Look', color: 'var(--warn)' } },
+      },
+      {
+        label: 'Connections',
+        value: '3 of 3',
+        hint: 'answered',
+        status: { icon: IconPlugConnected, signal: { icon: IconCircleCheck, label: 'Fine', color: 'var(--ok)' } },
+      },
+    ],
+  },
+  play: async ({ canvas }) => {
+    const link = await canvas.findByRole('link', { name: /^Library\s*Look\s*8\s*series without a source\s*, Open library$/ })
+    const label = canvas.getByText('Library').getBoundingClientRect()
+    await expect(label.bottom).toBeLessThanOrEqual(canvas.getByText('8').getBoundingClientRect().top)
+    await expect(link).toHaveAttribute('href', '/library')
+    await expect(canvas.getAllByText('Connections')).toHaveLength(1)
   },
 }
 

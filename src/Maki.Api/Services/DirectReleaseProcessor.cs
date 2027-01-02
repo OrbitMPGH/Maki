@@ -59,11 +59,9 @@ public class DirectReleaseProcessor(
         try
         {
             await releases.EnsureCurrentAsync(item.SeriesId, release, ct);
-            if (!Directory.Exists(root.Path))
+            if (!await RootFolders.IsOnlineAsync(db, root, ct))
             {
-                logger.LogWarning("Root folder {Path} is not available; queue item {Id} will try again later", root.Path, item.Id);
-                HealthWriteProbe.Shared.Expire();
-                await ParkAsync(item, queue.NextRetryAttempt(1), ChapterDownloadProcessor.RootFolderUnavailableKey);
+                await RootFolderUnavailableAsync(item);
                 return;
             }
 
@@ -180,6 +178,10 @@ public class DirectReleaseProcessor(
     {
         switch (item.Status)
         {
+            // The share went away while this downloaded. The file waits in staging.
+            case QueueStatus.Downloading when item.ErrorKey == ChapterDownloadProcessor.RootFolderUnavailableKey:
+                await RootFolderUnavailableAsync(item);
+                return;
             case QueueStatus.Completed:
                 DirectStaging.Delete(paths, item.Id);
                 await FallBackAsync(item);
@@ -209,6 +211,14 @@ public class DirectReleaseProcessor(
 
                 return;
         }
+    }
+
+    private Task RootFolderUnavailableAsync(DownloadQueueItem item)
+    {
+        logger.LogWarning("Root folder {Path} is not available; queue item {Id} will try again later",
+            item.Series?.RootFolder?.Path, item.Id);
+        HealthWriteProbe.Shared.Expire();
+        return ParkAsync(item, queue.NextRetryAttempt(1), ChapterDownloadProcessor.RootFolderUnavailableKey);
     }
 
     private async Task ParkAsync(DownloadQueueItem item, DateTime until, string key, object? args = null)

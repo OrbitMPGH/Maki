@@ -302,7 +302,16 @@ public class BackupService(
             if (dbEntry.Length > MaxExtractedDatabaseBytes)
                 throw Reject("error.system.backupTooLarge");
 
-            Directory.CreateDirectory(tempDir);
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.CreateDirectory(tempDir);
+            }
+            else
+            {
+                // The backup holds everyone's keys and password hashes, and waits here until the next start.
+                Directory.CreateDirectory(tempDir, ConfigFolderChecks.OwnerAndGroup);
+            }
+
             dbEntry.ExtractToFile(stagedDb, overwrite: true);
             archive.GetEntry(ConfigEntry)?.ExtractToFile(Path.Combine(tempDir, ConfigEntry), overwrite: true);
         }
@@ -452,19 +461,20 @@ public class BackupService(
     private void SwapIntoPending(string tempDir, string parent)
     {
         string? previous = null;
-        if (Directory.Exists(paths.RestorePendingDir))
-        {
-            previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
-            Directory.Move(paths.RestorePendingDir, previous);
-        }
-
         try
         {
+            if (Directory.Exists(paths.RestorePendingDir))
+            {
+                previous = Path.Combine(parent, $".restore-previous-{Guid.NewGuid():N}");
+                Directory.Move(paths.RestorePendingDir, previous);
+            }
+
             Directory.Move(tempDir, paths.RestorePendingDir);
         }
         catch
         {
-            if (previous is not null)
+            // The first move can fail after it happened too (an NFS retransmit).
+            if (previous is not null && Directory.Exists(previous) && !Directory.Exists(paths.RestorePendingDir))
                 Directory.Move(previous, paths.RestorePendingDir);
             throw;
         }

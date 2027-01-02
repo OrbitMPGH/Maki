@@ -21,8 +21,8 @@ to obscure.
 
 Discover has four tabs:
 
-- **Browse** opens with **Discover Weekly**, up to five new series every Monday, then has catalogue and genre rails, recent-reading
-  picks, side interests and **Readers like you**.
+- **Browse** opens with **Discover Weekly**, up to five new series every Monday, then has recent-reading
+  picks, side interests, **Readers like you**, **Trending now**, the catalogue and every genre.
 - **Recommended** holds the seeded picks described above. Its second tab, **Related to your
   library** (**Related to your seeds** when you picked titles), lists direct sequels, spin-offs and other related works, with a filter by relation.
 - **Your taste** shows reading behaviour, grouped interests, the tags steering your picks and how
@@ -34,11 +34,22 @@ Discover has four tabs:
 ![Another side of your library, with an Iyashikei row drawn from The Fragrant Flower Blooms with Dignity and Yotsuba&! next to a Martial Artist row](../../../assets/ui/discover/side-interests.webp)
 
 Every card shows its rating top left, and titles already in your library carry a check mark top
-right. **Show more** on a catalogue or genre rail opens the Add series page with the matching sort and
-filters. On the other rails it opens the full list as a page inside Discover: the filters stay in view,
-more titles load as you scroll, and Back returns you to the same spot.
+right. Cards from the recommender say why they are there: a series of yours when one led to the title,
+otherwise the tag that fits you, such as "You like Found Family".
 
-![Show more page of Based on your recent activity with Genres, Creators, Type, Status, Content, Chapters, Year and Rating filters above a grid of titles, each with its reason](../../../assets/ui/discover/show-more.webp)
+Point at a card to get two buttons: **Not for me** and **Shortlist**. On a phone **Shortlist** is always
+on the cover, and a long press opens a menu with **Shortlist**, **Not for me** and **Hide this title**. A
+right click opens the same menu.
+
+Point at a rail for the arrows on its edges. **Show all**, and the last card of a rail, open the full
+list. For the catalogue and genres that is the Add series page with the matching sort and filters. For the other
+rails it is a page inside Discover: the filters stay in view, more titles load as you scroll, and Back
+returns you to the same spot. **Based on your recent activity** and the themes keep the covers of the
+series they go by. Press one to see only its picks.
+
+A rail with one or two titles shares its line with the next one on a computer.
+
+![Show all page of Based on your recent activity with Genres, Creators, Type, Status, Content, Chapters, Year and Rating filters above a grid of titles, each with its reason](../../../assets/ui/discover/show-more.webp)
 
 A detail card opens with a compact header: the reason the card gave (such as "Feels like ...")
 above the title, a line with the year, chapters and volumes, and status, content rating and type as
@@ -49,6 +60,15 @@ and the quality profile, and **Preview first chapter** sits under **Add to libra
 the top of Discover uses the same header.
 
 ![Detail card for Kyojuro Rengoku's Story with the spin-off reason above the title, status, content rating and type pills, a score with site chips, an add card with Folder, Incognito, Automation, Add to library and Preview first chapter, and Synopsis, Tags, Reviews and At a glance panels below](../../../assets/ui/discover/detail-modal.webp)
+
+**Why this pick** names the series of yours that led to a suggestion, up to four tags they share, and
+what readers with similar taste did with it. It is not there for titles you searched for.
+
+After you add a title, the message at the edge of the screen follows it: how many sources have it, the
+first chapter downloading, then **Read**. **Undo** takes the series out again until a chapter is on disk.
+
+The last page of a preview asks whether you want the rest, with **Add to library**, **Shortlist** and
+**Not for me**.
 
 Detail cards also show categorized tags, alternate titles, creators and reviews from AniList and
 MyAnimeList, with the most liked Kitsu one-line takes below them. A site that does not answer is
@@ -113,13 +133,13 @@ cannot hold. Custom rails and saved filters use the same panel.
 
 ## Shortlist
 
-Save titles you might read later without adding them to the library. The series modal has a save
-button, saved cards carry a ribbon, and the **Shortlist** tab lists them. Each entry can hold a note.
+Save titles you might read later without adding them to the library. Covers and the series window
+have a save button, saved covers carry a bookmark, and the **Shortlist** tab lists them. Each entry can hold a note.
 
 - Rows show what changed since you saved a title (completed, resumed, on hiatus, cancelled) and
   where you saved it from.
 - Adding a title to the library takes it off the shortlist. Hiding it or giving it a thumbs down
-  removes it too.
+  removes it too, and **Undo** brings it back with its note.
 - Saving doesn't count as a taste signal for recommendations.
 - Tracker [import lists](/Maki/guides/trackers/connect/#importing-your-lists) put **Plan to read**
   entries here.
@@ -132,6 +152,11 @@ When the catalogue lists a new sequel, prequel, spin-off or side story of a seri
 get a notification that opens it in Discover. Turn it off under Discover in your notification
 settings. Series already in your library before the update, and series you add later, don't
 announce the related works they already had.
+
+A series page shows them too. With a prequel, a sequel or a main story the row is called **The whole
+story**: every linked title in reading order, with "You are here", how far you have read the ones you
+own, and **Add** for the rest. With only side stories or spin-offs it is called **Related series**.
+**Related series** under Settings, Preferences turns the row off.
 
 ## Metadata
 

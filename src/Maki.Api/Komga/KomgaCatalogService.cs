@@ -100,7 +100,7 @@ public partial class KomgaCatalogService(
         DateTime DateAdded,
         DateTime Modified,
         int? MeasuredPages,
-        bool SharesFile,
+        bool IsSlice,
         DateTime? EditedAt,
         string? Group,
         string? ReleaseName);
@@ -109,7 +109,8 @@ public partial class KomgaCatalogService(
     private sealed record Placed(ChapterRow Row, int Index, double NumberSort, bool Ambiguous);
 
     private sealed record ProgressRow(
-        int ChapterId, int PageIndex, bool Completed, DateTime StartedAt, DateTime UpdatedAt, bool Started, bool Rereading);
+        int ChapterId, int PageIndex, bool Completed, DateTime StartedAt, DateTime UpdatedAt, bool Started, bool Rereading,
+        bool MarkedUnread);
 
     public async Task<List<KomgaLibrary>> LibrariesAsync(CancellationToken ct)
     {
@@ -714,7 +715,7 @@ public partial class KomgaCatalogService(
     public async Task<KomgaPage<KomgaBook>> OnDeckAsync(
         IReadOnlyCollection<int>? libraryIds, int page, int? size, CancellationToken ct)
     {
-        var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db)
+        var recent = await db.ChapterProgress.AsNoTracking().OwnedByScopeUser(db).WhereReading()
             .Where(p => !db.UserSeriesStates.Any(s => s.SeriesId == p.SeriesId &&
                 (s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)))
             .Where(p => db.Series.Active().Any(s => s.Id == p.SeriesId &&
@@ -729,7 +730,7 @@ public partial class KomgaCatalogService(
             .OrderByDescending(g => g.Max(p => p.UpdatedAt))
             .Select(g => g.Key)
             .ToList();
-        var next = await continueReading.NextForAsync(seriesOrder, ct);
+        var next = await continueReading.NextForAsync(seriesOrder, ct, followPass: true);
         var chapterIds = seriesOrder.Select(id => next.GetValueOrDefault(id)?.ChapterId).OfType<int>().ToList();
 
         var cut = KomgaPage<int>.Of(chapterIds, page, size);
@@ -839,7 +840,8 @@ public partial class KomgaCatalogService(
 
     /// <summary>
     /// The chapters a tracker update to <paramref name="upTo"/> newly marks read, grouped by
-    /// <c>numberSort</c> (one group per chapter number, however many languages it is downloaded in).
+    /// <c>numberSort</c> (one group per chapter number, however many languages it is downloaded in). An
+    /// earlier chapter the user marked unread stays unread: the app reports how far it got, not that one.
     /// </summary>
     public async Task<List<List<int>>?> NewlyReadAsync(int seriesId, double upTo, CancellationToken ct)
     {
@@ -849,7 +851,11 @@ public partial class KomgaCatalogService(
         }
 
         var groups = KomgaNumbering.NewlyRead(books.Select(b => (b.Placed.NumberSort, b.Status == Read)).ToList(), upTo);
+        var keptUnread = books.Where(b => b.MarkedUnread && (float)b.Placed.NumberSort < (float)upTo)
+            .Select(b => b.Placed.NumberSort)
+            .ToHashSet();
         return groups
+            .Where(n => !keptUnread.Contains(n))
             .Select(n => books.Where(b => b.Placed.NumberSort == n).Select(b => b.Placed.Row.Id).ToList())
             .ToList();
     }
@@ -864,7 +870,7 @@ public partial class KomgaCatalogService(
         return ids.Count == 0 ? null : ids;
     }
 
-    private async Task<List<(Placed Placed, string Status)>?> SeriesBookStatesAsync(int seriesId, CancellationToken ct)
+    private async Task<List<(Placed Placed, string Status, bool MarkedUnread)>?> SeriesBookStatesAsync(int seriesId, CancellationToken ct)
     {
         var placed = (await PlaceAsync([seriesId], ct)).GetValueOrDefault(seriesId);
         if (placed is null)
@@ -873,7 +879,11 @@ public partial class KomgaCatalogService(
         }
 
         var progress = await ProgressAsync(placed.Select(p => p.Row.Id).ToList(), ct);
-        return placed.Select(p => (p, BookStatus(progress.GetValueOrDefault(p.Row.Id)))).ToList();
+        return placed.Select(p =>
+        {
+            var row = progress.GetValueOrDefault(p.Row.Id);
+            return (p, BookStatus(row), row?.MarkedUnread == true);
+        }).ToList();
     }
 
     private static string BookStatus(ProgressRow? progress) =>
@@ -893,9 +903,10 @@ public partial class KomgaCatalogService(
     {
         var chapters = db.Chapters.AsNoTracking().Active()
             .Where(c => EF.Parameter(seriesIds).Contains(c.SeriesId) && c.ChapterFileId != null);
+        var volumes = await VolumesOfRestartingAsync(seriesIds, ct);
         if (only is null)
         {
-            return Place(await ChapterRows(chapters).ToListAsync(ct), r => r.SeriesId, r => r.Id, r => r.Number,
+            return Place(volumes, await ChapterRows(chapters).ToListAsync(ct), r => r.SeriesId, r => r.Id, r => r.Number,
                 r => r.Volume, r => r.IsOneShot, r => r.Language, r => r);
         }
 
@@ -903,20 +914,39 @@ public partial class KomgaCatalogService(
             .Select(c => new PlaceKey(c.Id, c.SeriesId, c.Number, c.Volume, c.IsOneShot, c.Language))
             .ToListAsync(ct);
         var rows = await ChapterRows(chapters.Where(c => EF.Parameter(only).Contains(c.Id))).ToDictionaryAsync(r => r.Id, ct);
-        return Place(keys, k => k.SeriesId, k => k.Id, k => k.Number, k => k.Volume, k => k.IsOneShot, k => k.Language,
+        return Place(volumes, keys, k => k.SeriesId, k => k.Id, k => k.Number, k => k.Volume, k => k.IsOneShot, k => k.Language,
             k => rows.GetValueOrDefault(k.Id));
     }
 
+    /// <summary>The highest chapter number of each volume, for the series whose numbers start over in each.</summary>
+    private async Task<Dictionary<int, Dictionary<int, decimal>>> VolumesOfRestartingAsync(
+        IReadOnlyCollection<int> seriesIds, CancellationToken ct)
+    {
+        var restarting = await SeriesFinishRule.RestartingAsync(db, seriesIds, ct);
+        return restarting.Count == 0
+            ? []
+            : (await db.Chapters.AsNoTracking()
+                .Where(c => EF.Parameter(restarting).Contains(c.SeriesId) && c.Number != null && c.Volume != null)
+                .Select(c => new { c.SeriesId, Volume = c.Volume!.Value, Number = c.Number!.Value })
+                .ToListAsync(ct))
+            .GroupBy(c => c.SeriesId)
+            .ToDictionary(g => g.Key, g => g.GroupBy(c => c.Volume).ToDictionary(v => v.Key, v => v.Max(c => c.Number)));
+    }
+
     /// <summary>Orders each series' chapters and numbers them, keeping those <paramref name="row"/> answers for.</summary>
-    private static Dictionary<int, List<Placed>> Place<T>(List<T> chapters, Func<T, int> seriesId, Func<T, int> id,
+    private static Dictionary<int, List<Placed>> Place<T>(
+        Dictionary<int, Dictionary<int, decimal>> volumes, List<T> chapters, Func<T, int> seriesId, Func<T, int> id,
         Func<T, decimal?> number, Func<T, int?> volume, Func<T, bool> oneShot, Func<T, string> language,
         Func<T, ChapterRow?> row)
     {
         var result = new Dictionary<int, List<Placed>>();
         foreach (var group in chapters.GroupBy(seriesId))
         {
-            var ordered = ChapterOrder.Sort(group, number, volume, oneShot, id);
-            var sorts = KomgaNumbering.NumberSorts(ordered.Select(number).ToList());
+            var lastOf = volumes.GetValueOrDefault(group.Key);
+            var ordered = ChapterOrder.Sort(group, number, volume, oneShot, id, lastOf is not null);
+            var sorts = KomgaNumbering.NumberSorts(lastOf is null
+                ? ordered.Select(number).ToList()
+                : KomgaNumbering.Continued(ordered.Select(c => (number(c), volume(c))), lastOf));
             var ambiguous = ordered
                 .GroupBy(c => (number(c), volume(c), oneShot(c)))
                 .Where(g => g.Select(language).Distinct().Count() > 1)
@@ -949,7 +979,7 @@ public partial class KomgaCatalogService(
                     ? c.ChapterFile.ConversionCheckedAtUtc ?? c.ChapterFile.DateAdded
                     : c.ChapterFile.DateAdded),
             c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
-            db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+            c.ChapterFile.ChapterMarks != null || db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             c.EditedAt, c.ChapterFile.Group, c.ChapterFile.ReleaseName));
 
     private async Task<Dictionary<int, ProgressRow>> ProgressAsync(IReadOnlyCollection<int> chapterIds, CancellationToken ct) =>
@@ -957,7 +987,8 @@ public partial class KomgaCatalogService(
             .Where(p => EF.Parameter(chapterIds).Contains(p.ChapterId))
             .Select(p => new ProgressRow(p.ChapterId, p.PageIndex, p.Completed, p.StartedAt, p.UpdatedAt,
                 p.PageIndex > 0 || p.UnreadAt == null,
-                p.Completed && p.PageIndex < p.PageCount - 1 && p.UpdatedAt > p.CompletedAt))
+                p.Completed && p.PageIndex < p.PageCount - 1 && p.UpdatedAt > p.CompletedAt,
+                p.UnreadAt != null))
             .ToDictionaryAsync(p => p.ChapterId, ct);
 
     private async Task<List<KomgaBook>> ToBooksAsync(
@@ -969,7 +1000,7 @@ public partial class KomgaCatalogService(
         // The measured page count when the file backs only this chapter, else the archive slice, the
         // same rule ReaderService.MarkReadAsync uses; a list of a long series then costs no archive reads.
         var needSlices = placed
-            .Where(p => p.Row.SharesFile || p.Row.MeasuredPages is not > 0)
+            .Where(p => p.Row.IsSlice || p.Row.MeasuredPages is not > 0)
             .Select(p => p.Row.Id)
             .ToList();
         var slices = await reader.SlicesAsync(needSlices, ct);
@@ -998,7 +1029,7 @@ public partial class KomgaCatalogService(
                 continue;
             }
 
-            var pages = !p.Row.SharesFile && p.Row.MeasuredPages is > 0 and var measured
+            var pages = !p.Row.IsSlice && p.Row.MeasuredPages is > 0 and var measured
                 ? measured
                 : slices.GetValueOrDefault(p.Row.Id)?.PageCount;
             if (pages is not > 0)

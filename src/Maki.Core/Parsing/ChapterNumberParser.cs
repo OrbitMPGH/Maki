@@ -28,7 +28,9 @@ public record ParsedChapter(decimal? Number, int? Volume, bool IsOneShot, int? P
             place /= 10;
         }
 
-        return trimmed + d * place;
+        // Parts past nine go on behind the ninth (.91 to .99, then .991): a tenth part at .10 would be the
+        // first one again, and a nineteenth at 1.0 the next chapter.
+        return trimmed + (d <= 9 ? d : d <= 18 ? 9 + (d - 9) / 10m : 9.9m + (d - 18) / 100m) * place;
     }
 }
 
@@ -80,6 +82,13 @@ public static partial class ChapterNumberParser
     [GeneratedRegex(@"(?<=[話回編0-9０-９]\s*)[①-⑨➀-➈]")]
     private static partial Regex CircledPartPattern();
 
+    // "第二十九章　フィッシュフライ④", "第6章", "第一話"
+    [GeneratedRegex(@"^\s*第\s*(?:([0-9]+)|([一二三四五六七八九十百]+))\s*[章話回]")]
+    private static partial Regex SectionPattern();
+
+    [GeneratedRegex(@"[①-⑳➀-➉](?=\s*$)")]
+    private static partial Regex ClosingCircledPattern();
+
     [GeneratedRegex(@"^\s*#?([0-9]+(?:\.[0-9]+|,[0-9]{1,2}(?![0-9]))?)\s*(?:[-:–].*)?$")]
     private static partial Regex BareNumberPattern();
 
@@ -99,8 +108,8 @@ public static partial class ChapterNumberParser
     [GeneratedRegex(@"\bone[\s-]?shot\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OneShotPattern();
 
-    // "/chapter-225", "one-piece-chapter-1187", "chapter-12-5/" (12.5), MangaKatana's "/c1050.5"
-    [GeneratedRegex(@"(?:(?:^|[/-])chapter-([0-9]+)(?:-([0-9]+))?|/c([0-9]+)(?:\.([0-9]+))?)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // "/chapter-225", "one-piece-chapter-1187", "chapter-12-5/" and "chapter-12.5" (12.5), MangaKatana's "/c1050.5"
+    [GeneratedRegex(@"(?:(?:^|[/-])chapter-([0-9]+)(?:[-.]([0-9]+))?|/c([0-9]+)(?:\.([0-9]+))?)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SlugPattern();
 
     /// <summary>The season <see cref="Parse"/> took for the volume of this label, null when the label names a volume or no season.</summary>
@@ -236,6 +245,59 @@ public static partial class ChapterNumberParser
 
         var digit = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
         return digit[0] - '0';
+    }
+
+    /// <summary>
+    /// Reads a label numbered by section or in kanji ("第二十九章　フィッシュフライ④" is 29.4). Kept out of
+    /// <see cref="Parse"/> because on some sites a 章 holds several chapters: the caller has to make sure
+    /// no two rows end up with the same number.
+    /// </summary>
+    public static ParsedChapter ParseSection(string? label)
+    {
+        var none = new ParsedChapter(null, null, IsOneShot: true);
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return none;
+        }
+
+        var circled = ClosingCircledPattern().Match(label);
+        var text = (circled.Success ? label.Remove(circled.Index, circled.Length) : label)
+            .Normalize(NormalizationForm.FormKC).Trim();
+        var section = SectionPattern().Match(text);
+        if (!section.Success)
+        {
+            return none;
+        }
+
+        var number = section.Groups[1].Success ? TryParseNumber(section.Groups[1].Value) : KanjiNumber(section.Groups[2].Value);
+        return number is { } value
+            ? WithParts(value, null, text, section, circled.Success ? CircledValue(circled.Value[0]) : null)
+            : none;
+    }
+
+    /// <summary>"二十九" is 29. Null for digits that do not read as one number ("二三").</summary>
+    private static decimal? KanjiNumber(string kanji)
+    {
+        var total = 0;
+        var digit = 0;
+        foreach (var c in kanji)
+        {
+            if (c is '十' or '百')
+            {
+                total += Math.Max(digit, 1) * (c == '十' ? 10 : 100);
+                digit = 0;
+            }
+            else if (digit > 0)
+            {
+                return null;
+            }
+            else
+            {
+                digit = "一二三四五六七八九".IndexOf(c) + 1;
+            }
+        }
+
+        return total + digit;
     }
 
     private static int CircledValue(char circled) =>

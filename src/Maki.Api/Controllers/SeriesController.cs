@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
+using Maki.Api.Configuration;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
@@ -59,7 +60,8 @@ public class SeriesController(
     IUserLocaleResolver locales,
     ILogger<SeriesController> logger,
     CoverAccentCache? coverAccents = null,
-    ReaderArchiveCache? archives = null) : ControllerBase
+    ReaderArchiveCache? archives = null,
+    AppPaths? paths = null) : ControllerBase
 {
     private string? _titleLanguage;
     private bool _titleLanguageRead;
@@ -117,6 +119,9 @@ public class SeriesController(
             await transaction.CommitAsync(ct);
         }
 
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+
         await metadataRefresh.PublishChangesAsync(ct);
         if (series.RootFolder is { } rootFolder)
         {
@@ -159,6 +164,7 @@ public class SeriesController(
 
         var (updated, total, skippedHardlinks) = await cbzLinkService.UpdateComicInfoAsync(
             series, request?.ReplaceTitles ?? false, ct);
+        await KavitaNumberHold.ComicInfoUpdatedAsync(db, kavitaScans, series, ct);
         return Ok(new { updated, total, skippedHardlinks });
     }
 
@@ -308,7 +314,11 @@ public class SeriesController(
             return this.Fail(localizer, "error.series.noRootFolder");
         }
 
-        return Ok(await relinkPlanner.PlanAsync(series, request.Options, ct));
+        var plan = await relinkPlanner.PlanAsync(series, request.Options, ct);
+        // The host's own path is for admins, as in SeriesDto; the client then says "the library folder".
+        return Ok(plan.Problem is { Reason: RelinkProblem.LibraryOffline } offline && !currentUser.Has(MakiPermission.Admin)
+            ? plan with { Problem = offline with { Folder = null } }
+            : plan);
     }
 
     /// <summary>
@@ -346,8 +356,9 @@ public class SeriesController(
             return this.Conflict(localizer, "error.series.activeDownloadRelink");
         }
 
-        return Ok(await relinkPlanner.ApplyAsync(
-            series, request.Options, request.DeleteSuperseded, request.ConfirmedSuperseded ?? [], ct));
+        var result = await relinkPlanner.ApplyAsync(
+            series, request.Options, request.DeleteSuperseded, request.ConfirmedSuperseded ?? [], ct);
+        return result.Problem is null ? Ok(result) : this.Conflict(localizer, "error.series.relinkFoldersUnread");
     }
 
     private Task<bool> HasActiveDownloadAsync(int seriesId, CancellationToken ct) =>
@@ -382,7 +393,8 @@ public class SeriesController(
         return Ok(rows.Select(s => new SeriesLookupDto(
             s.Id,
             s.MangaBakaId,
-            SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
+            // Every start of the app loads this for the whole library, so it goes without the blurs.
+            SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh, blur: false),
             s.ArchivedAt != null,
             SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles ?? [], titleLanguage))));
     }
@@ -727,6 +739,13 @@ public class SeriesController(
             return NotFound();
         }
 
+        return await ScrobbleForAsync(series, ct);
+    }
+
+    internal async Task<IActionResult> ScrobbleForAsync(Series series, CancellationToken ct)
+    {
+        var id = series.Id;
+
         var keys = new[] { series.Title, series.FolderName }
             .Select(n => ScrobbleMatching.NormalizeTitle(n ?? ""))
             .Where(k => k.Length > 0)
@@ -962,11 +981,22 @@ public class SeriesController(
         int id, [FromServices] ReadFileCleanupService readFileCleanup, CancellationToken ct,
         [FromServices] ReleaseOutlookService? outlooks = null)
     {
+        var (_, dto, _, _) = await GetWithEntityAsync(id, readFileCleanup, ct, outlooks);
+        return dto is null ? NotFound() : Ok(dto);
+    }
+
+    internal async Task<(Series? Entity, SeriesDto? Dto, ResolvedReaderPrefs? ReaderPrefs, DateTime? RereadStartedAt)> GetWithEntityAsync(
+        int id,
+        ReadFileCleanupService readFileCleanup,
+        CancellationToken ct,
+        ReleaseOutlookService? outlooks = null,
+        Func<Series, Task<ReleaseOutlookDto?>>? getOutlook = null)
+    {
         var series = await db.Series.AsNoTracking().Include(s => s.UserTags).Include(s => s.RootFolder)
             .FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null)
         {
-            return NotFound();
+            return (null, null, null, null);
         }
 
         var tallies = await LibraryListRows.ChapterTalliesAsync(
@@ -995,6 +1025,7 @@ public class SeriesController(
             {
                 x.Rating, x.ProvisionalRating, x.ProvisionalAtChapter, x.NotificationMode, x.ReaderPrefsJson,
                 x.ReadingProfileId, x.PendingRatingCheckpoint, x.Status, x.StatusAuto, x.RatingBreakdownJson,
+                x.RereadStartedAt,
             })
             .FirstOrDefaultAsync(ct);
         var finished = await db.ReadingStates.AnyAsync(r => r.SeriesId == id && r.Finished, ct);
@@ -1013,6 +1044,16 @@ public class SeriesController(
             .Select(p => (int?)p.Id)
             .FirstOrDefaultAsync(ct);
         var upscaling = await UpscaleOptions.LoadAsync(appSettings, ct);
+        // Before the address in the answer, which carries the blur this may have to look up first.
+        var coverTint = coverAccents?.CachedTintFor(id);
+        bool? expectsMore = null;
+        async Task<bool> ExpectsMore() => expectsMore ??=
+            ReleaseOutlookService.ExpectsMore(
+                getOutlook is not null
+                    ? await getOutlook(series)
+                    : outlooks is not null
+                        ? await outlooks.ForKnownSeriesAsync(series, ct)
+                        : null);
         var dto = SeriesDto.FromEntity(
             series, total, withFile, known, queued, active.Count - queued, readCount,
             rating: userState?.Rating, isAdmin: currentUser.Has(MakiPermission.Admin),
@@ -1020,6 +1061,7 @@ public class SeriesController(
             titleLanguage: await TitleLanguageAsync(ct)) with
         {
             RemovedChapterCount = counts?.Removed ?? 0,
+            CoverAccent = coverTint?.Accent,
             ProgressTotal = progress.Total,
             ProgressHave = progress.Have,
             ProgressReadable = progress.Readable,
@@ -1045,11 +1087,10 @@ public class SeriesController(
                                   await SeriesArchiveService.FinishedHintAsync(db, series, ct),
             RateHintEligible = await RateHintAsync(db, id, ct),
             CompleteHintLeftOut = series.Status == SeriesStatus.Completed
-                ? await SeriesCompletion.AskAsync(db, currentUser.UserId, series,
-                    async () => outlooks is not null &&
-                                ReleaseOutlookService.ExpectsMore(await outlooks.ForSeriesAsync(id, ct)),
-                    unmonitorSpecials, ct)
+                ? await SeriesCompletion.AskAsync(db, currentUser.UserId, series, ExpectsMore, unmonitorSpecials, ct)
                 : null,
+            Ending = await new SeriesEndingService(db).ForAsync(
+                currentUser.UserId, series, ExpectsMore, unmonitorSpecials, ct),
             ReadTimeEstimate = estimate is null
                 ? null
                 : new ReadingTimeEstimateDto(
@@ -1059,7 +1100,7 @@ public class SeriesController(
                     estimate.SampleChapters,
                     estimate.SeriesSpecific)
         };
-        return Ok(dto);
+        return (series, dto, readerPrefs, userState?.RereadStartedAt);
     }
 
     [Authorize(Policy = Policies.AddSeries)]
@@ -1116,6 +1157,7 @@ public class SeriesController(
         var response = SeriesDto.FromEntity(result.Series, titleLanguage: await TitleLanguageAsync(ct)) with
               {
                   Warnings = result.Warnings.Count > 0 ? result.Warnings : null,
+                  ShortlistEntry = result.ShortlistEntry,
                   Operation = new SeriesOperationDto(
                       clientMutationId,
                       result.Warnings.Count > 0 ? "committed-with-warnings" :
@@ -1130,11 +1172,12 @@ public class SeriesController(
             : CreatedAtAction(nameof(Get), new { id = result.Series.Id }, response);
     }
 
+    /// <param name="onlyWithoutFiles">Refuse once a chapter file has landed: what Undo of an add asks for.</param>
     [Authorize(Policy = Policies.DeleteSeries)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(
         int id, [FromQuery] bool deleteFiles, [FromServices] ChapterFileDeletion deletion, CancellationToken ct,
-        [FromQuery] bool permanent = false)
+        [FromQuery] bool permanent = false, [FromQuery] bool onlyWithoutFiles = false)
     {
         var bin = deletion.Bin;
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
@@ -1150,6 +1193,11 @@ public class SeriesController(
         if (await SeriesLocks.InFlight(db.DownloadQueue).AnyAsync(q => q.SeriesId == id, ct))
         {
             return this.Conflict(localizer, "error.series.activeDownloadDelete");
+        }
+
+        if (onlyWithoutFiles && await db.ChapterFiles.AnyAsync(f => f.SeriesId == id, ct))
+        {
+            return this.Conflict(localizer, "error.series.chapterOnDisk");
         }
 
         // Worked out while the rows that say what to delete still exist, and carried out after the
@@ -1191,6 +1239,10 @@ public class SeriesController(
         await SeriesRemovalRecord.BumpRecommendationOwnersAsync(db, id, ct);
         db.Series.Remove(series);
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
+        ChapterFoldPreviewService.Invalidate();
+        SeriesPageSharedCache.InvalidateScopeDependent();
+        PageConversionPreviewService.InvalidateSamples();
         foreach (var fileId in fileIds)
         {
             archives?.Invalidate(fileId);
@@ -1331,7 +1383,8 @@ public class SeriesController(
                 notFound = r.Result.Status == SeriesArchiveStatus.NotFound,
                 code = r.Result.ErrorKey,
                 error = r.Result.ErrorKey is { } key ? localizer.Get(key, null) : null,
-                permanentDeleteAvailable = r.Result.Status == SeriesArchiveStatus.BinRefused,
+                permanentDeleteAvailable = r.Result.Status == SeriesArchiveStatus.BinRefused &&
+                                           r.Result.ErrorKey != RecycleBinService.RootUnavailableKey,
                 deleted = r.Result.FilesDeleted,
                 failed = r.Result.FilesFailed,
             }),
@@ -1384,7 +1437,7 @@ public class SeriesController(
     /// <param name="Folder">The series' own folder, when it resolves without passing a link.</param>
     /// <param name="RemoveFolderWhole">Bin everything in <paramref name="Folder"/>, then prune it.</param>
     /// <param name="Files">Single files to bin, for folders the series does not own outright.</param>
-    /// <param name="PruneIfEmpty">Folders removed only if nothing is left in them.</param>
+    /// <param name="PruneIfEmpty">Folders removed only if nothing but <paramref name="MakiCover"/> is left in them.</param>
     /// <param name="MakiCover">The folder's cover.jpg when Maki wrote it, deleted rather than binned.</param>
     private sealed record SeriesDiskPlan(
         string? Folder, bool RemoveFolderWhole, List<string> Files, List<string> PruneIfEmpty, string? Trash,
@@ -1434,6 +1487,12 @@ public class SeriesController(
             prune.Add(folder);
         }
 
+        // Read now: the hash record goes with the poster folder once the series is gone. Maki never
+        // writes a folder-level ComicInfo.xml, so that one is always the user's. A shared folder keeps
+        // its cover for the other series.
+        var cover = folder is null || shared ? null : Path.Combine(folder, "cover.jpg");
+        var makiCover = cover is not null && coverService.IsMakiLibraryCover(series.Id, cover) ? cover : null;
+
         // Replaced copies from upgrades, and a volume import's superseded originals. Their history
         // rows go with the series, so nothing could restore them afterwards; but they are still the
         // user's files, so "keep files" leaves them for the trash purge to age out.
@@ -1443,10 +1502,6 @@ public class SeriesController(
             prune.Add(trash);
         }
 
-        // Read now: the hash record goes with the poster folder once the series is gone. Maki never
-        // writes a folder-level ComicInfo.xml, so that one is always the user's.
-        var cover = folder is null ? null : Path.Combine(folder, "cover.jpg");
-        var makiCover = removeWhole && cover is not null && coverService.IsMakiLibraryCover(series.Id, cover) ? cover : null;
         return new SeriesDiskPlan(folder, removeWhole, files, prune, deleteFiles ? trash : null, makiCover);
     }
 
@@ -1523,6 +1578,12 @@ public class SeriesController(
             }
         }
 
+        // Somebody may have put a cover of their own there since the plan was made.
+        if (plan.MakiCover is { } planned && !coverService.IsMakiLibraryCover(seriesId, planned))
+        {
+            plan = plan with { MakiCover = null };
+        }
+
         var stuck = new List<RecycleBinEntry>();
         foreach (var entry in binned)
         {
@@ -1542,7 +1603,7 @@ public class SeriesController(
 
         foreach (var dir in plan.PruneIfEmpty)
         {
-            Attempt(dir, () => SeriesFolders.RemoveIfEmpty(dir));
+            Attempt(dir, () => SeriesFolders.RemoveIfEmpty(dir, plan.MakiCover));
         }
 
         if (plan.Trash is { } trash && Directory.Exists(trash))
@@ -1577,7 +1638,7 @@ public class SeriesController(
     [HttpPost("{id:int}/move")]
     public async Task<IActionResult> Move(int id, [FromBody] MoveSeriesRequest request, CancellationToken ct)
     {
-        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger, archives)
+        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger, archives, paths)
             .MoveAsync(id, request.RootFolderId, request.MoveFiles, ct);
         switch (result.Failure)
         {
@@ -1753,6 +1814,11 @@ public class SeriesController(
             ? 0
             : await db.Series.Where(s => ids.Contains(s.Id))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.MonitorNewItems, mode), ct);
+        if (updated > 0)
+        {
+            ReleaseOutlookService.Invalidate();
+        }
+
         return Ok(new { updated, skipped = wanted.Where(id => !visible.Contains(id)).ToList() });
     }
 
@@ -1822,6 +1888,7 @@ public class SeriesController(
 
         series.MonitorNewItems = mode;
         await db.SaveChangesAsync(ct);
+        ReleaseOutlookService.Invalidate();
         return Ok(new { mode = mode.ToString() });
     }
 
@@ -1845,6 +1912,7 @@ public class SeriesController(
 
         series.UpgradeProfileId = request.UpgradeProfileId;
         await db.SaveChangesAsync(ct);
+        SeriesPageSharedCache.InvalidateUpgradeProfiles();
         return Ok(new { upgradeProfileId = series.UpgradeProfileId });
     }
 
@@ -1949,6 +2017,11 @@ public class SeriesController(
         var updated = await db.Series
             .Where(s => wanted.Contains(s.Id))
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.UpgradeProfileId, request.UpgradeProfileId), ct);
+        if (updated > 0)
+        {
+            SeriesPageSharedCache.InvalidateUpgradeProfiles();
+        }
+
         return Ok(new { updated });
     }
 
@@ -2503,6 +2576,7 @@ public class SeriesController(
             series.UserTags.Clear();
             series.UserTags.AddRange(tags);
             await db.SaveChangesAsync(ct);
+            SeriesPageSharedCache.InvalidateTags();
             return Ok(new { tagIds = series.UserTags.Select(t => t.Id).ToList() });
         });
     }

@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Maki.Api.Tests" />
+    <InternalsVisibleTo Include="Maki.Api.Startup.Tests" />
+    <InternalsVisibleTo Include="Maki.Api.Host.Tests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,5 +25,57 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <UsingTask TaskName="SortMigrationIds" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <Sorted ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="Microsoft.Build.Utilities" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        Sorted = Files
+            .Select(f => Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(f.ItemSpec)))
+            .Where(id => !string.IsNullOrEmpty(id))
+            .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .Select(id => (Microsoft.Build.Framework.ITaskItem)new TaskItem(id))
+            .ToArray();
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="GenerateMakiMigrationsInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_MakiMigrationsInfoFile>$(IntermediateOutputPath)MakiMigrationsInfo.g.cs</_MakiMigrationsInfoFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MigrationDesigner Include="Migrations/*.Designer.cs" />
+    </ItemGroup>
+    <SortMigrationIds Files="@(_MigrationDesigner)" Condition="'@(_MigrationDesigner)' != ''">
+      <Output TaskParameter="Sorted" ItemName="_MigrationId" />
+    </SortMigrationIds>
+    <ItemGroup>
+      <_MigrationLine Include="// &lt;auto-generated /&gt;" />
+      <_MigrationLine Include="namespace Maki.Data%3B" />
+      <_MigrationLine Include="public static class MakiMigrationsInfo" />
+      <_MigrationLine Include="{" />
+      <_MigrationLine Include="    public static readonly global::System.Collections.Generic.IReadOnlyList&lt;string&gt; AllIds = [" />
+      <_MigrationLine Include="        &quot;%(_MigrationId.Identity)&quot;," Condition="'@(_MigrationDesigner)' != ''" />
+      <_MigrationLine Include="    ]%3B" />
+      <_MigrationLine Include="    public static string LatestMigrationId =&gt; AllIds.Count &gt; 0 ? AllIds[^1] : string.Empty%3B" />
+      <_MigrationLine Include="    public static int MigrationCount =&gt; AllIds.Count%3B" />
+      <_MigrationLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_MakiMigrationsInfoFile)" Lines="@(_MigrationLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_MakiMigrationsInfoFile)" />
+      <FileWrites Include="$(_MakiMigrationsInfoFile)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

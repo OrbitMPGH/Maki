@@ -241,4 +241,33 @@ public class WatermarkNetTests
 
         return sum / (3.0 * box.Width * box.Height);
     }
+
+    /// <summary>Without the filler a solid badge comes out half done, which must not be served as cleaned.</summary>
+    [Fact]
+    public void A_badge_that_cannot_be_painted_is_no_cleaned_page()
+    {
+        var folder = Directory.CreateTempSubdirectory("maki-marks-").FullName;
+        try
+        {
+            foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, WatermarkNet.FolderName)))
+            {
+                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+            }
+
+            File.WriteAllBytes(Path.Combine(folder, WatermarkNet.FillerFile), []);
+            using var net = new WatermarkNet(NullLogger<WatermarkNet>.Instance, folder);
+            var page = new byte[720 * 700 * 3];
+            page.AsSpan().Fill(200);
+            for (var y = 320; y < 380; y++)
+            {
+                page.AsSpan((y * 720 + 300) * 3, 180 * 3).Fill(30);
+            }
+
+            Assert.False(net.Restore(page, 720, 700, [new WatermarkSpot(new WatermarkBox(300, 320, 180, 60))]));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

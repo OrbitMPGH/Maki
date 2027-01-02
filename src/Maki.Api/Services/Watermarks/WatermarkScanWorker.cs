@@ -1,3 +1,4 @@
+using Maki.Core.Paths;
 using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -59,7 +60,8 @@ public sealed class WatermarkScanWorker(
     private readonly Dictionary<int, DateTime> _backoff = [];
     private volatile bool _enabled;
     private Snapshot _current = new(null, 0, 0, false, false);
-    private (DateTime At, int Generation, int Searched, int Total)? _progress;
+    private readonly Counted _progress = new();
+    private readonly Counted _marked = new();
     private int _generation;
 
     /// <summary>
@@ -89,14 +91,34 @@ public sealed class WatermarkScanWorker(
         }
     }
 
+    /// <summary>Chapter files the scan covers and how many of them have a current answer, as <see cref="CountAsync"/> counts.</summary>
+    public Task<(int Searched, int Total)> ProgressAsync(CancellationToken ct) => CountAsync(
+        _progress,
+        async db =>
+        {
+            var total = await InScope(db).CountAsync(ct);
+            var left = await Dirty(db).CountAsync(ct);
+            return (Math.Max(0, total - left), total);
+        },
+        ct);
+
+    /// <summary>Series and chapter files with a mark found, as <see cref="CountAsync"/> counts.</summary>
+    public Task<(int Series, int Files)> MarkedAsync(CancellationToken ct) => CountAsync(
+        _marked,
+        async db =>
+        {
+            var marked = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.Version == Version && r.Hits != "");
+            return (await marked.Select(r => r.SeriesId).Distinct().CountAsync(ct), await marked.CountAsync(ct));
+        },
+        ct);
+
     /// <summary>
-    /// Chapter files the scan covers and how many of them have a current answer, counted at most every
-    /// 20 seconds and once at a time. A finished series or a new file makes the next read count again,
-    /// and a count that started before either is not kept.
+    /// Counts at most every 20 seconds and once at a time. A finished series or a new file makes the next read
+    /// count again, and a count that started before either is not kept.
     /// </summary>
-    public async Task<(int Searched, int Total)> ProgressAsync(CancellationToken ct)
+    private async Task<(int, int)> CountAsync(Counted kept, Func<MakiDbContext, Task<(int, int)>> count, CancellationToken ct)
     {
-        if (Cached() is { } hit)
+        if (Cached(kept) is { } hit)
         {
             return hit;
         }
@@ -104,7 +126,7 @@ public sealed class WatermarkScanWorker(
         await _counting.WaitAsync(ct);
         try
         {
-            if (Cached() is { } counted)
+            if (Cached(kept) is { } counted)
             {
                 return counted;
             }
@@ -116,19 +138,16 @@ public sealed class WatermarkScanWorker(
             }
 
             using var scope = scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            var total = await InScope(db).CountAsync(ct);
-            var left = await Dirty(db).CountAsync(ct);
-            var searched = Math.Max(0, total - left);
+            var fresh = await count(scope.ServiceProvider.GetRequiredService<MakiDbContext>());
             lock (_sync)
             {
                 if (Generation == generation)
                 {
-                    _progress = (DateTime.UtcNow, generation, searched, total);
+                    kept.Last = (DateTime.UtcNow, generation, fresh);
                 }
             }
 
-            return (searched, total);
+            return fresh;
         }
         finally
         {
@@ -136,14 +155,19 @@ public sealed class WatermarkScanWorker(
         }
     }
 
+    private sealed class Counted
+    {
+        public (DateTime At, int Generation, (int, int) Counts)? Last { get; set; }
+    }
+
     private int Generation => _generation + Volatile.Read(ref _signals);
 
-    private (int, int)? Cached()
+    private (int, int)? Cached(Counted kept)
     {
         lock (_sync)
         {
-            return _progress is { } cached && cached.Generation == Generation && DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(20)
-                ? (cached.Searched, cached.Total)
+            return kept.Last is { } last && last.Generation == Generation && DateTime.UtcNow - last.At < TimeSpan.FromSeconds(20)
+                ? last.Counts
                 : null;
         }
     }
@@ -153,11 +177,13 @@ public sealed class WatermarkScanWorker(
         lock (_sync)
         {
             _generation++;
-            _progress = null;
         }
     }
 
     internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long the scan waits for other work before it lets go of the networks.</summary>
+    internal TimeSpan HoldRelease { get; init; } = TimeSpan.FromSeconds(30);
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
@@ -186,8 +212,13 @@ public sealed class WatermarkScanWorker(
         await _switch.WaitAsync(ct);
         try
         {
-            await settings.SetAsync(SettingKeys.WatermarkRemoval, enabled ? "true" : "false", ct);
             var was = pages.Enabled;
+            if (enabled && !was)
+            {
+                await pages.ReloadAsync(ct);
+            }
+
+            await settings.SetAsync(SettingKeys.WatermarkRemoval, enabled ? "true" : "false", ct);
             _enabled = enabled;
             pages.SetEnabled(enabled);
             if (was != enabled && upscaleCache is not null)
@@ -348,33 +379,43 @@ public sealed class WatermarkScanWorker(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
-        var title = await db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId).Select(s => s.Title).FirstOrDefaultAsync(ct);
-        SetCurrent(_ => new Snapshot(title, 0, 0, false, false));
+        var series = await db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId)
+            .Select(s => new { s.Title, Root = s.RootFolder!.Path }).FirstOrDefaultAsync(ct);
+        SetCurrent(_ => new Snapshot(series?.Title, 0, 0, false, false));
+        if (series?.Root is not { } root || !await RootAvailability.IsOnlineAsync(root, holdsFiles: true, ct))
+        {
+            return;
+        }
+
         var rows = await db.Chapters.IgnoreQueryFilters()
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
             .Where(c => c.ChapterFile!.ConversionQueuedAtUtc == null)
-            .Select(c => new { c.Id, FileId = c.ChapterFileId!.Value, c.ChapterFile!.Size, c.ChapterFile.DateAdded })
+            .Select(c => new { c.Id, FileId = c.ChapterFileId!.Value, c.ChapterFile!.Size, c.ChapterFile.DateAdded, c.ChapterFile.RelativePath })
             .ToListAsync(ct);
-        var firsts = rows.GroupBy(r => r.FileId).Select(g => g.OrderBy(r => r.Id).First()).ToList();
-        var slices = await reader.SlicesAsync(firsts.Select(r => r.Id).ToList(), ct);
-        var files = firsts
-            .Where(r => slices.ContainsKey(r.Id))
-            .Select(r => new FileSlice(r.FileId, r.Size, r.DateAdded, slices[r.Id]))
-            .OrderByDescending(f => f.Added)
-            .ToList();
-        var unreadable = firsts.Where(r => !slices.ContainsKey(r.Id)).Select(r => (r.FileId, r.Size)).ToList();
-
-        // Files that cannot be read get an empty answer, or they would keep the series due.
-        foreach (var missing in unreadable)
-        {
-            await SaveAsync(db, seriesId, missing.FileId, missing.Size, [], [], ct);
-        }
-
         var current = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.SeriesId == seriesId && r.Version == Version)
             .Select(r => new { r.ChapterFileId, r.FileSize })
             .ToDictionaryAsync(r => r.ChapterFileId, r => r.FileSize, ct);
-        var due = files.Where(f => !(current.TryGetValue(f.FileId, out var size) && size == f.Size)).ToList();
+        var firsts = rows.GroupBy(r => r.FileId).Select(g => g.OrderBy(r => r.Id).First())
+            .Where(r => !(current.TryGetValue(r.FileId, out var size) && size == r.Size))
+            .ToList();
+        var slices = await reader.SlicesAsync(firsts.Select(r => r.Id).ToList(), ct);
+        var due = firsts
+            .Where(r => slices.ContainsKey(r.Id))
+            .Select(r => new FileSlice(r.FileId, r.Size, r.DateAdded, slices[r.Id]))
+            .OrderByDescending(f => f.Added)
+            .ToList();
+
+        // Files that cannot be read get an empty answer, or they would keep the series due. One that is not there has no
+        // answer: its share may have gone since the check above, and an empty one would stand when it is back.
+        foreach (var unreadable in firsts.Where(r => !slices.ContainsKey(r.Id)))
+        {
+            if (LibraryPaths.Resolve(root, unreadable.RelativePath) is not { } path || File.Exists(path))
+            {
+                await SaveAsync(db, seriesId, unreadable.FileId, unreadable.Size, [], [], ct);
+            }
+        }
+
         for (var n = 0; n < due.Count; n++)
         {
             var file = due[n];
@@ -704,10 +745,12 @@ public sealed class WatermarkScanWorker(
 
     /// <summary>
     /// Waits while <see cref="Busy"/>, polling so that turning the switch off ends the pass here even
-    /// during a long build.
+    /// during a long build. A wait that lasts gives the networks back, once: a reader may be using them too,
+    /// and those in use lately stay.
     /// </summary>
     private async Task QuietAsync(CancellationToken ct)
     {
+        long? since = Environment.TickCount64;
         while (true)
         {
             if (!_enabled)
@@ -722,6 +765,15 @@ public sealed class WatermarkScanWorker(
             }
 
             SetCurrent(c => c.Holding ? c : c with { Holding = true });
+            if (since is { } held && Environment.TickCount64 - held >= HoldRelease.TotalMilliseconds)
+            {
+                since = null;
+                if (net.ReleaseIfIdle(HoldRelease))
+                {
+                    NativeHeap.CollectAndTrim();
+                }
+            }
+
             await Task.Delay(QuietPoll, ct);
         }
     }

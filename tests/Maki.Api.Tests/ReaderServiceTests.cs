@@ -63,7 +63,7 @@ public sealed class ReaderServiceTests : IDisposable
         : ReadingProgressService(context, new ReadingProgressGate(), NullLogger<ReadingProgressService>.Instance)
     {
         public override Task<Marks> TrackNativeAsync(int userId, int seriesId, string title,
-            double maxChapter, double maxVolume, CancellationToken ct, DateTime? at = null) =>
+            double maxChapter, double maxVolume, CancellationToken ct, DateTime? at = null, bool counted = false) =>
             throw new TimeoutException("gate");
     }
 
@@ -659,6 +659,116 @@ public sealed class ReaderServiceTests : IDisposable
         Assert.Equal(2, Finishes());
     }
 
+    /// <summary>Two volumes of three chapters, each numbered 1 to 3.</summary>
+    private (ReaderService Reader, int SeriesId, int[] Chapters) SeedRestarting()
+    {
+        var seriesId = SeedSeriesAt();
+        var ids = new List<int>();
+        foreach (var volume in new[] { 1, 2 })
+        foreach (var number in new[] { 1m, 2m, 3m })
+        {
+            ids.Add(LinkChapters(seriesId, WriteCbz($"v{volume}c{number}.cbz", "001.jpg"), [(number, volume)]).Single().Id);
+        }
+
+        using var db = _db.NewContext();
+        db.Series.Single(s => s.Id == seriesId).Status = SeriesStatus.Completed;
+        db.SaveChanges();
+        return (Reader(), seriesId, [.. ids]);
+    }
+
+    private int ChaptersCounted() => Events().Where(e => e.Type == StatsEventType.ChaptersRead).Sum(e => e.Value);
+
+    [Fact]
+    public async Task EveryChapterCountsWhenTheNumbersStartOverInEachVolume()
+    {
+        var (reader, _, c) = SeedRestarting();
+
+        await ReadChaptersAsync(reader, c[..3]);
+        Assert.Equal((3, 0), (ChaptersCounted(), Finishes()));
+
+        await ReadChaptersAsync(reader, c[3..5]);
+        Assert.Equal((5, 0), (ChaptersCounted(), Finishes()));
+
+        await ReadChaptersAsync(reader, c[5]);
+        Assert.Equal((6, 1), (ChaptersCounted(), Finishes()));
+
+        // Marked unread and read again: neither chapter nor finish counts twice.
+        await reader.ClearProgressAsync(c[5], CancellationToken.None);
+        await ReadChaptersAsync(reader, c[5]);
+        Assert.Equal((6, 1), (ChaptersCounted(), Finishes()));
+    }
+
+    [Fact]
+    public async Task ReadingAnotherLanguageOfAChapterCountsOnceWhenTheNumbersStartOver()
+    {
+        var (reader, seriesId, c) = SeedRestarting();
+        var copy = LinkChapters(seriesId, WriteCbz("copy.cbz", "001.jpg"), [(1m, 2)]).Single().Id;
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(x => x.Id == copy).Language = "fr";
+            db.SaveChanges();
+        }
+
+        await ReadChaptersAsync(reader, c[3], copy);
+
+        Assert.Equal(1, ChaptersCounted());
+    }
+
+    [Fact]
+    public async Task ReadingACopyCountsWhenTheOtherLanguageWasOnlyTickedAsWatched()
+    {
+        var (reader, seriesId, c) = SeedRestarting();
+        var copy = LinkChapters(seriesId, WriteCbz("copy.cbz", "001.jpg"), [(1m, 2)]).Single().Id;
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(x => x.Id == copy).Language = "fr";
+            db.SaveChanges();
+        }
+
+        await reader.MarkWatchedAsync([c[3]], CancellationToken.None);
+        await ReadChaptersAsync(reader, copy);
+
+        Assert.Equal(1, ChaptersCounted());
+    }
+
+    /// <summary>Before a second volume was listed the mark counted the first, which leaves no token on the rows.</summary>
+    [Fact]
+    public async Task AChapterTheMarkCountedIsNotCountedAgainAfterTheNumbersStartOver()
+    {
+        var (reader, seriesId, c) = SeedRestarting();
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Where(x => x.SeriesId == seriesId && x.Volume == 2).ExecuteUpdate(u => u.SetProperty(x => x.Volume, (int?)null));
+        }
+
+        await ReadChaptersAsync(reader, c[..2]);
+        Assert.Equal(2, ChaptersCounted());
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Where(x => x.SeriesId == seriesId && x.Volume == null).ExecuteUpdate(u => u.SetProperty(x => x.Volume, 2));
+        }
+
+        await reader.ClearProgressAsync(c[1], CancellationToken.None);
+        await ReadChaptersAsync(Reader(), c[1]);
+        Assert.Equal(2, ChaptersCounted());
+
+        await ReadChaptersAsync(Reader(), c[2]);
+        Assert.Equal(3, ChaptersCounted());
+    }
+
+    [Fact]
+    public async Task ChaptersWithoutAVolumeAfterTheLastOneAreTheEndWhenTheNumbersStartOver()
+    {
+        var (reader, seriesId, c) = SeedRestarting();
+        var epilogue = LinkChapters(seriesId, WriteCbz("epilogue.cbz", "001.jpg"), [(4m, null)]).Single().Id;
+
+        await ReadChaptersAsync(reader, c);
+        Assert.Equal((6, 0), (ChaptersCounted(), Finishes()));
+
+        await ReadChaptersAsync(reader, epilogue);
+        Assert.Equal((7, 1), (ChaptersCounted(), Finishes()));
+    }
+
     [Fact]
     public async Task ReadingOnlyTheLastChapterAgainIsNotAnotherFinish()
     {
@@ -1038,7 +1148,7 @@ public sealed class ReaderServiceTests : IDisposable
                 (shared[2m], slice.ChapterFileId, slice.ArchiveVersion),
                 (gone, goneFileId, null)
             ],
-            versions.OrderBy(v => v.ChapterId).ToList());
+            versions.OrderBy(v => v.ChapterId).Select(v => (v.ChapterId, v.ChapterFileId, v.ArchiveVersion)).ToList());
     }
 
     // ---- reading time ----
@@ -1321,6 +1431,27 @@ public sealed class ReaderServiceTests : IDisposable
 
         Assert.Null(previous);
         Assert.Equal(third, next);
+    }
+
+    // Every page turn past the end asks for these, so volume 1's chapter 1 must not lead to volume 2's.
+    [Fact]
+    public async Task NeighboursGoVolumeByVolumeWhereTheNumbersStartOver()
+    {
+        var (seriesId, _) = SeedFromCbz("v1.cbz", ["001.jpg"], [(1m, 1)]);
+        LinkChapters(seriesId, WriteCbz("v2.cbz", "001.jpg"), [(1m, 2)]);
+        LinkChapters(seriesId, WriteCbz("v1b.cbz", "001.jpg"), [(2m, 1)]);
+        LinkChapters(seriesId, WriteCbz("v2b.cbz", "001.jpg"), [(2m, 2)]);
+        using var db = _db.NewContext();
+        var ordered = db.Chapters.Where(c => c.SeriesId == seriesId).ToList().OrderBy(c => c.Volume).ThenBy(c => c.Number).ToList();
+
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            Assert.Equal(
+                (i > 0 ? ordered[i - 1].Id : null, i + 1 < ordered.Count ? ordered[i + 1].Id : (int?)null),
+                await Reader().NeighboursAsync(ordered[i], CancellationToken.None));
+        }
+
+        Assert.Equal(ordered.Select(c => c.Id), await Reader().ReadingOrderAsync(seriesId, ordered[0].Language, CancellationToken.None));
     }
 
     [Fact]
@@ -1848,6 +1979,22 @@ public sealed class ReaderServiceTests : IDisposable
         await reader.MarkReadAsync([chapters[2m]], CancellationToken.None);
 
         Assert.Equal([(seriesId, chapters[1m]), (seriesId, chapters[2m])], pusher.Pushes);
+    }
+
+    [Fact]
+    public async Task AChapterReadAfterItsMarkWasUndoneIsPushedToKavitaAtOnce()
+    {
+        var (seriesId, chapters) = SeedFromCbz("undone-push.cbz", ["S - c001 - p001.jpg", "S - c002 - p001.jpg"], [(1m, null), (2m, null)]);
+        var pusher = InertKavitaPusher.For(_db.ScopeFactory());
+        var before = new List<ReadMark>();
+        await Reader(pusher: pusher).MarkReadAsync([chapters[1m], chapters[2m]], default, before);
+        Assert.Empty(pusher.Pushes);
+        Assert.Equal([(seriesId, chapters[1m]), (seriesId, chapters[2m])], pusher.Held);
+
+        await Reader(pusher: pusher).RestoreMarksAsync(before, default);
+        await ReadAsync(Reader(pusher: pusher), chapters[1m]);
+
+        Assert.Equal([(seriesId, chapters[1m])], pusher.Pushes);
     }
 
     [Fact]

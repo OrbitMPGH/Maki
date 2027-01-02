@@ -69,7 +69,15 @@ import type { SuwayomiConnection } from '../../../src/api/suwayomi'
 import type {
   CustomRepository, CustomSourceEntry, CustomSourceTestReport, CustomSourceUpdatePreview, ProbeSearchResult, ProbeSiteResult,
 } from '../../../src/api/customSources'
-import type { FormatScoreDto, QualityFormatDto, UpgradeProfileDto, UpgradeSettings } from '../../../src/api/upgrades'
+import type {
+  FormatScoreDto,
+  ProfileTierDto,
+  QualityFormatDto,
+  UpgradePreviewDto,
+  UpgradeProfileDto,
+  UpgradeProfileInput,
+  UpgradeSettings,
+} from '../../../src/api/upgrades'
 import type { ReaderPrefs } from '../../../src/pages/reader/prefs'
 import { adminMe, daysAgo, hoursAgo, minutesAgo, readerMe, daysAhead } from '../api'
 import { catalogue } from '../shared'
@@ -652,6 +660,38 @@ export const upgradeProfiles: UpgradeProfileDto[] = [
     seriesCount: 0,
   },
 ]
+
+const previewFiles = { volume: 118, official: 1204, scanlator: 861, aggregator: 790, unknown: 112 }
+
+/** Counts by kind alone: what is over the line of the profile that was asked about is good enough. */
+export function upgradePreviewOf(profile: UpgradeProfileInput, id: string | null): UpgradePreviewDto {
+  let line = profile.tiers.findIndex((row) => row.tier === profile.cutoff)
+  while (profile.tiers[line + 1]?.grouped) line++
+  const good = profile.tiers.slice(0, line + 1)
+  const target = good.filter((row) => row.allowed).at(-1)!.tier
+  const short = profile.tiers.slice(line + 1).filter((row) => row.tier !== 'unknown' || profile.allowReplacingUnknown)
+  const sum = (rows: ProfileTierDto[]) => rows.reduce((total, row) => total + previewFiles[row.tier], 0)
+  const all = sum(profile.tiers)
+  return {
+    seriesCount: upgradeProfiles.find((p) => String(p.id) === id)?.seriesCount ?? 0,
+    tiers: profile.tiers.map(({ tier }) => ({ tier, files: previewFiles[tier] })),
+    goodEnough: sum(good),
+    toGo: sum(short),
+    keptUnknown: all - sum(good) - sum(short),
+    trusted: 0,
+    unmeasured: 0,
+    examples: short.map(({ tier }, i) => ({
+      seriesId: i + 1,
+      seriesTitle: ['The Lantern Road', 'Paper Moons', 'A Quiet Harbour', 'Nine Lives', 'Saltwater'][i],
+      coverUrl: null,
+      chapterNumber: 4 + i * 9,
+      chapterTitle: null,
+      tier,
+      target,
+      score: 0,
+    })),
+  }
+}
 
 export const libraryDefaults: LibrarySettings = {
   writeComicInfo: true,
