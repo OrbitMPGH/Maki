@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, waitFor, within } from 'storybook/test'
+import { useQueryClient } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { pageSvg } from '../../.storybook/mocks/imageSvg'
@@ -119,6 +120,46 @@ export const OpenedAgain: Story = {
     await expect(await again.findByText('1 of 5 marked. The others open the whole file.')).toBeVisible()
     await expect(again.getByRole('button', { name: 'p. 5, first page of Ch. 11' })).toBeVisible()
     await expect(again.getByRole('button', { name: 'Save' })).toBeDisabled()
+  },
+}
+
+const reads = fn()
+
+/** Somebody else's save, fetched while this one is being edited, is not overwritten: the save still names the marks it started from. */
+export const ChangedMeanwhile: Story = {
+  parameters: {
+    msw: {
+      handlers: [
+        http.get(api('/chapterfile/7/marks'), () => {
+          reads()
+          return HttpResponse.json(reads.mock.calls.length > 1 ? { ...marks([4]), marks: 'theirs' } : marks())
+        }),
+        ...msw().handlers,
+      ],
+    },
+  },
+  beforeEach: () => {
+    reads.mockClear()
+  },
+  render: function Render(args) {
+    const queryClient = useQueryClient()
+    return (
+      <>
+        <button type="button" onClick={() => void queryClient.invalidateQueries()}>
+          Fetch again
+        </button>
+        <MarkChaptersModal {...args} />
+      </>
+    )
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await dialog.findByRole('button', { name: 'p. 5' }))
+    canvas.getByText('Fetch again').click()
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saved).toHaveBeenCalledWith({ pageCount: 40, starts: [{ chapter: 11, page: 5 }], marks: '' }))
   },
 }
 

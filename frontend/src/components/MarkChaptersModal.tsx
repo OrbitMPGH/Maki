@@ -105,7 +105,7 @@ export function MarkChaptersModal({ file, onClose }: { file: MarkedFile | null; 
 
 function Marker({
   file,
-  data,
+  data: latestData,
   onDirty,
   onClose,
 }: {
@@ -115,6 +115,8 @@ function Marker({
   onClose: () => void
 }) {
   const { t } = useLingui()
+  // What was open is what gets changed: a refetch meanwhile would pair this draft with marks somebody else saved.
+  const [data] = useState(latestData)
   const { chapters, pageCount } = data
   const suggest = useSuggestChapterStarts()
   const save = useSaveChapterMarks()
