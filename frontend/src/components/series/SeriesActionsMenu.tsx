@@ -167,11 +167,14 @@ export interface SeriesActionsMenuProps {
     onRequestChapters?: () => void
     /** The series, as the title of the sheet on a phone. */
     title?: string
-    /** Opens the menu right after mount when loaded lazily from the trigger click. */
-    initialOpened?: boolean
 }
 
-export function SeriesActionsMenu({
+export interface SeriesActionsMenuContentProps extends SeriesActionsMenuProps {
+    opened: boolean
+    onClose: () => void
+}
+
+export function SeriesActionsMenuContent({
                                       monitorMode,
                                       incognito,
                                       notificationMode,
@@ -222,18 +225,21 @@ export function SeriesActionsMenu({
                                       onStopReread,
                                       onSearchReleases,
                                       onRequestChapters,
-                                      title,
-                                      initialOpened = false,
-                                  }: SeriesActionsMenuProps) {
-    const [opened, setOpened] = useState(false)
-    useEffect(() => {
-        if (!initialOpened) return
-        const id = window.setTimeout(() => setOpened(true), 0)
-        return () => window.clearTimeout(id)
-    }, [initialOpened])
+                                      opened,
+                                      onClose,
+                                  }: SeriesActionsMenuContentProps) {
     const [page, setPage] = useState<Page>('root')
-    const dropdownRef = useRef<HTMLDivElement>(null)
+    const [wasOpened, setWasOpened] = useState(opened)
+    if (opened !== wasOpened) {
+        setWasOpened(opened)
+        if (opened) setPage('root')
+    }
+    const contentRef = useRef<HTMLDivElement>(null)
+    const dropdownOf = () => contentRef.current?.closest<HTMLElement>('[data-menu-dropdown]') ?? null
     const cameFrom = useRef<Page | null>(null)
+    useEffect(() => {
+        if (!opened) cameFrom.current = null
+    }, [opened])
     const { t } = useLingui()
     const renderLabel = useLabel()
     const incognitoOptions = useIncognitoOptions()
@@ -277,8 +283,30 @@ export function SeriesActionsMenu({
     // The clicked row unmounts with its page; without moving focus the arrow keys stop working. A
     // pointer user gets the dropdown itself, so no focus ring lands on a row they never keyed to.
     const viaKeyboard = useRef(false)
+    const navRef = useRef({ page, go })
+    navRef.current = { page, go }
     useEffect(() => {
-        const root = dropdownRef.current
+        const root = dropdownOf()
+        if (!root) return
+        const onPointerDown = () => {
+            viaKeyboard.current = false
+        }
+        const onKeyDown = (e: globalThis.KeyboardEvent) => {
+            viaKeyboard.current = true
+            if (e.key === 'ArrowLeft' && navRef.current.page !== 'root') {
+                e.preventDefault()
+                navRef.current.go(parentOf(navRef.current.page))
+            }
+        }
+        root.addEventListener('pointerdown', onPointerDown)
+        root.addEventListener('keydown', onKeyDown)
+        return () => {
+            root.removeEventListener('pointerdown', onPointerDown)
+            root.removeEventListener('keydown', onKeyDown)
+        }
+    }, [])
+    useEffect(() => {
+        const root = dropdownOf()
         if (cameFrom.current === null || !root) return
         if (!viaKeyboard.current) return root.focus({ preventScroll: true })
         // The page sliding out is still in the dropdown, so look only in the one arriving.
@@ -427,7 +455,7 @@ export function SeriesActionsMenu({
             return
         }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-        const pane = dropdownRef.current?.querySelector('[data-drill-pane]:not([inert])')
+        const pane = dropdownOf()?.querySelector('[data-drill-pane]:not([inert])')
         if (!pane?.querySelector('.series-actions-field')) return
         const stops = Array.from(
             pane.querySelectorAll<HTMLElement>('[data-menu-item]:not([data-disabled]), .series-actions-field:not([data-disabled])'),
@@ -465,7 +493,7 @@ export function SeriesActionsMenu({
             leftSection={<IconUsers size={16} />}
             closeMenuOnClick={false}
             onClick={() => {
-                setOpened(false)
+                onClose()
                 onScanlationGroups()
             }}
         >
@@ -555,7 +583,7 @@ export function SeriesActionsMenu({
                                 leftSection={archived ? <IconArchiveOff size={16} /> : <IconArchive size={16} />}
                                 closeMenuOnClick={false}
                                 onClick={() => {
-                                    setOpened(false)
+                                    onClose()
                                     if (archived) onRestore()
                                     else onArchive()
                                 }}
@@ -570,7 +598,7 @@ export function SeriesActionsMenu({
                                 leftSection={<IconTrash size={16} />}
                                 closeMenuOnClick={false}
                                 onClick={() => {
-                                    setOpened(false)
+                                    onClose()
                                     onRemove()
                                 }}
                             >
@@ -788,21 +816,26 @@ export function SeriesActionsMenu({
     }
 
     return (
+        <div ref={contentRef} onKeyDownCapture={stepThroughFields}>
+            <DrillPanes page={page} depth={depthOf(page)} bleed={6}>
+                {content()}
+            </DrillPanes>
+        </div>
+    )
+}
+
+export function SeriesActionsMenu(props: SeriesActionsMenuProps) {
+    const [opened, setOpened] = useState(false)
+    return (
         // Capped at the screen edge with an inner scroll, for phones held sideways.
         <Menu
-            sheetTitle={title}
+            sheetTitle={props.title}
             position="bottom-end"
             width={304}
             withinPortal
             shadow="md"
             opened={opened}
-            onChange={(next) => {
-                if (next) {
-                    cameFrom.current = null
-                    setPage('root')
-                }
-                setOpened(next)
-            }}
+            onChange={setOpened}
             middlewares={{ flip: { fallbackStrategy: 'bestFit' }, shift: true, size: { padding: 8 } }}
             classNames={{ dropdown: 'series-actions menu-dropdown-scroll' }}
         >
@@ -817,24 +850,8 @@ export function SeriesActionsMenu({
                 />
             </Menu.Target>
 
-            <Menu.Dropdown
-                ref={dropdownRef}
-                onPointerDown={() => {
-                    viaKeyboard.current = false
-                }}
-                onKeyDown={(e) => {
-                    viaKeyboard.current = true
-                    if (e.key === 'ArrowLeft' && page !== 'root') {
-                        e.preventDefault()
-                        go(parentOf(page))
-                    }
-                }}
-            >
-                <div onKeyDownCapture={stepThroughFields}>
-                    <DrillPanes page={page} depth={depthOf(page)} bleed={6}>
-                        {content()}
-                    </DrillPanes>
-                </div>
+            <Menu.Dropdown>
+                <SeriesActionsMenuContent {...props} opened={opened} onClose={() => setOpened(false)} />
             </Menu.Dropdown>
         </Menu>
     )

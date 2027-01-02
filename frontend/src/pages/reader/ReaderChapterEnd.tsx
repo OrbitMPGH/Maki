@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { t as now } from '@lingui/core/macro'
 import { useDismissRatingCheckpoint, useRatingCheckpoint, useSetProvisionalRating } from '../../api/hooks'
 import { useRatingFormat } from '../../api/ratings'
@@ -16,6 +17,7 @@ export default function ReaderChapterEnd({
   rtl,
   leaving,
   early,
+  onReady,
   onNext,
   onStay,
   onOpenNotes,
@@ -28,10 +30,15 @@ export default function ReaderChapterEnd({
   rtl: boolean
   leaving: boolean
   early: boolean
+  onReady?: () => void
   onNext: (chapterId: number) => void
   onStay: () => void
   onOpenNotes: () => void
 }) {
+  useEffect(() => {
+    if (atEnd) onReady?.()
+  }, [atEnd, onReady])
+
   // Only on the end screen: the server arms a checkpoint from the completing write, so there is
   // nothing to ask while the chapter is still open. Incognito reading writes nothing to arm one.
   const { data: checkpoint } = useRatingCheckpoint(manifest.seriesId, chapterId, atEnd && !incognito)

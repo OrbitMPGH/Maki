@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Trans } from '@lingui/react/macro'
 import type { QueueItemDto } from '../../api/types'
 import { queueCoversText, queueErrorMessage } from '../../api/queue'
+import { ensureCatalogGroup } from '../../i18n'
 import { useLabel } from '../../i18n-context'
 import { IconDownload } from '../../lib/icons'
 import { retryableLazy } from '../../lib/retryableLazy'
@@ -14,7 +15,9 @@ import { isQueueActive, needsImportReview, queueStatusVisual, statusToken } from
 import { ProgressBar } from '../ui/ProgressBar'
 
 const LazyImportReviewModal = retryableLazy(() =>
-  import('../ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
+  Promise.all([import('../ImportReviewModal'), ensureCatalogGroup('activity').catch(() => {})]).then(([m]) => ({
+    default: m.ImportReviewModal,
+  })),
 )
 
 /**

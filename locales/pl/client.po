@@ -1372,7 +1372,7 @@ msgid "{0, plural, one {Removed # chapter} other {Removed # chapters}}"
 msgstr "{0, plural, one {Usunięto # rozdział} few {Usunięto # rozdziały} many {Usunięto # rozdziałów} other {Usunięto # rozdziału}}"
 
 #. placeholder {0}: result.removedChapters
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{0, plural, one {Removed # unsupported chapter} other {Removed # unsupported chapters}}"
 msgstr "{0, plural, one {Usunięto # nieobsługiwany rozdział} few {Usunięto # nieobsługiwane rozdziały} many {Usunięto # nieobsługiwanych rozdziałów} other {Usunięto # nieobsługiwanego rozdziału}}"
@@ -3360,7 +3360,7 @@ msgstr "{failed, plural, one {# nieudane} few {# nieudane} many {# nieudanych} o
 msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
 msgstr "{failed, plural, one {Nie udało się dodać # tytuł do krótkiej listy.} few {Nie udało się dodać # tytuły do krótkiej listy.} many {Nie udało się dodać # tytułów do krótkiej listy.} other {Nie udało się dodać # tytułu do krótkiej listy.}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{failedCount, plural, one {# could not be deleted} other {# could not be deleted}}"
 msgstr "{failedCount, plural, one {# nie udało się usunąć} few {# nie udało się usunąć} many {# nie udało się usunąć} other {# nie udało się usunąć}}"
@@ -3970,7 +3970,7 @@ msgstr "{itemTimeoutMinutes, plural, one {# minuta na każdy} few {# minuty na k
 msgid "{kb} KB"
 msgstr "{kb} KB"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{kept, plural, one {# file left unlinked} other {# files left unlinked}}"
 msgstr "{kept, plural, one {# plik pozostał niepołączony} few {# pliki pozostały niepołączone} many {# plików pozostało niepołączonych} other {# pliku pozostało niepołączonego}}"
@@ -4581,12 +4581,12 @@ msgstr "{missingCount, plural, one {Pobierz # brakujący rozdział w: {name}} fe
 msgid "{missingCount, plural, one {The file listed for this series is missing from disk.} other {All # files listed for this series are missing from disk.}}"
 msgstr "{missingCount, plural, one {Plik wymieniony dla tej serii nie istnieje na dysku.} few {Wszystkie # pliki wymienione dla tej serii nie istnieją na dysku.} many {Wszystkie # plików wymienionych dla tej serii nie istnieje na dysku.} other {Wszystkich # plików wymienionych dla tej serii nie ma na dysku.}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{missingSnapshotNames} must record a chapter snapshot before Maki can safely clean the list. Later source removals use the stored snapshots and make no source requests."
 msgstr "{missingSnapshotNames} musi zapisać migawkę rozdziałów, zanim Maki będzie mogło bezpiecznie wyczyścić listę. Kolejne usunięcia źródeł korzystają z zapisanych migawek i nie wysyłają żadnych zapytań do źródła."
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {# wanted chapter is missing} other {# wanted chapters are missing}}"
 msgstr "{missingWanted, plural, one {Brakuje # chcianego rozdziału} few {Brakuje # chcianych rozdziałów} many {Brakuje # chcianych rozdziałów} other {Brakuje # chcianego rozdziału}}"
@@ -4597,12 +4597,12 @@ msgstr "{missingWanted, plural, one {Brakuje # chcianego rozdziału} few {Brakuj
 msgid "{missingWanted, plural, one {# wanted} other {# wanted}}"
 msgstr "{missingWanted, plural, one {# chciany} few {# chciane} many {# chcianych} other {# chcianego}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {Download # chapter} other {Download # chapters}}"
 msgstr "{missingWanted, plural, one {Pobierz # rozdział} few {Pobierz # rozdziały} many {Pobierz # rozdziałów} other {Pobierz # rozdziału}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
 msgstr "{missingWanted, plural, one {Pobrać # chciany rozdział?} few {Pobrać # chciane rozdziały?} many {Pobrać # chcianych rozdziałów?} other {Pobrać # chcianego rozdziału?}}"
@@ -4748,12 +4748,12 @@ msgstr "{n, plural, one {# rozdział w dniach z {BINGE} albo więcej.} few {# ro
 msgid "{n, plural, one {# chapter on days of fewer than {BINGE}.} other {# chapters on days of fewer than {BINGE}.}}"
 msgstr "{n, plural, one {# rozdział w dniach z mniej niż {BINGE}.} few {# rozdziały w dniach z mniej niż {BINGE}.} many {# rozdziałów w dniach z mniej niż {BINGE}.} other {# rozdziału w dniach z mniej niż {BINGE}.}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# chapter only {removingSourceName} lists} other {# chapters only {removingSourceName} lists}}"
 msgstr "{n, plural, one {# rozdział, który tylko {removingSourceName} wymienia} few {# rozdziały, które tylko {removingSourceName} wymieniają} many {# rozdziałów, które tylko {removingSourceName} wymienia} other {# rozdziału, który tylko {removingSourceName} wymienia}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# chapter stays} other {# chapters stay}}"
 msgstr "{n, plural, one {# rozdział zostaje} few {# rozdziały zostają} many {# rozdziałów zostaje} other {# rozdziału zostaje}}"
@@ -4764,7 +4764,7 @@ msgstr "{n, plural, one {# rozdział zostaje} few {# rozdziały zostają} many {
 msgid "{n, plural, one {# chapter} other {# chapters}}"
 msgstr "{n, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# file becomes unlinked} other {# files become unlinked}}"
 msgstr "{n, plural, one {# plik stanie się niepowiązany} few {# pliki staną się niepowiązane} many {# plików stanie się niepowiązanych} other {# pliku stanie się niepowiązany}}"
@@ -4814,7 +4814,7 @@ msgstr "{n, plural, one {# plik nie ma stron} few {# pliki nie mają stron} many
 msgid "{n, plural, one {# file has page names in no clear order} other {# files have page names in no clear order}}"
 msgstr "{n, plural, one {# plik ma nazwy stron w niejasnej kolejności} few {# pliki mają nazwy stron w niejasnej kolejności} many {# plików ma nazwy stron w niejasnej kolejności} other {# pliku ma nazwy stron w niejasnej kolejności}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{n, plural, one {# file is deleted} other {# files are deleted}}"
 msgstr "{n, plural, one {# plik zostanie usunięty} few {# pliki zostaną usunięte} many {# plików zostanie usuniętych} other {# pliku zostanie usunięty}}"
@@ -5189,7 +5189,7 @@ msgstr "{onDisk} na dysku"
 msgid "{other, plural, one {# completed} other {# completed}}"
 msgstr "{other, plural, one {# ukończone} few {# ukończone} many {# ukończonych} other {# ukończonego}}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "{otherMappings, plural, one {From {seriesTitle}, # other source stays} other {From {seriesTitle}, # other sources stay}}"
 msgstr "{otherMappings, plural, one {Z {seriesTitle} zostaje # inne źródło} few {Z {seriesTitle} zostają # inne źródła} many {Z {seriesTitle} zostaje # innych źródeł} other {Z {seriesTitle} zostaje # innego źródła}}"
@@ -6300,7 +6300,7 @@ msgid "{skipped, plural, one {# skipped} other {# skipped}}"
 msgstr "{skipped, plural, one {# pominięty} few {# pominięte} many {# pominiętych} other {# pominiętego}}"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{skippedHardlinks, plural, one {# hardlinked file skipped} other {# hardlinked files skipped}}"
 msgstr "{skippedHardlinks, plural, one {Pominięto # plik z dowiązaniem twardym} few {Pominięto # pliki z dowiązaniem twardym} many {Pominięto # plików z dowiązaniem twardym} other {Pominięto # pliku z dowiązaniem twardym}}"
@@ -7050,7 +7050,7 @@ msgstr "Nieużywane: {unusedName}."
 msgid "{unwantedCount, plural, one {# hidden} other {# hidden}}"
 msgstr "{unwantedCount, plural, one {# ukryty} few {# ukryte} many {# ukrytych} other {# ukrytych}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
 msgstr "{updated, plural, one {Zaktualizowano # plik} few {Zaktualizowano # pliki} many {Zaktualizowano # plików} other {Zaktualizowano # pliku}}"
@@ -7101,7 +7101,7 @@ msgstr "{updated, plural, one {Zaktualizowano # wpis} few {Zaktualizowano # wpis
 msgid "{updatedFiles, plural, one {# file updated} other {# files updated}}"
 msgstr "{updatedFiles, plural, one {Zaktualizowano # plik} few {Zaktualizowano # pliki} many {Zaktualizowano # plików} other {Zaktualizowano # pliku}}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "{updatedText}, {skippedText}"
 msgstr "{updatedText}, {skippedText}"
@@ -9396,7 +9396,7 @@ msgstr "Gra wideo opowiedziana głównie tekstem i obrazami, często z wyborami.
 msgid "A voice actor for anime, games or drama CDs."
 msgstr "Aktor głosowy w anime, grach lub słuchowiskach."
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "A volume release for this series is waiting for your answer. Grabbing it instead may bring these chapters in one download."
 msgstr "Wydanie tomu dla tej serii czeka na twoją odpowiedź. Pobranie go zamiast tego może sprowadzić te rozdziały jednym pobraniem."
@@ -9712,7 +9712,7 @@ msgstr "Potwierdź"
 msgid "Acknowledged"
 msgstr "Potwierdzone"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Action"
 msgstr "Akcja"
@@ -10176,7 +10176,7 @@ msgstr "Przejdź do następnego rozdziału na końcu"
 msgid "Advanced"
 msgstr "Zaawansowane"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Adventure"
 msgstr "Przygodowe"
@@ -10258,7 +10258,7 @@ msgctxt "log levels"
 msgid "All"
 msgstr "Wszystkie"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgctxt "monitor mode"
 msgid "All"
@@ -10313,7 +10313,7 @@ msgid "all chapters"
 msgstr "wszystkie rozdziały"
 
 #: src/api/requests.ts
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "All chapters"
 msgstr "Wszystkie rozdziały"
@@ -12329,7 +12329,7 @@ msgstr "Zablokowane dla Maki w ustawieniach przeglądarki. Zezwól tam na powiad
 msgid "Blocked groups"
 msgstr "Zablokowane grupy"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Blocked while a download for this series is in flight, unless Maki isn't touching the files itself."
 msgstr "Zablokowane, dopóki trwa pobieranie dla tej serii, chyba że Maki samo nie dotyka plików."
@@ -12449,7 +12449,7 @@ msgstr "Dolne {pct} popularnych serii"
 msgid "Bottom {percent}% of a page"
 msgstr "Dolne {percent}% strony"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Boys Love"
 msgstr "Boys Love"
@@ -12762,7 +12762,7 @@ msgstr "Nie można się zalogować"
 #: src/pages/ImportPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/requests/SayNo.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -12782,7 +12782,7 @@ msgstr "Anuluj operację"
 msgid "Cancel scan"
 msgstr "Anuluj skanowanie"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/ui/status.tsx
 #: src/pages/activity/QueueHistory.tsx
 #: src/pages/health/shared.ts
@@ -13382,7 +13382,7 @@ msgstr "Zakres rozdziałów"
 msgid "Chapter records, Wanted flags and reading history"
 msgstr "Rekordy rozdziałów, oznaczenia Chciane i historia czytania"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Chapter snapshots refreshed"
 msgstr "Odświeżono migawki rozdziałów"
@@ -13497,7 +13497,7 @@ msgstr "Rozdziały już pobierane się kończą. Torrenty już przekazane klient
 msgid "Chapters already listed keep their own setting."
 msgstr "Rozdziały już na liście zachowują swoje ustawienie."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Chapters and files stay as they are."
 msgstr "Rozdziały i pliki zostają bez zmian."
@@ -13577,7 +13577,7 @@ msgstr "Rozdziały: {runTitle}"
 msgid "Chapters of {seriesTitle}"
 msgstr "Rozdziały {seriesTitle}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Chapters only {removingSourceName} lists"
 msgstr "Rozdziały, które wymienia tylko {removingSourceName}"
@@ -13592,17 +13592,17 @@ msgstr "Rozdziały na serię"
 msgid "Chapters read from it: {reads}"
 msgstr "Rozdziały czytane z niego: {reads}"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Chapters released from now on are wanted and queued a batch at a time, ahead of where you're reading."
 msgstr "Rozdziały wydane od teraz są chciane i dodawane do kolejki partiami, z wyprzedzeniem względem miejsca, w którym czytasz."
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Chapters released from now on are wanted, except specials."
 msgstr "Rozdziały wydane od teraz są chciane, z wyjątkiem rozdziałów specjalnych."
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Chapters released from now on aren't wanted."
 msgstr "Rozdziały wydane od teraz nie są chciane."
@@ -14231,11 +14231,11 @@ msgstr "Sekret klienta"
 #: src/components/series/ChapterMap.tsx
 #: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/MetadataHistoryModal.tsx
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/SourceCompareModal.tsx
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/components/ui/DetailPane.tsx
 #: src/lib/toast.tsx
@@ -14419,7 +14419,7 @@ msgstr "Paleta dla daltonistów i przezroczyste powierzchnie"
 msgid "Columns"
 msgstr "Kolumny"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Comedy"
 msgstr "Komedia"
@@ -14585,7 +14585,7 @@ msgstr "Ukończone, ponad 150 rozdziałów"
 msgid "Complete, up to 50 chapters"
 msgstr "Ukończone, do 50 rozdziałów"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/ImportListsSection.tsx
 #: src/components/ui/status.tsx
 #: src/pages/activity/QueueHistory.tsx
@@ -15911,7 +15911,7 @@ msgid "Couldn't search for releases"
 msgstr "Nie udało się wyszukać wydań"
 
 #: src/components/import/ImportMatchFinder.tsx
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Couldn't search for that title"
 msgstr "Nie udało się wyszukać tego tytułu"
@@ -16845,7 +16845,7 @@ msgid "Descending"
 msgstr "Malejąco"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Destination root folder"
 msgstr "Docelowy folder główny"
@@ -17242,7 +17242,7 @@ msgstr "W dół"
 
 #: src/components/palette/askedRows.ts
 #: src/pages/requests/DecidePanel.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/series/useSelectionActions.ts
 #, fuzzy
 msgid "Download"
@@ -17396,7 +17396,7 @@ msgstr "Pobierz JSON"
 msgid "Download next"
 msgstr "Pobierz jako następne"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Download next chapters"
 msgstr "Pobierz następne rozdziały"
@@ -17722,7 +17722,7 @@ msgstr "Przeciągnij sekcję, aby ją przenieść. Wybierz sekcję, aby ją zmie
 msgid "Drag your favourite first and save to set this series' download order."
 msgstr "Przeciągnij ulubione na górę i zapisz, aby ustawić kolejność pobierania tej serii."
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Drama"
 msgstr "Dramat"
@@ -17926,7 +17926,7 @@ msgstr "Zdobywane przez samą bibliotekę, a nie przez czytanie."
 msgid "Earned by the library itself, so everyone on this instance shares them."
 msgstr "Zdobywane przez samą bibliotekę, więc dzielą je wszyscy na tej instancji."
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Ecchi"
 msgstr "Ecchi"
@@ -17948,7 +17948,7 @@ msgstr "Edytuj"
 
 #. placeholder {0}: ownerOfHost.displayName
 #. placeholder {0}: site.hostTaken.displayName
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Edit {0}"
@@ -18260,7 +18260,7 @@ msgid "Enjoyment"
 msgstr "Przyjemność"
 
 #: src/components/MarkChaptersModal.tsx
-#: src/components/series/LastPagesEnlarged.tsx
+#: src/components/series/lastPagesSurface.tsx
 #, fuzzy
 msgid "Enlarge"
 msgstr "Powiększ"
@@ -18270,7 +18270,7 @@ msgstr "Powiększ"
 msgid "Enlarge {name}"
 msgstr "Powiększ {name}"
 
-#: src/components/series/LastPagesEnlarged.tsx
+#: src/components/series/lastPagesSurface.tsx
 #, fuzzy
 msgid "Enlarge last pages"
 msgstr "Powiększ ostatnie strony"
@@ -18413,7 +18413,7 @@ msgstr "Każdy rozdział tutaj ma już grupę."
 msgid "Every chapter is already on the best file available."
 msgstr "Każdy rozdział jest już powiązany z najlepszym dostępnym plikiem."
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Every chapter released from now on is wanted."
 msgstr "Każdy rozdział wydany od teraz jest chciany."
@@ -18647,12 +18647,12 @@ msgstr "Wszyscy, którzy widzą tę serię"
 msgid "Everyone's read history goes too. This can't be undone."
 msgstr "Historia czytania wszystkich też zniknie. Nie można tego cofnąć."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Everyone's reading progress and bookmarks stay."
 msgstr "Postęp czytania i zakładki wszystkich zostają."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Everyone's reading progress, bookmarks and notes go too. This can't be undone."
 msgstr "Postęp czytania, zakładki i notatki wszystkich też znikną. Nie można tego cofnąć."
@@ -19021,7 +19021,7 @@ msgstr "Dla fanów"
 msgid "Fans of {title}"
 msgstr "Fani {title}"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Fantasy"
 msgstr "Fantasy"
@@ -19250,7 +19250,7 @@ msgstr "Rozmiar pliku w MB, poniżej"
 #: src/pages/LibraryPage.tsx
 #: src/pages/series/SeriesDetailPage.tsx
 #: src/pages/series/SeriesHeader.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy
@@ -19278,7 +19278,7 @@ msgstr "Pliki i źródła"
 msgid "Files are damaged"
 msgstr "Pliki są uszkodzone"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Files are deleted"
 msgstr "Pliki zostaną usunięte"
@@ -19288,7 +19288,7 @@ msgstr "Pliki zostaną usunięte"
 msgid "Files are missing"
 msgstr "Brakuje plików"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Files become unlinked"
 msgstr "Pliki staną się niepowiązane"
@@ -20147,7 +20147,7 @@ msgstr "Od {label}"
 msgid "from {previous}"
 msgstr "z {previous}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "From {seriesTitle}, its only source"
 msgstr "Z {seriesTitle}, jego jedyne źródło"
@@ -20437,7 +20437,7 @@ msgstr "Opowieści o gigantycznych robotach, w których roboty to zwykłe maszyn
 msgid "Giant robots, usually piloted from inside."
 msgstr "Gigantyczne roboty, zwykle sterowane z ich wnętrza."
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Girls Love"
 msgstr "Girls Love"
@@ -20975,7 +20975,7 @@ msgstr "Dowiązanie twarde, usuwane po imporcie"
 msgid "Hardlinked, removed after seeding"
 msgstr "Dowiązanie twarde, usuwane po seedowaniu"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Harem"
 msgstr "Harem"
@@ -21110,7 +21110,7 @@ msgstr "Tutaj"
 msgid "Hero"
 msgstr "Wyróżnienie"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/ui/status.tsx
 #: src/pages/stats/labels.ts
 #, fuzzy
@@ -21375,7 +21375,7 @@ msgstr "Im wyższa liczba, tym bardziej natarczywe powiadomienie."
 msgid "Highest share of readers like you"
 msgstr "Największy udział czytelników podobnych do Ciebie"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Historical"
 msgstr "Historyczne"
@@ -21445,7 +21445,7 @@ msgstr "sekcje Startu, sekcje, kontynuuj czytanie, ostatnio dodane, kolejność 
 msgid "Home server"
 msgstr "Serwer domowy"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Horror"
 msgstr "Horror"
@@ -21501,7 +21501,7 @@ msgstr "Jak dodano"
 msgid "How long have you got?"
 msgstr "Ile masz czasu?"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "How many"
 msgstr "Ile"
@@ -22502,7 +22502,7 @@ msgstr "iPhone i iPad dostarczają powiadomienia push tylko aplikacjom dodanym d
 msgid "Is this it?"
 msgstr "To ten?"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Isekai"
 msgstr "Isekai"
@@ -22634,7 +22634,7 @@ msgstr "Włoski"
 msgid "Its chapter numbers don't match this series"
 msgstr "Numery jego rozdziałów nie pasują do tej serii"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Its chapters and files stay as they are, and Maki won't link it again on its own."
 msgstr "Jego rozdziały i pliki zostają bez zmian, a Maki nie połączy go ponownie samodzielnie."
@@ -22736,7 +22736,7 @@ msgstr "Zadanie"
 msgid "Jobs"
 msgstr "Zadania"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Josei"
 msgstr "Josei"
@@ -22793,7 +22793,7 @@ msgid "just now"
 msgstr "przed chwilą"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Just point the series at the new root folder, I already moved the files"
 msgstr "Po prostu wskaż serii nowy folder główny, pliki zostały już przeniesione"
@@ -23004,7 +23004,7 @@ msgstr "Pozostawiono dotychczasowe powiązanie"
 msgid "Kept for later"
 msgstr "Zachowano na później"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Kept out of your trackers, Rewind, stats and reading history."
 msgstr "Wyłączone z trackerów, Rewind, statystyk i historii czytania."
@@ -23856,7 +23856,7 @@ msgstr "Połącz {chapterPhrase} z plikiem"
 msgid "Link {displayName}"
 msgstr "Połącz {displayName}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Link a source"
 msgstr "Połącz źródło"
@@ -23977,7 +23977,7 @@ msgstr "Połączone, ale nic nie włączone"
 msgid "Linking a file to {title} failed"
 msgstr "Powiązanie pliku z {title} się nie powiodło"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Linking and listing chapters…"
 msgstr "Powiązywanie i wyliczanie rozdziałów…"
@@ -23987,7 +23987,7 @@ msgstr "Powiązywanie i wyliczanie rozdziałów…"
 msgid "Linking files"
 msgstr "Łączenie plików"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Linking it by hand undoes that."
 msgstr "Ręczne połączenie to cofa."
@@ -24429,13 +24429,13 @@ msgid "Main group"
 msgstr "Główna grupa"
 
 #. Monitor mode that skips specials
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Main only"
 msgstr "Tylko Main"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Main only, no specials"
 msgstr "Tylko Main, bez specjałów"
@@ -24787,7 +24787,7 @@ msgstr "Maki sam nie znajdzie serii na tej stronie. Każdą serię powiążesz, 
 msgid "Maki won't grab this release on its own. You can still grab it here."
 msgstr "Maki nie pobierze tego wydania samodzielnie. Nadal możesz je pobrać tutaj."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Maki won't link it again on its own"
 msgstr "Maki nie połączy tego ponownie samodzielnie"
@@ -24869,7 +24869,7 @@ msgid "manga"
 msgstr "manga"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -24955,7 +24955,7 @@ msgid "MangaUpdates"
 msgstr "MangaUpdates"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -24963,7 +24963,7 @@ msgid "Manhua"
 msgstr "Manhua"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -25145,7 +25145,7 @@ msgstr "Oznaczenia wysłane do Kavity"
 msgid "Marks taken from Kavita"
 msgstr "Oznaczenia pobrane z Kavity"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Martial Arts"
 msgstr "Sztuki walki"
@@ -25394,7 +25394,7 @@ msgstr "Mierzenie, który silnik jest szybszy na tym serwerze."
 msgid "Measuring…"
 msgstr "Mierzenie…"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Mecha"
 msgstr "Mecha"
@@ -25980,7 +25980,7 @@ msgstr "Ruch jest w sekcji Wygląd"
 
 #: src/components/layout/SectionSettings.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
 msgid "Move"
@@ -26075,7 +26075,7 @@ msgstr "Przenieś regułę {position} niżej"
 msgid "Move rule {position} up"
 msgstr "Przenieś regułę {position} wyżej"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Move series"
 msgstr "Przenieś serię"
@@ -26086,7 +26086,7 @@ msgid "Move the files instead of copying them"
 msgstr "Przenieś pliki zamiast je kopiować"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Move the files on disk to the new root folder"
 msgstr "Przenieś pliki na dysku do nowego folderu głównego"
@@ -26219,7 +26219,7 @@ msgstr "Moja ocena do"
 msgid "MyAnimeList"
 msgstr "MyAnimeList"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Mystery"
 msgstr "Tajemnica"
@@ -26986,7 +26986,7 @@ msgstr "Nie zarejestrowano jeszcze żadnych zmian."
 msgid "No changes yet"
 msgstr "Brak zmian"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No chapter goes"
 msgstr "Żaden rozdział nie zostanie usunięty"
@@ -27026,7 +27026,7 @@ msgstr "Żaden rozdział z niego nie czyta"
 msgid "No chapter reads from this file, so there is nothing to download in its place."
 msgstr "Żaden rozdział nie czyta z tego pliku, więc nie ma czego pobrać w zastępstwie."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No chapter stays"
 msgstr "Żaden rozdział nie zostaje"
@@ -27200,7 +27200,7 @@ msgstr "Nie mniej stron, nieznane pliki zachowane"
 msgid "No fewer pages, unknown files replaced"
 msgstr "Nie mniej stron, nieznane pliki zastąpione"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No file changes"
 msgstr "Żaden plik się nie zmienia"
@@ -27527,7 +27527,7 @@ msgstr "Żaden inny plik nie stoi za {lower}. Nie ma niczego do porównania: imp
 msgid "No other languages"
 msgstr "Brak innych języków"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "No other source lists any of them."
 msgstr "Żadne inne źródło nie wymienia żadnego z nich."
@@ -27624,7 +27624,7 @@ msgstr "Nie zgłoszono napraw ani usunięć"
 msgid "No repositories yet"
 msgstr "Brak repozytoriów"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "No results."
 msgstr "Brak wyników."
@@ -27988,7 +27988,7 @@ msgstr "Nikt nie dostał drugiej. Kliknij jedną, żeby zobaczyć, jak się sko�
 msgid "Nobody got a second one. Tap one to see how it ended."
 msgstr "Nikt nie dostał drugiej. Dotknij jednej, żeby zobaczyć, jak się skończyła."
 
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Nobody has reviewed this yet"
 msgstr "Nikt jeszcze nie napisał recenzji"
@@ -28001,7 +28001,7 @@ msgid "none"
 msgstr "brak"
 
 #: src/components/ChapterMapParts.tsx
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -29372,7 +29372,7 @@ msgstr "Niszowość: ukryte perełki (+{obscurityDisplay})"
 msgid "Obscurity: mainstream ({obscurityDisplay})"
 msgstr "Niszowość: mainstreamowe ({obscurityDisplay})"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "OEL"
 msgstr "OEL"
@@ -29725,7 +29725,7 @@ msgstr "Jeden opuszczony dzień w tygodniu jest wybaczany, a dzisiejszy dzień n
 msgid "One more to get a suggestion"
 msgstr "Jeszcze jedna, aby dostać sugestię"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "One refresh required"
 msgstr "Wymagane jedno odświeżenie"
@@ -29945,12 +29945,12 @@ msgstr "Próbowane jest tylko to źródło. Nic nie przechodzi na inne, więc ż
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "Włącz to dopiero wtedy, gdy Maki działa za TLS."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Only unlink"
 msgstr "Tylko odłącz"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Only unlink {removingSourceName}?"
 msgstr "Tylko odłączyć {removingSourceName}?"
@@ -30261,7 +30261,7 @@ msgstr "Otwórz serię: {0}"
 msgid "Open settings"
 msgstr "Otwórz ustawienia"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Open source page"
 msgstr "Otwórz stronę źródła"
@@ -30307,7 +30307,7 @@ msgstr "Otwórz dziennik"
 msgid "Open the page of the series on {site} and copy its address."
 msgstr "Otwórz stronę serii na {site} i skopiuj jej adres."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Open the page to check it's the right series"
 msgstr "Otwórz stronę, aby sprawdzić, czy to właściwa seria"
@@ -30500,7 +30500,7 @@ msgid "Originality"
 msgstr "Oryginalność"
 
 #: src/api/readingProfiles.ts
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #: src/components/TagBuckets.tsx
 #: src/pages/discover/RecommendedTab.tsx
 #: src/pages/health/FileMap.tsx
@@ -30509,7 +30509,7 @@ msgstr "Oryginalność"
 msgid "Other"
 msgstr "Inne"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Other chapters stay"
 msgstr "Pozostałe rozdziały zostają"
@@ -30596,7 +30596,7 @@ msgid "Overview"
 msgstr "Przegląd"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Overwrites existing embedded titles with the current chapter title format."
 msgstr "Nadpisuje istniejące osadzone tytuły według bieżącego formatu tytułu rozdziału."
@@ -31231,7 +31231,7 @@ msgid "Pick a path and a series"
 msgstr "Wybierz ścieżkę i serię"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Pick a root folder"
 msgstr "Wybierz folder główny"
@@ -31841,7 +31841,7 @@ msgstr "Proxy nie działa"
 msgid "proxy, vpn, blocked, ip, http proxy, access denied"
 msgstr "proxy, vpn, zablokowany, ip, http proxy, odmowa dostępu"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Psychological"
 msgstr "Psychologiczne"
@@ -32252,7 +32252,7 @@ msgstr "Oceniono na {rating}/10"
 
 #: src/components/palette/useDoer.ts
 #: src/pages/LibraryPage.tsx
-#: src/pages/reader/ReaderPage.tsx
+#: src/pages/reader/ReaderChapterEnd.tsx
 #: src/pages/series/SeriesHeader.tsx
 #: src/pages/series/useSeriesRating.ts
 #, fuzzy
@@ -32342,7 +32342,7 @@ msgid "Re-estimate"
 msgstr "Oszacuj ponownie"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Re-triggers a Kavita scan of both locations either way."
 msgstr "Tak czy inaczej ponownie uruchamia skanowanie obu lokalizacji przez Kavitę."
@@ -32578,12 +32578,12 @@ msgstr "Czytane gdzie indziej"
 msgid "Read marks every chapter that has a file. It isn't logged as reading, so Rewind and your reading days stay as they are."
 msgstr "Oznaczenie jako przeczytane zaznacza każdy rozdział, który ma plik. Nie zapisuje się to jako czytanie, więc Rewind i twoje dni czytania zostają bez zmian."
 
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Read more on AniList"
 msgstr "Więcej na AniList"
 
-#: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Read more on MyAnimeList"
 msgstr "Czytaj więcej na MyAnimeList"
@@ -32839,12 +32839,12 @@ msgstr "Aplikacje do czytania"
 msgid "Reading apps (OPDS)"
 msgstr "Aplikacje do czytania (OPDS)"
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Reading counts in your stats and goes to your trackers."
 msgstr "Czytanie liczy się do statystyk i trafia do trackerów."
 
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #, fuzzy
 msgid "Reading counts in your stats but isn't sent to your trackers."
 msgstr "Czytanie liczy się do statystyk, ale nie trafia do trackerów."
@@ -33320,8 +33320,8 @@ msgstr "Odśwież"
 msgid "Refresh all"
 msgstr "Odśwież wszystko"
 
+#: src/components/RemoveSourceDialogs.tsx
 #: src/components/series/SeriesActionsMenu.tsx
-#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Refresh chapters"
 msgstr "Odśwież rozdziały"
@@ -33566,7 +33566,7 @@ msgstr "Wydania z mniejszą liczbą seederów nigdy nie są pobierane ani zatwie
 msgid "Releases you dismiss, and torrents that stall or disappear, are listed here."
 msgstr "Tu są wypisane wydania, które odrzuciłeś, oraz torrenty, które się zatrzymały lub zniknęły."
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Releasing"
 msgstr "Wydawane"
@@ -33672,7 +33672,7 @@ msgstr "Usuń {name} z preferowanych grup"
 msgid "Remove {pickName}"
 msgstr "Usuń {pickName}"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Remove {removingSourceName}?"
 msgstr "Usunąć {removingSourceName}?"
@@ -33717,7 +33717,7 @@ msgstr "Usuń {title} z krótkiej listy"
 msgid "Remove aggregator watermarks"
 msgstr "Usuń znaki wodne agregatorów"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Remove and clean up"
 msgstr "Usuń i wyczyść"
@@ -33882,7 +33882,7 @@ msgstr "Usunąć logowanie jednokrotne dla {editName}?"
 msgid "Remove some saved chapters and try again."
 msgstr "Usuń część zapisanych rozdziałów i spróbuj ponownie."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Remove source only"
 msgstr "Usuń tylko źródło"
@@ -34171,7 +34171,7 @@ msgid "Replace codes"
 msgstr "Zastąp kody"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Replace existing chapter titles"
 msgstr "Zastąp istniejące tytuły rozdziałów"
@@ -34266,7 +34266,7 @@ msgstr "Zamów {title}"
 msgid "Request chapters"
 msgstr "Poproś o rozdziały"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Request chapters of {seriesTitle}"
 msgstr "Poproś o rozdziały {seriesTitle}"
@@ -34340,7 +34340,7 @@ msgstr "Zlecono {requested}. {verifying} tylko zindeksowane są najpierw czytane
 msgid "Requested {title}"
 msgstr "Zgłoszono {title}"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Requested, an admin will see it on the Requests page"
 msgstr "Zgłoszono, administrator zobaczy to na stronie Prośby"
@@ -35013,6 +35013,7 @@ msgstr "Przejrzyj aktualizację"
 
 #: src/components/discover/DiscoverReviews.tsx
 #: src/components/series/SeriesReviews.tsx
+#: src/components/series/SeriesReviewsModal.tsx
 #, fuzzy
 msgid "Reviews"
 msgstr "Recenzje"
@@ -35063,7 +35064,7 @@ msgstr "rewind, miesiąc, miesięczne, podsumowanie roku, podsumowanie, powiadom
 msgid "Rewinds"
 msgstr "Rewindy"
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped."
 msgstr "Przepisuje ComicInfo.xml w każdym CBZ tej serii. Archiwa z dowiązaniem twardym są pomijane."
@@ -35120,7 +35121,7 @@ msgstr "Pierścień"
 msgid "Roll again"
 msgstr "Losuj ponownie"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Romance"
 msgstr "Romans"
@@ -36052,7 +36053,7 @@ msgstr "Zaplanowane zadania działają same. <0>Zobacz je w Kondycji</0>"
 msgid "Scheduled work is paused"
 msgstr "Zaplanowane zadania są wstrzymane"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "School Life"
 msgstr "Życie szkolne"
@@ -36062,7 +36063,7 @@ msgstr "Życie szkolne"
 msgid "School romance, no adult cast"
 msgstr "Romans szkolny, bez dorosłych postaci"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Sci-Fi"
 msgstr "Sci-Fi"
@@ -36341,7 +36342,7 @@ msgstr "Wyszukiwanie nie powiodło się"
 msgid "Search file paths"
 msgstr "Szukaj ścieżek plików"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Search for"
@@ -36401,7 +36402,7 @@ msgstr "Tryb wyszukiwania"
 msgid "Search or jump to…"
 msgstr "Szukaj albo przejdź do…"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Search or paste a series URL"
 msgstr "Szukaj lub wklej URL serii"
@@ -36665,7 +36666,7 @@ msgstr "Obejrzane gdzie indziej"
 msgid "Seen: {media}"
 msgstr "Obejrzane: {media}"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Seinen"
 msgstr "Seinen"
@@ -36809,7 +36810,7 @@ msgstr "Wysyłaj oznaczenia przeczytania do Kavity"
 msgid "Send reading progress to AniList, MyAnimeList, Kitsu, MangaBaka or MangaUpdates."
 msgstr "Wysyłaj postęp czytania do AniList, MyAnimeList, Kitsu, MangaBaka lub MangaUpdates."
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Send request"
 msgstr "Wyślij prośbę"
@@ -37031,7 +37032,7 @@ msgstr "Serie, które już mają ten tag, go zachowują. Nie można tego cofną�
 msgid "Series Maki keeps checking for new chapters."
 msgstr "Serie, które Maki nadal sprawdza pod kątem nowych rozdziałów."
 
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Series moved"
 msgstr "Seria przeniesiona"
@@ -37381,7 +37382,7 @@ msgid "Set up the Kavita connection above to pick libraries."
 msgstr "Skonfiguruj powyższe połączenie z Kavita, aby wybrać biblioteki."
 
 #: src/components/CatalogueLinkAnswer.tsx
-#: src/components/SourceMappingsSection.tsx
+#: src/components/SourceLinkModal.tsx
 #, fuzzy
 msgid "Set up this site as a source"
 msgstr "Dodaj tę stronę jako źródło"
@@ -37766,12 +37767,12 @@ msgstr "Trasa z krótkiej listy ({count})"
 msgid "Shortlisted"
 msgstr "Na krótkiej liście"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Shoujo"
 msgstr "Shoujo"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Shounen"
 msgstr "Shounen"
@@ -38553,7 +38554,7 @@ msgstr "Pomija każdą serię oznaczoną tagiem keep-original."
 msgid "Skips scanlator credit and recruitment pages at the start and end."
 msgstr "Pomija strony z creditami i rekrutacją na początku i na końcu."
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Slice of Life"
 msgstr "Życie codzienne"
@@ -38621,7 +38622,7 @@ msgid "smart"
 msgstr "smart"
 
 #: src/components/CatalogueSearchField.tsx
-#: src/components/series/SeriesActionsMenu.tsx
+#: src/components/series/seriesActionLabels.ts
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Smart"
@@ -38866,6 +38867,7 @@ msgstr "Sortowanie według najbliższych dopasowań"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/CoverPicker.tsx
+#: src/components/SourceLinkModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/activity/HistoryPane.tsx
 #: src/pages/activity/QueueHistory.tsx
@@ -38932,7 +38934,7 @@ msgstr "Zaktualizowano priorytet źródeł"
 msgid "Source proxy"
 msgstr "Proxy źródła"
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "Source removed without cleanup"
 msgstr "Źródło usunięte bez czyszczenia"
@@ -39112,7 +39114,7 @@ msgstr "Spoiler:"
 msgid "Spoiler: {description}"
 msgstr "Spoiler: {description}"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Sports"
 msgstr "Sport"
@@ -39700,7 +39702,7 @@ msgstr "Sugeruje <0>{suggested}</0>"
 msgid "Super"
 msgstr "Super"
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Supernatural"
 msgstr "Nadprzyrodzone"
@@ -41927,7 +41929,7 @@ msgstr "Przepadną na zawsze."
 msgid "They are still on this device. Reload the page, or remove and save them again once you're back online."
 msgstr "Nadal są na tym urządzeniu. Przeładuj stronę albo usuń je i zapisz ponownie, gdy wrócisz online."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "They stay in the Files tab."
 msgstr "Zostają w zakładce Pliki."
@@ -41937,7 +41939,7 @@ msgstr "Zostają w zakładce Pliki."
 msgid "They stay on disk."
 msgstr "Zostają na dysku."
 
-#: src/components/SourceMappingsSection.tsx
+#: src/components/RemoveSourceDialogs.tsx
 #, fuzzy
 msgid "They switch to another source where one lists them."
 msgstr "Przechodzą do innego źródła, jeśli jakieś je wymienia."
@@ -42372,7 +42374,7 @@ msgstr "Wątków na stronę"
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
 msgstr "Wątki, silnik i urządzenie można później zmienić ręcznie w Zaawansowanych."
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Thriller"
 msgstr "Thriller"
@@ -42919,7 +42921,7 @@ msgstr "Tradycyjne japońskie słodycze."
 msgid "Traditional Japanese theatre with stylised acting, bold makeup and lavish costumes."
 msgstr "Tradycyjny japoński teatr ze stylizowaną grą aktorską, wyrazistym makijażem i wystawnymi kostiumami."
 
-#: src/components/CatalogueFilters.tsx
+#: src/components/catalogueLabels.ts
 #, fuzzy
 msgid "Tragedy"
 msgstr "Tragedia"
@@ -43750,7 +43752,7 @@ msgid "Upcoming"
 msgstr "Nadchodzące"
 
 #: src/pages/LibraryPage.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Update"
 msgstr "Zaktualizuj"
@@ -43779,7 +43781,7 @@ msgid "Update available: {latestVersion}"
 msgstr "Dostępna aktualizacja: {latestVersion}"
 
 #: src/components/series/SeriesActionsMenu.tsx
-#: src/pages/series/SeriesWindows.tsx
+#: src/pages/series/SeriesInlineWindows.tsx
 #, fuzzy
 msgid "Update ComicInfo"
 msgstr "Zaktualizuj ComicInfo"

@@ -307,7 +307,7 @@ export default defineConfig(({ mode }) => {
               // together without fragmenting route preloads or riding into the reader chunk.
               {
                 name: 'pages-shared',
-                test: /[\\/]src[\\/](?:components[\\/](?:ui[\\/](?:SelectionBar|Rail|PageBar|TabStage|CoverCard|FigureStrip|ListToolbar|PageHeader|viewPrefs|TagChip|SearchInput|SectionHeader|SkeletonSwap|TableSkeleton|RailSkeleton|ScoreInline|OverflowButton|Panel|PanelTitle|SurfaceFrame|StatusDot|hiddenPicks|seriesNotifications)|ListControls|SectionErrorBoundary|BinNote|PermanentDeleteFallback|PosterSkeletons|SelectCards|MetadataSiteIcon|LuckyButton|catalogueLabels)|lib[\\/](?:selection|rovingFocus|reorder|listFormat|useWindowedRows|lucky|readingMetrics|synopsis|leadTags|fuzzySearch|series)|api[\\/](?:titles|recycleBin|seriesMetadata)|sourceIcons)/,
+                test: /[\\/]src[\\/](?:components[\\/](?:ui[\\/](?:SelectionBar|Rail|PageBar|TabStage|CoverCard|FigureStrip|ListToolbar|PageHeader|viewPrefs|TagChip|SearchInput|SectionHeader|SkeletonSwap|TableSkeleton|RailSkeleton|ScoreInline|OverflowButton|Panel|PanelTitle|SurfaceFrame|StatusDot|hiddenPicks|seriesNotifications)|ListControls|SectionErrorBoundary|BinNote|PermanentDeleteFallback|PosterSkeletons|SelectCards|MetadataSiteIcon|LuckyButton|catalogueLabels)|lib[\\/](?:selection|rovingFocus|reorder|listFormat|useWindowedRows|lucky|readingMetrics|synopsis|leadTags|fuzzySearch|series)|api[\\/](?:titles|recycleBin|seriesMetadata)|sourceIcons)\.tsx?$/,
                 minShareCount: 3,
                 minSize: 10_000,
                 priority: 8,

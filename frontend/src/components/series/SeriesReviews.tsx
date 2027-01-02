@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Button } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
 import { IconMessage2 } from '../../lib/icons'
 import { Trans } from '@lingui/react/macro'
-import type { ReviewIds } from '../../api/hooks'
+import { prefetchSeriesReviews, type ReviewIds } from '../../api/hooks'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyWindow } from '../LazyOverlay'
 
@@ -16,6 +17,7 @@ const LazySeriesReviewsModal = retryableLazy(() =>
  * every load is three outside requests, and a series already in the library rarely needs them.
  */
 export function SeriesReviews({ ids }: { ids: ReviewIds }) {
+  const queryClient = useQueryClient()
   const [opened, setOpened] = useState(false)
 
   return (
@@ -27,7 +29,10 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
         leftSection={<IconMessage2 size={16} />}
         onPointerEnter={LazySeriesReviewsModal.preload}
         onFocus={LazySeriesReviewsModal.preload}
-        onClick={() => setOpened(true)}
+        onClick={() => {
+          prefetchSeriesReviews(queryClient, ids)
+          setOpened(true)
+        }}
       >
         <Trans>Reviews</Trans>
       </Button>

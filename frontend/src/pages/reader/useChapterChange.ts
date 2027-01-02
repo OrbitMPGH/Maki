@@ -60,6 +60,7 @@ export function useChapterChange({
   stop,
   autoAdvance,
   hideCredits,
+  endReady = true,
   holdPlace,
   hideBars,
 }: {
@@ -83,6 +84,7 @@ export function useChapterChange({
   stop: NextStop | null
   autoAdvance: boolean
   hideCredits: boolean
+  endReady?: boolean
   holdPlace: () => void
   hideBars: () => void
 }) {
@@ -281,7 +283,7 @@ export function useChapterChange({
   /** The toolbar's next chapter button: the end screen first when it would skip chapters, from any page. */
   const toolbarNextChapter = () => {
     if (atEnd) {
-      if (!settling()) openFromEnd(stop?.chapterId ?? null)
+      if (endReady && !settling()) openFromEnd(stop?.chapterId ?? null)
       return
     }
     if (!skipsAhead) {

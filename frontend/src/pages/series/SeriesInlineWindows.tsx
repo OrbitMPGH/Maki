@@ -6,7 +6,7 @@ import { errorText } from '../../api/errorText'
 import { useMoveSeries, useUpdateComicInfo } from '../../api/hooks'
 import { useCreateSeriesRequest } from '../../api/requests'
 import type { SeriesDto } from '../../api/types'
-import { LazyOverlay } from '../../components/LazyOverlay'
+import { LazyOverlay, LazyWindow } from '../../components/LazyOverlay'
 import { RemoveOfflineSeriesDialog } from '../../components/OfflineRemoval'
 import { RequestForm } from '../../components/RequestForm'
 import { Modal } from '../../components/ui/Modal'
@@ -288,17 +288,21 @@ export function SeriesInlineWindows({
         )}
       </LazyOverlay>
 
-      <RemoveOfflineSeriesDialog
-        opened={windows.isOpen('removeOffline')}
-        onClose={() => windows.close('removeOffline')}
-        seriesTitle={series.displayTitle}
-        chapterCount={offlineSaved}
-        bytes={offlineBytes}
-        onConfirm={() => {
-          windows.close('removeOffline')
-          void removeSeriesOffline(seriesId).catch(() => {})
-        }}
-      />
+      <LazyWindow>
+        {windows.isOpen('removeOffline') && (
+          <RemoveOfflineSeriesDialog
+            opened
+            onClose={() => windows.close('removeOffline')}
+            seriesTitle={series.displayTitle}
+            chapterCount={offlineSaved}
+            bytes={offlineBytes}
+            onConfirm={() => {
+              windows.close('removeOffline')
+              void removeSeriesOffline(seriesId).catch(() => {})
+            }}
+          />
+        )}
+      </LazyWindow>
 
       <LazyOverlay open={windows.isOpen('request')}>
         {(committed, onExited) => (

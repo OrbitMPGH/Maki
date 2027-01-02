@@ -4,6 +4,14 @@ import { forgetFailedLoads } from '../lib/retryableLazy'
 import { notifications } from '../lib/toast'
 import { openWindows, WindowGate } from './ui/windowGate'
 
+/** Shows the standard load-failure toast when an on-demand chunk fails to import. */
+export function notifyLazyLoadFailed() {
+  notifications.show({
+    color: 'var(--danger)',
+    message: now`This part of Maki didn't load. Check the connection and open it again.`,
+  })
+}
+
 /** Renders nothing once a child throws (a chunk that failed to load), instead of unmounting the app. */
 export class LazyBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
   state = { failed: false }
@@ -71,10 +79,7 @@ export function LazyOverlay({
         setFailed(true)
         setWanted(false)
         setCommitted(false)
-        notifications.show({
-          color: 'var(--danger)',
-          message: now`This part of Maki didn't load. Check the connection and open it again.`,
-        })
+        notifyLazyLoadFailed()
         onFailed?.()
       }}
     >

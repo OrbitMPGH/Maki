@@ -25,7 +25,7 @@ import {
 import { noteCountsKey } from '../../api/notes'
 import type { ChapterDto, SeriesDto } from '../../api/types'
 import { isVolumeSearchStarted, useRunUpgradeScan, useVolumeSearch, volumeSearchResultText } from '../../api/upgrades'
-import { LazyBoundary } from '../../components/LazyOverlay'
+import { LazyBoundary, notifyLazyLoadFailed } from '../../components/LazyOverlay'
 import { AfterThisPanel } from '../../components/series/AfterThisPanel'
 import { ArchivedBanner } from '../../components/series/ArchivedBanner'
 import { ArchiveHint } from '../../components/series/ArchiveHint'
@@ -58,39 +58,70 @@ import type { SeriesPage } from './useSeriesPage'
 import type { SeriesRating } from './useSeriesRating'
 import type { SeriesWindowsState } from './useSeriesWindows'
 
-const LazySeriesActionsMenu = retryableLazy(() =>
-  import('../../components/series/SeriesActionsMenu').then((m) => ({ default: m.SeriesActionsMenu })),
+const LazySeriesActionsMenuContent = retryableLazy(() =>
+  import('../../components/series/SeriesActionsMenu').then((m) => ({ default: m.SeriesActionsMenuContent })),
 )
 
-/** Renders the overflow trigger immediately and loads the drill-down menu on first press. */
-function SeriesActionsMenuButton(props: SeriesActionsMenuProps) {
+/** Keeps the menu target and dropdown mounted for ARIA and focus return, loading the items on first open. */
+export function SeriesActionsMenuButton(props: SeriesActionsMenuProps) {
   const [wanted, setWanted] = useState(false)
-  const [loaded, failed] = useLoaded(LazySeriesActionsMenu, wanted)
-  const trigger = (
-    <OverflowButton
-      size={42}
-      radius="md"
-      style={{
-        background: 'color-mix(in srgb, var(--app-bg) 45%, transparent)',
-        border: '1px solid var(--border-strong)',
-      }}
-      onPointerEnter={LazySeriesActionsMenu.preload}
-      onFocus={LazySeriesActionsMenu.preload}
-      onClick={() => setWanted(true)}
-    />
-  )
-  if (!loaded) return trigger
+  const [loaded, failed] = useLoaded(LazySeriesActionsMenuContent, wanted)
+  const [attempt, setAttempt] = useState(0)
+  const opened = wanted && loaded
+
   return (
-    <LazyBoundary
-      onError={() => {
-        failed()
-        setWanted(false)
+    <Menu
+      sheetTitle={props.title}
+      position="bottom-end"
+      width={304}
+      withinPortal
+      shadow="md"
+      opened={opened}
+      onChange={(next) => {
+        if (next) LazySeriesActionsMenuContent.preload()
+        setWanted(next)
       }}
+      middlewares={{ flip: { fallbackStrategy: 'bestFit' }, shift: true, size: { padding: 8 } }}
+      classNames={{ dropdown: 'series-actions menu-dropdown-scroll' }}
     >
-      <Suspense fallback={trigger}>
-        <LazySeriesActionsMenu {...props} initialOpened />
-      </Suspense>
-    </LazyBoundary>
+      <Menu.Target>
+        <OverflowButton
+          size={42}
+          radius="md"
+          style={{
+            background: 'color-mix(in srgb, var(--app-bg) 45%, transparent)',
+            border: '1px solid var(--border-strong)',
+          }}
+          onPointerEnter={LazySeriesActionsMenuContent.preload}
+          onFocus={LazySeriesActionsMenuContent.preload}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && wanted && !loaded) {
+              event.preventDefault()
+              event.stopPropagation()
+              setWanted(false)
+            }
+          }}
+        />
+      </Menu.Target>
+
+      <Menu.Dropdown>
+        {loaded && (
+          <LazyBoundary
+            key={attempt}
+            onError={() => {
+              failed()
+              setWanted(false)
+              setAttempt((n) => n + 1)
+              notifyLazyLoadFailed()
+            }}
+          >
+            <Suspense fallback={null}>
+              <LazySeriesActionsMenuContent {...props} opened={opened} onClose={() => setWanted(false)} />
+            </Suspense>
+          </LazyBoundary>
+        )}
+      </Menu.Dropdown>
+    </Menu>
   )
 }
 

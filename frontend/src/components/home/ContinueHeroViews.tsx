@@ -8,7 +8,7 @@ import { type LastPagesDto, useLastPages, useReadingMap } from '../../api/reader
 import type { HomeReadingItem } from '../../api/hooks'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { retryableLazy } from '../../lib/retryableLazy'
-import { LazyBoundary } from '../LazyOverlay'
+import { LazyBoundary, notifyLazyLoadFailed } from '../LazyOverlay'
 import { ListError, listState } from '../ui/ListState'
 import { serverChapterLabel } from '../../format'
 import {
@@ -151,6 +151,7 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
   const { item, panel, closing } = views
   const rating = views.mature ? (item.contentRating ?? null) : null
   const surface = useLastPagesSurface(item.seriesId, rating)
+  const [enlargedAttempt, setEnlargedAttempt] = useState(0)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
@@ -210,8 +211,11 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
             )}
             {surface.enlarged && !closing && (
               <LazyBoundary
+                key={enlargedAttempt}
                 onError={() => {
                   LazyLastPagesEnlarged.reset()
+                  notifyLazyLoadFailed()
+                  setEnlargedAttempt((n) => n + 1)
                   surface.closeEnlarged()
                 }}
               >

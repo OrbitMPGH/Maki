@@ -5,7 +5,7 @@ import { IconChevronUp, IconPhotoScan } from '../../lib/icons'
 import { useLastPages } from '../../api/reader'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { scrollBehavior } from '../../lib/scrollBehavior'
-import { LazyBoundary } from '../LazyOverlay'
+import { LazyBoundary, notifyLazyLoadFailed } from '../LazyOverlay'
 import { isMatureRating, lastPagesHintDue, useLastPagesOpen } from './heroViews'
 import { EnlargeLastPagesChip, useLastPagesSurface } from './lastPagesSurface'
 import { LastPageTiles, LastPagesWhere } from './LastPagesStrip'
@@ -110,6 +110,7 @@ export function LastPagesPanel({
 }) {
   const { t } = useLingui()
   const surface = useLastPagesSurface(seriesId, state.rating)
+  const [enlargedAttempt, setEnlargedAttempt] = useState(0)
   if (!state.data) return null
   return (
     <div className="dstrip">
@@ -159,8 +160,11 @@ export function LastPagesPanel({
       )}
       {surface.enlarged && state.open && (
         <LazyBoundary
+          key={enlargedAttempt}
           onError={() => {
             LazyLastPagesEnlarged.reset()
+            notifyLazyLoadFailed()
+            setEnlargedAttempt((n) => n + 1)
             surface.closeEnlarged()
           }}
         >

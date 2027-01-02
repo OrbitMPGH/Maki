@@ -15,7 +15,7 @@ import { breakdownScore, parseRating, roundRating, RATING_STEP } from '../../lib
 import { RATING_WORDS, ratingWordFor } from '../../lib/ratingWords'
 import { IconCheck, IconChevronDown, IconListDetails, IconMinus, IconPencil, IconPlus, IconX } from '../../lib/icons'
 import { retryableLazy } from '../../lib/retryableLazy'
-import { LazyBoundary } from '../LazyOverlay'
+import { LazyBoundary, notifyLazyLoadFailed } from '../LazyOverlay'
 import { DrillBack, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { DrillPanes } from '../ui/DrillPanes'
 import { RatingWordGrid } from './RatingWordGrid'
@@ -208,6 +208,7 @@ export function RatingPanel({
   const { draft, change, commit, forget } = useRatingDraft(value, onChange, immediate, typed)
   const [cleared, setCleared] = useState(false)
   const [typing, setTyping] = useState<string | null>(null)
+  const [categoriesAttempt, setCategoriesAttempt] = useState(0)
   const typeButton = useRef<HTMLButtonElement>(null)
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const decimal = precision === 'decimal'
@@ -470,7 +471,15 @@ export function RatingPanel({
   const categoriesPage = (
     <>
       <DrillBack ref={pages.backRef} title={<Trans>Edit categories</Trans>} onBack={pages.back} />
-      <LazyBoundary onError={() => { LazyRatingCategoriesEditor.reset(); pages.back() }}>
+      <LazyBoundary
+        key={categoriesAttempt}
+        onError={() => {
+          LazyRatingCategoriesEditor.reset()
+          notifyLazyLoadFailed()
+          setCategoriesAttempt((n) => n + 1)
+          pages.back()
+        }}
+      >
         <Suspense fallback={null}>
           <LazyRatingCategoriesEditor />
         </Suspense>

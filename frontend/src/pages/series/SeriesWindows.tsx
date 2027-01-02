@@ -13,7 +13,7 @@ import { offersPermanentDelete } from '../../api/recycleBin'
 import { useLinkSeriesMetadata } from '../../api/seriesMetadata'
 import { otherTitles, readableTitles } from '../../api/titles'
 import type { SeriesDto } from '../../api/types'
-import { LazyBoundary, LazyWindow } from '../../components/LazyOverlay'
+import { LazyBoundary, LazyWindow, notifyLazyLoadFailed } from '../../components/LazyOverlay'
 import { chapterLabel } from '../../components/series/chapterTable'
 import { archivedFilesLeft, filesLeftBehind, filesNotRemoved } from '../../lib/filesLeftBehind'
 import { ratesProvisionally } from '../../lib/rating'
@@ -23,6 +23,8 @@ import { notify } from './shared'
 import type { SeriesActions } from './useSeriesActions'
 import type { SeriesPage } from './useSeriesPage'
 import { type SeriesWindowsState, useOpened } from './useSeriesWindows'
+
+const INLINE_WINDOWS = ['downloadAll', 'nextCount', 'comicInfo', 'move', 'removeOffline', 'request'] as const
 
 const LazySeriesInlineWindows = retryableLazy(() =>
   import('./SeriesInlineWindows').then((m) => ({ default: m.SeriesInlineWindows })),
@@ -111,14 +113,9 @@ export function SeriesWindows({
     if (offersPermanentDelete(error)) setBinRefused(dialog)
   }
 
-  const inlineOpen =
-    windows.isOpen('downloadAll') ||
-    windows.isOpen('nextCount') ||
-    windows.isOpen('comicInfo') ||
-    windows.isOpen('move') ||
-    windows.isOpen('removeOffline') ||
-    windows.isOpen('request')
+  const inlineOpen = INLINE_WINDOWS.some((name) => windows.isOpen(name))
   const [inlineLoaded, setInlineLoaded] = useState(false)
+  const [inlineAttempt, setInlineAttempt] = useState(0)
   if (inlineOpen && !inlineLoaded) setInlineLoaded(true)
 
   const altTitles = readableTitles(series.altTitles ?? [], i18n.locale)
@@ -198,9 +195,13 @@ export function SeriesWindows({
     <>
       {inlineLoaded && (
         <LazyBoundary
+          key={inlineAttempt}
           onError={() => {
             LazySeriesInlineWindows.reset()
+            for (const name of INLINE_WINDOWS) windows.close(name)
+            notifyLazyLoadFailed()
             setInlineLoaded(false)
+            setInlineAttempt((n) => n + 1)
           }}
         >
           <Suspense fallback={null}>

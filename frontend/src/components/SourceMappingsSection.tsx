@@ -65,7 +65,7 @@ import {
   type SourceQualityDto,
 } from '../api/upgrades'
 import { useAuth } from '../auth/AuthProvider'
-import { LazyBoundary, LazyWindow } from './LazyOverlay'
+import { LazyBoundary, LazyWindow, notifyLazyLoadFailed } from './LazyOverlay'
 import { usePhoneWidth } from '../lib/phoneWidth'
 import { formatDateTime, formatDecimal, formatRecentDate } from '../format'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -145,8 +145,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   /** Pairs from `Series.numberingClash`, so each row involved can say which side of a clash it is on. */
   numberingClashes?: NumberingClashPair[]
 }) {
-  // list-state-file: mappings are hydrated by the series bundle, which handles load failures on the page.
-  const { data: mappings, isFetching: mappingsFetching } = useSourceMappings(seriesId)
+  const { data: mappings, isFetching: mappingsFetching, isError: mappingsError } = useSourceMappings(seriesId)
   const { data: sourceOrder } = useSourceOrder(seriesId)
   const setOrderMode = useSetSourceOrderMode(seriesId)
   const measureSources = useMeasureSources(seriesId)
@@ -211,6 +210,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
   const phone = usePhoneWidth()
   const [removing, setRemoving] = useState<SourceMappingDto | null>(null)
   const [removeLoaded, setRemoveLoaded] = useState(false)
+  const [removeAttempt, setRemoveAttempt] = useState(0)
   if (removing !== null && !removeLoaded) setRemoveLoaded(true)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
 
@@ -670,7 +670,7 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
       )}
 
       {(mappings?.length ?? 0) === 0 && pendingRows.length === 0 ? (
-        !matching && !mappingsFetching && (
+        !matching && !mappingsFetching && !mappingsError && mappings !== undefined && (
           <EmptyState compact mood="asleep" title={t`No sources linked. Chapters cannot be synced or downloaded.`} />
         )
       ) : (
@@ -1127,10 +1127,13 @@ export const SourceMappingsSection = memo(function SourceMappingsSection({
 
       {removeLoaded && (
         <LazyBoundary
+          key={removeAttempt}
           onError={() => {
             LazyRemoveSourceDialogs.reset()
+            notifyLazyLoadFailed()
             setRemoveLoaded(false)
             setRemoving(null)
+            setRemoveAttempt((n) => n + 1)
           }}
         >
           <Suspense fallback={null}>
