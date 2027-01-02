@@ -8,7 +8,7 @@ import { StoryProviders } from '../../../.storybook/StoryProviders'
 import type { ReaderManifest } from '../../api/reader'
 import { getSitting, reconcileSitting, resetSitting } from '../../lib/sitting'
 
-const seen = vi.hoisted(() => ({ bank: 0, broken: new Set<string>(), short: new Set<string>() }))
+const seen = vi.hoisted(() => ({ bank: 0, broken: new Set<string>(), short: new Set<string>(), probe: null as Promise<boolean> | null }))
 vi.mock('./useReadingClock', async (original) => {
   const clock = {
     take: () => {
@@ -19,6 +19,11 @@ vi.mock('./useReadingClock', async (original) => {
     pending: () => seen.bank,
   }
   return { ...(await original<typeof import('./useReadingClock')>()), useReadingClock: () => clock }
+})
+
+vi.mock('./pageShape', async (original) => {
+  const real = await original<typeof import('./pageShape')>()
+  return { ...real, probeWebtoon: (...args: Parameters<typeof real.probeWebtoon>) => seen.probe ?? real.probeWebtoon(...args) }
 })
 
 // Pages that load, each under its own address.
@@ -91,6 +96,7 @@ beforeEach(() => {
   seen.bank = 0
   seen.broken.clear()
   seen.short.clear()
+  seen.probe = null
   manifests = { 5: chapter(5, { resumePage: 2 }), 6: chapter(6), 7: chapter(7) }
   setProgressDebounceForTest(20, 20)
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -233,6 +239,29 @@ describe('a chapter whose end never showed', () => {
     await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
     await rest(100)
     expect(completing(5, 1)).toEqual([])
+  })
+
+  it('is not finished by leaving while its layout is still being found out', async () => {
+    let know!: (webtoon: boolean) => void
+    seen.probe = new Promise((resolve) => (know = resolve))
+    manifests[5] = chapter(5, { pageCount: 1, pageSizes: undefined, resumePage: 0 }, { autoNextChapter: false, mode: 'paged', autoWebtoon: true })
+    await act(async () =>
+      root.render(
+        <StoryProviders router={{ path: '/read/:chapterId', initialEntries: ['/read/5'] }}>
+          <ReaderPage />
+        </StoryProviders>,
+      ),
+    )
+    await rest(600)
+    expect(badge()).toBeUndefined()
+    seen.bank = 9
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    await rest(100)
+    expect(writes).toEqual([])
+    await act(async () => know(false))
+    await until(() => expect(badge()).toBe('Page 1 of 1'))
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    await until(() => expect(completing(5, 1)).not.toEqual([]))
   })
 
   it('is not finished while its last page is still loading', async () => {
@@ -384,10 +413,12 @@ describe('the joined strip', () => {
     expect(completing(5)).not.toEqual([])
   })
 
-  it('stays in a lost short chapter at the end while the one above fills the middle', async () => {
+  it.each([false, true])('stays in a lost short chapter at the end while the one above fills the middle, another below it: %s', async (more) => {
     seen.short.add('6-0')
     seen.broken.add('6-0')
-    manifests[6] = chapter(6, { pageCount: 1, pageSizes: [[80, 20]], nextChapterId: null, nextChapterLabel: null, nextChapterNumber: null })
+    manifests[6] = chapter(6, {
+      pageCount: 1, pageSizes: [[80, 20]], ...(more ? {} : { nextChapterId: null, nextChapterLabel: null, nextChapterNumber: null }),
+    })
     await toEndOf5()
     await until(() => expect(image(6, 0).dataset.failed).toBe('true'))
     const went: string[] = []

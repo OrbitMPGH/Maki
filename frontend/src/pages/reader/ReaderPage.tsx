@@ -656,7 +656,8 @@ export default function ReaderPage() {
 
   // The position writer stays off until the chapter has resumed. `page` is 0 until then, and
   // writing that would overwrite the saved position with page 1, the very thing being resumed to.
-  const tracking = resumedFor === manifest?.chapterId && !incognito
+  // Nor while the layout is still being found out, when nothing but a loading screen has been seen.
+  const tracking = opened && !incognito
   const finished = finishedFor != null && finishedFor === manifest?.chapterId
   // Held back until this chapter's own resume has landed, so the warm-up never competes with the
   // pages being opened. A preload of 0 switches off warming the next chapter too.

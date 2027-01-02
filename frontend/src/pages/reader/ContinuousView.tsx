@@ -886,6 +886,8 @@ export default memo(function ContinuousView({
   )
   /** Tells the reader which page is current. With `endOnly`, only once a chapter's end is on the screen. */
   const inBand = useRef(new Set<Element>())
+  /** The chapter entered at the strip's bottom, and how far down that was. */
+  const enteredAtEnd = useRef<{ chapterId: number; top: number } | null>(null)
   const report = useCallback((endOnly = false) => {
     const scroller = container.current?.parentElement
     const strip = flatRef.current
@@ -919,6 +921,11 @@ export default memo(function ContinuousView({
         if (lost === null || index < lost) lost = index
       }
     }
+    // Entered at the bottom, a chapter stays the present one while the one above it still fills the middle, also
+    // once the strip has grown below it. Scrolling up is how to get back.
+    const stay = enteredAtEnd.current
+    if (stay && scroller.scrollTop < stay.top - BOTTOM_EPSILON) enteredAtEnd.current = null
+    else if (stay?.chapterId === chapterRef.current && (top ?? lost ?? own.start) < own.start) return
     const atBottom =
       strip.parts.length > 1 &&
       scroller.scrollTop > 0 &&
@@ -926,11 +933,9 @@ export default memo(function ContinuousView({
     // Another chapter is entered by a page that could not be loaded too, at its start: with none that can, the
     // reader would stand in a chapter that is not the present one, and no way on would work. One too short for
     // the middle of the screen is entered at the strip's bottom.
-    // It stays the present one there, though the chapter above it still fills the middle.
     const lowest = strip.parts.length - 1
-    const atLostEnd = atBottom && settling.current.size === 0 && endSeen(lowest, 'lost')
-    const stranded = atLostEnd && strip.parts[lowest].chapterId !== chapterRef.current
-    if (atLostEnd && !stranded && (top === null || top < strip.parts[lowest].start)) return
+    const stranded =
+      atBottom && settling.current.size === 0 && strip.parts[lowest].chapterId !== chapterRef.current && endSeen(lowest, 'lost')
     if (stranded) lost = strip.parts[lowest].start
     const blind = lost !== null && (stranded || top === null)
     if (blind) top = strip.parts.find((part) => part.chapterId === strip.owners[lost!].chapterId)!.start
@@ -946,6 +951,7 @@ export default memo(function ContinuousView({
     const element = pages.current[now.index]
     const box = element?.getBoundingClientRect()
     const line = element ? Math.max(view.top, shownBox(element).top) : 0
+    enteredAtEnd.current = atBottom ? { chapterId: owner.chapterId, top: scroller.scrollTop } : null
     onEnterRef.current?.(
       owner.chapterId,
       owner.page,
