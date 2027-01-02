@@ -21,6 +21,8 @@ export interface ChapterMarksDto {
   pages: string[] | null
   from: 'none' | 'pageNames' | 'marked'
   chapters: MarkedChapterDto[]
+  /** Goes back with a save, which is refused when somebody saved other marks since. */
+  marks: string
 }
 
 export interface ChapterStartDto {
@@ -55,7 +57,7 @@ export function useSuggestChapterStarts() {
 /** No starts leaves the file to its page names again. Moves every reader's progress, bookmarks and notes along. */
 export function useSaveChapterMarks() {
   return useApiMutation(
-    ({ fileId, ...body }: { fileId: number; pageCount: number; starts: ChapterStartDto[] }) => apiPut<void>(base(fileId), body),
+    ({ fileId, ...body }: { fileId: number; pageCount: number; starts: ChapterStartDto[]; marks: string }) => apiPut<void>(base(fileId), body),
     {
       invalidates: [
         'series-files',

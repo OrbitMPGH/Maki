@@ -2,6 +2,7 @@ using Maki.Api.Auth;
 using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Core.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,15 +20,17 @@ public class ChapterMarksController(ChapterMarksService marks, ILocalizer locali
 
     /// <param name="Pages">The page number printed on each page as its name gives it, or null when the names do not count.</param>
     /// <param name="From">none, pageNames or marked.</param>
+    /// <param name="Marks">Changes with every save, and goes back with the next one.</param>
     public sealed record MarksDto(
-        string FileName, int PageCount, string Version, IReadOnlyList<string>? Pages, string From, IReadOnlyList<ChapterDto> Chapters);
+        string FileName, int PageCount, string Version, IReadOnlyList<string>? Pages, string From, IReadOnlyList<ChapterDto> Chapters,
+        string Marks);
 
     public sealed record StartDto(decimal Chapter, int Page, bool Confirmed = true);
 
     /// <param name="From">none, folders or contentsPage.</param>
     public sealed record SuggestionDto(string From, int? ContentsPage, IReadOnlyList<StartDto> Starts);
 
-    public sealed record SaveMarksRequest(int PageCount, IReadOnlyList<StartDto>? Starts);
+    public sealed record SaveMarksRequest(int PageCount, IReadOnlyList<StartDto>? Starts, string? Marks = null);
 
     [HttpGet]
     public async Task<IActionResult> Get(int id, CancellationToken ct)
@@ -41,15 +44,17 @@ public class ChapterMarksController(ChapterMarksService marks, ILocalizer locali
             .Select(p => p.First == p.Last ? $"{p.First}" : $"{p.First}-{p.Last}").ToList();
         return Ok(new MarksDto(
             Path.GetFileName(file.Path), file.Pages.Count, ReaderService.ArchiveVersionOf(file.Size, file.Stamp), printed,
-            Camel(file.From), [.. file.Chapters.Select(c => new ChapterDto(c.Id, c.Number, c.Volume, c.Title, c.Page))]));
+            Camel(file.From), [.. file.Chapters.Select(c => new ChapterDto(c.Id, c.Number, c.Volume, c.Title, c.Page))],
+            ChapterMarks.TagOf(file.File.ChapterMarks)));
     }
 
     [HttpPut]
     public async Task<IActionResult> Save(int id, [FromBody] SaveMarksRequest request, CancellationToken ct) =>
-        await marks.SaveAsync(id, request.PageCount, [.. (request.Starts ?? []).Select(s => (s.Chapter, s.Page))], ct) switch
+        await marks.SaveAsync(id, request.PageCount, [.. (request.Starts ?? []).Select(s => (s.Chapter, s.Page))], request.Marks, ct) switch
         {
             ChapterMarksService.SaveResult.Saved => NoContent(),
             ChapterMarksService.SaveResult.FileChanged => this.Conflict(localizer, "error.chapterMarks.fileChanged"),
+            ChapterMarksService.SaveResult.MarksChanged => this.Conflict(localizer, "error.chapterMarks.marksChanged"),
             ChapterMarksService.SaveResult.Invalid => this.Fail(localizer, "error.chapterMarks.invalid"),
             _ => this.Fail(localizer, "error.chapterMarks.unreadable")
         };

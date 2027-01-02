@@ -105,7 +105,7 @@ public sealed class ChapterMarksServiceTests : IDisposable
     private async Task<ChapterMarksService.SaveResult> Save(params (decimal, int)[] starts)
     {
         await using var db = _db.NewContext(_alice);
-        return await Service(db).SaveAsync(_fileId, Pages, starts, CancellationToken.None);
+        return await Service(db).SaveAsync(_fileId, Pages, starts, null, CancellationToken.None);
     }
 
     private async Task<ReaderService.ChapterSlice> Slice(decimal chapter)
@@ -188,11 +188,36 @@ public sealed class ChapterMarksServiceTests : IDisposable
         Assert.Equal(ChapterMarksService.SaveResult.Invalid, await Save((11, 6), (99, 12)));
         await using var db = _db.NewContext(_alice);
         Assert.Equal(ChapterMarksService.SaveResult.FileChanged,
-            await Service(db).SaveAsync(_fileId, Pages - 1, [(11, 6)], CancellationToken.None));
+            await Service(db).SaveAsync(_fileId, Pages - 1, [(11, 6)], null, CancellationToken.None));
         Assert.Equal(ChapterMarksService.SaveResult.NotFound,
-            await Service(db).SaveAsync(_fileId + 1000, Pages, [(11, 6)], CancellationToken.None));
+            await Service(db).SaveAsync(_fileId + 1000, Pages, [(11, 6)], null, CancellationToken.None));
 
         Assert.Null(db.ChapterFiles.Single(f => f.Id == _fileId).ChapterMarks);
+    }
+
+    [Fact]
+    public async Task Starts_picked_over_marks_that_changed_since_do_not_replace_them()
+    {
+        async Task<string> TagAsync()
+        {
+            await using var db = _db.NewContext();
+            return ChapterMarks.TagOf(await db.ChapterFiles.Where(f => f.Id == _fileId).Select(f => f.ChapterMarks).SingleAsync());
+        }
+
+        async Task<ChapterMarksService.SaveResult> SaveAsync(int page, string seen)
+        {
+            await using var db = _db.NewContext();
+            return await Service(db).SaveAsync(_fileId, Pages, [(11, page)], seen, CancellationToken.None);
+        }
+
+        var opened = await TagAsync();
+        Assert.Equal(ChapterMarksService.SaveResult.Saved, await SaveAsync(6, opened));
+        var saved = await TagAsync();
+        Assert.Equal(ChapterMarksService.SaveResult.MarksChanged, await SaveAsync(9, opened));
+        Assert.Equal(saved, await TagAsync());
+        // The same answer sent twice is no conflict.
+        Assert.Equal(ChapterMarksService.SaveResult.Saved, await SaveAsync(6, opened));
+        Assert.Equal(ChapterMarksService.SaveResult.Saved, await SaveAsync(9, saved));
     }
 
     [Fact]

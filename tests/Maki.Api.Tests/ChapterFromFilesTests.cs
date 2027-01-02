@@ -461,6 +461,35 @@ public class ChapterFromFilesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("12|1:0,2:4,3:8", new[] { 1 }, 2, 2, 4)]
+    // Chapter 2 has no start of its own, so its pages go with chapter 1's.
+    [InlineData("12|1:0,3:8", new int[0], 1, 6, 8)]
+    // Marked on a file with other pages.
+    [InlineData("40|1:0,2:4,3:8", new int[0], 1, 6, 12)]
+    public async Task A_part_read_volume_goes_by_the_starts_marked_by_hand(string marks, int[] read, int chapter, int page, int pages)
+    {
+        var series = SeedSeries();
+        var (fileId, entryId) = SeedVolumeEntry(series, marked: false);
+        SeedVolumeProgress(series, entryId, p => p.PageIndex = 6);
+        using (var db = _db.NewContext())
+        {
+            db.ReaderBookmarks.Add(new ReaderBookmark { UserId = 1, SeriesId = series.Id, ChapterId = entryId, PageIndex = 9 });
+            db.ChapterFiles.Single(f => f.Id == fileId).ChapterMarks = marks;
+            db.SaveChanges();
+        }
+
+        await RetireAsync(series);
+
+        var progress = ProgressOf(series);
+        Assert.Equal(read, progress.Where(p => p.Value.Completed).Select(p => (int)p.Key).Order());
+        var (number, row) = Assert.Single(progress, p => !p.Value.Completed);
+        Assert.Equal((chapter, page, pages), ((int)number, row.PageIndex, row.PageCount));
+        using var after = _db.NewContext();
+        var bookmark = after.ReaderBookmarks.IgnoreQueryFilters().Single();
+        Assert.Equal(marks.StartsWith("12") ? (3m, 1) : (1m, 9), (after.Chapters.Single(c => c.Id == bookmark.ChapterId).Number!.Value, bookmark.PageIndex));
+    }
+
+    [Theory]
     [InlineData(ReadingStatus.OnHold)]
     [InlineData(ReadingStatus.Dropped)]
     public async Task Handing_over_a_finished_volume_does_not_move_the_series_back_to_reading(ReadingStatus status)

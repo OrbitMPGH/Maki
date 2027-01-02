@@ -447,6 +447,9 @@ msgstr "Путь находится за пределами корневой п�
 msgid "error.chapterMarks.fileChanged"
 msgstr ""
 
+msgid "error.chapterMarks.marksChanged"
+msgstr ""
+
 #. English: Each chapter needs its own page inside the file
 #: src/Maki.Api/Controllers/ChapterMarksController.cs
 msgid "error.chapterMarks.invalid"

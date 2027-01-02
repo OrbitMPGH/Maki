@@ -210,7 +210,7 @@ public class ChapterFromFilesService(
     /// progress onto them: a finished volume marks all of them read (as a bulk mark, with the high
     /// water mark raised silently, since the read was already counted once), a volume part read marks
     /// the chapters before the page reached the same way and keeps its place in the one that holds it.
-    /// Without chapter marks in the page names the place stays on the first of them. Saves.
+    /// Without chapter starts, marked by hand or in the page names, the place stays on the first of them. Saves.
     /// </summary>
     public async Task<int> RetireVolumeEntriesAsync(Series series, List<Chapter> chapters, CancellationToken ct)
     {
@@ -376,25 +376,34 @@ public class ChapterFromFilesService(
     private sealed record Place(Chapter Chapter, int Start, int End);
 
     /// <summary>
-    /// Which pages of the entry's file each taker holds, as the reader cuts them. Empty when the page
-    /// names do not say so for every one of them, or the file cannot be read.
+    /// Which pages of the entry's file each taker holds, as the reader cuts them: by the starts marked by hand, which
+    /// may leave some of them out, else by the page names. Empty when those do not say so for every one of them, or
+    /// the file cannot be read.
     /// </summary>
     private async Task<List<Place>> PlacesAsync(Series series, Chapter entry, List<Chapter> takers, CancellationToken ct)
     {
-        var relative = await db.ChapterFiles.Where(f => f.Id == entry.ChapterFileId).Select(f => f.RelativePath).FirstOrDefaultAsync(ct);
+        var file = await db.ChapterFiles.Where(f => f.Id == entry.ChapterFileId)
+            .Select(f => new { f.RelativePath, f.ChapterMarks }).FirstOrDefaultAsync(ct);
         var root = await db.RootFolders.Where(r => r.Id == series.RootFolderId).Select(r => r.Path).FirstOrDefaultAsync(ct);
-        if (relative is null || root is null || LibraryPaths.Resolve(root, relative) is not { } path)
+        if (file is null || root is null || LibraryPaths.Resolve(root, file.RelativePath) is not { } path)
         {
             return [];
         }
 
         var (total, boundaries) = VolumeChapterScanner.ScanCbzBoundaries(path);
+        var marks = ChapterMarks.Parse(file.ChapterMarks) is { } set && set.PageCount == total ? set : null;
+        boundaries = marks?.Boundaries ?? boundaries;
         var places = new List<Place>();
         foreach (var taker in takers)
         {
             var marked = boundaries.Where(b => b.Chapter == taker.Number).ToList();
             if (marked.Count != 1)
             {
+                if (marks is not null)
+                {
+                    continue;
+                }
+
                 return [];
             }
 

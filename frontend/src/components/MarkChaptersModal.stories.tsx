@@ -15,6 +15,7 @@ const marks = (pages: (number | null)[] = []): ChapterMarksDto => ({
   pages: Array.from({ length: 40 }, (_, i) => String(i)),
   from: pages.length > 0 ? 'marked' : 'none',
   chapters: titles.map((title, i) => ({ id: i + 1, number: 11 + i, volume: 2, title, page: pages[i] ?? null })),
+  marks: pages.length > 0 ? '-c1a2b3c4' : '',
 })
 
 const suggestion: ChapterStartsSuggestion = {
@@ -73,7 +74,7 @@ export const PickPages: Story = {
     await expect(dialog.getByText('2 of 5 marked. The others open the whole file.')).toBeVisible()
     await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(args.onClose).toHaveBeenCalled())
-    await expect(saved).toHaveBeenCalledWith({ pageCount: 40, starts: [{ chapter: 11, page: 5 }, { chapter: 12, page: 12 }] })
+    await expect(saved).toHaveBeenCalledWith({ pageCount: 40, starts: [{ chapter: 11, page: 5 }, { chapter: 12, page: 12 }], marks: '' })
   },
 }
 

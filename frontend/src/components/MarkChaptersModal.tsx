@@ -198,7 +198,7 @@ function Marker({
   const confirm = () => {
     const { fileName } = file
     save.mutate(
-      { fileId: file.fileId, pageCount, starts: [...starts].map(([chapter, { page }]) => ({ chapter, page })) },
+      { fileId: file.fileId, pageCount, starts: [...starts].map(([chapter, { page }]) => ({ chapter, page })), marks: data.marks },
       {
         onSuccess: () => {
           notifications.show({

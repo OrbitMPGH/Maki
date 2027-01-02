@@ -88,7 +88,10 @@ public class ChapterMarksService(
         Invalid,
 
         /// <summary>The file has other pages than the ones the starts were picked on.</summary>
-        FileChanged
+        FileChanged,
+
+        /// <summary>Somebody saved other starts since these were picked.</summary>
+        MarksChanged
     }
 
     /// <summary>
@@ -96,7 +99,9 @@ public class ChapterMarksService(
     /// reader's place to the chapter its page now belongs to.
     /// </summary>
     /// <param name="pageCount">The page count the starts were picked on.</param>
-    public async Task<SaveResult> SaveAsync(int fileId, int pageCount, IReadOnlyList<(decimal Chapter, int Page)> starts, CancellationToken ct)
+    /// <param name="seen">The <see cref="ChapterMarks.TagOf"/> they were picked over; null saves over any.</param>
+    public async Task<SaveResult> SaveAsync(
+        int fileId, int pageCount, IReadOnlyList<(decimal Chapter, int Page)> starts, string? seen, CancellationToken ct)
     {
         var seriesId = await db.ChapterFiles.Where(f => f.Id == fileId).Select(f => (int?)f.SeriesId).FirstOrDefaultAsync(ct);
         if (seriesId is null)
@@ -129,6 +134,11 @@ public class ChapterMarksService(
         if (stored == file.ChapterMarks)
         {
             return SaveResult.Saved;
+        }
+
+        if (seen is not null && seen != ChapterMarks.TagOf(file.ChapterMarks))
+        {
+            return SaveResult.MarksChanged;
         }
 
         var (before, after) = (open.Info.WithMarks(file.ChapterMarks), open.Info.WithMarks(stored));
