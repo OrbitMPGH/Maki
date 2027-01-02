@@ -675,6 +675,24 @@ public class SeriesRequestsControllerTests : IDisposable
         Assert.Single(await check.UserSeriesStates.Where(s => s.SeriesId == approved.SeriesId).ToListAsync());
     }
 
+    [Theory]
+    [InlineData(-31, "Pending")]
+    [InlineData(-5, "Processing")]
+    public async Task An_approval_that_never_ended_waits_for_an_answer_again(int minutes, string status)
+    {
+        var created = Body<SeriesRequestDto>(await AsReader().Create(
+            new CreateSeriesRequestBody("NewSeries", MetadataProviderId: "987"), default));
+        using (var db = _db.NewContext())
+        {
+            var request = await db.SeriesRequests.IgnoreQueryFilters().SingleAsync(r => r.Id == created.Id);
+            (request.Status, request.ApprovalClaimedAtUtc) = (SeriesRequestStatus.Processing, DateTime.UtcNow.AddMinutes(minutes));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(status, Assert.Single(Body<List<SeriesRequestDto>>(await AsAdmin().List("pending"))).Status);
+        Assert.Equal(status == "Pending", await AsAdmin().Reject(created.Id, new RejectSeriesRequestBody(null), default) is OkObjectResult);
+    }
+
     [Fact]
     public async Task Approval_keeps_a_receipt_and_refuses_to_recreate_a_series_that_was_deleted()
     {
@@ -1842,7 +1860,7 @@ public class SeriesRequestsControllerTests : IDisposable
         Assert.Equal((3, 500), (fewMine.Rows, manyMine.Rows));
         Assert.Equal(few.Queries, many.Queries);
         Assert.Equal(fewMine.Queries, manyMine.Queries);
-        Assert.InRange(many.Queries, 1, 8);
+        Assert.InRange(many.Queries, 1, 9);
     }
 
     // ---- doubles ----

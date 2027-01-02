@@ -64,6 +64,7 @@ public class SeriesRequestsController(
         // First, so that the rows below no longer name who kept one that is back.
         if (IsAdmin)
         {
+            await ReleaseStaleClaimsAsync(ct);
             await AnnounceReturnedAsync(ct);
         }
 
@@ -140,6 +141,7 @@ public class SeriesRequestsController(
     [HttpGet("pendingcount")]
     public async Task<IActionResult> PendingCount(CancellationToken ct)
     {
+        await ReleaseStaleClaimsAsync(ct);
         await AnnounceReturnedAsync(ct);
         var now = DateTime.UtcNow;
         var count = await db.SeriesRequests
@@ -385,7 +387,7 @@ public class SeriesRequestsController(
         // leaves the tracker thinking Processing was always the original: setting Status back to
         // Pending on a failure then looks like no change at all and the release writes nothing,
         // stranding the request until the stale window expires.
-        await db.Entry(request).ReloadAsync(ct);
+        await db.Entry(request).ReloadAsync(CancellationToken.None);
 
         int queued;
         try
@@ -532,6 +534,23 @@ public class SeriesRequestsController(
     }
 
     /// <summary>
+    /// Opens the requests whose approval never ended, because Maki was stopped in the middle of it. Nothing else
+    /// does, and the page has no buttons for one that is being approved.
+    /// </summary>
+    private async Task ReleaseStaleClaimsAsync(CancellationToken ct)
+    {
+        var staleBefore = DateTime.UtcNow - ApprovalClaimLifetime;
+        var stale = await db.SeriesRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.Status == SeriesRequestStatus.Processing && r.ApprovalClaimedAtUtc < staleBefore)
+            .ToListAsync(ct);
+        foreach (var request in stale)
+        {
+            logger.LogInformation("The approval of request {Id} never ended; it waits for an answer again", request.Id);
+            await ReleaseClaimAsync(request, staleBefore);
+        }
+    }
+
+    /// <summary>
     /// Puts a claimed request back to Pending so it can be approved, rejected or withdrawn again.
     /// <para>
     /// Written straight to the row rather than through the change tracker: the tracked entity may be
@@ -555,12 +574,14 @@ public class SeriesRequestsController(
     /// instead of sitting Processing until the stale window expires.
     /// </para>
     /// </summary>
-    private async Task ReleaseClaimAsync(SeriesRequest request)
+    /// <param name="claimedBefore">Leaves a claim another admin has taken since.</param>
+    private async Task ReleaseClaimAsync(SeriesRequest request, DateTime? claimedBefore = null)
     {
         try
         {
             await db.SeriesRequests.IgnoreQueryFilters()
-                .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing)
+                .Where(r => r.Id == request.Id && r.Status == SeriesRequestStatus.Processing &&
+                            (claimedBefore == null || r.ApprovalClaimedAtUtc < claimedBefore))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(r => r.Status, SeriesRequestStatus.Pending)
                     .SetProperty(r => r.ApprovalClaimedAtUtc, (DateTime?)null)
