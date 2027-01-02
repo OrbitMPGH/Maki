@@ -75,6 +75,7 @@ const clear = (body: HTMLElement) => {
   for (const run of body.getAnimations?.() ?? []) run.cancel()
   body.style.transform = ''
   body.style.clipPath = ''
+  body.style.opacity = ''
 }
 
 /** Firefox paints the first frame of a new body about 60 ms late; on the usual curve the fade was over by then. */
@@ -225,10 +226,11 @@ export function TabStage({
         ),
       )
     }
-    // Both, so the page keeps its height until the new one stands. Cancel fill:forwards animations
-    // before unmounting the old tab body so Chromium drops its animated subtree promptly.
+    // Both, so the page keeps its height until the new one stands. Hold opacity at 0 before
+    // cancelling fill:forwards animations so the old body never flashes back to 1 before unmount.
     if (released) {
       void Promise.allSettled(fades.map((fade) => fade.finished)).then(() => {
+        if (released.dataset.tabBody === 'gone') released.style.opacity = '0'
         for (const fade of fades) fade.cancel()
         done()
       })

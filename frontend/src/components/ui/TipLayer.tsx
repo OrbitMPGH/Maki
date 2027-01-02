@@ -188,6 +188,18 @@ export function TipLayer() {
       window.clearTimeout(releaseClosedTimer)
       releaseClosedTimer = undefined
     }
+    const scheduleReleaseClosed = () => {
+      cancelReleaseClosed()
+      // Release DOM target references after the fade-out and warm-morph window so a hidden tip
+      // never retains detached subtrees across tab or route unmounts.
+      releaseClosedTimer = window.setTimeout(() => {
+        releaseClosedTimer = undefined
+        if (current.current) return
+        last = null
+        setShown(null)
+        setOutgoing(null)
+      }, WARM_MS)
+    }
     let waiting: Element | null = null
     // Set while a pointer press on a control is down; see onPointerDown.
     let pressingControl = false
@@ -239,16 +251,7 @@ export function TipLayer() {
       current.current = null
       hiddenAt = performance.now()
       setOpen(false)
-      cancelReleaseClosed()
-      // Release DOM target references after the fade-out and warm-morph window so a hidden tip
-      // never retains detached subtrees across tab or route unmounts.
-      releaseClosedTimer = window.setTimeout(() => {
-        releaseClosedTimer = undefined
-        if (current.current) return
-        last = null
-        setShown(null)
-        setOutgoing(null)
-      }, WARM_MS)
+      scheduleReleaseClosed()
     }
     // Only a tip the pointer opened closes when the pointer leaves; one opened by keyboard focus
     // stays until focus moves.
@@ -402,11 +405,7 @@ export function TipLayer() {
         if (cur && 'key' in cur.src && cur.src.key === key) hide()
         if (last && 'key' in last.src && last.src.key === key) {
           last = null
-          if (!current.current) {
-            cancelReleaseClosed()
-            setShown(null)
-            setOutgoing(null)
-          }
+          if (!current.current && releaseClosedTimer === undefined) scheduleReleaseClosed()
         }
       },
     })

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { i18n } from '@lingui/core'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { formatBytes } from '../../../format'
 import {
   LibraryGrowthCharts,
   bytesAxisTicks,
@@ -24,6 +25,18 @@ describe('bytesAxisTicks', () => {
     for (const tick of ticks) {
       expect(tick % gb).toBe(0)
     }
+  })
+
+  it('uses distinct whole-number ticks below 1 KiB', () => {
+    const ticks = bytesAxisTicks(1)
+    expect(ticks).toEqual([0, 1, 2, 3, 4])
+    expect(new Set(ticks).size).toBe(ticks.length)
+  })
+
+  it('steps down one unit cleanly for 1 TB totals without odd decimal GB labels', () => {
+    const tb = 1024 ** 4
+    const ticks = bytesAxisTicks(tb)
+    expect(ticks.map((t) => formatBytes(t))).toEqual(['0 B', '256 GB', '512 GB', '768 GB', '1 TB'])
   })
 })
 
@@ -119,5 +132,56 @@ describe('LibraryGrowthCharts', () => {
       totalCols[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     })
     expect(document.activeElement).toBe(totalCols[1])
+  })
+
+  it('attaches ResizeObserver when transitioning from empty data to populated data', async () => {
+    host.style.width = '720px'
+    await renderNode(
+      <LibraryGrowthCharts data={[]} metric="series" totalLabel="Total" addedLabel="Added" />,
+    )
+    expect(host.querySelector('svg')).toBeNull()
+
+    const data: GrowthDatum[] = [
+      { bucket: 'Jan', total: 10, added: 4 },
+      { bucket: 'Feb', total: 14, added: 4 },
+    ]
+    await renderNode(
+      <LibraryGrowthCharts data={data} metric="series" totalLabel="Total" addedLabel="Added" />,
+    )
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    const svg = host.querySelector('svg')!
+    expect(svg.getAttribute('viewBox')).toBe('0 0 720 170')
+  })
+
+  it('uses role="group" on chart SVGs, role="img" on focusable columns, and a 2px floor on tiny non-zero bars', async () => {
+    const data: GrowthDatum[] = [
+      { bucket: 'Jan', total: 1000, added: 1000 },
+      { bucket: 'Feb', total: 1001, added: 1 },
+      { bucket: 'Mar', total: 1001, added: 0 },
+    ]
+    await renderNode(
+      <LibraryGrowthCharts data={data} metric="series" totalLabel="Total" addedLabel="Added" />,
+    )
+    const svgs = host.querySelectorAll('svg')
+    expect(svgs).toHaveLength(2)
+    for (const svg of svgs) {
+      expect(svg.getAttribute('role')).toBe('group')
+      const cols = svg.querySelectorAll<SVGGElement>('[data-growth-col]')
+      expect(cols).toHaveLength(3)
+      for (const col of cols) {
+        expect(col.getAttribute('role')).toBe('img')
+        expect(col.style.outline).toBe('')
+      }
+    }
+
+    // Feb has added=1 vs max=1000: proportional height would be < 0.1px, so it clamps to 2px.
+    const addedCols = svgs[1].querySelectorAll<SVGGElement>('[data-growth-col]')
+    const febBars = addedCols[1].querySelectorAll('rect')
+    expect(febBars).toHaveLength(2)
+    expect(Number(febBars[1].getAttribute('height'))).toBeGreaterThanOrEqual(2)
+    // Mar has added=0: only the hit rect renders, no bar rect.
+    expect(addedCols[2].querySelectorAll('rect')).toHaveLength(1)
   })
 })

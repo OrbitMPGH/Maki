@@ -64,6 +64,13 @@
 .timeline-tapped .bar-tip-covers {
   grid-template-columns: repeat(3, minmax(0, 96px));
 }
+.stats-chart [data-growth-col]:focus {
+  outline: none;
+}
+.stats-chart [data-growth-col]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 
 /* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
    --surface-2; the minimum width makes the grid scroll sideways on a phone instead of shrinking

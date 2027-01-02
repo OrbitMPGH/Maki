@@ -123,7 +123,7 @@ function KeptSlot({
  */
 const EmptyRoute = () => null
 
-export const MAX_KEPT_PAGES = 1
+export const MAX_KEPT_PAGES = 2
 
 export function KeptPages({
   homeEnabled,

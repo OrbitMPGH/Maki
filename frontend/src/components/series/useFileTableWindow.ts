@@ -70,10 +70,11 @@ export function useFileTableWindow(
   }, [rows])
 
   const offsets = useMemo(() => {
+    void layoutResetKey
     void measureVersion
     void range
     return addUp()
-  }, [addUp, measureVersion, range])
+  }, [addUp, layoutResetKey, measureVersion, range])
 
   const offsetsRef = useRef(offsets)
   offsetsRef.current = offsets
@@ -148,11 +149,13 @@ export function useFileTableWindow(
         ? null
         : new ResizeObserver(() => {
             const width = tbody.clientWidth
+            if (width <= 0) return
             if (width !== lastWidth) {
               lastWidth = width
               heightsRef.current.clear()
               usualRef.current = null
               setMeasureVersion((v) => v + 1)
+              return
             }
             recompute(true)
           })
@@ -194,7 +197,7 @@ export function useFileTableWindow(
   useLayoutEffect(() => {
     if (!active) return
     recompute(true)
-  }, [active, rows, measureVersion, recompute])
+  }, [active, rows, layoutResetKey, measureVersion, recompute])
 
   // Keep the visible row anchored when newly measured rows above the viewport refine their height.
   const held = useRef<{ key: string; index: number; y: number } | null>(null)
@@ -261,7 +264,7 @@ export function useFileTableWindow(
       () => startTransition(() => setMeasureVersion((v) => v + 1)),
       REDRAW_REST_MS,
     )
-  }, [active, tbody, rows, range, layoutResetKey, addUp])
+  }, [active, tbody, rows, range, layoutResetKey, measureVersion, addUp])
 
   if (!active) {
     return {

@@ -221,9 +221,9 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
   const visibleFiles = files ? files.slice(tableWindow.start, tableWindow.end) : []
   const fileColumnCount = 5 + (selectMode ? 1 : hasRowActions ? 1 : 0)
 
-  const tableHead = (
+  const renderTableHead = (rowIndexed: boolean) => (
     <Table.Thead>
-      <Table.Tr>
+      <Table.Tr aria-rowindex={rowIndexed ? 1 : undefined}>
         {selectMode && <Table.Th w={40}><VisuallyHidden><Trans>Select</Trans></VisuallyHidden></Table.Th>}
         <Table.Th><Trans>File</Trans></Table.Th>
         <Table.Th w={156}><Trans>Status</Trans></Table.Th>
@@ -338,7 +338,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
             </VisuallyHidden>
             <Table.ScrollContainer minWidth={FILE_TABLE_MIN_WIDTH}>
               <Table className="panel-table ops-table" layout="fixed" aria-busy>
-                {tableHead}
+                {renderTableHead(false)}
                 <Table.Tbody>
                   <FileRowSkeletons actions={hasRowActions} />
                 </Table.Tbody>
@@ -411,8 +411,13 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
             <Table.ScrollContainer minWidth={FILE_TABLE_MIN_WIDTH}>
               {/* Fixed, so the file name takes what the other columns leave and loses its middle
                   rather than pushing them into wrapping. */}
-              <Table className="panel-table ops-table series-files-table" layout="fixed" highlightOnHover>
-                {tableHead}
+              <Table
+                className="panel-table ops-table series-files-table"
+                layout="fixed"
+                highlightOnHover
+                aria-rowcount={files.length + 1}
+              >
+                {renderTableHead(true)}
                 <Table.Tbody ref={setFilesTbody}>
                   {tableWindow.padTop > 0 && (
                     <tr
@@ -433,6 +438,7 @@ export function SeriesFilesSection({ seriesId, onChangeFolder }: { seriesId: num
                     return (
                       <Table.Tr
                         key={f.relativePath}
+                        aria-rowindex={rowIndex + 2}
                         data-file-idx={rowIndex}
                         data-muted={f.status === 'missing' || undefined}
                       >

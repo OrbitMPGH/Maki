@@ -53,8 +53,8 @@ describe('KeptPages', () => {
     expect(plays('loader')).toBe(true)
   })
 
-  it('caps kept pages at 1 to bound hidden DOM while preserving 1-hop back navigation', async () => {
-    expect(MAX_KEPT_PAGES).toBe(1)
+  it('keeps up to 2 pages mounted and evicts the least-recently-used page on a 3rd kept route', async () => {
+    expect(MAX_KEPT_PAGES).toBe(2)
 
     const mounts = { home: 0, library: 0, discover: 0 }
     const unmounts = { home: 0, library: 0, discover: 0 }
@@ -89,7 +89,7 @@ describe('KeptPages', () => {
     await act(async () => {
       root.render(
         <MantineProvider>
-          <MemoryRouter initialEntries={['/home']}>
+          <MemoryRouter initialEntries={['/library']}>
             <Navigator />
             <KeptPages homeEnabled Home={Home} Library={Library} Discover={Discover} />
           </MemoryRouter>
@@ -97,22 +97,35 @@ describe('KeptPages', () => {
       )
     })
 
+    expect(document.querySelector('[data-kept-portal="library"]')).not.toBeNull()
+    const libraryNode = host.querySelector('[data-page="library"]')
+    expect(libraryNode).not.toBeNull()
+    expect(mounts.library).toBe(1)
+
+    // Library -> Home keeps both mounted so going back to Library never remounts it.
+    await act(async () => go!('/home'))
+    const libraryPortal = document.querySelector<HTMLElement>('[data-kept-portal="library"]')
+    expect(libraryPortal).not.toBeNull()
+    expect(libraryPortal?.style.display).toBe('none')
     expect(document.querySelector('[data-kept-portal="home"]')).not.toBeNull()
     expect(mounts.home).toBe(1)
 
-    // Moving to a non-kept route (/settings) keeps the 1 most recent kept page (/home) mounted.
-    await act(async () => go!('/settings'))
-    const homePortal = document.querySelector<HTMLElement>('[data-kept-portal="home"]')
-    expect(homePortal).not.toBeNull()
-    expect(homePortal?.style.display).toBe('none')
-    expect(host.querySelector('[data-page="home"]')).not.toBeNull()
-
-    // Moving to another kept route (/library) evicts /home so at most 1 kept page stays mounted.
     await act(async () => go!('/library'))
+    expect(mounts.library).toBe(1)
+    expect(host.querySelector('[data-page="library"]')).toBe(libraryNode)
+
+    // Touching /library refreshed it as most recent; opening /discover evicts /home (LRU).
+    await act(async () => go!('/discover'))
     expect(document.querySelector('[data-kept-portal="home"]')).toBeNull()
     expect(document.querySelector('[data-kept-portal="library"]')).not.toBeNull()
+    expect(document.querySelector('[data-kept-portal="discover"]')).not.toBeNull()
     expect(host.querySelector('[data-page="home"]')).toBeNull()
-    expect(host.querySelector('[data-page="library"]')).not.toBeNull()
+    expect(host.querySelector('[data-page="library"]')).toBe(libraryNode)
+    expect(host.querySelector('[data-page="discover"]')).not.toBeNull()
     expect(unmounts.home).toBeGreaterThanOrEqual(1)
+
+    // Returning to evicted /home mounts it afresh.
+    await act(async () => go!('/home'))
+    expect(mounts.home).toBe(2)
   })
 })

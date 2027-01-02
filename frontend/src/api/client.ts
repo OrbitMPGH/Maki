@@ -4,7 +4,7 @@ import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '../pwa/contract'
 import { isUnreachable } from '../sw/net'
 import type { Me } from './auth'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
-import { recordBootInit } from '../lib/pwa/serviceWorker'
+import { recordBootInit, trackInitInFlight } from '../lib/pwa/serviceWorker'
 
 export interface InitializeInfo {
   apiRoot: string
@@ -80,6 +80,7 @@ export function getInitialize(): Promise<InitializeInfo> {
     return info
   })()
   initialize = pending
+  trackInitInFlight(pending)
   pending.catch(() => {
     if (initialize === pending) initialize = null
   })

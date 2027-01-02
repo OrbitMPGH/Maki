@@ -472,7 +472,7 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   let bootTask: Promise<void> | null = null
   if (bootPromise) {
     // Consume the preloaded /initialize.json in parallel so the first post-boot api() call does not wait on it.
-    const initTask = getInitialize().catch(() => {})
+    void getInitialize().catch(() => {})
     // A failed bootstrap falls back to individual queries on offline or auth error.
     bootTask = startBundle(
       null,
@@ -487,7 +487,7 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
       .finally(() => {
         bootSettled = true
       })
-    trackBootInFlight(Promise.all([initTask, bootTask]))
+    trackBootInFlight(bootTask)
   }
 
   // Route bundles run in parallel and seed the cache as soon as they land; registered so mounting

@@ -35,7 +35,15 @@ export function bytesAxisTicks(max: number): number[] {
   if (max <= 0) return [0]
   const exponent = Math.min(4, Math.max(0, Math.floor(Math.log(max) / Math.log(1024))))
   const unit = 1024 ** exponent
-  return axisTicks(max / unit, false).map((tick) => Math.round(tick * unit))
+  if (exponent === 0) return axisTicks(max, true)
+  const scaled = max / unit
+  if (scaled < 4) {
+    const subUnit = 1024 ** (exponent - 1)
+    const step = scaled <= 1 + 1e-9 ? 256 * subUnit : scaled <= 2.5 + 1e-9 ? 512 * subUnit : unit
+    const count = Math.ceil(max / step - 1e-9)
+    return Array.from({ length: count + 1 }, (_, i) => i * step)
+  }
+  return axisTicks(scaled, true).map((tick) => tick * unit)
 }
 
 /**
@@ -114,7 +122,10 @@ export function LibraryGrowthCharts({
   const [hovered, setHovered] = useState<number | null>(null)
   const [stopIndex, setStopIndex] = useState(() => Math.max(0, data.length - 1))
 
+  const hasData = data.length > 0
+
   useEffect(() => {
+    if (!hasData) return
     const el = wrapRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const update = () => {
@@ -125,9 +136,9 @@ export function LibraryGrowthCharts({
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [hasData])
 
-  if (data.length === 0) return null
+  if (!hasData) return null
 
   const formatValue = metric === 'size' ? formatBytes : formatNumber
   const count = data.length
@@ -204,7 +215,7 @@ export function LibraryGrowthCharts({
         ref={totalSvgRef}
         viewBox={`0 0 ${width} ${TOTAL_HEIGHT}`}
         style={{ width: '100%', height: TOTAL_HEIGHT, display: 'block', overflow: 'visible' }}
-        role="img"
+        role="group"
         aria-label={totalLabel}
       >
         <defs>
@@ -270,11 +281,11 @@ export function LibraryGrowthCharts({
           return (
             <g
               key={d.bucket}
+              role="img"
               data-growth-col=""
               tabIndex={i === safeStop ? 0 : -1}
               data-tip={tip}
               aria-label={tip}
-              style={{ outline: 'none' }}
               onPointerEnter={() => setHovered(i)}
               onFocus={() => {
                 setStopIndex(i)
@@ -312,7 +323,7 @@ export function LibraryGrowthCharts({
         ref={addedSvgRef}
         viewBox={`0 0 ${width} ${ADDED_HEIGHT}`}
         style={{ width: '100%', height: ADDED_HEIGHT, display: 'block', overflow: 'visible' }}
-        role="img"
+        role="group"
         aria-label={addedLabel}
       >
         {addedTicks.map((tick, i) => {
@@ -343,7 +354,7 @@ export function LibraryGrowthCharts({
         })}
 
         {data.map((d, i) => {
-          const h = maxAdded > 0 ? (d.added / maxAdded) * addedPlotH : 0
+          const h = d.added > 0 && maxAdded > 0 ? Math.max(2, (d.added / maxAdded) * addedPlotH) : 0
           const cx = PAD_LEFT + (i + 0.5) * slotW
           const x = cx - barW / 2
           const y = addedBaseline - h
@@ -354,11 +365,11 @@ export function LibraryGrowthCharts({
           return (
             <g
               key={d.bucket}
+              role="img"
               data-growth-col=""
               tabIndex={i === safeStop ? 0 : -1}
               data-tip={tip}
               aria-label={tip}
-              style={{ outline: 'none' }}
               onPointerEnter={() => setHovered(i)}
               onFocus={() => {
                 setStopIndex(i)

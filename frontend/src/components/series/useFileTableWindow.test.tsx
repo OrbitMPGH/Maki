@@ -9,38 +9,74 @@ function makeFiles(count: number): WindowableFileRow[] {
   }))
 }
 
-function Harness({ files }: { files: WindowableFileRow[] }) {
+function Harness({
+  files,
+  resetKey = 'test',
+  width = 900,
+  hidden = false,
+  rowHeight = () => 49,
+}: {
+  files: WindowableFileRow[]
+  resetKey?: string
+  width?: number
+  hidden?: boolean
+  rowHeight?: (index: number) => number
+}) {
   const [tbody, setTbody] = useState<HTMLTableSectionElement | null>(null)
-  const win = useFileTableWindow(files, tbody, 'test')
+  const win = useFileTableWindow(files, tbody, resetKey)
   const slice = files.slice(win.start, win.end)
 
   return (
-    <table data-window-active={String(win.active)} data-pad-top={win.padTop} data-pad-bottom={win.padBottom}>
-      <tbody ref={setTbody}>
-        {win.padTop > 0 && (
-          <tr className="chapter-virtual-spacer" data-spacer="top" style={{ height: win.padTop }}>
-            <td />
-          </tr>
-        )}
-        {slice.map((row, offset) => (
-          <tr
-            key={row.relativePath}
-            data-file-idx={win.start + offset}
-            style={{ height: 49, display: 'block' }}
-          >
-            <td>
-              <button type="button">{row.relativePath}</button>
-            </td>
-          </tr>
-        ))}
-        {win.padBottom > 0 && (
-          <tr className="chapter-virtual-spacer" data-spacer="bottom" style={{ height: win.padBottom }}>
-            <td />
-          </tr>
-        )}
-      </tbody>
-    </table>
+    <div style={{ width, display: hidden ? 'none' : 'block' }}>
+      <table
+        style={{ width: '100%' }}
+        data-window-active={String(win.active)}
+        data-start={win.start}
+        data-end={win.end}
+        data-pad-top={win.padTop}
+        data-pad-bottom={win.padBottom}
+      >
+        <tbody ref={setTbody} style={{ display: 'block', width: '100%' }}>
+          {win.padTop > 0 && (
+            <tr className="chapter-virtual-spacer" data-spacer="top" style={{ height: win.padTop, display: 'block' }}>
+              <td />
+            </tr>
+          )}
+          {slice.map((row, offset) => {
+            const idx = win.start + offset
+            return (
+              <tr
+                key={row.relativePath}
+                data-file-idx={idx}
+                style={{ height: rowHeight(idx), display: 'block' }}
+              >
+                <td>
+                  <button type="button">{row.relativePath}</button>
+                </td>
+              </tr>
+            )
+          })}
+          {win.padBottom > 0 && (
+            <tr className="chapter-virtual-spacer" data-spacer="bottom" style={{ height: win.padBottom, display: 'block' }}>
+              <td />
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   )
+}
+
+const settleMeasurements = async () => {
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 200))
+  })
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
 }
 
 describe('useFileTableWindow', () => {
@@ -49,12 +85,14 @@ describe('useFileTableWindow', () => {
 
   beforeEach(() => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    window.scrollTo(0, 0)
     host = document.createElement('div')
     document.body.append(host)
     root = createRoot(host)
   })
 
   afterEach(async () => {
+    window.scrollTo(0, 0)
     await act(async () => root.unmount())
     host.remove()
     vi.restoreAllMocks()
@@ -107,6 +145,124 @@ describe('useFileTableWindow', () => {
     expect(indices.length).toBeLessThan(120)
     expect(indices[0]).toBeGreaterThan(100)
     expect(Number(table.dataset.padTop)).toBeGreaterThan(4000)
-    window.scrollTo(0, 0)
+  })
+
+  it('handles mixed-height rows cleanly when scrolling down and back up', async () => {
+    const files = makeFiles(220)
+    const mixedHeight = (idx: number) => (idx % 2 === 0 ? 96 : 48)
+    await act(async () => {
+      root.render(<Harness files={files} rowHeight={mixedHeight} />)
+    })
+    await settleMeasurements()
+
+    await act(async () => {
+      window.scrollTo(0, 7000)
+      window.dispatchEvent(new Event('scroll'))
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    await settleMeasurements()
+
+    const deepStart = Number(host.querySelector('table')!.dataset.start)
+    expect(deepStart).toBeGreaterThan(40)
+
+    await act(async () => {
+      window.scrollTo(0, 2000)
+      window.dispatchEvent(new Event('scroll'))
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    await settleMeasurements()
+
+    const table = host.querySelector('table')!
+    const upStart = Number(table.dataset.start)
+    expect(upStart).toBeLessThan(deepStart)
+    expect(upStart).toBeGreaterThan(0)
+    expect(Number(table.dataset.padTop)).toBeGreaterThan(0)
+  })
+
+  it('re-measures mounted rows after width resize even when the visible index range stays identical', async () => {
+    const files = makeFiles(200)
+    await act(async () => {
+      root.render(<Harness files={files} width={900} rowHeight={() => 49} />)
+    })
+    await settleMeasurements()
+
+    const table = host.querySelector('table')!
+    const initialStart = Number(table.dataset.start)
+    const initialEnd = Number(table.dataset.end)
+    const initialPadBottom = Number(table.dataset.padBottom)
+
+    // Narrow the container and double row height while staying at scrollTop 0.
+    await act(async () => {
+      root.render(<Harness files={files} width={480} rowHeight={() => 98} />)
+    })
+    await settleMeasurements()
+
+    expect(Number(table.dataset.start)).toBe(initialStart)
+    expect(Number(table.dataset.end)).toBeLessThanOrEqual(initialEnd)
+    expect(Number(table.dataset.padBottom)).toBeGreaterThan(initialPadBottom * 1.5)
+  })
+
+  it('resets and re-measures heights when layoutResetKey changes', async () => {
+    const files = makeFiles(200)
+    await act(async () => {
+      root.render(<Harness files={files} resetKey="view" rowHeight={() => 49} />)
+    })
+    await settleMeasurements()
+
+    const table = host.querySelector('table')!
+    const before = Number(table.dataset.padBottom)
+
+    await act(async () => {
+      root.render(<Harness files={files} resetKey="select" rowHeight={() => 92} />)
+    })
+    await settleMeasurements()
+
+    expect(Number(table.dataset.padBottom)).toBeGreaterThan(before * 1.5)
+  })
+
+  it('preserves measured heights when the tab hides to width 0 and shows again', async () => {
+    const files = makeFiles(200)
+    await act(async () => {
+      root.render(<Harness files={files} width={900} rowHeight={() => 90} />)
+    })
+    await settleMeasurements()
+
+    const table = host.querySelector('table')!
+    const measuredPadBottom = Number(table.dataset.padBottom)
+    expect(measuredPadBottom).toBeGreaterThan(12000)
+
+    await act(async () => {
+      root.render(<Harness files={files} width={900} hidden rowHeight={() => 90} />)
+    })
+    await settleMeasurements()
+    expect(Number(table.dataset.padBottom)).toBe(measuredPadBottom)
+
+    await act(async () => {
+      root.render(<Harness files={files} width={900} hidden={false} rowHeight={() => 90} />)
+    })
+    await settleMeasurements()
+    expect(Number(table.dataset.padBottom)).toBe(measuredPadBottom)
+  })
+
+  it('keeps a keyboard-focused row mounted within the focus retention window while scrolling', async () => {
+    const files = makeFiles(300)
+    await act(async () => {
+      root.render(<Harness files={files} />)
+    })
+
+    const button = host.querySelector<HTMLButtonElement>('tr[data-file-idx="5"] button')!
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+      button.focus({ focusVisible: true } as FocusOptions)
+    })
+
+    // Scroll far enough that row 5 would normally leave the top overscan, but stays within 40 rows.
+    await act(async () => {
+      window.scrollTo(0, 1700)
+      window.dispatchEvent(new Event('scroll'))
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+
+    expect(host.querySelector('tr[data-file-idx="5"]')).not.toBeNull()
   })
 })

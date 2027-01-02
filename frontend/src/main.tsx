@@ -171,15 +171,23 @@ if (import.meta.env.PROD) {
 // Start consuming the preloaded bootstrap, route bundle, and active route chunk alongside locale
 // loading so direct-entry pages (and "/" redirects) render synchronously with warm data on the
 // first commit without an extra sequential preload hop. Bounded so a slow network never stalls paint.
+let signedOut = false
+try {
+  signedOut = localStorage.getItem('maki-signed-in') === '0'
+} catch {}
 const initialRoutePath =
   window.location.pathname === '/'
-    ? (readRememberedStartPageTarget() ?? '/home')
+    ? signedOut
+      ? null
+      : (readRememberedStartPageTarget() ?? '/home')
     : window.location.pathname
 const bootPromise = hydratePreloadedBoot(queryClient)
-const routePromise = Promise.race([
-  preloadRouteAsync(initialRoutePath).catch(() => {}),
-  new Promise<void>((r) => setTimeout(r, 250)),
-])
+const routePromise = initialRoutePath
+  ? Promise.race([
+      preloadRouteAsync(initialRoutePath).catch(() => {}),
+      new Promise<void>((r) => setTimeout(r, 250)),
+    ])
+  : Promise.resolve()
 
 // Awaited before the first render rather than loaded in an effect: a catalogue that arrives after
 // mount means the app paints once in English and then swaps, which is worse than one chunk fetch on
