@@ -318,7 +318,7 @@ export default function StatsPage() {
                   phone: 'button',
                   ref: playRef,
                   disabled: !(years ? years.includes(rewindYear) : rewind),
-                  reason: nothingRead ? t`You read nothing in ${rewindYear}` : undefined,
+                  reason: nothingRead && !passesOver ? t`You read nothing in ${rewindYear}` : undefined,
                   loading: rewindWanted && !rewindReady,
                   onClick: async () => {
                     LazyRewind.preload()

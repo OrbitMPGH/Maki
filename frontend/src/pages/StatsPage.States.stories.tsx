@@ -71,6 +71,13 @@ export const RewindPassesOverAnEmptyYear: Story = {
     }
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
+    // Looked at as a whole first, the empty year is known to be empty.
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Year' }))
+    const picker = await canvas.findByRole('combobox', { name: 'Year' })
+    await userEvent.click(picker)
+    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('option', { name: '2026' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Play Rewind' })).toHaveAttribute('data-tip', 'You read nothing in 2026'))
+    await userEvent.click(canvas.getByRole('radio', { name: '30 days' }))
     const play = await canvas.findByRole('button', { name: 'Play Rewind' })
     await waitFor(() => expect(play).toBeEnabled())
     await userEvent.click(play)
