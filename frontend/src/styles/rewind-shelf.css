@@ -3,7 +3,7 @@
 .rewind-shelf {
   --rail-item-w: 208px;
 }
-.rewind-card {
+.rewind-tile {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -17,15 +17,15 @@
     border-color var(--dur-base) var(--ease-move),
     background-color var(--dur-base) var(--ease-move);
 }
-.rewind-card:hover {
+.rewind-tile:hover {
   border-color: var(--border-strong);
   background: var(--surface-raised);
 }
-.rewind-card:focus-visible {
+.rewind-tile:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.rewind-card-covers {
+.rewind-tile-covers {
   position: relative;
   display: grid;
   flex: none;
@@ -35,48 +35,48 @@
   background: var(--surface-2);
   color: var(--ink-4);
 }
-.rewind-card-covers > img {
+.rewind-tile-covers > img {
   width: 100%;
   height: 100%;
   min-height: 0;
   object-fit: cover;
 }
 /* Fewer than four series fill the same room. */
-.rewind-card-covers[data-count='1'] > img {
+.rewind-tile-covers[data-count='1'] > img {
   grid-area: 1 / 1 / 3 / 3;
 }
-.rewind-card-covers[data-count='2'] > img,
-.rewind-card-covers[data-count='3'] > img:first-child {
+.rewind-tile-covers[data-count='2'] > img,
+.rewind-tile-covers[data-count='3'] > img:first-child {
   grid-row: 1 / 3;
 }
-.rewind-card-covers[data-count='0'] > svg {
+.rewind-tile-covers[data-count='0'] > svg {
   grid-area: 1 / 1 / 3 / 3;
   place-self: center;
 }
-.rewind-card-wait {
+.rewind-tile-wait {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   background: var(--on-art-scrim);
 }
-.rewind-card-words {
+.rewind-tile-words {
   display: grid;
   gap: 2px;
   padding: 10px 12px 12px;
 }
-.rewind-card-name {
+.rewind-tile-name {
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-section);
   font-weight: var(--fw-bold);
   line-height: 1.2;
 }
-.rewind-card-count {
+.rewind-tile-count {
   color: var(--ink-2);
   font-size: var(--type-meta);
 }
-.rewind-card-new {
+.rewind-tile-new {
   position: absolute;
   inset-block-start: 8px;
   inset-inline-end: 8px;

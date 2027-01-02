@@ -184,8 +184,8 @@ function RewindCard({
 }) {
   const { chapters, covers } = item
   return (
-    <UnstyledButton ref={ref} className="rewind-card" aria-busy={waiting || undefined} onClick={onPlay}>
-      <span className="rewind-card-covers" data-count={covers.length} aria-hidden>
+    <UnstyledButton ref={ref} className="rewind-tile" aria-busy={waiting || undefined} onClick={onPlay}>
+      <span className="rewind-tile-covers" data-count={covers.length} aria-hidden>
         {covers.map((url) => (
           <img
             {...fadeInImage}
@@ -200,14 +200,14 @@ function RewindCard({
         ))}
         {!covers.length && <IconPlayerPlay size={32} />}
         {waiting && (
-          <span className="rewind-card-wait">
+          <span className="rewind-tile-wait">
             <Loader size="sm" color="var(--on-art-ink)" />
           </span>
         )}
       </span>
-      <span className="rewind-card-words">
-        <span className="rewind-card-name">{periodName(item)}</span>
-        <span className="rewind-card-count">
+      <span className="rewind-tile-words">
+        <span className="rewind-tile-name">{periodName(item)}</span>
+        <span className="rewind-tile-count">
           {item.running ? (
             <Plural value={chapters} one="# chapter so far" other="# chapters so far" />
           ) : (
@@ -216,7 +216,7 @@ function RewindCard({
         </span>
       </span>
       {item.new && (
-        <span className="rewind-card-new">
+        <span className="rewind-tile-new">
           <Trans>New</Trans>
         </span>
       )}
