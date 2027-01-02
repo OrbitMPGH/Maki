@@ -300,8 +300,6 @@ public class ChapterSyncServiceTests : IDisposable
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 1)]
-    // It failed for long, and answers now.
-    [InlineData(false, 40)]
     public async Task A_source_listed_before_the_one_a_file_came_from_gets_its_seasons_in_the_same_refresh(bool fails, int daysAgo)
     {
         static SourceChapter Listed(string source, int? volume) =>
@@ -354,6 +352,42 @@ public class ChapterSyncServiceTests : IDisposable
 
         Assert.Equal([(1, true, false), (2, false, false)], rows);
         Assert.Equal(["a-first-v1", "a-first-v2"], ofFirst);
+    }
+
+    [Fact]
+    public async Task A_source_that_failed_for_long_still_says_which_season_its_file_is_when_it_answers()
+    {
+        static SourceChapter Listed(string source, int volume) =>
+            new(source, "series", $"{source}-v{volume}", "1", 1, volume, null, "en", null, "");
+        // Read in the order of their names.
+        var seriesId = _db.SeedSeries(mappings: [Mapping("a-first"), Mapping("browser")]);
+        using (var db = _db.NewContext())
+        {
+            var browser = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "browser");
+            browser.LastRefresh = DateTime.UtcNow.AddDays(-40);
+            db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "a-first").LastRefresh = DateTime.UtcNow;
+            db.Chapters.Add(new Chapter
+            {
+                SeriesId = seriesId, Number = 1, NumberRaw = "1", Language = "en",
+                ChapterFile = new ChapterFile
+                {
+                    SeriesId = seriesId, RelativePath = "x/1.cbz", Size = 1, SourceName = "browser", SourceChapterId = "browser-v3", DateAdded = DateTime.UtcNow,
+                },
+                SourceLinks = [new ChapterSourceLink { SourceMapping = browser, SourceChapterId = "browser-v3", NumberRaw = "S3 - Chapter 1" }],
+            });
+            db.SaveChanges();
+        }
+
+        await BuildService(null,
+            new FakeSource { Name = "a-first", OnListChapters = _ => [Listed("a-first", 1), Listed("a-first", 2)] },
+            new FakeSource
+            {
+                Name = "browser", Capabilities = SourceCapabilities.NeedsBrowser,
+                OnListChapters = _ => [Listed("browser", 1), Listed("browser", 2), Listed("browser", 3)],
+            }).SyncSeriesAsync(seriesId);
+
+        Assert.Equal([(1, false), (2, false), (3, true)],
+            ChaptersOf(seriesId).OrderBy(c => c.Volume).Select(c => (c.Volume, c.ChapterFileId != null)));
     }
 
     [Fact]
