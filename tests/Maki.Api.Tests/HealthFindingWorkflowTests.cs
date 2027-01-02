@@ -261,6 +261,7 @@ public sealed class HealthFindingWorkflowTests : IDisposable
         record.MeasuredAtUtc = DateTime.UtcNow;
         record.ConversionSavedBytes = 10;
         record.ChapterMarks = "3|1:0";
+        record.SourceChapterId = "upload";
         await db.SaveChangesAsync();
 
         var updated = await Operations(db).RefreshRecordsAsync([lib.File.Id], 1, default);
@@ -271,6 +272,8 @@ public sealed class HealthFindingWorkflowTests : IDisposable
         Assert.Null(after.MeasuredAtUtc);
         Assert.Equal(0, after.ConversionSavedBytes);
         Assert.Null(after.ChapterMarks);
+        Assert.Null(after.SourceChapterId);
+        Assert.NotNull(after.ReplacedAtUtc);
         Assert.Contains(db.HealthScans.AsNoTracking(), s => s.FileIdsJson.Contains(lib.File.Id.ToString()));
     }
 

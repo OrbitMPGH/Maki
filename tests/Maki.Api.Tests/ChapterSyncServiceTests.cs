@@ -229,11 +229,15 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, false)]
-    [InlineData(1, true)]
+    [InlineData(1, 1, false, false)]
+    [InlineData(1, 1, true, false)]
+    [InlineData(1, 1, true, true)]
+    // Maki was off.
+    [InlineData(40, 40, false, false)]
     // Not listed for so long that nobody knows if it ever will be again.
-    [InlineData(31, false)]
-    public async Task A_file_waits_for_its_own_source_to_say_which_season_it_is(int daysAgo, bool onlyTheOther)
+    [InlineData(32, 1, false, false)]
+    public async Task A_file_waits_for_its_own_source_to_say_which_season_it_is(
+        int daysAgo, int otherDaysAgo, bool onlyTheOther, bool oneVolume)
     {
         static SourceChapter Listed(string source, int volume, decimal number = 1) =>
             new(source, "series", $"{source}-v{volume}c{number:0}", $"{number:0}", number, volume, null, "en", null, "");
@@ -243,7 +247,9 @@ public class ChapterSyncServiceTests : IDisposable
         {
             var mapping = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "fake");
             mapping.LastRefresh = mapping.ChapterSnapshotAt = DateTime.UtcNow.AddDays(-daysAgo);
-            otherId = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "other").Id;
+            var second = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "other");
+            second.LastRefresh = DateTime.UtcNow.AddDays(-otherDaysAgo);
+            otherId = second.Id;
             db.Chapters.Add(new Chapter
             {
                 SeriesId = seriesId, Number = 1, NumberRaw = "1", Language = "en", Wanted = true,
@@ -252,13 +258,13 @@ public class ChapterSyncServiceTests : IDisposable
                     SeriesId = seriesId, RelativePath = "x/1.cbz", Size = 1, SourceName = "fake",
                     SourceChapterId = "fake-v3c1", DateAdded = DateTime.UtcNow,
                 },
-                SourceLinks = [new ChapterSourceLink { SourceMapping = mapping, SourceChapterId = "fake-v3c1", NumberRaw = "1" }],
+                SourceLinks = [new ChapterSourceLink { SourceMapping = mapping, SourceChapterId = "fake-v3c1", NumberRaw = "S3 - Chapter 1" }],
             });
             db.SaveChanges();
         }
 
         var down = true;
-        var other = new FakeSource { Name = "other", OnListChapters = _ => [Listed("other", 1), Listed("other", 2), Listed("other", 2, 2)] };
+        var other = new FakeSource { Name = "other", OnListChapters = _ => oneVolume ? [Listed("other", 1), Listed("other", 2, 2)] : [Listed("other", 1), Listed("other", 2), Listed("other", 2, 2)] };
         var source = new FakeSource
         {
             Name = "fake",
@@ -277,7 +283,7 @@ public class ChapterSyncServiceTests : IDisposable
             await BuildService(null, other, source).SyncSeriesAsync(seriesId);
         }
 
-        if (daysAgo > 30)
+        if (daysAgo - otherDaysAgo > 30)
         {
             Assert.Equal([(1, 1, true, false), (1, 2, false, false), (2, 2, false, false)], Rows());
             return;
@@ -289,6 +295,62 @@ public class ChapterSyncServiceTests : IDisposable
         await BuildService(null, other, source).SyncSeriesAsync(seriesId);
 
         Assert.Equal([(1, 1, false, false), (1, 2, false, false), (1, 3, true, false), (2, 2, false, false)], Rows());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_source_listed_before_the_one_a_file_came_from_gets_its_seasons_in_the_same_refresh(bool fails)
+    {
+        static SourceChapter Listed(string source, int? volume) =>
+            new(source, "series", $"{source}-v{volume}", "1", 1, volume, null, "en", null, "");
+        // Read in the order of their names.
+        var seriesId = _db.SeedSeries(mappings: [Mapping("a-first"), Mapping("browser")]);
+        using (var db = _db.NewContext())
+        {
+            var browser = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "browser");
+            var first = db.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "a-first");
+            browser.LastRefresh = DateTime.UtcNow.AddDays(-1);
+            db.Chapters.Add(new Chapter
+            {
+                SeriesId = seriesId, Number = 1, NumberRaw = "1", Language = "en",
+                ChapterFile = new ChapterFile
+                {
+                    SeriesId = seriesId, RelativePath = "x/1.cbz", Size = 1, SourceName = "browser", SourceChapterId = "browser-v", DateAdded = DateTime.UtcNow,
+                },
+                SourceLinks = [
+                    new ChapterSourceLink { SourceMapping = browser, SourceChapterId = "browser-v", NumberRaw = "1" },
+                    new ChapterSourceLink { SourceMapping = first, SourceChapterId = "a-first-v2", NumberRaw = "1" }],
+            });
+            db.SaveChanges();
+        }
+
+        var asked = 0;
+        ISource[] sources =
+        [
+            new FakeSource { Name = "a-first", OnListChapters = _ => { asked++; return [Listed("a-first", 1), Listed("a-first", 2)]; } },
+            // Never asked ahead, and it knows no volumes, so the file goes by its number.
+            new FakeSource
+            {
+                Name = "browser", Capabilities = SourceCapabilities.NeedsBrowser,
+                OnListChapters = _ => fails ? throw new HttpRequestException("down") : [Listed("browser", null)],
+            },
+        ];
+
+        await BuildService(null, sources).SyncSeriesAsync(seriesId);
+
+        Assert.Equal(1, asked);
+        var rows = ChaptersOf(seriesId).Select(c => (c.Volume, c.ChapterFileId != null, c.DelistedAt != null));
+        var ofFirst = LinksOf(seriesId).Select(l => l.SourceChapterId).Where(id => id.StartsWith("a-first")).Order();
+        if (fails)
+        {
+            Assert.Equal([(null, true, false)], rows);
+            Assert.Equal(["a-first-v2"], ofFirst);
+            return;
+        }
+
+        Assert.Equal([(1, true, false), (2, false, false)], rows);
+        Assert.Equal(["a-first-v1", "a-first-v2"], ofFirst);
     }
 
     [Fact]

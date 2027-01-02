@@ -466,21 +466,7 @@ public class CbzLinkService(
             if (knownByKey.GetValueOrDefault(LibraryPaths.ComparisonKey(file.RelativePath)) is { } known &&
                 SizeOf(file.AbsolutePath) is { } size && size != known.Size)
             {
-                var now = DateTime.UtcNow;
-                if (known.ReplacedAtUtc == known.DateAdded)
-                {
-                    // The two being equal is what says a re-download is no new content.
-                    known.DateAdded = now;
-                }
-
-                known.ReplacedAtUtc = now;
-                known.SourceChapterId = null;
-                known.Size = size;
-                known.ChapterMarks = null;
-                known.PageCount = null;
-                known.MeasuredAtUtc = null;
-                known.ResetConversion();
-                known.ForgetUpscaleCheck();
+                known.ReplacedOutsideMaki(size, DateTime.UtcNow);
                 archives.Invalidate(known.Id);
             }
         }

@@ -220,10 +220,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             // Other bytes under the same row: whatever was measured or converted was about the old file.
             if (found.Evidence != HealthMovedFiles.Identical || record.Size != target.Size)
             {
-                record.MeasuredAtUtc = null;
-                record.ChapterMarks = null;
-                record.ResetConversion();
-                record.ForgetUpscaleCheck();
+                record.ReplacedOutsideMaki(target.Size, DateTime.UtcNow);
             }
             record.NamedByMaki &= SameFileName(record.RelativePath, target.RelativePath);
             record.RelativePath = target.RelativePath;
@@ -317,8 +314,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
     /// <summary>
     /// Brings a record's size back in line with the file on disk, for a file changed outside Maki.
-    /// The same reset a rescan does when it sees new bytes under a known name; a rescan only
-    /// does it for names it has not seen.
+    /// The same reset a rescan does when it sees new bytes under a known name.
     /// </summary>
     public async Task<int> RefreshRecordsAsync(IReadOnlyCollection<int> fileIds, int userId, CancellationToken ct)
     {
@@ -334,11 +330,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 var info = new FileInfo(HealthPaths.Resolve(root.Path, file.RelativePath));
                 var record = await db.ChapterFiles.FindAsync([file.ChapterFileId], ct);
                 if (!info.Exists || record == null || record.Size == info.Length) continue;
-                record.Size = info.Length;
-                record.MeasuredAtUtc = null;
-                record.ChapterMarks = null;
-                record.ResetConversion();
-                record.ForgetUpscaleCheck();
+                record.ReplacedOutsideMaki(info.Length, DateTime.UtcNow);
                 Invalidate(record.Id);
                 updated.Add(file.Id);
             }

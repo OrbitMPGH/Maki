@@ -177,8 +177,13 @@ public partial class ChapterSyncService(
             }
         }
 
-        foreach (var mapping in liveMappings)
+        // A source that has to wait for another one's files goes behind it, with the listing it already gave.
+        var order = new List<SourceMapping>(liveMappings);
+        var postponed = new Dictionary<int, (ISource Source, ChapterListing Listing)>();
+        var lastActive = enabledMappings.Max(m => m.LastRefresh);
+        for (var turn = 0; turn < order.Count; turn++)
         {
+            var mapping = order[turn];
             var source = sourceRegistry.Find(mapping.SourceName);
             if (source is null)
             {
@@ -214,8 +219,17 @@ public partial class ChapterSyncService(
                 // report the chapter this pass just discovered as "not listed".
                 // A registry reload since the prefetch (a custom source edited) lists afresh with the new one.
                 var early = prefetched.TryGetValue(mapping.Id, out var p) && ReferenceEquals(p.Source, source) ? p.Listing : null;
-                (var listing, movedFrom) = await ListFollowingMoveAsync(
-                    source, mapping, series, depth, firstSnapshot || firstSinceRestore, groups, early, ct);
+                ChapterListing listing;
+                if (postponed.TryGetValue(mapping.Id, out var given) && ReferenceEquals(given.Source, source))
+                {
+                    listing = given.Listing;
+                }
+                else
+                {
+                    (listing, movedFrom) = await ListFollowingMoveAsync(
+                        source, mapping, series, depth, firstSnapshot || firstSinceRestore, groups, early, ct);
+                }
+
                 var idsBeforeMove = movedFrom is null
                     ? null
                     : mapping.ChapterLinks.Where(l => l.ChapterId != 0)
@@ -267,6 +281,16 @@ public partial class ChapterSyncService(
                 if (listing.Complete)
                 {
                     answered.Add(mapping.Id);
+                }
+
+                // A file whose own source has not said yet which season it is would become this source's first.
+                var waiting = await AwaitingSeasonAsync(existing, sourceChapters, mapping, enabledMappings, answered, lastActive, ct);
+                if (movedFrom is null && !postponed.ContainsKey(mapping.Id) &&
+                    waiting.Values.Any(from => order.Skip(turn + 1).Any(m => string.Equals(m.SourceName, from, StringComparison.OrdinalIgnoreCase))))
+                {
+                    postponed[mapping.Id] = (source, listing);
+                    order.Add(mapping);
+                    continue;
                 }
 
                 var claims = EditedClaims(existing, sourceChapters, mapping.Id);
@@ -339,17 +363,18 @@ public partial class ChapterSyncService(
                     notices.UnionWith(stored);
                 }
 
-                // A file whose own source could not say yet which season it is would become this source's first.
-                // Nothing is added for that number either, or the file would have no row to go to.
-                var waiting = await AwaitingSeasonAsync(existing, sourceChapters, mapping, enabledMappings, answered, ct);
+                // That source could not be asked. Nothing is added for the number either, or the file would have no
+                // row to go to. Chapters that have their volume already are kept up as always.
                 if (waiting.Count > 0)
                 {
                     logger.LogInformation(
                         "Left {Count} chapter(s) from {Source} in series {SeriesId} for the next refresh: the source of their files has to say which season those are",
                         waiting.Count, mapping.SourceName, seriesId);
-                    withheld.UnionWith(waiting.Select(c => c.Id));
+                    withheld.UnionWith(waiting.Keys.Select(c => c.Id));
+                    bool IsFor(Chapter c, SourceChapter sc) => c.Number == sc.Number && SourceLanguages.Same(c.Language, sc.Language);
                     sourceChapters = [.. sourceChapters.Where(sc => claims.ContainsKey(sc) || sc.Number is null ||
-                        !waiting.Any(c => c.Number == sc.Number && SourceLanguages.Same(c.Language, sc.Language)))];
+                        !waiting.Keys.Any(c => IsFor(c, sc)) ||
+                        (sc.Volume is not null && existing.Any(c => c.Volume == sc.Volume && IsFor(c, sc))))];
                 }
 
                 var releases = listing.Releases is null
@@ -362,6 +387,7 @@ public partial class ChapterSyncService(
                 // must not take it over.
                 var held = existing
                     .Where(c => c.EditedAt is not null && c.SourceLinks.Any(l => l.SourceMappingId == mapping.Id))
+                    .Concat(waiting.Keys)
                     .ToHashSet();
 
                 foreach (var sc in sourceChapters)
@@ -465,7 +491,7 @@ public partial class ChapterSyncService(
                     mapping, snapshotLinks, ChapterFileQualityService.SiteGroup(source),
                     firstSnapshot || firstSinceRestore ? null : listedUpTo ?? decimal.MinValue,
                     removeUnlisted: listing.Complete, folded.Parts,
-                    source.ReplacesUploadsInPlace ? replacedUploads : null);
+                    source.ReplacesUploadsInPlace ? replacedUploads : null, waiting.Keys.Select(c => c.Id).ToHashSet());
                 if (listing.Releases is { } listed)
                 {
                     SourceReleaseCatalogue.Reconcile(db, mapping, releases!, listed, DateTime.UtcNow);
@@ -1006,6 +1032,7 @@ public partial class ChapterSyncService(
     /// Set for a source that <see cref="ISource.ReplacesUploadsInPlace"/>: collects the links that name
     /// another upload now, by a new id or by a new upload time under the old one.
     /// </param>
+    /// <param name="undecided">Chapters that wait for another source to say which season they are. Their links stay as they were.</param>
     private Dictionary<int, FileUpload> ReplaceSnapshot(
         SourceMapping mapping,
         IReadOnlyDictionary<Chapter, SourceChapter> snapshot,
@@ -1013,7 +1040,8 @@ public partial class ChapterSyncService(
         decimal? arrivalsAbove,
         bool removeUnlisted = true,
         IReadOnlyDictionary<string, string>? foldedParts = null,
-        List<(int ChapterId, int MappingId)>? replacedUploads = null)
+        List<(int ChapterId, int MappingId)>? replacedUploads = null,
+        IReadOnlySet<int>? undecided = null)
     {
         var arrivals = new List<ChapterSourceLink>();
         var fileGroups = new Dictionary<int, FileUpload>();
@@ -1021,7 +1049,8 @@ public partial class ChapterSyncService(
         var retainedChapterIds = snapshot.Keys.Where(c => c.Id != 0).Select(c => c.Id).ToHashSet();
 
         foreach (var stale in mapping.ChapterLinks
-                     .Where(l => removeUnlisted && l.ChapterId != 0 && !retainedChapterIds.Contains(l.ChapterId))
+                     .Where(l => removeUnlisted && l.ChapterId != 0 && !retainedChapterIds.Contains(l.ChapterId) &&
+                                 undecided?.Contains(l.ChapterId) != true)
                      .ToList())
         {
             db.ChapterSourceLinks.Remove(stale);
@@ -1325,29 +1354,36 @@ public partial class ChapterSyncService(
         }
     }
 
-    /// <summary>How long after its last good listing a source is still waited for to say which season its files are.</summary>
+    /// <summary>
+    /// How much longer than the series' other sources one may have failed and still be waited for to say which
+    /// season its files are. Not counted from today: Maki itself may have been off.
+    /// </summary>
     private static readonly TimeSpan SeasonWait = TimeSpan.FromDays(30);
 
     /// <summary>
-    /// The chapters with a file but no volume whose number <paramref name="listed"/> has in several volumes, while
-    /// the source the file came from has not been listed in this sync: it failed, is cooling down, or was not asked.
+    /// The chapters with a file but no volume that <paramref name="listed"/> would give one, where their number can be
+    /// several seasons, while the source the file came from, which each is returned with, has not been listed in
+    /// this sync: it comes later, failed, is cooling down, or was not asked. Several seasons are what the listing
+    /// has, or what the file's source called its newest upload ("S3 - Chapter 1") when it listed them under one number.
     /// </summary>
-    private async Task<List<Chapter>> AwaitingSeasonAsync(
+    private async Task<Dictionary<Chapter, string>> AwaitingSeasonAsync(
         List<Chapter> existing, IReadOnlyList<SourceChapter> listed, SourceMapping mapping,
-        List<SourceMapping> enabledMappings, HashSet<int> answered, CancellationToken ct)
+        List<SourceMapping> enabledMappings, HashSet<int> answered, DateTime? lastActive, CancellationToken ct)
     {
-        var since = DateTime.UtcNow - SeasonWait;
+        var since = lastActive - SeasonWait;
         var awaited = enabledMappings
             .Where(m => m.Id != mapping.Id && !answered.Contains(m.Id) && m.LastRefresh > since &&
                         !string.Equals(m.SourceName, mapping.SourceName, StringComparison.OrdinalIgnoreCase) &&
                         sourceRegistry.Find(m.SourceName) is not null)
-            .Select(m => m.SourceName)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToList();
         if (awaited.Count == 0)
         {
             return [];
         }
 
+        var withVolume = listed.Where(c => c.Number is not null && c.Volume is not null)
+            .Select(c => (c.Number!.Value, SourceLanguages.Canonical(c.Language)))
+            .ToHashSet();
         var several = listed.Select(c => (c.Number, c.Volume, c.Language))
             .Concat(existing.Select(c => (c.Number, c.Volume, c.Language)))
             .Where(c => c.Number is not null && c.Volume is not null)
@@ -1355,11 +1391,15 @@ public partial class ChapterSyncService(
             .Where(g => g.Select(c => c.Volume).Distinct().Count() > 1)
             .Select(g => g.Key)
             .ToHashSet();
-        var rows = several.Count == 0
-            ? []
-            : existing.Where(c => c is { Id: not 0, Number: not null, Volume: null, EditedAt: null, ChapterFileId: not null } &&
-                                  several.Contains((c.Number.Value, SourceLanguages.Canonical(c.Language))))
-                .ToList();
+        var awaitedIds = awaited.Select(m => m.Id).ToHashSet();
+        var rows = existing
+            .Where(c => c is { Id: not 0, Number: not null, Volume: null, EditedAt: null, ChapterFileId: not null })
+            .Select(c => (Chapter: c, Key: (c.Number!.Value, SourceLanguages.Canonical(c.Language))))
+            .Where(x => several.Contains(x.Key) ||
+                        (withVolume.Contains(x.Key) && x.Chapter.SourceLinks.Any(l => awaitedIds.Contains(l.SourceMappingId) &&
+                            !string.IsNullOrWhiteSpace(l.NumberRaw) && ChapterNumberParser.Parse(l.NumberRaw).Volume is not null)))
+            .Select(x => x.Chapter)
+            .ToList();
         if (rows.Count == 0)
         {
             return [];
@@ -1369,7 +1409,9 @@ public partial class ChapterSyncService(
         var sources = await db.ChapterFiles.AsNoTracking()
             .Where(f => fileIds.Contains(f.Id) && f.SourceName != null)
             .ToDictionaryAsync(f => f.Id, f => f.SourceName, ct);
-        return [.. rows.Where(c => sources.TryGetValue(c.ChapterFileId!.Value, out var from) && awaited.Contains(from))];
+        var names = awaited.Select(m => m.SourceName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return rows.Where(c => sources.TryGetValue(c.ChapterFileId!.Value, out var from) && names.Contains(from))
+            .ToDictionary(c => c, c => sources[c.ChapterFileId!.Value]);
     }
 
     /// <summary>

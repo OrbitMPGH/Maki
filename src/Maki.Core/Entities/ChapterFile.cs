@@ -129,6 +129,28 @@ public class ChapterFile
     public string? QualityImageFormat => OriginalImageFormat ?? ImageFormat;
 
     /// <summary>
+    /// Another file took this one's place, and Maki did not put it there. What was measured and recorded, the
+    /// upload it came from included, was about the old one.
+    /// </summary>
+    public void ReplacedOutsideMaki(long size, DateTime now)
+    {
+        if (ReplacedAtUtc == DateAdded)
+        {
+            // The two being equal is what says a re-download is no new content.
+            DateAdded = now;
+        }
+
+        ReplacedAtUtc = now;
+        SourceChapterId = null;
+        Size = size;
+        ChapterMarks = null;
+        PageCount = null;
+        MeasuredAtUtc = null;
+        ResetConversion();
+        ForgetUpscaleCheck();
+    }
+
+    /// <summary>
     /// For new or restored bytes at this row: the upscale verdict described the old ones, so the check
     /// runs again. Page conversion does not call it: the verdict belongs to the copy as acquired.
     /// </summary>
