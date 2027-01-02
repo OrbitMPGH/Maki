@@ -16,22 +16,25 @@ export function useOpenNextChapter() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState<number | null>(null)
-  const here = useRef(false)
-  useEffect(() => {
-    here.current = true
-    return () => {
-      here.current = false
-    }
-  }, [])
+  // Counts the times the list was left. A kept page only hides it, so it can be back before the answer.
+  const left = useRef(0)
+  useEffect(
+    () => () => {
+      left.current++
+      setWaiting(null)
+    },
+    [],
+  )
   const openNext = useCallback(
     async (seriesId: number, otherwise = `/series/${seriesId}`) => {
       const press = ++presses
+      const visit = left.current
       setWaiting(seriesId)
       // Without a connection it fails at once and doesn't wait for the next one.
       const at = await queryClient
         .fetchQuery({ ...continueReadingQuery(seriesId), staleTime: 0, retry: false, networkMode: 'always' })
         .catch(() => null)
-      if (!here.current) return
+      if (visit !== left.current) return
       if (press === presses) navigate(at ? `/read/${at.chapterId}` : otherwise)
       setWaiting((now) => (now === seriesId ? null : now))
     },

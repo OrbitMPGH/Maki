@@ -1399,7 +1399,7 @@ public class DiscoverService(
             .ToList();
     }
 
-    internal static bool MatchesByName(RecommendationFilters filters, MangaBakaProfileRow row)
+    private static bool MatchesByName(RecommendationFilters filters, MangaBakaProfileRow row)
     {
         var tags = row.Tags.Select(t => t.Name).ToList();
         return filters.MatchesNames(row.Genres, tags) &&

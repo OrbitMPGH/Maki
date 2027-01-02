@@ -319,6 +319,13 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
     [save],
   )
 
+  // The next series of a sitting can be on screen by the time a save is answered.
+  const adopt = useCallback((savedFor: number, answer: ResolvedReaderPrefs) => {
+    if (adoptedFor.current !== savedFor) return
+    setPrefs({ ...DEFAULT_PREFS, ...answer.prefs })
+    setResolved(answer)
+  }, [])
+
   /**
    * Saves a change as this series' own override, moving the series there first if it was on a
    * profile or the global defaults. For choices that only make sense for the one series.
@@ -336,13 +343,10 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
       prefsRef.current = next
       setPrefs(next)
       void apiPut<ResolvedReaderPrefs>(`/reader/series/${seriesId}/prefs`, { prefs: next })
-        .then((answer) => {
-          setPrefs({ ...DEFAULT_PREFS, ...answer.prefs })
-          setResolved(answer)
-        })
+        .then((answer) => adopt(seriesId, answer))
         .catch(() => {})
     },
-    [seriesId, update, flush],
+    [seriesId, update, flush, adopt],
   )
 
   /**
@@ -370,13 +374,10 @@ export function useReaderPrefs(manifest: ReaderManifest | undefined, settled = t
             })
 
       void request
-        .then((answer) => {
-          setPrefs({ ...DEFAULT_PREFS, ...answer.prefs })
-          setResolved(answer)
-        })
+        .then((answer) => adopt(seriesId, answer))
         .catch(() => {})
     },
-    [prefs, seriesId],
+    [prefs, seriesId, adopt],
   )
 
   return {

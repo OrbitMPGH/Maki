@@ -10,10 +10,12 @@ const open: Asking[] = []
 /** Registers a window; the returned function takes it out. */
 export function holdsWork(asking: Asking): () => void {
   open.push(asking)
-  return () => {
-    const at = open.indexOf(asking)
-    if (at >= 0) open.splice(at, 1)
-  }
+  return () => letGo(asking)
+}
+
+function letGo(asking: Asking) {
+  const at = open.indexOf(asking)
+  if (at >= 0) open.splice(at, 1)
 }
 
 /** Whether leaving the page now would drop what was typed in a window over it. */
@@ -25,7 +27,7 @@ export function leaveWindows(go: () => void) {
   if (!asking) return go()
   asking.ask(() => {
     // It has given up its work, though React may not have closed it yet.
-    open.splice(open.indexOf(asking), 1)
+    letGo(asking)
     leaveWindows(go)
   })
 }

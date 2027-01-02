@@ -200,13 +200,19 @@ public record RecommendationFilters(
         bool Held(CatalogueTerm term) =>
             (term.Kind == CatalogueRules.Genre ? genres : tags).Contains(term.Name, StringComparer.OrdinalIgnoreCase);
 
+        return Matches(Held);
+    }
+
+    /// <summary><see cref="Rules"/> and <see cref="Hidden"/> against one title, by what it holds.</summary>
+    internal bool Matches(Func<CatalogueTerm, bool> held)
+    {
         foreach (var rule in Rules ?? [])
         {
             var pass = rule.Mode switch
             {
-                CatalogueRules.Any => rule.Terms.Any(Held),
-                CatalogueRules.None => !rule.Terms.Any(Held),
-                _ => rule.Terms.All(Held),
+                CatalogueRules.Any => rule.Terms.Any(held),
+                CatalogueRules.None => !rule.Terms.Any(held),
+                _ => rule.Terms.All(held),
             };
             if (!pass)
             {
@@ -214,7 +220,7 @@ public record RecommendationFilters(
             }
         }
 
-        return Hidden is null || !Hidden.Any(Held);
+        return Hidden is null || !Hidden.Any(held);
     }
 
     /// <summary>Whether any tag has to be tested, which only the vector index can do.</summary>

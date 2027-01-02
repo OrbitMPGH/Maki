@@ -91,3 +91,50 @@ it('calls a window off with Escape while its code still loads', async () => {
   await act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   expect(host.querySelector('output')!.textContent).toBe('')
 })
+
+it('never draws a window that was called off before its code came', async () => {
+  let arrive!: () => void
+  const drawn = vi.fn()
+  const Late = lazy(
+    () =>
+      new Promise<{ default: ComponentType<{ opened: boolean; onClose: () => void }> }>((resolve) => {
+        arrive = () => resolve({ default: () => (drawn(), null) })
+      }),
+  )
+  await act(async () => root.render(<Named window={Late} />))
+  await act(async () => host.querySelector('button')!.click())
+  await act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  await act(async () => arrive())
+  expect(drawn).not.toHaveBeenCalled()
+  await act(async () => host.querySelector('button')!.click())
+  expect(drawn).toHaveBeenCalled()
+})
+
+it('leaves the window under it open when a window is called off', async () => {
+  const closed = vi.fn()
+  const Never = lazy(() => new Promise<{ default: ComponentType<{ opened: boolean; onClose: () => void }> }>(() => {}))
+  await act(async () =>
+    root.render(
+      <MantineProvider theme={theme}>
+        <Modal opened onClose={closed} title="Under">Name</Modal>
+        <Named window={Never} />
+      </MantineProvider>,
+    ),
+  )
+  const escape = () => act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  await act(async () => host.querySelector('button')!.click())
+  await escape()
+  expect(host.querySelector('output')!.textContent).toBe('')
+  expect(closed).not.toHaveBeenCalled()
+  await escape()
+  expect(closed).toHaveBeenCalledOnce()
+})
+
+it('calls off a window that is here but still waits before it shows', async () => {
+  const Held = ({ onClose }: { opened: boolean; onClose: () => void }) => <Modal opened={false} onClose={onClose} title="Held">Name</Modal>
+  await act(async () => root.render(<Named window={Held} />))
+  await act(async () => host.querySelector('button')!.click())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  await act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(host.querySelector('output')!.textContent).toBe('')
+})

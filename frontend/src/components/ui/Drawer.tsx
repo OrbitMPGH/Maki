@@ -1,14 +1,12 @@
 import '../../styles/sheet.css'
-import { use } from 'react'
 import { Drawer as MantineDrawer, type DrawerProps as MantineDrawerProps } from '@mantine/core'
 import { usePhoneSheet } from '../../lib/phoneSheets'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { sheetTransition } from '../../theme'
 import { UnsavedContext } from './closeGuard'
-import { useAfterMenu } from './menuSheet'
 import { SheetFrame } from './Modal'
 import { useWindowShell } from './useWindowShell'
-import { WindowGate } from './windowGate'
+import { useWindowGate, WindowGate } from './windowGate'
 
 export interface DrawerProps extends Omit<MantineDrawerProps, 'ref'> {
   /** Typed work the drawer knows about. Without it the text fields tell. */
@@ -30,8 +28,7 @@ export function Drawer({
   ...props
 }: DrawerProps) {
   const onPhone = usePhoneWidth()
-  const gate = use(WindowGate)
-  const shown = useAfterMenu(opened && (gate?.open ?? true))
+  const { shown, onExited } = useWindowGate(opened)
   usePhoneSheet(onPhone && shown)
   const { attach, request, report, dialog } = useWindowShell({
     opened: shown,
@@ -58,7 +55,7 @@ export function Drawer({
         onClose={() => request('button')}
         onExitTransitionEnd={() => {
           onExitTransitionEnd?.()
-          gate?.onExited()
+          onExited?.()
         }}
         closeOnEscape={false}
         closeOnClickOutside={closeOnClickOutside}

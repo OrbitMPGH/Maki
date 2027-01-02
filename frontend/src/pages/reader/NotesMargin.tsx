@@ -572,6 +572,10 @@ export default function NotesMargin({
   const width = geometry ? Math.min(MAX_WIDTH, geometry.gutter - 2 * GAP) : 0
   const roomy = geometry !== null && !zoomed && width >= MIN_WIDTH
 
+  // A note being written keeps its tab when scrolling on changes the page.
+  const tabPages = useRef<number[]>([])
+  if (!writing) tabPages.current = vertical ? [page] : shownPages
+
   const fold = useCallback(
     (note: NoteDto) => !finished && !note.isMine && note.deleted === null && note.visibility === 'shared',
     [finished],
@@ -629,7 +633,7 @@ export default function NotesMargin({
   }
 
   if (!roomy) {
-    const tabbed = (vertical ? [page] : shownPages).filter((p) => (byPage.get(p)?.length ?? 0) > 0)
+    const tabbed = tabPages.current.filter((p) => (byPage.get(p)?.length ?? 0) > 0)
     if (tabbed.length === 0) return null
     return (
       <div className="notes-page-tabs notes-surface">

@@ -1,13 +1,12 @@
 import '../../styles/sheet.css'
-import { use, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Modal as MantineModal, type ModalProps as MantineModalProps } from '@mantine/core'
 import { usePhoneSheet } from '../../lib/phoneSheets'
 import { usePhoneWidth } from '../../lib/phoneWidth'
 import { sheetTransition } from '../../theme'
 import { UnsavedContext } from './closeGuard'
-import { useAfterMenu } from './menuSheet'
 import { useWindowShell } from './useWindowShell'
-import { WindowGate } from './windowGate'
+import { useWindowGate, WindowGate } from './windowGate'
 
 export interface ModalProps extends Omit<MantineModalProps, 'ref'> {
   /** Typed work the window knows about. Without it the text fields tell. */
@@ -48,8 +47,7 @@ export function Modal({
 }: ModalProps) {
   const onPhone = usePhoneWidth()
   const sheet = onPhone && phone !== 'own'
-  const gate = use(WindowGate)
-  const shown = useAfterMenu(opened && (gate?.open ?? true))
+  const { shown, onExited } = useWindowGate(opened)
   usePhoneSheet(onPhone && phone === 'sheet' && shown)
   const { attach, request, report, dialog } = useWindowShell({
     opened: shown,
@@ -76,7 +74,7 @@ export function Modal({
         onClose={() => request('button')}
         onExitTransitionEnd={() => {
           onExitTransitionEnd?.()
-          gate?.onExited()
+          onExited?.()
         }}
         closeOnEscape={false}
         closeOnClickOutside={closeOnClickOutside}

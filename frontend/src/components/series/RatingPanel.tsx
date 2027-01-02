@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ActionIcon, Button, Divider, Group, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -10,6 +10,7 @@ import {
   useRatingText,
   useSetRatingBreakdown,
 } from '../../api/ratings'
+import { currentSession } from '../../api/client'
 import { breakdownScore, parseRating, roundRating, RATING_STEP } from '../../lib/rating'
 import { RATING_WORDS, ratingWordFor } from '../../lib/ratingWords'
 import { IconCheck, IconChevronDown, IconListDetails, IconMinus, IconPencil, IconPlus, IconX } from '../../lib/icons'
@@ -32,6 +33,7 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
   const latest = useRef<Promise<boolean>>(Promise.resolve(true))
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { mutateAsync } = save
+  const [session] = useState(currentSession)
 
   /**
    * Saves what is waiting now. Resolves once the latest save is done, to whether it stored, so a
@@ -42,7 +44,8 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
     timer.current = null
     const next = pending.current
     pending.current = null
-    if (next) {
+    // Another account that signed in from another tab takes this panel down, and would get its scores.
+    if (next && session === currentSession()) {
       const run: Promise<boolean> = mutateAsync({ seriesId, scores: next }).then(
         ({ ratingBreakdown }) => {
           confirmed.current = ratingBreakdown ?? {}
@@ -59,7 +62,7 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
       latest.current = run
     }
     return latest.current
-  }, [mutateAsync, seriesId])
+  }, [mutateAsync, seriesId, session])
 
   useEffect(
     () => () => {
@@ -80,33 +83,41 @@ function useBreakdownDraft(seriesId: number, initial: Record<string, number> | n
 /**
  * The overall score as the panel holds it. Changes stay a draft until the panel closes (it unmounts)
  * or "Use" commits one, so stepping through values saves once, not each time. A page that goes away
- * (a reload, a closed tab) doesn't unmount it, so that saves too.
+ * (a reload, a closed tab) doesn't unmount it, so that saves too, with a number still being typed.
  */
-function useRatingDraft(value: number | null, onChange: (rating: number) => void, immediate: boolean) {
+function useRatingDraft(
+  value: number | null,
+  onChange: (rating: number) => void,
+  immediate: boolean,
+  typed: RefObject<number | null>,
+) {
   const [draft, setDraft] = useState<number | null>(null)
   const latest = useRef<number | null>(null)
   const saved = useRef(value)
   const save = useRef(onChange)
+  const [session] = useState(currentSession)
   useEffect(() => {
     save.current = onChange
   }, [onChange])
   useEffect(() => {
-    const flush = () => {
-      if (latest.current == null || latest.current === saved.current) return
-      saved.current = latest.current
-      save.current(latest.current)
+    const flush = (next = latest.current) => {
+      // Somebody else signed in from another tab: the rating was not theirs.
+      if (next == null || next === saved.current || session !== currentSession()) return
+      saved.current = next
+      save.current(next)
     }
+    const leave = () => flush(typed.current ?? latest.current)
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush()
     }
     document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('pagehide', flush)
+    window.addEventListener('pagehide', leave)
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('pagehide', flush)
-      flush()
+      window.removeEventListener('pagehide', leave)
+      leave()
     }
-  }, [])
+  }, [session, typed])
 
   const change = (rating: number) => {
     latest.current = rating
@@ -186,12 +197,15 @@ export function RatingPanel({
   const label = useCategoryLabel()
   const pages = useDrillPages<Page>('main', PARENTS)
   const { scores, update, flush } = useBreakdownDraft(seriesId, breakdown)
-  const { draft, change, commit, forget } = useRatingDraft(value, onChange, immediate)
+  const typed = useRef<number | null>(null)
+  const { draft, change, commit, forget } = useRatingDraft(value, onChange, immediate, typed)
   const [cleared, setCleared] = useState(false)
   const [typing, setTyping] = useState<string | null>(null)
   const typeButton = useRef<HTMLButtonElement>(null)
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const decimal = precision === 'decimal'
+  const parsed = typing == null ? null : parseRating(typing)
+  typed.current = parsed == null || decimal ? parsed : Math.round(parsed)
   const shown = cleared ? null : (draft ?? value)
   const wordOf = (score: number) => i18n._(ratingWordFor(score).label)
 
@@ -204,9 +218,8 @@ export function RatingPanel({
     pick(roundRating(base + direction * (decimal ? RATING_STEP : 1)))
   }
   const finishTyping = () => {
-    const parsed = typing == null ? null : parseRating(typing)
     setTyping(null)
-    if (parsed != null) pick(decimal ? parsed : Math.round(parsed))
+    if (typed.current != null) pick(typed.current)
   }
   /** Ends the typing from the keyboard, which has to stay in the panel: the field goes and takes the focus with it. */
   const leaveTyping = (end: () => void) => {

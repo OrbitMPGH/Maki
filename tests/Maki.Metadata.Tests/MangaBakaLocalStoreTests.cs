@@ -1,5 +1,6 @@
 ﻿using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Recommendations;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.MangaBaka;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1444,6 +1445,23 @@ public class MangaBakaLocalStoreTests : IDisposable
         // here and flagged, because only the caller knows whether it is showing it to the reader.
         Assert.Equal(["Amnesia", "Time Travel"], row.Tags.Select(t => t.Name).Order());
         Assert.True(row.Tags.Single(t => t.Name == "Amnesia").IsSpoiler);
+    }
+
+    [Fact]
+    public async Task Filtering_ids_with_tags_respects_their_level_and_subtags()
+    {
+        static string College(string weight) =>
+            $$"""[{"id": 2, "name": "College", "weight": "{{weight}}", "is_genre": false, "name_path": "Locations > School > College"}]""";
+        _db.AddSeries(1, "About it", tagsV2Json: College("core"));
+        _db.AddSeries(2, "In passing", tagsV2Json: College("incidental"));
+        _db.AddSeries(3, "Without");
+
+        Task<IReadOnlySet<long>> Pass(CatalogueTerm term, string mode = CatalogueRules.All) =>
+            Store.FilterIdsWithTagsAsync([1L, 2L, 3L], new RecommendationFilters(Rules: [new CatalogueRule(mode, [term])]));
+
+        Assert.Equal([1L], (await Pass(new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core))).Order());
+        Assert.Equal([1L, 2L], (await Pass(new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true))).Order());
+        Assert.Equal([3L], (await Pass(new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true), CatalogueRules.None)).Order());
     }
 
     [Fact]

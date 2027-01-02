@@ -7,9 +7,7 @@ import { escapePanel, openConfirm, openPanel } from './confirmEscape'
 import { DiscardQuestion } from './DiscardQuestion'
 import { attachSheetDrag, resetSheet } from './sheetDrag'
 import { holdsWork } from './unsavedWindows'
-
-/** Open windows, the last one opened last. Escape goes to that one alone. */
-const openWindows: object[] = []
+import { openWindows } from './windowGate'
 
 const contentOf = (root: HTMLElement | null) =>
   root?.querySelector<HTMLElement>('.mantine-Modal-content, .mantine-Drawer-content') ?? null

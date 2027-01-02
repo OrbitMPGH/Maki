@@ -49,3 +49,13 @@ it('writes an edit to the series it was made for when another one opens before i
   ])
   expect(api.prefs.mode).toBe('double')
 })
+
+it('leaves the next series alone when a choice made for the last one is answered late', async () => {
+  let answer!: (value: unknown) => void
+  vi.mocked(apiPut).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)) as never)
+  await show(manifestOf(1, 'paged', 'Global'))
+  await act(async () => api.setSelection('auto'))
+  await show(manifestOf(2, 'double', 'Series'))
+  await act(async () => answer({ prefs: { mode: 'vertical' }, source: 'Global', profileId: null, pinnedProfileId: null, autoProfileId: null }))
+  expect([api.prefs.mode, api.source]).toEqual(['double', 'Series'])
+})
