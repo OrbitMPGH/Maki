@@ -260,8 +260,9 @@ msgstr "ID 제공자가 로그인 요청을 거부했습니다. OIDC 클라이�
 #. Only ever sent as a code in the redirect; the login page has its own sentence for it.
 #. English: The identity provider could not be reached. Try again later, or sign in with your password.
 #: src/Maki.Api/Controllers/AuthController.cs
+#, fuzzy
 msgid "error.auth.ssoProviderUnreachable"
-msgstr ""
+msgstr "ID 제공자에 연결할 수 없습니다. 나중에 다시 시도하거나 비밀번호로 로그인하세요."
 
 #. The external cookie the OIDC handler deposits was missing or unauthenticated when the callback
 #. ran: an expired correlation, a second reload of the callback URL.
@@ -444,28 +445,33 @@ msgstr "경로가 시리즈 루트 폴더 밖에 있습니다"
 #. 409: the page count differs from the one the starts were picked on.
 #. English: The file has changed since you opened it. Open Mark chapters again and pick the pages again.
 #: src/Maki.Api/Controllers/ChapterMarksController.cs
+#, fuzzy
 msgid "error.chapterMarks.fileChanged"
-msgstr ""
+msgstr "열었던 이후 파일이 바뀌었습니다. 챕터 표시를 다시 열고 페이지를 다시 고르세요."
 
 #. English: Somebody else marked the chapters of this file meanwhile. Open Mark chapters again to go on from their marks.
+#, fuzzy
 msgid "error.chapterMarks.marksChanged"
-msgstr ""
+msgstr "그 사이 누군가 이 파일의 챕터를 표시했습니다. 다시 표시를 열어 그 표시에서 이어 가세요."
 
 #. English: Each chapter needs its own page inside the file
 #: src/Maki.Api/Controllers/ChapterMarksController.cs
+#, fuzzy
 msgid "error.chapterMarks.invalid"
-msgstr ""
+msgstr "각 챕터에는 파일 안에서 자기 페이지가 있어야 합니다."
 
 #. The page names say nothing and the text recognition model is not there, so there is nothing to suggest from.
 #. English: Maki can't read the contents page on this server because the text recognition files are missing
 #: src/Maki.Api/Controllers/ChapterMarksController.cs
+#, fuzzy
 msgid "error.chapterMarks.noReader"
-msgstr ""
+msgstr "텍스트 인식 파일이 없어서 이 서버에서 목차 페이지를 읽을 수 없습니다."
 
 #. English: Maki can't open this file, or it has no pages
 #: src/Maki.Api/Controllers/ChapterMarksController.cs
+#, fuzzy
 msgid "error.chapterMarks.unreadable"
-msgstr ""
+msgstr "Maki가 이 파일을 열 수 없거나 페이지가 없습니다."
 
 #. English: A feedback action is required
 #: src/Maki.Api/Controllers/RecommendationFeedbackController.cs
@@ -1772,8 +1778,9 @@ msgstr "이 계정에서 푸시 알림을 켠 기기가 없습니다"
 
 #. English: Other downloads have failed or gone by now, so nothing was removed. Check the number and try again.
 #: src/Maki.Api/Controllers/QueueController.cs
+#, fuzzy
 msgid "error.queue.failedChanged"
-msgstr ""
+msgstr "다른 다운로드가 실패했거나 이미 지나가서 아무것도 제거하지 않았습니다. 숫자를 확인하고 다시 시도하세요."
 
 #. English: This download is being imported. Try again once the import finishes.
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -1789,13 +1796,15 @@ msgstr "해결할 챕터가 없습니다"
 
 #. English: This can't be undone any more
 #: src/Maki.Api/Controllers/QueueSeriesController.cs
+#, fuzzy
 msgid "error.queue.nothingToUndo"
-msgstr ""
+msgstr "더 이상 되돌릴 수 없습니다"
 
 #. English: Nothing of this series is waiting any more
 #: src/Maki.Api/Controllers/QueueSeriesController.cs
+#, fuzzy
 msgid "error.queue.nothingWaiting"
-msgstr ""
+msgstr "이 시리즈에서 기다리는 항목이 더 이상 없습니다"
 
 #. English: This download is not waiting for an import decision
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -1952,8 +1961,9 @@ msgstr "페이지가 이 챕터 범위를 벗어났습니다"
 
 #. English: The chapter starts of this file changed. Open the chapter again to keep your place.
 #: src/Maki.Api/Controllers/ReaderController.cs
+#, fuzzy
 msgid "error.reader.startsMoved"
-msgstr ""
+msgstr "이 파일의 챕터 시작 위치가 바뀌었습니다. 위치를 유지하려면 챕터를 다시 여세요."
 
 #. English: No such reading profile
 #: src/Maki.Api/Controllers/ReaderController.cs
@@ -2275,8 +2285,9 @@ msgstr "이 요청은 이전에 승인되었고 이후 해당 시리즈가 삭�
 #. Another admin saved a new chapter range while this one was looking at the request.
 #. English: The chapters of this request were changed in the meantime. Check them, then approve it again.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "error.requests.changedMeanwhile"
-msgstr ""
+msgstr "이 요청의 챕터가 그사이 바뀌었습니다. 확인한 뒤 다시 승인하세요."
 
 #. English: The last chapter can't be lower than the first
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -2344,18 +2355,21 @@ msgstr "이 요청의 시리즈가 더 이상 라이브러리에 없습니다. �
 #. asked reads them, so they are filled in in that person's language and the admin can change them.
 #. English: Only the raws exist so far. Ask again when it is translated.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "inbox.request.reason.onlyRaws"
-msgstr ""
+msgstr "지금까지는 원본만 있습니다. 번역되면 다시 요청하세요."
 
 #. English: There is no room for it right now.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "inbox.request.reason.noRoom"
-msgstr ""
+msgstr "지금은 여유가 없습니다."
 
 #. English: It doesn't fit this library.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "inbox.request.reason.notForUs"
-msgstr ""
+msgstr "이 라이브러리에 맞지 않습니다."
 
 #. Shown as the requester's name when the account no longer exists.
 #. English: Unknown user
@@ -2541,8 +2555,9 @@ msgstr "시리즈에 진행 중인 다운로드가 있습니다. 끝날 때까�
 
 #. English: A chapter is already on disk.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#, fuzzy
 msgid "error.series.chapterOnDisk"
-msgstr ""
+msgstr "이 챕터는 이미 디스크에 있습니다."
 
 #. English: Series has an active download - wait for it to finish before moving
 #: src/Maki.Api/Controllers/SeriesController.cs
@@ -2592,8 +2607,9 @@ msgstr "이 시리즈는 보관되어 있습니다. 대신 복원하세요."
 #. {folder} is the path of the root folder the series would move to, and is never translated.
 #. English: Maki could not read {folder}, so nothing was moved. Check that it is mounted.
 #: src/Maki.Api/Services/SeriesMoveService.cs
+#, fuzzy
 msgid "error.series.destinationUnavailable"
-msgstr ""
+msgstr "Maki가 {folder}을(를) 읽을 수 없어 아무것도 옮기지 않았습니다. 마운트되어 있는지 확인하세요."
 
 #. {folder} is an absolute filesystem path and is never translated.
 #. English: Destination folder already exists: {folder}
@@ -2727,14 +2743,16 @@ msgstr "이 시리즈는 보관되어 있지 않습니다."
 #. Shown when a Relink is confirmed and a folder of the series can no longer be read.
 #. English: The series' folders could not be read, so nothing was changed. Look at the plan again.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#, fuzzy
 msgid "error.series.relinkFoldersUnread"
-msgstr ""
+msgstr "시리즈 폴더를 읽을 수 없어 아무것도 바꾸지 않았습니다. 계획을 다시 확인하세요."
 
 #. Shown when Read again is pressed on a finished series whose files are all gone.
 #. English: No chapter of this series is on disk, so there is nothing to read again.
 #: src/Maki.Api/Controllers/SeriesRereadController.cs
+#, fuzzy
 msgid "error.series.nothingToReadAgain"
-msgstr ""
+msgstr "이 시리즈에는 디스크에 남은 챕터가 없어서 다시 읽을 것이 없습니다."
 
 #. Shown when a series create/move request names a root folder id that doesn't exist.
 #. English: Root folder not found
@@ -3230,8 +3248,9 @@ msgstr "레이블은 필수입니다"
 #. {label} is the tag's name.
 #. English: "{label}" is the only tag of a notification connection, which would notify about every series without it. An admin has to give that connection another tag or delete it first.
 #: src/Maki.Api/Controllers/TagsController.cs
+#, fuzzy
 msgid "error.tags.onlyTagOfNotification"
-msgstr ""
+msgstr "\"{label}\"은(는) 알림 연결의 유일한 태그라서, 이것이 없으면 모든 시리즈에 대해 알림이 갑니다. 관리자가 먼저 이 연결에 다른 태그를 주거나 삭제해야 합니다."
 
 #. English: One or more tag ids do not exist
 #: src/Maki.Api/Controllers/TagsController.cs
@@ -3930,8 +3949,9 @@ msgstr "Kavita가 응답하지 않았습니다(URL/API 키 확인)"
 
 #. English: Kavita answers, but this API key does not belong to an admin. Kavita refuses scans, covers and metadata from other accounts.
 #: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
 msgid "error.settings.kavitaNotAdmin"
-msgstr ""
+msgstr "Kavita가 응답하지만, 이 API 키는 관리자 키가 아닙니다. Kavita는 다른 계정의 스캔, 표지와 메타데이터를 거부합니다."
 
 #. English: No FlareSolverr URL configured
 #: src/Maki.Api/Controllers/SettingsController.cs
@@ -4755,14 +4775,16 @@ msgstr "{user}이(가) {title} 요청함"
 
 #. English: Back again
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "inbox.request.returned.title"
-msgstr ""
+msgstr "다시 돌아옴"
 
 #. A request an admin kept for later is waiting for an answer once more. {user} asked for {title}.
 #. English: {user} asked for {title}. It was kept for later.
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+#, fuzzy
 msgid "inbox.request.returned.body"
-msgstr ""
+msgstr "{user}이(가) {title}을(를) 요청했습니다. 나중을 위해 보관되었습니다."
 
 #. English: Your request was adjusted
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -4857,8 +4879,9 @@ msgstr "{series}: {count, plural, other {새 챕터 #개를 사용할 수 있음
 #. The .news of a message is its .body without the series, for a row that already leads with the title.
 #. English: {count, plural, one {# new chapter available} other {# new chapters available}}
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+#, fuzzy
 msgid "inbox.chapters.available.news"
-msgstr ""
+msgstr "{count, plural, other {새 챕터 #개를 사용할 수 있음}}"
 
 #. English: New chapters available
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
@@ -4874,8 +4897,9 @@ msgstr "{series}: {count, plural, other {다운로드할 새 챕터 #개가 대�
 
 #. English: {count, plural, one {# new chapter queued for download} other {# new chapters queued for download}}
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+#, fuzzy
 msgid "inbox.chapters.queued.news"
-msgstr ""
+msgstr "{count, plural, other {다운로드할 새 챕터 #개가 대기열에 추가됨}}"
 
 #. English: New chapters held back
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
@@ -4892,8 +4916,9 @@ msgstr "{series}: 한 번에 새 챕터 {count, plural, other {#개}}가 발견�
 
 #. English: {count, plural, one {# new chapter} other {# new chapters}} found at once and not downloaded automatically. Download them from the series page if they are real.
 #: src/Maki.Api/Jobs/RefreshMonitoredSeriesJob.cs
+#, fuzzy
 msgid "inbox.chapters.held.news"
-msgstr ""
+msgstr "{count, plural, other {한 번에 새 챕터 #개가 발견되었고 자동으로 다운로드되지 않았습니다. 진짜라면 시리즈 페이지에서 다운로드하세요.}}"
 
 #. English: Chapters no longer listed
 #: src/Maki.Api/Services/ChapterSyncService.cs
@@ -4910,56 +4935,66 @@ msgstr "{series}: {count, plural, other {다운로드한 챕터 #개가}} 더 �
 
 #. English: {count, plural, one {# downloaded chapter is} other {# downloaded chapters are}} no longer listed by any source. Check the files on the series page.
 #: src/Maki.Api/Services/ChapterSyncService.cs
+#, fuzzy
 msgid "inbox.chapters.delisted.news"
-msgstr ""
+msgstr "{count, plural, other {다운로드한 챕터 #개가}} 더 이상 어떤 소스에도 나열되지 않습니다. 시리즈 페이지에서 파일을 확인하세요."
 
 #. English: Tapas chapters could not be renumbered
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.notRenumbered.title"
-msgstr ""
+msgstr "Tapas 챕터 번호를 바꾸지 못했습니다"
 
 #. Tapas episodes are now numbered by their titles. This series was left as it was.
 #. English: {series}: Maki now takes episode numbers from their titles, but could not change the chapters you already have, because some were edited, joined or do not come from Tapas. After the next refresh, files can be under the wrong episode. Check them on the series page.
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.notRenumbered.body"
-msgstr ""
+msgstr "{series}: Maki가 이제 에피소드 번호를 제목에서 가져오지만, 이미 가진 챕터는 바꾸지 못했습니다. 일부는 편집되었거나 합쳐졌거나 Tapas에서 온 것이 아니기 때문입니다. 다음 새로 고침 후 파일이 잘못된 에피소드 아래 있을 수 있습니다. 시리즈 페이지에서 확인하세요."
 
 #. English: Maki now takes episode numbers from their titles, but could not change the chapters you already have, because some were edited, joined or do not come from Tapas. After the next refresh, files can be under the wrong episode. Check them on the series page.
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.notRenumbered.news"
-msgstr ""
+msgstr "Maki가 이제 에피소드 번호를 제목에서 가져오지만, 이미 가진 챕터는 바꾸지 못했습니다. 일부는 편집되었거나 합쳐졌거나 Tapas에서 온 것이 아니기 때문입니다. 다음 새로 고침 후 파일이 잘못된 에피소드 아래 있을 수 있습니다. 시리즈 페이지에서 확인하세요."
 
 #. English: Tapas chapters renumbered
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.renumbered.title"
-msgstr ""
+msgstr "Tapas 챕터 번호가 바뀌었습니다"
 
 #. "Rename files" and "Update ComicInfo" are actions in the series menu.
 #. English: {series}: its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo.
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.renumbered.body"
-msgstr ""
+msgstr "{series}: Tapas 챕터 번호가 바뀌었지만 파일에는 여전히 이전 번호가 남아 있습니다. 파일 이름 바꾸기를 실행한 다음 ComicInfo 업데이트를 실행하세요."
 
 #. English: Its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo.
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.renumbered.news"
-msgstr ""
+msgstr "Tapas 챕터 번호가 바뀌었지만 파일에는 여전히 이전 번호가 남아 있습니다. 파일 이름 바꾸기를 실행한 다음 ComicInfo 업데이트를 실행하세요."
 
 #. English: Kavita progress paused for a series
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.kavitaPaused.title"
-msgstr ""
+msgstr "시리즈의 Kavita 진행 일시 정지"
 
 #. "Rename files" and "Update ComicInfo" are actions in the series menu.
 #. English: {series}: its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo. Until then Maki exchanges no reading progress with Kavita for this series.
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.kavitaPaused.body"
-msgstr ""
+msgstr "{series}: Tapas 챕터 번호가 바뀌었지만 파일에는 여전히 이전 번호가 남아 있습니다. 파일 이름 바꾸기를 실행한 다음 ComicInfo 업데이트를 실행하세요. 그전까지 Maki는 이 시리즈의 읽기 진행을 Kavita와 주고받지 않습니다."
 
 #. English: Its Tapas chapters were renumbered, but the files still carry the old numbers. Run Rename files, then Update ComicInfo. Until then Maki exchanges no reading progress with Kavita for this series.
 #: src/Maki.Api/Services/TapasChapterRenumberRepairService.cs
+#, fuzzy
 msgid "inbox.tapas.kavitaPaused.news"
-msgstr ""
+msgstr "Tapas 챕터 번호가 바뀌었지만 파일에는 여전히 이전 번호가 남아 있습니다. 파일 이름 바꾸기를 실행한 다음 ComicInfo 업데이트를 실행하세요. 그전까지 Maki는 이 시리즈의 읽기 진행을 Kavita와 주고받지 않습니다."
 
 #. English: Custom source updated
 #: src/Maki.Api/Services/CustomRepositoryService.cs
@@ -4990,8 +5025,9 @@ msgstr "{series}의 상태가 {from, select, ongoing {연재 중} completed {완
 
 #. English: Went from {from, select, ongoing {ongoing} completed {completed} hiatus {on hiatus} cancelled {cancelled} other {unknown}} to {to, select, ongoing {ongoing} completed {completed} hiatus {on hiatus} cancelled {cancelled} other {unknown}}
 #: src/Maki.Api/Services/SeriesMetadataChangeLog.cs
+#, fuzzy
 msgid "inbox.series.statusChanged.news"
-msgstr ""
+msgstr "상태가 {from, select, ongoing {연재 중} completed {완결} hiatus {휴재} cancelled {중단} other {알 수 없음}}에서 {to, select, ongoing {연재 중} completed {완결} hiatus {휴재} cancelled {중단} other {알 수 없음}}(으)로 바뀌었습니다"
 
 #. English: Pre-upgrade backup taken
 #: src/Maki.Api/Program.cs
@@ -5059,8 +5095,9 @@ msgstr "{hasName, select, yes {{userName}} other {다른 독자}}이(가) {serie
 
 #. English: {hasName, select, yes {{userName}} other {Another reader}} replied on {chapter}
 #: src/Maki.Api/Controllers/NotesController.cs
+#, fuzzy
 msgid "inbox.noteReply.news"
-msgstr ""
+msgstr "{hasName, select, yes {{userName}} other {다른 독자}}이(가) {chapter}에 답글을 달았습니다"
 
 #. English: New chapter downloaded
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -5076,8 +5113,9 @@ msgstr "{series}: 챕터 {chapter}를 읽을 수 있습니다"
 
 #. English: Chapter {chapter} is ready to read
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.chapter.downloaded.news"
-msgstr ""
+msgstr "챕터 {chapter}을(를) 읽을 준비가 되었습니다"
 
 #. English: Download failed
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -5100,8 +5138,9 @@ msgstr "{series}: {release}은(는) 가져오기 전에 활동에서 바꾸기 �
 
 #. English: {release} needs a Replace or Skip decision in Activity before it is imported
 #: src/Maki.Api/Jobs/CompletedDownloadJob.cs
+#, fuzzy
 msgid "inbox.import.awaiting.news"
-msgstr ""
+msgstr "{release}은(는) 가져오기 전에 활동에서 바꾸기 또는 건너뛰기 결정이 필요합니다"
 
 #. {hasChapter} is "yes" or "no": a select needs a real key to match, and ICU has no way to test a
 #. placeholder for emptiness. {error} is the source's own wording and is never translated.
@@ -5114,8 +5153,9 @@ msgstr "{series}{hasChapter, select, yes {, 챕터 {chapter}} other {}}: {error}
 #. {hasChapter} is "yes" or "no". {error} is the source's own wording and is never translated.
 #. English: {hasChapter, select, yes {Chapter {chapter}: } other {}}{error}
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.download.failed.news"
-msgstr ""
+msgstr "{hasChapter, select, yes {챕터 {chapter}: } other {}}{error}"
 
 #. English: New chapters downloaded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -5131,8 +5171,9 @@ msgstr "{series}: {count, plural, other {읽을 준비가 된 챕터 #개}}"
 
 #. English: {count, plural, one {# chapter ready to read} other {# chapters ready to read}}
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
+#, fuzzy
 msgid "inbox.chapters.downloaded.news"
-msgstr ""
+msgstr "{count, plural, other {읽을 준비가 된 챕터 #개}}"
 
 #. English: Chapter upgraded
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -5150,8 +5191,9 @@ msgstr "{series}: 챕터 {chapter}을(를) 더 나은 사본으로 교체함, {f
 
 #. English: Chapter {chapter} replaced with a better copy, {fromSource}{hasFromWidth, select, yes { {fromWidth}px} other {}} to {toSource} {toWidth}px
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.upgrade.chapter.news"
-msgstr ""
+msgstr "챕터 {chapter}을(를) 더 나은 사본으로 교체했습니다, {fromSource}{hasFromWidth, select, yes { {fromWidth}px} other {}}에서 {toSource} {toWidth}px로"
 
 #. English: Upgrade left a chapter without its file
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -5169,8 +5211,9 @@ msgstr "{series}: 챕터 {chapter}을(를) 교체하거나 되돌리지 못했�
 
 #. English: Chapter {chapter} could not be replaced or put back. The original file is at {trashPath}
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.upgrade.restoreFailed.news"
-msgstr ""
+msgstr "챕터 {chapter}을(를) 교체하거나 되돌리지 못했습니다. 원본 파일은 {trashPath}에 있습니다"
 
 #. English: Upgrade left a chapter without its file
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
@@ -5187,8 +5230,9 @@ msgstr "{series}: 챕터 {chapter}을(를) 교체하거나 되돌리지 못했�
 
 #. English: Chapter {chapter} could not be replaced or put back, and the original is no longer in the trash
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.upgrade.restoreFailedGone.news"
-msgstr ""
+msgstr "챕터 {chapter}을(를) 교체하거나 되돌리지 못했고, 원본은 더 이상 휴지통에 없습니다"
 
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
@@ -5206,8 +5250,9 @@ msgstr "{series}: {file}을(를) 변환된 사본으로 바꾸거나 되돌리�
 
 #. English: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailed.news"
-msgstr ""
+msgstr "{file}을(를) 변환된 사본으로 바꾸거나 되돌리지 못했습니다. 원본 파일은 {trashPath}에 있습니다."
 
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
@@ -5225,8 +5270,9 @@ msgstr "{series}: {file}을(를) 변환된 사본으로 바꾸거나 되돌리�
 
 #. English: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailedGone.news"
-msgstr ""
+msgstr "{file}을(를) 변환된 사본으로 바꾸거나 되돌리지 못했고, 원본은 더 이상 휴지통에 없습니다"
 
 #. English: Page conversion skipped a file
 #: src/Maki.Api/Services/PageConversionService.cs
@@ -5244,8 +5290,9 @@ msgstr "{series}: {file}은(는) 변환하는 동안 Maki가 두 번 멈춰서 �
 
 #. English: {file} was left as it was because Maki stopped twice while converting it
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.interrupted.news"
-msgstr ""
+msgstr "Maki가 변환하는 도중 두 번 멈춰서 {file}은(는) 그대로 두었습니다"
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -5261,8 +5308,9 @@ msgstr "{series}: {count, plural, other {챕터 #개를 더 나은 사본으로 
 
 #. English: {count, plural, one {# chapter replaced with a better copy} other {# chapters replaced with a better copy}}
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
+#, fuzzy
 msgid "inbox.upgrade.batch.news"
-msgstr ""
+msgstr "{count, plural, other {챕터 #개를 더 나은 사본으로 교체함}}"
 
 #. English: Volume release available
 #: src/Maki.Api/Services/TorrentUpgradeService.cs
@@ -5279,8 +5327,9 @@ msgstr "{series}의 권 릴리스가 있습니다: {replaced, plural, other {파
 
 #. English: Volume release available: replaces {replaced, plural, one {# file} other {# files}}, adds {missing, plural, one {# chapter} other {# chapters}}, {size}
 #: src/Maki.Api/Services/TorrentUpgradeService.cs
+#, fuzzy
 msgid "inbox.upgrade.torrentProposal.news"
-msgstr ""
+msgstr "권 릴리스 있음: {replaced, plural, other {파일 #개 교체}}, {missing, plural, other {챕터 #개 추가}}, {size}"
 
 #. English: Volume upgraded
 #: src/Maki.Api/Services/TorrentImportService.cs
@@ -5297,8 +5346,9 @@ msgstr "{series}: {fileName}이(가) {replaced, plural, other {파일 #개}}를 
 
 #. English: {fileName} replaced {replaced, plural, one {# file} other {# files}}
 #: src/Maki.Api/Services/TorrentImportService.cs
+#, fuzzy
 msgid "inbox.upgrade.volume.news"
-msgstr ""
+msgstr "{fileName}이(가) {replaced, plural, other {파일 #개}}를 교체함"
 
 #. {value} is a number already formatted for the reader, in megabytes.
 #. English: {value} MB
@@ -5331,8 +5381,9 @@ msgstr "{series}: {queued}개 대기열 중 {completed}개 다운로드 완료{f
 
 #. English: {completed} downloaded{failed, plural, =0 {} other {, # failed}}{cancelled, plural, =0 {} other {, # cancelled}}{unfinished, plural, =0 {} other {, # unfinished}} of {queued} queued{hasError, select, yes {. First error: {error}} other {}}
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
+#, fuzzy
 msgid "inbox.downloads.finishedWithErrors.news"
-msgstr ""
+msgstr "{completed}개 다운로드됨{failed, plural, =0 {} other {, #개 실패}}{cancelled, plural, =0 {} other {, #개 취소}}{unfinished, plural, =0 {} other {, #개 미완료}}, 대기열 {queued}개 중{hasError, select, yes {. 첫 오류: {error}} other {}}"
 
 #. English: Sources matched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
@@ -5349,8 +5400,9 @@ msgstr "{series}: 일치한 소스 {sources}"
 
 #. English: Matched {sources}
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+#, fuzzy
 msgid "inbox.sourceMatch.matched.news"
-msgstr ""
+msgstr "{sources} 일치함"
 
 #. English: No sources matched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
@@ -5366,8 +5418,9 @@ msgstr "{series}: 일치하는 소스가 없습니다. 다운로드하려면 소
 
 #. English: No source had a match, link one by hand to download
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+#, fuzzy
 msgid "inbox.sourceMatch.none.news"
-msgstr ""
+msgstr "일치하는 소스가 없습니다. 다운로드하려면 소스를 직접 연결하세요"
 
 #. English: Sources matched, some could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
@@ -5384,8 +5437,9 @@ msgstr "{series}: {sources}을(를) 매칭했습니다. {failed}은(는) 검색�
 
 #. English: Matched {sources}. Could not search {failed}; match again once they are back.
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+#, fuzzy
 msgid "inbox.sourceMatch.matchedSomeFailed.news"
-msgstr ""
+msgstr "{sources} 일치함. {failed}은(는) 검색하지 못했습니다. 다시 응답하면 다시 일치시키세요."
 
 #. English: New sources found
 #: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
@@ -5402,8 +5456,9 @@ msgstr "{series}: 이제 {sources}에도 있음"
 
 #. English: Now also on {sources}
 #: src/Maki.Api/Jobs/SourceDiscoveryJob.cs
+#, fuzzy
 msgid "inbox.sourceMatch.discovered.news"
-msgstr ""
+msgstr "이제 {sources}에도 있음"
 
 #. English: Sources could not be searched
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
@@ -5420,8 +5475,9 @@ msgstr "{series}: 매칭된 항목이 없고, {failed}은(는) 검색하지 못�
 
 #. English: Nothing matched, and {failed} could not be searched. Match again once they are back.
 #: src/Maki.Api/Services/SourceMatchWorkerHostedService.cs
+#, fuzzy
 msgid "inbox.sourceMatch.failed.news"
-msgstr ""
+msgstr "일치한 항목이 없고, {failed}은(는) 검색하지 못했습니다. 다시 응답하면 다시 일치시키세요."
 
 #. English: Import list finished
 #: src/Maki.Api/Services/ImportListService.cs
@@ -5478,19 +5534,22 @@ msgstr "{count, plural, other {이번 주 추천으로 고른 새 시리즈 #개
 #. {period} arrives worded: the name of a month ("November") or a year ("2026").
 #. English: Your {period} is ready
 #: src/Maki.Api/Jobs/RewindReadyJob.cs
+#, fuzzy
 msgid "inbox.rewind.title"
-msgstr ""
+msgstr "{period} Rewind 준비됨"
 
 #. English: {unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}.
 #: src/Maki.Api/Jobs/RewindReadyJob.cs
+#, fuzzy
 msgid "inbox.rewind.body"
-msgstr ""
+msgstr "{unit, select, volumes {{count, plural, other {권 #개}}} both {{count}개 챕터와 권} other {{count, plural, other {챕터 #개}}}}."
 
 #. The same with the reader's most read series.
 #. English: {unit, select, volumes {{count, plural, one {# volume} other {# volumes}}} both {{count} chapters and volumes} other {{count, plural, one {# chapter} other {# chapters}}}}, and a lot of {series}.
 #: src/Maki.Api/Jobs/RewindReadyJob.cs
+#, fuzzy
 msgid "inbox.rewind.namedBody"
-msgstr ""
+msgstr "{unit, select, volumes {{count, plural, other {권 #개}}} both {{count}개 챕터와 권} other {{count, plural, other {챕터 #개}}}}, 그리고 {series}을(를) 많이 읽었습니다."
 
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
@@ -6484,8 +6543,9 @@ msgstr "{service}이(가) 요청을 제한하거나 차단하고 있어서 동�
 #. {service} is the tracker's name. The reader has to connect the tracker again, or enter a new token or password.
 #. English: {service} no longer accepts your sign-in. Connect it again to keep syncing.
 #: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
 msgid "scrobble.error.signInRefused"
-msgstr ""
+msgstr "{service}이(가) 더 이상 로그인을 받지 않습니다. 동기화를 계속하려면 다시 연결하세요."
 
 #. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: {service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry.
@@ -6924,8 +6984,9 @@ msgstr "디스크 용량을 사용할 수 없음"
 #. {path} is a directory on disk and {share} is NFS or SMB; neither is translated.
 #. English: {path} is on a network share ({share}), where the database can be damaged. Keep the config folder on a local disk.
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.configOnShare"
-msgstr ""
+msgstr "{path}은(는) 네트워크 공유({share})에 있어 데이터베이스가 손상될 수 있습니다. 설정 폴더는 로컬 디스크에 두세요."
 
 #. English: No backup available
 #: src/Maki.Api/Services/HealthMonitor.cs
@@ -7225,8 +7286,9 @@ msgstr "{service}: 설정이 불완전함"
 
 #. English: Kavita: the Maki account its reading counts for was deleted or disabled. No reading progress is exchanged until you choose another one in Settings.
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.kavitaAccountGone"
-msgstr ""
+msgstr "Kavita: 읽기 기록이 연결된 Maki 계정이 삭제되었거나 비활성화되었습니다. 설정에서 다른 계정을 고를 때까지 읽기 진행을 주고받지 않습니다."
 
 #. English: {service}: connected
 #: src/Maki.Api/Services/HealthMonitor.cs
@@ -7383,8 +7445,9 @@ msgid "health.job.feelVectors"
 msgstr "feel 벡터 설치"
 
 #. English: Install search profiles
+#, fuzzy
 msgid "health.job.searchProfiles"
-msgstr ""
+msgstr "검색 프로필 설치"
 
 #. English: Check followed creators for new series
 #: src/Maki.Api/Services/JobLabels.cs
@@ -7400,8 +7463,9 @@ msgstr "Discover Weekly 시리즈 고르기"
 
 #. English: Announce finished Rewinds
 #: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
 msgid "health.job.rewindReady"
-msgstr ""
+msgstr "끝난 Rewind 알림"
 
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs
@@ -7638,56 +7702,65 @@ msgstr "{detail}"
 #. A problem on the Health page that went away. {drive} is a drive letter or mount point.
 #. English: {drive} has room again
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.drive"
-msgstr ""
+msgstr "{drive}에 다시 여유 공간이 있습니다"
 
 #. {service} is a product name, never translated.
 #. English: {service} answers again
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.service"
-msgstr ""
+msgstr "{service}이(가) 다시 응답합니다"
 
 #. The file Maki keeps its own data in, as opposed to the MangaBaka database.
 #. English: Maki's own database works again
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.database"
-msgstr ""
+msgstr "Maki 자체 데이터베이스가 다시 작동합니다"
 
 #. {path} is a directory on disk and is never translated.
 #. English: {path} can be used again
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.folder"
-msgstr ""
+msgstr "{path}을(를) 다시 사용할 수 있습니다"
 
 #. {job} is one of the health.job.* names, already worded.
 #. English: {job} runs again
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.job"
-msgstr ""
+msgstr "{job}이(가) 다시 실행됩니다"
 
 #. MangaBaka is a product name, never translated.
 #. English: The MangaBaka database is in order again
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.dump"
-msgstr ""
+msgstr "MangaBaka 데이터베이스가 다시 정상입니다"
 
 #. {series} is a series title, never translated.
 #. English: {series} no longer lacks a source
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.series"
-msgstr ""
+msgstr "{series}에 이제 소스가 있습니다"
 
 #. {series} is a series title and {source} a source name, neither is translated.
 #. English: Refreshing {series} from {source} no longer fails
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.mapping"
-msgstr ""
+msgstr "{source}에서 {series}을(를) 새로 고치는 것이 더 이상 실패하지 않습니다"
 
 #. {source} is a source name, never translated.
 #. English: {source} is stable again
 #: src/Maki.Api/Services/HealthAreaService.cs
+#, fuzzy
 msgid "health.fixed.source"
-msgstr ""
+msgstr "{source}이(가) 다시 안정되었습니다"
 
 #. English: PDFs are read in place and can't be repaired by replacement
 #: src/Maki.Api/Controllers/HealthController.cs
@@ -7752,28 +7825,33 @@ msgstr "스캔 {scan}: {total}개 파일 중 {completed}개, {status}"
 #. What the last scan could not look at. {path} is a library folder on the server.
 #. English: The last scan skipped {path}: it was offline.
 #: src/Maki.Api/Controllers/HealthController.cs
+#, fuzzy
 msgid "health.scan.rootOffline"
-msgstr ""
+msgstr "마지막 스캔이 {path}을(를) 건너뛰었습니다: 오프라인이었습니다."
 
 #. English: The last scan could not finish {path}: Maki is not allowed to read all of it.
 #: src/Maki.Api/Controllers/HealthController.cs
+#, fuzzy
 msgid "health.scan.rootDenied"
-msgstr ""
+msgstr "마지막 스캔이 {path}을(를) 끝내지 못했습니다: Maki가 전부 읽을 권한이 없습니다."
 
 #. English: The last scan could not finish {path}: it has a symbolic link, or a path that leads outside the folder.
 #: src/Maki.Api/Controllers/HealthController.cs
+#, fuzzy
 msgid "health.scan.rootLink"
-msgstr ""
+msgstr "마지막 스캔이 {path}을(를) 끝내지 못했습니다: 심볼릭 링크가 있거나 폴더 밖으로 이어지는 경로입니다."
 
 #. English: The last scan could not finish {path}: the folder could not be read.
 #: src/Maki.Api/Controllers/HealthController.cs
+#, fuzzy
 msgid "health.scan.rootUnreadable"
-msgstr ""
+msgstr "마지막 스캔이 {path}을(를) 끝내지 못했습니다: 폴더를 읽을 수 없었습니다."
 
 #. English: The last scan could not read {count, plural, one {# file} other {# files}}.
 #: src/Maki.Api/Controllers/HealthController.cs
+#, fuzzy
 msgid "health.scan.filesUnreadable"
-msgstr ""
+msgstr "{count, plural, other {마지막 스캔에서 파일 #개를 읽지 못했습니다.}}"
 
 #. English: {kind}: {state}
 #: src/Maki.Api/Controllers/HealthController.cs
@@ -7896,8 +7974,9 @@ msgstr "아카이브 구조 또는 항목 데이터가 손상되었습니다"
 #. The file, a CBZ or a PDF, is locked with a password. Maki has nowhere to type one.
 #. English: The file is protected with a password, so Maki cannot read its pages
 #: src/Maki.Core/Reading/ArchiveHealthAnalyzer.cs
+#, fuzzy
 msgid "health.finding.encrypted"
-msgstr ""
+msgstr "파일이 비밀번호로 보호되어 있어 Maki가 페이지를 읽을 수 없습니다"
 
 #. A PDF has no zip index to disagree with itself; PDFium refused to open it or read its page count.
 #. English: Document structure or page data is corrupt
@@ -7921,8 +8000,9 @@ msgstr "파일에 접근할 수 없습니다"
 #. The process ended twice while reading this file, so scans pass over it.
 #. English: Maki stopped twice while reading this file. Scans skip it until the file changes.
 #: src/Maki.Api/Services/HealthScanService.cs
+#, fuzzy
 msgid "health.finding.stopsMaki"
-msgstr ""
+msgstr "Maki가 이 파일을 읽는 도중 두 번 멈췄습니다. 파일이 바뀔 때까지 스캔이 건너뜁니다."
 
 #. English: Archive is not linked to any chapter
 #: src/Maki.Api/Services/HealthScanService.cs
@@ -8779,36 +8859,44 @@ msgid "install.feelVectors.truncated"
 msgstr "공개된 feel 벡터가 잘린 것으로 보여 무시합니다."
 
 #. English: The local search profiles are already current.
+#, fuzzy
 msgid "install.searchProfiles.current"
-msgstr ""
+msgstr "로컬 검색 프로필이 이미 최신입니다."
 
 #. English: Search profiles are turned off.
+#, fuzzy
 msgid "install.searchProfiles.disabled"
-msgstr ""
+msgstr "검색 프로필이 꺼져 있습니다."
 
 #. English: Installed {items, plural, one {# search profile} other {# search profiles}}
+#, fuzzy
 msgid "install.searchProfiles.installed"
-msgstr ""
+msgstr "{items, plural, other {검색 프로필 #개 설치됨}}"
 
 #. English: The search profile manifest is malformed.
+#, fuzzy
 msgid "install.searchProfiles.manifestMalformed"
-msgstr ""
+msgstr "검색 프로필 매니페스트 형식이 잘못되었습니다."
 
 #. English: Could not read the search profile manifest.
+#, fuzzy
 msgid "install.searchProfiles.manifestUnavailable"
-msgstr ""
+msgstr "검색 프로필 매니페스트를 읽을 수 없습니다."
 
 #. English: The published search profiles were built for a different embedding model.
+#, fuzzy
 msgid "install.searchProfiles.modelMismatch"
-msgstr ""
+msgstr "게시된 검색 프로필은 다른 임베딩 모델용으로 만들어졌습니다."
 
 #. English: The published search profiles use a newer schema than this build reads.
+#, fuzzy
 msgid "install.searchProfiles.schemaNewer"
-msgstr ""
+msgstr "게시된 검색 프로필이 이 빌드가 읽을 수 있는 것보다 새로운 스키마를 사용합니다."
 
 #. English: The published search profiles look truncated; ignoring them.
+#, fuzzy
 msgid "install.searchProfiles.truncated"
-msgstr ""
+msgstr "게시된 검색 프로필이 잘린 것 같습니다. 무시합니다."
 
 #. English: Open Maki
 #: src/Maki.Desktop/TrayApp.cs
