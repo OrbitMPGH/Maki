@@ -436,6 +436,26 @@ public class CbzLinkVolumeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_volume_numbered_through_the_series_takes_no_chapter_of_the_sources_volume()
+    {
+        var series = SeedSeries(chapterCount: 0);
+        using (var seed = _db.NewContext())
+        {
+            seed.Chapters.AddRange(new[] { 22.1m, 22.2m }.Select(n =>
+                new Chapter { SeriesId = series.Id, Number = n, Volume = 3, Language = "en" }));
+            seed.Chapters.AddRange(new[] { 31m, 32m, 33m }.Select(n =>
+                new Chapter { SeriesId = series.Id, Number = n, Volume = 4, Language = "en" }));
+            seed.SaveChanges();
+        }
+
+        await LinkAsync(series, WriteVolume("Berserk v03 (Digital) (Oak).cbz", 31, 32, 33));
+
+        using var db = _db.NewContext();
+        Assert.Equal([31m, 32m, 33m], db.Chapters.Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
+            .Select(c => c.Number!.Value).ToList().Order());
+    }
+
+    [Fact]
     public async Task A_volume_whose_markers_restart_per_volume_still_links_by_range()
     {
         var series = SeedSeries(chapterCount: 0);
