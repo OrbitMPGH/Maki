@@ -717,6 +717,19 @@ export const WATERMARKS = [
   },
 ]
 
+// Two system checks that fail, since the showcase has nothing wrong with it.
+const FAILING_CHECKS = {
+  FlareSolverr: { status: 'error', message: 'FlareSolverr: connection failed' },
+  'disk:/config': { status: 'warning', message: '/config: 9.2 GiB free (4%)' },
+}
+const failChecks = (v) =>
+  Array.isArray(v)
+    ? v.map(failChecks)
+    : v && typeof v === 'object'
+      ? { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, failChecks(x)])), ...(v.category && FAILING_CHECKS[v.id] && { ...FAILING_CHECKS[v.id], checkedAt: ago(3) }) }
+      : v
+export const CHECKS_FAILING = [{ match: /^\/api\/v1\/health(\/(checks|overview))?$/, apply: failChecks }]
+
 // The log viewer: a quiet morning on a home server.
 function logLines(version) {
   const lines = [

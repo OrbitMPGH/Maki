@@ -416,8 +416,10 @@ export const SHOTS = [
   {
     name: 'health/system-checks',
     path: '/health',
-    steps: [{ click: { css: '[data-all-checks]' } }, { wait: 600 }],
+    rewrites: FAKE.CHECKS_FAILING,
+    steps: [{ click: { css: '[data-all-checks]' } }, { wait: 600 }, { click: { css: '.health-checks-action label', text: 'Show passing' } }, { eval: () => document.activeElement?.blur() }],
     capture: { css: '.mantine-Modal-content' },
+    note: 'Faked failing checks',
   },
   {
     name: 'health/scheduled-jobs',

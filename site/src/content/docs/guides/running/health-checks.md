@@ -74,7 +74,7 @@ that folder, and the menu says so.
 - A source outage row has **Refresh all**, which re-checks every series on that source. Use it once
   the site is back, so chapters released during the outage get queued.
 
-![A FlareSolverr: not configured warning under System checks, with an Open button and the Show passing switch](../../../../assets/ui/health/system-checks.webp)
+![The All checks window with a failed FlareSolverr connection and a config drive that is nearly full, each with a Hide button, and the Show passing switch](../../../../assets/ui/health/system-checks.webp)
 
 For files:
 
