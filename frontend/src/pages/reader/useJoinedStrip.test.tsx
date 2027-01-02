@@ -222,6 +222,19 @@ describe('a chapter whose end never showed', () => {
     expect(completing(5, 1)).toEqual([])
   })
 
+  it('is not finished by the paged layout it has before its settings are in', async () => {
+    seen.broken = new Set(['5-0'])
+    // A page of a book's shape, which the default settings show one at a time.
+    manifests[5] = alone({ pageCount: 1, pageSizes: [[1000, 1400]], resumePage: 0 })
+    await openReader(5, 'Page 1 of 1')
+    await until(() => expect(image(5, 0).dataset.failed).toBe('true'))
+    await rest(800)
+    for (let i = 0; i < 4; i++) await press('PageDown')
+    await until(() => expect(host.querySelector('.reader-end')).not.toBeNull())
+    await rest(100)
+    expect(completing(5, 1)).toEqual([])
+  })
+
   it('is not finished while its last page is still loading', async () => {
     manifests[5] = alone()
     await openReader(5, `Page 3 of ${PAGES}`)
@@ -295,6 +308,24 @@ describe('auto-scroll', () => {
     await until(() => expect(below()).toBeLessThan(-20))
     expect(path).toBe('/read/5')
   })
+
+  it('goes into a short next chapter from a pixel above the end', async () => {
+    localStorage.setItem('maki-reader-autoscroll-speed', '10')
+    seen.short.add('6-0')
+    manifests[6] = chapter(6, { pageCount: 1, pageSizes: [[80, 20]] })
+    await toEndOf5()
+    await until(() => expect(image(6, 0).dataset.loaded).toBe('true'))
+    delete image(6, 0).dataset.loaded
+    await act(async () => {
+      surface().dispatchEvent(new WheelEvent('wheel', { deltaY: 1 }))
+      surface().scrollTop = surface().scrollHeight - surface().clientHeight - 1
+    })
+    await rest(300)
+    expect(path).toBe('/read/5')
+    await press('a')
+    await act(async () => void image(6, 0).dispatchEvent(new Event('load')))
+    await until(() => expect(path).toBe('/read/6'))
+  })
 })
 
 describe('the joined strip', () => {
@@ -351,6 +382,31 @@ describe('the joined strip', () => {
     await rest(100)
     expect(completing(6, 1)).toEqual([])
     expect(completing(5)).not.toEqual([])
+  })
+
+  it('stays in a lost short chapter at the end while the one above fills the middle', async () => {
+    seen.short.add('6-0')
+    seen.broken.add('6-0')
+    manifests[6] = chapter(6, { pageCount: 1, pageSizes: [[80, 20]], nextChapterId: null, nextChapterLabel: null, nextChapterNumber: null })
+    await toEndOf5()
+    await until(() => expect(image(6, 0).dataset.failed).toBe('true'))
+    const went: string[] = []
+    // The divider out of the way, so the last page of the chapter above is what the middle shows.
+    host.querySelector<HTMLElement>('.reader-divider')!.style.display = 'none'
+    host.querySelector<HTMLElement>(`.reader-strip-part[data-chapter="6"]`)!.style.cssText = 'height: 60px; overflow: hidden'
+    await act(async () => {
+      surface().dispatchEvent(new WheelEvent('wheel', { deltaY: 1 }))
+      surface().scrollTop = surface().scrollHeight
+    })
+    await until(() => expect(path).toBe('/read/6'))
+    for (let i = 0; i < 20; i++) {
+      await rest(20)
+      went.push(path)
+    }
+    expect(new Set(went)).toEqual(new Set(['/read/6']))
+    // Scrolling back up is how to get to the other one.
+    await middleOn(5, 4)
+    await until(() => expect(path).toBe('/read/5'))
   })
 
   it('finishes the chapter above and opens the next where the middle is', async () => {

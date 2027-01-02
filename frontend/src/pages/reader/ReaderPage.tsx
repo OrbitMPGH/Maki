@@ -295,6 +295,8 @@ export default function ReaderPage() {
   const autoVertical = autoWanted && (adopted || webtoon === true)
   const missedHeading = useMissedHeading(chapterId, adopted, rootRef)
   const mode = autoVertical ? 'vertical' : prefs.mode
+  // The page headers are still being read, so the layout is not known.
+  const guessing = autoWanted && !adopted && webtoon === undefined
   // Only the strip can end part way down a page; the paged layouts show the last page whole.
   const lastCut = mode === 'vertical' ? tailCut(pageCount, credits, pageWindow, Boolean(visit?.tail && visit.cut !== false)) : 0
   // Fit height squeezes every slice of a strip to one screen; 1:1 is what the Webtoon profile uses.
@@ -400,8 +402,10 @@ export default function ReaderPage() {
     [],
   )
   const endWasShown = endShown?.chapterId === chapterId && endShown.last === last
-  // Reached in another layout, it stays reached when Continuous takes over there.
-  if (mode !== 'vertical' && pageCount > 0 && !heldBack && shownTo >= last && !endWasShown) onEndShown(chapterId, last)
+  // Reached in another layout, it stays reached when Continuous takes over there. Until the chapter has opened, the
+  // layout is only the default one, and nothing has been shown.
+  const opened = resumedFor === manifest?.chapterId && !guessing
+  if (opened && mode !== 'vertical' && pageCount > 0 && !heldBack && shownTo >= last && !endWasShown) onEndShown(chapterId, last)
   const endUnseen = mode === 'vertical' && !endWasShown
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = (heldBack || endUnseen) && recordedTo >= pageCount - 1
@@ -1245,8 +1249,7 @@ export default function ReaderPage() {
 
   // A cached manifest is shown only once the fresh one has landed and the resume is applied;
   // before that its prefs and position are a snapshot of the previous visit.
-  // Also held while webtoon detection reads the first page headers, so a strip never opens paged.
-  const guessing = autoWanted && !adopted && webtoon === undefined
+  // Also held while webtoon detection reads the first page headers (`guessing`), so a strip never opens paged.
   // A failure has something of its own to show, and a chapter without pages has none to wait for.
   useEffect(() => {
     // The end screen of a chapter whose only page never got drawn takes the place of that page.

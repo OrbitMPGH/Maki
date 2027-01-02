@@ -898,7 +898,7 @@ export default memo(function ContinuousView({
     // pages that were skipped over stay unrequested, so only images at or below the viewport top count.
     const endSeen = (at: number, as: StripEnd = 'shown') => {
       const line = ends.current[at]?.getBoundingClientRect()
-      if (!line || line.bottom <= view.top || line.top >= view.bottom) return false
+      if (!line || line.bottom <= view.top || line.top >= view.bottom + BOTTOM_EPSILON) return false
       const { start, count } = strip.parts[at]
       if (endOf(strip.parts[at]) !== as) return false
       return !pages.current
@@ -926,9 +926,11 @@ export default memo(function ContinuousView({
     // Another chapter is entered by a page that could not be loaded too, at its start: with none that can, the
     // reader would stand in a chapter that is not the present one, and no way on would work. One too short for
     // the middle of the screen is entered at the strip's bottom.
+    // It stays the present one there, though the chapter above it still fills the middle.
     const lowest = strip.parts.length - 1
-    const stranded =
-      atBottom && settling.current.size === 0 && strip.parts[lowest].chapterId !== chapterRef.current && endSeen(lowest, 'lost')
+    const atLostEnd = atBottom && settling.current.size === 0 && endSeen(lowest, 'lost')
+    const stranded = atLostEnd && strip.parts[lowest].chapterId !== chapterRef.current
+    if (atLostEnd && !stranded && (top === null || top < strip.parts[lowest].start)) return
     if (stranded) lost = strip.parts[lowest].start
     const blind = lost !== null && (stranded || top === null)
     if (blind) top = strip.parts.find((part) => part.chapterId === strip.owners[lost!].chapterId)!.start

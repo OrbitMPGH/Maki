@@ -94,7 +94,13 @@ export function useAutoScroll(
         return
       }
       if (pos >= max - 1) {
-        if (endSince === 0) endSince = now
+        if (endSince === 0) {
+          endSince = now
+          // The last pixel too: a chapter too short for the middle of the screen is entered only at the very end.
+          markProgrammaticScroll()
+          scroller.scrollTop = scroller.scrollHeight
+          pos = scroller.scrollTop
+        }
         if (now - endSince >= (END_DWELL_SHARE / speed) * 1000) {
           endSince = now
           onEndRef.current()
