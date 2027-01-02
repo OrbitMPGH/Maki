@@ -53,6 +53,59 @@ public class DownloadPipelineGuardTests : IDisposable
         Assert.Equal(expected, resolved.SourceChapterId);
     }
 
+    /// <summary>
+    /// The first source lists the chapters given, the second all of them. Returns the upload found for
+    /// volume 2 chapter 2, linked on the first source to <paramref name="linked"/>.
+    /// </summary>
+    private async Task<string> ResolveVolume2Chapter2Async(
+        (int? Volume, decimal Number)[] first, (int? Volume, decimal Number)[] stored, string? linked = null)
+    {
+        static string Id(string source, int? volume, decimal number) => $"{source}-v{volume}c{number:0}";
+        static SourceChapter Listed(string source, int? volume, decimal number) =>
+            new(source, "s", Id(source, volume, number), $"{number:0}", number, volume, null, "en", null);
+        var seriesId = _db.SeedSeries(mappings: [Mapping("first", 1), Mapping("second", 2)]);
+        using (var seed = _db.NewContext())
+        {
+            var mapping = seed.SourceMappings.Single(m => m.SeriesId == seriesId && m.SourceName == "first");
+            foreach (var (volume, number) in stored)
+            {
+                var chapter = new Chapter { SeriesId = seriesId, Volume = volume, Number = number, Language = "en" };
+                if (linked is not null && (volume, number) == (2, 2m))
+                {
+                    chapter.SourceLinks = [new ChapterSourceLink { SourceMapping = mapping, SourceChapterId = linked, NumberRaw = "2" }];
+                }
+
+                seed.Chapters.Add(chapter);
+            }
+
+            seed.SaveChanges();
+        }
+
+        var resolver = Sources.Resolver(new SourceRegistry([
+            new FakeSource { Name = "first", OnListChapters = _ => [.. first.Select(c => Listed("first", c.Volume, c.Number))] },
+            new FakeSource { Name = "second", OnListChapters = _ => [.. stored.Select(c => Listed("second", c.Volume, c.Number))] }]));
+        using var db = _db.NewContext();
+        var wanted = db.Chapters.Single(c => c.SeriesId == seriesId && c.Volume == 2 && c.Number == 2);
+        return (await resolver.ResolveAsync(db, wanted, null, CancellationToken.None)).SourceChapterId;
+    }
+
+    [Fact]
+    public async Task Resolve_asks_the_next_source_when_the_first_has_the_number_only_in_another_volume()
+    {
+        (int?, decimal)[] stored = [(1, 1m), (1, 2m), (2, 1m), (2, 2m)];
+
+        Assert.Equal("second-v2c2", await ResolveVolume2Chapter2Async([(1, 1m), (1, 2m), (2, 1m)], stored));
+        // Without volumes it does not say which chapter 2 it has, unless the last refresh put it there.
+        Assert.Equal("second-v2c2", await ResolveVolume2Chapter2Async([(null, 1m), (null, 2m)], stored));
+        Assert.Equal("first-vc2", await ResolveVolume2Chapter2Async([(null, 1m), (null, 2m)], stored, linked: "first-vc2"));
+    }
+
+    [Fact]
+    public async Task Resolve_takes_the_number_alone_where_sources_only_disagree_on_the_volume()
+    {
+        Assert.Equal("first-v1c2", await ResolveVolume2Chapter2Async([(1, 1m), (1, 2m)], [(1, 1m), (2, 2m)]));
+    }
+
     [Fact]
     public async Task Resolve_does_not_stand_in_another_language_for_a_missing_one()
     {

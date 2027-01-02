@@ -211,7 +211,7 @@ public class ChapterSourceResolver(
         {
             if (chapter.EditedAt is null &&
                 chapterLists.TryGetFresh(source, mapping.SourceSeriesId, mapping.LanguageFilter) is { } fresh &&
-                Match(fresh, chapter, requireExactMatch) is { } listed)
+                await MatchAsync(db, fresh, mapping, chapter, requireExactMatch, ct) is { } listed)
             {
                 return listed;
             }
@@ -255,7 +255,34 @@ public class ChapterSourceResolver(
         }
 
         var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);
-        return Match(listing, chapter, requireExactMatch) ?? await FoldedAsync(db, listing, mapping, chapter, ct);
+        return await MatchAsync(db, listing, mapping, chapter, requireExactMatch, ct)
+               ?? await FoldedAsync(db, listing, mapping, chapter, ct);
+    }
+
+    /// <summary>
+    /// <see cref="Match"/>, which takes the number alone when no entry has the volume, since sources disagree on
+    /// volumes. Where the numbers start over that is another chapter, so there only the entry this chapter is
+    /// linked to will do, and the next source is asked otherwise.
+    /// </summary>
+    private static async Task<SourceChapter?> MatchAsync(
+        MakiDbContext db, IReadOnlyList<SourceChapter> listing, SourceMapping mapping, Chapter chapter,
+        bool requireExactMatch, CancellationToken ct)
+    {
+        var match = Match(listing, chapter, requireExactMatch);
+        if (match is null || requireExactMatch || match.Number is null || match.Volume == chapter.Volume ||
+            !await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct))
+        {
+            return match;
+        }
+
+        var linked = await db.ChapterSourceLinks.AsNoTracking()
+            .Where(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id)
+            .Select(l => l.SourceChapterId)
+            .FirstOrDefaultAsync(ct);
+        return string.IsNullOrEmpty(linked)
+            ? null
+            : listing.FirstOrDefault(c => c.SourceChapterId == linked && c.Number == chapter.Number &&
+                                          SourceLanguages.Same(c.Language, chapter.Language));
     }
 
     /// <summary>
