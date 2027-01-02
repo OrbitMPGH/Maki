@@ -43,6 +43,8 @@ export interface StripTracker {
   resolveAnchor: ((anchor: StripAnchor) => number | null) | null
   /** What stands at the end of the present chapter. Null while no strip is mounted. */
   end: (() => StripEnd) | null
+  /** The scrollTop with that end at the bottom of the screen, while it is still on its way. Null otherwise. */
+  pendingEnd: (() => number | null) | null
 }
 
 export function createStripTracker(): StripTracker {
@@ -72,6 +74,7 @@ export function createStripTracker(): StripTracker {
     anchorAt: null,
     resolveAnchor: null,
     end: null,
+    pendingEnd: null,
   }
 }
 

@@ -52,10 +52,15 @@ export function useAutoScrollLevel(): [number, (level: number) => void] {
  * Scrolls the continuous strip down at a steady pace while `running`. A finger on the screen holds
  * it, and any scroll it did not make itself holds it until that settles. At the bottom it waits most
  * of a screen's reading time, then calls `onEnd`, again every so often until the strip changes.
+ * It goes no further than `waitAt` while that gives a place: a last page still on its way, which nobody asked to skip.
  */
-export function useAutoScroll(scroller: HTMLElement | null, running: boolean, level: number, onEnd: () => void) {
+export function useAutoScroll(
+  scroller: HTMLElement | null, running: boolean, level: number, onEnd: () => void, waitAt: () => number | null = () => null,
+) {
   const onEndRef = useRef(onEnd)
   onEndRef.current = onEnd
+  const waitAtRef = useRef(waitAt)
+  waitAtRef.current = waitAt
   const levelRef = useRef(level)
   levelRef.current = level
 
@@ -83,6 +88,11 @@ export function useAutoScroll(scroller: HTMLElement | null, running: boolean, le
       }
       const speed = screensPerSecond(levelRef.current)
       const max = scroller.scrollHeight - scroller.clientHeight
+      const wait = waitAtRef.current()
+      if (wait !== null && pos >= wait - 1) {
+        endSince = 0
+        return
+      }
       if (pos >= max - 1) {
         if (endSince === 0) endSince = now
         if (now - endSince >= (END_DWELL_SHARE / speed) * 1000) {
@@ -92,7 +102,7 @@ export function useAutoScroll(scroller: HTMLElement | null, running: boolean, le
         return
       }
       endSince = 0
-      pos = Math.min(max, pos + scroller.clientHeight * speed * dt)
+      pos = Math.min(max, wait ?? max, pos + scroller.clientHeight * speed * dt)
       markProgrammaticScroll()
       scroller.scrollTop = pos
     }

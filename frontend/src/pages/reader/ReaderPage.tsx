@@ -392,9 +392,17 @@ export default function ReaderPage() {
   const recordedTo = heldBack ? Math.max(0, shownTo - 1) : shownTo >= last ? Math.max(shownTo, pageCount - 1) : shownTo
   const ground = useReaderGround(prefs.background, urls, shownFrom, shownTo, mode === 'vertical', chapterId)
   const cursorIdle = useIdleCursor(chromeHeld || shortcutsOpen || notesOpen)
-  // The strip can stand at its last page before that is there, by a jump or in a chapter of one page.
-  const [endShownFor, setEndShownFor] = useState<number | null>(null)
-  const endUnseen = mode === 'vertical' && endShownFor !== chapterId
+  // The strip can stand at its last page before that is there, by a jump or in a chapter of one page. Which page
+  // is the last one can change: credit pages found late are left out.
+  const [endShown, setEndShown] = useState<{ chapterId: number; last: number } | null>(null)
+  const onEndShown = useCallback(
+    (id: number, page: number) => setEndShown((was) => (was?.chapterId === id && was.last === page ? was : { chapterId: id, last: page })),
+    [],
+  )
+  const endWasShown = endShown?.chapterId === chapterId && endShown.last === last
+  // Reached in another layout, it stays reached when Continuous takes over there.
+  if (mode !== 'vertical' && pageCount > 0 && !heldBack && shownTo >= last && !endWasShown) onEndShown(chapterId, last)
+  const endUnseen = mode === 'vertical' && !endWasShown
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = (heldBack || endUnseen) && recordedTo >= pageCount - 1
 
@@ -1011,6 +1019,7 @@ export default function ReaderPage() {
     autoScrollLevel,
     // Nobody asked to go on, so it waits for a last page still on its way.
     () => void (stripTracker.end?.() !== 'loading' && pastStripEnd()),
+    () => stripTracker.pendingEnd?.() ?? null,
   )
 
   useReaderKeys({
@@ -1374,7 +1383,7 @@ export default function ReaderPage() {
                 below,
                 divider: joined.divider,
                 onEnter: enterChapter,
-                onEndShown: setEndShownFor,
+                onEndShown,
                 onSeekOutside: seekToPage,
                 onDropAbove: joined.letGo,
                 makeRoom: joined.makeRoom,

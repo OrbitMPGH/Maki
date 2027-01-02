@@ -236,6 +236,24 @@ describe('a chapter whose end never showed', () => {
   })
 })
 
+describe('auto-scroll', () => {
+  it('waits at a last page still on its way with the next chapter below it', async () => {
+    localStorage.setItem('maki-reader-autoscroll-speed', '10')
+    await toEndOf5()
+    await until(() => expect(image(5, PAGES - 1).dataset.loaded).toBe('true'))
+    await middleOn(5, PAGES - 1, 0.25)
+    delete image(5, PAGES - 1).dataset.loaded
+    await press('a')
+    const below = () => image(5, PAGES - 1).getBoundingClientRect().bottom - surface().getBoundingClientRect().bottom
+    await until(() => expect(Math.abs(below())).toBeLessThan(3))
+    await rest(700)
+    expect(Math.abs(below())).toBeLessThan(3)
+    await act(async () => void image(5, PAGES - 1).dispatchEvent(new Event('load')))
+    await until(() => expect(below()).toBeLessThan(-20))
+    expect(path).toBe('/read/5')
+  })
+})
+
 describe('the joined strip', () => {
   it('goes into a next chapter of which no page can be loaded, and on from there', async () => {
     seen.broken = new Set(Array.from({ length: PAGES }, (_, index) => `6-${index}`))
@@ -269,6 +287,27 @@ describe('the joined strip', () => {
     seen.bank = 9
     await act(async () => void window.dispatchEvent(new Event('pagehide')))
     await until(() => expect(completing(6, 1)).not.toEqual([]))
+  })
+
+  it('goes into a next chapter too short for the middle whose only page is lost, and on from there', async () => {
+    seen.short.add('6-0')
+    seen.broken.add('6-0')
+    manifests[6] = chapter(6, { pageCount: 1, pageSizes: [[80, 20]] })
+    await toEndOf5()
+    await until(() => expect(image(6, 0).dataset.failed).toBe('true'))
+    await act(async () => {
+      surface().dispatchEvent(new WheelEvent('wheel', { deltaY: 1 }))
+      surface().scrollTop = surface().scrollHeight
+    })
+    await until(() => expect(path).toBe('/read/6'))
+    for (let i = 0; i < 4 && path !== '/read/7'; i++) {
+      await rest(900)
+      await press('PageDown')
+    }
+    await until(() => expect(path).toBe('/read/7'))
+    await rest(100)
+    expect(completing(6, 1)).toEqual([])
+    expect(completing(5)).not.toEqual([])
   })
 
   it('finishes the chapter above and opens the next where the middle is', async () => {

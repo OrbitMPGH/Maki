@@ -16,7 +16,9 @@ import { FULL_REGION } from './pageShape'
 import { heldPageUrl } from './pageBlobs'
 import type { ServerEnhance } from './useServerEnhance'
 import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip, shownBox, stripAnchorTop } from './stripMeasure'
-import { clampToChapter, currentStripPage, endOfPart, flattenStrip, sameStrip, type FlatPart, type FlatStrip, type StripPart } from './stripParts'
+import {
+  clampToChapter, currentStripPage, endOfPart, flattenStrip, sameStrip, type FlatPart, type FlatStrip, type StripEnd, type StripPart,
+} from './stripParts'
 import type { StripAnchor, StripTracker } from './stripPosition'
 import { STRIP_SHIFT } from './useAutoScroll'
 import { isProgrammaticScroll, markProgrammaticScroll } from './useReadingClock'
@@ -532,8 +534,8 @@ export default memo(function ContinuousView({
   divider?: ReactNode
   /** The middle of the screen has come to a page of the other chapter. */
   onEnter?: (chapterId: number, page: number, offset: number) => void
-  /** The end of the present chapter has been drawn, wherever the reader is. May be told again. */
-  onEndShown?: (chapterId: number) => void
+  /** The end of the present chapter has been drawn, wherever the reader is, and its last page then. May be told again. */
+  onEndShown?: (chapterId: number, last: number) => void
   /** A jump on the rail to a page of the present chapter that the strip leaves out. */
   onSeekOutside?: (page: number) => void
   /** Lets the chapter above go. Called inside `flushSync`, with the strip at rest. */
@@ -888,16 +890,17 @@ export default memo(function ContinuousView({
     const scroller = container.current?.parentElement
     const strip = flatRef.current
     if (!scroller || !strip || strip.srcs.length === 0) return
-    if (endOf(ownRef.current) === 'shown') onEndShownRef.current?.(chapterRef.current)
+    const own = ownRef.current
+    if (endOf(own) === 'shown') onEndShownRef.current?.(chapterRef.current, strip.owners[own.start + own.count - 1].page)
     const view = scroller.getBoundingClientRect()
     // Until the images around the viewport have settled the strip is collapsed and an end sits in view
     // at the top, so it only counts once nothing that could still move it is waiting for its size. Lazy
     // pages that were skipped over stay unrequested, so only images at or below the viewport top count.
-    const endSeen = (at: number) => {
+    const endSeen = (at: number, as: StripEnd = 'shown') => {
       const line = ends.current[at]?.getBoundingClientRect()
       if (!line || line.bottom <= view.top || line.top >= view.bottom) return false
       const { start, count } = strip.parts[at]
-      if (endOf(strip.parts[at]) !== 'shown') return false
+      if (endOf(strip.parts[at]) !== as) return false
       return !pages.current
         .slice(0, start + count)
         .some((element) => element && unsettled(element) && element.getBoundingClientRect().bottom >= view.top)
@@ -916,16 +919,21 @@ export default memo(function ContinuousView({
         if (lost === null || index < lost) lost = index
       }
     }
-    // Another chapter is entered by a page that could not be loaded too, at its start: with none that can, the
-    // reader would stand in a chapter that is not the present one, and no way on would work.
-    const blind = top === null && lost !== null
-    if (blind) top = strip.parts.find((part) => part.chapterId === strip.owners[lost!].chapterId)!.start
     const atBottom =
       strip.parts.length > 1 &&
       scroller.scrollTop > 0 &&
       scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < BOTTOM_EPSILON
+    // Another chapter is entered by a page that could not be loaded too, at its start: with none that can, the
+    // reader would stand in a chapter that is not the present one, and no way on would work. One too short for
+    // the middle of the screen is entered at the strip's bottom.
+    const lowest = strip.parts.length - 1
+    const stranded =
+      atBottom && settling.current.size === 0 && strip.parts[lowest].chapterId !== chapterRef.current && endSeen(lowest, 'lost')
+    if (stranded) lost = strip.parts[lowest].start
+    const blind = lost !== null && (stranded || top === null)
+    if (blind) top = strip.parts.find((part) => part.chapterId === strip.owners[lost!].chapterId)!.start
     const now = currentStripPage(strip.parts, top, chapterRef.current, endSeen, atBottom)
-    if (!now || (endOnly && !now.end)) return
+    if (!now || (endOnly && !now.end && !stranded)) return
     const owner = strip.owners[now.index]
     if (owner.chapterId === chapterRef.current) {
       onPageChangeRef.current(owner.page)
@@ -1135,6 +1143,13 @@ export default memo(function ContinuousView({
       return now && resolveStripAnchor(scroller, pages.current, now)
     }
     tracker.end = () => endOf(ownRef.current)
+    tracker.pendingEnd = () => {
+      const at = flatRef.current?.parts.findIndex((part) => part.chapterId === chapterRef.current) ?? -1
+      const line = ends.current[at]
+      return line && endOf(ownRef.current) === 'loading'
+        ? scroller.scrollTop + line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom
+        : null
+    }
     remeasure.current = schedule
     schedule()
     scroller.addEventListener('scroll', schedule, { passive: true })
@@ -1149,6 +1164,7 @@ export default memo(function ContinuousView({
       tracker.anchorAt = null
       tracker.resolveAnchor = null
       tracker.end = null
+      tracker.pendingEnd = null
       tracker.set(null)
     }
   }, [tracker, filled, onRailSeek, measureNow, inChapter, anchorAt, placed, endOf])
