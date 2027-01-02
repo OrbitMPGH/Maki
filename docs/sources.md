@@ -95,5 +95,5 @@ will work.
 | Cứu Truyện | Vietnamese, FlareSolverr when challenged, mirror override via `MAKI_SOURCE_CUUTRUYEN_BASEURL` |
 | Team-X | Arabic, requires FlareSolverr; the domain rotates, override it with `MAKI_SOURCE_TEAMX_BASEURL` |
 | Sen Manga | Japanese raws |
-| Rawkuma | Japanese raws, FlareSolverr when challenged, mirror override via `MAKI_SOURCE_RAWKUMA_BASEURL` |
+| Rawkuma | Japanese raws, requires FlareSolverr, mirror override via `MAKI_SOURCE_RAWKUMA_BASEURL` |
 | Madokami | Needs a Madokami account (Settings > Downloads > Madokami); downloads whole volume and chapter archives |

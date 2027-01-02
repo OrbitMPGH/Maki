@@ -14,7 +14,7 @@ file it makes, or a `.proto.gz`, up to 100 MB.
 ## Read the backup
 
 1. Open **Import** and choose the **Mihon backup** tab.
-2. Choose the file and click **Read backup**.
+2. Choose the file. Maki reads it at once and shows how far it is, with **Cancel**.
 
 Maki matches each manga to MangaBaka in this order: MangaBaka id, AniList, MyAnimeList, Kitsu,
 MangaUpdates, and then the title. A title match is accepted only when exactly one result scores highest. Two works

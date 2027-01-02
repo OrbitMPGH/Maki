@@ -169,8 +169,10 @@ A missing archive that moved, for example after a series folder was renamed outs
 by name, size and page hashes and relinked by itself after each library scan. A match on name alone
 waits on the Missing filter for you to confirm. Spare duplicates can be deleted in one click. The
 Overview tab also shows what Maki is busy with right now, the scheduled jobs, with **Run now**, and
-what was fixed lately. Repeated findings of one kind fold into one row that can be hidden until it gets worse, for a week or for good. Replacement and deletion
-operations are reviewed before they run, and unlinked CBZs can be imported. The History tab
+what was fixed lately. Repeated findings of one kind fold into one row that can be hidden until it gets worse, for a week or for good. A checked
+replacement for a missing file goes into the library by itself. Deletions wait for your review, and so
+does a replacement when the old file is there or a reader has a bookmark, a page note or an open page in
+the chapter. Unlinked CBZs can be imported. The History tab
 keeps a timeline of status changes, and failed repairs can be retried or dismissed. See
 [Health checks](/Maki/guides/running/health-checks/).
 

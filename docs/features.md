@@ -37,8 +37,8 @@
   rotated. Double-page mode reads where the printed two-page spreads fall and pairs the pages before
   them to match; where it guesses wrong, **Shift page pairs by one** (shortcut S) moves the pairs.
   **Crop borders** (shortcut C) trims plain white or black margins. Chapters with very
-  tall pages open in continuous mode on their own, and on touch you pull past the end of a
-  chapter to open the next one. In continuous mode a tap on the bottom or top third of the
+  tall pages open in continuous mode on their own. There the next chapter follows below the last
+  page. In continuous mode a tap on the bottom or top third of the
   screen (or Space, Page Down, Page Up) moves about a screen at a time, and **Auto-scroll**
   (shortcut A, speed with [ and ]) scrolls on its own, pausing while a finger is down or the
   toolbar is up. The page bar has one segment per page, lit up to the page
@@ -175,8 +175,8 @@ screen. It is off until a reader turns it on. Library files are never modified.
 
 ## Stats
 
-- **History.** Overview and Library tabs built from an append-only history of reading and
-  downloads: per-series read counts, activity over time, and so on.
+- **History.** Reading, Rhythm, Taste, Habits and Library tabs built from an append-only history of
+  reading and downloads: per-series read counts, a reading diary, activity over time, and so on.
 - **Progress.** Levels, streaks, achievements, and reading time, with a Reader track (yours) and a
   Library track (the whole instance). Series marked Full incognito stay out of it until you
   switch them to Off or No scrobble.
@@ -235,7 +235,8 @@ screen. It is off until a reader turns it on. Library files are never modified.
 - **Multilingual libraries.** A series' link to a source can hold several languages, each with
   its own chapter rows and files, with the language recorded in ComicInfo.xml. Per-user
   title-language preferences pick the display title without renaming anything on disk.
-- **Library view.** Grid or list view with density options. Shows download state, read badges,
+- **Library view.** Grid, list or table view with density options, and shelves above the covers for
+  each reading status and saved filter. Shows download state, read badges,
   and monitor status. Filter by source, chapter count, or user tag, save filters, and set Wanted
   in bulk. Per-series incognito keeps a title out of trackers, and at the Full level out of
   stats too, without hiding it.
@@ -246,8 +247,10 @@ screen. It is off until a reader turns it on. Library files are never modified.
   and the button that fixes it. Each person only sees what they can do something about.
 - **Library health.** Admins can index and verify archives, and find missing, unreadable,
   duplicate, or suspicious files. Repeated findings of one kind fold into one row with
-  **Hide**, which keeps a problem out of the counts until it gets worse, for a week or for good. Replacement and deletion operations are reviewed before they run, and
-  unlinked CBZs can be imported.
+  **Hide**, which keeps a problem out of the counts until it gets worse, for a week or for good. A checked replacement
+  for a missing file goes into the library by itself. Deletions wait for your review, and so does a
+  replacement when the old file is there or a reader has a bookmark, a page note or an open page in the
+  chapter. Unlinked CBZs can be imported.
 
 ## Administration
 

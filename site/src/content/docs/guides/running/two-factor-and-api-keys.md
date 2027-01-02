@@ -25,7 +25,7 @@ skip the prompt in that browser. If you cannot reach your app, choose **Use a re
 - The Sign-in card shows how many recovery codes are left.
 - **New recovery codes** asks for your password and a current code, and replaces the old set.
 - **Disable** asks for your password and signs out your other sessions.
-- Admins can reset two-factor for another account from **Settings → Users**, for example after
+- Admins can reset two-factor for another account from **Settings → Users & security → Users**, for example after
   someone loses their phone.
 
 Sign-in and two-factor attempts are limited to 10 a minute per client address. Past that, Maki

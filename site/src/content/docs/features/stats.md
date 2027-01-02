@@ -20,7 +20,8 @@ per-series read counts, activity over time and so on. Library covers the whole i
 
 ## Progress
 
-Levels, goals, badges and a leaderboard. The leaderboard is hidden in single-user mode. Series
+Levels, goals, badges and a leaderboard. The leaderboard is hidden in single-user mode and
+until two readers have joined it. Series
 marked Full incognito stay out of Stats until you switch them to Off or No scrobble, and series
 marked No scrobble still count.
 
@@ -40,5 +41,6 @@ marked No scrobble still count.
 ## Rewind
 
 Rewind plays back a year of reading, one cover per chapter. Every finished month in which you read at
-least 10 chapters has a short one too. They stand at the end of Reading in Stats, and a notification
-on the 1st says when a new one is ready. Switch it off under **Settings → Notifications**.
+least 10 chapters on 3 or more days has a short one too. Those of the last 12 months stand at the end of Reading in Stats, and a notification
+on the 1st says when a new one is ready. Switch it off under
+**Settings → Preferences → Notifications**.

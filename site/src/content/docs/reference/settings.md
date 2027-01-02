@@ -39,7 +39,7 @@ Use this page to find where a setting lives.
 | Language and content | Interface language | Everyone | The language of Maki itself. |
 | Language and content | Series titles | Everyone | Which form of series titles to show, such as romaji, native or original. |
 | Language and content | Content rating | Everyone with the `ChangeContentRating` permission | Which content ratings you see. |
-| Notifications | Tell me about, Popup in Maki, Events | Everyone | In-app notifications, including new chapters, achievements, new sequels and spin-offs of series you read, and Discover Weekly. |
+| Notifications | Tell me about, Popup in Maki, Events | Everyone | In-app notifications, including new chapters, achievements, new sequels and spin-offs of series you read, Discover Weekly, and a Rewind that is ready. |
 | Notifications | Push to this device | Everyone | Whether this device receives push notifications. |
 | Accessibility | Accessibility | Everyone | Text size, high contrast, colour-blind palettes, larger controls, underlined links, a more readable font, text spacing, reduced transparency and how long popups stay. Saved on this device. |
 
@@ -112,7 +112,7 @@ Each connection says **Connected**, **Failing**, **Not tested**, **Not set up** 
 | Trackers | AniList, MyAnimeList, MangaBaka, Kitsu, MangaUpdates | Permission `UseTrackers` | The connection of each one, rating sync (including "so far" ratings), importing reading progress, and using its manga list for recommendations. |
 | Trackers | Send updates | Permission `UseTrackers` | Adding unread series as plan-to-read, and the sync interval, which only admins see. |
 | Trackers | Import lists | Permission `UseTrackers` | Importing series from tracker lists, with optional automatic adding. |
-| Notifications | Notifications | Admin | Outgoing notifications to Discord, webhooks, Telegram, ntfy and other services, and the events each one receives. |
+| Notifications | Notification connections | Admin | Outgoing notifications to Discord, webhooks, Telegram, ntfy and other services, and the events each one receives. |
 
 ## Users & security
 

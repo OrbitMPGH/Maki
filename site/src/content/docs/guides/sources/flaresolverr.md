@@ -15,8 +15,6 @@ when the site challenges it.
 These built-in sources are tagged **FlareSolverr** in Manage sources:
 
 - MangaFire
-- Weeb Central
-- Flame Comics
 - TopManhua
 - Olympus Scanlation
 - MangaKakalot
@@ -26,7 +24,7 @@ These built-in sources are tagged **FlareSolverr** in Manage sources:
 - Anime-Sama
 - Rawkuma
 
-Cứu Truyện uses FlareSolverr only when its site serves a challenge. The other built-in sources don't need it.
+Weeb Central, Flame Comics, Baozi Manhua and Cứu Truyện use FlareSolverr only when their site serves a challenge. The other built-in sources don't need it.
 
 ![Manage sources searched for Flame, showing the Flame Comics row with a FlareSolverr tag beside its type, genre and language tags](../../../../assets/ui/settings/manage-sources-flaresolverr.webp)
 

@@ -11,10 +11,10 @@ In the timer and cache variables below, a value that is not a whole number or is
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PUID` | `1000` | User ID Maki runs as. On each start the container changes the owner of anything in `/config` that is not already `PUID:PGID`. |
-| `PGID` | `1000` | Group ID Maki runs as. |
+| `PUID` | `1000` | User ID Maki runs as. On each start the container changes the owner of anything in `/config` that is not already `PUID:PGID`. Does nothing when the container is started with `--user` or `runAsUser`. |
+| `PGID` | `1000` | Group ID Maki runs as. Does nothing with `--user` or `runAsUser` either. |
 | `MAKI_RUNTIME` | `docker` in the image | `docker` or `desktop`. Any other value is treated as unset. Unset: Docker if `/.dockerenv` exists, otherwise a bare start. The update check reports Docker as `IsDocker`. |
-| `MAKI_CONFIG_DIR` | `/config` in the image | Folder for the database, logs, covers, caches and `config.json`. Unset: `/config` if it exists, otherwise `%APPDATA%\Maki` on Windows. The Windows app sets it to `%LOCALAPPDATA%\Maki`. See [Ports, paths and files on disk](/Maki/reference/ports-and-paths/). |
+| `MAKI_CONFIG_DIR` | `/config` in the image | Folder for the database, logs, covers, caches and `config.json`. Can start with `~/`. Unset: `/config` if it exists, otherwise `%APPDATA%\Maki` on Windows. The Windows app sets it to `%LOCALAPPDATA%\Maki`. See [Ports, paths and files on disk](/Maki/reference/ports-and-paths/). |
 | `MAKI_ALLOCATOR` | `jemalloc` on x86_64, `glibc` on arm64 | Docker image only. The native memory allocator for Maki and its .NET helper processes. The headless browser keeps the system one. `glibc` goes back to the system allocator used before 0.40.0, and `jemalloc` turns jemalloc on for arm64. Any other value falls back to `glibc` with a warning in the log. `MALLOC_CONF` overrides jemalloc's tuning. |
 | `MAKI_DESKTOP_UPDATE_FEED` | GitHub releases | Folder or URL holding `vpk pack` output, read by the Windows app instead of GitHub releases. Use it to test an update before it is published. |
 
@@ -76,6 +76,10 @@ Beside them, add a `SHA256SUMS` file with one line per package in `sha256sum` fo
 | `MAKI_EMBED_BATCH` | `32` on CPU, `128` on CUDA | Items per batch when computing embeddings. |
 | `MAKI_EMBED_MODEL_URL` | The Snowflake Arctic Embed M model on Hugging Face, for the chosen precision | URL the model file is downloaded from. |
 | `MAKI_EMBED_VOCAB_URL` | The `vocab.txt` of the same model on Hugging Face | URL the tokenizer vocabulary is downloaded from. |
+| `MAKI_RERANKER_ENABLED` | On | `0` switches off the second model, which sorts the closest Smart search matches once more. It is not downloaded then. |
+| `MAKI_RERANKER_MODEL_URL` | The Jina Reranker v1 Turbo model on Hugging Face, about 38 MB | URL that model is downloaded from. |
+| `MAKI_RERANKER_VOCAB_URL` | The `vocab.json` of the same model on Hugging Face | URL its vocabulary is downloaded from. |
+| `MAKI_RERANKER_MERGES_URL` | The `merges.txt` of the same model on Hugging Face | URL its merge rules are downloaded from. |
 
 ## Source domains
 

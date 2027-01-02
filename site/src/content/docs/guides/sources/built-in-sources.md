@@ -21,11 +21,11 @@ extensions. A site that isn't built in can be added as a
 | GigaViewer sites | Official Japanese: Shonen Jump+, Comic Days, Sunday Webry, MAGCOMI, Tonari no Young Jump, Comic Zenon, Kurage Bunch (free episodes only) |
 | KadoComi (Comic Walker) | Official, Japanese |
 | MangaPill | |
-| Weeb Central | requires FlareSolverr |
+| Weeb Central | FlareSolverr when challenged |
 | MangaFire | Language filter, requires [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) |
 | TCB Scans | Domain override via `MAKI_SOURCE_TCBSCANS_BASEURL` |
 | Asura Scans | Manhwa/manhua |
-| Flame Comics | Manhwa/manhua/manga, requires FlareSolverr |
+| Flame Comics | Manhwa/manhua/manga, FlareSolverr when challenged |
 | TopManhua | Manhwa/manhua, requires FlareSolverr |
 | MangaKatana | |
 | MangaKakalot | Requires FlareSolverr |
@@ -34,7 +34,7 @@ extensions. A site that isn't built in can be added as a
 | Dynasty Scans | English, yuri |
 | Toonily | Manhwa, adult, requires FlareSolverr |
 | Manhwa18.net | Adult, requires FlareSolverr |
-| Baozi Manhua | Simplified Chinese manhua |
+| Baozi Manhua | Simplified Chinese manhua, FlareSolverr when challenged; chapters may not download from the Windows app |
 | Manhuagui | Simplified Chinese, mirror override via `MAKI_SOURCE_MANHUAGUI_BASEURL` |
 | Manga Livre | Brazilian Portuguese |
 | Taiyō | Brazilian Portuguese |
@@ -71,7 +71,7 @@ your files only when your upgrade settings or you allow it.
 
 ### Volumes instead of chapters
 
-**Download a volume instead of its chapters**, under **Settings → Downloads → Whole volumes**, is off by
+**Download a volume instead of its chapters**, under **Settings → Downloads → Sources → Whole volumes**, is off by
 default. With it on, downloading the next chapters, everything wanted or a Smart Download top-up takes
 a whole volume when it is a better copy than the chapters' own source has. It fills only chapters you
 are missing and replaces no files. If the volume fails, its chapters download one by one. A series set

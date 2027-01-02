@@ -88,7 +88,7 @@ which **Search for volume releases** waits for. Each has a button that sets it u
 
 ### Volume releases first
 
-**Look for volume releases first**, under **Settings → Downloads → Whole volumes**, is off by default.
+**Look for volume releases first**, under **Settings → Downloads → Sources → Whole volumes**, is off by default.
 When you add a series with nothing on disk, Maki asks your indexers for a volume release as soon as
 its sources are matched, before downloading anything chapter by chapter. It follows the series'
 quality profile: a profile that doesn't upgrade to volumes downloads from sources as before.

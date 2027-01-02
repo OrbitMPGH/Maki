@@ -192,14 +192,14 @@ list, which opens **Settings → Reading → Keyboard shortcuts**.
 | --- | --- |
 | `→` | Next page. Reversed when reading right to left. |
 | `←` | Previous page. Reversed when reading right to left. |
-| `Space` | Next page. In Continuous, down a screen. |
-| `Shift` + `Space` | Previous page. In Continuous, up a screen. |
-| `Page Down` / `Page Up` | In Continuous, down or up a screen |
+| `Space` / `Page Down` | Down a tall page, then the next page. In Continuous, down a screen. |
+| `Shift` + `Space` / `Page Up` | Up a tall page, then the previous page. In Continuous, up a screen. |
 | `A` | Auto-scroll on or off, in Continuous |
 | `[` / `]` | Auto-scroll slower / faster |
 | `Home` / `End` | First page / last page |
 | `1`, `2`, `3` | Single page, double page, continuous |
 | `D` | Switch reading direction |
+| `S` | Shift page pairs by one, in double page |
 | `C` | Crop borders on or off |
 | `E` | Enhance on Always, or back to what you had |
 | `+` (or `=`) / `-` | Zoom in / zoom out |
@@ -210,7 +210,7 @@ list, which opens **Settings → Reading → Keyboard shortcuts**.
 | `B` | Bookmark this page |
 | `,` or `<` / `.` or `>` | Previous / next bookmark |
 | `H` (hold) | Show the original page while the key is held, if enhancement is on |
-| `Esc` | Back to the page you opened the chapter from, such as Home or the Library, or the series page after a reload or a link. Outside full screen only, since `Esc` leaves full screen first. |
+| `Esc` | Closes what is open first: full screen, a panel, the page strip, then the bars. After that, back to the page you opened the chapter from, such as Home or the Library, or the series page after a reload or a link. |
 | `?` | Show or hide the shortcut list |
 
 :::tip
