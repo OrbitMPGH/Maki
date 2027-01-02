@@ -447,6 +447,7 @@ msgstr "La ruta está fuera de la carpeta raíz de la serie"
 msgid "error.chapterMarks.fileChanged"
 msgstr ""
 
+#. English: Somebody else marked the chapters of this file meanwhile. Open Mark chapters again to go on from their marks.
 msgid "error.chapterMarks.marksChanged"
 msgstr ""
 

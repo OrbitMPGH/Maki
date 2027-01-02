@@ -264,7 +264,7 @@ describe('the last page of a chapter', () => {
     manifests[5] = chapter(
       5,
       { pageCount: 1, pageSizes: [[80, 200]], nextChapterId: 7, nextChapterLabel: 'Ch.7', nextChapterNumber: 7 },
-      { mode: 'single' },
+      { mode: 'paged' },
     )
     const click = (button: Element | null | undefined) => act(async () => void button!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
     await openReader(5, 'Page 1 of 1')

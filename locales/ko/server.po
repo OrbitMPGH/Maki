@@ -447,6 +447,7 @@ msgstr "경로가 시리즈 루트 폴더 밖에 있습니다"
 msgid "error.chapterMarks.fileChanged"
 msgstr ""
 
+#. English: Somebody else marked the chapters of this file meanwhile. Open Mark chapters again to go on from their marks.
 msgid "error.chapterMarks.marksChanged"
 msgstr ""
 

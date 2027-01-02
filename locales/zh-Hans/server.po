@@ -447,6 +447,7 @@ msgstr "路径位于系列根文件夹之外"
 msgid "error.chapterMarks.fileChanged"
 msgstr ""
 
+#. English: Somebody else marked the chapters of this file meanwhile. Open Mark chapters again to go on from their marks.
 msgid "error.chapterMarks.marksChanged"
 msgstr ""
 
