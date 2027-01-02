@@ -1,6 +1,7 @@
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Http;
+using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -261,28 +262,56 @@ public class ChapterSourceResolver(
 
     /// <summary>
     /// <see cref="Match"/>, which takes the number alone when no entry has the volume, since sources disagree on
-    /// volumes. Where the numbers start over that is another chapter, so there only the entry this chapter is
-    /// linked to will do, and the next source is asked otherwise.
+    /// volumes. Where the numbers start over, or the series has this number in several volumes, that is another
+    /// chapter: there only the entry this chapter is linked to will do, and the next source is asked otherwise. An
+    /// entry another chapter is linked to is never this one.
     /// </summary>
     private static async Task<SourceChapter?> MatchAsync(
         MakiDbContext db, IReadOnlyList<SourceChapter> listing, SourceMapping mapping, Chapter chapter,
         bool requireExactMatch, CancellationToken ct)
     {
         var match = Match(listing, chapter, requireExactMatch);
-        if (match is null || requireExactMatch || match.Number is null || match.Volume == chapter.Volume ||
-            !await SeriesFinishRule.NumbersRestartAsync(db, chapter.SeriesId, ct))
+        if (match is null || requireExactMatch || match.Number is null || match.Volume == chapter.Volume)
         {
             return match;
         }
 
-        var linked = await db.ChapterSourceLinks.AsNoTracking()
-            .Where(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id)
-            .Select(l => l.SourceChapterId)
-            .FirstOrDefaultAsync(ct);
+        var links = await db.ChapterSourceLinks.AsNoTracking()
+            .Where(l => l.SourceMappingId == mapping.Id &&
+                        (l.ChapterId == chapter.Id || l.SourceChapterId == match.SourceChapterId))
+            .Select(l => new { l.ChapterId, l.SourceChapterId })
+            .ToListAsync(ct);
+        var linked = links.FirstOrDefault(l => l.ChapterId == chapter.Id)?.SourceChapterId;
+        if (linked == match.SourceChapterId)
+        {
+            return match;
+        }
+
+        if (!links.Any(l => l.ChapterId != chapter.Id) && !await NumberIsInSeveralVolumesAsync(db, chapter, ct))
+        {
+            return match;
+        }
+
         return string.IsNullOrEmpty(linked)
             ? null
             : listing.FirstOrDefault(c => c.SourceChapterId == linked && c.Number == chapter.Number &&
                                           SourceLanguages.Same(c.Language, chapter.Language));
+    }
+
+    /// <summary>
+    /// Whether the number alone does not say which chapter this is, in its own language: another translation may
+    /// start over where this one counts on.
+    /// </summary>
+    private static async Task<bool> NumberIsInSeveralVolumesAsync(MakiDbContext db, Chapter chapter, CancellationToken ct)
+    {
+        var rows = (await db.Chapters.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => c.SeriesId == chapter.SeriesId && c.Volume != null && (c.Number == 1 || c.Number == chapter.Number))
+                .Select(c => new { c.Number, c.Volume, c.Language })
+                .ToListAsync(ct))
+            .Where(c => SourceLanguages.Same(c.Language, chapter.Language))
+            .ToList();
+        return VolumeNumbering.Restarts(rows.Select(c => (c.Number, c.Volume))) ||
+               rows.Where(c => c.Number == chapter.Number).Select(c => c.Volume).Distinct().Count() > 1;
     }
 
     /// <summary>

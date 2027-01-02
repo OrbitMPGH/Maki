@@ -58,7 +58,8 @@ public class DownloadPipelineGuardTests : IDisposable
     /// volume 2 chapter 2, linked on the first source to <paramref name="linked"/>.
     /// </summary>
     private async Task<string> ResolveVolume2Chapter2Async(
-        (int? Volume, decimal Number)[] first, (int? Volume, decimal Number)[] stored, string? linked = null)
+        (int? Volume, decimal Number)[] first, (int? Volume, decimal Number)[] stored, string? linked = null,
+        (int? Volume, decimal Number)? linkedTo = null)
     {
         static string Id(string source, int? volume, decimal number) => $"{source}-v{volume}c{number:0}";
         static SourceChapter Listed(string source, int? volume, decimal number) =>
@@ -70,7 +71,7 @@ public class DownloadPipelineGuardTests : IDisposable
             foreach (var (volume, number) in stored)
             {
                 var chapter = new Chapter { SeriesId = seriesId, Volume = volume, Number = number, Language = "en" };
-                if (linked is not null && (volume, number) == (2, 2m))
+                if (linked is not null && (volume, number) == (linkedTo ?? (2, 2m)))
                 {
                     chapter.SourceLinks = [new ChapterSourceLink { SourceMapping = mapping, SourceChapterId = linked, NumberRaw = "2" }];
                 }
@@ -104,6 +105,45 @@ public class DownloadPipelineGuardTests : IDisposable
     public async Task Resolve_takes_the_number_alone_where_sources_only_disagree_on_the_volume()
     {
         Assert.Equal("first-v1c2", await ResolveVolume2Chapter2Async([(1, 1m), (1, 2m)], [(1, 1m), (2, 2m)]));
+    }
+
+    [Fact]
+    public async Task Resolve_asks_the_next_source_for_a_number_in_several_volumes_without_their_first_chapters()
+    {
+        (int?, decimal)[] listed = [(null, 1m), (null, 2m), (2, 3m)];
+
+        Assert.Equal("second-v2c2", await ResolveVolume2Chapter2Async(listed, [(1, 1m), (1, 2m), (2, 2m), (2, 3m)]));
+        // The only volume stored with this number, but the entry is another chapter's.
+        Assert.Equal("second-v2c2", await ResolveVolume2Chapter2Async(
+            listed, [(1, 1m), (null, 2m), (2, 2m), (2, 3m)], linked: "first-vc2", linkedTo: (null, 2m)));
+    }
+
+    [Fact]
+    public async Task Resolve_takes_a_new_upload_by_number_where_only_another_language_starts_over()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("plain", 1)]);
+        using (var seed = _db.NewContext())
+        {
+            var mapping = seed.SourceMappings.Single(m => m.SeriesId == seriesId);
+            seed.Chapters.AddRange(
+                new Chapter { SeriesId = seriesId, Volume = 1, Number = 1, Language = "fr" },
+                new Chapter { SeriesId = seriesId, Volume = 2, Number = 1, Language = "fr" },
+                new Chapter
+                {
+                    SeriesId = seriesId, Volume = 6, Number = 52, Language = "en",
+                    SourceLinks = [new ChapterSourceLink { SourceMapping = mapping, SourceChapterId = "old", NumberRaw = "52" }],
+                });
+            seed.SaveChanges();
+        }
+
+        var resolver = Sources.Resolver(new SourceRegistry([new FakeSource
+        {
+            Name = "plain", OnListChapters = _ => [new SourceChapter("plain", "s", "new", "52", 52, null, null, "en", null)],
+        }]));
+        using var db = _db.NewContext();
+        var wanted = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 52);
+
+        Assert.Equal("new", (await resolver.ResolveAsync(db, wanted, null, CancellationToken.None)).SourceChapterId);
     }
 
     [Fact]
